@@ -13,7 +13,7 @@ import { ICON_NAMES, SPRITE } from "../src/console/pulse-icons.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { selectorsOf } from "../src/console/page-css.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
-import { RUNS_CSS } from "../src/console/runs-css.mjs";
+
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { ERROR_KINDS, errorPage } from "../src/console/error-pages.mjs";
 import { ANSWER_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/console-answer";
@@ -330,10 +330,9 @@ test("tbl: a row id, held to the kit's id rule, so a link can open the page at a
   assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], klass: "x" }] }), /unknown row option "klass"/);
 });
 
-test("tbl: day rows, each the header of a body of its own, as the RunsScreen card groups its runs", () => {
+test("tbl: day rows, each the header of a body of its own, as the Locks tab groups each lock's line", () => {
   const rows = [{ group: "2026-10-08 UTC" }, [{ when: true, html: "15:30" }, { id: true, html: "gh-e9a0" }], [{ when: true, html: "15:25" }, { id: true, html: "gh-a91e" }], { group: "2026-10-07 UTC" }, [{ when: true, html: "23:59" }, { id: true, html: "gh-03a9" }]];
-  // The card's day row is `<tr class="runs-day"><td colspan="12" class="wide">Thursday 8 October</td></tr>` inside its
-  // one body: here it is a row header (`th scope="rowgroup"`) across every column, opening a body of its own, so the
+  // A group's row is a row header (`th scope="rowgroup"`) across every column, opening a body of its own, so the
   // header names its own rows and no other day's, and a stacked table labels no cell of it.
   const t = out(ui.tbl({ label: "Runs", heads: [{ label: "Ended", l: "" }, "Job"], rows, stack: true }));
   assert.equal(t, `<div class="tbl-wrap"><table class="tbl tbl--stack" aria-label="Runs"><thead><tr><th scope="col">Ended</th><th scope="col">Job</th></tr></thead>`
@@ -747,7 +746,7 @@ test("slots: the Status card's dots, running, held and free in that order, as a 
   }
 });
 
-test("rowPill: CardsAndBanners' Needs you and In line rows, the old overview's Running rows (FleetChatOverlay's), and a write as a row's action", () => {
+test("rowPill: CardsAndBanners' Needs you and In line rows, a host's row, and a write as a row's action", () => {
   const needs = onCard("CardsAndBanners", `<ul class="rows">
     <li class="rowpill tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span class="ptag">api</span><span class="code">gh-2f6a</span><a class="rowpill__act" href="#">Answer</a></li>
     <li class="rowpill tone-failed"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg><span class="ptag">web</span><span class="code">gh-f0c2</span><a class="rowpill__act" href="#">Re-run</a></li>
@@ -765,19 +764,9 @@ test("rowPill: CardsAndBanners' Needs you and In line rows, the old overview's R
   const inLine = onCard("CardsAndBanners", `<ul class="rows"><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot"/></svg><span>Free slot</span><span class="end"><b>1</b></span></li><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg><span>Another run</span><span class="end"><b>1</b></span></li><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><span>Time or check</span><span class="end"><b>1</b></span></li><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Retry backoff</span><span class="end"><b>2</b></span></li></ul>`);
   const lineRows = [["slot", "Free slot", 1], ["chain", "Another run", 1], ["clock", "Time or check", 1], ["rerun", "Retry backoff", 2]].map(([icon, label, n]) => ui.rowPill({ icon, items: [label], end: n }));
   assert.equal(`<ul class="rows">${lineRows.map(out).join("")}</ul>`, fromCard(inLine));
-  // Running's rows: a host's name in bold, its slot dots (the kit's are a named image), and the held or the free.
-  const running = onCard("FleetChatOverlay", `<ul class="rows">
-    <li class="rowpill"><b>build3</b><span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span><span class="end tinted tone-attention"><b class="tinted">1 held</b></span></li>
-    <li class="rowpill"><b>mini1</b><span class="sls"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span><span class="end faint">2 free</span></li>
-    <li class="rowpill"><b>mini2</b><span class="sls"><i class="sl sl--run"></i><i class="sl"></i></span><span class="end faint">1 free</span></li>
-  </ul>`);
-  const runRows = [
-    ui.rowPill({ items: [html`<b>build3</b>`, ui.slots({ run: 1, hold: 1, free: 1, label: "build3" })], end: { text: "1 held", status: "attention" } }),
-    ui.rowPill({ items: [html`<b>mini1</b>`, ui.slots({ run: 2, free: 2, label: "mini1" })], end: { text: "2 free", faint: true } }),
-    ui.rowPill({ items: [html`<b>mini2</b>`, ui.slots({ run: 1, free: 1, label: "mini2" })], end: { text: "1 free", faint: true } }),
-  ];
-  const named = tight(running).split("<li").map((li, i) => (i === 0 ? li : slotsOf(li, ["build3", "mini1", "mini2"][i - 1]))).join("<li");
-  assert.equal(`<ul class="rows">${runRows.map(out).join("")}</ul>`, named);
+  // A host's row: its name in bold, its slot dots, and the held or the free.
+  assert.equal(out(ui.rowPill({ items: [html`<b>build3</b>`, ui.slots({ run: 1, hold: 1, free: 1, label: "build3" })], end: { text: "1 held", status: "attention" } })), `<li class="rowpill"><b>build3</b>${out(ui.slots({ run: 1, hold: 1, free: 1, label: "build3" }))}<span class="end tinted tone-attention"><b class="tinted">1 held</b></span></li>`);
+  assert.equal(out(ui.rowPill({ items: [html`<b>mini1</b>`, ui.slots({ run: 2, free: 2, label: "mini1" })], end: { text: "2 free", faint: true } })), `<li class="rowpill"><b>mini1</b>${out(ui.slots({ run: 2, free: 2, label: "mini1" }))}<span class="end faint">2 free</span></li>`);
   // An end as text or a fragment, and a write as the action: the form as it is, after the end.
   assert.equal(out(ui.rowPill({ items: ["x"], end: "longest 4m" })), `<li class="rowpill"><span>x</span><span class="end">longest 4m</span></li>`);
   assert.equal(out(ui.rowPill({ items: [], end: { text: "plain" } })), `<li class="rowpill"><span class="end">plain</span></li>`);
@@ -905,63 +894,6 @@ test("schedulerRunOf: a cron trigger's run from its id, BullMQ's repeat:<trigger
   for (const id of [`manual:hourly-sync:${slot}`, `manual:hourly-sync:${slot + 1}`]) assert.equal(ui.schedulerRunOf(id), null, id);
 });
 
-test("waitBar: the Waitlists card's bar, a segment per reason in proportion, alternating greys, every segment wide enough to read", () => {
-  const card = onCard("TimelineAndWaitlists", `<svg class="wbar" height="30" role="img" aria-label="In line by reason"><rect class="wb wb--0" x="0.00%" y="0" width="20.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-slot" x="0.00%" width="14" height="14"/></g><text class="wb-t" x="0.00%" dx="30" y="20">1</text><rect class="wb wb--1" x="20.00%" y="0" width="20.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-chain" x="20.00%" width="14" height="14"/></g><text class="wb-t" x="20.00%" dx="30" y="20">1</text><rect class="wb wb--2" x="40.00%" y="0" width="20.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-clock" x="40.00%" width="14" height="14"/></g><text class="wb-t" x="40.00%" dx="30" y="20">1</text><rect class="wb wb--3" x="60.00%" y="0" width="40.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-rerun" x="60.00%" width="14" height="14"/></g><text class="wb-t" x="60.00%" dx="30" y="20">2</text></svg>`);
-  // The kit closes `<use>` with `</use>`, as it writes every icon.
-  const kitOf = (s) => s.replace(/(<use class="wb-g"[^>]*?)\/>/g, "$1></use>");
-  const segments = [{ icon: "slot", count: 1 }, { icon: "chain", count: 1 }, { icon: "clock", count: 1 }, { icon: "rerun", count: 2 }];
-  assert.equal(out(ui.waitBar(segments, { label: "In line by reason" })), kitOf(card));
-  const bar = (counts) => {
-    const s = out(ui.waitBar(counts.map((count, i) => ({ icon: ICON_NAMES[i], count })), { label: "x" }));
-    return Array.from(s.matchAll(/<rect class="wb wb--(\d)" x="([\d.]+)%" y="(\d+)" width="([\d.]+)%"[^>]*\/><g transform="translate\(10 (\d+)\)">.*?<text class="wb-t" x="[\d.]+%" dx="30" y="(\d+)">([\d,]+)<\/text>/g), (m) => ({ cls: Number(m[1]), x: m[2], y: Number(m[3]), w: Number(m[4]), gy: Number(m[5]), ty: Number(m[6]), text: m[7] }));
-  };
-  const heightOf = (counts) => Number(/<svg class="wbar" height="(\d+)"/.exec(out(ui.waitBar(counts.map((count, i) => ({ icon: ICON_NAMES[i], count })), { label: "x" })))[1]);
-  // What a segment's glyph and count need on the narrowest bar (310 px, the card's at 375): the glyph 10 px in and 14
-  // wide, 6 px, the count at 13 px, 800 (Chrome draws a tabular digit 8.8 px wide), and 10 px before the end.
-  assert.equal(ui.WAIT_BAR_PX, 310);
-  const needPx = (text) => 30 + text.length * 8.8 + 10;
-  // A share under a segment's least is raised to it and the others share the rest; a row's widths always add up to 100.
-  assert.deepEqual(bar([30, 1]).map((s) => s.w), [84.19, 15.81]);
-  assert.deepEqual(bar([60, 1, 1, 2]).map((s) => s.w), [52.58, 15.81, 15.8, 15.81]);
-  assert.deepEqual(bar([1, 1, 1]).map((s) => s.w), [33.33, 33.34, 33.33]);
-  for (const counts of [[1, 1, 1], [7, 3], [100, 1, 1, 1, 1, 1], [5, 9, 13, 2, 1], [1, 2, 3, 4, 5, 6, 7, 8], [120, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1204, 999, 88, 7, 1, 1, 1, 1, 1, 1], DEFER_BUCKETS.map(() => 120)]) {
-    const segs = bar(counts);
-    assert.equal(segs.length, counts.length, counts.join(" "));
-    const rows = Map.groupBy(segs, (s) => s.y);
-    for (const [y, row] of rows) {
-      assert.equal(Math.round(row.reduce((a, s) => a + s.w, 0) * 100), 10000, `${counts.join(" ")}: the row at ${y}`);
-      assert.equal(row.at(-1).x, (100 - row.at(-1).w).toFixed(2), "a row's last segment ends at 100%");
-      for (const s of row) {
-        assert.ok((s.w / 100) * ui.WAIT_BAR_PX >= needPx(s.text), `${counts.join(" ")}: ${s.text} has ${((s.w / 100) * ui.WAIT_BAR_PX).toFixed(1)} px`);
-        assert.deepEqual([s.gy, s.ty], [y + 8, y + 20], "its glyph and its count in its own row");
-      }
-    }
-    assert.equal(heightOf(counts), rows.size * 30 + (rows.size - 1) * 6, "a row 30 px high, 6 px apart");
-  }
-  // Every bucket the worker's leaf has, one job each: ten segments need more than one bar holds, so two rows of five,
-  // each even, the card's four greys in turn across both.
-  const all = bar(DEFER_BUCKETS.map(() => 1));
-  assert.deepEqual(all.map((s) => s.cls), DEFER_BUCKETS.map((_, i) => i % 4));
-  assert.deepEqual(all.map((s) => s.y), DEFER_BUCKETS.map((_, i) => (i < 5 ? 0 : 36)));
-  for (const s of all) assert.ok(Math.abs(s.w - 20) <= 0.01, `an even share: ${s.w}`);
-  assert.equal(heightOf(DEFER_BUCKETS.map(() => 1)), 66);
-  // A three-digit count's segment is wider than a one-digit count's, and never cut ("1:" for 120 was a cut "120").
-  const wide = bar([120, 1, 1, 1, 1, 1]);
-  assert.equal(wide[0].text, "120");
-  assert.ok(wide[0].w > wide[1].w);
-  // A reason with no jobs is not drawn, and the greys still alternate across the ones that are.
-  assert.deepEqual(bar([2, 0, 3]).map((s) => [s.cls, s.w]), [[0, 40], [1, 60]]);
-  assert.equal(out(ui.waitBar([{ icon: "slot", count: 0 }], { label: "x" })), "", "nothing waits: no bar");
-  assert.equal(out(ui.waitBar([], { label: "x" })), "");
-  assert.match(out(ui.waitBar([{ icon: "slot", count: 1204 }], { label: "x" })), /<text class="wb-t" x="0\.00%" dx="30" y="20">1,204<\/text>/);
-  assert.equal(heightOf([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]), 66, "the largest count still fits a row of its own");
-  assert.throws(() => ui.waitBar([{ icon: "nope", count: 1 }], { label: "x" }), RangeError);
-  assert.throws(() => ui.waitBar([{ icon: "slot", count: -1 }], { label: "x" }), TypeError);
-  assert.throws(() => ui.waitBar([{ icon: "slot", count: 1.5 }], { label: "x" }), TypeError);
-  assert.throws(() => ui.waitBar([{ icon: "slot", count: 1 }]), TypeError, "the bar is named");
-  assert.throws(() => ui.waitBar("slot", { label: "x" }), TypeError);
-});
-
 test("actForm: a write's form, its hidden fields typed as the script reads them, then the kit's button; no preview area", () => {
   // Needs you's Retry, a paid act (the card's plain link is the console's two-step write).
   assert.equal(out(ui.actForm({ action: "retry-failed", hidden: [["jobId", "gh-5d10"], ["queue", "pi-jobs"]], label: "Retry", kind: ["sm", "paid"] })), `<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--paid" type="submit">Retry</button></form>`);
@@ -992,29 +924,21 @@ test("actForm: a write's form, its hidden fields typed as the script reads them,
 
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
-test("searchPill and filterToggle: the RunsScreen card's search pill and the RunsPhone card's Filters button", () => {
-  // The card's pill, its hidden word "Search" as the console names the field, with the field's id, name and value, and
+test("searchPill: the WorkRuns card's search pill", () => {
+  // The card's pill, its name "Search runs" as hidden words, with the field's id, name and value, and
   // its search left to the person (no autocomplete, no spell check).
-  const card = onCard("RunsScreen", `<label class="search runs-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">Search</span><input type="search" placeholder="Repository, target or job id"></label>`);
-  const want = fromCard(card).replace(" runs-search", "").replace(">Search<", ">Search runs<").replace(`<input type="search"`, `<input id="q" type="search" name="q" value="gh-2f6a"`).replace(`job id">`, `job id" autocomplete="off" spellcheck="false">`);
+  const card = onCard("WorkRuns", `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>`);
+  const want = fromCard(card).replace(`<input type="search"`, `<span class="sr">Search runs</span><input id="q" type="search" name="q" value="gh-2f6a"`).replace(` aria-label="Search runs">`, ` autocomplete="off" spellcheck="false">`);
   assert.equal(out(ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: "gh-2f6a" })), want);
   assert.equal(out(ui.searchPill({ id: "au-q", name: "q", label: "Search the log", placeholder: null })), `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span class="sr">Search the log</span><input id="au-q" type="search" name="q" autocomplete="off" spellcheck="false"></label>`, "any kit id, no value and no placeholder");
-  // The card's Filters button with its count, drawn hidden for the script to reveal (the type, the hook and the state
-  // added; the card's `(1)` is the number of filters it folds).
-  const toggle = onCard("RunsScreen", `<button class="fpill filterbar__toggle" type="button" aria-expanded="false"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Filters <b>(1)</b></button>`);
-  assert.equal(out(ui.filterToggle({ count: 1 })), fromCard(toggle).replace(` aria-expanded="false"`, ` data-filter-toggle aria-expanded="false" hidden data-reveal`));
-  assert.equal(out(ui.filterToggle()), `<button class="fpill filterbar__toggle" type="button" data-filter-toggle aria-expanded="false" hidden data-reveal><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"></use></svg>Filters</button>`, "no filter applied, no count");
-  assert.equal(out(ui.filterToggle({ count: 0 })), out(ui.filterToggle()));
-  for (const bad of [-1, 1.5, "1", Number.NaN]) assert.throws(() => ui.filterToggle({ count: bad }), TypeError, String(bad));
   // Issue #1449: one with no id is named by the label round it, and its bound is the field's own.
   assert.ok(out(ui.searchPill({ name: "q", max: 200, placeholder: null })).endsWith(`<input type="search" name="q" maxlength="200" autocomplete="off" spellcheck="false"></label>`));
   for (const name of ["", "q q", "1q", null]) assert.throws(() => ui.searchPill({ id: "s", name }), RangeError, String(name));
   assert.throws(() => ui.searchPill({ id: "s", name: "q", label: "" }), TypeError, "a search field is named");
 });
 
-test("fpill, fchip and chipRow: the RunsScreen card's project chips and applied filters, as links a page opens without the script", () => {
-  // The card's project row is a segmented control of buttons (`.projseg`); the console's chips are links, each the runs
-  // page filtered to it, the current one marked by `aria-current` as well as its fill.
+test("fpill and fchip: a filter's pill and the WorkRuns card's applied filters, as links a page opens without the script", () => {
+  // Each pill is a link to the page filtered to it, the current one marked by `aria-current` as well as its fill.
   assert.equal(out(ui.fpill({ label: "All", count: 27, href: "/runs", on: true })), `<a class="fpill fpill--on" href="/runs" aria-current="page">All <b>27</b></a>`);
   assert.equal(out(ui.fpill({ label: ui.ptag("billing"), count: 1204, href: "/runs?project=billing" })), `<a class="fpill" href="/runs?project=billing"><span class="ptag">billing</span> <b>1,204</b></a>`);
   assert.equal(out(ui.fpill({ label: "Only problems", href: "/runs?problems=1" })), `<a class="fpill" href="/runs?problems=1">Only problems</a>`);
@@ -1023,31 +947,10 @@ test("fpill, fchip and chipRow: the RunsScreen card's project chips and applied 
   const fchip = ui.fchip({ label: "Outcome", value: "failed", href: "/runs?project=web" });
   const chip = out(fchip);
   assert.equal(chip, `<span class="chip">Outcome: <span class="code">failed</span><a class="chip__x" href="/runs?project=web" aria-label="Remove Outcome"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"></use></svg></a></span>`);
-  const row = out(ui.chipRow([fchip, ui.btn({ kind: ["sm", "ghost"], label: "Clear filters", href: "/runs" })], { label: "Applied filters" }));
-  assert.equal(row, `<div class="chiprow" role="group" aria-label="Applied filters">${chip}<a class="btn btn--sm btn--ghost" href="/runs">Clear filters</a></div>`);
   for (const bad of [Number.NaN, "27", Infinity]) assert.throws(() => ui.fpill({ label: "All", count: bad, href: "/runs" }), TypeError, String(bad));
   assert.throws(() => ui.fpill({ label: "x", href: "?project=web" }), RangeError, "a console link");
   assert.throws(() => ui.fchip({ label: html`<b>x</b>`, value: "y", href: "/runs" }), TypeError, "a chip's label is text: it names its remove link");
   assert.throws(() => ui.fchip({ label: "x", value: "y", href: "https://evil.example/" }), RangeError);
-  assert.throws(() => ui.chipRow("x", { label: "r" }), TypeError);
-  assert.throws(() => ui.chipRow([], {}), TypeError, "a row is named");
-});
-
-test("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs, a lower bound said in words, an item off a phone", () => {
-  // The card's `.runs-k` items under the kit's names: the count in bold over its label with the status's icon, the
-  // tone on the item; a neutral item (the spend) has no tone and no icon.
-  const card = onCard("RunsScreen", `<a class="runs-k tone-failed" href="#"><b>1</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg>failed</span></a>`) + onCard("RunsScreen", `<a class="runs-k" href="#"><b>$6.13</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>metered spend</span></a>`);
-  const strip = out(ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: "/runs?outcome=failed" }, { n: "$6.13", label: "metered spend", href: "/spend" }], { label: "Runs that ended in the last 24 hours" }));
-  const items = fromCard(hrefs(card, "/runs?outcome=failed", "/spend")).replaceAll("runs-k", "sumstrip__i").replace(onCard("RunsScreen", `<svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"></use></svg>`), "");
-  assert.equal(strip, `<ul class="sumstrip" aria-label="Runs that ended in the last 24 hours">${items.replace(/<a /g, "<li><a ").replace(/<\/a>/g, "</a></li>")}</ul>`);
-  // A count is grouped; a lower bound says "at least" before it; an item with no link is text; one off a phone says so.
-  const more = out(ui.sumStrip([{ n: 2000, label: "completed", status: "ok", floor: true }, { n: 3, label: "awaiting input", status: "parked", hidePhone: true }], { label: "s" }));
-  assert.equal(more, `<ul class="sumstrip" aria-label="s"><li><span class="sumstrip__i tone-ok"><b><small>at least</small> 2,000</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"></use></svg>completed</span></span></li><li class="hide-phone"><span class="sumstrip__i tone-parked"><b>3</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"></use></svg>awaiting input</span></span></li></ul>`);
-  assert.throws(() => ui.sumStrip([{ n: 1, label: "x", status: "warn" }], { label: "s" }), RangeError, "a status is a STATUS kind");
-  assert.throws(() => ui.sumStrip([{ n: 1, label: "x", tone: "ok" }], { label: "s" }), RangeError, "an unknown item option");
-  for (const bad of [Number.NaN, null, undefined, {}]) assert.throws(() => ui.sumStrip([{ n: bad, label: "x" }], { label: "s" }), TypeError, String(bad));
-  assert.throws(() => ui.sumStrip([{ n: 1, label: "x", href: "javascript:alert(1)" }], { label: "s" }), RangeError);
-  assert.throws(() => ui.sumStrip([], {}), TypeError, "a strip is named");
 });
 
 test("a question's forms on its record: a button per choice, approve and decline, or a box; and its withdraw", () => {
@@ -1145,13 +1048,13 @@ test("hostile text is escaped and its control bytes scrubbed in every helper tha
     ui.btn({ label: H, href: "/runs?q=<x>" }), ui.btn({ kind: "round", icon: "pause", label: H }), ui.btn({ label: H, name: H, value: H }),
     // PR 3's marks.
     ui.slots({ run: 1, label: H }), ui.capsule({ name: H, window: H, pct: 50, hold: 80 }), ui.capsule({ name: "x", window: "y", pct: 50, label: H }),
-    ui.spendDots({ hours: [1], label: H }), ui.waitBar([{ icon: "slot", count: 1 }], { label: H }),
+    ui.spendDots({ hours: [1], label: H }),
     ui.rowPill({ items: [H], end: { text: H, status: "attention" }, action: { label: H, href: "/run?id=\"><script>" } }), ui.rowPill({ items: [], end: H }), ui.rowPill({ items: [], end: { text: H, faint: true } }),
     ui.actForm({ action: "x", hidden: [["n", H]], label: H }),
     // PR 4's filters and summaries.
-    ui.searchPill({ id: "s", name: "q", value: H, label: H, placeholder: H }), ui.filterToggle({ label: H, count: 2 }),
-    ui.fpill({ label: H, count: 1, href: "/runs?q=\"><script>" }), ui.fchip({ label: H, value: H, href: "/runs?q=\"><script>" }), ui.chipRow([H], { label: H }),
-    ui.sumStrip([{ n: H, label: H, status: "failed", href: "/runs?q=\"><script>" }], { label: H }), ui.tbl({ label: "t", heads: ["a"], rows: [{ group: H }, [H]] }),
+    ui.searchPill({ id: "s", name: "q", value: H, label: H, placeholder: H }),
+    ui.fpill({ label: H, count: 1, href: "/runs?q=\"><script>" }), ui.fchip({ label: H, value: H, href: "/runs?q=\"><script>" }),
+    ui.tbl({ label: "t", heads: ["a"], rows: [{ group: H }, [H]] }),
   ];
   for (const f of frags) {
     const s = out(f);
@@ -1178,9 +1081,8 @@ test("every link form the kit writes passes the page reference rule (assertOwnRe
     ui.outLink({ href: docsHref("docs/reasons.md#scope-cap"), label: "the reasons docs", code: true }),
     ui.outLink({ href: docsHref("docs/triggers.md"), label: "What triggers can do", btn: "ghost" }),
     ui.field({ label: "Answer", id: "answer", control: ui.textarea({ id: "answer" }), hint: "h", error: "e" }),
-    // PR 4's: the filter pills and chips, and the summary strip's links.
-    ui.chipRow([ui.fpill({ label: "web", count: 2, href: ui.pageHref(PAGES, "runs", { project: "web" }), on: true }), ui.fchip({ label: "Outcome", value: "failed", href: ui.pageHref(PAGES, "runs") })], { label: "Filters" }),
-    ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: ui.pageHref(PAGES, "runs", { outcome: "failed" }) }], { label: "Runs" }),
+    // PR 4's: the filter pills and chips.
+    ui.fpill({ label: "web", count: 2, href: ui.pageHref(PAGES, "runs", { project: "web" }), on: true }), ui.fchip({ label: "Outcome", value: "failed", href: ui.pageHref(PAGES, "runs") }),
     ui.searchPill({ id: ui.SEARCH_ID, name: "q" }),
   ].map(String);
   // A page around them: the sprite every icon names, the skip link's target, and the element `#why` names.
@@ -1321,9 +1223,9 @@ test("every icon a fragment uses is a symbol in the sprite, and every class it w
   }
   assert.equal(used.size, ICON_NAMES.length, "the sweep drew every icon");
   // Every class the kit writes (and the samples' own `code`, `link` and `reason`) is a class PULSE_CSS has a rule for,
-  // or one of the few the console styles itself where bundle.css has none (the kit's header): the summary strip, a
-  // table's day rows and a chip row in the runs page's rules, a question's form in the Question card's own. Each of those is named, so a class added to the kit that nothing styles fails.
-  const own = new Map([[RUNS_CSS, ["chip__x", "chiprow", "sumstrip", "sumstrip__i", "tbl-group"]], [QCARD_CSS, ["qform", "qform__act"]]]);
+  // or one of the few the console styles itself where bundle.css has none (the kit's header): a question's form in the
+  // Question card's own rules. Each of those is named, so a class added to the kit that nothing styles fails.
+  const own = new Map([[QCARD_CSS, ["qform", "qform__act"]]]);
   const styledBy = (css, c) => selectorsOf(css).some((sel) => new RegExp(`\\.${c.replace(/[-_]/g, "\\$&")}(?![a-z0-9_-])`).test(sel));
   const classes = new Set(OUT.flatMap((s) => Array.from(s.matchAll(/\sclass="([^"]*)"/g), (m) => m[1].split(" "))).flat());
   for (const c of classes) {

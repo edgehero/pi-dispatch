@@ -778,7 +778,7 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
   const body = JSON.parse(state.text);
   assert.equal(body.counts.waiting, 2);
   assert.equal(body.failed.rows[0].failedReason, "boom", "alice is an operator");
-  assert.deepEqual(modules.fleet.asked.slice(askedBefore), [{ work: true }], "/api/state reads one snapshot, asks it for no waiting job, and asks for the lanes of work in flight (issue #1309)");
+  assert.deepEqual(modules.fleet.asked.slice(askedBefore), [{ work: true, refusedHosts: true }], "/api/state reads one snapshot, asks it for no waiting job, and asks for the lanes of work in flight (issue #1309) and the refused hosts' counts (issue #1416)");
 
   // The page deps the CLI built: the reader, a 30 s insights cache over the real assembler's call shape, the audit read.
   const page = await http(port, { path: "/fleet", headers: { cookie } });

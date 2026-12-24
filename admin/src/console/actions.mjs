@@ -68,7 +68,7 @@ import { createHash } from "node:crypto";
 import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { NO_LIMIT_CONFIRM, NO_LIMIT_WORDS, isNoLimit, noLimitConfirmLines, noLimitFacts, turnsText } from "../no-limit-words.mjs";
+import { NO_LIMIT_WORDS, isNoLimit, noLimitConfirmLines, noLimitFacts, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
@@ -82,7 +82,9 @@ import { outcomeKey, recordReason } from "../words.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
+import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
 import { councilStands } from "../council-view.mjs";
+import { projectAt } from "../write-plans.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
@@ -91,7 +93,8 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html, raw } from "./html.mjs";
-import { ASKED_BY_HEADER, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
+import { seenOf } from "../chat-cards.mjs";
+import { ASKED_BY_HEADER, CHAT_CARD_MOVED, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback, icon } from "./kit.mjs";
 import * as ui from "./kit.mjs";
@@ -115,26 +118,37 @@ import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachC
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
+import { dropKept, keepAsked, keepNow, keptByAnswer } from "./project-keep.mjs";
+import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from "./decision-actions.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
+import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
+import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 import { PROJECT_VIEW_ACTIONS, PROJECT_VIEW_UNASKABLE, PROJECT_VIEW_WRITE_RULES } from "./project-view-actions.mjs";
 // Issue #1242: a project's council, its settings, its mandate and its notes.
+import { CHANGE_ACTION_NAMES, CHANGE_WRITE_RULES, changeActions } from "./protected-change-part.mjs";
 import { COUNCIL_ACTION_NAMES, COUNCIL_WRITE_RULES, councilActions } from "./council-actions.mjs";
 // Issue #1358: a task a person writes here, made by a worker that serves its repository (new-task-actions.mjs).
 import { NEW_TASK_ACTIONS, newTaskWriteRules } from "./new-task-actions.mjs";
 import { GOAL_ACTIONS, GOAL_WRITE_RULES } from "./goal-actions.mjs";
 import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mjs";
 import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
+// Issue #1241: a person lets a project's council decide, and takes that back.
+import { COUNCIL_DECIDE_ACTION_NAMES, COUNCIL_DECIDE_WRITE_RULES, councilDecideActions } from "./council-decide-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
+import { reserveText } from "./reserve-words.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
+import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_RULES, rerunAfterUpgrade } from "./fleet-upgrade-actions.mjs";
+import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
+import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions } from "./egress-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
 // Issue #1293 (PR 4): a host's settings and this console's own restart (host-settings.mjs).
 import { CONSOLE_RESTART_ACTION, CONSOLE_RESTART_ACTIONS, HOST_SETTING_ACTIONS, HOST_SETTING_ACTION_NAMES, HOST_SETTING_WRITE_RULES } from "./host-settings.mjs";
@@ -210,18 +224,18 @@ export function auditedAsText(action) {
  * binds, and sent once; no other ask reaches a `chat-card` action, and a card asks for nothing else.
  */
 export const CHAT_CARD_REFUSALS = Object.freeze({
-  needsCard: "an answer or a To do through the fleet chat is previewed from its own card, which names it; nothing was previewed",
-  answersOnly: "a fleet chat answer card asks for an answer, a decision or a To do alone; nothing was previewed",
-  gone: "the fleet chat drafted no such answer card in your conversation; nothing was previewed",
+  needsCard: "an answer or a To do through the Assistant is previewed from its own card, which names it; nothing was previewed",
+  answersOnly: "an Assistant answer card asks for an answer, a decision or a To do alone; nothing was previewed",
+  gone: "the Assistant drafted no such answer card in your conversation; nothing was previewed",
   sent: "this card's answer was already sent; nothing was previewed",
-  notThis: "this is not the answer on the fleet chat's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
+  notThis: "this is not the answer on the Assistant's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
 });
 /** The same four for the Undo of what the fleet chat did alone (issue #1242): it stands on the line that says what was done, and is pressed there once. */
 const CHAT_UNDO_REFUSALS = Object.freeze({
-  needsCard: "an Undo through the fleet chat is pressed on the line that says what it did; nothing was previewed",
-  gone: "the fleet chat made no such change in your conversation, or it is too long ago; nothing was previewed",
+  needsCard: "an Undo through the Assistant is pressed on the line that says what it did; nothing was previewed",
+  gone: "the Assistant made no such change in your conversation, or it is too long ago; nothing was previewed",
   sent: "this change was put back already; nothing was previewed",
-  notThis: "this is not the Undo on the fleet chat's line; press it there; nothing was previewed",
+  notThis: "this is not the Undo on the Assistant's line; press it there; nothing was previewed",
 });
 /**
  * "Run after" on Fire now and Re-run (issue #1126): `{ at }`, null for a start now, or `{ refusal }`. A person's field
@@ -406,29 +420,7 @@ function readNow(fs, path) {
 
 // ---- the reserve -------------------------------------------------------------------------------------------------------
 
-/** What a paid action will hold, in words (CONST-BUDGET-BEFORE-TOKENS: the worker reserves at pickup; this says what). */
-export function reserveText(r) {
-  if (!r) return null;
-  // Issue #1293 (PR 6c): a model canary's replays, one at a time, each its share; the cap is what they hold together.
-  if (r.canary) return `It runs ${plural(r.runs, "replay")}, one at a time, each holding 1 job slot and at most $${formatMicros(r.shareMicros)} in each dollar window that applies; together at most $${formatMicros(r.dollarsMicros)}.`;
-  if (r.bulk) {
-    const known = r.slots - r.unknown;
-    const dollars = r.dollarsMicros > 0 ? ` and $${formatMicros(r.dollarsMicros)}${r.unknown > 0 ? ` for the ${plural(known, "job whose reserve is", "jobs whose reserve is")} known` : ""} in each dollar window that applies` : "";
-    // A list of one is "It holds", as a single act's sentence reads; "Together they" is for two or more.
-    return `${r.slots === 1 ? "It holds" : "Together they hold"} ${plural(r.slots, "job slot")}${dollars}${r.unknown > 0 ? `; the reserve of ${plural(r.unknown, "job")} is unknown (${r.unknown === 1 ? "its" : "their"} data could not be read), so the total is at least this` : ""}.`;
-  }
-  if (r.unknown) return "Reserve unknown: the job's data could not be read, so what the worker will hold for it cannot be said.";
-  if (r.invalid) return `The deployment's dollar setting does not parse (${r.invalid}), so the worker refuses every job until it is fixed.`;
-  if (r.pool) return poolReserveText(r);
-  if (r.drawn) return drawnReserveText(r);
-  if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
-  if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
-  // Issue #1456 (the WorkConfirm card's No limit): its automation lifted its own dollar cap, and what still stops it is said.
-  if (r.noLimit && !Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot. ${NO_LIMIT_CONFIRM.noCap}`;
-  if (r.noLimit) return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (this deployment's cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. ${NO_LIMIT_CONFIRM.lifts} What can still stop it: that $${formatMicros(r.dollarsMicros)}, ${NO_LIMIT_CONFIRM.rest}`;
-  if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.";
-  return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (the per-job cap) in each dollar window that applies, until it settles.`;
-}
+export { reserveText };
 
 /**
  * The reserve of each listed failed job (issue #642: a retry is paid, the worker reserves again at pickup): the
@@ -458,7 +450,7 @@ async function retryReserves(ctx, jobs) {
  * and package canary previews use it; a re-run's confirm reads it again, so a figure that moved asks for a new preview. A
  * fork (its reserve is part of what the worker checks) and a trigger add keep `reserveInputs`, so their figure is the cap.
  */
-async function reserveInputsLive(ctx) {
+export async function reserveInputsLive(ctx) {
   const inputs = reserveInputs(ctx);
   const read = ctx.a.readSubscriptionStatus;
   if (typeof read !== "function") return inputs;
@@ -609,7 +601,8 @@ function planned(result) {
   if (result?.refusal) return { refusal: String(result.refusal), ...(Number.isInteger(result.status) ? { status: result.status } : {}) };
   if (result?.unchanged) return { unchanged: String(result.unchanged) };
   if (!result?.plan) return { refusal: "the change could not be planned" };
-  return { plan: result.plan, ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
+  // `settles` (issue #1568): what the answer settles of its question, for a project to keep (project-keep.mjs).
+  return { plan: result.plan, ...(result.settles !== undefined ? { settles: result.settles } : {}), ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
 }
 
 /**
@@ -716,7 +709,7 @@ const withinText = ({ minutes }) => (Number.isSafeInteger(minutes) ? `within its
  * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
  * null for their own words, which no council chose. A record that is not read in time says nothing.
  */
-async function councilLines(ctx, asks, key) {
+async function councilLines(ctx, asks, key, rows = null) {
   const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
   const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
   if (record === null || record.taken || typeof record.project !== "string") return [];
@@ -724,7 +717,14 @@ async function councilLines(ctx, asks, key) {
   if (record.state === "voting") {
     return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${withinText(record)}: its votes stay beside your answer as advice.`];
   }
-  if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
+  if (record.state !== "finished" || record.mode !== "shadow") return [];
+  // A set counts whole (issue #1566): one other choice, or words of their own, is one miss. One that asks something back counts neither way.
+  if (Array.isArray(record.questions)) {
+    if (rows === null || record.questions.some((q) => q.would === null) || !record.questions.every((q) => rows.some((row) => row?.key === q.key && (row.choice !== undefined || row.words !== undefined)))) return [];
+    const others = record.questions.flatMap((q, i) => (rows.find((row) => row.key === q.key).choice === q.would ? [] : [String(i + 1)]));
+    return [`Counts in ${record.project}'s shadow record: its council would choose ${others.length === 0 ? "the same on every question" : `another on question ${others.join(", ")}, so it counts as a miss`}.`];
+  }
+  if (typeof record.would !== "string" || key === null) return [];
   return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
 }
 /** A preview's lines with the council's before the last, which says how the answer is audited. */
@@ -744,7 +744,10 @@ function switchSnapshotOf(ctx, timeoutMs = SNAPSHOT_TIMEOUT_MS) {
  * The line a paid preview adds when a run like its own is already queued or running, or could not be looked for
  * (issue #961, the read model's `alreadyQueuedLine`): a warning in the preview's own text, never a refusal.
  */
-const alreadyLine = (ctx, what, already, counts = false) => (typeof ctx.a.rm?.alreadyQueuedLine === "function" ? ctx.a.rm.alreadyQueuedLine(what, already, { counts }) : null);
+const alreadyLine = (ctx, what, already, counts = false, fork = false) => (typeof ctx.a.rm?.alreadyQueuedLine === "function" ? ctx.a.rm.alreadyQueuedLine(what, already, { counts, ...(fork ? { fork } : {}) }) : null);
+
+/** The line a re-run's or a fork's preview adds where whether the run still goes on was not read (issue #1360), or none. */
+const goesOnUnread = (ctx, jobId, read) => (read?.goesOnUnread === true && typeof ctx.a.rm?.goesOnUnreadLine === "function" ? [ctx.a.rm.goesOnUnreadLine(jobId)] : []);
 
 /** What a paid start that queued nothing adds once its count against the hour was made: nothing is given back. */
 export const START_USED = "One start of this hour's dispatch_run allowance was used.";
@@ -1377,7 +1380,7 @@ function triggerSwitch(name, off) {
   return {
     ...action,
     // The fleet chat made it alone, so its line names the automation and not the action: a person sees which one rests.
-    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.notes ?? [])] }),
+    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.goesOn ? [plan.goesOn] : []), ...(plan.notes ?? [])] }),
     async preview(body, ctx) {
       const out = await action.preview(body, ctx);
       if (out.policyEvidence === undefined) return out;
@@ -1588,6 +1591,7 @@ const configActions = [
     },
   })),
   ...councilActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
+  ...councilDecideActions({ fileAction, write: writeProjectsOf, text: str }),
   optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
@@ -1835,6 +1839,9 @@ const todoChange = (name, change, read, words) => ({
 const askLine = (ask, plan) => (typeof ask === "string" && ask !== "" ? `pi asked${typeof plan?.target === "string" && plan.target !== "" ? ` on ${plan.target} (${FORGE_LABELS[plan.forge] ?? plan.forge})` : ""}: “${ask}”` : null);
 
 /** Issue #1566: what a question back does, over the answers sent with it. */
+/** Issue #1567: what an answer does where the sandbox that asked still waits, and what a question back does there. */
+const GOES_ON = "The run that asked still waits in its sandbox, so it goes on with this answer in the same conversation, once it holds what is left of its limit again. If its sandbox closes before that, the worker starts a new run of the flow that asked instead.";
+const BACK_WHERE_IT_WAITS = `The same run answers you and waits in its sandbox again, which costs a model call or more of its own limit. One sandbox takes ${PAUSE_ASKS_MAX} questions back; after that, each starts a new run.`;
 const SET_ASKS_FIRST = "pi answers your question first and then asks again what is still open. What you answered already goes with it and stands.";
 
 /** The label of the choice a resumed question's reply carries (`Chosen: <key> (<label>)`, #1165), or null for any other. */
@@ -1926,6 +1933,8 @@ export function runFieldsLines(f, lead, under = null) {
     ...(Array.isArray(f.privateEndpoints) && f.privateEndpoints.length > 0 ? [`private endpoints ${fieldText(f.privateEndpoints)}`] : []),
     // Issue #1409: only when set, so every other preview reads as it did.
     ...(typeof f.thinkingLevel === "string" ? [`thinking ${fieldText(f.thinkingLevel)}, or the nearest level each model has`] : []),
+    // Issue #1321: the same, for the labels its machine must hold.
+    ...(Array.isArray(f.requires) && f.requires.length > 0 ? [`only on a machine labelled ${fieldText(f.requires)}`] : []),
     ...(f.mayMerge === true ? ["may merge through the forge’s checks and approvals"] : []),
   ];
   return [`${lead}: ${parts.join("; ")}`];
@@ -2075,6 +2084,7 @@ function failedAll({ name, kind, verb, fn }) {
         // The filter rides the ticket for the banner after the write (`WRITE_RULES` `done`); the apply never reads it.
         payload: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) },
         reserve: reserves ? bulkReserve(jobs.map(reserveOf)) : null,
+        ...(verb === "Retry" && judged === null ? { supersededUnread: true } : {}),
         summary: [`${verb} ${plural(jobs.length, "failed job")}${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
         barLines: [...lines, ...(past ? [past.bar] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
       };
@@ -2105,6 +2115,8 @@ export function waitingLine(row) {
 
 /** What a queued job's cancel does, the preview's last line. */
 const CANCEL_QUEUED_LINE = "It is removed from its queue before it starts; the run records of other jobs are not touched.";
+/** The same of a job its machine lost, which would run once more (issue #1422). */
+const CANCEL_LOST_LINE = "Its machine stopped while it ran, and it would run once more by itself. It does not, and its item is told so.";
 
 /** What a cancel does to the approval request its job answers (issue #1357, `planCancelQueued`'s `approval`), or null. */
 const CANCEL_APPROVAL_LINES = Object.freeze({
@@ -2130,6 +2142,24 @@ function cancelEndsLines(plan, ctx) {
   const question = plan?.question === "endsOpen" && agentActs(ctx) ? "waits" : plan?.question;
   return [...(Object.hasOwn(CANCEL_APPROVAL_LINES, plan?.approval ?? "") ? [CANCEL_APPROVAL_LINES[plan.approval]] : []), ...(Object.hasOwn(CANCEL_QUESTION_LINES, question ?? "") ? [CANCEL_QUESTION_LINES[question](questionNamed(plan.questionAsked))] : [])];
 }
+/**
+ * Issue #1241: whether cancelling `jobId` is a person's no to the council that let it go on: `{ project, falls }`, `falls` where that puts it back in shadow, or null for every other
+ * run, for one a person said no to already, and for an agent's cancel, which says nothing of what a person thinks.
+ */
+async function councilNoOf(ctx, jobId) {
+  const fleet = ctx.a.fleet;
+  if (agentActs(ctx) || typeof fleet?.councils?.ofRun !== "function") return null;
+  try {
+    const council = await fleet.councils.ofRun(jobId);
+    if (council === null || council.person !== null) return null;
+    const at = projectAt(ctx.a.paths, council.project, ctx.fs);
+    const stands = at.refusal || typeof fleet.councilSwitch?.standing !== "function" ? null : await fleet.councilSwitch.standing(at.cur);
+    return { project: council.project, falls: stands?.afterNo?.falls === true, next: stands?.afterNo ?? null };
+  } catch { return null; }
+}
+const councilNoLines = (no) => (no === null ? [] : [`${no.project}'s council let this run go on, so this is a person's no to it.${no.falls ? ` With it ${no.next.agreed} of its newest ${no.next.requests} agreed, and ${COUNCIL_BAR.agreed} have to, so it goes back to shadow.` : ""}`]);
+/** The same in the banner, after what was cancelled. `done` is the act's own tense for one that stops a moment later. */
+const councilNoDone = (no, when = "is back in shadow") => (no === null || no === undefined ? "" : `, a no to ${no.project}'s council${no.falls ? `, which ${when}` : ""}`);
 /** Those lines for a held job, whose own row says nothing of what it answers: the same planner's, and none where it has none. */
 async function heldEndsLines(ctx, jobId) {
   if (typeof ctx.a.rm.planCancelQueued !== "function") return [];
@@ -2230,9 +2260,10 @@ const jobActions = [
     bulk: false,
     movesTask: true,
     needs: FLEET_NEEDS,
-    async preview(body) {
+    async preview(body, ctx) {
       const jobId = jobIdOf(body);
-      return { target: jobId, payload: { jobId }, summary: [`Cancel running job ${jobId}`, "The worker that owns it is asked to stop its container; it answers within 10 seconds or the cancel says so."] };
+      const no = await councilNoOf(ctx, jobId);
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel running job ${jobId}`, "The worker that owns it is asked to stop its container; it answers within 10 seconds or the cancel says so.", ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.fleet.cancelActive({ jobId: entry.payload.jobId });
@@ -2256,7 +2287,8 @@ const jobActions = [
       if (!s.snapshot) return s;
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
-      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId))] };
+      const no = await councilNoOf(ctx, jobId);
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
@@ -2319,11 +2351,18 @@ const jobActions = [
       if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
+      if (typeof p.machine === "string") {
+        return {
+          target: jobId, payload: { jobId, queue: p.queue }, expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter, machine: p.machine },
+          summary: [`Cancel job ${jobId}${p.target ? ` (${p.target})` : ""}, which waits for its machine ${p.machine}`, CANCEL_LOST_LINE], barLines: [CANCEL_LOST_LINE],
+        };
+      }
       const why = waitingLine(p.waiting);
-      const ends = cancelEndsLines(p, ctx);
+      const no = await councilNoOf(ctx, jobId);
+      const ends = [...cancelEndsLines(p, ctx), ...councilNoLines(no)];
       return {
         target: jobId,
-        payload: { jobId, queue: p.queue },
+        payload: { jobId, queue: p.queue, no },
         // What the confirm holds the job to: where it was found, and that it has still made no attempt and never stalled.
         expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter },
         summary: [`Cancel queued job ${jobId}${p.target ? ` (${p.target})` : ""}`, ...(why ? [why.text] : []), CANCEL_QUEUED_LINE, ...ends],
@@ -2419,16 +2458,20 @@ const jobActions = [
       const point = typeof selectedPoint === "string" ? /^([A-Za-z0-9_-]{1,128}):(before|at)$/.exec(selectedPoint) : null;
       if (selectedPoint !== undefined && (!point || entry !== undefined || position !== undefined)) return { refusal: "fork-point-invalid" };
       const request = { jobId, entry: point ? point[1] : entry, position: point ? point[2] : position ?? "before", provider, model, thinking, message };
-      const got = planned(await rm.planRunFork({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now }));
+      const read = await rm.planRunFork({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const got = planned(read);
       if (!got.plan) return got;
       const p = got.plan;
-      return { target: jobId, payload: { plan: p }, reserve: p.reserve ?? null,
+      const already = alreadyLine(ctx, `a run of flow ${String(p.job.flow)} on this item`, read.already, false, true);
+      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null,
         afterDigest: sha256(JSON.stringify(request)),
-        summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now")] };
+        summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
+        // What was typed, to the person who typed it alone: the audit row holds the request's digest (`afterDigest`).
+        ...(p.job.fork.message ? { diff: textHtml(p.job.fork.message) } : {}) };
     },
     async apply(entry, ctx) {
       const { rm, paths } = ctx.a;
-      const res = await rm.enqueueRunFork(entry.payload.plan, { url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const res = await rm.enqueueRunFork(entry.payload.plan, { goesOnUnread: entry.payload.goesOnUnread === true, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
       return funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
     },
   },
@@ -2516,9 +2559,10 @@ const jobActions = [
       return {
         target: jobId,
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
-        payload: { plan: p },
+        payload: { plan: p, ...(read?.goesOnUnread === true ? { goesOnUnread: true } : {}) },
         reserve: p.reserve ?? null,
-        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
+        ...(read?.already ? { already: true } : {}),
+        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
       };
     },
     async apply(entry, ctx) {
@@ -2536,6 +2580,10 @@ const jobActions = [
       const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false, ...(Number.isSafeInteger(datedAt) ? { after: datedAt } : {}) });
       // A re-plan whose reads went unanswered (issue #961) showed no change: nothing was sent, and Valkey is why.
       if (fresh?.unread === true) return { unreachable: true };
+      // Whether it still goes on was read at the preview and is not now: the person was not told that this may be a second run beside it.
+      if (fresh?.goesOnUnread === true && entry.payload.goesOnUnread !== true) return { unreachable: true };
+      // Issue #1360: what the planner refuses now it refuses in its own words, a run that is at work again among them.
+      if (typeof fresh?.refusal === "string") return { invalid: fresh.refusal };
       if (!fresh?.plan || rerunAuthorityDigest(fresh.plan) !== entry.expect?.rerunAuthority) return { invalid: "The re-run source or current trigger changed; preview the run again before enqueueing." };
       let counted = false;
       if (ctx.session?.role === "agent" || ctx.surface === "tool") {
@@ -2546,6 +2594,8 @@ const jobActions = [
       // `counted` (issue #987): an add that was not confirmed says the start this confirm counted was used.
       const res = await ctx.a.rm.enqueueRerun(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now, ...(counted ? { counted: true } : {}) });
       const out = funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
+      // Issue #1361: a refused run that was run again here is not run again with the ones a fleet upgrade left.
+      if (out.ok && entry.payload.plan.touchSource) await ctx.a.fleetUpgrade?.settleRerun?.(entry.target, true)?.catch(() => {});
       // An agent's re-run was counted against the hour before this: an answer that queued nothing says the start is gone.
       if (counted && typeof out.invalid === "string" && out.partial !== true) return { ...out, invalid: `${out.invalid}${/[.!?]$/.test(out.invalid) ? "" : "."} ${START_USED}` };
       if (counted && out.unreachable) return { invalid: `Nothing was queued and one start of this hour's dispatch_run allowance was used: the queue could not be reached`, partial: true };
@@ -2569,22 +2619,26 @@ const jobActions = [
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const answerText = typeof body.text === "string" ? body.text : "";
       const text = body.decision === "approve" ? "/approve" : body.decision === "decline" ? `/decline${answerText.trim() ? ` ${answerText.trim()}` : ""}` : answerText;
+      const keep = str(body, "keep", { max: 64 }) ?? null;
       const { rm, paths } = ctx.a;
       // `by` is the session's token name, never anything the body says: the trail comment names who answered.
-      const got = planned(await rm.planParkedAnswer({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: paths.triggersPath ?? null, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}), ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
+      const request = { jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}) };
+      const got = planned(await rm.planParkedAnswer({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      const kept = await keepAsked(keep, got.settles, ctx);
+      if (kept.refusal) return kept;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
-      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice);
+      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
       return {
         target: jobId,
-        payload: { plan: p, says: said },
+        payload: { plan: p, says: said, keep: kept.keep, request },
         about: said.about,
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, council), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -2600,7 +2654,10 @@ const jobActions = [
         }
         if (!current || current.digest !== source.draftDigest || current.meta?.draftRunId !== source.draftRunId) return { invalid: "The draft changed or expired; reload the run and preview the answer again." };
       }
-      const res = await ctx.a.rm.enqueueParkedAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl });
+      const { rm, paths } = ctx.a;
+      // Issue #1360: planned again over the same words, so a question that closed since the preview queues nothing.
+      const again = () => rm.planParkedAnswer({ ...entry.payload.request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const res = await rm.enqueueParkedAnswer(entry.payload.plan, { url: paths.valkeyUrl, again });
       const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
       const p = entry.payload.plan;
       if (out.ok && p.job?.console?.draftRunId) {
@@ -2609,6 +2666,8 @@ const jobActions = [
           if (!tracked) out.warning = "draft-tracking-incomplete";
         } catch { out.warning = "draft-tracking-incomplete"; }
       }
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
       return out;
     },
   },
@@ -2633,19 +2692,24 @@ const jobActions = [
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
       if (body.decision !== undefined && body.decision !== "" && !["approve", "decline", "choice"].includes(body.decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
-      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : null;
-      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule).
+      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule). Issue #1566: the
+      // task's form sends the picked choice, or the person's own words, and no decision beside either, so a choice alone is one.
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
-      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const keep = str(body, "keep", { max: 64 }) ?? null;
+      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
+      const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name };
+      const got = planned(await ctx.a.rm.planQuestionAnswer({ ...request, url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      const kept = await keepAsked(keep, got.settles, ctx);
+      if (kept.refusal) return kept;
       if (typeof p.resident === "string") {
         // Issue #1166: the answer as the resident's file will carry it, its words in the preview alone.
         const said = p.choice ? `/choose ${p.choice.key}` : p.decision === "approved" ? "/approve" : p.decision === "declined" ? `/decline${p.text ? ` ${p.text}` : ""}` : p.text;
         const verb = p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for` : p.decision === "approved" ? "Approve" : p.decision === "declined" ? "Decline" : "Answer";
         return {
           target: p.id,
-          payload: { plan: p },
+          payload: { plan: p, request },
           about: got.ask ? `${p.resident} asked${got.item ? ` on ${got.item}` : ""}: “${got.ask}”` : null,
           reserve: null,
           free: true,
@@ -2657,17 +2721,22 @@ const jobActions = [
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       return {
         target: p.id,
-        payload: { plan: p },
+        payload: { plan: p, keep: kept.keep, request },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
+        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
         diff: textHtml(answer),
       };
     },
     async apply(entry, ctx) {
-      const res = await ctx.a.rm.enqueueQuestionAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
-      return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const { rm, paths } = ctx.a;
+      const again = () => rm.planQuestionAnswer({ ...entry.payload.request, url: paths.valkeyUrl, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), now: ctx.now });
+      const res = await rm.enqueueQuestionAnswer(entry.payload.plan, { url: paths.valkeyUrl, now: ctx.now, again });
+      const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
+      return out;
     },
   },
   {
@@ -2704,6 +2773,7 @@ const jobActions = [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
           "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(p.reviewSays === undefined ? [] : [p.reviewSays]),
           ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,
@@ -2815,15 +2885,18 @@ const jobActions = [
       // Issue #1470: a To do is reported, so it is the report that comes back, and the To do that asks again.
       const what = p.todo === true ? "report" : p.said?.label ? "choice" : { approved: "approval", declined: "decline", question: "question" }[p.said?.decision] ?? "answer";
       const said = p.said?.label ?? p.said?.words ?? null;
+      // Issue #1568: and what it kept for the whole project goes with it.
+      const kept = p.todo === true ? null : await keptByAnswer(p.settles, ctx);
       return {
         target: jobId,
-        payload: { plan: p, item },
+        payload: { plan: p, item, kept },
         summary: [
           `Take back ${p.by === ctx.session.name ? "your" : `${p.by}'s`} ${what} on ${item}`,
           ...(said === null ? [] : [`It says: ${said}`]),
           ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
           p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoDayText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
+          ...(kept === null ? [] : [`It is no longer kept for the whole project ${kept.project} either.`]),
           ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
           "Audited as answer-withdraw, with your name.",
         ],
@@ -2838,6 +2911,8 @@ const jobActions = [
         const undone = await Promise.resolve().then(() => ctx.a.answerer?.takenBack?.({ runId: plan.drafted.draftSourceRunId, draftRunId: plan.drafted.draftRunId, digest: plan.drafted.draftDigest })).catch(() => false);
         if (undone !== true) out.note = "its draft still counts as sent";
       }
+      const stays = out.ok ? await dropKept(entry.payload.kept, ctx) : null;
+      if (stays !== null) out.note = `${out.note ? `${out.note}, and ` : ""}${stays}`;
       return out;
     },
   },
@@ -3731,8 +3806,14 @@ const PAUSE_FIELDS = Object.freeze(["scope", "from", "to", "tz", "days", "dateFr
 const WRITE_RULES = {
   ...SETUP_WRITE_RULES,
   ...HOST_WRITE_RULES,
+  // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+  ...MACHINE_WRITE_RULES,
+  ...FLEET_UPGRADE_WRITE_RULES,
+  "fleet-upgrade-rerun": { ...FLEET_UPGRADE_WRITE_RULES["fleet-upgrade-rerun"], confirmLabel: (out) => bulkPaidLabel("Run again", out) },
   // Issue #1359 (row 11): work on other machines (elsewhere-actions.mjs).
   ...elsewhereWriteRules({ paidLabel, rerunCancel, undoBefore: UNDO_SENTENCES.rerunBefore }),
+  // Issue #1416: the egress lists, at three levels (egress-actions.mjs).
+  ...EGRESS_WRITE_RULES,
   ...HOST_SETTING_WRITE_RULES,
   ...HOST_SECRET_WRITE_RULES,
   ...HOST_AUTH_WRITE_RULES,
@@ -3749,17 +3830,21 @@ const WRITE_RULES = {
   ...FILE_FORM_WRITE_RULES,
   ...FOLLOW_UP_ASK_WRITE_RULES,
   ...SETTLED_WRITE_RULES,
+  ...DECISION_WRITE_RULES,
+  ...PAUSE_WRITE_RULES,
   ...FINISH_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
   ...LIST_WRITE_RULES,
   ...PROJECT_VIEW_WRITE_RULES,
   ...COUNCIL_WRITE_RULES,
+  ...CHANGE_WRITE_RULES,
   ...newTaskWriteRules(paidLabel),
   // Issue #1310: a goal as several tasks, its plan's close, and a refused task tried again (goal-actions.mjs).
   ...GOAL_WRITE_RULES,
   ...taskDraftWriteRules(paidLabel),
   ...folderTaskWriteRules(paidLabel),
+  ...COUNCIL_DECIDE_WRITE_RULES,
   "roadmap-settings": {
     fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     danger: false,
@@ -3820,10 +3905,10 @@ const WRITE_RULES = {
   },
   "fleet-chat-declare": {
     fields: RESIDENT_ENTRY_FIELDS, danger: false,
-    undo: () => "Switch the fleet chat off again (delete its entry)",
+    undo: () => "Switch the Assistant off again (delete its entry)",
     inverse: out => ({ action: "resident-delete", body: { name: out.plan.name } }),
-    confirmLabel: () => "Switch on the fleet chat",
-    done: () => "Switched on the fleet chat; its worker starts it on its next tick",
+    confirmLabel: () => "Switch on the Assistant",
+    done: () => "Switched on the Assistant; its worker starts it on its next tick",
   },
   // Issue #1359: in the WorkAutomations card's words, the starter named by its label.
   "starter-apply": {
@@ -3911,10 +3996,10 @@ const WRITE_RULES = {
   "zero-touch-settle": { fields: [], danger: false, undo: () => "Settled accounting stays recorded until its retention ends; no action ran again.", inverse: none, confirmLabel: () => "Settle pending accounting", done: () => "Settled the pending Zero touch accounting" },
   // Issue #1359: each board change's Undo, Confirm and banner are its preview's (`boardActions`).
   ...Object.fromEntries(["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { fields: ["rule", "expectedVersion", ...(op === "revert" ? ["version"] : []), ...(op === "adopt" ? ["proposalId"] : [])], danger: op !== "unfreeze" && op !== "adopt", undo: (out) => out.plan.undo, inverse: (out) => out.plan.inverse, confirmLabel: (out) => out.plan.confirm, done: (out) => out.plan.done }])),
-  "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}` },
-  "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}` },
+  "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}${councilNoDone(out.payload.no, "goes back to shadow")}` },
+  "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}${councilNoDone(out.payload.no)}` },
   "cancel-all-held": { fields: [], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: (out) => `Cancel ${plural(out.targets?.length ?? 0, "held job")}`, done: bulkDone("Cancelled", "held job") },
-  "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}` },
+  "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}${councilNoDone(out.payload.no)}` },
   // Issues #1336 and #1337: a person's lever on a wait. Neither has an inverse: a start that ran cannot be unrun, and a
   // cooldown the worker set comes back only from the model's next failure.
   "start-now": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.startedNow), inverse: none, confirmLabel: (out) => paidLabel("Start now", out.reserve), done: (out) => `Asked held job ${out.payload.jobId} to start now` },
@@ -3960,7 +4045,7 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
   "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
@@ -3978,7 +4063,7 @@ const WRITE_RULES = {
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
-  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
+  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
   "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoDayText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],
@@ -4005,7 +4090,7 @@ const WRITE_RULES = {
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
   // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.
   "automation-delete": { fields: ["index", "pageDigest"], danger: true, undo: automationDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${out.plan?.name ?? "it"}`, done: (out) => `Deleted ${out.plan?.name ?? "it"}` },
-  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.notes ?? [])].join(". ") },
+  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.goesOn ? [out.plan.goesOn] : []), ...(out.plan.notes ?? [])].join(". ") },
   "trigger-on": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} off again`, inverse: switchBack("trigger-off"), confirmLabel: () => "Switch on", done: (out) => `Switched on ${out.plan.row}; no run was started` },
   "trigger-name": { fields: ["index", "name", "pageDigest"], danger: false, undo: (out) => (out.plan.before === null ? `Take the name off ${out.plan.row} again` : `Call ${out.plan.row} ${out.plan.before} again`), inverse: switchBack("trigger-name", (out) => ({ name: out.plan.before ?? "" })), confirmLabel: (out) => (out.plan?.after === null ? "Take the name off" : "Name it"), done: (out) => (out.plan.after === null ? `Took the name off ${out.plan.row}` : `${out.plan.row.charAt(0).toUpperCase()}${out.plan.row.slice(1)} is called ${out.plan.after}`) },
   "setting-set": { fields: ["key", "value"], danger: false, undo: (out) => settingBack(out, out.plan.key).undo, inverse: (out) => settingBack(out, out.plan.key).inverse, confirmLabel: confirmWord, done: settingDone },
@@ -4624,17 +4709,19 @@ function adoptable(facts, { name, version }) {
 
 /**
  * The configuration actions whose change is a write to VALKEY and to no file a fix could be proven by (issue #987): the
- * applied split's plan and its revert, and the envelope, whose confirm records its digest in Valkey first. A fix's
+ * applied split's plan and its revert, the envelope, whose confirm records its digest in Valkey first, and the switch that lets a council decide (#1241). A fix's
  * accounting is about a file: its row is proven applied, repaired and undone by the changed file's own digest
  * (`trackConfiguration`'s `privateUndo`, the fix store's `repair`), which these do not have (their target is the split,
  * or their digest is the envelope's and not the file's), so a row staged for one could never be settled. And their own
  * answer can be "may or may not", which the tracking around it once replaced with "nothing was changed". They take no
  * `becauseRun`: it is refused by name with every other field they do not take. No page sends it for them.
  */
-const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert"]);
+const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", ...COUNCIL_DECIDE_ACTION_NAMES]);
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
+/** Issue #1416: the egress lists, with the file actions' funnel and the bounded snapshot read. */
+const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf, snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /**
  * Issue #1359 (row 11): work on other machines, with the reserve a paid preview judges and the machines' published schedule facts
  * (each `{ name, fpCron, tz }` from the fleet snapshot), which a copy's preview says its schedules agree with afterwards.
@@ -4646,7 +4733,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4675,7 +4762,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1568: nor an answer taken off a task, nor what the task is done by: a page a job wrote never asks to be allowed to ask again,
 // nor to be judged by less.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+// Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
+// Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -4810,6 +4899,35 @@ function metaOf(action, out, body) {
 }
 
 /**
+ * Issue #1364: an action planned as its own preview plans it, for a card of the Assistant's: the same planner, on the same
+ * services and in the person's own name and role, with no ticket and nothing written. `{ out }`, or `{ refusal }` in the words
+ * the preview would refuse with (a change that changes nothing among them). What a preview would hold until its confirm is let go.
+ */
+export async function planForCard(deps, name, body, session, asked = null) {
+  const action = actionNamed(name);
+  if (!action) return { refusal: "this change has no action of the console's" };
+  const { arrivedOverLan: _lan, ...rest } = deps;
+  const actx = Object.assign(actionCtx({ deps: rest, session }), { asked });
+  const missing = (action.needs ?? []).filter((k) => actx.a[k] === null || actx.a[k] === undefined);
+  if (missing.length > 0) return { refusal: `this console was started without what the ${name} action needs (${missing.join(", ")})` };
+  if (!plainBody(body)) return { refusal: "the change is nested too deep or holds too much" };
+  const unknown = unknownFieldRefusal(action, body);
+  if (unknown !== null) return { refusal: unknown.text };
+  try {
+    const out = await action.preview(body, actx);
+    out?.onDiscard?.();
+    if (out?.refusal) return { refusal: String(out.refusal) };
+    if (out?.unchanged) return { refusal: `${String(out.unchanged)}, so there is nothing to confirm` };
+    return { out };
+  } catch (e) {
+    if (e instanceof BadRequest) return { refusal: e.message };
+    rest.log?.(`console: the ${name} card could not be planned (${codeOf(e)})`);
+    if (e?.valkeyNotSent === true || e?.valkeyMayStillRun === true) return { refusal: VALKEY_UNREACHABLE };
+    return { refusal: "the change could not be worked out here, so no card was made; the console's log has the reason" };
+  }
+}
+
+/**
  * `POST /api/act/<name>/preview`: plan the change, issue the ticket, answer the escaped preview. Writes nothing, and is
  * not audited (only a confirm changes anything). In order: the action's dependencies, the body's shape, the body's
  * keys against the action's `fields`, then the action's own preview. Every answer carries `html`, the bar the slot shows.
@@ -4878,6 +4996,11 @@ export async function previewAction(ctx, action) {
     if (actx.signal?.aborted) {
       out?.onDiscard?.();
       return refuse(ctx, "preview", 409, "the setup preview disconnected; enter its inputs again; nothing was changed");
+    }
+    // Issue #1364: a card that names its entry by a row number, where that row holds another entry since the card was made.
+    if (typeof asked?.seen === "string" && !out?.refusal && !out?.unchanged && seenOf(action.name, body, out) !== asked.seen) {
+      out?.onDiscard?.();
+      return refuse(ctx, "preview", 409, CHAT_CARD_MOVED);
     }
     if (!out?.refusal && !out?.unchanged) meta = metaOf(action, out, body);
   } catch (e) {
@@ -5114,7 +5237,7 @@ export async function confirmAction(ctx, action) {
     const claimed = await Promise.resolve().then(() => deps.chat?.claimCard?.({ person: session.name, conv: chatCard.conv, call: chatCard.call, digest: chatCard.digest, ticket: tag }) ?? { refusal: CHAT_CARD_REFUSALS.gone }).catch(() => ({ unreachable: true }));
     if (claimed?.unreachable) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
     if (claimed?.ok !== true) {
-      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the fleet chat's card was refused, so nothing was sent");
+      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the Assistant's card was refused, so nothing was sent");
       ctx.record({ actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? ctx.route.path : String(entry.target), outcome: "refused", reason: why, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
       return refuse(ctx, "confirm", 409, why, "changed");
     }
@@ -5194,10 +5317,10 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   }
   if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
   if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
-  // Issue #1292: an answer card's confirm. Nothing written (its row refused, or the write refused before anything was
-  // sent): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
+  // Issue #1292: an answer card's confirm. Nothing written (its row refused, the write refused before anything was
+  // sent, or Valkey not answering before it, issue #1360): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
   // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
-  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || (typeof result?.invalid === "string" && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
+  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || ((typeof result?.invalid === "string" || result?.unreachable !== undefined) && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
   // Issue #1357: before any refusal below, since a cancel nobody answered in time may still land.
   if (action.movesTask === true) forgetKept(deps, "forgetLanes");

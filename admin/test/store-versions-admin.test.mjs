@@ -17,6 +17,7 @@ import * as RM from "../src/read-model.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { sandboxRetentionOf } from "../src/sandbox-verdict.mjs";
 import { PAUSE_WINDOW_FIELDS, parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
+import { COUNCIL_MODE_VERSIONS } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECTS_FIELD_VERSIONS, PROJECTS_VERSION, projectsVersionFor } from "@edgehero/pi-dispatch/projects";
 import { versionTableProblems } from "@edgehero/pi-dispatch/store-version";
 import { TRIGGERS_FILE_VERSION, parseTriggersDocument, triggersFileNewer } from "@edgehero/pi-dispatch/triggers";
@@ -143,7 +144,11 @@ test("projectsVersionFor is the lowest version the rows need, never above PROJEC
   assert.equal(projectsVersionFor([{ id: "a", members: [] }], { table, supported: 2 }), 1);
   assert.equal(projectsVersionFor([{ id: "b", members: [], budgetGroup: "x" }], { table, supported: 1 }), 1);
   assert.equal(projectsVersionFor([{ id: "b", members: [], __proto__: { budgetGroup: "x" } }], { table, supported: 2 }), 1, "an inherited field is not the row's");
-  assert.deepEqual(versionTableProblems(PROJECTS_FIELD_VERSIONS, { known: ["id", "name", "members", "roadmap", "followUps", "council"], version: PROJECTS_VERSION }), []);
+  // A council's mode has versions of its own (issue #1241), counted as the field `council.mode` here.
+  const fields = Object.freeze({ ...PROJECTS_FIELD_VERSIONS, "council.mode": Math.max(...Object.values(COUNCIL_MODE_VERSIONS)) });
+  assert.deepEqual(versionTableProblems(fields, { known: ["id", "name", "members", "roadmap", "followUps", "council", "council.mode", "egress"], version: PROJECTS_VERSION }), []);
+  const council = (mode) => projectsVersionFor([{ id: "a", members: [], council: { mode, members: [], mandate: { classes: [], gates: [] } } }]);
+  assert.deepEqual([council("shadow"), council("decide")], [4, 5]);
 });
 
 test("planProjectsWrite writes the version projectsVersionFor computes, never a literal: both are 1 today, so only its source can tell (#761)", () => {

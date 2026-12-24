@@ -55,6 +55,10 @@ Then the event's own keys. A value that cannot be stated as its closed code is w
 | `receipt` | worker | optional mirror of an original GitHub poll label job after the terminal queue transition | `jobId`, `finishedAt`, `end`, `reason`, `target` |
 | `ended` | worker | the job ended: its run record ended it, or the queue ended it with no record | `jobId`, `recoveryOf`, `outcome`, `reason`, `budgetReservedMicros`, `costMicros`, `settledMicros`, `trigger`, `target` |
 | `ended` | cli, console, panel, worker | a person or a tool removed the job before it ran | the same keys, `outcome` `removed` |
+| `settled` | worker | a project's [council](council.md#let-it-decide) settled a request, with nobody asked | `jobId` (the run that goes on), `project`, `council`, `request` (`approval` or `question`), `trigger`, `target` |
+| `switched` | worker | a project's council went back to shadow by itself | `project`, `switch` (`off`), `reason`: `bar` (fewer than 9 of its newest 10 agreed with you), `changed` (it is another council now) or `restored` (Valkey's data was put back) |
+
+The last two say nothing of a job's own course. A reader that does not know them can leave them out.
 
 
 - `kind` is the job's kind: `local` or a forge (`github`, `gitlab`, `forgejo`, `azure`). A watch job's, an answer

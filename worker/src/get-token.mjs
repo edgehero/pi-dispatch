@@ -165,7 +165,23 @@ export async function makeGitHubAuth(cfg, deps = {}) {
 			if (!Number.isSafeInteger(minted.expiresAt)) throw new InfraRetry("the renewed installation token carried no expiry");
 			return minted;
 		};
-		return { mintToken, selfId, source, expiryOf, mintFresh };
+		/**
+		 * What this App's installation may do on `repo` (issue #1571), or on none in particular: its permissions by name, or null where it is not
+		 * installed there or is suspended. Read with the App's own JWT ("Get a repository installation for the authenticated app"), so asking
+		 * makes no token. Throws where GitHub gives no answer, which is no word on the installation.
+		 */
+		const grantOn = async (repo = null) => {
+			try {
+				const { data } = repo === null
+					? await octokit.request("GET /app/installations/{installation_id}", { installation_id: cfg.installationId })
+					: await octokit.request("GET /repos/{owner}/{repo}/installation", { owner: repo.split("/")[0], repo: repoNameOf(repo) });
+				return String(data?.id) === String(cfg.installationId) && !data.suspended_at ? (data.permissions ?? {}) : null;
+			} catch (error) {
+				if (error?.status === 404) return null;
+				throw error;
+			}
+		};
+		return { mintToken, selfId, source, expiryOf, mintFresh, grantOn };
 	}
 
 	throw configError(`makeGitHubAuth: unknown or missing source: ${JSON.stringify(source)}`);

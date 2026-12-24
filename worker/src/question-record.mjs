@@ -23,7 +23,8 @@
  *      which leave it open;
  *   9. the run an answer started, where it ended before its container did anything (`giveBack`, issue #1470): the question is
  *      open again, as it was, and says why. A claim is made at the pickup and the container's start is written on it, so a
- *      spend limit or a pending approval takes no answer away.
+ *      spend limit or a pending approval takes no answer away. What a project's council answered (issue #1241) goes back in one
+ *      step with the council's own record.
  * Asking again (`publish`) updates the same record: a new generation, one more ask, the newest run and text. Nothing
  * piles up, and the fixed "how to answer" comment is the caller's to post only when a record OPENS.
  *
@@ -57,12 +58,14 @@
 import { createHash } from "node:crypto";
 import { JOB_FIELD, queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-store.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
+import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
-import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
+import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -219,6 +222,8 @@ const word = (v, max = 256) => typeof v === "string" && v.length > 0 && v.length
 const instant = (v) => Number.isSafeInteger(v) && v >= 0;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
+/** Valkey's own digest (`redis.sha1hex`), by which a council's settle compares what it read with what is there. */
+const sha1 = (text) => createHash("sha1").update(String(text)).digest("hex");
 const ITEM_TYPES = ["issue", "pull_request"];
 
 /** The item a job or record is about, normalized, or null. The repository is compared without case, as forges do. */
@@ -405,19 +410,19 @@ function normalizedAsk(ask) {
 /** What a match says of the trigger it was on, the words `forgeTriggerMismatch` reads. */
 const ASKER_WORDS = Object.freeze(["type", "action", "label", "phrase"]);
 
-/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
+/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved?, review? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
 function normalizedAsker(asker) {
 	if (!isObject(asker) || !word(asker.flow, 200)) return null;
 	if (asker.run !== undefined && (typeof asker.run !== "string" || !/^[a-f0-9]{64}$/.test(asker.run))) return null;
 	const m = asker.matched;
 	if (m !== undefined && (!isObject(m) || !Number.isSafeInteger(m.index) || m.index < 0 || ASKER_WORDS.some((key) => m[key] !== undefined && !word(m[key], 400)))) return null;
-	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}) };
+	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}), ...(asker.review === true ? { review: true } : {}) };
 }
 
 /**
  * Who asked a record's question (issue #1470): `{ flow, matched?, run?, unsaved? }`, or null for a record that does not say (an earlier
  * release's, or one such a worker asked again). `unsaved`: the conversation of the run that asked could not be kept, so the run
- * its answer starts begins without it.
+ * its answer starts begins without it. `review` (issue #1573): the review of that run's change asked, for a test only a person can do.
  */
 export function questionAskerOf(record) {
 	if (!isObject(record?.asker) || record.asker.askedRunId !== record.askedRunId) return null;
@@ -537,6 +542,17 @@ local function todoRefused(rec)
  if rec.state ~= 'open' then return 'question-closed' end
  if not stands(rec, p.generation) then return 'question-stale' end
  return nil
+end
+-- Issue #1241: what a council's own step compares beside this record, byte for byte, and what it writes there with it.
+local function besideStands()
+ for _, b in ipairs(p.beside) do
+  local now = redis.call('GET', b.key)
+  if not now or redis.sha1hex(now) ~= b.was then return false end
+ end
+ return true
+end
+local function writeBeside()
+ for _, b in ipairs(p.beside) do if type(b.next) == 'string' then redis.call('SET', b.key, b.next, 'KEEPTTL') end end
 end
 local r, bad = decode(redis.call('GET', KEYS[1]))
 if bad then return {'refused', bad} end
@@ -673,12 +689,24 @@ if op == 'answer' then
   if r.options == 'free-text' and (type(p.text) ~= 'string' or p.text == '') then return {'refused', 'answer-invalid'} end
  elseif type(p.continuation) ~= 'string' or p.continuation == '' then return {'refused', 'answer-invalid'} end
  -- Issue #1165: a choice question takes one of the choices it lists at this generation, and only it takes a choice.
+ -- Issue #1566: or, in place of one, a person's own words. Never a resident's question (its program reads a key), and never a
+ -- council, whose answer is a vote for a choice.
  local chosen = type(p.choice) == 'string' and p.choice ~= '' and p.choice or nil
  if r.options == 'choice' then
   local listed = false
   for _, c in ipairs(type(r.choices) == 'table' and r.choices or {}) do if c.key == chosen then listed = true end end
-  if not listed then return {'refused', 'question-choice-invalid'} end
+  local words = not chosen and r.mode == 'fresh' and type(p.actor) == 'table' and p.actor.kind ~= 'council' and type(p.text) == 'string' and string.find(p.text, '%S') ~= nil
+  if not listed and not words then return {'refused', 'question-choice-invalid'} end
  elseif chosen then return {'refused', 'question-choice-invalid'} end
+ if type(p.actor) == 'table' and p.actor.kind == 'council' then
+  -- Issue #1241: a project's council answers with no person. Everything it was judged on is compared here, byte for byte, in the step that
+  -- writes: this record as it was read, and beside it the council's own record and the switch that lets it decide. An open question past
+  -- its time is the sweep's to end. What goes with the answer is written with it, so neither says what the other does not.
+  if r.mode ~= 'fresh' then return {'refused', 'question-mode'} end
+  if tonumber(r.expiresAt) and at >= tonumber(r.expiresAt) then return {'refused', 'question-closed'} end
+  if redis.sha1hex(redis.call('GET', KEYS[1])) ~= p.seen or not besideStands() then return {'refused', 'question-moved'} end
+  writeBeside()
+ end
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
  if chosen then r.answer.choice = chosen end
@@ -701,6 +729,35 @@ elseif op == 'deliver' then
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
  r.state = 'claimed'; r.answer.claimedAt = at; r.answer.delivered = {seq = p.seq, at = at}
  unindex(r.id); redis.call('SADD', KEYS[2], r.id); save(KEYS[1], r, true)
+elseif op == 'wake' then
+ -- Issue #1567: the run that asked waited paused, and takes the answer itself: from answered alone, so of it and the continuation
+ -- the answer queued one goes on and never both. It is written as started in the same step, since the sandbox goes on right after.
+ -- KEYS[6] says which way this answer went (wokenKey): here, beside the record, so that no step in between can say otherwise.
+ local taken = p.undo or p.goesAt
+ if taken and (r.state ~= 'claimed' or not r.answer or r.answer.continuation ~= p.jobId or r.answer.startedAt ~= taken) then return {'refused', 'question-closed'} end
+ local went = taken and redis.call('GET', KEYS[6])
+ if p.goesAt then
+  -- The last word before anything may run with it: from here on only its own worker, or whoever finds its job over, may take it back.
+  if went then return {'refused', 'question-started'} end
+  redis.call('SET', KEYS[6], p.goes, 'PX', p.goesFor)
+  return {'ok', cjson.encode(r)}
+ end
+ if p.undo then
+  -- The sandbox did not go on after all. Only the wake that wrote this instant is taken back, and the queued run has the answer again.
+  -- One that said it read the answer keeps it; one that may have, for all this caller knows (p.others), does too.
+  if went == '${WOKEN}' or (went and p.others == true) then return {'refused', 'question-started'} end
+  if p.keep == true then redis.call('SET', KEYS[6], '${LOST}', 'PX', p.goesFor) elseif went then redis.call('DEL', KEYS[6]) end
+  r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
+  redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
+  save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
+  return {'ok', cjson.encode(r)}
+ end
+ if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
+ if r.generation ~= p.generation or r.mode ~= 'fresh' or r.askedRunId ~= p.jobId then return {'refused', 'question-stale'} end
+ r.state = 'claimed'; r.answer.continuation = p.jobId; r.answer.claimedAt = at; r.answer.startedAt = at
+ unindex(r.id); save(KEYS[1], r, true)
+ -- Until that run read it, the sweep looks whether it still goes on (sweep in question-runtime.mjs).
+ redis.call('ZADD', KEYS[5], at + interval, r.id)
 elseif op == 'claim' then
  if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then
   -- Issue #1470: the same job says that its container starts now (p.started): from here on its run did something with the
@@ -727,6 +784,10 @@ elseif op == 'return' then
  local a = type(r.answer) == 'table' and r.answer or {}
  if r.mode == 'page' or (r.state ~= 'claimed' and r.state ~= 'answered') or a.continuation ~= p.jobId then return {'refused', 'question-closed'} end
  if a.startedAt then return {'refused', 'question-started'} end
+ -- Issue #1241: what a project's council answered goes back with the council's own record beside it (p.beside), so that neither says it
+ -- settled what a person is asked again. Without that nothing moves, and whoever asked is told whose answer it is.
+ local council = type(a.actor) == 'table' and a.actor.kind == 'council'
+ if council and type(p.beside) ~= 'table' then return {'refused', 'question-council'} end
  local reason = p.reason
  -- Asked by the sweep (p.settled), which saw no run end: judged here, beside the write, by the job itself (KEYS[6] on). One that
  -- waits, runs or is tried again has no finish time and keeps its answer; one that completed as anything but a refusal ran, in a
@@ -741,14 +802,22 @@ elseif op == 'return' then
    found = true
    if not redis.call('HGET', KEYS[i], '${JOB_FIELD.finished}') then return {'refused', 'question-run-waits'} end
    local read, value = pcall(cjson.decode, redis.call('HGET', KEYS[i], '${JOB_FIELD.result}') or '')
-   if read and type(value) == 'table' and type(value.outcome) == 'string' then
+   -- Issue #1567: one that ended since a paused run had the answer (question-answered) took nothing itself.
+   if read and type(value) == 'table' and type(value.outcome) == 'string' and value.reason ~= 'question-answered' then
     if value.outcome ~= 'policy' or (value.startOnRecord ~= true and (value.budgetReserved == true or type(value.exitCode) == 'number')) then return {'refused', 'question-started'} end
     if type(value.reason) == 'string' and #value.reason <= 64 and string.match(value.reason, '^[a-z0-9][a-z0-9-]*$') then reason = value.reason end
    end
   end end
   if not found and r.state == 'answered' then return {'refused', 'question-run-missing'} end
  end
+ if council then
+  if not besideStands() then return {'refused', 'question-moved'} end
+  writeBeside()
+ end
+ -- Issue #1567: what was said of the way this answer went ends with it, in the step that opens the question: the next answer has none yet.
+ redis.call('DEL', p.wokenKey)
  r.returned = {at = at, reason = reason, continuation = p.jobId}
+ if council then r.returned.council = true end
  if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
  r.state = 'open'; r.answer = nil; r.sends = (tonumber(r.sends) or 0) + 1
  if r.version < returnedVersion then r.version = returnedVersion end
@@ -784,6 +853,8 @@ elseif op == 'withdraw' then
  if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > r.askedAt)) then return {'refused', 'question-withdraw-stale'} end
  -- The policy's generation is exact: a run that asked again since, whatever it asked, asked under the trigger as it is now.
  if p.generation and (p.cause == 'policy' and p.generation ~= r.generation or not stands(r, p.generation)) then return {'refused', 'question-stale'} end
+ -- Issue #1567: an answer of the kind p.actor alone. A question that opened again keeps its generation, so what stands there now may be another's.
+ if p.actor and not (r.state == 'answered' and type(r.answer) == 'table' and type(r.answer.actor) == 'table' and r.answer.actor.kind == p.actor) then return {'refused', 'question-stale'} end
  -- Issue #1470: a To do somebody holds was ordered all the same, so a changed trigger ends it only once its day came. Judged
  -- here, in the step a hold is written in: one that landed after the sweep looked stands.
  if p.cause == 'policy' and r.state == 'open' and heldNow(r) then return {'refused', 'question-held'} end
@@ -920,7 +991,7 @@ function returnedOk(record) {
 	const r = record.returned;
 	if (r === undefined) return true;
 	if (!isObject(r) || !instant(r.at) || typeof r.reason !== "string" || !RECORD_REASON_RE.test(r.reason) || record.sends === undefined) return false;
-	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined;
+	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined && (r.council === undefined || r.council === true);
 	return isObject(r.report) && TODO_OUTCOMES.includes(r.report.outcome) && typeof r.by === "string" && BY.test(r.by);
 }
 
@@ -980,6 +1051,15 @@ function pageRequestFacts(record) {
 	return { priority: REQUEST_PRIORITIES.includes(r.priority) ? r.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(r.blocks), choices: n(record.choices), details: n(r.details), links: n(r.links) };
 }
 
+/**
+ * The same of a job's question that waits on its own record (issue #1567): while its sandbox waits paused its run is not over, so no run
+ * record says yet how many questions it asked, and the console draws them by that count. A run that ended has it on its own record.
+ */
+function freshRequestFacts(record) {
+	if (record.mode !== "fresh" || !isObject(record.request) || record.request.askedRunId !== record.askedRunId) return null;
+	return requestCounts(record.request, { choices: Array.isArray(record.choices) ? record.choices.length : 0 });
+}
+
 export function publicQuestion(record) {
 	if (!record || record.newer === true) return record?.newer === true ? { newer: true, id: record.id ?? null } : null;
 	// Issue #1166: a resident's question by its resident's name, with no item, no run and no words: when its answer
@@ -1010,11 +1090,14 @@ export function publicQuestion(record) {
 		...(isObject(record.same) ? { same: { from: record.same.from, to: record.same.to } } : {}),
 		// Issue #1470: that the run its last answer started was refused before it began, when, and the reason's token; and that the
 		// run an answer starts begins without the conversation, which could not be saved.
-		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason } } : {}),
+		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason, ...(record.returned.council === true ? { council: true } : {}) } } : {}),
 		...(questionAskerOf(record)?.unsaved === true ? { unsaved: true } : {}),
+		// Issue #1573: that a review asked it, and not the run.
+		...(questionAskerOf(record)?.review === true ? { review: true } : {}),
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
+		...(freshRequestFacts(record) !== null ? { request: freshRequestFacts(record) } : {}),
 		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};
@@ -1154,16 +1237,17 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		if (record?.newer === true) return { ok: true, newer: true, record: null };
 		return record ? { ok: true, record } : { refused: "state-invalid" };
 	});
+	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
 	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
-	const move = (op, id, payload, fence = null, { job = false } = {}) => safe(async () => {
+	const move = (op, id, payload, fence = null, { job = false, beside = null } = {}) => safe(async () => {
 		const got = await read(id);
 		if (!got.ok) return got;
 		if (got.newer) return { refused: "question-newer" };
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
 		const taker = job && startsJob(got.record) ? takerKeys(got.record) : null;
-		const result = await run(op, id, got.record, { ...payload, ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, taker?.all ?? null);
+		const result = await run(op, id, got.record, { ...payload, ...(op === "return" ? { wokenKey: wokenKey(id, got.record.generation) } : {}), ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, beside ?? taker?.all ?? null);
 		const out = decode(result);
 		// A tick names the steps it changed, which its undo takes back and no other.
 		if (out.ok && op === "tick") return { ...out, changed: String(result[2] ?? "").split(",").filter((step) => step !== "").map(Number) };
@@ -1198,7 +1282,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		/**
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
-		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), a `report` on a To do
+		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation) or, on a fresh one, a
+		 * person's own words in `text` with no `choice` (issue #1566), a `report` on a To do
 		 * (issue #1470, an operator's with `by` alone; its note is kept as the answer's text), else text alone.
 		 */
 		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
@@ -1239,6 +1324,33 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/** Issue #1470: take a hold off ("it came early"), so the To do asks again now; none on it is `ok` unchanged. */
 		release: ({ id, generation } = {}) => (Number.isSafeInteger(generation) ? move("release", id, { generation }) : Promise.resolve({ refused: "question-hold-invalid" })),
 		/**
+		 * Issue #1241: a council's own answer, `council` its id, to a fresh question with named choices, one to approve or decline, or a set of
+		 * questions (issue #1566), whose answer is text alone, with no choice. `judge(record)` is
+		 * handed the record as it is stored now and answers at once, with no wait between its answer and the write: null for "a person's",
+		 * or `{ choice, text, continuation, beside }`: the key it chose, the fixed words the run is given, the id of the run that goes on, and what must not
+		 * have moved either, `[{ key, was, next? }]` with `was` the bytes it was read as. Refused `not-settled`, `question-moved` and every refusal of
+		 * `answer` leave the question exactly as it was.
+		 */
+		settle: ({ id, generation, council, decisionId, judge } = {}) => safe(async () => {
+			if (!ID.test(id ?? "") || !Number.isSafeInteger(generation) || !ID.test(council ?? "") || !RUN_ID.test(decisionId ?? "") || typeof judge !== "function") return { refused: "answer-invalid" };
+			const raw = await redis.get(recordKey(id));
+			const record = raw === null ? null : exposedQuestion(raw);
+			if (record === null) return { refused: raw === null ? "question-missing" : "state-invalid" };
+			if (record.newer === true) return { refused: "question-newer" };
+			if (clock() === null) return { refused: "clock-invalid" };
+			const ruling = judge(structuredClone(record));
+			if (ruling === null || typeof ruling !== "object" || !RUN_ID.test(ruling.continuation ?? "") || typeof ruling.text !== "string" || !Array.isArray(ruling.beside)) return { refused: "not-settled" };
+			const decides = record.options === "approve-decline";
+			const decision = decides ? { approve: "approved", decline: "declined" }[ruling.choice] : "";
+			// One free-text question is answered in words, which no council has: a set alone, each of whose questions has a choice in that text.
+			const set = record.options === "free-text" && questionSetOf(record.request) !== null;
+			if (decision === undefined || (!decides && !set && record.options !== "choice") || (set && ruling.choice !== null)) return { refused: "not-settled" };
+			return decode(await run("answer", id, record, {
+				generation, decisionId, actor: { kind: "council", id: council }, decision, choice: decides || set ? "" : ruling.choice, text: ruling.text, continuation: ruling.continuation, decisionKey: keys.decision(decisionId),
+				seen: sha1(raw), beside: besideOf(ruling.beside),
+			}));
+		}),
+		/**
 		 * Issue #1166: a resident's answer reached its /inbox as the file of sequence `seq`: answered to claimed, behind the
 		 * holder's lease (`fence`). `{ ok, record }`; `{ refused: "question-fenced" }` for a lease no longer held, and a
 		 * record that moved since it was read (asked again, closed) is refused as the store's other moves are.
@@ -1270,13 +1382,26 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		claim: ({ id, generation, jobId, started = false, unstarted = null } = {}) =>
 			Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") && (unstarted === null || instant(unstarted)) ? move("claim", id, { generation, jobId, started: started === true, ...(unstarted !== null ? { unstarted } : {}) }) : Promise.resolve({ refused: "job-invalid" }),
 		/**
+		 * Issue #1567: the run `runId` asked this and waited paused in its sandbox, which now goes on with the answer: `{ ok, record }`,
+		 * answered to claimed as `claim` moves it, so of the two one takes the answer. `undo`, the instant this call wrote
+		 * (`record.answer.startedAt`), gives the answer back to `continuation`, the queued run it was bound to, where the sandbox did not go on:
+		 * by its own worker, by `others`, who may only while nothing says that it goes on, or by who ends a lost run (`keep`), whose word is then
+		 * LOST in the same step, so that a late one of that run finds none of its own, until the question is open again (`giveBack`). `goes`, `{ at, job }`, writes that word: the last step before anything runs, `job` the key of its queue job.
+		 */
+		wake: async ({ id, generation, runId, undo = null, continuation = null, others = false, keep = false, goes = null } = {}) => {
+			if (!Number.isSafeInteger(generation) || !RUN_ID.test(runId ?? "") || (undo !== null && (!instant(undo) || !RUN_ID.test(continuation ?? ""))) || (goes !== null && (!instant(goes.at) || !word(goes.job, 400)))) return { refused: "job-invalid" };
+			return move("wake", id, { generation, jobId: runId, ...(undo !== null ? { undo, continuation, others, keep, goesFor: WOKEN_TTL_MS } : {}), ...(goes !== null ? { goesAt: goes.at, goes: goesOf(goes.job), goesFor: WOKEN_TTL_MS } : {}) }, null, { beside: [wokenKey(id, generation)] });
+		},
+		/**
 		 * Issue #1470: the continuation `jobId` ended with no container started, for `reason` (a record reason's token): the
 		 * question is open again as it was before the answer, a To do with its ticks, its hold and what was reported
 		 * (`returned`). `question-started` once the run began, `question-closed` where another move came first. `settled` is the
 		 * sweep's, which was told of no end: the job itself is asked in the same step, `question-run-waits` while it waits, runs or
 		 * is tried again, and `question-run-missing` for an answer nobody claimed whose job is not there.
+		 * `question-council` for what a project's council answered (issue #1241), which goes back only with `beside`, what of the council's
+		 * own changes with it as `settle`'s is, and stays where one of those moved meanwhile (`question-moved`).
 		 */
-		giveBack: ({ id, jobId, reason, settled = false } = {}) => RUN_ID.test(jobId ?? "") && typeof reason === "string" && RECORD_REASON_RE.test(reason) ? move("return", id, { jobId, reason, ...(settled === true ? { settled: true } : {}) }, null, { job: settled === true }) : Promise.resolve({ refused: "job-invalid" }),
+		giveBack: ({ id, jobId, reason, settled = false, beside = null } = {}) => RUN_ID.test(jobId ?? "") && typeof reason === "string" && RECORD_REASON_RE.test(reason) ? move("return", id, { jobId, reason, ...(settled === true ? { settled: true } : {}), ...(beside !== null ? { beside: besideOf(beside) } : {}) }, null, { job: settled === true }) : Promise.resolve({ refused: "job-invalid" }),
 		/**
 		 * Issue #1470: an id whose record is gone (its time ran out, or somebody deleted it) leaves the indexes the sweep reads, where
 		 * it would be due for good. In one step with the look, so one that is asked again in between stays.
@@ -1291,12 +1416,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/**
 		 * `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. `lost` (issue
 		 * #1357): the job a claimed question's new run had, for an operator's withdraw of one whose job is gone (`taken`).
+		 * `actor` (issue #1567): only an answer nobody took yet that this kind gave (`council`), judged in the step that withdraws it.
 		 */
-		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null } = {}) => {
+		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null, actor = null } = {}) => {
 			if (!QUESTION_CLOSE_CAUSES.withdrawn.includes(cause) || cause === "cancel" || typeof by !== "string" || by.length > 200 || (cause === "flow" && (!word(flow, 200) || !instant(startedAt))) || (generation !== null && !Number.isSafeInteger(generation))) return Promise.resolve({ refused: "withdraw-invalid" });
 			if (cause === "page" && fenceOf(fence) === null) return Promise.resolve({ refused: "question-fenced" });
 			if (lost !== null && (cause !== "operator" || !RUN_ID.test(lost))) return Promise.resolve({ refused: "withdraw-invalid" });
-			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}) }, fenceOf(fence), { job: lost !== null });
+			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}), ...(actor !== null ? { actor } : {}) }, fenceOf(fence), { job: lost !== null });
 		},
 		/**
 		 * Issue #1436: end the question whose answer the waiting job `jobId` carries, as that job is cancelled: an answered
@@ -1462,4 +1588,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			return { ok: true, ids: (Array.isArray(ids) ? ids : []).filter((id) => ID.test(id)) };
 		}),
 	};
+}
+
+/** The open questions' records, or null where not every one was read by this build. */
+export async function openQuestions(store) {
+	const open = await store.openIds(1000);
+	if (!open?.ok || open.total > open.ids.length) return null;
+	const got = open.ids.length === 0 ? { ok: true, records: new Map() } : await store.readMany(open.ids);
+	if (!got?.ok || [...got.records.values()].some((r) => r?.newer === true)) return null;
+	return [...got.records.values()].filter((r) => r !== null);
 }

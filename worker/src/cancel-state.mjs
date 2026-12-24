@@ -1,5 +1,6 @@
 import { makeLocalEventStore } from "./local-event-store.mjs";
 import { makeTouchStore, touchScopeOf } from "./touch-state.mjs";
+import { hostKey } from "./host-registry.mjs";
 import { trackTouchAction } from "./touch-outbox.mjs";
 import { isProjectId } from "./project-id.mjs";
 
@@ -52,6 +53,7 @@ function stopTouch(job, queue, jobId, now) {
 
 import { approvalTakenBy, makeApprovalStore } from "./approval-state.mjs";
 import { consoleAnswerBy, consoleQuestionOf } from "./console-answer.mjs";
+import { councilOverruleOn } from "./council-overrule.mjs";
 import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
@@ -283,7 +285,7 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		const removal = interventionOrigin === "agent" ? await remove() : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: remove, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 		step = null;
 		lifecycleRemovalLines(feed, job);
-		const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
+		const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs, interventionOrigin }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDefer ? dropDeferRecord(redis, jobId, timeoutMs) : null, dropAttemptOf(redis, queue, jobId, timeoutMs, job), overruleRecovered(redis, job, { now, interventionOrigin })]);
 		// Issue #477: what the job had done, for the caller's sentence (`ranBefore`); read off the job just removed.
 		return { ok: true, jobId, attemptsMade: attemptsOf(job), ...approval, ...asked, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
 	} catch (err) {
@@ -395,14 +397,28 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 			await makeLocalEventStore({ redis, now }).cancel(job.data.localEvent);
 			localSignalChanged = "yes";
 		}
-		removal = interventionOrigin === "agent" ? (await job.remove(), { ok: true }) : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: async () => { await job.remove(); return { ok: true }; }, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
+		removal = interventionOrigin === "agent" ? (await removeFrom(redis, queue, job), { ok: true }) : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: async () => { await removeFrom(redis, queue, job); return { ok: true }; }, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 	} catch (error) {
 		if (question.question === "ended") return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), question: "ended", left: error?.message ?? String(error) };
 		return { raced: true, state: await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
 	}
 	lifecycleRemovalLines(feed, job);
-	const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job)]);
+	const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs, interventionOrigin }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job), overruleRecovered(redis, job, { now, interventionOrigin })]);
 	return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), ...approval, ...asked, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+}
+
+/**
+ * BullMQ removes no run of a schedule that stands. On the queue of a machine that is gone nobody takes that schedule away, and the
+ * machine could never be retired while the run waits (issue #1361), so there the schedule ends with it.
+ */
+async function removeFrom(redis, queue, job) {
+	try { return await job.remove(); } catch (error) {
+		const host = /^pi-jobs@(.+)$/.exec(queue?.name ?? "")?.[1];
+		if (!host || !job.repeatJobKey || error?.valkeyMayStillRun === true || Number(await redis.exists(hostKey(host))) !== 0) throw error;
+		await queue.removeJobScheduler(job.repeatJobKey);
+		// Its next run went with the schedule; one in line did not.
+		return job.remove();
+	}
 }
 
 /** The attempts `job` made, for the caller's sentence (`ranBefore`): 0 where BullMQ's count is no positive whole number. */
@@ -458,6 +474,23 @@ export function carriedQuestionEnds({ record, generation, open }, jobId) {
 }
 
 /**
+ * A person cancelled the waiting run a project's council had settled (issue #1241), and so overruled it: that request counts as missed. An
+ * agent's cancel says nothing of what a person thinks. Never throws, and changes nothing of the cancel.
+ */
+const overruleCouncil = async (redis, actor, { now, interventionOrigin }) => {
+	if (actor?.kind === "council" && interventionOrigin !== "agent") await councilOverruleOn({ redis, now })({ council: actor.id, ended: "cancelled" });
+};
+
+/**
+ * The same of the job that goes on with such a run after its host was lost: it carries a request that the first job has claimed, so the run says whose it is
+ * (`ofRun`, which knows the runs a council let go on and no other).
+ */
+const overruleRecovered = async (redis, job, { now, interventionOrigin }) => {
+	const of = job?.data?.recoveryOf;
+	if (typeof of === "string" && interventionOrigin !== "agent" && typeof redis?.get === "function" && typeof redis.eval === "function") await councilOverruleOn({ redis, now })({ runId: of, ended: "cancelled" });
+};
+
+/**
  * End the question whose answer a cancelled job carries (issue #1436): until a run takes it, the sweep queues an answered
  * question's new run again, so a cancel that left it answered did not hold and the run came back and spent. Asked twice.
  * Before the removal it ends an answered question, and an open one a console's answer waits to answer, in the record's own
@@ -479,7 +512,9 @@ async function endCarriedQuestion(redis, job, jobId, { now, timeoutMs, intervent
 		const got = await carriedQuestion(store, job?.data ?? null, jobId, { queuedAt: job?.timestamp ?? null });
 		if (!got.ok || !got.record) return got;
 		const open = got.open && interventionOrigin !== "agent" && (removed !== null || got.record.mode !== "resume");
-		return store.cancel({ id: got.record.id, jobId, generation: got.generation, open, removed: removed !== null, by: interventionOrigin === "agent" ? "agent" : "" });
+		const ended = await store.cancel({ id: got.record.id, jobId, generation: got.generation, open, removed: removed !== null, by: interventionOrigin === "agent" ? "agent" : "" });
+		if (ended.ok && ended.record) await overruleCouncil(redis, got.record.answer?.actor, { now, interventionOrigin });
+		return ended;
 	})().catch((error) => ({ error: error?.message ?? String(error) }));
 	let done;
 	try { done = await Promise.race([end, late]); } finally { clearTimeout(timer); }
@@ -499,7 +534,7 @@ const questionUnreadRefusal = (jobId, words) => `job ${jobId} was not removed: w
  * run again. One still pending is left as it is, since a person is then asked again. `{}` for a job that took none, else
  * `{ approval: "ended" }`, or `{ approval: "unread" }` where the store did not answer and the request may still stand.
  */
-async function endTakenApproval(redis, job, jobId, { now, timeoutMs }) {
+async function endTakenApproval(redis, job, jobId, { now, timeoutMs, interventionOrigin }) {
 	const requestId = job?.data?.approvalRequestId;
 	if (typeof requestId !== "string" || typeof redis?.eval !== "function" || typeof redis.get !== "function") return {};
 	let timer;
@@ -509,7 +544,9 @@ async function endTakenApproval(redis, job, jobId, { now, timeoutMs }) {
 		const got = await store.read(requestId);
 		if (!got.ok) return { approval: "unread" };
 		if (!approvalTakenBy(got.request, jobId)) return {};
-		return (await store.cancel({ requestId, jobId })).ok ? { approval: "ended" } : { approval: "unread" };
+		if (!(await store.cancel({ requestId, jobId })).ok) return { approval: "unread" };
+		await overruleCouncil(redis, got.request.decision?.actor, { now, interventionOrigin });
+		return { approval: "ended" };
 	})().catch(() => ({ approval: "unread" }));
 	try { return await Promise.race([end, late]); } finally { clearTimeout(timer); }
 }

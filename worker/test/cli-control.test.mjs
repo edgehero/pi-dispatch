@@ -363,6 +363,36 @@ test("status reports a failed owned consumer beside a fresh heartbeat without ch
 	assert.ok(status.consumers[0].rows.every((c) => typeof c.queue === "string"));
 });
 
+test("status names a machine that takes no job because of its disk, and says so when that was not read (#1422)", { skip: needsDeps }, async () => {
+	const at = 1_800_000_000_000;
+	const volumes = [{ id: "docker", read: true, free: 1, total: 100 }];
+	const record = (hold) => JSON.stringify({ v: 1, at, settings: { low: 15, critical: 5, lowGb: 30, criticalGb: 10, cacheHours: 72 }, state: hold ? "nothing-left" : "ok", hold, volumes, usage: null, images: null, last: null });
+	const run = async (mget) => {
+		let output = "";
+		const asked = [];
+		const code = await main(["status", "--valkey-url", "redis://127.0.0.1:6379"], {}, {
+			now: () => new Date(at), write: (text) => { output += text; }, valkeyRefusal: async () => null,
+			controlClients: {
+				makeRedisClient: () => ({
+					on() {}, disconnect() {}, async smembers() { return ["build3", "mini1"]; }, async scan() { return ["0", []]; }, async pttl() { return 90000; },
+					async hgetall(key) { return { name: key.endsWith("mini1") ? "mini1" : "build3", routes: "true", startedAt: String(at), beatAt: String(at) }; },
+					async eval() { return [0, 0]; }, mget: (...keys) => { asked.push(...keys); return mget(keys); },
+				}),
+				makeQueue: (_connection, { name }) => ({ name, client: { async zrange() { return []; } }, async isPaused() { return false; }, async getJobCounts() { return { waiting: 0, active: 0, paused: 0, delayed: 0, failed: 0 }; }, async close() {} }),
+			},
+		});
+		assert.equal(code, 0);
+		assert.deepEqual(asked, ["host:disk:build3", "host:disk:mini1"]);
+		return JSON.parse(output);
+	};
+	const hold = { cause: "disk", scope: "host", reason: "disk-critical", since: at - 60_000, volumes: ["docker"] };
+	const held = await run(async (keys) => keys.map((k) => record(k.endsWith("mini1") ? hold : null)));
+	assert.deepEqual(held.diskHolds, [{ host: "mini1", reason: "disk-critical", since: new Date(at - 60_000).toISOString(), volumes: ["docker"], text: "Docker's own disk has 1% free" }]);
+	assert.equal(held.pausedState, false, "no queue is paused for it");
+	assert.equal("diskHolds" in (await run(async (keys) => keys.map(() => null))), false, "a fleet with room says nothing new");
+	assert.equal((await run(async () => { throw new Error("down"); })).diskHolds, null, "not read is never none");
+});
+
 // Issue #970: `status` reads the pollers' heartbeats and judges this host's triggers file beside them.
 const POLL_AT = 1_800_000_000_000;
 // #970's own edit: a cron trigger with neither run.flow nor run.command, which every reader refuses.
@@ -403,6 +433,26 @@ async function pollerStatus(cwd, { records = {}, left = 40_000 + POLLER_GRACE_MS
 	});
 	return { code, status: JSON.parse(output) };
 }
+
+test("status says what a council that its file lets decide is doing, and nothing where none may (issue #1241)", async () => {
+	const council = { mode: "decide", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
+	const cwd = deployment("PI_PROJECTS_FILE=projects.json\n");
+	const projects = (...entries) => writeFileSync(join(cwd, "projects.json"), JSON.stringify({ version: 5, projects: entries }));
+	const probe = (over = {}) => ({ on() {}, disconnect() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, async sscan() { return ["0", []]; }, async mget(...keys) { return keys.map(() => null); }, async pttl() { return -2; }, async zrevrange() { return []; }, async eval() { return ["", "0"]; }, ...over });
+	projects({ id: "billing", members: ["github:acme/billing"], council }, { id: "web", members: ["github:acme/web"], council: { ...council, mode: "shadow" } });
+	const said = async (over) => { const { code, status } = await pollerStatus(cwd, { probe: probe(over) }); assert.equal(code, 0); return status.councils; };
+	assert.deepEqual(await said(), [{ project: "billing", now: "shadow", why: "off", lately: 0, of: 10 }], "nobody switched it on");
+	assert.deepEqual(await said({ async eval() { throw new Error("down"); } }), [{ project: "billing", now: "shadow", why: "unread", lately: null, of: 10 }]);
+	// Two of them, in shadow as well, whose cap starts no council: said with the amount, and not where it starts.
+	const short = async () => (await pollerStatus(cwd, { probe: probe() })).status.councilsThatNeverStart;
+	assert.deepEqual((await short()).map(({ project, mode, capUsd, needsUsd }) => [project, mode, capUsd, Number(needsUsd) > 0.3]), [["billing", "decide", "0.30", true], ["web", "shadow", "0.30", true]]);
+	projects({ id: "web", members: ["github:acme/web"], council: { ...council, mode: "shadow", maxCostUsd: "1.25" } });
+	assert.deepEqual([await short(), await said()], [undefined, undefined]);
+	projects({ id: "web", members: ["github:acme/web"] });
+	assert.deepEqual([await said(), await short()], [undefined, undefined]);
+	writeFileSync(join(cwd, "projects.json"), "{");
+	assert.equal(await said(), "unread", "a projects file that does not load is the worker's to explain, and is not said to have no council");
+});
 
 test("status says a poller runs on the previous triggers.json and why, when the file it refused is this host's (issue #970)", async () => {
 	const cwd = deployment("GITHUB_INGEST=poll\n", PROBE_FILE);
@@ -589,7 +639,7 @@ const never = () => new Promise(() => {});
  * no answer (issue #1053). `probe` stands in for the probe when given, and `probeError` is an error the probe reports
  * as it connects. `status` is null where nothing was printed.
  */
-async function silentStatus({ argv = ["status"], queues = { "pi-jobs": null }, deadlineMs = 300, probeAnswers = false, probe = null, probeError = null } = {}) {
+async function silentStatus({ argv = ["status"], queues = { "pi-jobs": null }, deadlineMs = 300, probeAnswers = false, probe = null, probeError = null, waits = null } = {}) {
 	let output = "";
 	const asked = [], closed = [], dropAfter = [];
 	const errs = [];
@@ -626,6 +676,7 @@ async function silentStatus({ argv = ["status"], queues = { "pi-jobs": null }, d
 						name, client: paused === null ? never() : { async zrange() { return []; } },
 						isPaused: () => (paused === null ? never() : Promise.resolve(paused)),
 						getJobCounts: () => (counted ? Promise.resolve({ waiting: 2, active: 1, paused: paused ? 3 : 0, delayed: 0, failed: 0 }) : never()),
+						...(waits === null ? {} : { getRanges: async () => ["job"], client: Promise.resolve({ zrange: async () => [], get: async (key) => (key.startsWith("run:question:pause:run:") ? JSON.stringify({ question: { id: "a".repeat(64) } }) : JSON.stringify({ v: 1, generation: 1, state: waits })) }) }),
 						async close() { closed.push(name); },
 					};
 				},
@@ -662,6 +713,13 @@ test("status against a Valkey that takes the connection and answers nothing prin
 	const unreached = await silentStatus({ probeError: "nothing answers VALKEY_URL (127.0.0.1:6379), so whose Valkey it is cannot be judged yet" });
 	assert.equal(unreached.code, 1);
 	assert.match(unreached.err, /\nerror: could not reach Valkey at redis:\/\/127\.0\.0\.1:6379: is it running\? .*\n {2}nothing answers VALKEY_URL \(127\.0\.0\.1:6379\), so whose Valkey it is cannot be judged yet\n {2}the line above leaves out the paused state and counts of pi-jobs\n$/);
+});
+
+test("issue #1567: status says how many of the active jobs only wait in a paused sandbox, and nothing where none does", { timeout: 15_000 }, async () => {
+	for (const [waits, shown] of [["paused", 1], ["waking", undefined], [null, undefined]]) {
+		const { status, code } = await silentStatus({ probeAnswers: true, queues: { "pi-jobs": true }, waits });
+		assert.deepEqual([status.active, status.pausedSandboxes, code], [1, shown, 0], String(waits));
+	}
 });
 
 test("status counts the queues that answered by its deadline and names the one that did not, and pausedState is decided only by what answered (issue #1003)", { timeout: 15_000 }, async () => {

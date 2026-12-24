@@ -1,3 +1,4 @@
+import { IMAGE_RECORD_FILE } from "../src/image-record.mjs";
 import { test } from "node:test";
 import { readPackagedGrantHelper } from "../src/egress-conf-copy.mjs";
 import assert from "node:assert/strict";
@@ -70,6 +71,7 @@ function harness({ plan = {}, listening = true, answers = [], files = {}, doctor
 	// Issue #503: `init` scaffolds the model endpoints' include beside the allowlist, and this harness fakes init, so a
 	// folder that holds the allowlist holds the include too unless a test says otherwise (`includeFile: false`).
 	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !(`${cwd}/model-endpoints.conf` in files)) files = { ...files, [`${cwd}/model-endpoints.conf`]: "# generated\n" };
+	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !(`${cwd}/egress-blocklist.conf` in files)) files = { ...files, [`${cwd}/egress-blocklist.conf`]: "# none\n" };
 	// Issue #918: and the private endpoints' folder (its include and the grant helper) and both grant folders, each folder
 	// a key under it (this fs has no folders of its own: a path some stored file sits under is one).
 	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !Object.keys(files).some((k) => k.startsWith(`${cwd}/egress-private/`))) {
@@ -891,6 +893,8 @@ test("registryQualified: the docker reference grammar's registry host (#523 revi
 	for (const s of ["pi-job:2.1.0", "my.job:dev", "team/job:7", "edgehero/pi-job:latest", "ghcr.io", "local/job"]) assert.equal(registryQualified(s), false, s);
 });
 
+// Issue #1422: what was just pulled is read by its name, so its id can join the images a later cleaning may remove.
+const PULLED_READ = ["docker", "image", "inspect", "--format", '{"id":{{json .Id}},"config":{{json .Config}}}', "ghcr.io/edgehero/pi-job:latest"];
 test("up: PI_JOB_IMAGE unset, empty or pi-job:latest is today's default: pi-job:latest checked, ghcr's latest pulled and tagged (#523)", async () => {
 	for (const [label, env, files] of [
 		["unset", { PI_PROVIDER: "anthropic" }, {}],
@@ -899,7 +903,19 @@ test("up: PI_JOB_IMAGE unset, empty or pi-job:latest is today's default: pi-job:
 	]) {
 		const h = harness({ env, files, plan: { ...green, "docker image inspect": 1, "docker pull": 0, "docker tag": 0 }, listening: true, argv: ["--yes"] });
 		assert.equal(await h.run(), 0, label);
-		assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG]], label);
+		assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG], PULLED_READ], label);
+	}
+});
+
+test("up: an official image it pulled into Docker is recorded by its id, and one from another registry is not (#1422)", async () => {
+	const id = `sha256:${"a".repeat(64)}`;
+	const answer = { code: 0, output: JSON.stringify({ id, config: { Labels: { "dev.pi-dispatch.family": "pi-job" } } }) };
+	for (const [image, ref] of [[undefined, "ghcr.io/edgehero/pi-job:latest"], [PINNED, PINNED], ["registry.example/team/job:7", null]]) {
+		const h = harness({ env: { PI_PROVIDER: "anthropic", ...(image ? { PI_JOB_IMAGE: image } : {}) }, plan: { "docker image inspect --format": answer, ...green, "docker image inspect": 1, "docker pull": 0, "docker tag": 0 }, listening: true, argv: ["--yes"] });
+		assert.equal(await h.run(), 0);
+		const text = h.store.get(`/deploy/${IMAGE_RECORD_FILE}`);
+		if (ref === null) assert.equal(text, undefined, "nothing of this deployment's");
+		else assert.deepEqual(Object.entries(JSON.parse(text).images).map(([key, r]) => [key, r.by, r.family]), [[id, "pulled", "pi-job"]], ref);
 	}
 });
 
@@ -943,7 +959,7 @@ test("up: the shell and .env spelling the SAME image differently is not a disagr
 	const h = harness({ env: { PI_PROVIDER: "anthropic", PI_JOB_IMAGE: "" }, files: { "/deploy/.env": "PI_JOB_IMAGE=pi-job:latest\n" }, plan: { ...green, "docker image inspect": 1, "docker pull": 0, "docker tag": 0 }, listening: true, argv: ["--yes"] });
 	assert.equal(await h.run(), 0);
 	assert.doesNotMatch(h.text(), /cannot tell which job image/);
-	assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG]]);
+	assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG], PULLED_READ]);
 });
 
 test("up: a PI_JOB_IMAGE from this shell only says an installed service reads .env instead (#523 review)", async () => {
@@ -1001,7 +1017,7 @@ test("defaultPrompt: non-TTY stdin declines immediately without readline (the ev
 const EGRESS_ENV = { PI_PROVIDER: "anthropic", PI_EGRESS: "1" };
 // Issue #453: the shipped proxy's state is one inspect, status, image and mounts (`egress-proxy-state.mjs`). A container
 // made by `up` or compose in THIS folder carries the pinned image and the two files below.
-const PROXY_INSPECT = 'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy';
+const PROXY_INSPECT = 'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy';
 const PINNED_SQUID = "ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029";
 // The pinned image's own entrypoint and command and its two anonymous volumes (its registry config, 2026-09-27).
 const SQUID_ENTRYPOINT = ["entrypoint.sh"];
@@ -1032,9 +1048,11 @@ const EGRESS_RUN = [
 	"--network", "pi-dispatch-egress-out",
 	"-v", "./deploy/egress-proxy.conf:/etc/squid/squid.conf:ro,z",
 	"-v", "./egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z",
+	"-v", "./egress-blocklist.conf:/etc/pi-dispatch/blocklist.conf:ro,z",
 	"-v", "./model-endpoints.conf:/etc/pi-dispatch/model-endpoints.conf:ro,z",
 	"-v", "./egress-private:/etc/pi-dispatch/private:ro,z",
 	"-v", "./egress-grants/local:/etc/pi-dispatch/grants:ro,z",
+	"--tmpfs", "/var/log/pi-egress:rw,size=8m,mode=1777",
 	"--add-host", "host.docker.internal:host-gateway",
 	"ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029",
 ];
@@ -2242,6 +2260,20 @@ test("up on docker (#468): a .env without a password gets one first, and docker'
 	assert.match(shared.text(), /⚠ PI_VALKEY_SHARED=1 in \/deploy\/\.env: no VALKEY_PASSWORD is generated/);
 });
 
+test("up starts Valkey on PI_VALKEY_LISTEN only with a good password: without one on 127.0.0.1 alone, and it says why (#1361)", async () => {
+	const LAN = "192.168.7.5";
+	const plan = { "docker version": 0, "docker image inspect": 0, "docker volume": 0, "docker run": 0 };
+	const published = (h) => { const args = h.calls.find((c) => c.args[0] === "run").args; return args.flatMap((a, i) => (args[i - 1] === "-p" ? [a] : [])); };
+	const run = async (env, over = {}) => { const h = harness({ plan, listening: false, argv: ["--yes"], files: { "/deploy/.env": `${env}PI_VALKEY_LISTEN=${LAN}\n` }, ...over }); await h.run(); return h; };
+	assert.deepEqual(published(await run(`VALKEY_PASSWORD=${SECRET}\n`)), ["127.0.0.1:6379:6379", `${LAN}:6379:6379`]);
+	assert.deepEqual(published(await run("")), ["127.0.0.1:6379:6379", `${LAN}:6379:6379`], "one up made is a good one");
+	for (const env of ["VALKEY_PASSWORD=abc\n", "VALKEY_PASSWORD='a b c d e f g h i'\n", "PI_VALKEY_SHARED=1\n"]) {
+		const h = await run(env);
+		assert.deepEqual(published(h), ["127.0.0.1:6379:6379"], env);
+		assert.match(h.text(), /⚠ Valkey listens on 127\.0\.0\.1 alone, and not on the address in PI_VALKEY_LISTEN \(VALKEY_PASSWORD in \.env: it /, env);
+	}
+});
+
 test("up on docker (#468): our pi-dispatch-valkey answering without a password is offered a restart with it (stop, rm, run; the volume kept), and a declined or a foreign one is said", async () => {
 	const files = { "/deploy/.env": `VALKEY_PASSWORD=${SECRET}\n` };
 	const plan = { ...green, "docker stop": 0, "docker rm": 0, "docker run": 0 };
@@ -3438,10 +3470,11 @@ const PRIVATE_MOUNTS = [
 ];
 
 test("up on docker: no proxy is started without the private folder's files, a grant folder, or a helper squid's user can run (#918)", async () => {
-	const without = (drop) => Object.fromEntries(Object.entries({ ...PROXY_FILES, "/deploy/model-endpoints.conf": "# generated\n", "/deploy/egress-private/private-endpoints.conf": "# generated\n", "/deploy/egress-private/endpoint-grant": readPackagedGrantHelper(), "/deploy/egress-grants/local/.keep": "" }).filter(([k]) => !k.startsWith(drop)));
+	const without = (drop) => Object.fromEntries(Object.entries({ ...PROXY_FILES, "/deploy/egress-blocklist.conf": "# none\n", "/deploy/model-endpoints.conf": "# generated\n", "/deploy/egress-private/private-endpoints.conf": "# generated\n", "/deploy/egress-private/endpoint-grant": readPackagedGrantHelper(), "/deploy/egress-grants/local/.keep": "" }).filter(([k]) => !k.startsWith(drop)));
 	for (const [drop, said] of [
 		["/deploy/egress-private/private-endpoints.conf", /✗ the egress policy is on but egress-private\/private-endpoints\.conf is not here, so no proxy is started without it/],
 		["/deploy/egress-grants/local", /✗ the egress policy is on but egress-grants\/local\/ is not here, so no proxy is started without it/],
+		["/deploy/egress-blocklist.conf", /✗ the egress policy is on but egress-blocklist\.conf is not here, so no proxy is started without it/],
 	]) {
 		const h = harness({ env: EGRESS_ENV, plan: { ...green, [PROXY_INSPECT]: 1 }, listening: true, files: without(drop), includeFile: false, argv: ["--yes"] });
 		assert.equal(await h.run(), 0);

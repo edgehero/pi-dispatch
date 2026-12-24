@@ -1,4 +1,6 @@
 import { diskSpaceChecks } from "./disk-space.mjs";
+import { diskKeepingChecks, readDiskRecord } from "./disk-doctor.mjs";
+import { recordPull } from "./disk-docker.mjs";
 import { triggersPath } from "./triggers-path.mjs";
 import { consumerHealthOf, consumerHealthText } from "./consumer-health.mjs";
 import { readConsumerStatus } from "./consumer-status.mjs";
@@ -83,14 +85,20 @@ import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./outp
 import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, PRIVATE_INCLUDE_TARGET, endpointsOverlap, loadPrivateEndpoints, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths, renderPrivateInclude } from "./private-endpoints.mjs";
 import { KEYLESS_API_KEY, KEYLESS_HOW, MODEL_ENDPOINTS_FILE_NAME, MODEL_ENDPOINTS_INCLUDE_NAME, MODEL_ENDPOINT_ID_RE, OVERLAY_LINK_FIX, OVERLAY_NOT_A_FILE_FIX, RENAMED_PROVIDERS, baseUrlTarget, endpointsAt, keylessVerdict, loadModelEndpoints, providerRenameHint, readOverlayModels, renderEndpointsInclude, unreportedUsageModels } from "./model-endpoints.mjs";
 import { declaredEndpointsIn, declaredPrivateEndpointsIn, endpointsDeclaredIn, endpointsFileSetting, reloadCommand, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
+import { egressListsCheck } from "./egress-lists-doctor.mjs";
 import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./private-endpoints-doctor.mjs";
 import { limitedRunsOf, noLimitChecks } from "./no-limit-doctor.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limit-rules.mjs";
 import { DEFAULT_MAX_TURNS, isNoLimit } from "./no-limit.mjs";
+import { hostDescriptionProblem } from "./host-labels.mjs";
+import { machineNeedChecks, machineWaitChecks, readMachineWaits, venueServedElsewhere } from "./machine-needs-doctor.mjs";
+import { jobNeeds } from "./capabilities.mjs";
 import { configuredMcpAuth } from "./mcp-auth-config.mjs";
+import { machineChangeChecks } from "./machine-doctor.mjs";
+import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
-import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
+import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
@@ -106,7 +114,7 @@ import { resolveBackendName } from "./backend-registry.mjs";
 import { deploymentVenueEnv, sharedShellIgnored } from "./deployment-venue.mjs";
 import { readDeploymentEnv, resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
 import { imageRefProblem, jobImageFix, pullOffered } from "./image-ref.mjs";
-import { PROXY_STATE_FORMAT, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_NAME, PROXY_STATE_FORMAT, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, rulesReadBlocklist, shippedProxyDrift } from "./egress-proxy-state.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, PACKAGE_VERSION, judgeProxyConfCopy, packageCopyName, readPackagedProxyConf } from "./egress-conf-copy.mjs";
 import { ABSENT, ASSERTED, BACKENDS, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, OBSERVATION_FIX, OBSERVATIONS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_ROOTFUL_WIDENING_KEYS, PODMAN_SERVICE_LOCAL, PROPERTY_NAMES, RUNTIME_ADDS_NO_MOUNTS, HOST_ROUTE_LAN, HOST_ROUTE_REFUTED, HOST_ROUTE_WORKS, backendRefusals, declarationOf, floorShortfall, hostRouteFor, isProxyLocalHost, openshellSetupOf, parseBackendFloor, parseBackendList, unarmedFloor, unobservedFloor, venuesOf } from "./backends.mjs";
 import { PODMAN_BOOT_REFUSING_CAUSES, PODMAN_FIRST_START_TIMEOUT_MS, PODMAN_INFO_TIMEOUT_MS, PODMAN_JOB_USER_FIX, decidePodmanJobUser, makePodmanInfoReader, podmanPausable, observePodman, observeRootlessNetns, podmanConfFix, podmanConfWidening, resolvePodmanImageUser } from "./backend-podman.mjs";
@@ -146,6 +154,9 @@ import { apiKeyVariable, isOAuthTokenValue, nonApiKeyKind } from "./provider-key
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { automationLabel } from "./automation-name.mjs";
 import { declaredRunLocks, asWritten, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
+import { COUNCIL_SETTLES } from "./council-count.mjs";
+import { uncappedTriggers } from "./council-decide.mjs";
+import { councilCapChecks, councilChecks, councilsThatNeverStart, readCouncilStatus } from "./council-status.mjs";
 import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
@@ -326,6 +337,9 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		readSubscriptionQuota,
 		// Issue #1394: the named locks' read (`defaultReadNamedLocks`). Undefined means the default, which reads the real Valkey.
 		readNamedLocks,
+		// Issue #1422: this host's disk record (`defaultReadDiskRecord`). Undefined means the default, which reads the real Valkey.
+		readDiskRecord: readDiskRecordFn,
+		readCouncils,
 		// Issue #1248: the merge identity's reads of GitHub and Forgejo, replaced in the tests as `collectChecks` replaces them.
 		mergeNetwork,
 		forgejoMergeNetwork,
@@ -337,6 +351,8 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		// STRICTLY `=== true`, so only the CLI's own flag arms it: a truthy string from a caller that forwarded an
 		// option bag runs nothing. The fs, PID-liveness and nonce are seams so the sequence is driven without Docker.
 		live = false,
+		// Issue #1361: the one venue `--live` reads back, by its name in PI_BACKENDS; null for every one.
+		venue: liveVenue = null,
 		// The granted browser action publishes observations without starting/sweeping probe containers (#774).
 		setupReadOnly = false,
 		// Issue #683: `--openshell`, the openshell venue's lines (doctor-openshell.mjs), strictly `=== true` as `live`.
@@ -529,7 +545,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 						return { ...(await valkeyAuthState(url, { context, withoutPassword })), passwordSet: Boolean(sent.password), from: sent.from };
 					}
 				: null;
-	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
+	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(readCouncils ? { readCouncils } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
 	seams.readDiskSpace = deps.readDiskSpace;
 	// Issue #471: every other service key, resolved ONCE for the whole run (the fix pass's re-collect and `--live` judge the
 	// same resolution). THE RULE (PR #474's round cap, after three rounds of trust patches): no program doctor starts is
@@ -538,6 +554,14 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 	seams.spawnEnv = shellVars;
 	seams.serviceEnv = resolveDoctorEnv(venueEnv, seams.serviceEnvFile);
 	const env = seams.serviceEnv.env;
+	if (live === true && liveVenue !== null) {
+		let venues = [];
+		try { venues = parseBackendList(env.PI_BACKENDS); } catch { /* the checks below name a list that does not parse */ }
+		if (!venues.includes(liveVenue)) {
+			out(`pi-dispatch doctor: ${JSON.stringify(liveVenue)} is no venue of this host's PI_BACKENDS (${venues.join(", ")})\n`);
+			return 2;
+		}
+	}
 
 	let checks = await collectChecks(venueEnv, seams);
 	let failed = render(checks, out);
@@ -575,17 +599,18 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		// Each venue's results are rendered BEFORE the next venue announces its containers, so what podman is about to
 		// start never lands between local's announcement and local's verdicts.
 		const liveSeams = { ...seams, liveFs, isAlive, pid, nonce, ...(now ? { now } : {}), ...(delay ? { delay } : {}) };
-		if (facts.localUsed !== false) {
+		const only = (name) => liveVenue === null || liveVenue === name;
+		if (facts.localUsed !== false && only("local")) {
 			const read = await liveChecks(env, liveSeams, facts);
 			liveRendered.push(...read);
 			if (render(read, out)) failed = true;
 		}
-		if (facts.podman) {
+		if (facts.podman && only("podman")) {
 			const read = await podmanLiveChecks(env, liveSeams, facts);
 			liveRendered.push(...read);
 			if (render(read, out)) failed = true;
 		}
-		const displays = await displayChecks(env, liveSeams, facts);
+		const displays = await displayChecks(env, liveSeams, facts, liveVenue);
 		liveRendered.push(...displays);
 		if (render(displays, out)) failed = true;
 	}
@@ -925,7 +950,7 @@ export const CLI_SERVICE_KEYS = Object.freeze({
 const CLI_KEY_NAMES = [...new Set(Object.values(CLI_SERVICE_KEYS).flat())];
 // A Set, since issue #707 made two of the worker's keys (PI_OPENSHELL_ENGINE, PI_OPENSHELL_GATEWAY) venue keys too: each
 // key once, in the order it is first named.
-export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
+export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
 
 /** Issue #471 (gate round 1): what a service manager gives every service itself, so a `.env` need not carry it. */
 const AMBIENT_SERVICE_KEYS = Object.freeze(["TMPDIR", "TEMP", "XDG_RUNTIME_DIR", "HOME"]);
@@ -2215,7 +2240,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const projectFacts = readProjectFacts(bootEnv, fileExists);
 	const modelRoleProjects = projectFacts.projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
@@ -2319,6 +2344,7 @@ export async function collectChecks(shellVars, seams) {
 							const pulled = await runCmd(spawn, "docker", ["pull", "ghcr.io/edgehero/pi-job:latest"], runTimeouts.pull);
 							if (pulled.code !== 0) return { ok: false, note: pulled.ended === "timeout" ? `docker pull did not finish within ${Math.round(runTimeouts.pull / 60000)} minutes` : "docker pull failed" };
 							if ((await runCmd(spawn, "docker", ["tag", "ghcr.io/edgehero/pi-job:latest", "pi-job:latest"], runTimeouts.cmd)).code !== 0) return { ok: false, note: "docker tag failed" };
+							await recordPull({ spawn, dir: cwd, ref: "ghcr.io/edgehero/pi-job:latest" });
 							return { ok: true };
 						},
 					},
@@ -2547,6 +2573,7 @@ export async function collectChecks(shellVars, seams) {
 	} catch {
 		blessedList = null;
 	}
+	const unblessedChecks = [];
 	if (blessedList !== null) {
 		const unblessed = new Map();
 		for (const { label, backend, served } of namedBackends) {
@@ -2562,6 +2589,7 @@ export async function collectChecks(shellVars, seams) {
 					: `run.backend "${backend}" is not in PI_BACKENDS (${blessedList.join(",")}), so every job of ${labels.join(", ")} is refused (backend-unblessed)`,
 				fix: `add ${backend} to ${nameDeclared ? "this host's " : ""}PI_BACKENDS, or change run.backend on ${labels.length === 1 ? "that trigger" : "those triggers"} to a venue PI_BACKENDS lists -- ${nameDeclared ? "this host's worker refuses each such job it picks up" : "the worker refuses each such job"} before it spends`,
 			});
+			unblessedChecks.push({ check: checks.at(-1), backend, labels });
 		}
 	}
 	const podmanRouted = new Set(imageRoutes.filter((r) => resolveBackendName(r, defaultVenue) === PODMAN_BACKEND).map((r) => r.image));
@@ -2654,6 +2682,8 @@ export async function collectChecks(shellVars, seams) {
 	// Issue #1228: with a merge identity set up, what GitHub says of each merge-mode grant's repository and of every
 	// repository the file names, bounded (merge-doctor.mjs). `seams.mergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.mergeNetwork ?? mergeGrantNetworkChecks)({ env, grants: parseError ? [] : mergeGrants, repositories: parseError ? [] : repositories, fileExists })));
+	// Issue #1571: whether that identity can push what a person approves, for each automation that names the gate. `seams.changeGate` replaces it in the tests.
+	checks.push(...(await (seams.changeGate ?? changeGateChecks)({ env, gates: parseError ? [] : changeGates, fileExists })));
 	// Issue #1231: a Forgejo grant's lines, read with FORGEJO_MERGE_TOKEN. `seams.forgejoMergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.forgejoMergeNetwork ?? forgejoMergeNetworkChecks)({ env, grants: parseError ? [] : mergeGrants })));
 	// Issue #918, part 3: the private endpoints as the service would load them, the triggers that name them, and what that
@@ -3800,12 +3830,39 @@ export async function collectChecks(shellVars, seams) {
 			...(health.state !== "healthy" ? { fix: failed ? "check the worker service logs; run pi-dispatch service restart on that host if it has not restarted itself" : "check the worker service and its version; new workers publish queue activity, older workers need an upgrade and restart" } : {}),
 		});
 	}
+	// Issue #1321: each trigger no live host can run, for its venue or a label it requires. And a venue only this host lacks: its
+	// jobs are sent to a host that runs it, so the failing line above becomes a fact, by who sends them: a receiver of an
+	// earlier release does not, and nothing it publishes says which it is, so the line says what it rests on.
+	if (!parseError) {
+		const live = { hosts: (fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name) })), whole: !fleet.incomplete, selfName: workerNameOf(declaredWorkerName) };
+		for (const { check, backend, labels } of unblessedChecks) {
+			const elsewhere = venueServedElsewhere({ ...live, asks: machineAsks.filter((ask) => ask.backend === backend && ask.served) });
+			if (elsewhere.length > 0) Object.assign(check, { ok: true, fix: undefined, label: `run.backend "${backend}" is not in this host's PI_BACKENDS (${blessedList.join(",")}); the jobs of ${labels.join(", ")} go to ${elsewhere.join(", ")}, which ${elsewhere.length === 1 ? "runs" : "run"} it, once the receiver and the console run this release too: an earlier one, which doctor cannot see, still queues them for any host, and this one refuses its share (backend-unblessed)` });
+		}
+		checks.push(...machineNeedChecks({ ...live, asks: machineAsks }));
+	}
+	checks.push(...machineChangeChecks(readMachineJournal(cwd)));
+	checks.push(...machineWaitChecks({ waits: fleet.machineWaits ?? null, hosts: (fleet.hosts ?? []).map((h) => ({ name: printable(h.name) })), whole: !fleet.incomplete && !fleet.unreachable }));
 	// Issue #1394: each named lock the triggers file names, who holds it and how many wait (named-locks-doctor.mjs), from the
 	// Valkey the worker pins. Nothing at all where the file names none.
 	if (!parseError && lockedTriggers.length > 0) {
 		const live = (fleet.hosts ?? []).map((h) => printable(h.name));
 		checks.push(...(await namedLockChecks({ locks: lockedTriggers, read: (names) => (seams.readNamedLocks ?? defaultReadNamedLocks)(valkeyUsable ? valkeyTalkUrl : null, names), liveHosts: live, selfName: workerNameOf(declaredWorkerName) })));
 	}
+	// Issue #1241: each project whose council its file lets decide, whether it does, and why not (council-status.mjs), from that same Valkey.
+	const councilProjects = readProjectFacts(bootEnv, fileExists);
+	const deciding = councilProjects.parseError === null ? councilProjects.projects.filter((project) => project.council?.mode === "decide") : [];
+	if (deciding.length > 0) {
+		const capped = deploymentSettingsOf(env, settingsFilePath(env, home), fileExists).maxCostUsd !== null;
+		checks.push(...councilChecks(await (seams.readCouncils ?? defaultReadCouncils)(valkeyUsable ? valkeyTalkUrl : null, deciding), { uncapped: parseError ? null : capped ? [] : councilUncapped }));
+	}
+	// And each council, whatever its mode, that its own cap never lets start. An overlay that cannot be read has its own line, and prices nothing here.
+	const overlayPriced = (() => {
+		const dir = env.PI_GLOBAL_PI_DIR;
+		if (typeof dir !== "string" || dir.trim() === "") return null;
+		try { return readOverlayModels(dir, { readFileSync: seams.readOverlayFile ?? ((p, enc) => readFileSync(p, enc)), ...(seams.lstatOverlayFile ? { lstatSync: seams.lstatOverlayFile } : {}) }); } catch { return undefined; }
+	})();
+	if (overlayPriced !== undefined) checks.push(...councilCapChecks(await councilsThatNeverStart(councilProjects.projects, overlayPriced)));
 	if (selfAbsent) checks.push({ id: "fleet.consumers-none", ok: false, warn: true, label: `${printable(selfName)}: ${DOCTOR_NO_WORKER_TEXT}`, fix: DOCTOR_NO_WORKER_FIX });
 
 	// Issue #761: a dollar window counter below what this host's own records settled into it (`doctorDollarWindows`).
@@ -5354,6 +5411,12 @@ export async function collectChecks(shellVars, seams) {
 
 	section("dirs");
 	checks.push(...await diskSpaceChecks(env, { cwd, read: seams.readDiskSpace }));
+	// Issue #1422: what this host's worker last read of its disk, what it would remove and why the rest stays. A Valkey that
+	// did not answer has its own line above.
+	if (seams.publishTo?.url) {
+		const record = await (seams.readDiskRecord ?? defaultReadDiskRecord)(seams.publishTo.url, seams.publishTo.name).catch(() => undefined);
+		if (record !== undefined) checks.push(...diskKeepingChecks(record));
+	}
 	// Issue #918: the worker refuses to start while a private endpoint folder lies inside a path a job container can see,
 	// or is a symlink (start.mjs, `privateFoldersInsideJobPaths`), so this is a FAILURE naming the folder and the path.
 	// Judged on the job paths the WORKER reads (`envelopeJobPaths`: `PI_TRIGGERS_FILE` as the service reads it, never a
@@ -5542,7 +5605,9 @@ export async function collectChecks(shellVars, seams) {
 				// release on keeps. An earlier panel or console (4.3.1 included) drops every key it does not know when it writes
 				// the file (`secretBundles` included, which it predates), so the fix says to upgrade those first. NAMES only,
 				// sorted and capped, never a value.
-				const unknown = [...(overlay.carry?.unknownKeys ?? [])].map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
+				const description = overlay.carry?.unknownKeys?.includes("hostDescription") ? hostDescriptionProblem(overlay.carry.doc.hostDescription) : null;
+				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "correct it in that file" });
+				const unknown = [...(overlay.carry?.unknownKeys ?? [])].filter((key) => key !== "hostDescription").map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
 				if (unknown.length > 0) {
 					const shown = unknown.slice(0, UNKNOWN_KEYS_SHOWN);
 					const more = unknown.length - shown.length;
@@ -6406,7 +6471,7 @@ export function consoleChecks(env, { cwd = process.cwd(), fs = nodeFs, uid = pro
 		// Issue #1191: the fleet chat's own token, which its worker writes and withdraws, is no newer release's entry: said
 		// as what it is, never as something to upgrade for.
 		const workerMade = keptTokens(read.file).filter((t) => WORKER_TOKEN_ROLES.includes(t.role));
-		if (workerMade.length > 0) checks.push({ ok: true, label: `console: the fleet chat's own token (${workerMade.map((t) => t.name).join(", ")}), made by its worker at each start and withdrawn before each stop` });
+		if (workerMade.length > 0) checks.push({ ok: true, label: `console: the Assistant's own token (${workerMade.map((t) => t.name).join(", ")}), made by its worker at each start and withdrawn before each stop` });
 		const kept = keptTokens(read.file).filter((t) => !WORKER_TOKEN_ROLES.includes(t.role)).length;
 		if (kept > 0) {
 			const said = kept === 1 ? "1 token carries a role this pi-dispatch does not know, so a console of this release signs it in nowhere" : `${kept} tokens carry a role this pi-dispatch does not know, so a console of this release signs them in nowhere`;
@@ -7702,6 +7767,13 @@ export function forbidDefaultSubscriptionQuotaRead() {
  * The quota reserve's default read (issue #1008): one connection's quota status through the worker's own store reader,
  * on a fail-fast client bounded like every doctor read, or null when it could not be read (no Valkey to read included).
  */
+/** Issue #1241: what each of `projects`' councils is doing (`readCouncilStatus`), on a fail-fast bounded client; without a Valkey every one is unread. */
+export async function defaultReadCouncils(url, projects) {
+	const unread = () => projects.map((project) => ({ project: project.id, now: "shadow", why: "unread", lately: null, of: COUNCIL_SETTLES.project }));
+	if (!url) return unread();
+	try { return await withDoctorClient(url, (client) => boundedOp(readCouncilStatus({ redis: client, projects }), DOCTOR_VALKEY_OP_TIMEOUT_MS)); } catch { return unread(); }
+}
+
 /** Issue #1394: the named locks' default read (`readNamedLocks`), on a fail-fast bounded client, or null without a Valkey. */
 let defaultNamedLocksReadForbidden = false;
 export function forbidDefaultNamedLocksRead() {
@@ -8029,7 +8101,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8171,6 +8243,11 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			namedBackends: triggers
 				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, served: servedHere(t) }))
 				.filter((r) => typeof r.backend === "string"),
+			// Issue #1321: every trigger that asks a venue or a label of a host, with the one host that runs its jobs where it
+			// has one (machine-needs-doctor.mjs). A schedule another machine holds and this file does not name is not judged here.
+			machineAsks: triggers
+				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, requires: t.run.requires, needs: jobNeeds(t.run), served: servedHere(t), own: t.run.worker ?? (t.on.type === "cron" ? workerNameOf(declaredWorkerName) : null) }))
+				.filter((r) => (typeof r.backend === "string" || r.requires !== undefined) && (r.served || r.own !== workerNameOf(declaredWorkerName))),
 			// REQ-PER-TRIGGER-SKILLS. The distinct host directories the file names, deduped like `images`,
 			// because the checks below cost a filesystem walk each and two triggers sharing a directory are one
 			// question.
@@ -8210,7 +8287,9 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #918: the triggers that name private endpoints (private-endpoints-doctor.mjs).
 			// Issue #834: the merge grants, for the merge identity lines (merge-doctor.mjs).
 			mergeGrants: mergeGrantsOf(triggers, automationLabel),
+			changeGates: changeGatesOf(triggers, automationLabel),
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
+			councilUncapped: uncappedTriggers(triggers, { capUsd: null }),
 			lockedTriggers: entriesAsWritten(triggers).flatMap((t, index) => declaredRunLocks(t.run).map((name) => ({ name, label: automationLabel(t, index) }))),
 			privateRuns: privateRunsOf(triggers, { servedHere }),
 			modelRuns: triggers.map((t, index) => ({
@@ -9027,6 +9106,12 @@ function proxyConfCopyCheck({ path, name, seams, skip = () => false, refresh }) 
 	};
 }
 
+/** Issue #1416: doctor's bounded runner as the egress lists' proof takes one. */
+const listsRun = (spawn) => async (bin, args) => {
+	const answer = await runCmdCapture(spawn, bin, args, { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS });
+	return { code: answer.code, stdout: answer.output };
+};
+
 /**
  * REQ-EGRESS-ALLOWLIST. What the shipped egress policy actually is on this host, read back from docker
  * rather than assumed from the compose file that was supposed to create it.
@@ -9167,7 +9252,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 	// endpoints' include (issue #503) is one of them: a directory there parses as NO rules with no warning (measured on
 	// Docker Desktop), and `egress render` refuses to write it.
 	if (!custom) {
-		for (const f of ["egress-allowlist.conf", "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME]) {
+		for (const f of ["egress-allowlist.conf", "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME, BLOCKLIST_NAME]) {
 			if (proxyFileIsDirectory(join(seams.cwd, f))) {
 				checks.push({ ok: false, label: `${f} in this folder is a directory, not a file`, fix: `the egress proxy mounts it where squid reads a file, so it cannot start from this folder: remove the directory, then \`pi-dispatch init\` writes the file (create-only)` });
 			}
@@ -9176,7 +9261,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 	// Issue #503's governing rule: what the third mount and the include file cost is decided by whether the rules this
 	// proxy runs (the folder's deploy/egress-proxy.conf) include the file. `includeNeeds` is a seam for tests.
 	// Issue #918: and whether they include the private endpoints' file, which needs the private folder and the grant folder.
-	const { includeNeeds = ({ env: e, cwd, platform }) => ({ rulesInclude: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }), rulesIncludePrivate: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }, rulesIncludePrivate), endpointsDeclared: endpointsDeclaredIn({ env: e, cwd, fs: { readFileSync, existsSync }, platform }) }) } = seams;
+	const { includeNeeds = ({ env: e, cwd, platform }) => ({ rulesInclude: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }), rulesIncludePrivate: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }, rulesIncludePrivate), rulesReadBlocklist: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }, rulesReadBlocklist), endpointsDeclared: endpointsDeclaredIn({ env: e, cwd, fs: { readFileSync, existsSync }, platform }) }) } = seams;
 	const needs = !custom && inFolder ? includeNeeds({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform }) : { rulesInclude: false, rulesIncludePrivate: false, endpointsDeclared: false };
 	if (!custom && inFolder) {
 		// MISSING in a deployment folder: ✗ when the rules include it, since squid then refuses to start (measured); ⚠
@@ -9188,12 +9273,21 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 					: { ok: false, warn: true, label: `${MODEL_ENDPOINTS_INCLUDE_NAME} is not in this folder`, fix: "the proxy's rules here predate #503 and run without it, but the next rules refresh includes it and the proxy will not start without it then: `pi-dispatch init` writes it (create-only)" },
 			);
 		}
+		// Issue #1416: the blocklist, by the same rule. Under rules from before it nothing is blocked and nothing the proxy
+		// refuses is recorded, and that is said below with the rules' own difference from the package's.
+		if (!proxyFilesExist(join(seams.cwd, BLOCKLIST_NAME))) {
+			checks.push(
+				needs.rulesReadBlocklist === true
+					? { ok: false, label: `${BLOCKLIST_NAME} is not in this folder`, fix: `its rules read it, and a proxy without it blocks nobody: \`pi-dispatch init\` writes it (create-only), then \`pi-dispatch up\` recreates the proxy with it` }
+					: { ok: false, warn: true, label: `${BLOCKLIST_NAME} is not in this folder`, fix: "the proxy's rules here predate #1416 and run without it, but the next rules refresh reads it, and a proxy without it blocks nobody: `pi-dispatch init` writes it (create-only)" },
+			);
+		}
 		// Issue #918: the private endpoints' folder (their include and the grant helper squid runs as its own user) and the
 		// Docker proxy's grant folder, by the rule `up` and `service install` use (`proxyFolderProblem`): ✗ when the rules
 		// include the private include, since squid then will not start without it; ⚠ otherwise, since the next rules
 		// refresh brings it. A helper squid cannot run is ✗ either way: a request to a private endpoint makes squid
 		// respawn it in a loop (DES-PRIVATE-ENDPOINT-GRANTS).
-		const { privateFolderProblem = (cwd) => proxyFolderProblem({ existsSync, statSync, lstatSync, readFileSync }, cwd, { runtime: "docker", skip: ["egress-allowlist.conf", "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME], platform: seams.platform ?? process.platform }) } = seams;
+		const { privateFolderProblem = (cwd) => proxyFolderProblem({ existsSync, statSync, lstatSync, readFileSync }, cwd, { runtime: "docker", skip: ["egress-allowlist.conf", BLOCKLIST_NAME, "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME], platform: seams.platform ?? process.platform }) } = seams;
 		const privateProblem = privateFolderProblem(seams.cwd);
 		if (privateProblem) {
 			const said = `${privateProblem.name} ${privateProblem.missing ? `is not in this folder` : privateProblem.brief}`;
@@ -9228,7 +9322,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 		const addresses = hostAddresses();
 		checks.push(...endpointRouteChecks({ runtime: runtime && addresses ? { ...runtime, hostAddresses: addresses } : runtime, endpoints, prefix: "", proof: "The endpoint probes below are the proof, once the proxy runs and the job image is here." }));
 	}
-	const judged = !custom && parsed ? shippedProxyDrift(parsed, { cwd: seams.cwd, platform: seams.platform ?? process.platform, realpath: (p) => realpathSync(p), compareMounts: inFolder, rulesInclude: needs.rulesInclude, rulesIncludePrivate: needs.rulesIncludePrivate === true }) : { drift: [], unknown: null };
+	const judged = !custom && parsed ? shippedProxyDrift(parsed, { cwd: seams.cwd, platform: seams.platform ?? process.platform, realpath: (p) => realpathSync(p), compareMounts: inFolder, rulesInclude: needs.rulesInclude, rulesIncludePrivate: needs.rulesIncludePrivate === true, rulesReadBlocklist: needs.rulesReadBlocklist === true }) : { drift: [], unknown: null };
 	// What `up` does with it, told the way `up` decides it (PR #456's final check): a proxy stale by its image, entrypoint
 	// or command is offered for replacement whatever its mounts; one stale on its mounts alone is not while one of its own
 	// two mounts is unknown, so the fix names the commands rather than an offer that `up` would not make.
@@ -9340,6 +9434,8 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 		const helper = await runCmdCapture(spawn, "docker", ["exec", "-i", "--user", "proxy", proxy, GRANT_HELPER_TARGET], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS, input: "0.0.0.0 pi-dispatch-doctor-check\n" });
 		checks.push(grantHelperCheck({ answer: helper, bin: "docker", proxy }));
 	}
+	// Issue #1416: whether the lists hold there and refusals are recorded, by the worker's own proof.
+	checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "docker", proxy, dir: seams.cwd, custom, readFileSync, run: listsRun(spawn) }));
 	if (seams.setupReadOnly) {
 		checks.push({ ok: false, warn: true, label: "Egress canary: not run by browser setup", fix: "run pi-dispatch doctor in the deployment terminal for the container probe" });
 		return checks;
@@ -10768,7 +10864,9 @@ async function defaultReadHosts(url) {
 			// Issue #1359: the pollers' too, which take events in as a receiver does.
 			const { readPollerStatus } = await import("./poller-status.mjs");
 			const pollers = await readPollerStatus(client).catch(() => null);
-			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
+			// Issue #1321: how many follow-ups wait for a machine that is gone.
+			const machineWaits = await readMachineWaits(client, { bound: (p) => boundedOp(p, DOCTOR_VALKEY_OP_TIMEOUT_MS) }).catch(() => null);
+			return { ...fleet, ...(machineWaits ? { machineWaits } : {}), consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
 		});
 	} catch (err) {
 		return { unreachable: err?.message ?? "registry unreadable" };
@@ -10859,6 +10957,11 @@ export async function withDoctorClient(url, fn, { connectTimeoutMs = DOCTOR_VALK
 			// a release that failed has stopped mattering
 		}
 	}
+}
+
+/** Issue #1422: this host's disk record's default read (`readDiskRecord`); it rejects where the Valkey did not answer. */
+async function defaultReadDiskRecord(url, name) {
+	return withDoctorClient(url, (client) => boundedOp(readDiskRecord(client, name), DOCTOR_VALKEY_OP_TIMEOUT_MS));
 }
 
 /** A command's reply, or a rejection after `ms` (the client is dropped by `withDoctorClient` either way). */
@@ -12776,6 +12879,9 @@ export async function podmanChecks(env, seams, { jobImage, jobImageNote = "" }) 
 		if (keeperNetwork) checks.push(keeperNetwork);
 	}
 
+	// Issue #1416: the lists, as on Docker above.
+	if (armed && proxyRunning && seams.cwd) checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "podman", proxy, dir: seams.cwd, prefix: "podman: ", custom: proxy !== DEFAULT_EGRESS_PROXY, run: listsRun(spawn) }));
+
 	// Issue #918, part 3: the private endpoints the canary probes on this venue (under account rules that include them),
 	// and its grant operations in this deployment's Podman grant folder.
 	let podmanPrivate = [];
@@ -13047,11 +13153,11 @@ export function dockerRunVia(spawn, timeoutMs = 5000, { bin = "docker" } = {}) {
 }
 
 /** Optional, image-specific graphical checks. No fixAction: a failure cannot authorize changing image or isolation. */
-export async function displayChecks(env, seams, facts) {
+export async function displayChecks(env, seams, facts, only = null) {
 	let venues;
 	try { venues = parseBackendList(env.PI_BACKENDS); } catch { return []; }
 	const size = doctorJobSize(env);
-	const targets = displayTargets({ image: facts.jobImage ?? jobImageOf(env).image, venues, routes: facts.imageRoutes ?? [] });
+	const targets = displayTargets({ image: facts.jobImage ?? jobImageOf(env).image, venues, routes: facts.imageRoutes ?? [] }).filter((t) => only === null || t.venue === only);
 	const { spawn, liveFs, pid = process.pid, nonce = randomBytes(6).toString("hex"), isAlive = defaultIsAlive, out = () => {}, jobUserIdentity: ids = {} } = seams;
 	const binOf = ({ venue }) => venue === "podman" ? "podman" : venue.startsWith("openshell") && env.PI_OPENSHELL_ENGINE === "podman" ? "podman" : "docker";
 	return checkDisplays({

@@ -8,7 +8,7 @@
  * This module is pure and fs-injectable (mirrors triggers.mjs/schedules.mjs): `parsePauseWindows` validates
  * the file TEXT fail-loud, `loadPauseWindows` layers the one fs read on top, and `pauseUntilMs` is the
  * timezone-aware predicate the processor gate consumes. Timezones are handled with the built-in `Intl`
- * (no dependency, DST-correct via a one-pass offset correction).
+ * (no dependency); on the night a clock changes, a window follows what the clock shows (`windowEndAt`).
  *
  * Custom: pause windows validated inline per triggers.mjs/config.mjs precedent; zod not in deps
  */
@@ -288,10 +288,13 @@ function zonedParts(tz, ms, formatters = null) {
 	return { y: Number(p.year), mo: Number(p.month), d: Number(p.day), hh, mi: Number(p.minute), dow: WEEKDAY_INDEX[p.weekday] };
 }
 
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+
 /**
  * Epoch ms for a wall-clock time `(y,mo,d,hh,mi)` in `tz`. One-pass offset correction: format the naive-UTC
- * guess back in `tz`, diff to recover the zone offset, subtract. Correct except the ~1h DST-transition seam,
- * which is immaterial for a pause boundary.
+ * guess back in `tz`, diff to recover the zone offset, subtract. An hour out near a clock change, so only `shiftDay`
+ * asks it, for a noon; a window's end is `windowEndAt`'s own (issue #1587).
  */
 function wallToMs(tz, y, mo, d, hh, mi, formatters = null) {
 	const guess = Date.UTC(y, mo - 1, d, hh, mi);
@@ -319,25 +322,109 @@ function qualifies(w, parts) {
 	return true;
 }
 
-/** The end epoch ms of the window occurrence active at `nowMs`, or null if `now` is not inside `w`. Exported
- * so the admin panel can mark a single window "currently paused · resumes in …" without a synthetic job.
- * An optional caller-owned formatter cache lets a bounded calendar projection reuse clocks; the worker default
- * still constructs its clock per call, and both paths evaluate exactly the same wall-time rules. */
-export function windowEndAt(w, nowMs, formatters = null) {
-	const p = zonedParts(w.tz, nowMs, formatters);
+/** Whether `w` is on where its zone's clock shows `p`: `now` for an occurrence that started today, `next` for one that ends the day after, else null. */
+function occurrenceAt(w, p, formatters) {
 	const nowMin = p.hh * 60 + p.mi;
-	const endAt = (dateParts) => wallToMs(w.tz, dateParts.y, dateParts.mo, dateParts.d, Math.floor(w.toMin / 60), w.toMin % 60, formatters);
-
-	if (w.fromMin < w.toMin) {
-		// Same-day window: [from, to) today, starting today.
-		if (nowMin >= w.fromMin && nowMin < w.toMin && qualifies(w, p)) return endAt(p);
-		return null;
-	}
+	if (w.fromMin < w.toMin) return nowMin >= w.fromMin && nowMin < w.toMin && qualifies(w, p) ? "now" : null;
 	// Overnight window (from > to): started tonight (>= from, today qualifies) -> ends tomorrow at `to`,
 	// or started last night (< to, yesterday qualified) -> ends today at `to`.
-	if (nowMin >= w.fromMin && qualifies(w, p)) return endAt(shiftDay(w.tz, p, 1, formatters));
-	if (nowMin < w.toMin && qualifies(w, shiftDay(w.tz, p, -1, formatters))) return endAt(p);
-	return null;
+	if (nowMin >= w.fromMin && qualifies(w, p)) return "next";
+	return nowMin < w.toMin && qualifies(w, shiftDay(w.tz, p, -1, formatters)) ? "now" : null;
+}
+
+/**
+ * The end epoch ms of the pause `w` holds at `nowMs`, or null if `now` is not inside `w`: the first minute after `now` at which
+ * the zone's clock shows a time outside the window (issue #1587). So on the night a clock changes, a `to` the clock skips ends
+ * the window at the change, and a clock that goes back out of the window ends it there too, until it shows a time inside again.
+ * Exported so the admin panel can mark a single window "currently paused, resumes in ..." without a synthetic job.
+ * An optional caller-owned formatter cache lets a bounded calendar projection reuse clocks; the worker default
+ * still constructs its clock per call, and both paths evaluate exactly the same wall-time rules.
+ */
+export function windowEndAt(w, nowMs, formatters = null) {
+	const p = zonedParts(w.tz, nowMs, formatters);
+	const ends = occurrenceAt(w, p, formatters);
+	if (ends === null) return null;
+	const day = ends === "next" ? shiftDay(w.tz, p, 1, formatters) : p;
+	const shown = Date.UTC(day.y, day.mo - 1, day.d, Math.floor(w.toMin / 60), w.toMin % 60);
+	const minute = Math.floor(nowMs / MINUTE_MS) * MINUTE_MS;
+	const before = Date.UTC(p.y, p.mo - 1, p.d, p.hh, p.mi) - minute;
+	const end = shown - before;
+	if (offsetAt(w.tz, end, formatters) === before) return end;
+	// The clock changes on the way there: the window ends at the change if that takes the clock out of it, else where it ends as
+	// seen from the change.
+	const change = clockChangeIn(w.tz, minute, end, formatters);
+	return windowEndAt(w, change, formatters) ?? change;
+}
+
+/** What `tz`'s clock is ahead of UTC at the whole minute `ms`, in ms. */
+function offsetAt(tz, ms, formatters) {
+	const shown = zonedParts(tz, ms, formatters);
+	return Date.UTC(shown.y, shown.mo - 1, shown.d, shown.hh, shown.mi) - ms;
+}
+
+/** The minute `tz`'s clock changes in `(from, to]`, given that it does: whole minutes, a day or two apart. */
+function clockChangeIn(tz, from, to, formatters) {
+	const before = offsetAt(tz, from, formatters);
+	let low = from;
+	let high = to;
+	while (high - low > MINUTE_MS) {
+		const middle = low + Math.floor((high - low) / 2 / MINUTE_MS) * MINUTE_MS;
+		if (offsetAt(tz, middle, formatters) === before) low = middle;
+		else high = middle;
+	}
+	return high;
+}
+
+/**
+ * When `w` next starts to hold jobs AFTER `nowMs`, in epoch ms, or null where it does not within `days` days of its own
+ * zone. A window that is on at `nowMs` is not one: `pauseRunEnd` says when it ends.
+ *
+ * `windowEndAt` is what decides: an answer is a minute it holds a job at, right after one it does not, so the page and the
+ * worker cannot name different times. Only where to ask is worked out here. A window starts where the clock shows its
+ * `from`, which near a clock change may be at either offset, or at the change itself, where the clock skips over its `from`
+ * or goes back into the window.
+ */
+export function windowStartAfter(w, nowMs, { days = 8, formatters = null } = {}) {
+	const clocks = formatters ?? new Map();
+	const startsAt = (at) => at > nowMs && windowEndAt(w, at, clocks) !== null && windowEndAt(w, at - MINUTE_MS, clocks) === null;
+	const today = zonedParts(w.tz, nowMs, clocks);
+	let best = null;
+	let foundOn = null;
+	// From yesterday: far ahead of UTC a change early today is more than a day before today's own start.
+	for (let i = -1; i <= days; i++) {
+		// A change is looked for up to a day past the day's own start, so the day after a found one may still hold an earlier.
+		if (foundOn !== null && i > foundOn + 1) break;
+		const p = i === 0 ? today : shiftDay(w.tz, today, i, clocks);
+		const guess = Date.UTC(p.y, p.mo - 1, p.d, Math.floor(w.fromMin / 60), w.fromMin % 60);
+		const before = offsetAt(w.tz, guess - DAY_MS, clocks);
+		const after = offsetAt(w.tz, guess + DAY_MS, clocks);
+		const asked = before === after ? [guess - before] : [guess - before, guess - after, clockChangeIn(w.tz, guess - DAY_MS, guess + DAY_MS, clocks)];
+		for (const at of asked) if ((best === null || at < best) && startsAt(at)) best = at;
+		if (best !== null && foundOn === null) foundOn = i;
+	}
+	return best;
+}
+
+/** The most windows one pause is followed through (`pauseRunEnd`): far more than a week of windows written by hand meet. */
+const PAUSE_RUN_MAX = 100;
+
+/**
+ * When the pause `windows` hold at `nowMs` ends, `{ until, more }`, or null when none of them holds. `windows` are one
+ * scope's. Two that meet or overlap are one pause to a person, so where one ends the next is asked for, for `withinMs` and
+ * at most `PAUSE_RUN_MAX` times. `more` says the look stopped there with the pause still on, so `until` is then the least it
+ * lasts. The worker holds a job to one window's end and asks again there, which comes to the same time.
+ */
+export function pauseRunEnd(windows, nowMs, { withinMs = 7 * DAY_MS, formatters = null } = {}) {
+	const clocks = formatters ?? new Map();
+	const endAt = (at) => windows.reduce((last, w) => Math.max(last, windowEndAt(w, at, clocks) ?? 0), 0);
+	let until = endAt(nowMs);
+	if (until === 0) return null;
+	for (let i = 0; i < PAUSE_RUN_MAX && until < nowMs + withinMs; i++) {
+		const next = endAt(until);
+		if (next === 0) return { until, more: false };
+		until = next;
+	}
+	return { until, more: endAt(until) !== 0 };
 }
 
 /**
@@ -436,11 +523,24 @@ export function pauseWindowApplies(w, job) {
  * `windowEndAt`'s, a caller's own cache for a look at many instants; the worker asks about one and passes none.
  */
 export function pauseHoldOf(windows, job, nowMs, formatters = null) {
+	return latestHold(windows, (w) => pauseWindowApplies(w, job), nowMs, formatters);
+}
+
+/**
+ * The hold on work that runs on no repository and no folder, a dispatcher's decision or a workflow's step (issue #1586):
+ * the windows over everything (`"*"`) alone, answered as `pauseHoldOf` answers. A job with no scope is under no window for
+ * `pauseWindowApplies`, so this is asked by name where such work is meant to wait.
+ */
+export function pauseHoldOfEverything(windows, nowMs, formatters = null) {
+	return latestHold(windows, (w) => w.scope === "*", nowMs, formatters);
+}
+
+function latestHold(windows, applies, nowMs, formatters) {
 	if (!Array.isArray(windows) || windows.length === 0) return null;
 	let end = null;
 	let holder = null;
 	for (const w of windows) {
-		if (!pauseWindowApplies(w, job)) continue;
+		if (!applies(w)) continue;
 		const e = windowEndAt(w, nowMs, formatters);
 		if (e !== null && (end === null || e > end)) {
 			end = e;

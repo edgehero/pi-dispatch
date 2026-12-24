@@ -608,6 +608,9 @@ test("a chained child inherits the PARENT'S thinking level with its model, never
 	};
 	assert.equal((await collectWith({ thinkingLevel: "xhigh" })).thinkingLevel, "xhigh", "the parent's level follows the child, as its model does");
 	assert.equal(Object.hasOwn(await collectWith({}), "thinkingLevel"), false, "byte-identical to a pre-issue chain, whatever the request file says");
+	// Issue #1321: and the labels its machine must hold, as its venue does.
+	assert.deepEqual((await collectWith({ requires: ["gpu"] })).requires, ["gpu"], "the parent's labels follow the child");
+	assert.equal(Object.hasOwn(await collectWith({}), "requires"), false);
 	// A fork's level was a person's choice for one frozen model: a child is another job, and takes none.
 	assert.equal(Object.hasOwn(await collectWith({ thinkingLevel: "high", fork: { id: "b".repeat(32) } }), "thinkingLevel"), false);
 	// A parent queued before its trigger set a level ran at the level its pickup read; its stored data has none, so the

@@ -60,6 +60,17 @@ passing, on the record — issue #80.)
 
 ## CONST-ISOLATION-CONTAINER-PER-JOB
 
+- **AMENDED 2026-12-23 (#1567), a job's container may wait frozen, and a job may go on in a second one.** With `run.pauseHours` on a reviewed
+  trigger (`REQ-QUESTION-PAUSE`), the container of a run that asked a person a question is frozen until the answer, for at most 24 hours, and
+  48 hours in all where a person keeps it longer (the owner's decision of 2026-12-24). It is still one job's container and nobody else's: no process in it runs, nothing is executed into it, no
+  terminal and no port is opened, and it is killed, never stopped, when the wait ends without an answer. The answer reaches it as a steer's message does
+  (#646): a file its worker checked and wrote into a per-attempt folder mounted read-only at `/run/pi-dispatch/answer`, text framed as data.
+  Where another job needs the memory the container is destroyed, and the job goes on in a second container with the same workspace and
+  transcript, both the job's own and in its own folder: every container still runs once and is destroyed. What it holds longer than before is
+  its forge token, its model credential and its secrets, in the memory of a container that runs nothing (`CONST-TOKEN-SCOPED-PER-JOB`: a
+  token's hour is unchanged, and a new one is put in before it goes on). Off unless a trigger sets it. A mount and two variables only such a job gets:
+  any other job's argv is byte for byte what it was.
+
 - **AMENDED 2026-12-09 (#1266, #1263), approved by the owner on 2026-12-09**: the resident shape's terms, in six
   places: the mounts term of the bullet below, and four terms and the "Given a resident" clause further down. Nothing
   to steer it but checked files: a person's message, a declared resident's message and an item's text reach a resident
@@ -432,7 +443,8 @@ passing, on the record — issue #80.)
   `INT-LIVE-TRANSCRIPT-STREAM`), and `/inbox:ro` (a steer-armed attempt's inbox, `INT-STEER-INBOX-CONTRACT`, issue
   #646), and `/artifacts:rw` (a forge job's evidence folder on a binding venue, when the host keeps artifacts,
   `REQ-FORGE-JOB-ARTIFACTS`, issue #920: a per-job directory under the job's own, read by the worker once the
-  container is gone): every one operator- or worker-supplied, none host-wide, and only `/workspace`, `/outbox`,
+  container is gone), and `/run/pi-dispatch/answer:ro` (a job that may wait for a person's answer, `INT-QUESTION-WAIT-CONTRACT`, issue
+  #1567: a per-attempt folder beside the job's own): every one operator- or worker-supplied, none host-wide, and only `/workspace`, `/outbox`,
   `/session` and `/artifacts` writable; and the container is gone after the run. **Given a job that is not steer-armed**, its argv carries no
   `/inbox` mount and no `PI_STEER`, byte-identical to one built before issue #646; **given an armed one**, `/inbox` is
   a per-attempt directory beside the job's own, mounted read-only, and removed when the attempt ends.
@@ -898,7 +910,7 @@ passing, on the record — issue #80.)
 - **Statement**: Event payloads — issue bodies, titles, comments, log samples, findings and job-authored board proposals — are data. They shall be placed in the
   user prompt, never in the system prompt, and never treated as instructions that can amend standing
   rules.
-  **Questions (#917):** a question an earlier run asked (model text, scrubbed) and the answer a person gave are data too.
+  **Questions (#917):** a question an earlier run asked (model text, scrubbed) and the answer a person gave, or a project's council (#1241), are data too.
   A continuation carries the answer as the comment its data region quotes and the question in its own fenced section
   below that region ("The question this run continues"), placed by each of the four prompt builders (`withQuestion`),
   and in event.json under `question`; neither reaches the system prompt.
@@ -1050,6 +1062,48 @@ passing, on the record — issue #80.)
   last, and after it no follow-up of the task starts at all. Where they end it without one, the worker's look opens the issues of what the review left, under the merge
   review's clause above, or closes the pull request that this worker's identity opened and the issue it was for, on that person's previewed and audited word alone. Neither starts a run,
   and neither merges anything (`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED).
+  **Council (#1241, the owner's decisions of 5 and 13 Dec, ADDED 2026-12-22):** a project's council that a person let decide may resume a parked run:
+  a stage of a run this gate already admitted, not a new start. Only the worker's own step after that council's votes does it, for the
+  one request that run waits on, and only while every condition of `REQ-PROJECT-COUNCIL` holds in the step that writes.
+  - **Inside the floor and the mandate.** The floor is code (`councilFloor`) and no setting, role, note or vote moves it. It names a change to a protected file, a decision a goal waits for, how a task ends (the follow-up clause above) and what a person settled before as a person's (`COUNCIL_NEVER`); the mandate is
+    the project's entry, which a person widens. An approval it settles is a raise of the run's own budget up to the amount its
+    trigger declares, where the mandate names that gate. Every other approval is a person's, and so is whatever could not be read.
+  - **After its shadow bar.** Of the newest ten requests this council would have settled and a person then decided, the person chose
+    the same on at least nine (`COUNCIL_BAR`, `councilBar`, one function over one list, `councilRows`). The page, the switch and every settle judge that one.
+    What a person chooses beside the council counts at once, and below the bar the council is back in shadow by itself. Only a request it could have settled counts.
+    Other members, models, notes or repositories, other rules of the release or a wider mandate make another council, whose record is empty.
+  - **Only a person puts it on**: a Confirm on the project's page, in their own session, after a preview (`council-decide-on`). No tool, no chat, no kept
+    page, no agent's token and no file does: `decide` written in the projects file without that switch is shadow. Back to shadow
+    needs no Confirm, and holds for every settle that has not been written.
+  - **Its answer has no association.** It is never `OWNER`, never a collaborator's and never a person's, and it is sent to no
+    forge as a reply. The store the request waits in names the council as who decided (`actor` `council`, the id of its record), the audit
+    file names the council of the project and its record in the place of a person, and the one comment on the item says that the council settled it.
+  - **The run that goes on has no more rights than the run it goes on from.** It is that trigger's job on that item, with its
+    flow, gates, limits, secrets, venue and merge permission, it passes every gate again with a reserve of its own, and the say-so it stands on is the
+    original person's, who was admitted when it started. What it is told says that no person decided. A run that stands on nobody's say-so is never gone on with: one a
+    roadmap's drive started, whose word may be a job's or a resident's, a chained or a scheduled one, a watch rule's, a workflow's, one that a bot's account started, and a
+    follow-up of any of these or of a change that one of them pushed to (`standsOnPerson`). GitHub says which accounts are bots. GitLab does not: pi-dispatch goes by the names GitLab gives them, and one that was renamed counts as a person. Forgejo says nothing of it, so there each counts as one.
+  - **And it has none of what a person's answer gives.** No rule that lets a run through, or counts it, because a person answered takes a council's decision for one: a closed
+    issue drops the run, a follow-up's author, head and limit are asked again, no round is given back, the task's count does not begin again, and it is on no list of what a person settled (`DES-COUNCIL-SETTLES-IN-ONE-STEP`).
+  - **It opens no other gate.** A council is no actor and no association anywhere else: no trigger admits one, its comment starts nothing, no
+    merge condition, review or roadmap request counts its word, and no council's decision counts as a person's habit for the next one.
+  - **A person is first.** An answer, an expiry, an End or a switch turned off before the write wins, and one winner is written. A
+    person who says no to it afterwards, in one of these ways, overrules the council, and the request counts as missed from that moment: a steer that reaches the run, a stop or a cancel of it, taking
+    the decision back or an End before the run has it, `/decline` or another `/choose` on the issue, or closing the issue while the run waits or works. Other words on the issue are an
+    ordinary request there. A person is told that a run stopped or had ended only where that is known, and one whose stop nobody confirmed is told to stop again until it has ended.
+  - **Once, and never twice.** One settle per request, right after the votes: a retry, a sweep, a second council and a worker that
+    died before the write settle nothing. A settle that cannot be recorded first does not happen.
+  - **So often and no more.** Three settles on one item in 35 days and ten in one project in any 24 hours by Valkey's clock (`COUNCIL_SETTLES`), counted where no word of an agent's reaches and never given back; the same ask
+    is settled once. And no run goes on by a council that has no dollar cap at all, its own or the deployment's, asked where it is settled and again by the worker that takes the run, which
+    gives the request back to its person. So does a run that ends before its container started, whatever refused it: nothing was done with the council's answer, so it is no settle any more.
+  - **Never on an older copy that a worker can tell.** Checked are each switch's number against the one beside it, the last change each worker saw, kept in its logs folder, against those Valkey
+    knows, and the mark `pi-dispatch restore` leaves. Where one of them says the data went back, every switch is closed and the settles of the next 24 hours count as made. A worker with a new logs folder has seen nothing
+    and believes what it finds, so data put back by hand is found by another worker of the fleet or not at all.
+  - **Never in a mixed fleet.** Every live worker must be of a release that lets a council settle, and so takes the run that goes on for no person's, or nothing is settled. The releases 5.7.0 to 5.8.1 ask a council and do not know
+    what a settle is, so while a worker of one of them is live every request is a person's.
+  - **The residual, accepted with the bar.** A request is written by an agent that read text anybody could write. What bounds what such a
+    text can do is the floor, the mandate, the closed list of acts that each member names by itself before its vote, all of them, the rules that take
+    a long, a pointing, a leaning or a foreign text out of every mandate, and one about what councils read, over the request and its issue, the bar, the two ceilings, and that a person may overrule or switch off at any time.
   **Watch exception (#735):** a signed collector finding has no human author. An operator-reviewed source/rule pairing may start only a fresh read-only investigation or a bounded deterministic decision container; it may file or update an issue in the reviewed target. Every code-changing job still requires the existing forge author gate. Direct watch fixes and watch outbox chaining are refused. A signature authenticates the collector, never a log line's author.
   **Local-command review exception (#911):** an operator-reviewed GitHub `review_submitted` listener
   with `run.kind:"local"` may add exact `on.reviewAuthors` logins to the ordinary collaborator gate.
@@ -1854,7 +1908,9 @@ passing, on the record — issue #80.)
   A freshly-minted GitHub App installation token satisfies these properties. **The host's merge credential (#834)**
   is not a container credential and never becomes one: the merge identity's installation token is minted by the
   worker, for one repository and the hour, with Contents and Pull requests write and Administration and Metadata read,
-  used for one look's approve-and-merge, and held in no file, no job input and no environment a container receives. **Renewal in a running job (issue
+  used for one look's approve-and-merge, and held in no file, no job input and no environment a container receives.
+  **AMENDED 2026-12-23 (#1571)**: and, minted again for that alone, for the one push of a change to a protected file that a signed-in person approved (`REQ-PROTECTED-CHANGE`), with Contents write and Metadata read, and
+  Workflows write only where the change holds a workflow file and a person gave the App that right. No job's credential gains anything: a job proposes, and can push no workflow file before or after. **Renewal in a running job (issue
   #888)**: since a job runs as long as it keeps working, the worker mints the job a new installation token before
   the old one's hour runs out and hands it in through a read-only mount (`INT-CREDENTIAL-DROP`). Each renewed token
   has every property above, the one repository and the hour included; what renewal changes is how long a JOB holds a
@@ -2274,7 +2330,14 @@ passing, on the record — issue #80.)
 | 2026-12-20 (#1310, the second review: the room rule) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's Keep the goal moving: besides one move for each issue found closed, a plan moves one issue into Now with nothing closed once in its life, where none of its open issues stands in Now (a plan placed whole into Next while Now was full), and only an issue it placed in Next itself. A person who takes its issues out of Now again is never undone. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-BUDGET-BEFORE-TOKENS` (a move starts nothing; drive, where on, starts what stands in Now under its own checks). |
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: from "a merge grant's review" to "a review stage of a run this gate admitted", on the pull request that run opened, once per head and only after that head's checks passed, with no token and no forge write; its findings are an operator's to read, and a rejection goes back only as a follow-up. **`CONST-BUDGET-BEFORE-TOKENS` AMENDED** by one sentence: such a review reserves its cap, at most the automation's, before its first token, as every job does. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked: an approval merges nothing, and a rejection blocks no person. |
 | 2026-12-22 | **`CONST-RETRY-INFRA-ONLY` AMENDED** for the direct OpenAI request denial. Budget, isolation and session constraints UNCHANGED, checked. |
+| 2026-12-22 (#1241, a council that decides) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, NEW clause "Council": a project's council that a person let decide may resume a parked run, inside the floor and the mandate, after its shadow bar and under two ceilings, for a run a person started, with an answer of no association, no right the run before it did not have and nothing a person's answer gives. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED in substance, checked**, its questions sentence names a council's answer as data too: what each member says the request is comes back as closed words and two counts, and the run that goes on reads a fixed sentence and the choice's key. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: that run takes a reserve of its own at every gate, and the question each member is asked first is counted in the council's cap before it starts. **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: nothing settles again; a settled request's one job is queued again under its own id until it is claimed. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: no council is asked about a merge, and the run that goes on merges only as its trigger already could. |
 | 2026-12-23 (#1568, a task's finish line) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: what a review finds beside a task's finish line the worker opens as an issue of its own, once each, with no label and no person as its opener, so it starts nothing. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (the lines, the issue's own list and a finding's line reach a run, a review and an issue fenced, as data), `CONST-MERGE-NEVER-AUTOMATIC` (an approval by the finish line is the same one condition of the gate, and a person's review rule on the forge stands), `CONST-TOKEN-SCOPED-PER-JOB` (a review still holds no token), `CONST-BUDGET-BEFORE-TOKENS` (no new paid call). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its follow-up clause: the count is the task's, 1 to 5, and only a new start begins it again; the one more a person asks for is the task's last; and what the worker's look does on the forge where a person ended the task without one. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (Merge it now merges nothing and turns no grant on), `CONST-BUDGET-BEFORE-TOKENS` (a last round reserves as any follow-up does; the other two ends start no run), `CONST-ISSUE-TEXT-IS-DATA` (what a last round is told of the person's choice is fixed words, and the findings stay fenced), `CONST-RETRY-INFRA-ONLY`. |
+| 2026-12-23 (#1308, what became of a run's work) | **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (the follower reads only and its files hold no merge, approval, comment or label call; the grep test is as it was), `CONST-ISSUE-TEXT-IS-DATA` (a commit message is matched for one sentence and dropped; nothing a repository wrote is stored or read by a model), `CONST-BUDGET-BEFORE-TOKENS` (no model call; forge requests bounded a run), `CONST-TOKEN-SCOPED-PER-JOB` (the worker's own credential, on the host). |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **UNCHANGED, checked**: `CONST-EGRESS-POLICY-IN-THE-ARGV` (the network and the proxy stay in the argv; a job's own hosts are in a file the worker writes and the job cannot see, never in its environment), `CONST-VENUE-EGRESS-LAYER` (condition 2: OpenShell's policy is generated from the same sources, the new lists among them), `CONST-BUDGET-BEFORE-TOKENS` (a job whose lists do not hold is refused before a slot is taken), `CONST-RETRY-INFRA-ONLY` (that refusal returns; a proxy that did not answer throws), `CONST-ISSUE-TEXT-IS-DATA` (a refused host is text a job chose: scrubbed, bounded, an operator's alone, and no list is ever written from it without a person's Confirm). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**: what holds for the access token of an MCP server and what does not, and that the grant behind it never enters a container. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (the token is asked for before any reserve), `CONST-RETRY-INFRA-ONLY` (a cause only a person can mend is refused, a vendor that does not answer is retried). |
+| 2026-12-23 (#1241 beside #1568) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its council clause, which now stands after the follow-ups it speaks of: what a person settled before is a person's as well, and a council's run gives its task no round and no new count, and enters no list of what a person settled. Nothing is admitted that was not. |
+| 2026-12-23 (#1571, a change to a protected file) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**, its merge credential clause: the same identity pushes a change a person approved, and no job gains a right. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: nothing merges because of an approved change, and the floor of the merge exception is `REQ-DELEGATED-MERGE`'s own. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED, checked**: a patch is data the worker judges, and its lines are drawn escaped. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED**: a dated bullet and one mount in the Acceptance: a job's container may wait frozen for a person's answer, up to 24 hours by its trigger and 48 hours in all by a person (the owner's decision of 2026-12-24), and a job put to sleep goes on in a second container on its own workspace and transcript. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a wait settles what the run used and gives the rest back; nothing runs again before the rest of its cap is reserved, and a wake is no second job in the day's count), `CONST-TOKEN-SCOPED-PER-JOB` (one job's credentials in that job's container; a new token before it goes on; how long they stay is said in docs/secrets.md), `CONST-RETRY-INFRA-ONLY` (a wait that ends is the run's own end, completed on its question, and is never retried), `CONST-ISSUE-TEXT-IS-DATA` (an answer is fenced and framed as a new run gets it), `CONST-TRIGGER-AUTHOR-GATE` (who may answer is unchanged; the live trigger is asked again before a wake; Keep a day longer and Free it now are a person's), `CONST-MERGE-NEVER-AUTOMATIC` and `CONST-EGRESS-POLICY-IN-THE-ARGV` (nothing moves). |
+| 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: a job that waited is handed one server's access token and never the grant, as at its start. |
 | 2026-12-24 (#1316, health targets) | UNCHANGED, checked: `CONST-TRIGGER-AUTHOR-GATE`, its watch exception (a measured finding has no author either: it may only start what the reviewed rule names, a read-only investigation or an issue, and the repair record starts nothing), `CONST-BUDGET-BEFORE-TOKENS` (a measurement calls no model and starts no container), `CONST-ISSUE-TEXT-IS-DATA` (labels, times and states are read, never a title or a body), `CONST-MERGE-NEVER-AUTOMATIC` (the merge gate's reads are used and none of its writes). |

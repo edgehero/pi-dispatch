@@ -30,7 +30,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
-import { enqueueHostRequest, keptApart, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
+import { enqueueHostRequest, keptApart, listHostRequests, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
 import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispatch/host-auth";
@@ -127,7 +127,7 @@ async function withdraw(queue, id) {
   return false;
 }
 
-export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest } = {}) {
+export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest, listRequests = listHostRequests } = {}) {
   const asks = [];
   const prune = () => {
     const at = Number(now());
@@ -148,6 +148,13 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     if (at >= 0) elsewhere.splice(at, 1);
     elsewhere.push(entry);
     pruneElsewhere();
+  };
+
+  // Issue #1361: the end of a machine's worker log, by the machine, the newest few and none past ten minutes; never on a disk.
+  const serviceLogs = new Map();
+  const pruneServiceLogs = () => {
+    for (const [name, e] of serviceLogs) if (Number(now()) - e.at > HOST_ASKS_KEEP_MS) serviceLogs.delete(name);
+    while (serviceLogs.size > ELSEWHERE_LOGS_MAX) serviceLogs.delete(serviceLogs.keys().next().value);
   };
 
   /** Where a request for `host` would go now, read fresh (the registry row and the grant), before anything is asked. */
@@ -211,7 +218,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     // PR 8: an upgrade's plan reads the registry for each package, so it gets its own, longer wait. PR 11: a backup's or a
     // restore's plan runs the command's own check (a restore's reads every file for its checksum), and its apply checks again.
     const backingUp = op === "backup" || op === "restore";
-    const timeoutMs = phase === "plan" ? (op === "upgrade" ? upgradePlanWaitMs : backingUp ? backupPlanWaitMs : planWaitMs) : backingUp ? backupApplyWaitMs : applyWaitMs;
+    const timeoutMs = phase === "plan" ? (op === "upgrade" || op === "image-pull" ? upgradePlanWaitMs : backingUp ? backupPlanWaitMs : planWaitMs) : backingUp ? backupApplyWaitMs : applyWaitMs;
     const waited = await waitHostRequest(queue, id, { timeoutMs, pollMs, now, host, op, ...(sleep ? { sleep } : {}) });
     // A sealed request still waiting is taken off the queue: its ciphertext never waits on for a host that is not there.
     // One its host already took is never removed here: it ends, and its job with it. Issue #1359: so is one whose answer is kept
@@ -226,6 +233,11 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     if (waited.state === "done") {
       // A secret's answer names the seal key id the row published when it was asked, for the preview's key line and pin.
       const result = { ...waited.result, transport: "queue", ...(keyed ? { sealKeyId: typeof way.row?.sealKeyId === "string" ? way.row.sealKeyId : null } : {}), ...(waited.result.reason === "unsupported" && typeof way.row?.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(way.row.version) ? { version: way.row.version } : {}) };
+      if (phase === "apply" && op === "service-log" && result.state === "applied" && result.plan?.shown) {
+        serviceLogs.delete(host);
+        serviceLogs.set(host, { at: Number(now()), by: typeof by === "string" ? by : null, source: result.plan.source, shown: result.plan.shown });
+        pruneServiceLogs();
+      }
       if (phase === "apply" && result.state === "applied") {
         asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" || op === "upgrade" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}), ...(op === "upgrade" ? { to: input.version } : {}) });
         prune();
@@ -303,5 +315,15 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     },
     /** Issue #1359 (row 11): the asks of work on other machines, newest last, each read again until it is answered. */
     elsewhere: followElsewhere,
+    /** Issue #1361: the end of `host`'s worker log a person read in the last ten minutes, `{ at, by, source, shown }`, or null. */
+    serviceLog(host) {
+      pruneServiceLogs();
+      return serviceLogs.has(host) ? JSON.parse(JSON.stringify(serviceLogs.get(host))) : null;
+    },
+    /** Issue #1361: the last requests `host` was sent, by any console (`listHostRequests`), or `{ unreachable: true }`, never an empty list for a failed read. */
+    async requests(host) {
+      if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { rows: [], more: false };
+      try { return await listRequests(queueFor(host), { now }); } catch { return { unreachable: true }; }
+    },
   };
 }

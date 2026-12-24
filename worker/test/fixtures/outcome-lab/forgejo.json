@@ -1,0 +1,843 @@
+{
+ "forge": "forgejo 15.0.13",
+ "measured": "2026-12-23",
+ "repository": "lab/web on a throwaway instance",
+ "maker": "the repository owner with a token of every scope",
+ "note": "Issue #1308: the outcome follower's reads as the real routes answered, each trimmed to the fields the readers read. Forgejo's own Revert, on a commit's page, writes `revert <the full commit id>` as the subject whatever the merge style. A revert opened as a pull request and merged by squash keeps none of it: the squash commit's text is the pull request's title and text (pull request 11), in the API and in the page's default.",
+ "merges": [
+  {
+   "pr": 2,
+   "style": "merge",
+   "mergeCommit": "490776b47b101c34421012969d2cb34c7fdd50c1",
+   "revertedBy": "forgejo",
+   "revertMergedBy": "direct",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 3,
+   "style": "squash",
+   "mergeCommit": "407d990e5e2cfb33534702369ab843c676d9cf9c",
+   "revertedBy": "forgejo",
+   "revertMergedBy": "direct",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 4,
+   "style": "rebase",
+   "mergeCommit": "05cf47c8e46dd2c552af63c7d2ad1d338417784c",
+   "revertedBy": "forgejo",
+   "revertMergedBy": "direct",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 5,
+   "style": "rebase-merge",
+   "mergeCommit": "7b563ded6fb150be9d41b3e96397d4bb05b4eea6",
+   "revertedBy": "forgejo",
+   "revertMergedBy": "direct",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 6,
+   "style": "fast-forward-only",
+   "mergeCommit": "84d75de5bab96e5bfc933e51c227cf4d5adb65bd",
+   "revertedBy": "forgejo",
+   "revertMergedBy": "direct",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 8,
+   "style": "merge",
+   "mergeCommit": "6eaa71159f75f256d4723178aeb1798805896537",
+   "revertedBy": "git revert",
+   "revertMergedBy": "merge",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 9,
+   "style": "squash",
+   "mergeCommit": "389d91a2373e793138392077c20111fd753b30fe",
+   "revertedBy": "git revert",
+   "revertMergedBy": "squash",
+   "namesTheMergeCommit": false
+  }
+ ],
+ "calls": [
+  {
+   "label": "tip-absent",
+   "method": "GET",
+   "path": "/repos/lab/web/branches/lab-none",
+   "status": 404,
+   "answer": {
+    "message": "The target couldn't be found."
+   }
+  },
+  {
+   "label": "tip-present",
+   "method": "GET",
+   "path": "/repos/lab/web/branches/lab-ci",
+   "status": 200,
+   "answer": {
+    "commit": {
+     "id": "e5fd645b78aee97cd41d85adeaabb725f5ef062e"
+    }
+   }
+  },
+  {
+   "label": "open",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/1",
+   "status": 200,
+   "answer": {
+    "number": 1,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "created_at": "2026-12-23T14:32:11Z",
+    "merged_at": null,
+    "closed_at": null,
+    "merge_commit_sha": null,
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-ci",
+     "sha": "e5fd645b78aee97cd41d85adeaabb725f5ef062e",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "files",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/1/files?limit=50",
+   "status": 200,
+   "total": 1,
+   "answer": [
+    {
+     "filename": ".forgejo/workflows/notes.yml",
+     "status": "added"
+    }
+   ]
+  },
+  {
+   "label": "files-one",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/1/files?limit=1",
+   "status": 200,
+   "total": 1,
+   "answer": [
+    {
+     "filename": ".forgejo/workflows/notes.yml",
+     "status": "added"
+    }
+   ]
+  },
+  {
+   "label": "files-page-2",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/1/files?limit=50&page=2",
+   "status": 200,
+   "total": 1,
+   "answer": []
+  },
+  {
+   "label": "merged-merge",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/2",
+   "status": 200,
+   "answer": {
+    "number": 2,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:32:12Z",
+    "merged_at": "2026-12-23T14:32:12Z",
+    "closed_at": "2026-12-23T14:32:12Z",
+    "merge_commit_sha": "490776b47b101c34421012969d2cb34c7fdd50c1",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-merge",
+     "sha": "a6deecc7466d38e1a98c391e66ee5e5ada46fafc",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-squash",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/3",
+   "status": 200,
+   "answer": {
+    "number": 3,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:32:12Z",
+    "merged_at": "2026-12-23T14:32:13Z",
+    "closed_at": "2026-12-23T14:32:13Z",
+    "merge_commit_sha": "407d990e5e2cfb33534702369ab843c676d9cf9c",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-squash",
+     "sha": "de4cde7ed9c524fdf8e1c8305569b491fc0ce6df",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-rebase",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/4",
+   "status": 200,
+   "answer": {
+    "number": 4,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:32:14Z",
+    "merged_at": "2026-12-23T14:32:14Z",
+    "closed_at": "2026-12-23T14:32:14Z",
+    "merge_commit_sha": "05cf47c8e46dd2c552af63c7d2ad1d338417784c",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-rebase",
+     "sha": "05cf47c8e46dd2c552af63c7d2ad1d338417784c",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-rebase-merge",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/5",
+   "status": 200,
+   "answer": {
+    "number": 5,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:32:14Z",
+    "merged_at": "2026-12-23T14:32:15Z",
+    "closed_at": "2026-12-23T14:32:15Z",
+    "merge_commit_sha": "7b563ded6fb150be9d41b3e96397d4bb05b4eea6",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-rebase-merge",
+     "sha": "1c36e8dfaeb1b5c82cae62a1485bb62b70254359",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-fast-forward-only",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/6",
+   "status": 200,
+   "answer": {
+    "number": 6,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:32:16Z",
+    "merged_at": "2026-12-23T14:32:16Z",
+    "closed_at": "2026-12-23T14:32:16Z",
+    "merge_commit_sha": "84d75de5bab96e5bfc933e51c227cf4d5adb65bd",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-fast-forward-only",
+     "sha": "84d75de5bab96e5bfc933e51c227cf4d5adb65bd",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "commits-after-hand",
+   "method": "GET",
+   "path": "/repos/lab/web/commits?limit=50&stat=false&verification=false&files=false",
+   "status": 200,
+   "answer": [
+    {
+     "sha": "8b0500449f773a35ed1131c48d7a4e9eab19588b",
+     "parents": [
+      {
+       "sha": "46753096d7fb8ad3288fbac1feec64dd8059e9d1"
+      }
+     ],
+     "commit": {
+      "message": "Take h-squash back (#11)",
+      "committer": {
+       "date": "2026-12-23T14:33:16Z"
+      }
+     }
+    },
+    {
+     "sha": "46753096d7fb8ad3288fbac1feec64dd8059e9d1",
+     "parents": [
+      {
+       "sha": "2e897f8e692406fa3e8e0f8548263885175313f7"
+      },
+      {
+       "sha": "9f08611045a9cd8292299cfb68617d6c8f532249"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request 'Take h-merge back' (#10) from undo-h-merge into main",
+      "committer": {
+       "date": "2026-12-23T14:33:15Z"
+      }
+     }
+    },
+    {
+     "sha": "2e897f8e692406fa3e8e0f8548263885175313f7",
+     "parents": [
+      {
+       "sha": "e54ae90f3f038edc5ea118621e415f36ce13f2b5"
+      }
+     ],
+     "commit": {
+      "message": "Extend note h-rebase",
+      "committer": {
+       "date": "2026-12-23T14:33:15Z"
+      }
+     }
+    },
+    {
+     "sha": "9f08611045a9cd8292299cfb68617d6c8f532249",
+     "parents": [
+      {
+       "sha": "2e897f8e692406fa3e8e0f8548263885175313f7"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Merge pull request 'Add note h-merge' (#8) from lab-h-merge into main\"\n\nThis reverts commit 6eaa71159f75f256d4723178aeb1798805896537, reversing\nchanges made to a840710f78bea14bb4cbafcacbc75e12da98ca98.",
+      "committer": {
+       "date": "2026-12-23T15:33:15+01:00"
+      }
+     }
+    },
+    {
+     "sha": "e54ae90f3f038edc5ea118621e415f36ce13f2b5",
+     "parents": [
+      {
+       "sha": "389d91a2373e793138392077c20111fd753b30fe"
+      }
+     ],
+     "commit": {
+      "message": "Add note h-rebase",
+      "committer": {
+       "date": "2026-12-23T14:33:15Z"
+      }
+     }
+    },
+    {
+     "sha": "389d91a2373e793138392077c20111fd753b30fe",
+     "parents": [
+      {
+       "sha": "6eaa71159f75f256d4723178aeb1798805896537"
+      }
+     ],
+     "commit": {
+      "message": "Add note h-squash (#9)",
+      "committer": {
+       "date": "2026-12-23T14:33:13Z"
+      }
+     }
+    },
+    {
+     "sha": "6eaa71159f75f256d4723178aeb1798805896537",
+     "parents": [
+      {
+       "sha": "a840710f78bea14bb4cbafcacbc75e12da98ca98"
+      },
+      {
+       "sha": "3865e28d1bd6910051235a17255bd04d9012f46b"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request 'Add note h-merge' (#8) from lab-h-merge into main",
+      "committer": {
+       "date": "2026-12-23T14:33:12Z"
+      }
+     }
+    },
+    {
+     "sha": "3865e28d1bd6910051235a17255bd04d9012f46b",
+     "parents": [
+      {
+       "sha": "be2f39ef90a9e42183b54fc21daff1bfcbd95e77"
+      }
+     ],
+     "commit": {
+      "message": "Extend note h-merge",
+      "committer": {
+       "date": "2026-12-23T14:33:11Z"
+      }
+     }
+    },
+    {
+     "sha": "be2f39ef90a9e42183b54fc21daff1bfcbd95e77",
+     "parents": [
+      {
+       "sha": "a840710f78bea14bb4cbafcacbc75e12da98ca98"
+      }
+     ],
+     "commit": {
+      "message": "Add note h-merge",
+      "committer": {
+       "date": "2026-12-23T14:33:11Z"
+      }
+     }
+    },
+    {
+     "sha": "a840710f78bea14bb4cbafcacbc75e12da98ca98",
+     "parents": [
+      {
+       "sha": "74af493a8cb3af0bdb6772e183f70bf2b529f530"
+      }
+     ],
+     "commit": {
+      "message": "revert 490776b47b101c34421012969d2cb34c7fdd50c1\n\nrevert Merge pull request 'Add note merge' (#2) from lab-merge into main",
+      "committer": {
+       "date": "2026-12-23T14:32:55Z"
+      }
+     }
+    },
+    {
+     "sha": "74af493a8cb3af0bdb6772e183f70bf2b529f530",
+     "parents": [
+      {
+       "sha": "c2806d3141e5f4d4a7474d9dee8d0bd43dbcdfa0"
+      }
+     ],
+     "commit": {
+      "message": "revert 407d990e5e2cfb33534702369ab843c676d9cf9c\n\nrevert Add note squash (#3)",
+      "committer": {
+       "date": "2026-12-23T14:32:55Z"
+      }
+     }
+    },
+    {
+     "sha": "c2806d3141e5f4d4a7474d9dee8d0bd43dbcdfa0",
+     "parents": [
+      {
+       "sha": "8a1806dd1114e75aacbae766e8e581ba4539a345"
+      }
+     ],
+     "commit": {
+      "message": "revert 05cf47c8e46dd2c552af63c7d2ad1d338417784c\n\nrevert Extend note rebase",
+      "committer": {
+       "date": "2026-12-23T14:32:55Z"
+      }
+     }
+    },
+    {
+     "sha": "8a1806dd1114e75aacbae766e8e581ba4539a345",
+     "parents": [
+      {
+       "sha": "13d33bf8f95db910126ffebf0cc8a0494e97e286"
+      }
+     ],
+     "commit": {
+      "message": "revert 7b563ded6fb150be9d41b3e96397d4bb05b4eea6\n\nrevert Merge pull request 'Add note rebase-merge' (#5) from lab-rebase-merge into main",
+      "committer": {
+       "date": "2026-12-23T14:32:55Z"
+      }
+     }
+    },
+    {
+     "sha": "13d33bf8f95db910126ffebf0cc8a0494e97e286",
+     "parents": [
+      {
+       "sha": "84d75de5bab96e5bfc933e51c227cf4d5adb65bd"
+      }
+     ],
+     "commit": {
+      "message": "revert 84d75de5bab96e5bfc933e51c227cf4d5adb65bd\n\nrevert Extend note fast-forward-only",
+      "committer": {
+       "date": "2026-12-23T14:32:54Z"
+      }
+     }
+    },
+    {
+     "sha": "84d75de5bab96e5bfc933e51c227cf4d5adb65bd",
+     "parents": [
+      {
+       "sha": "a34791ba5c0f83774e4e57ef199fe37dc0e8fbb3"
+      }
+     ],
+     "commit": {
+      "message": "Extend note fast-forward-only",
+      "committer": {
+       "date": "2026-12-23T14:32:15Z"
+      }
+     }
+    },
+    {
+     "sha": "a34791ba5c0f83774e4e57ef199fe37dc0e8fbb3",
+     "parents": [
+      {
+       "sha": "7b563ded6fb150be9d41b3e96397d4bb05b4eea6"
+      }
+     ],
+     "commit": {
+      "message": "Add note fast-forward-only",
+      "committer": {
+       "date": "2026-12-23T14:32:15Z"
+      }
+     }
+    },
+    {
+     "sha": "7b563ded6fb150be9d41b3e96397d4bb05b4eea6",
+     "parents": [
+      {
+       "sha": "05cf47c8e46dd2c552af63c7d2ad1d338417784c"
+      },
+      {
+       "sha": "1c36e8dfaeb1b5c82cae62a1485bb62b70254359"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request 'Add note rebase-merge' (#5) from lab-rebase-merge into main",
+      "committer": {
+       "date": "2026-12-23T14:32:15Z"
+      }
+     }
+    },
+    {
+     "sha": "1c36e8dfaeb1b5c82cae62a1485bb62b70254359",
+     "parents": [
+      {
+       "sha": "0c1e61a112a9406436006a918a83bd7098fdb28e"
+      }
+     ],
+     "commit": {
+      "message": "Extend note rebase-merge",
+      "committer": {
+       "date": "2026-12-23T14:32:14Z"
+      }
+     }
+    },
+    {
+     "sha": "0c1e61a112a9406436006a918a83bd7098fdb28e",
+     "parents": [
+      {
+       "sha": "05cf47c8e46dd2c552af63c7d2ad1d338417784c"
+      }
+     ],
+     "commit": {
+      "message": "Add note rebase-merge",
+      "committer": {
+       "date": "2026-12-23T14:32:14Z"
+      }
+     }
+    },
+    {
+     "sha": "05cf47c8e46dd2c552af63c7d2ad1d338417784c",
+     "parents": [
+      {
+       "sha": "be320b1db293a36784db55017b3e02d80da6b843"
+      }
+     ],
+     "commit": {
+      "message": "Extend note rebase",
+      "committer": {
+       "date": "2026-12-23T14:32:13Z"
+      }
+     }
+    },
+    {
+     "sha": "be320b1db293a36784db55017b3e02d80da6b843",
+     "parents": [
+      {
+       "sha": "407d990e5e2cfb33534702369ab843c676d9cf9c"
+      }
+     ],
+     "commit": {
+      "message": "Add note rebase",
+      "committer": {
+       "date": "2026-12-23T14:32:13Z"
+      }
+     }
+    },
+    {
+     "sha": "407d990e5e2cfb33534702369ab843c676d9cf9c",
+     "parents": [
+      {
+       "sha": "490776b47b101c34421012969d2cb34c7fdd50c1"
+      }
+     ],
+     "commit": {
+      "message": "Add note squash (#3)",
+      "committer": {
+       "date": "2026-12-23T14:32:13Z"
+      }
+     }
+    },
+    {
+     "sha": "490776b47b101c34421012969d2cb34c7fdd50c1",
+     "parents": [
+      {
+       "sha": "c99d2ec9db8f091b7c8efc55b334f7dbfb9800a2"
+      },
+      {
+       "sha": "a6deecc7466d38e1a98c391e66ee5e5ada46fafc"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request 'Add note merge' (#2) from lab-merge into main",
+      "committer": {
+       "date": "2026-12-23T14:32:12Z"
+      }
+     }
+    },
+    {
+     "sha": "a6deecc7466d38e1a98c391e66ee5e5ada46fafc",
+     "parents": [
+      {
+       "sha": "d3a2223bdd38fb1537b7965af74445ee2f75d85a"
+      }
+     ],
+     "commit": {
+      "message": "Extend note merge",
+      "committer": {
+       "date": "2026-12-23T14:32:11Z"
+      }
+     }
+    },
+    {
+     "sha": "d3a2223bdd38fb1537b7965af74445ee2f75d85a",
+     "parents": [
+      {
+       "sha": "c99d2ec9db8f091b7c8efc55b334f7dbfb9800a2"
+      }
+     ],
+     "commit": {
+      "message": "Add note merge",
+      "committer": {
+       "date": "2026-12-23T14:32:11Z"
+      }
+     }
+    },
+    {
+     "sha": "c99d2ec9db8f091b7c8efc55b334f7dbfb9800a2",
+     "parents": [],
+     "commit": {
+      "message": "Initial commit",
+      "committer": {
+       "date": "2026-12-23T14:32:10Z"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "label": "status-none",
+   "method": "GET",
+   "path": "/repos/lab/web/commits/6eaa71159f75f256d4723178aeb1798805896537/status?limit=50&page=1",
+   "status": 200,
+   "answer": {
+    "state": "",
+    "total_count": 0,
+    "statuses": null
+   }
+  },
+  {
+   "label": "status-one",
+   "method": "GET",
+   "path": "/repos/lab/web/commits/6eaa71159f75f256d4723178aeb1798805896537/status?limit=50&page=1",
+   "status": 200,
+   "answer": {
+    "state": "success",
+    "total_count": 1,
+    "statuses": [
+     {
+      "context": "ci / notes (push)",
+      "status": "success",
+      "description": "Successful in 3s"
+     }
+    ]
+   }
+  },
+  {
+   "label": "status-end",
+   "method": "GET",
+   "path": "/repos/lab/web/commits/6eaa71159f75f256d4723178aeb1798805896537/status?limit=50&page=2",
+   "status": 200,
+   "answer": {
+    "state": "",
+    "total_count": 0,
+    "statuses": null
+   }
+  },
+  {
+   "label": "merged-h-merge",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/8",
+   "status": 200,
+   "answer": {
+    "number": 8,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:33:11Z",
+    "merged_at": "2026-12-23T14:33:12Z",
+    "closed_at": "2026-12-23T14:33:12Z",
+    "merge_commit_sha": "6eaa71159f75f256d4723178aeb1798805896537",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-h-merge",
+     "sha": "3865e28d1bd6910051235a17255bd04d9012f46b",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-h-squash",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/9",
+   "status": 200,
+   "answer": {
+    "number": 9,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:33:12Z",
+    "merged_at": "2026-12-23T14:33:14Z",
+    "closed_at": "2026-12-23T14:33:14Z",
+    "merge_commit_sha": "389d91a2373e793138392077c20111fd753b30fe",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-h-squash",
+     "sha": "8f2ea4465db84d8c12c60476793a01697a0c04ec",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-h-rebase",
+   "method": "GET",
+   "path": "/repos/lab/web/pulls/7",
+   "status": 200,
+   "answer": {
+    "number": 7,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:33:11Z",
+    "merged_at": "2026-12-23T14:33:15Z",
+    "closed_at": "2026-12-23T14:33:15Z",
+    "merge_commit_sha": "2e897f8e692406fa3e8e0f8548263885175313f7",
+    "changed_files": 1,
+    "mergeable": true,
+    "user": {
+     "id": 1
+    },
+    "merged_by": {
+     "id": 1
+    },
+    "head": {
+     "ref": "lab-h-rebase",
+     "sha": "d9adb2961a9f9754bf08f637c652a452f8312871",
+     "repo": {
+      "full_name": "lab/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  }
+ ]
+}

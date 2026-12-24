@@ -6,15 +6,17 @@ import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dis
 import { approvalConfigDigest } from "@edgehero/pi-dispatch/approval-policy";
 import { CHAT_REFUSALS } from "@edgehero/pi-dispatch/chat-mode";
 import { loadPageData, pagePanels, panelIds, renderPage } from "../src/console/pages.mjs";
-import { refusedBeforeStart, runOutcome } from "../src/console/panels.mjs";
+import { refusedBeforeStart } from "../src/console/panels.mjs";
 import { RUN_PATH_STATES, parkedAnswerCheckOf, rerunCheckOf, sandboxCheckOf } from "../src/console/run-api.mjs";
 import { makeLiveHub } from "../src/console/live.mjs";
 import { createFleetReader, fleetQueuesOn, readFleetQueues, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUN_PLACES, RUN_RECORD_UNREAD, targetKeyOf } from "../src/read-model.mjs";
-import { runUnreadText, runUntoldText } from "../src/console/panels/run.mjs";
+import { runUnreadText, runUntoldText } from "../src/console/panels/run-live.mjs";
 import { sandboxRetentionOf } from "../src/sandbox-verdict.mjs";
 import { APPROVAL_POLICY_MOVED, parkedAnswerRefusalOf, RUN_GONE_AFTER_MS, RUN_GONE_ANSWER, RUN_LOST_ANSWER, RERUN_DATA_KEPT_MS, RERUN_DATA_KEPT_TEXT, RERUN_KEPT_SLACK_MS, rerunRefusalOf } from "../src/job-actions.mjs";
 import { FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_FAILED_S } from "@edgehero/pi-dispatch/retention";
 import { DOCS_ROOT } from "../src/words.mjs";
+import { cardText } from "./helpers/card-structure.mjs";
+import { runSaid } from "./helpers/run-said.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -40,26 +42,29 @@ const count = (text, needle) => text.split(needle).length - 1;
 test("the viewer disclosure precedes the outcome and Workspace, then the run's progress", () => {
   // Issue #917: the Question card sits right under the outcome, which stays the run's own; it draws nothing for a run that
   // touched no question.
-  assert.deepEqual(panelIds("run").slice(0, 5), ["p-viewer", "p-outcome", "p-question", "p-workspace", "p-progress"]);
+  const order = (ids) => panelIds("run").filter((id) => ids.includes(id));
+  assert.deepEqual(order(["p-wrl-progress", "p-workspace", "p-question", "p-wrl-state", "p-viewer"]), ["p-viewer", "p-wrl-state", "p-question", "p-wrl-progress", "p-workspace"]);
+  // Issue #1360: an ended run's own, by the WorkRun card.
+  assert.deepEqual(order(["p-wr-did", "p-workspace", "p-question", "p-wr-outcome", "p-viewer"]).slice(0, 2), ["p-viewer", "p-wr-outcome"]);
 });
 
 test("a refused run: the banner says the outcome word, the catalog's sentence for its why, the next step and the docs link; Progress and Chat draw nothing", async () => {
   const chat = { found: false, jobState: null, state: "finished", mode: "fork", says: null };
   for (const role of ["operator", "viewer"]) {
     const panels = await panelsOf(role, { run: { record: REFUSED, source: "local" }, chat, progress: { absent: true }, transcript: { exists: false } }, REFUSED.jobId);
-    assert.equal(panels.find((p) => p.id === "p-outcome").id, "p-outcome");
-    const banner = panels.find((p) => p.id === "p-outcome").html;
-    assert.match(banner, /tone-refused[\s\S]*Refused before it started/, role);
+    const banner = panels.find((p) => p.id === "p-wrl-refused").html;
+    assert.match(banner, /<h2>Why it was refused<\/h2>/, role);
+    assert.match(panels.find((p) => p.id === "p-headline").html, /badge tone-refused[\s\S]*Refused/, role);
     // `why` picks the catalog's variant (the comment the worker posted), escaped by the template.
     const variant = (await import("@edgehero/pi-dispatch/reason-catalog")).explainReason("model-unknown", { why: "overlay-link" }).sentence;
     assert.notEqual(variant, REASONS["model-unknown"].sentence, "the fixture's why has a variant");
     assert.ok(banner.includes(variant.split("`")[0].replace(/'/g, "&#39;")), `${role}: the why variant`);
-    assert.ok(banner.includes("<strong>What to do:</strong>"), role);
+    assert.ok(banner.includes("<b>What to do:</b>"), role);
     assert.ok(banner.includes(`href="${DOCS_ROOT}docs/reasons.md#model-unknown" rel="noreferrer noopener" target="_blank"`), `${role}: the docs link`);
     const byId = Object.fromEntries(panels.map((p) => [p.id, p.html]));
-    assert.equal(byId["p-progress"], "", `${role}: no progress for a run that never started`);
+    assert.equal(byId["p-wrl-progress"], "", `${role}: no progress for a run that never started`);
     assert.equal(byId["p-chat"], "", `${role}: no chat either`);
-    assert.notEqual(byId["p-run"], "", "the record panels stay");
+    assert.notEqual(byId["p-wrl-facts"], "", "what the record holds stays");
   }
   assert.equal(refusedBeforeStart(REFUSED), true);
   assert.equal(refusedBeforeStart({ ...REFUSED, budgetReserved: true }), false, "a refusal that kept its slot is not one the fold can tell from a spend");
@@ -67,24 +72,25 @@ test("a refused run: the banner says the outcome word, the catalog's sentence fo
   // The page has no transcript section for it either, and the banner comes before every other section.
   const page = (await renderPage("run", ctxOf("operator", { run: { record: REFUSED, source: "local" }, chat, transcript: { exists: false } }, REFUSED.jobId))).html;
   assert.match(String(page), /id="p-transcript" data-panel><\/section>/, "unused transcript state is empty; the static box is hidden");
-  assert.ok(String(page).indexOf('id="p-outcome"') < String(page).indexOf('id="p-progress"'));
+  assert.ok(String(page).indexOf('id="p-wrl-refused"') < String(page).indexOf('id="p-wrl-progress"'));
 });
 
 test("a run with no record says why ONCE: not a run id, unknown, queued, running; the record panels are empty", async () => {
   const cases = [
-    ["bad id", { run: { invalid: "x" } }, "That is not a run id."],
-    ["unknown", { run: { missing: true }, chat: { found: false, jobState: null, state: "unknown", mode: null, says: CHAT_REFUSALS.unknown }, progress: { absent: true }, transcript: { exists: false } }, "No run with that id is in this host&#39;s history or the fleet&#39;s run mirror."],
-    ["queued", { run: { missing: true }, chat: { found: true, jobState: "waiting", state: "queued", mode: null, says: CHAT_REFUSALS.queued }, progress: { absent: true }, transcript: { exists: false } }, "This job is queued and has not started yet: a run&#39;s record is written when it ends, and its live transcript attaches on this page once it runs."],
-    ["running", { run: { missing: true }, chat: { found: true, jobState: "active", state: "active", mode: "live", says: null, activeJobId: "gh-x" }, progress: { absent: true }, transcript: { exists: true } }, "This run has no record yet: a run&#39;s record is written when it ends."],
+    ["bad id", { run: { invalid: "x" } }, "That is not a run id"],
+    ["unknown", { run: { missing: true }, chat: { found: false, jobState: null, state: "unknown", mode: null, says: CHAT_REFUSALS.unknown }, progress: { absent: true }, transcript: { exists: false } }, "It is not in this host&#39;s history or the fleet&#39;s run mirror, and no queue holds it."],
+    ["queued", { run: { missing: true }, chat: { found: true, jobState: "waiting", state: "queued", mode: null, says: CHAT_REFUSALS.queued }, progress: { absent: true }, transcript: { exists: false } }, "It has not started yet. Its transcript attaches here once it runs, and its record is written when it ends."],
+    ["running", { run: { missing: true }, chat: { found: true, jobState: "active", state: "active", mode: "live", says: null, activeJobId: "gh-x" }, progress: { absent: true }, transcript: { exists: true } }, "are written when it ends."],
   ];
   for (const [name, data, sentence] of cases) {
     for (const role of ["operator", "viewer"]) {
       const panels = await panelsOf(role, data, "gh-x");
       const text = joined(panels);
-      assert.equal(panels.find((p) => p.id === "p-outcome").id, "p-outcome", name);
-      assert.ok(panels.find((p) => p.id === "p-outcome").html.includes(sentence), `${name} ${role}: the banner says it`);
-      assert.equal(count(text, sentence), 1, `${name} ${role}: once`);
-      for (const id of ["p-run", "p-cost", "p-resources", "p-session", "p-chain"]) assert.equal(panels.find((p) => p.id === id).html, "", `${name} ${role}: ${id} is empty`);
+      // A run at work needs no such line: its progress leads, and the side says what is still to be written.
+      if (name !== "running") assert.ok(panels.find((p) => p.id === "p-wrl-state").html.includes(sentence), `${name} ${role}: the state line says it`);
+      else assert.deepEqual([panels.find((p) => p.id === "p-wrl-state").html, /<h2>Progress<\/h2>/.test(text)], ["", true]);
+      assert.equal(count(text, sentence), name === "running" ? 0 : 1, `${name} ${role}: once`);
+      for (const id of ["p-wr-outcome", "p-wr-props", "p-wr-could", "p-wrl-refused", "p-wrl-journey"]) assert.equal(panels.find((p) => p.id === id).html, "", `${name} ${role}: ${id} is empty`);
       assert.ok(!text.includes("Reload to check again"), `${name}: transcript attachment needs no reload`);
       assert.ok(!/No live progress/.test(text) || name === "running", `${name}: the Progress panel does not say it again`);
     }
@@ -96,17 +102,11 @@ test("a run with no record says why ONCE: not a run id, unknown, queued, running
   assert.ok(queued.includes('id="transcript"'), "queued jobs keep a waiting transcript box for late attachment");
   assert.ok((await pageOf(cases[3][1])).includes('id="transcript"'));
   assert.equal(count(queued, cases[2][2]), 1, "the full banner explanation appears once");
-  assert.ok(queued.includes("its live transcript attaches on this page once it runs"));
+  assert.ok(queued.includes("Its transcript attaches here once it runs"));
   // ...unless its stream exists or could not be read, which the section then says.
   assert.ok((await pageOf({ ...cases[2][1], transcript: { unreachable: true, exists: false } })).includes('id="transcript"'));
-  // The tone: a job that exists and has not ended is a grey note with no outcome word; what the page cannot show is amber.
-  const tone = async (data) => (await panelsOf("viewer", data, "gh-x")).find((p) => p.id === "p-outcome").html;
-  for (const i of [2, 3]) {
-    const banner = await tone(cases[i][1]);
-    assert.match(banner, /banner tone-idle/, `${cases[i][0]}: a note`);
-    assert.ok(!banner.includes('class="big'), `${cases[i][0]}: no outcome word`);
-  }
-  for (const i of [0, 1]) assert.match(await tone(cases[i][1]), /banner tone-idle/, `${cases[i][0]}: amber`);
+  // The tone: a job that exists and has not ended, and one the page cannot show, are said without an outcome's word or colour.
+  for (const [name, data] of cases) assert.doesNotMatch(joined(await panelsOf("viewer", data, "gh-x")), /tone-(?:failed|refused|ok|ready)/, name);
 });
 
 test("a record that could not be read is said so on the banner, which sentence for which read, for both roles, and never that no such run is known", async () => {
@@ -123,7 +123,7 @@ test("a record that could not be read is said so on the banner, which sentence f
       const data = await loadPageData("run", { id: "gh-1" }, { fleet: { ...base, runById } }, session);
       const got = await renderPage("run", { query: { id: "gh-1" }, session, data, readOnly: false, theme: null });
       const html = String(got.html);
-      const outcome = html.match(/<section id="p-outcome"[\s\S]*?<\/section>/)?.[0] ?? "";
+      const outcome = html.match(/<section id="p-wrl-state"[\s\S]*?<\/section>/)?.[0] ?? "";
       assert.ok(outcome.includes(runUnreadText(why).replace(/'/g, "&#39;")), `${role}, ${why}: ${outcome.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")}`);
       assert.ok(!/No run with (that|this) id/.test(html), `${role}, ${why}: says no such run`);
       assert.equal(got.status, 503, `${role}, ${why}: a page that cannot say whether the run exists`);
@@ -133,7 +133,7 @@ test("a record that could not be read is said so on the banner, which sentence f
 
 test("a run with no record says what it could not read whenever a place is unread: a record read that gave no answer is unread, and only a record both sides said they do not hold, with every place read, is no such run (#737)", async () => {
   const read = { chat: { found: false, jobState: null, state: "unknown", mode: null, says: CHAT_REFUSALS.unknown }, transcript: { exists: false }, progress: { absent: true } };
-  const banner = async (data) => (await panelsOf("viewer", data, "gh-x")).find((p) => p.id === "p-outcome").html;
+  const banner = async (data) => (await panelsOf("viewer", data, "gh-x")).find((p) => p.id === "p-wrl-state").html;
   for (const run of [null, {}, { unreadable: 7 }]) {
     const html = await banner({ ...read, run });
     assert.ok(html.includes(runUnreadText(RUN_RECORD_UNREAD).replace(/'/g, "&#39;")), `${JSON.stringify(run)}: ${html}`);
@@ -146,62 +146,64 @@ test("a run with no record says what it could not read whenever a place is unrea
     const html = await banner({ ...read, run: { missing: true }, ...over });
     assert.ok(html.includes(runUntoldText(unread).replace(/'/g, "&#39;")), `${what}: ${html}`);
   }
-  assert.ok((await banner({ ...read, run: { missing: true } })).includes("No run with that id is in this host&#39;s history or the fleet&#39;s run mirror."));
+  assert.match(await banner({ ...read, run: { missing: true } }), /<h2>No run with that id<\/h2>/);
 });
 
 test("a completed run: its word in the success tone, no reason sentence repeated, and the detail tokens with their catalog sentences", async () => {
   const panels = await panelsOf("operator", { run: { record: COMPLETED, source: "local" } }, COMPLETED.jobId);
-  assert.match(panels.find((p) => p.id === "p-outcome").html, /tone-ok[\s\S]*Completed[\s\S]*The run finished, and its record names no reason to say more/);
-  const session = panels.find((p) => p.id === "p-session").html;
+  // Issue #1360: its word and mark in the head, and an Outcome that says how it ended and no reason there is none for.
+  assert.match(panels.find((p) => p.id === "p-headline").html, /mk--ready[\s\S]*completed in 5m/i);
+  assert.match(panels.find((p) => p.id === "p-wr-outcome").html, /<h2>Outcome<\/h2><span class="wf-card__sub">Completed: finished in 5m/);
+  assert.doesNotMatch(joined(panels), /names no reason/);
+  const session = panels.find((p) => p.id === "p-wr-props").html;
   const plain = (t) => t.replace(/`/g, "").replace(/'/g, "&#39;");
   assert.ok(session.includes(`fresh: ${plain(SESSION_REASON_TEXT.absent.sentence)}`), "fresh (absent) with its sentence");
   assert.ok(session.includes(`refused: ${plain(PLAN_REASON_TEXT["plan-stale"].sentence)}`), "the plan reason with its sentence");
   // A token the catalog does not know is kept raw, and says so.
   const odd = await panelsOf("operator", { run: { record: { ...COMPLETED, session: { resumed: false, reason: "newer-token" }, outcome: "failed", reason: "brand-new-reason" }, source: "local" } }, COMPLETED.jobId);
-  assert.ok(odd.find((p) => p.id === "p-session").html.includes("fresh: no explanation yet"));
-  assert.match(odd.find((p) => p.id === "p-outcome").html, /tone-failed[\s\S]*Failed[\s\S]*brand-new-reason, no explanation yet/);
+  assert.ok(odd.find((p) => p.id === "p-wr-props").html.includes("fresh: no explanation yet"));
+  assert.match(odd.find((p) => p.id === "p-headline").html, /mk--fix[\s\S]*failed in 5m/i);
+  assert.match(odd.find((p) => p.id === "p-wr-outcome").html, /Failed: finished in 5m[\s\S]*brand-new-reason, no explanation yet/);
 });
 
 test("a parked run: the banner's next step offers the console only where the Chat panel takes the answer (review)", async () => {
   const PARKED = { ...COMPLETED, jobId: "gh-p9", reason: "awaiting-input" };
-  const consolePath = "or answer from the console&#39;s run page";
   const reply = { found: true, jobState: "completed", state: "finished", mode: "reply", says: null };
-  const page = async (data) => joined(await panelsOf("operator", { run: { record: PARKED, source: "local" }, ...data }, PARKED.jobId));
-  const bannerOf = async (data) => (await panelsOf("operator", { run: { record: PARKED, source: "local" }, ...data }, PARKED.jobId)).find((p) => p.id === "p-outcome").html;
-  // The answer can be taken here: the catalog's line, and the form beside it.
+  const read = async (data, role = "operator") => Object.fromEntries((await panelsOf(role, { run: { record: PARKED, source: "local" }, ...data }, PARKED.jobId)).map((p) => [p.id, p.html]));
+  // The answer can be taken here: its form is on the page, and nothing sends the person elsewhere.
   for (const chatAnswer of [{ ok: true }, { unreachable: true }, undefined]) {
-    assert.ok((await bannerOf({ chat: reply, chatAnswer })).includes(consolePath), JSON.stringify(chatAnswer));
+    const page = await read({ chat: reply, chatAnswer });
+    assert.match(page["p-chat"], /data-action="parked-answer"/, JSON.stringify(chatAnswer));
+    assert.doesNotMatch(Object.values(page).join(""), /cannot take the answer/);
   }
-  // The planner refuses it here (the queue no longer holds the job's data): the Chat panel says so, and the banner agrees.
+  // The planner refuses it here (the queue no longer holds the job's data): the Chat panel says so, and nothing offers the console.
   const gone = { refusal: "the queue no longer holds gh-p9's data (a forge job's data is kept 31 days)" };
-  const refused = await page({ chat: reply, chatAnswer: gone });
-  assert.ok(refused.includes("This question cannot be answered here"), "the Chat attention banner replaces the refusal note");
-  assert.ok(!refused.includes(consolePath), "the banner no longer offers the console");
-  assert.ok(refused.includes("This console cannot take the answer for this run."));
-  // A run no longer waiting for a reply (a later run took the answer): no form, so no console path either.
-  assert.ok(!(await bannerOf({ chat: { ...reply, mode: "fork" } })).includes(consolePath));
-  // Both roles still see the same banner.
-  const viewer = (await panelsOf("viewer", { run: { record: PARKED, source: "local" }, chat: reply, chatAnswer: gone }, PARKED.jobId)).find((p) => p.id === "p-outcome").html;
-  const bodyText = (h) => parseDocument(`<html><body>${h}</body></html>`).querySelector(".banner__s").textContent;
-  assert.equal(bodyText(viewer), bodyText(await bannerOf({ chat: reply, chatAnswer: gone })));
+  const refused = await read({ chat: reply, chatAnswer: gone });
+  assert.ok(Object.values(refused).join("").includes("cannot be answered here"));
+  assert.doesNotMatch(Object.values(refused).join(""), /data-action="parked-answer"|answer from the console/);
+  // A run no longer waiting for a reply (a later run took the answer): no form either.
+  assert.doesNotMatch(Object.values(await read({ chat: { ...reply, mode: "fork" } })).join(""), /data-action="parked-answer"/);
+  // A viewer is told that it asks a person, and nothing of which console may take the answer.
+  const viewer = await read({ chat: reply, chatAnswer: gone }, "viewer");
+  assert.match(cardText(`${viewer["p-wrl-state"]}${viewer["p-chat"]}`), /A person decides this\. Only an operator sees the rest\./);
+  assert.ok(!Object.values(viewer).join("").includes("31 days"));
 });
 
-test("SECURITY: the banner is the same for a viewer and an operator, and never carries a job's free-text failedReason", async () => {
+test("SECURITY: what the page says of a run is the same for a viewer and an operator but the ways to act, and never carries a job's free-text failedReason", async () => {
   const data = { run: { record: { ...REFUSED, failedReason: "FREE-TEXT <b>secret</b>" }, source: "local" } };
-  const op = runOutcome({ data: { now: NOW, ...data }, role: "operator", now: NOW, query: { id: REFUSED.jobId } });
-  const viewer = runOutcome({ data: { now: NOW, ...data }, role: "viewer", now: NOW, query: { id: REFUSED.jobId } });
-  assert.equal(String(op).split('<div class="banner__act">')[0], String(viewer).replace(/<\/div>$/, ""));
-  assert.ok(!String(op).includes("FREE-TEXT"));
+  const of = (role, record = data.run.record) => runSaid({ data: { now: NOW, ...data, run: { record, source: "local" } }, role, now: NOW, query: { id: REFUSED.jobId } });
+  const op = of("operator"), viewer = of("viewer");
+  for (const text of [REASONS["model-unknown"].next.split("`")[0].replace(/'/g, "&#39;"), "The rule that said no", "Nothing was spent."]) assert.ok(op.includes(text) && viewer.includes(text), text);
+  assert.doesNotMatch(viewer, /<form|data-action|data-copy|class="btn/);
+  assert.ok(!op.includes("FREE-TEXT"));
   // An unknown token is cut, and escaped.
-  const hostile = String(runOutcome({ data: { now: NOW, run: { record: { ...REFUSED, reason: `<script>${"x".repeat(200)}` } } }, role: "viewer", now: NOW }));
+  const hostile = of("viewer", { ...REFUSED, reason: `<script>${"x".repeat(200)}` });
   assert.ok(!hostile.includes("<script>") && !hostile.includes("&lt;script&gt;"), "a free-text reason is shown to nobody");
   // An outcome word this console does not know is cut the same, at 64 code points (an astral one counts once), and escaped.
   const word = `\u{1F600}${"y".repeat(100)}`;
-  const outcome = String(runOutcome({ data: { now: NOW, run: { record: { ...REFUSED, outcome: `<i>${word}`, reason: null } } }, role: "viewer", now: NOW }));
-  const big = outcome.match(/<p class="banner__t">([^<]*)<\/p>/)[1];
-  assert.equal(big.split(": finished")[0], `&lt;i&gt;\u{1F600}${"y".repeat(60)}…`, "61 code points of the word after the 3 of <i>, then the ellipsis");
-  const short = String(runOutcome({ data: { now: NOW, run: { record: { ...REFUSED, outcome: "rebooted", reason: null } } }, role: "viewer", now: NOW }));
-  assert.match(short, /<p class="banner__t">Rebooted[\s\S]*?<\/p>/, "a short unknown word whole");
+  const outcome = of("viewer", { ...REFUSED, outcome: `<i>${word}`, reason: null });
+  assert.ok(!outcome.includes("<i>") && outcome.includes(`&lt;i&gt;\u{1F600}${"y".repeat(60)}…`) && !outcome.includes("y".repeat(61)), "61 code points of the word after the 3 of <i>, then the ellipsis");
+  assert.match(of("viewer", { ...REFUSED, outcome: "rebooted", reason: null }), /Rebooted/, "a short unknown word whole");
   // The viewer sees no action at all.
   const panels = await panelsOf("viewer", { run: { record: COMPLETED, source: "local" } }, COMPLETED.jobId);
   assert.ok(!joined(panels).includes("Actions") && !joined(panels).includes("data-action"));
@@ -218,7 +220,7 @@ test("the sandbox action: hidden with a reason for a venue with no shell, a run 
   const os = await workspaceOf({ ...COMPLETED, backend: "openshell" });
   assert.ok(!os.includes("pi-dispatch sandbox") && os.includes("Its openshell venue cannot reopen a sandbox.") && os.includes("fromRun=gh-c1"));
   const refused = await workspaceOf(REFUSED, { sandboxCheck: { retained: true, why: null } });
-  assert.ok(!refused.includes("pi-dispatch sandbox") && refused.includes("The run was refused before it started."));
+  assert.equal(refused, "", "its cause says there is no workspace to open");
   const by = async (check) => workspaceOf(COMPLETED, { sandboxCheck: check });
   for (const why of ["swept", "workspace-gone", "past-window"]) {
     const noLongerOpen = await by({ retained: false, why });
@@ -234,11 +236,11 @@ test("the re-run action: the form only where rerunRefusalOf (the planner's first
   assert.ok((await summaryOf(COMPLETED, { rerunCheck: { ok: true } })).includes(form));
   const cmd = "gh-c1 ran the command /triage, and a /command run is not re-run from the console; it runs from its reviewed trigger";
   const refused = await summaryOf(COMPLETED, { rerunCheck: { refusal: cmd } });
-  assert.ok(!refused.includes(form) && refused.includes(`Not offered for a re-run: ${cmd}.`));
+  assert.ok(!refused.includes(form) && refused.includes(`<b>Not offered for a re-run</b><p>${cmd}.</p>`));
   // No check (or an unreadable one): the record alone, which can only infer the data gone past its kind's retention.
   const old = { ...COMPLETED, endedAt: iso(NOW - RERUN_DATA_KEPT_MS.forge - RERUN_KEPT_SLACK_MS - 1000) };
   for (const check of [null, { unreachable: true }]) {
-    assert.ok((await summaryOf(old, { rerunCheck: check })).includes("the queue no longer holds gh-c1&#39;s data (a forge job&#39;s data is kept 31 days)"), JSON.stringify(check));
+    assert.ok((await summaryOf(old, { rerunCheck: check })).includes("The queue no longer holds gh-c1&#39;s data (a forge job&#39;s data is kept 31 days)"), JSON.stringify(check));
     assert.ok((await summaryOf(COMPLETED, { rerunCheck: check })).includes(form), "within the window: the form");
   }
   // A read-only console or a viewer: neither the form nor the sentence.
@@ -252,7 +254,7 @@ test("a run of a task pi-dispatch keeps itself offers no re-run and no workspace
     assert.ok(!/data-action="rerun"|Not offered for a re-run/.test(actions) && actions.includes('href="/tasks/local%3Aops%2315"') && actions.includes("Open its task"), actions);
     const workspace = await workspaceOf(record, { sandboxCheck: { retained: true, why: null } });
     assert.ok(!/pi-dispatch sandbox|fromRun=|pi-dispatch-open/.test(workspace) && workspace.includes("What it changed waits on its task") && !workspace.includes("retention") && workspace.includes("Open its task"), workspace);
-    const banner = (await panelsOf("operator", { run: { record, source: "local" } }, record.jobId)).find((p) => p.id === "p-outcome")?.html ?? joined(await panelsOf("operator", { run: { record, source: "local" } }, record.jobId));
+    const banner = (await panelsOf("operator", { run: { record, source: "local" } }, record.jobId)).find((p) => p.id === "p-wr-outcome").html;
     assert.ok(!banner.includes("Try it in its workspace"), "nor a button to one");
   }
   for (const data of [undefined, { kind: "local", folderTask: { item: "local:ops#15", n: 2 } }]) assert.match(rerunRefusalOf(own, NOW, data), /^folder-task-ops-15-2 is a run of ops-15: run it again on that task/);
@@ -372,7 +374,7 @@ test("the fleet reader's parkedAnswerCheck judges an approval by its own request
   const requestId = "7b".repeat(32);
   let request = { version: 1, requestId, runId: "gh-7b21", kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(policy), sessionKey: "s", host: "host-1", createdAt: NOW, state: "pending", identity: "x", resumeJob: job };
   let down = false;
-  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async () => { if (down) throw new Error("Command timed out"); return request === null ? null : JSON.stringify(request); } };
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => { if (down) throw new Error("Command timed out"); return request === null ? null : key.startsWith("run:approval:target:") ? requestId : JSON.stringify(request); } };
   const check = (jobs, lookup = { approval: true, requestId }) => readerOn({ jobs, paths: { triggersPath }, redis }).parkedAnswerCheck("gh-7b21", lookup);
   write(policy);
   assert.deepEqual(await check({ "gh-7b21": job }), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
@@ -390,10 +392,15 @@ test("the fleet reader's parkedAnswerCheck judges an approval by its own request
   down = false;
   request = { ...request, state: "finished", jobId: "x", decision: { decisionId: "r", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: NOW } };
   assert.match((await check({ "gh-7b21": job })).refusal, /no longer pending/);
-  // A question of the same run is not asked of the approval store at all.
-  down = true;
+  // A question of the same run is answered where no approval holds its item, and nobody can say that while they are not read (issue #1571).
   write(policy);
-  assert.equal((await check({ "gh-7b21": job }, { approval: false, requestId: null })).ok, true);
+  const question = () => check({ "gh-7b21": job }, { approval: false, requestId: null });
+  assert.equal((await question()).ok, true);
+  down = true;
+  assert.deepEqual(await question(), { unreachable: true });
+  down = false;
+  request = null;
+  assert.equal((await question()).ok, true);
 });
 
 test("a request no listed run asked is judged by its run's own record: there it is answered as any other, gone from both sides a person ends it, and one nobody could read, or asked minutes ago, is neither (issue #1309)", async () => {
@@ -407,7 +414,7 @@ test("a request no listed run asked is judged by its run's own record: there it 
   const requestId = "7b".repeat(32);
   const request = { version: 1, requestId, runId: "gh-7b21", kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(policy), sessionKey: "s", host: "host-1", createdAt: NOW, state: "pending", identity: "x", resumeJob: job };
   let mirror = async () => null;
-  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => (key.startsWith("run:approval:") ? JSON.stringify(request) : mirror(key)) };
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => (key.startsWith("run:approval:target:") ? requestId : key.startsWith("run:approval:") ? JSON.stringify(request) : mirror(key)) };
   const check = (age, { env = {}, approval = true } = {}) => readerOn({ jobs: { "gh-7b21": job }, paths: { triggersPath, logsDir }, redis, env }).parkedAnswerCheck("gh-7b21", { approval, requestId: approval ? requestId : null, unlisted: true, askedAt: NOW - age });
   // Neither side holds its record: gone, and past the days a saved conversation is kept no reply reaches pi either.
   assert.deepEqual(await check(2 * DAY), { refusal: RUN_GONE_ANSWER, runGone: true, reply: true, ends: requestId });
@@ -427,7 +434,7 @@ test("a request no listed run asked is judged by its run's own record: there it 
   // Its record is there, however many runs came after it: approved or declined here, as ever.
   writeFileSync(join(logsDir, "gh-7b21.json"), JSON.stringify({ jobId: "gh-7b21", kind: "github", target: "acme/web#415", outcome: "completed", reason: "awaiting-approval", approval: { requestId, action: "budget-raise" }, endedAt: iso(NOW - 20 * DAY) }));
   assert.deepEqual(await check(20 * DAY), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
-  assert.equal((await check(20 * DAY, { approval: false })).ok, true);
+  assert.match((await check(20 * DAY, { approval: false })).refusal, /^Decide the approval that waits on this task first\. Your answer starts a new run/, "a question beside that approval has to wait for it (issue #1571)");
 });
 
 // ---- the checks through the fleet reader ---------------------------------------------------------------------------------
@@ -435,15 +442,25 @@ test("a request no listed run asked is judged by its run's own record: there it 
 /** A fleet reader on fakes: one queue whose jobs are `jobs` (id -> data), no Valkey. */
 function readerOn({ jobs = {}, paths = {}, env = {}, getJob, redis: store = null } = {}) {
   const queue = { name: "pi-jobs", getJob: getJob ?? (async (id) => (Object.hasOwn(jobs, id) ? { id, data: jobs[id] } : null)), close: async () => {} };
-  const redis = store ?? { on() {}, disconnect() {}, quit: async () => {} };
+  const redis = store ?? { on() {}, disconnect() {}, quit: async () => {}, get: async () => null, eval: async () => { throw new Error("no write"); } };
   return createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-"), ...paths }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => NOW, dollarEnvFn: () => env, sandboxRetentionFn: sandboxRetentionOf });
 }
 
-test("the fleet reader's rerunCheck is rerunRefusalOf over the retained data; the data never leaves it", async () => {
-  const reader = readerOn({ jobs: { "gh-1": { kind: "github", command: "triage", target: { body: "PII-BODY" } }, "gh-2": { kind: "github", flow: "fix" } } });
+/** A triggers file that starts flow `fix` on "@pi", and the data of a job it started: what a re-run is judged over (issue #1360). */
+const FIX_JOB = Object.freeze({ kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, flow: "fix", trigger: { matched: { index: 0, type: "comment", phrase: "@pi" } } });
+function fixTriggers() {
+  const triggersPath = join(tempDir("pd-1360-triggers-"), "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] }));
+  return triggersPath;
+}
+
+test("the fleet reader's rerunCheck is the planner's judgement over the retained data and the triggers file; the data never leaves it", async () => {
+  const reader = readerOn({ paths: { triggersPath: fixTriggers() }, jobs: { "gh-1": { kind: "github", command: "triage", target: { body: "PII-BODY" } }, "gh-2": { ...FIX_JOB, target: { ...FIX_JOB.target, body: "PII-BODY" } } } });
   const got = await reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github" });
   assert.deepEqual(got, { refusal: "gh-1 ran the command /triage, and a /command run is not re-run from the console; it runs from its reviewed trigger" });
-  assert.deepEqual(await reader.rerunCheck("gh-2", { jobId: "gh-2", kind: "github" }), { ok: true });
+  const two = await reader.rerunCheck("gh-2", { jobId: "gh-2", kind: "github" });
+  assert.deepEqual([two.ok, two.kind], [true, "forge"], JSON.stringify(two));
+  assert.doesNotMatch(JSON.stringify(two), /PII-BODY/);
   assert.match((await reader.rerunCheck("gh-3", { jobId: "gh-3", kind: "github" })).refusal, /no longer holds gh-3's data/);
   assert.deepEqual(await reader.rerunCheck("gh <x>", null), { refusal: "a run id is letters, digits and . _ : -, at most 200 characters" });
   const broken = readerOn({ getJob: async () => { throw new Error("ECONNREFUSED"); } });
@@ -492,10 +509,10 @@ function fleetRedis({ members = [], metas = [], scanThrows = false, smembersThro
 }
 
 /** A fleet reader whose queues are named, each holding `jobs[name]` (id -> data), over `redis`, the real discovery. */
-function namedQueueReader(redis, jobs) {
+function namedQueueReader(redis, jobs, paths = {}) {
   const asked = [];
   const queueOf = (name) => ({ name, getJob: async (id) => (asked.push(name), Object.hasOwn(jobs[name] ?? {}, id) ? { id, data: jobs[name][id] } : null), close: async () => {} });
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-") }, { makeQueueFn: (_c, opts) => queueOf(opts?.name ?? "pi-jobs"), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => NOW, readOnly: true });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-"), ...paths }, { makeQueueFn: (_c, opts) => queueOf(opts?.name ?? "pi-jobs"), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => NOW, readOnly: true });
   return { reader, asked };
 }
 
@@ -526,8 +543,8 @@ test("a short link's queue scan reads the by-id lookup's queues: a host out of t
 
 test("the retained-job read asks the planner's queues: a host out of the registry still has its queue asked (review round 1)", async () => {
   const redis = fleetRedis({ members: [], metas: ["bull:pi-jobs@mini2:meta"] });
-  const { reader, asked } = namedQueueReader(redis, { "pi-jobs@mini2": { "gh-1": { kind: "github", flow: "fix" } } });
-  assert.deepEqual(await reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY) }), { ok: true }, "found on a host the registry no longer lists: no false refusal");
+  const { reader, asked } = namedQueueReader(redis, { "pi-jobs@mini2": { "gh-1": FIX_JOB } }, { triggersPath: fixTriggers() });
+  assert.equal((await reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY) })).ok, true, "found on a host the registry no longer lists: no false refusal");
   // The very set the planner opens (`openFleet` is `readFleetQueues`, which is `fleetQueuesOn`).
   const planner = await readFleetQueues({ url: "redis://unused", redisFn: () => redis });
   assert.deepEqual(planner.names, ["pi-jobs", "pi-jobs@mini2"]);
@@ -535,6 +552,31 @@ test("the retained-job read asks the planner's queues: a host out of the registr
   assert.deepEqual((await fleetQueuesOn(redis)).names, planner.names);
   // Not held anywhere, every read whole: the data is gone, said.
   assert.match((await reader.rerunCheck("gh-9", { jobId: "gh-9", kind: "github", endedAt: iso(NOW - DAY) })).refusal, /no longer holds gh-9's data/);
+});
+
+test("what git says of a run's folder is asked on every page load, and reused by a live page's ticks alone (issue #1360)", async () => {
+  const jobs = { "pi-jobs": { "local-1": { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" } } };
+  const redis = fleetRedis({ members: [], metas: [] });
+  let asked = 0, says = false;
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-1360-folder-") }, { makeQueueFn: () => ({ name: "pi-jobs", getJob: async (id) => (jobs["pi-jobs"][id] ? { id, data: jobs["pi-jobs"][id] } : null), close: async () => {} }), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => NOW, readOnly: true, rerunFolderDeps: { localRepoProblemFn: () => null, gitDirtyFn: async () => ((asked += 1), says) } });
+  const check = (lookup) => reader.rerunCheck("local-1", { jobId: "local-1", kind: "local", endedAt: iso(NOW - DAY) }, lookup);
+  assert.equal((await check()).ok, true);
+  says = true;
+  assert.equal((await check({ live: true })).ok, true, "a tick reuses it");
+  assert.equal(asked, 1);
+  const loaded = await check();
+  assert.deepEqual([asked, /ncommitted/.test(loaded.refusal), loaded.unread], [2, true, undefined], "a load asks again, and a folder with changes was read");
+});
+
+test("a re-run refused for a file that could not be read says so, and one refused for what the file says does not (issue #1360)", async () => {
+  const check = (triggersPath) => namedQueueReader(fleetRedis({ members: [], metas: [] }), { "pi-jobs": { "gh-1": FIX_JOB } }, { triggersPath }).reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY) });
+  // A folder where the file should be: it is there, and no read of it answers.
+  const unread = await check(tempDir("pd-1360-no-file-"));
+  assert.deepEqual([/could not be read|cannot be read/.test(unread.refusal), unread.unread], [true, true], JSON.stringify(unread));
+  const none = join(tempDir("pd-1360-other-"), "triggers.json");
+  writeFileSync(none, JSON.stringify({ triggers: [] }));
+  const changed = await check(none);
+  assert.deepEqual([typeof changed.refusal, changed.unread], ["string", undefined], JSON.stringify(changed));
 });
 
 test("a degraded queue list makes not-found unreadable, never a refusal, kept for the window as any answer is", async () => {
@@ -632,14 +674,13 @@ test("live: a panel that becomes empty is swapped in as empty (its section then 
   hub.subscribe({ res, sessionId: "s1", session: { name: "rob", role: "operator" }, page: "run", query: { id: "gh-r1" } });
   await hub.tick();
   const first = Object.fromEntries(events().map((e) => [e.id, e.html]));
-  assert.equal(first["p-run"], "", "no record yet: the record panel is empty");
-  assert.match(first["p-progress"], /<h2>Progress<\/h2>/);
+  assert.equal(first["p-wrl-refused"], "", "no record yet: nothing says it was refused");
+  assert.match(first["p-wrl-progress"], /<h2>Progress<\/h2>/);
   data = { ...data, run: { record: REFUSED, source: "local" }, transcript: { exists: false }, chat: { found: false, jobState: null, state: "finished", mode: "fork", says: null } };
   await hub.tick();
   const next = Object.fromEntries(events().map((e) => [e.id, e.html]));
-  assert.equal(next["p-progress"], "", "the progress panel is swapped to empty");
+  assert.equal(next["p-wrl-progress"], "", "the progress panel is swapped to empty");
   assert.equal(next["p-chat"], "", "and so is the chat");
-  assert.match(next["p-run"], /<h2>Run<\/h2>/, "the record panel fills");
-  assert.match(next["p-outcome"], /refused/);
+  assert.match(next["p-wrl-refused"], /<h2>Why it was refused<\/h2>/, "and its cause fills");
   hub.close?.();
 });

@@ -26,7 +26,7 @@ try {
 	importError = error;
 	harnessReady = false;
 }
-if (!harnessReady && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error(`the fleet chat proof is REQUIRED here but pi or the harness could not be imported.\n${importError}`);
+if (!harnessReady && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error(`the Assistant proof is REQUIRED here but pi or the harness could not be imported.\n${importError}`);
 const skip = harnessReady ? false : `pi or @ai-sdk/harness-pi not installed (node ${process.version}); CI runs these`;
 
 test("a real harness turn under the runner's meter: a signed call answered by a signed result, the parts as records, done with the answer, no write or shell tool offered (#1191)", { skip, timeout: 60_000 }, async () => {

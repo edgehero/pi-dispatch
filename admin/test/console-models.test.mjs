@@ -135,8 +135,8 @@ test("a full primary window makes no admission promise, refused policy models ar
   assert.ok(text.includes("First candidate by price and cooldown: anthropic/claude-sonnet-4-5"));
   assert.ok(text.includes("a shown candidate may be unable to start"));
   assert.ok(!text.includes("Next eligible candidate"));
-  assert.match(cooldown, /href="\/system#p-waitlists">gh-77c1<\/a>/);
-  assert.match(cooldown, /href="\/system#p-waitlists">gh-80e1<\/a>/);
+  assert.match(cooldown, /href="\/system#p-ws-line">gh-77c1<\/a>/);
+  assert.match(cooldown, /href="\/system#p-ws-line">gh-80e1<\/a>/);
   assert.ok(!cooldown.includes("/run?id=gh-77c1") && !cooldown.includes("/run?id=gh-80e1"));
   const inventory = d.within(d.byId.get("p-models"));
   assert.match(inventory, /badge tone-attention[^>]*><svg[^>]*><use href="#i-refused"><\/use><\/svg>Trigger policy refused/);

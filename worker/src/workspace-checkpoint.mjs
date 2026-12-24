@@ -50,6 +50,7 @@
  *         cp-<seq>/manifest.json 0600
  *         cp-<seq>/transcript.jsonl
  */
+import { checkpointFloor } from "./disk-marks.mjs";
 import { modelSelectionProblem } from "./model-ref.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -262,6 +263,7 @@ function byteReader(stream) {
  * @param {object} [deps.limits] overrides of `DEFAULT_CHECKPOINT_LIMITS`
  * @param {string} [deps.hostName] recorded in the manifest
  * @param {Function} [deps.statfs] `(dir) => { bavail, bsize, blocks }`
+ * @param {(total: number) => number} [deps.minFree] the bytes of a volume of `total` a checkpoint leaves free
  * @param {string|null} [deps.procFdDir] where the open-file links live (Linux); a test points it at a fake
  * @param {number[]} [deps.manifestReads] the manifest versions `readManifest` reads (`CHECKPOINT_MANIFEST_READS`); a
  *   seam for a test of the version policy with a two-version table, never set by a wiring
@@ -277,6 +279,7 @@ export function makeWorkspaceCheckpointer({
 	keepHistory = false,
 	hostName = osHostname(),
 	statfs = (dir) => nodeFsp.statfs(dir),
+	minFree = checkpointFloor,
 	procFdDir = "/proc/self/fd",
 	manifestReads = CHECKPOINT_MANIFEST_READS,
 } = {}) {
@@ -930,16 +933,16 @@ export function makeWorkspaceCheckpointer({
 	}
 
 	/**
-	 * Free space must cover twice the byte cap plus the transcript about to be copied, AND 5% of the volume: a checkpoint that fills the disk takes
-	 * the worker's logs, the queue's AOF and every other job's workspace down with it, which is a far
-	 * worse outcome than one checkpoint skipped.
+	 * Free space must cover the transcript about to be copied, twice the new bytes once they are counted, AND `minFree` of the volume
+	 * (half of what a new job needs, issue #1422): a checkpoint that fills the disk takes the worker's logs, the queue's AOF and
+	 * every other job's workspace down with it, which is a far worse outcome than one checkpoint skipped.
 	 */
-	async function diskOk(transcriptBytes = 0) {
+	async function diskOk(bytes) {
 		try {
 			const s = await statfs(storeDir);
 			const free = Number(s.bavail) * Number(s.bsize);
 			const total = Number(s.blocks) * Number(s.bsize);
-			return free >= 2 * L.maxNewBytes + transcriptBytes && free >= 0.05 * total;
+			return free >= bytes + minFree(total);
 		} catch {
 			return false;
 		}
@@ -1199,6 +1202,7 @@ export function makeWorkspaceCheckpointer({
 			ignoredDropped = true;
 			if (newBytesOf(files) > L.maxNewBytes) return { skipped: "over-byte-cap" };
 		}
+		if (!(await diskOk(2 * newBytesOf(files) + trOffset))) return { skipped: "disk-low" };
 
 		const git = await parseGitState(workspace, branch);
 		// Scanned: every stored PATH (a file named after a token leaks it as surely as one containing it, and

@@ -215,7 +215,9 @@ test("the Zero touch picture says what the page counts, and that the number move
   assert.match(words, /per project/);
   assert.doesNotMatch(words, /kind of work/i);
   // Only what the page says, at its thresholds: a rate of 30 or more is High.
-  const rule = /row\.rate < (\d+) \? "Under goal" : row\.rate < (\d+) \? "Above goal" : "High"/.exec(read("admin/src/console/panels/zero-touch.mjs"));
+  const page = read("admin/src/console/panels/zero-touch.mjs");
+  assert.ok(page.includes('rate < GOAL ? "Under goal" : rate < HIGH ? "Above goal" : "High"'), "the words");
+  const rule = /^const GOAL = (\d+);\nconst HIGH = (\d+);$/m.exec(page);
   assert.deepEqual([rule[1], rule[2]], ["5", "30"], "the rows' sample rates and their words follow these");
   assert.match(words, /guide, not permission: you decide/);
   const readme = flat(read("README.md"));

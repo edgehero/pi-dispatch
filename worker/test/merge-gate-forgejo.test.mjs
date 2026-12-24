@@ -281,7 +281,7 @@ function gateOn({ entries = [CRON], identity = true } = {}) {
 
 test("a Forgejo cron run in shadow mode would merge, read with the jobs' token and the identity's admin reads, writing nothing", async () => {
 	const h = gateOn();
-	assert.deepEqual(await h.gate.afterRun({ job: cronJob, record }), { queued: true, pin: "push" });
+	assert.deepEqual(await h.gate.afterRun({ job: cronJob, record }), { queued: true, pin: "push", head: "a".repeat(40) });
 	const subject = h.queued[0].subject;
 	assert.equal(subject.kind, "forgejo");
 	assert.deepEqual(await h.gate.check(subject), { outcome: "would-merge", reason: null });

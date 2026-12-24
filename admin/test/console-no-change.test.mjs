@@ -43,7 +43,7 @@ const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", 
  * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head. Issue #1310: on
  * a row that opens pull requests, its review on Its chain, a form of its own too; a schedule in a folder has no review to set.
  */
-const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
+const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
 const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
@@ -114,9 +114,9 @@ test("on a healthy deployment, on a healthy empty one, with the run mirror alone
   }
 });
 
-test("the kill switch is not under the rule: neither Fleet nor the overview asks whether a change is offered", () => {
+test("the kill switch is not under the rule: neither Fleet nor System asks whether a change is offered", () => {
   const panels = new URL("../src/console/panels/", import.meta.url);
-  for (const file of ["fleet.mjs", "overview.mjs"]) {
+  for (const file of ["fleet.mjs", "system.mjs"]) {
     const source = readFileSync(new URL(file, panels), "utf8");
     assert.ok(/"fleet-pause"/.test(source) && /"fleet-resume"/.test(source), `${file} draws the kill switch`);
     assert.ok(!/changesOffered|deploymentUnread|noChangeText/.test(source), `${file}: Pause and Resume are offered whatever the page could read`);

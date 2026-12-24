@@ -5,11 +5,13 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { release as osRelease } from "node:os";
+import { createServer as createNetServer } from "node:net";
 import { promisify } from "node:util";
 import { execDockerBounded, makeDockerEndpointResolver } from "./backend-local.mjs";
 import { PODMAN_CONF_WIDENS_JOB, PODMAN_JOB_USER_FIX, decidePodmanJobUser, judgePodmanVenue, keeperPreflight, makePodmanInfoReader, resolvePodmanImageUser } from "./backend-podman.mjs";
 import { DEFAULT_BACKEND, PODMAN_BACKEND } from "./backends.mjs";
 import { configError } from "./config.mjs";
+import { SANDBOX_PORT_WANT, publishPorts } from "./sandbox-publish.mjs";
 import { assertJobUser, CONTAINER_HOME, SHIPPED_IMAGE_UID } from "./container-spec.mjs";
 import { insideDir } from "./docker-run.mjs";
 import { CGROUP_PARENT, cgroupParentFor } from "./cpu-reserve.mjs";
@@ -86,19 +88,28 @@ export function sandboxContainerName(jobId) {
 export function parsePublish(values = []) {
 	const flags = [];
 	for (const raw of values) {
-		const match = /^(\d{1,5})(?::(\d{1,5}))?$/.exec(String(raw).trim());
-		const host = match && Number(match[1]);
-		const container = match && Number(match[2] ?? match[1]);
-		if (!match || !inPortRange(host) || !inPortRange(container)) {
-			throw configError(`invalid --publish ${JSON.stringify(raw)} (want <port> or <hostPort>:<containerPort>; the bind address is always 127.0.0.1)`);
-		}
-		flags.push("-p", `127.0.0.1:${host}:${container}`);
+		const ports = publishPorts(String(raw).trim());
+		if (ports === null) throw configError(`invalid --publish ${JSON.stringify(raw)} (${SANDBOX_PORT_WANT})`);
+		flags.push("-p", `127.0.0.1:${ports.host}:${ports.container}`);
 	}
 	return flags;
 }
 
-function inPortRange(n) {
-	return Number.isInteger(n) && n >= 1 && n <= 65535;
+/** The host ports `parsePublish`'s flags bind, as numbers. */
+const hostPortsOf = (flags) => flags.filter((flag) => flag !== "-p").map((flag) => Number(flag.split(":")[1]));
+
+/**
+ * Is something already listening on this host's 127.0.0.1:`port`? Asked by listening there for a moment, never by dialling
+ * whatever answers. Only "address in use" is a yes: a port this account may not bind (80, say) can still be one its
+ * runtime binds, so any other answer leaves the question to the runtime, as before. On macOS 127.0.0.1 stays free beside a
+ * listener on every address (measured), and then this answers no, which is what the runtime meets there too.
+ */
+export function hostPortInUse(port, { createServer = createNetServer } = {}) {
+	return new Promise((resolve) => {
+		const server = createServer();
+		server.once("error", (error) => resolve(error?.code === "EADDRINUSE"));
+		server.listen({ host: "127.0.0.1", port, exclusive: true }, () => server.close(() => resolve(false)));
+	});
 }
 
 /**
@@ -943,6 +954,8 @@ export async function openSandbox({
 	// stale grant could not be checked for and the CLI says so.
 	grantsDirFor = (bin) => grantsDirOf(process.cwd(), bin),
 	onGrantsUnchecked = () => {},
+	// Issue #1360: whether a host port to publish is taken. Seamed, so no test listens on a real port.
+	portInUse = hostPortInUse,
 }) {
 	// The posture is REQUIRED, and a boolean. Every other part of this function defaults safely; this one would
 	// default to the open bridge, which is the dropped part this function exists to stop a caller dropping.
@@ -994,7 +1007,11 @@ export async function openSandbox({
 				: "this sandbox joins an `--internal` network, where docker accepts `-p`, exits 0 and binds no host port, so the flag would name a port that is not there";
 		return {
 			refused: "publish-needs-egress-off",
-			message: `\`--publish\` is refused while the egress policy is armed: ${why}. Open this one with \`PI_EGRESS=0\` in the environment you run this from, and know what that buys: the shell lands on ${lands}, with the whole internet`,
+			// A prepared workspace opens with the policy it was prepared under, and a `--deployment` open (the console's link)
+			// reads PI_EGRESS from that folder's .env alone, so a shell's own PI_EGRESS=0 answers neither (issue #1360).
+			message: resolved.manifest.origin === "prepared"
+				? `\`--publish\` is refused while the egress policy is armed: ${why}. This workspace was prepared under that policy and opens with it: prepare it again where \`PI_EGRESS=0\`, and know what that buys: the shell lands on ${lands}, with the whole internet`
+				: `\`--publish\` is refused while the egress policy is armed: ${why}. Open this one with \`PI_EGRESS=0\` in the environment you run this from (with \`--deployment\`, which the console's link uses, only that folder's .env is read, and its jobs read it too), and know what that buys: the shell lands on ${lands}, with the whole internet`,
 		};
 	}
 
@@ -1030,6 +1047,15 @@ export async function openSandbox({
 	const before = await ask();
 	if (before.live.has(id)) {
 		return { refused: "already-running", message: `a sandbox for ${jobId} is already running; attach to it with \`${bin} attach ${resolved.name}\`, or exit it first` };
+	}
+
+	// A host port something else listens on (issue #1360), said before anything is created. The runtime would refuse it
+	// too, with exit 125 and its own words, after "published: ..." was printed as though it had. One taken between this
+	// look and the start is still the runtime's to refuse.
+	for (const port of hostPortsOf(resolved.publish)) {
+		if (await Promise.resolve().then(() => portInUse(port)).catch(() => false)) {
+			return { refused: "publish-port-in-use", message: `port ${port} is already in use on 127.0.0.1 of this host, so nothing was opened. Publish another one: \`--publish <hostPort>:<containerPort>\` puts the shell's port on a host port that is free` };
+		}
 	}
 
 	// Issue #341: WHO the shell runs as, before anything is created. The daemon is this CLI's own; the uid is the

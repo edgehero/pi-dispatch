@@ -14,7 +14,8 @@
  *     p-wae-parts    the parts of a new one, by kind: what starts it, what it runs, its limits with No limit;
  *     p-wae-preview  the change: Save automation, whose preview says it in words with the per-run reserve and Undo;
  *     p-wae-paste    lines pasted as JSON, a Delete's among them, previewed as they are;
- *     p-wae-reach, p-wae-labels   tiles until #1416 and #1321.
+ *     p-wae-reach          a tile until #1416.
+ *     p-wae-labels         the labels its machines can hold, and where one is required (issue #1321).
  *
  * ONE FORM, ONE CONFIRM. The Edit tab's parts are one form (`trigger-environment-edit`, the person's planner over
  * `planTriggerEditCore`), which carries the digest of the entry the page drew (`pageDigest`), so a page out of date is refused at
@@ -42,13 +43,15 @@ import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { automationOf, automationRowMissing, automationTitle, props, tile, wfCard } from "./automation-page.mjs";
 import { doesHtml, startsHtml } from "./automation.mjs";
-import { canAct, changesOffered, noChangeText, shownPath } from "./common.mjs";
+import { canAct, changesOffered, noChangeText, plural, shownPath } from "./common.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { getsOf } from "./trigger-gets.mjs";
 import { TRIGGER_GETS_WORDS as W_GETS } from "../../trigger-gets-view.mjs";
 import { followUpLine, triggerFollowUpForm } from "./trigger-follow.mjs";
 import { triggerCouncilPart } from "./trigger-council.mjs";
-import { BUNDLE_UNREAD, FORGE_NONE_HINT, FORGE_UNREAD_HINT, KIND_STAYS_TEXT, OTHER_PERSON_KEYS } from "./trigger.mjs";
+import { protectedChangeOff } from "@edgehero/pi-dispatch/protected-change-forges";
+import { BUNDLE_UNREAD, FORGE_NONE_HINT, FORGE_UNREAD_HINT, KIND_STAYS_TEXT, OTHER_PERSON_KEYS, labelsHeldHint } from "./trigger.mjs";
+import { labelsHeld } from "../trigger-sandbox.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { FORM_DRAFT_KEYS, formDraftRefusal } from "../../watch-learn-forms.mjs";
@@ -56,6 +59,13 @@ import { WATCH_LEARN_WORDS } from "./automation-watch-learn.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const EDIT_WORDS = Object.freeze({
+  // Issue #1567: where a question's sandbox waits, and what it holds meanwhile.
+  asks: "Stop and ask a person",
+  pauseHours: "Hours its sandbox waits",
+  pauseHint: "1 to 24. Its sandbox pauses when pi asks: it holds no slot, and it keeps its memory, its forge token and its keys until then. Empty ends the run at its question.",
+  pauseOff: "It does not stop to ask, so no sandbox waits. Set run.awaitInput under Another field first.",
+  giveBack: "Given back while it waits",
+  giveBackHint: "the locks above that only make jobs take turns. A lock it keeps is freed after 15 minutes, with its sandbox closed.",
   help: Object.freeze({ what: "Its parts", body: "Each part says what it holds. Change opens it in place, and only what you change is open. Nothing is written until you preview the change and confirm it; Undo puts the fields back as they were.", docs: "docs/console.md#an-automations-edit-tab" }),
   open: "only what you change is open",
   barOne: "1 change, not written yet:",
@@ -114,8 +124,8 @@ export const EDIT_WORDS = Object.freeze({
   reachTile: "Waits for #1416",
   reachText: "Hosts for this automation alone show here once that lands. Until then its jobs reach everyone's list, under Fleet > Network.",
   labelsTitle: "Machine labels",
-  labelsTile: "Waits for #1321",
-  labelsText: "Choosing machines by label shows here once that lands. Until then a job goes to the first machine that runs its venue.",
+  labelsText: "Its jobs run on any machine that runs its venue. To keep them to some machines, save it, then name the labels a machine must hold on its Edit tab, under Image, skills folder, locks, labels.",
+  labelsNone: "No live machine says it holds a label.",
   restart: "A first GitHub automation takes webhooks only after the receiver restarts, since it arms GitHub when it starts.",
   restartButton: "Restart the receiver",
   alwaysLink: "Add an always-on automation",
@@ -280,11 +290,11 @@ function runsBody(t, view, gets) {
     [VENUE_LABEL, venueSelect(t, view)],
     ["How many at a time", html`${EDIT_WORDS.howMany} <a class="link" href="${hrefOf("projects")}">Projects</a>`],
     ["At a plan's reserve", t.quotaReserve === true ? "it starts all the same (run.quotaReserve)" : "it waits, as new work does (run.quotaReserve, under Every field)"],
-  ])}<h3 class="wf-h4">Model</h3>${modelBody(gets)}${optionsBody(t, view)}${note("Its job image, skills folder and locks are each changed under Image, skills folder, locks, below, after a preview of their own.")}`;
+  ])}<h3 class="wf-h4">Model</h3>${modelBody(gets)}${optionsBody(t, view)}${note("Its job image, skills folder, locks and labels are each changed under Image, skills folder, waiting, locks, labels, below, after a preview of their own.")}`;
 }
 
-/** What only a person sets beside Runs, in a line: its image, its skills folder and its locks (`trigger-run-set`, each its own preview). */
-const personLine = (t) => [typeof t.image === "string" ? `the image ${t.image}` : "each machine's own image", typeof t.skillsDir === "string" ? `skills from ${shownPath(t.skillsDir)}` : "no skills folder", Array.isArray(t.locks) && t.locks.length > 0 ? `one at a time with ${listed(t.locks)}` : "no lock"].join(", ");
+/** What only a person sets beside Runs, in a line: its image, its skills folder, its locks and its labels (`trigger-run-set`, each its own preview). */
+const personLine = (t) => [typeof t.image === "string" ? `the image ${t.image}` : "each machine's own image", typeof t.skillsDir === "string" ? `skills from ${shownPath(t.skillsDir)}` : "no skills folder", Array.isArray(t.locks) && t.locks.length > 0 ? `one at a time with ${listed(t.locks)}` : "no lock", ...(Array.isArray(t.requires) && t.requires.length > 0 ? [`only on a machine with ${listed(t.requires)}`] : []), ...(Number.isSafeInteger(t.pauseHours) ? [`waits ${plural(t.pauseHours, "hour")} for an answer`] : [])].join(", ");
 
 /** Its project's keys in a word, from the snapshot's bundles or with no snapshot the files' own (issue #962); neither read is not none. */
 function bundleWord(t, view) {
@@ -460,7 +470,7 @@ export function editParts(view) {
     part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: chainLine(t), body: chainEditBody(view, t) }),
     follow === null ? null : part({ key: "follow", icon: "rerun", title: "Follow-ups", id: "p-wae-follow", says: followUpLine(view) ?? "", body: follow }),
     council === null ? null : part({ key: "council", icon: "fleet", title: "When it asks", says: council.line, body: council.body }),
-    typeof t.command === "string" ? null : part({ key: "person", icon: "shield", title: "Image, skills folder, locks", says: personLine(t), body: personBody(view, t) }),
+    typeof t.command === "string" ? null : part({ key: "person", icon: "shield", title: "Image, skills folder, waiting, locks, labels", says: personLine(t), body: personBody(view, t) }),
   ].filter(Boolean);
   const bar = html`<div class="ae-bar" role="status" data-gets-bar hidden>${ui.icon("edit", { size: "sm" })}<span><b data-gets-count data-one="${EDIT_WORDS.barOne}" data-many="${EDIT_WORDS.barMany}"></b> <span data-gets-words></span></span>${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: EDIT_WORDS.preview })}<button class="btn btn--sm btn--ghost" type="reset">${EDIT_WORDS.discard}</button></div>`;
   const form = html`<form class="act" id="${EDIT_FORM}" data-action="trigger-environment-edit" data-structured="trigger-gets" data-field-exact data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}"><div class="ae-parts">${parts}</div>${bar}<noscript>${note(EDIT_WORDS.noScript)}</noscript></form>`;
@@ -473,9 +483,11 @@ export function editParts(view) {
   return wfCard({ title, help: EDIT_WORDS.help, sub: EDIT_WORDS.open, body: html`${refused}${unlinked}${form}${own.length === 0 ? null : html`<div class="ae-parts">${own}</div>${note(EDIT_WORDS.reloadDrops)}`}` });
 }
 
+/** What one approval gate does, at the only place of the console that sets `run.gates` (issue #1571). It says it is off as long as the worker refuses it. */
+export const gatesSay = (off = protectedChangeOff("github")) => `run.gates takes ["protected-change"]: pi may then propose lines for a workflow file, a review rule or AGENTS.md, and a person approves them on the task's page. It needs run.resume${off === null ? ", and the merge App needs Workflows: Read and write on GitHub for a workflow file." : `. ${off[0].toUpperCase()}${off.slice(1)}.`}`;
 /**
  * What only a person sets beside the one form, each its own preview through `trigger-run-set`, drawn in the card's rows: the job
- * image, the skills folder, its locks, and any other field a person sets, as JSON. Never a tool's, never an agent's.
+ * image, the skills folder, its locks, the labels its machine must hold, and any other field a person sets, as JSON. Never a tool's, never an agent's.
  */
 function personBody(view, t) {
   const digest = view.data?.triggerGets?.pageDigest;
@@ -483,13 +495,15 @@ function personBody(view, t) {
   const own = (key, control, hint) => html`<form class="act" data-action="trigger-run-set" data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${digest}">${key === null ? null : html`<input type="hidden" name="key" value="${key}">`}<span class="ae-lim">${control}<button class="btn btn--sm" type="submit">Preview</button></span>${why(hint)}${errSlot("value")}</form>`;
   const text = ({ label, value, placeholder, type = null }) => html`<input class="wf-box wf-box--sm" type="text" name="value" aria-label="${label}" value="${value}" placeholder="${placeholder}" maxlength="1024" autocomplete="off" spellcheck="false"${type === null ? null : html` data-type="${type}"`}${DIS}>`;
   const others = [...new Set((view.data?.snapshot?.triggers?.triggers ?? []).filter((row) => row?.index !== t.index).flatMap((row) => (Array.isArray(row?.locks) ? row.locks : [])))].filter((name) => !(t.locks ?? []).includes(name)).sort();
-  const locks = t.lockByRepository ? html`each job takes one lock by its repository. ${why("run.repositoryLock in the triggers file maps them")}` : own("locks", text({ label: "Locks", value: Array.isArray(t.locks) ? t.locks.join(", ") : "", placeholder: "no lock", type: "list" }), `up to four names, a to z, 0 to 9 and hyphen: every job that names the same lock runs one at a time, on any machine. Empty removes them.${others.length > 0 ? ` Named by other automations: ${others.join(", ")}.` : ""}`);
+  const locks = t.lockByRepository ? html`each job takes one lock by its repository. ${why("run.repositoryLock in the triggers file maps them")}` : own("locks", html`${text({ label: "Locks", value: Array.isArray(t.locks) ? t.locks.join(", ") : "", placeholder: "no lock", type: "list" })}${t.awaitInput === true ? html`<input class="wf-box wf-box--sm" type="text" name="giveBack" aria-label="${EDIT_WORDS.giveBack}" value="${(t.locksGivenBack ?? []).join(", ")}" placeholder="given back while it waits" maxlength="200" autocomplete="off" spellcheck="false" data-type="list" data-sends-empty${DIS}>` : null}`, `up to four names, a to z, 0 to 9 and hyphen: every job that names the same lock runs one at a time, on any machine. Empty removes them.${t.awaitInput === true ? ` The second box is ${EDIT_WORDS.giveBackHint}` : ""}${others.length > 0 ? ` Named by other automations: ${others.join(", ")}.` : ""}`);
   const another = own(null, html`<select class="select" name="key" aria-label="Field">${OTHER_PERSON_KEYS.map((k) => html`<option value="${k}">run.${k}</option>`)}</select><textarea class="wf-box ae-w" name="value" rows="2" data-type="json" aria-label="Its value, as JSON" placeholder="a string in quotes, a number, true or false, a list or an object" maxlength="16384" spellcheck="false"${DIS}></textarea>`, "Its value, as JSON. Empty removes the field.");
   return html`${props([
     ["Job image", own("image", text({ label: "Job image", value: typeof t.image === "string" ? t.image : "", placeholder: "each machine's own" }), "a name and tag, or a digest; each machine pulls it, or says it cannot")],
     ["Skills folder", own("skillsDir", text({ label: "Skills folder", value: typeof t.skillsDir === "string" ? t.skillsDir : "", placeholder: "none" }), "a folder on each machine that runs it, under the repository's own skills")],
+    ["While it waits for an answer", t.awaitInput === true ? own("pauseHours", text({ label: EDIT_WORDS.pauseHours, value: Number.isSafeInteger(t.pauseHours) ? String(t.pauseHours) : "", placeholder: "its run ends", type: "int" }), EDIT_WORDS.pauseHint) : html`its run ends. ${why(EDIT_WORDS.pauseOff)}`],
     ["One at a time with", locks],
-    ["Another field", another],
+    ["Only on a machine with", own("requires", text({ label: "Labels", value: Array.isArray(t.requires) ? t.requires.join(", ") : "", placeholder: "no label", type: "list" }), `up to four labels, and a machine must hold them all: a job no live machine can run is refused before it spends anything. Empty lets any machine that runs its venue take it.${labelsHeldHint(view)}`)],
+    ["Another field", html`${another}${typeof t.forge === "string" && t.runKind !== "local" ? why(gatesSay(protectedChangeOff(t.forge))) : null}`],
   ])}${note("Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one.")}${note("A change that widens what its jobs may do is said on its own line. Secret references are written here and never shown back.")}${note(KIND_STAYS_TEXT)}${note("A merge grant's mode is switched on its own card.")}`;
 }
 
@@ -625,6 +639,12 @@ export function newParts(view) {
         ["Provider", newBox({ name: "provider", label: "Provider", placeholder: dflt.provider ?? "the deployment's", value: shown(pre.provider) })],
         [VENUE_LABEL, html`<select class="select" name="backend" aria-label="${VENUE_LABEL}"><option value="">the deployment's, ${dflt.backend ?? "local"}</option>${blessed.map((name) => html`<option value="${name}"${name === pre.backend ? html` selected` : null}>${name}</option>`)}</select>${why("only those blessed here")}${errSlot("backend")}`],
       ])}<h3 class="wf-h4">While a run goes</h3><ul class="setl ae-set">${["progress", "statusComment", "steer", "recover"].filter((k) => kind !== "schedule" || !["statusComment", "recover"].includes(k)).map((k) => setRow(RUN_OPTION_WORDS[k], `run.${k}`, html`<label class="wf-sw"><input type="checkbox" name="${k}" aria-label="${RUN_OPTION_WORDS[k]}"${checked(pre[k])}></label>${errSlot(k)}`))}</ul>${note("Its model pool, image, skills folder, servers and tools are set on its Edit tab once it is saved.")}` }),
+      // Issue #1567: whether it stops to ask, how long its sandbox waits, and its locks, with which it gives back meanwhile.
+      part({ key: "asks", icon: "comment", title: "When it asks", says: "it does not stop to ask. No lock", body: html`${kind === "schedule" ? note("A schedule has no issue to ask on, so it does not stop to ask.") : html`<ul class="setl ae-set">${setRow(EDIT_WORDS.asks, "run.awaitInput", html`<label class="wf-sw"><input type="checkbox" name="asksOn" aria-label="${EDIT_WORDS.asks}"></label>`)}</ul>`}${props([
+        ...(kind === "schedule" ? [] : [["While it waits for an answer", newBox({ name: "pauseHours", label: EDIT_WORDS.pauseHours, type: "int", placeholder: "its run ends", hint: EDIT_WORDS.pauseHint })]]),
+        ["One at a time with", newBox({ name: "locks", label: "Locks", type: "list", placeholder: "no lock", hint: "up to four names: every job that names the same lock runs one at a time, on any machine" })],
+        ...(kind === "schedule" ? [] : [[EDIT_WORDS.giveBack, newBox({ name: "giveBack", label: EDIT_WORDS.giveBack, type: "list", placeholder: "none", hint: EDIT_WORDS.giveBackHint })]]),
+      ])}` }),
       // A turn limit the draft sets is said, and opens the part, so it is read before it is saved.
       part({ key: "limits", icon: "spend", title: "Limits", says: pre.maxTurns === undefined ? `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns` : `${dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd} a run` : "no dollar cap"}; ${isNoLimit(pre.maxTurns) ? "no turn limit" : `${pre.maxTurns} turns`}`, open: pre.maxTurns !== undefined, body: html`${props([
         ["Dollars a run, with an API key", html`<span class="ae-lim">${newBox({ name: "maxCostUsd", label: "Dollars a run", placeholder: dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd}` : "none" })}<label class="wf-check"><input type="checkbox" name="maxCostUsdNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
@@ -655,9 +675,14 @@ export function newPaste(view) {
   return wfCard({ title: EDIT_WORDS.pasteTitle, sub: EDIT_WORDS.pasteSub, body: html`<form class="act" data-action="automation-add" data-field-exact data-slot-to="${NEW_CHANGE_AT}" autocomplete="off"><div class="field"><textarea class="wf-box ae-w" name="entry" data-type="json" rows="4" aria-label="Its lines, as JSON" placeholder='{"on": {"type": "label", "any": ["pi:fix-refund"]}, "run": {"kind": "github", "flow": "fix"}}'></textarea>${errSlot("entry")}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], icon: "edit", label: EDIT_WORDS.pastePreview })}</div></form>${note(EDIT_WORDS.pasteFoot)}` });
 }
 
-/** `p-wae-reach` and `p-wae-labels`: the two tiles of what comes later. */
+/** `p-wae-reach`: the tile of what comes later. */
 export const newReach = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.reachTitle, body: tile(EDIT_WORDS.reachTile, EDIT_WORDS.reachText) }) : null);
-export const newLabels = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.labelsTitle, body: tile(EDIT_WORDS.labelsTile, EDIT_WORDS.labelsText) }) : null);
+/** `p-wae-labels` (issue #1321): where a machine's label is asked for, and the labels the live machines hold. */
+export const newLabels = (view) => {
+  if (!mayAdd(view)) return null;
+  const held = labelsHeld(view.data?.snapshot ?? {});
+  return wfCard({ title: EDIT_WORDS.labelsTitle, body: html`${say(EDIT_WORDS.labelsText)}${note(held.length === 0 ? EDIT_WORDS.labelsNone : labelsHeldHint(view).trim())}` });
+};
 
 /** New automation's line under its title, or why it is not drawn. */
 export const newTitleLine = (view) => (!canAct(view) ? EDIT_WORDS.readOnly : changing(view) ? EDIT_WORDS.changeLine : "Say it in a sentence or fill it in; you see the change before it is saved.");

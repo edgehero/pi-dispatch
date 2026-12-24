@@ -52,17 +52,19 @@ import { PODMAN_BOOT_REFUSING_CAUSES, makePodmanInfoReader, decidePodmanJobUser,
 import { openshellSetupOf, venuesOf } from "./backends.mjs";
 import { GATEWAY_TOML_WHERE, OPENSHELL_BREW_INSTALL, OPENSHELL_DEFAULT_GATEWAY_NAME, OPENSHELL_GATEWAY_UNIT, OPENSHELL_LOCAL_GATEWAY_HOST, OPENSHELL_LOCAL_GATEWAY_PORT, OPENSHELL_LOCAL_GATEWAY_URL, OPENSHELL_NO_WINDOWS, OPENSHELL_RELEASE_URL, OPENSHELL_TESTED_VERSION, gatewayTomlFor, judgeGatewayStatus } from "./openshell-cli.mjs";
 import { jobImageFrom, logsDirPath, settingsFilePath } from "./config.mjs";
+import { recordPull } from "./disk-docker.mjs";
 import { jobImageFix, pullOffered, registryQualified } from "./image-ref.mjs";
 import { DEFAULT_EGRESS_PROXY, egressArmed as egressArmedFn, egressProxyName } from "./egress.mjs";
 import { ENV_WRITER_FS, ENV_VALUE_UNWRITABLE, envKeyIsBlank, envValueShown, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
-import { COMPOSE_FILE, COMPOSE_VALKEY_OVERRIDE, OWNER_MARKER_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, OWNER_CHECK_CONTAINER, OWNER_CHECK_EXEC, VALKEY_IMAGE, VALKEY_VOLUME_RECORD, adoptVolumeQuestion, composeArgs, ownerCheckAnswer, readVolumeRecord, valkeyOwnerCheckArgs, volumeRecordMatches, volumeRecordText, composeProjectName, foreignContainerSentence, foreignMarkerRefusal, foreignVolumeLabelRefusal, foreignVolumeRefusal, foreignVolumeUsers, isLoopbackHost, newValkeyPassword, unadoptedVolumeRefusal, valkeyContainerOwner, valkeyDockerRunArgs, valkeyPasswordDecision, valkeyPortEnvDecision, valkeyVolumeCreateArgs, valkeyVolumeOwner } from "./valkey-auth.mjs";
+import { finishValkeyListen, finishedListenWords } from "./valkey-listen.mjs";
+import { VALKEY_LISTEN_KEY, listenClosedWords, listenProblem, COMPOSE_FILE, COMPOSE_VALKEY_OVERRIDE, OWNER_MARKER_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, OWNER_CHECK_CONTAINER, OWNER_CHECK_EXEC, VALKEY_IMAGE, VALKEY_VOLUME_RECORD, adoptVolumeQuestion, composeArgs, ownerCheckAnswer, readVolumeRecord, valkeyOwnerCheckArgs, volumeRecordMatches, volumeRecordText, composeProjectName, foreignContainerSentence, foreignMarkerRefusal, foreignVolumeLabelRefusal, foreignVolumeRefusal, foreignVolumeUsers, isLoopbackHost, newValkeyPassword, unadoptedVolumeRefusal, valkeyContainerOwner, valkeyDockerRunArgs, valkeyPasswordDecision, valkeyPortEnvDecision, valkeyVolumeCreateArgs, valkeyVolumeOwner } from "./valkey-auth.mjs";
 import { olderValkeyContainerFinding } from "./older-state.mjs";
 import { deploymentValkeyEnv, deploymentVenueEnv } from "./deployment-venue.mjs";
 import { resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
 import { operatorCount, readTokensFile } from "./console-tokens.mjs";
 import { consoleTokensPathFor, installedConsoleUnitPath } from "./service.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, judgeProxyConfCopy, packageCopyName, readPackagedGrantHelper, readPackagedProxyConf, replaceProxyConfCopy } from "./egress-conf-copy.mjs";
-import { EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_NAME, BLOCKLIST_TARGET, EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift, REFUSAL_LOG_TMPFS, rulesReadBlocklist } from "./egress-proxy-state.mjs";
 import { endpointsDeclaredIn, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { DEFAULT_VALKEY_PORT, PROXY_RULES_PATH, proxyConfCopyPath, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, QUADLET_FILES, STACK_KEYS, applyStack, decideValkey, describeRollBack, passwdNameFrom, readSubuidRanges, rollBackWrites, valkeySharedOn, VALKEY_SHARED_KEY, readValkeyKeys, valkeyTarget, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, describeAction, foreignContainerRefusal, foreignContainers, lingerNote, planStack, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal } from "./podman-stack.mjs";
@@ -127,7 +129,7 @@ const DOCKER_STEP_TIMEOUT_MS = 30_000;
 const OWNER_CHECK_WAIT_MS = 20_000;
 
 // deploy/docker-compose.yml's `egress` profile, reproduced as one docker run (REQ-EGRESS-ALLOWLIST):
-// same digest-pinned image, same three mounts, same host entry, same explicit container name, same restart
+// same digest-pinned image, same mounts, same host entry, same explicit container name, same restart
 // policy, on the same upstream network. Written out here for the same reason VALKEY_RUN_ARGS is -- an operator who runs
 // `up` and one who runs compose must end up with the same component, and two ways of starting one thing
 // is two places for it to drift.
@@ -162,6 +164,9 @@ export const EGRESS_RUN_ARGS = [
 	"./deploy/egress-proxy.conf:/etc/squid/squid.conf:ro,z",
 	"-v",
 	"./egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z",
+	// Issue #1416: the blocklist beside it, which the rules read; `init` scaffolds it with no entry.
+	"-v",
+	`./${BLOCKLIST_NAME}:${BLOCKLIST_TARGET}:ro,z`,
 	// Issue #503: the declared model endpoints' rules, which the rules `include`. `init` scaffolds the file, and squid
 	// will not start without it. `egress render` rewrites it in place and prints the reload.
 	"-v",
@@ -173,6 +178,9 @@ export const EGRESS_RUN_ARGS = [
 	`./${PRIVATE_DIR_NAME}:${PRIVATE_DIR_TARGET}:ro,z`,
 	"-v",
 	`./${GRANTS_DIR_NAME}/local:${GRANTS_TARGET}:ro,z`,
+	// Issue #1416: what the proxy refused, in memory, capped, in this container only.
+	"--tmpfs",
+	REFUSAL_LOG_TMPFS,
 	// How the proxy reaches a model server on this host (issue #503): on Docker Engine the name does not exist without
 	// it, and host-gateway is the bridge gateway. Docker Desktop resolves the name already and host-gateway there is the
 	// same host address, so it is on both, as in the compose file. The PROXY only: no job gets it.
@@ -281,6 +289,8 @@ export async function runUp(argv = [], deps = {}) {
 		// Issue #918: the package's grant helper, which `up` puts back when this folder's copy differs.
 		readPackagedHelper = readPackagedGrantHelper,
 		now = Date.now,
+		// Issue #1361: what finishes a change of Valkey's listen address that was cut short (valkey-listen.mjs).
+		finishListen = finishValkeyListen,
 		// Issue #707: how long `up` waits for a gateway it just started to answer, polled every second (`sleep` above).
 		gatewayWaitMs = 30_000,
 		// How long one read of the openshell CLI may take before it is killed (review round 1 of #715).
@@ -305,6 +315,11 @@ export async function runUp(argv = [], deps = {}) {
 	const summary = [];
 	// env-internal USER: the login running `up`, only ever read on the podman path (see the `user` seam above).
 	const userName = () => user ?? (env.USER || userInfoFn().username);
+
+	// Issue #1361: a change of Valkey's listen address that was cut short left it down, and its `.env` line half made. A person
+	// confirmed that change, so it is finished before anything here reads either.
+	const listenSaid = finishedListenWords(await finishListen({ dir: cwd, fs, uid: euid, platform, env, home }));
+	if (listenSaid) { out(listenSaid); summary.push(["valkey", listenSaid.slice(2).trimEnd()]); }
 
 	// The venue keys, from the same place `service install` reads them (issue #430 review, D2). Nothing loads `.env`
 	// into a process, so `up` used to decide the venue from this shell alone: an operator who followed the docs and put
@@ -355,6 +370,8 @@ export async function runUp(argv = [], deps = {}) {
 	// Issue #523: the image the worker will run as its deployment default, resolved as the worker resolves it, from where
 	// the service reads it. Both image steps below check (and offer to pull) this image and no other.
 	const jobImage = deploymentJobImage({ env, fs, envPath: join(cwd, ".env"), platform });
+	// Issue #1422: an official image `up` itself pulls into Docker is one a later cleaning may remove, once nothing names it.
+	const recorded = (ref) => recordPull({ spawn, dir: cwd, ref, fs });
 	if (jobImage.skip) out(`⚠ ${jobImage.skip}\n`);
 	if (jobImage.note) out(`⚠ ${jobImage.note}\n`);
 
@@ -398,7 +415,7 @@ export async function runUp(argv = [], deps = {}) {
 
 	// (b) the default job image. Presence first, so the happy path re-run prompts for nothing. Issue #1040: that read is
 	// bounded too, and a daemon that stopped answering it stops `up` here, as the `docker version` gate above does.
-	if ((await dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs }))?.unanswered) return cannotContinue(out, "docker");
+	if ((await dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded }))?.unanswered) return cannotContinue(out, "docker");
 
 	}
 
@@ -440,7 +457,7 @@ export async function runUp(argv = [], deps = {}) {
 	// after this asks that engine again: going on there would only meet its next read, and the next with no bound of its
 	// own (the egress step's on docker, the stack step's on podman) would hang where this one was bounded.
 	if (openshellReady) {
-		const step = { jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs };
+		const step = { jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded };
 		const pulled = openshell.imageEngine === "docker" ? await dockerImageStep(step) : openshell.imageEngine === "podman" ? await podmanImageStep(step) : undefined;
 		const read = pulled?.unanswered ? pulled : await openshellImageCapsStep({ engine: openshell.engine, venues, jobImage, spawn, out, summary, timeoutMs: dockerStepTimeoutMs });
 		if (read?.unanswered) {
@@ -678,7 +695,10 @@ export async function runUp(argv = [], deps = {}) {
 	// Issue #1021: every ownership read bounded; one that overran reads as docker not answering (valkey-auth.mjs), which
 	// refuses the step it was asked for, as a read that failed always did.
 	const query = (cmd, args) => runCmdQuery(spawn, cmd, args, { timeoutMs: dockerStepTimeoutMs });
-	const VALKEY_RUN_ARGS = valkeyDockerRunArgs({ port: vport, deployment });
+	// Issue #1361: on another address than 127.0.0.1 only with the password it is given here.
+	const listenClosed = dockerValkey.listen ? listenProblem(dockerValkey.listen, dockerValkeyPassword) : null;
+	if (listenClosed !== null) { out(`⚠ ${listenClosedWords(listenClosed)}\n`); summary.push([VALKEY_LISTEN_KEY, `not used: ${listenClosed}`]); }
+	const VALKEY_RUN_ARGS = valkeyDockerRunArgs({ port: vport, deployment, listen: dockerValkey.listen, password: dockerValkeyPassword });
 	// Labelled with this folder when up creates it (the volume gap): a label cannot be added later.
 	const VALKEY_VOLUME_ARGS = valkeyVolumeCreateArgs(deployment);
 	// PI_VALKEY_PORT into .env where VALKEY_URL's port is not 6379 (round 3), so a plain compose run in this folder
@@ -1042,7 +1062,9 @@ export async function runUp(argv = [], deps = {}) {
 		const rulesInclude = rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), fs);
 		// Issue #918: the private endpoints' include, which needs two more mounts, under the same rule.
 		const rulesPrivate = rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), fs, rulesIncludePrivate);
-		const judged = state ? shippedProxyDrift(state, { cwd, platform, realpath: (p) => (typeof fs.realpathSync === "function" ? fs.realpathSync(p) : p), rulesInclude, rulesIncludePrivate: rulesPrivate }) : { drift: [], unknown: null };
+		// Issue #1416: the blocklist and the refusal log's tmpfs, the same way.
+		const rulesBlock = rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), fs, rulesReadBlocklist);
+		const judged = state ? shippedProxyDrift(state, { cwd, platform, realpath: (p) => (typeof fs.realpathSync === "function" ? fs.realpathSync(p) : p), rulesInclude, rulesIncludePrivate: rulesPrivate, rulesReadBlocklist: rulesBlock }) : { drift: [], unknown: null };
 		// Endpoints declared under rules that predate #503: not drift (a replace would cut tunnels and change nothing), the
 		// rules refresh's to fix, said in the one line up, doctor and egress render share.
 		if (!rulesInclude && endpointsDeclaredIn({ env, cwd, fs, platform })) {
@@ -1595,12 +1617,12 @@ function cannotContinue(out, bin) {
  * #707). The presence read is bounded at `timeoutMs` (issue #1040), and `{ unanswered }` comes back when docker did not
  * answer it.
  */
-async function dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs }) {
+async function dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs, recorded }) {
 	if (jobImage.skip) {
 		summary.push(["job image", "not checked: which image the worker runs is unknown (see above)"]);
 		return;
 	}
-	if (!jobImage.isDefault) return overrideImageStep({ bin: "docker", jobImage, spawn, out, yes, prompt, summary, timeoutMs });
+	if (!jobImage.isDefault) return overrideImageStep({ bin: "docker", jobImage, spawn, out, yes, prompt, summary, timeoutMs, recorded });
 	const presenceArgs = ["image", "inspect", LOCAL_IMAGE];
 	const presence = await runCmdQuery(spawn, "docker", presenceArgs, { timeoutMs });
 	if (presence.timedOut) return imageReadUnanswered(out, "docker", presenceArgs, timeoutMs);
@@ -1623,6 +1645,7 @@ async function dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, tim
 			out("✗ docker tag failed — continuing; doctor below will re-check the image\n");
 			summary.push(["job image", `pulled, but tagging as ${LOCAL_IMAGE} FAILED — re-run the tag command by hand`]);
 		} else {
+			await recorded(UPSTREAM_IMAGE);
 			out(`✓ pulled and tagged ${LOCAL_IMAGE}\n`);
 			summary.push(["job image", `pulled ${UPSTREAM_IMAGE} and tagged it ${LOCAL_IMAGE}`]);
 		}
@@ -1701,7 +1724,7 @@ function jobImageMeaning(value) {
  * inspect` on docker, `image exists` on podman) is bounded at `timeoutMs` (issue #1040), and `{ unanswered }` comes back
  * when it overran.
  */
-async function overrideImageStep({ bin, jobImage, spawn, out, yes, prompt, summary, timeoutMs }) {
+async function overrideImageStep({ bin, jobImage, spawn, out, yes, prompt, summary, timeoutMs, recorded = async () => {} }) {
 	const { image, from } = jobImage;
 	const podman = bin === "podman";
 	const row = podman ? "podman job image" : "job image";
@@ -1734,6 +1757,7 @@ async function overrideImageStep({ bin, jobImage, spawn, out, yes, prompt, summa
 		out(`✗ ${bin} pull failed: continuing; doctor below will re-check the image\n`);
 		summary.push([row, `pull of ${image} FAILED: re-run \`pi-dispatch up\`, or pull it by hand`]);
 	} else {
+		await recorded(image);
 		out(`✓ pulled ${image}${podman ? " into this account's Podman store" : ""}\n`);
 		summary.push([row, `pulled ${image}`]);
 	}
@@ -1862,7 +1886,7 @@ async function podmanStackStep({ env, valkeyKeys = {}, state = {}, venues, spawn
 			valkeyPassword = decided.password ?? pendingPassword;
 		}
 	}
-	const components = stackComponents({ venues, env, includeValkey, armed, valkeyPort, valkeyPassword });
+	const components = stackComponents({ venues, env, includeValkey, armed, valkeyPort, valkeyListen: valkeyKeys[VALKEY_LISTEN_KEY] || null, valkeyPassword });
 	for (const note of components.notes) out(`\n⚠ ${note}\n`);
 	// Issue #503: endpoints declared while the account's rules copy predates the include, in the one line up, doctor and
 	// egress render share. No copy yet is not that state: the unit's install writes the current rules.
@@ -2070,6 +2094,7 @@ async function proxyConfRefreshStep({ fs, cwd, out, prompt, summary, readPackage
 	// Each included file the new rules bring, with the mounts it needs.
 	const needs = [
 		...(rulesIncludeEndpoints(judged.packaged) && !rulesFileIncludes(path, fs) ? [{ file: MODEL_ENDPOINTS_INCLUDE_NAME, targets: [MODEL_ENDPOINTS_TARGET] }] : []),
+		...(rulesReadBlocklist(judged.packaged) && !rulesFileIncludes(path, fs, rulesReadBlocklist) ? [{ file: BLOCKLIST_NAME, targets: [BLOCKLIST_TARGET] }] : []),
 		...(rulesIncludePrivate(judged.packaged) && !rulesFileIncludes(path, fs, rulesIncludePrivate) ? [{ file: `${PRIVATE_DIR_NAME}/private-endpoints.conf`, targets: [PRIVATE_DIR_TARGET, GRANTS_TARGET] }] : []),
 	];
 	if (coupled && needs.length > 0) {
@@ -2392,7 +2417,7 @@ function dockerValkeyWhere({ env, fs, envPath, platform }) {
 	if (target.host.includes(":")) {
 		return { port: target.port, notes: read.notes, error: `VALKEY_URL's host is ${target.host}, and the Valkey up starts is published on 127.0.0.1 only, so the worker would not reach it. Write VALKEY_URL=redis://127.0.0.1:${target.port}` };
 	}
-	return { port: target.port, notes: read.notes };
+	return { port: target.port, notes: read.notes, listen: read.env[VALKEY_LISTEN_KEY] || null };
 }
 
 /** `claimValkeyOwner` (connection.mjs) with the deployment's credential, as every client of the project gets it. */

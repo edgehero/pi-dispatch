@@ -48,7 +48,7 @@ import { folderTaskOfJob } from "./local-item.mjs";
 
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
-import { declaredRunLocks, selectedLocks, asWritten, entriesAsWritten, isOff, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
+import { declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
@@ -1193,6 +1193,22 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
 	};
 }
 
+/**
+ * `(job) => { ok, allow }`: the hosts the job's automation allows in the LIVE triggers file (`run.egress.allow`, issue #1416), for
+ * as long as the job runs. `ok: false` where the file could not be read as one (none, broken mid-edit, a newer pi-dispatch's): the
+ * caller then keeps what the job has rather than cut its hosts, and a job that starts has none. An entry that is gone or no longer
+ * the job's allows nothing. Never throws.
+ */
+export function makeTriggerEgress({ triggersPath, fs = nodeFs } = {}) {
+	const entriesOf = makeLiveEntries({ triggersPath, fs });
+	return function triggerEgress(job) {
+		const entries = entriesOf();
+		if (entries === null) return { ok: false, allow: [] };
+		const allow = job?.trigger === null || typeof job?.trigger !== "object" ? undefined : rawEntryOfJob(entries, job)?.run?.egress?.allow;
+		return { ok: true, allow: (Array.isArray(allow) ? allow : []).map((host) => String(host).toLowerCase()) };
+	};
+}
+
 /** `() => entries | null`: the live file's RAW entries, through the shared validator, null on every doubt. Never throws. */
 function makeLiveEntries({ triggersPath, fs = nodeFs } = {}) {
 	let cache = null; // { mtimeMs, size, entries }
@@ -1305,7 +1321,7 @@ export const LOCK_EXEMPT_FIELDS = Object.freeze(["parentJobId", "chainDepth", "f
 
 /**
  * The live triggers file's RAW entries, read with the shared validator and cached by the file's mtime and size, for a
- * pickup read of a job's trigger (`makeFindLocks`, `makeFindThinkingLevel`). A file that cannot be read or does not
+ * pickup read of a job's trigger (`makeFindLocks`, `makeFindThinkingLevel`, `makeFindRequires`). A file that cannot be read or does not
  * validate NOW is answered from the last version that did, logged once per failure reason as `event`; with none,
  * `{ unreadable: why }`. A MISSING file (ENOENT), or no path, is a good read of no entries. Never throws.
  */
@@ -1405,6 +1421,24 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 }
 
 /**
+ * Issue #1567: `(job) => { hours, locks } | null`, how long the sandbox of `job` waits paused at a question (`run.pauseHours`) and what
+ * it does meanwhile with each lock its trigger names (`lockPauseRules`), read at pickup from this host's own LIVE triggers file by the
+ * identity every live read shares (`rawEntryOfJob`). Null, and the run ends at its question as before, for a trigger that sets none, a
+ * job that is no trigger's run or a copy of one (`LOCK_EXEMPT_FIELDS`), a trigger the file no longer holds as it was, and a file that
+ * cannot be read: a pause is an offer, and no host makes one on a guess. A lock the job carries and its trigger no longer names is in
+ * no rule here, and counts as a shared one (question-pause.mjs `lockKept`). Never throws.
+ */
+export function makeFindQuestionPause({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "question_pause_last_good" });
+	return function findQuestionPause(job) {
+		if (job?.awaitInput !== true || LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) !== "forge") return null;
+		const doc = read();
+		const run = doc.unreadable === undefined ? rawEntryOfJob(doc.entries, job)?.run : undefined;
+		return Number.isSafeInteger(run?.pauseHours) ? { hours: run.pauseHours, locks: lockPauseRules(run, job.repo) } : null;
+	};
+}
+
+/**
  * The job fields that make a job another job's or a person's copy of a run (issue #1409), `LOCK_EXEMPT_FIELDS`' list and
  * its reasons: a chained child takes its parent's level from the data it was queued with (outbox.mjs), never its own
  * trigger's; a fork's level is the one a person picked, or none (it continues at its transcript's,
@@ -1444,6 +1478,32 @@ export function makeFindThinkingLevel({ triggersPath, fs = nodeFs, log = () => {
 		if (doc.missing === true) return {};
 		const level = rawEntryOfJob(doc.entries, job)?.run?.thinkingLevel;
 		return typeof level === "string" && FORK_THINKING_LEVELS.includes(level) ? { level } : {};
+	};
+}
+
+/**
+ * Issue #1321: `(job) => answer`, the machine labels a job requires at pickup (`REQ-MACHINE-LABELS`): the UNION of the
+ * list it was queued with (`job.requires`) and the one its own LIVE triggers file names for its trigger, the named locks'
+ * rule (`makeFindLocks`) and for its reason: a label added to a busy trigger binds the jobs it already has in line, and
+ * one taken off does not send a job queued under it to a machine without it. A job another job or a person made of a run
+ * (`LOCK_EXEMPT_FIELDS`) keeps what it carries: a chained child took its parent's list from the data it was queued with.
+ *
+ * The answers: `{ requires: [...] }`, sorted, empty for a job that asks nothing of a machine; or `{ invalid: true }`, a
+ * carried list this build cannot read, which the pickup refuses rather than guess at. A file that exists and was never
+ * read well adds nothing and says so (`unreadable`): the carried list, which is what the job was placed by, still binds.
+ * Never throws.
+ */
+export function makeFindRequires({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "requires_last_good" });
+	return function findRequires(job) {
+		const carried = job?.requires;
+		if (carried !== undefined && !isRequiresList(carried)) return { invalid: true };
+		const own = [...(carried ?? [])].sort();
+		if (LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return { requires: own };
+		const doc = read();
+		if (doc.unreadable !== undefined) return { requires: own, unreadable: doc.unreadable };
+		const live = rawEntryOfJob(doc.entries, job)?.run?.requires;
+		return { requires: isRequiresList(live) ? [...new Set([...own, ...live])].sort() : own };
 	};
 }
 

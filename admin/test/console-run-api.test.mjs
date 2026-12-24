@@ -10,6 +10,7 @@ import { openRequest } from "./helpers/open-request.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
+import { makeOutcomeService } from "../src/outcome-view.mjs";
 import { recordedLoaded } from "../../worker/src/loaded-record.mjs";
 import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "../src/newer-release.mjs";
 import { FAILED_READ_KEEP_MS, FORGE_URL_MAX, forgeLinkOf, forgeTargetOf, PENDING_STATES, readJobStatus, readPendingAnswer, RUN_FILE_UNREADABLE, RUN_MIRROR_UNREAD, RUN_PLACES, RUN_RECORD_UNREAD, runAbsent, runPlaces, targetKeyOf } from "../src/read-model.mjs";
@@ -107,7 +108,7 @@ function queuesOf(jobs, { throws = false } = {}) {
       getJob: async (id) => {
         if (throws) throw new Error("ECONNREFUSED 10.0.0.1:6379");
         const j = jobs[id];
-        return j ? { id, data: j.data ?? {}, getState: async () => j.state } : null;
+        return j ? { id, data: j.data ?? {}, getState: async () => j.state, queue: { client: Promise.resolve({ get: async () => null, hget: async () => null }) } } : null;
       },
     },
   ];
@@ -116,7 +117,7 @@ function queuesOf(jobs, { throws = false } = {}) {
 test("readJobStatus: any job's state (steer-armed or not), its active recovery, and the refusals", async () => {
   const r1 = recoveryJobId("gh-9", 1);
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-1": { state: "active" } }), jobId: "gh-1" }), { found: true, state: "active", continuesAs: null, queuedAs: null });
-  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "active", data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r1, queuedAs: null });
+  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "active", data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r1, queuedAs: null, machineWait: "none" });
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ [r1]: { state: "active", data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: false, state: null, continuesAs: r1, queuedAs: null }, "a base the queue dropped, whose recovery runs");
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-2": { state: "waiting" } }), jobId: "gh-2" }), { found: true, state: "waiting", continuesAs: null, queuedAs: null });
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-3": { state: "Not A State!" } }), jobId: "gh-3" }), { found: true, state: "unknown", continuesAs: null, queuedAs: null });
@@ -578,10 +579,10 @@ test("readJobStatus: a run whose #645 recovery is waiting, delayed or prioritize
   const r1 = recoveryJobId("gh-9", 1);
   const r2 = recoveryJobId("gh-9", 2);
   for (const state of ["waiting", "delayed", "prioritized"]) {
-    assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state, data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: r1 }, state);
+    assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state, data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: r1, machineWait: "none" }, state);
   }
-  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "waiting" }, [r2]: { state: "active" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r2, queuedAs: null });
-  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "completed" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: null }, "a finished recovery is neither");
+  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "waiting" }, [r2]: { state: "active" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r2, queuedAs: null, machineWait: "none" });
+  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "completed" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: null, machineWait: "none" }, "a finished recovery is neither");
 });
 
 test("/api/run: a base whose recovery is queued is queued, never a fork; a run known only through a recovery, a transcript or progress is not 404 (review L5, a12)", { timeout: 20_000 }, async () => {
@@ -1071,4 +1072,39 @@ test("#1201: /api/run carries the run's tool log to an operator alone; a viewer 
   assert.equal((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, null, "a log that could not be read is null, never none");
   fleet.toolLog = async () => { throw new Error("boom"); };
   assert.equal((await c.get(`/api/run?id=${r.jobId}`, c.op)).json().toolLog, null);
+});
+
+test("#1308: /api/run says what became of the run's work in the same words for an operator, a viewer and an agent, and unread is never none", async () => {
+  const at = iso(T0);
+  const sha = (c) => c.repeat(40);
+  const checks = { state: "failed", passed: 3, failed: 1, pending: 0, at };
+  const stored = {
+    v: 1, runId: "gh-outcome", repo: "github:acme/web", kind: "github", branch: "issue", endedAt: iso(T0 - 300_000), before: null, head: sha("a"), change: "pushed", pullRequest: 40, openedAt: at, checks, checksEditable: true,
+    review: "approve", delivery: "moved", mergedAt: at, mergeSeenAt: at, mergeCommit: sha("c"), mergedBy: "other", firstPass: false, after: "reverted", afterChecks: { ...checks, state: "none" }, revertedAt: at, requests: 11, looks: [{ step: "look-0", at, read: true }, { step: "after-7d", at, read: false }],
+  };
+  const { v: _v, runId: _id, repo: _repo, kind: _kind, ...expected } = stored;
+  const fleet = fakeFleet({ records: { "gh-outcome": record("gh-outcome"), "gh-1": record("gh-1") } });
+  fleet.outcome = { run: async (id) => (id === "gh-outcome" ? { record: { ...stored, title: CANARY } } : { record: null }) };
+  const c = await runConsole(fleet);
+  for (const cookie of [c.op, c.viewer, c.agent]) {
+    const res = await c.get("/api/run?id=gh-outcome", cookie);
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(res.json().outcome, expected);
+    assert.ok(!res.text.includes(CANARY));
+    assert.equal((await c.get("/api/run?id=gh-1", cookie)).json().outcome, null, "a run nobody followed");
+  }
+  for (const [answer, says] of [[{ unread: true }, { unread: true }], [{ newer: true }, { newer: true }], [{ record: { ...stored, delivery: CANARY } }, { unread: true }], [undefined, { unread: true }]]) {
+    fleet.outcome = { run: async () => answer };
+    for (const cookie of [c.op, c.viewer, c.agent]) assert.deepEqual((await c.get("/api/run?id=gh-outcome", cookie)).json().outcome, says);
+  }
+  fleet.outcome = { run: async () => { throw new Error("boom"); } };
+  assert.deepEqual((await c.get("/api/run?id=gh-outcome")).json().outcome, { unread: true });
+});
+
+test("#1308: the console's own reader answers a run's outcome record, a newer one as newer and a silent Valkey as unread", async () => {
+  const bodies = new Map([["outcome:run:next", JSON.stringify({ v: 2, runId: "next" })]]);
+  const service = makeOutcomeService({ redis: { get: async (key) => { if (key.endsWith("down")) throw new Error("down"); return bodies.get(key) ?? null; } } });
+  assert.deepEqual(await service.run("next"), { newer: true });
+  assert.deepEqual(await service.run("gone"), { record: null });
+  assert.deepEqual(await service.run("down"), { unread: true });
 });

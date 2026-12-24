@@ -229,6 +229,9 @@ export function createActivityWatch({
 	let prevSignature;
 	let timer = null;
 
+	// Issue #1567: while the run waits for a person's answer nothing is judged, and the wait is not idleness afterwards.
+	let held = false;
+
 	const markStep = (at) => {
 		state.lastStepAt = at;
 		state.lastActivityAt = at;
@@ -276,6 +279,7 @@ export function createActivityWatch({
 
 	function sample() {
 		const at = now();
+		if (held) return;
 		// A FREEZE: the sample came far later than its interval. The time the process could not run is not idleness.
 		if (lastTickAt !== null) {
 			const late = at - lastTickAt - interval;
@@ -333,6 +337,24 @@ export function createActivityWatch({
 		interval,
 		observe,
 		sample,
+		/**
+		 * Issue #1567: `hold()` as a question begins to wait, `release()` once it is answered. The freeze rule above cannot do
+		 * this: the wait also covers the moments before the worker froze the container and after it thawed it, and a freeze
+		 * shorter than FREEZE_GAP_TICKS samples reads as an idle spell. The first reading after a release is a baseline again,
+		 * because the counters it would be measured against are from before the wait.
+		 */
+		hold() {
+			held = true;
+		},
+		release() {
+			if (!held) return;
+			held = false;
+			lastTickAt = null;
+			prevCpu = null;
+			prevOwn = null;
+			prevNet = null;
+			markStep(now());
+		},
 		start() {
 			if (timer !== null) return;
 			// The baseline: the first counter write tells the worker the watch is running, and the first readings are the

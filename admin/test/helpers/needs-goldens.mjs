@@ -128,6 +128,11 @@ export const FLAGGED_WORDS = Object.freeze({ waiting: async () => ({ rows: FLAGG
 export const NEEDS_DRAW = Object.freeze({
   "needs-story.operator": () => drawNeeds(),
   "needs-story.viewer": () => drawNeeds({ role: "viewer" }),
+  // Issue #1573: the second of the three tabs, for each role, and one where everything a person has to do is raised by pi-dispatch.
+  "needs-story-do.operator": () => drawNeeds({ query: "kind=do" }),
+  "needs-story-do.viewer": () => drawNeeds({ query: "kind=do", role: "viewer" }),
+  "needs-story-change.operator": () => drawNeeds({ query: "kind=change" }),
+  "needs-raised-do.operator": async () => drawNeeds({ snapshot: await raisedSnapshot(), query: "kind=do" }),
   "needs-read-only.operator": () => drawNeeds({ readOnly: true }),
   "needs-raised.operator": async () => drawNeeds({ snapshot: await raisedSnapshot() }),
   "needs-raised.viewer": async () => drawNeeds({ snapshot: await raisedSnapshot(), role: "viewer" }),

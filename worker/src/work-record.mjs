@@ -7,9 +7,12 @@
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
  *   work:fd:<item>                 what a review found (issue #1310), its keys and lines, for operators alone, beside the record
+ *   work:pt:<item>                 the tests of it that only a person can do (issue #1573, person-tests.mjs), for operators, its reviews and the
+ *                                  merge gate, which merges nothing while one is open
  *   work:dm:<item>                 its finish line, Done means (issue #1568, finish-line.mjs), for operators and its later runs alone
  *   work:s:<item>                  what is settled on it (issue #1568, settled.mjs): the answers people gave to its runs' questions,
  *                                  for operators and its later runs alone, beside the record
+ *   work:sp:<project>              what a person keeps for every run of a project (issue #1568), the same shape, for the same readers
  *
  * The record holds no string a stranger chose but one, named: references, ids, numbers, closed words, hashes and times.
  * The flow is the operator's own name from the triggers file, the reason one of the run record's closed words, the base
@@ -27,6 +30,9 @@
  * `{ head, pr, of, runId, verdict, reason, count, sig, at, by }`: the word, how many findings and their signature (the sha256 of
  * their sorted keys, review-stage.mjs), never a key or a line. What the reviewer wrote is the agent's text, so it has a key of
  * its own (`workFindingsKey`), as a title has, read by an operator's page and by the follow-up that carries it to the job.
+ *
+ * `personTests` (issue #1573): `named` once a review named a test that only a person can do, `lost` once one could not be kept beside the record
+ * (person-tests.mjs). It never goes back, and the merge gate reads it.
  */
 import { followUpNumbers, taskEndFacts } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
@@ -38,7 +44,8 @@ import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 import { finishOf, finishText } from "./finish-line.mjs";
-import { mergeSettled, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
+import { personTestsOf, personTestsText, testsTogether } from "./person-tests.mjs";
+import { mergeSettled, projectEntries, projectSettledOf, replacedBy, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
 export const WORK_RECORD_VERSION = 1;
 export const WORK_PREFIX = "work:";
@@ -48,7 +55,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -96,8 +103,12 @@ export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`
 export const workFindingsKey = (item, prefix = WORK_PREFIX) => `${prefix}fd:${item}`;
 /** What is settled on an item (issue #1568): `{ v: 1, answers }`, as settled.mjs keeps and judges them. Read by an operator's page and by the item's runs and reviews. */
 export const workSettledKey = (item, prefix = WORK_PREFIX) => `${prefix}s:${item}`;
+/** What a person keeps for every run of a project (issue #1568), by the project's id: the same shape. Read by an operator's page and by the project's runs and reviews. */
+export const projectSettledKey = (project, prefix = WORK_PREFIX) => `${prefix}sp:${project}`;
 /** A task's finish line, Done means (issue #1568): `{ v: 1, lines, by, at, ... }`, as finish-line.mjs keeps and judges it. Read by an operator's page and by the item's runs and reviews. */
 export const workFinishKey = (item, prefix = WORK_PREFIX) => `${prefix}dm:${item}`;
+/** A task's tests that only a person can do (issue #1573): `{ v: 1, tests, reports }`, as person-tests.mjs keeps and judges them. */
+export const workTestsKey = (item, prefix = WORK_PREFIX) => `${prefix}pt:${item}`;
 /** Writes a value beside the record only where it is still what was read, so two writers at once both land. ARGV[1] is what was read, "" for none. */
 const BESIDE_CAS = `local now = redis.call('GET', KEYS[1]) or ''
 if now ~= ARGV[1] then return 0 end
@@ -120,8 +131,11 @@ export function workFindingsOf(raw) {
 		const findings = reviewFindingsOf(r?.findings);
 		if (findings === null || typeof r.runId !== "string" || !RUN_ID_RE.test(r.runId) || !SHA_RE.test(r.head ?? "") || !Number.isSafeInteger(r.at)) return [];
 		// Issue #1568: what each holds the change back for, by key, of a review that judged by the task's finish line.
-		const holds = r.holds !== null && typeof r.holds === "object" ? Object.fromEntries(findings.flatMap((f) => (Object.hasOwn(r.holds, f.key) && HOLDS_RE.test(r.holds[f.key]) ? [[f.key, r.holds[f.key]]] : []))) : {};
-		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}) }];
+		const holds = r.holds !== null && typeof r.holds === "object" ? Object.fromEntries([...findings, ...(reviewFindingsOf(r.yours) ?? [])].flatMap((f) => (Object.hasOwn(r.holds, f.key) && HOLDS_RE.test(r.holds[f.key]) ? [[f.key, r.holds[f.key]]] : []))) : {};
+		// Issue #1573: which of them are tests the pipeline can run, by key, and beside them what only a person can test.
+		const missing = Array.isArray(r.missing) ? findings.map((f) => f.key).filter((key) => r.missing.includes(key)) : [];
+		const yours = reviewFindingsOf(r.yours) ?? [];
+		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) }];
 	});
 }
 
@@ -187,12 +201,17 @@ export function workItemOf(kind, repo, target) {
 /**
  * Why the run started, from the job's own closed fields. An answer's run is checked first: a question's continuation
  * keeps the `matched.type` of the run that asked, and an answer arrives as a comment, so either would otherwise read as
- * the run that started the work or as a comment.
+ * the run that started the work or as a comment. `council` (issue #1241) is asked before that: the run goes on by what a project's
+ * council settled, so nobody asked for it, and no rule that lets an answer through because a person gave it holds for it.
+ * The mark only ever takes something away; who decided is read off the request's own store (processor.mjs).
  *
  * An approval that its deadline declined is a run of its own cause: it goes on as an answered one does, and nobody answered.
  */
 export function causeOf(data) {
 	if (data === null || typeof data !== "object") return "start";
+	if (data.byCouncil === true) return "council";
+	// Issue #1571: a run that got its proposed patch back: it goes on, and nobody answered.
+	if (data.byChange === "sent-back") return "sent-back";
 	if (data.approvalRequestId !== undefined && data.questionContinuation === undefined && data.questionAnswer === undefined && data.trigger?.deliveryId === `expiry-${data.approvalRequestId}`) return "expiry";
 	if (data.questionContinuation !== undefined || data.questionAnswer !== undefined || data.approvalRequestId !== undefined || data.parkedReply !== undefined) return "answer";
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
@@ -205,6 +224,11 @@ export function causeOf(data) {
 
 /** Whether `data` is a follow-up about to start (issue #1309 part 3), and not what continues one: an answer, an approval's decision, a recovery. */
 export const isFollowUpStart = (data) => data?.followUp !== undefined && causeOf(data) === "follow-up" && data.recoveryOf === undefined;
+/**
+ * Whether `data` goes on with a follow-up by a council's word (issue #1241). Nobody asked for the follow-up and nobody for this, so what it stands on
+ * is asked again as at its start: an answer by a person is what stands in for that everywhere else.
+ */
+export const isFollowUpByCouncil = (data) => data?.followUp !== undefined && causeOf(data) === "council" && data.recoveryOf === undefined;
 
 /**
  * The pull request a run of a review trigger was on, or null: such a run counts as one of its rounds (issue #1309
@@ -272,7 +296,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
 			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
 			ran: Number.isSafeInteger(record.exitCode),
-			cause: causeOf(data),
+			cause: record.startedBy === "council" ? "council" : causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
 				? { provider: record.provider, model: record.model, ...(Array.isArray(record.notionalProviders) && record.notionalProviders.includes(record.provider) ? { notional: true } : {}) }
@@ -517,8 +541,9 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		return { error: "contended" };
 	}
 	/** `change(list)` written over what is settled on `item`: `{ settled, wrote? }` or `{ error }`. Throws on a Valkey error. */
-	async function changeSettled(item, change) {
-		const { value, ...got } = await changeBeside(workSettledKey(item, prefix), settledOf, (list) => (list.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: list })), change);
+	const changeSettled = (item, change) => changeSettledAt(workSettledKey(item, prefix), settledOf, change);
+	async function changeSettledAt(key, read, change) {
+		const { value, ...got } = await changeBeside(key, read, (list) => (list.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: list })), change);
 		return got.error !== undefined ? got : { ...got, settled: value };
 	}
 	return {
@@ -582,6 +607,16 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				// without a record: a run settles an answer as it starts, and its record comes only at its end.
 				const settled = settledOf(await redis.get(workSettledKey(pullRequest, prefix)));
 				if (settled.length > 0 && (await changeSettled(item, (list) => mergeSettled(list, settled))).error === undefined) await redis.del(workSettledKey(pullRequest, prefix));
+				// Issue #1573: and a test somebody has still to do is the issue's, before a merge gate asks about it there.
+				const rawTests = await redis.get(workTestsKey(pullRequest, prefix));
+				// A later release's list stays where it is, and the gate, which reads it there, says it is not known.
+				const tests = settledNewer(rawTests) ? null : personTestsOf(rawTests);
+				if (tests !== null) {
+					const moved = await changeBeside(workTestsKey(item, prefix), personTestsOf, personTestsText, (current) => testsTogether(current, tests));
+					if (moved.error !== undefined) return moved;
+					// Only what was moved goes: what a review wrote there meanwhile stays, and the merge gate reads that list too.
+					await redis.eval(BESIDE_CAS, 1, workTestsKey(pullRequest, prefix), rawTests, "", String(WORK_KEPT_MS));
+				}
 				const got = workRecordOf(await redis.get(workRecordKey(pullRequest, prefix)));
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
@@ -727,6 +762,28 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+		/** Say on the record of `item` that a person's test of it was lost (issue #1573): whether that is written. */
+		async testsLost(item) {
+			const wrote = await update((await aliasOf(item)) ?? item, (current) => (current.personTests === "lost" ? current : { ...current, personTests: "lost" }), { create: true });
+			return wrote === "ok" || wrote === "unchanged";
+		},
+		/**
+		 * Change the tests of `item` that only a person can do (issue #1573), or of the issue a pull request was joined to, by
+		 * `change(current)`, null for none: `{ tests, wrote? }`, `tests` the value as it then stands, or `{ error }`. Its keeping starts
+		 * again, by a read (`change` that answers what it was given) too. `own` takes the item as it is, joined or not.
+		 */
+		async changeTests(item, change, { own = false } = {}) {
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				const key = workTestsKey(own ? item : (await aliasOf(item)) ?? item, prefix);
+				const { value, ...got } = await changeBeside(key, personTestsOf, personTestsText, change);
+				if (got.error !== undefined) return got;
+				if (value !== null && got.wrote !== true) await redis.pexpire(key, WORK_KEPT_MS);
+				return { ...got, tests: value };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
 		/** The finish line of `item`, `{ finish }`, null for none, or `{ error }`: a page's read, which leaves its keeping as it is. */
 		async finishLineOf(item) {
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { finish: null };
@@ -753,6 +810,51 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				const got = await changeSettled((await aliasOf(item)) ?? item, (list) => {
 					dropped = list.find((e) => e.id === id) ?? null;
 					return dropped === null ? list : list.filter((e) => e !== dropped);
+				});
+				return got.error !== undefined ? got : { dropped };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * What `project` keeps for every run of it (issue #1568), `{ settled }` or `{ error }`. A run's read (`keep`) starts its keeping again,
+		 * so it stays for as long as the project's runs come to it; a page's leaves it as it is.
+		 */
+		async settledForProject(project, { keep = false } = {}) {
+			if (!isProjectId(project)) return { error: "project-invalid" };
+			try {
+				const key = projectSettledKey(project, prefix);
+				const settled = projectSettledOf(await redis.get(key));
+				if (keep && settled.length > 0) await redis.pexpire(key, WORK_KEPT_MS);
+				return { settled };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given. `replaces`
+		 * the ids the person was told it takes off (`replacedBy`): where it would take another, nothing is written. `{ settled }` or `{ error }`, `moved` for that. */
+		async keepForProject(project, entries, { source = "answer", item, replaces = [] } = {}) {
+			if (!isProjectId(project)) return { error: "project-invalid" };
+			try {
+				let moved = false;
+				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => {
+					const kept = projectEntries(entries, { source, item });
+					moved = replacedBy(list, kept).some(({ entry }) => !replaces.includes(entry.id));
+					return moved ? list : mergeSettled(list, kept);
+				});
+				return moved && got.error === undefined ? { error: "moved" } : got;
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** Take the entries `ids` off `project`'s list: `{ dropped }`, the ones that were there, or `{ error }`. */
+		async dropForProject(project, ids) {
+			if (!isProjectId(project)) return { error: "project-invalid" };
+			try {
+				let dropped = [];
+				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => {
+					dropped = list.filter((e) => ids.includes(e.id));
+					return dropped.length === 0 ? list : list.filter((e) => !dropped.includes(e));
 				});
 				return got.error !== undefined ? got : { dropped };
 			} catch (error) {
@@ -836,7 +938,7 @@ export function workFactsOf(record) {
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
 		// Issue #1310: the newest review's word and how many it found, for every role; its keys and lines are the findings key's.
 		verdict: Array.isArray(record.verdicts) && record.verdicts.length > 0 ? verdictFacts(record.verdicts.at(-1)) : null,
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...(typeof record.followUps.state.machine === "string" && { machine: record.followUps.state.machine }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
@@ -849,7 +951,14 @@ const endFacts = (record) => {
 	return end === null ? {} : { end };
 };
 /** A verdict entry as the lane facts carry it: no signature, no run of its own, nothing an agent wrote. */
-const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, by: v?.by ?? null, at: v?.at ?? null });
+const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, ...testCounts(v), by: v?.by ?? null, at: v?.at ?? null });
+/**
+ * What a verdict says of tests nobody ran (issue #1573), closed words alone, or nothing: `missing` how many of its findings are one the
+ * pipeline can run, `yours` how many only a person can do, `asked` whether that person was asked with a To do, and `unasked` why not:
+ * they said already what came of it (`reported`), or were asked as often as one task may ask (`limit`).
+ */
+export const YOURS_UNASKED = Object.freeze(["reported", "limit"]);
+const testCounts = (v) => ({ ...(Number.isSafeInteger(v?.missing) && v.missing > 0 && { missing: v.missing }), ...(Number.isSafeInteger(v?.yours) && v.yours > 0 && { yours: v.yours, asked: v.asked === true, ...(YOURS_UNASKED.includes(v.unasked) && { unasked: v.unasked }) }) });
 
 /**
  * `target` with `source`'s runs folded in: a run `target` does not list is added whole, with its spend; the total is
@@ -858,6 +967,9 @@ const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict
 export function foldWorkRuns(target, source, at) {
 	const have = new Set(target.runs.map((r) => r.runId));
 	const added = source.runs.filter((r) => !have.has(r.runId));
+	// Issue #1573: that a review named a person's test, or that one was lost, is the issue's too.
+	const personTests = [target.personTests, source.personTests].includes("lost") ? "lost" : target.personTests ?? source.personTests;
+	if (personTests !== target.personTests) target = { ...target, personTests, updatedAt: at };
 	if (added.length === 0) return target;
 	const runs = [...target.runs, ...added].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = target.spentEarlierMicros;
@@ -876,7 +988,7 @@ function genOfRaw(raw) {
 }
 
 /**
- * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds? }]`, for a review that asks whether its change was
+ * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds?, missing?, yours? }]`, for a review that asks whether its change was
  * judged already (issue #1568, merge-review.mjs `sameChange`). `findings` only where they are known whole. Empty where nothing answered.
  */
 export function makeReviewedBefore({ store }) {
@@ -887,7 +999,10 @@ export function makeReviewedBefore({ store }) {
 		return (got.record.verdicts ?? []).toReversed().map((v) => {
 			const own = (kept.findings?.[target] ?? []).find((r) => r.runId === v.runId && r.head === v.head);
 			const findings = v.count === 0 ? [] : own !== undefined && own.findings.length === v.count ? own.findings : undefined;
-			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }) };
+			// Issue #1573: a verdict that names a person's tests without their words is one whose words are gone: it is asked again.
+			const yours = own?.yours ?? [];
+			if ((v.yours ?? 0) !== yours.length) return { head: v.head, verdict: v.verdict };
+			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }), ...(own?.missing !== undefined && { missing: own.missing }), ...(yours.length > 0 && { yours }) };
 		});
 	};
 }
@@ -1000,14 +1115,16 @@ export function reviewedItemOf(subject, pullRequest) {
  * Of a review that judged by the task's finish line (issue #1568, `judged`) it keeps what each finding holds the change back for.
  */
 export function makeWorkReviewNote({ store, log = () => {} }) {
-	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at, judged = null }) => {
+	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at, judged = null, tests = null }) => {
 		try {
 			const item = reviewedItemOf(subject, pullRequest);
 			if (item === null || !SHA_RE.test(head ?? "") || !Number.isSafeInteger(at) || ![null, "approve", "reject"].includes(verdict)) return;
 			const target = (await store.aliasOf(item)) ?? item;
 			const own = typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null;
-			if (Array.isArray(findings) && findings.length > 0 && own !== null) {
-				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds } : {}) });
+			const missing = tests?.missing ?? [];
+			const yours = tests?.yours ?? [];
+			if (Array.isArray(findings) && findings.length + yours.length > 0 && own !== null) {
+				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) });
 				if (answer !== "ok") log("work_review_skipped", { reason: `findings-${answer?.error ?? "error"}` });
 			}
 			const entry = {
@@ -1020,13 +1137,17 @@ export function makeWorkReviewNote({ store, log = () => {} }) {
 				// Null: the image was not asked for findings (an older image), which is no rejection with findings.
 				count: Array.isArray(findings) ? findings.length : null,
 				sig: Array.isArray(findings) && findings.length > 0 ? reviewSignature(findings.map((f) => f.key)) : null,
+				// Issue #1573: how many of those are tests the pipeline can run, how many more only a person can do, and whether a To do asks for them.
+				...(missing.length > 0 && { missing: missing.length }),
+				...(yours.length > 0 && { yours: yours.length, asked: tests.asked === true, ...(YOURS_UNASKED.includes(tests.unasked) && { unasked: tests.unasked }) }),
 				at,
 				by: subject.stage === true ? "automation" : "grant",
 			};
 			const answer = await store.update(target, (current) => {
 				const list = Array.isArray(current.verdicts) ? current.verdicts : [];
 				if (list.some((v) => v?.head === head && v?.runId === entry.runId && v?.verdict === entry.verdict && v?.reason === entry.reason)) return current;
-				return { ...current, verdicts: [...list.filter((v) => !(v?.head === head && v?.of === entry.of)), entry].slice(-WORK_VERDICTS_KEPT) };
+				// Issue #1573: kept past the verdict, so that a list that goes missing is noticed however many reviews came since.
+				return { ...current, ...(yours.length > 0 && current.personTests === undefined && { personTests: "named" }), verdicts: [...list.filter((v) => !(v?.head === head && v?.of === entry.of)), entry].slice(-WORK_VERDICTS_KEPT) };
 			}, { create: true });
 			if (answer !== "ok" && answer !== "unchanged") log("work_review_skipped", { reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
 		} catch {

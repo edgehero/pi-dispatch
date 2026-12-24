@@ -45,8 +45,8 @@ answers do not prove a resume. Approval decisions count when a person's decision
 not. The median covers completed waits, and open waits show run links. A 30-day zero-touch project needs complete
 coverage, actual workload activity and no outstanding wait; inactivity is not a badge.
 
-Authenticated approval expiry and trigger-policy revocation end the corresponding wait without recording a human
-touch. Their terminal times bound waiting hours; they do not enter the median of human answer times.
+Authenticated approval expiry, trigger-policy revocation and a project's [council](council.md#let-it-decide) that settled
+the request (`council-settled`) end the corresponding wait without recording a human touch. Their terminal times bound waiting hours; they do not enter the median of human answer times.
 
 A retained park can outlive the touch history that proved its answer. When a park predates that history and no
 terminal answer survives in the index or records, waiting hours and the pending count say they are not known.

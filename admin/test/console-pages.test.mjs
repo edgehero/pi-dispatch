@@ -7,7 +7,7 @@ import { confirmSlotHtml, heldNoteHtml } from "../src/console/confirm-view.mjs";
 import { SHELL_PANEL_IDS } from "../src/console/shell.mjs";
 import { PAGES } from "../src/console/pages.mjs";
 import { RUN_PLACES, RUN_RECORD_UNREAD } from "../src/read-model.mjs";
-import { runUntoldText } from "../src/console/panels/run.mjs";
+import { runUntoldText } from "../src/console/panels/run-live.mjs";
 import { ESC, FIXTURES, ROLES, SHOTS, STATIC_SHOTS, assertClean, assertPanelsMatch, renderAll, skip } from "./helpers/console-pages-harness.mjs";
 
 /**
@@ -188,27 +188,27 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const key of ["overview.operator", "overview.viewer"]) {
     assert.ok(!first[key].html.includes('class="legacy"'), `${key}: out of the legacy layer`);
     assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question, 1 roadmap to decide and 2 to fix\. 4 jobs running\.<\/span>/, key);
-    // Issue #1356: the machinery is the System page's now, and drawn there whole (below).
-    for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(!first[key].html.includes(`id="${id}"`), `${key}: no ${id}`);
+    // Issue #1360: the machinery is the System page's, and drawn there whole (below).
+    assert.ok(!first[key].html.includes('id="p-ws-'), `${key}: no panel of System`);
   }
   for (const key of ["system.operator", "system.viewer"]) {
     assert.match(first[key].html, /<body data-page="system" data-now="\d{13}" data-live="system" data-query="">/, key);
     assert.match(first[key].html, /<div class="wf-navh"><a href="\/system" aria-current="page">System<\/a><span id="p-nav-health" data-panel><a class="wf-health tone-attention" href="\/system"><span class="dot"><\/span>1 problem<\/a><\/span><\/div>/, `${key}: the System heading current, with the problems beside it (issue #1449)`);
-    for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
-    // Issue #1298: seven, a model pool's wait and a repository limit's among them; each row with jobs says what they wait
-    // on and links to its own group in Waitlists.
-    assert.match(first[key].html, /<p class="kpi"><b>7<\/b><span>jobs waiting to start<\/span><\/p>/, `${key}: seven in line`);
-    for (const [word, n, bucket] of [["Free slot", 2, "slot"], ["Another run", 1, "run"], ["Time or check", 2, "check"], ["Retry backoff", 2, "retry"]]) assert.match(first[key].html, new RegExp(`<span>${word}</span><span class="end"><b>${n}</b></span><a class="rowpill__act" href="#wl-${bucket}">See why</a>`), `${key}: ${word} ${n}`);
-    assert.match(first[key].html, /<p class="card__sub"><b>Time or check<\/b>: 1 held until a time, 1 on models cooling down<\/p>/, `${key}: what the time-or-check jobs wait on`);
+    for (const id of ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
+    // Issue #1298: seven, a model pool's wait and a repository limit's among them; each fold's title says what its
+    // jobs wait on, and what they mostly wait for.
+    assert.match(first[key].html, /<h2>In line<\/h2><span class="wf-card__sub">7 jobs<\/span>/, `${key}: seven in line`);
+    for (const [word, n, bucket] of [["Waiting for a free slot", 2, "slot"], ["Waiting for another run to finish", 1, "run"], ["Waiting on a time or a check", 2, "check"], ["Retry backoff", 2, "retry"]]) assert.match(first[key].html, new RegExp(`<details class="wf-fold" id="wl-${bucket}" data-live-fold><summary><svg[^]*?</svg><b>${word}</b><span>${n}</span></summary>`), `${key}: ${word} ${n}`);
+    assert.match(first[key].html, /Mostly: 1 held until a time, 1 on models cooling down\./, `${key}: what the time-or-check jobs wait on`);
   }
-  assert.ok(system.includes('<span class="code">gh-c9e1</span></a><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
-  assert.ok(system.includes('<span class="code">gh-d4f0</span></a><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
-  assert.ok(system.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z" data-time="exact">'), "the retry, its backoff from the worker's record");
+  assert.ok(system.includes('<span class="code">gh-c9e1</span></a></span><span>build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
+  assert.ok(system.includes('<span class="code">gh-d4f0</span></a></span><span>Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
+  assert.ok(system.includes('<span class="code">gh-71b2</span></a></span><span>Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z" data-time="exact">'), "the retry, its backoff from the worker's record");
   // Issue #1298: the model pool's wait names each model, what holds it and until when; the limit's names its row.
   assert.ok(system.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z" data-time="exact">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z" data-time="exact">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z" data-time="exact">'), "the pool's models");
   assert.ok(system.includes('The limit <span class="code">github:acme/web</span>, 6 at once. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-scoped-limits">Change the limit</a></span>'), "the limit row, by name, for an operator");
   assert.ok(first["system.viewer"].html.includes("A limit on its repository or folder, 6 at once.") && !first["system.viewer"].html.includes("github:acme/web</span>, 6 at once"), "a viewer reads the kind of limit, never its scope");
-  assert.ok(!first["system.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["system.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
+  assert.ok(!/<section id="p-ws-line" data-panel>[^]*?class="btn[^]*?<\/section>/.test(first["system.viewer"].html.slice(0, first["system.viewer"].html.indexOf('id="p-ws-limits"'))) && !first["system.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
   // Issue #1356: the timeline on its own page, its other grouping through its query.
   assert.match(first["timeline-host.operator"].html, /<a href="\/timeline">Project<\/a><a href="\/timeline\?rows=host" aria-current="page">Machine<\/a>/, "the other grouping, through the query (24h, the default, left out)");
   assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-now="\d{13}" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);
@@ -221,7 +221,9 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const role of ["operator", "viewer"]) {
     const list = first[`parked.${role}`].html;
     assert.match(list, /<h2[^>]*>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">4 requests<\/span>/, role);
-    assert.equal((/<tbody>([^]*?)<\/tbody>/.exec(list)?.[1].match(/<tr/g) ?? []).length, 4, `${role}: four rows`);
+    // Issue #1573: the four, split over the three kinds, the first that holds something drawn.
+    assert.deepEqual([...list.matchAll(/<a href="\/parked\?kind=(\w+)"[^>]*>[^<]+<b>(\d+)<\/b><\/a>/g)].map((m) => [m[1], m[2]]), [["decide", "2"], ["do", "2"], ["change", "0"]], role);
+    assert.equal((/<tbody>([^]*?)<\/tbody>/.exec(list)?.[1].match(/<tr/g) ?? []).length, 2, `${role}: the two to decide`);
   }
   for (const role of ["operator", "viewer"]) {
     assert.match(first[`parked.${role}`].html, /<a class="link" href="\/tasks\/github%3Aacme%2Fapi%23131" title="acme\/api#131">api#131<\/a>/, `${role}: the parked run's reference opens its task`);
@@ -231,7 +233,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // Issue #643: the live transcript section, outside every panel. The fixture's run has ended and Valkey holds no
   // stream for it, so the operator reads why and nothing is opened; a viewer reads that transcripts are operators'.
   // #747: the browser-owned transcript is in the main grid and never inside a swapped panel.
-  assert.match(first["run.operator"].html, /<div id="transcript" class="run-transcript"><div class="card">/);
+  assert.match(first["run.operator"].html, /<details id="transcript" class="wf-fold run-transcript" open><summary>[\s\S]*?<\/summary><div class="card">/);
   assert.match(first["run.operator"].html, /data-transcript data-job="gh-2f6a"/);
   assert.match(first["run.operator"].html, /<span>pi-dispatch<\/span> <span>sandbox<\/span> <span>gh-2f6a<\/span>/);
   assert.match(first["run.viewer"].html, /Transcripts are shown to operators only/);
@@ -247,11 +249,11 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   }
   const liveRun = first["run-live.operator"].html;
   assert.equal(first["run-live.operator"].status, 200, "a running job without a record is a page, not a 404");
-  assert.match(liveRun, /This run has no record yet/);
+  assert.match(liveRun, /<h2>Progress<\/h2>/, "how far it is leads the page");
   assert.match(liveRun, /<li class="is-now" aria-current="step"><span class="bar" aria-hidden="true"><i class="on"><\/i><i class="on"><\/i><i class="on"><\/i>/);
   assert.match(liveRun, /three of ten tables migrated/);
   const liveViewer = first["run-live.viewer"].html;
-  assert.match(liveViewer, /<dt>Turn<\/dt><dd><span><b>7<\/b> of 30<\/span><\/dd>/, "a viewer gets the counters");
+  assert.match(liveViewer, /<dt>Turn<\/dt><dd><span>7 of 30<\/span><\/dd>/, "a viewer gets the counters");
   assert.match(liveViewer, /Phase 2 of 4: 3 of 10 done/, "and the phase's integers");
   assert.match(liveViewer, /Phase names and the run's note are shown to operators only\./);
   for (const text of ["migrate the schema", "three of ten tables migrated"]) {
@@ -263,7 +265,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // Issue #1357: a title through the worker's own writer and the console's own reader, on an operator's page alone.
   assert.match(first["tasks.operator"].html, /Export limit: per API key or per account\?/);
   for (const [key, page] of Object.entries(first)) if (!["tasks.operator", "tasks-open.operator", "task.operator", "task-new.operator"].includes(key)) assert.ok(!page.html.includes("Export limit: per API key"), `${key} carries no title`);
-  assert.match(first["runs.viewer"].html, /<th scope="col">Job<\/th>/);
+  assert.match(first["runs.viewer"].html, /<th scope="col">Run<\/th><th scope="col">Task<\/th>/);
   assert.match(first["runs.viewer"].html, /<a class="btn btn--sm" href="\/runs\?before=\d+">Older<\/a>/, "the runs page pages by a cursor");
   assert.match(first["runs-filtered.viewer"].html, /value="web"/, "the filter form shows the query's values");
   assert.match(first["runs-filtered.viewer"].html, /<a class="btn btn--sm" href="\/runs\?project=web&amp;outcome=completed&amp;before=\d+">Older<\/a>/, "and paging keeps the filter");
@@ -309,13 +311,13 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
   }
   // The hostile run is listed, escaped, and NOT linked: its id is outside the run-id charset, so /run would answer 400.
   const runs = pages["runs.viewer"].html;
-  assert.match(runs, /<td class="id"><span class="code">gh-&lt;script&gt;alert\(1\)&lt;\/script&gt;&quot;&#39; ?\[31m<\/span><\/td>/, "the hostile job id is plain text");
+  assert.match(runs, /<td class="wr-id"><span class="code">gh-&lt;script&gt;alert\(1\)&lt;\/script&gt;&quot;&#39; ?\[31m<\/span><\/td>/, "the hostile job id is plain text");
   assert.doesNotMatch(runs, /href="\/run\?id=gh-%3Cscript/, "with no dead link");
   const runLinks = [...runs.matchAll(/href="\/run\?id=([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
   assert.ok(runLinks.length > 5);
   const { parsePageQuery: parseQuery } = await import("../src/console/pages.mjs");
   for (const id of runLinks) assert.equal(parseQuery("run", new URLSearchParams({ id })).refusal, undefined, `every run link is one /run accepts: ${id}`);
-  assert.match(runs, /<td class="tgt">javascript:alert\(3\)\/x#5<\/td>/, "a javascript: repository is shown as text, never linked");
+  assert.match(runs, /<b>javascript:alert\(3\)\/x#5<\/b>/, "a javascript: repository is shown as text, never linked");
   assert.match(pages["parked.viewer"].html, /acme\/web&quot;&gt;&lt;script&gt;alert\(2\)&lt;\/script&gt; ?#7/, "a hostile parked target is text");
   assert.match(pages["fleet.viewer"].html, /gh-&lt;b onmouseover=alert\(5\)&gt;/, "a hostile active job id is text");
   // The operator sees the reason, escaped and scrubbed, in its details element only.
@@ -332,7 +334,7 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
 test("parsePageQuery: each screen takes only its own parameters, bounded and charset-checked, and refuses without echoing", async () => {
   const { PAGES, QUERY_LIMITS, pageQueryString, parsePageQuery } = await import("../src/console/pages.mjs");
   const q = (name, qs) => parsePageQuery(name, new URLSearchParams(qs));
-  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "artifact", "tasks", "task", "task-new", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "fleet", "host", "venue", "locks", "residents", "resident-new", "resident", "resident-messages", "resident-history", "resident-edit", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-check", "automation-map", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "project-roadmap-update", "project-roadmap-item", "project-skills", "council", "automation"]);
+  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "kept-pages", "artifact", "tasks", "task", "task-new", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "fleet", "host", "venue", "locks", "residents", "resident-new", "resident", "resident-messages", "resident-history", "resident-edit", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-check", "automation-map", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "project-roadmap-update", "project-roadmap-item", "project-skills", "council", "automation"]);
   assert.ok(Object.isFrozen(PAGES) && Object.values(PAGES).every(Object.isFrozen));
   assert.equal(PAGES.audit.auth, "operator");
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
@@ -499,7 +501,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
   const { loadPageData, parsePageQuery, PAGES } = await import("../src/console/pages.mjs");
   for (const name of Object.keys(PAGES)) {
     // `waiting` counts the snapshots asked for the waiting jobs too (issue #737), which the overview alone draws.
-    const calls = { setup: 0, models: 0, zeroTouch: 0, snapshot: 0, waiting: 0, runsPage: 0, runById: 0, transcriptMeta: 0, insights: 0, audit: 0, subscriptions: 0, parkedCount: 0, fleetChat: 0, starters: 0, roadmap: 0, lists: 0, locks: 0, newTask: 0, portfolioEvidence: 0 };
+    const calls = { setup: 0, models: 0, zeroTouch: 0, snapshot: 0, waiting: 0, runsPage: 0, runById: 0, transcriptMeta: 0, insights: 0, audit: 0, subscriptions: 0, parkedCount: 0, fleetChat: 0, starters: 0, roadmap: 0, lists: 0, locks: 0, newTask: 0, portfolioEvidence: 0, keptFiles: 0 };
     const deps = {
       fleet: {
         snapshot: async (opts) => {
@@ -511,6 +513,8 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
         runById: async () => (calls.runById++, { record: { jobId: "gh-1", startedAt: "2026-10-08T00:00:00Z" }, source: "local" }),
         transcriptMeta: async () => (calls.transcriptMeta++, { exists: true, ended: false, outcome: null, length: 3, firstId: "1-0", lastId: "3-0" }),
         parkedCount: async () => (calls.parkedCount++, 2),
+        // Issue #1271: what the hosts keep, asked for by the Kept pages list alone.
+        keptFiles: async () => (calls.keptFiles++, { entries: [], next: null, hosts: [], stopped: [], registry: "read" }),
         // Issue #1394: the Locks tab's read.
         locks: async () => (calls.locks++, { locks: [], unread: false, unreachable: false }),
       },
@@ -544,7 +548,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
     // Issue #1359: an automation's Overview and Tasks tab read the lanes' cards for its Needs you and its tasks.
     // Issue #1363: and a project's Roadmap tab, for each item's lane badge and what it cost so far.
     const cards = ["overview", "tasks", "task", "task-new", "parked", "project-home", "project-roadmap", "project-roadmap-item", "trigger", "trigger-tasks"].includes(name);
-    const shown = name.startsWith("insights") || name === "automation-map" ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], task: ["snapshot", "waiting"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], "task-new": ["snapshot", "waiting", "newTask"], parked: ["snapshot", "waiting"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], "trigger-tasks": ["snapshot", "waiting"], "trigger-edit": ["snapshot", "waiting"], "trigger-merging": ["snapshot"], "trigger-history": ["snapshot", "waiting"], "trigger-check": ["snapshot"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot", "starters"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], "resident-messages": ["snapshot"], "resident-history": ["snapshot"], "resident-edit": ["snapshot"], "resident-new": ["snapshot"], artifact: ["parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "waiting", "roadmap"], "project-roadmap-update": ["snapshot", "roadmap"], "project-roadmap-item": ["snapshot", "waiting", "roadmap", "portfolioEvidence"], "project-skills": ["snapshot"], council: ["snapshot"], automation: ["snapshot", "waiting", "starters"] }[name];
+    const shown = name.startsWith("insights") || name === "automation-map" ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], task: ["snapshot", "waiting"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], "task-new": ["snapshot", "waiting", "newTask"], parked: ["snapshot", "waiting"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], "trigger-tasks": ["snapshot", "waiting"], "trigger-edit": ["snapshot", "waiting"], "trigger-merging": ["snapshot"], "trigger-history": ["snapshot", "waiting"], "trigger-check": ["snapshot"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot", "starters"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], "resident-messages": ["snapshot"], "resident-history": ["snapshot"], "resident-edit": ["snapshot"], "resident-new": ["snapshot"], artifact: ["parkedCount"], "kept-pages": ["keptFiles", "parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "waiting", "roadmap"], "project-roadmap-update": ["snapshot", "roadmap"], "project-roadmap-item": ["snapshot", "waiting", "roadmap", "portfolioEvidence"], "project-skills": ["snapshot"], council: ["snapshot"], automation: ["snapshot", "waiting", "starters"] }[name];
     const expected = [...new Set([...shown, ...(cards ? [] : ["parkedCount"])])];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);
@@ -601,7 +605,8 @@ test("the timeline's query draws, never reads: every Timeline query has one data
 test("the run page says the transcript could not be read when transcriptMeta is unreachable, never that it has not started", async () => {
   const { loadPageData, renderPage } = await import("../src/console/pages.mjs");
   const session = { name: "ops", role: "operator" };
-  const fleetWith = (meta) => ({ runById: async () => ({ missing: true }), runsPage: async () => ({ runs: [], next: null, mirror: "off" }), transcriptMeta: async () => meta });
+  // The queue says the job works, so the page is a run at work whatever its transcript's read answered.
+  const fleetWith = (meta) => ({ runById: async () => ({ missing: true }), runsPage: async () => ({ runs: [], next: null, mirror: "off" }), jobStatus: async () => ({ found: true, state: "active" }), transcriptMeta: async () => meta });
   for (const meta of [{ unreachable: "timed out reaching the transcript" }, { unreachable: "the transcript could not be read (ECONNREFUSED)" }]) {
     const data = await loadPageData("run", { id: "gh-1" }, { fleet: fleetWith(meta), subscriptions: () => ({ subscriptions: [] }), now: () => 1 });
     assert.deepEqual(data.transcript, { unreachable: true, exists: false }, `${meta.unreachable}: a stated failure`);
@@ -632,7 +637,7 @@ test("the run page reads progress by the run (progressOfRun), handing it the rec
   assert.deepEqual(calls, [["progressOfRun", "gh-1", "recovery-enqueued"]], "one read, by the run, after the record");
   assert.deepEqual(data.progressContinues, { as: "gh-1.r1" });
   const html = String((await renderPage("run", { query: { id: "gh-1" }, session, data, readOnly: false })).html);
-  assert.match(html, /This run continues as <a class="mono" href="\/run\?id=gh-1\.r1">gh-1\.r1<\/a>/);
+  assert.match(html, /<h2>Recovering<\/h2>.*href="\/run\?id=gh-1\.r1"/);
   assert.match(html, /<dt>Turns<\/dt><dd>4<\/dd>/);
   // A run that does not continue: no marker, the key as read, the pairing as before.
   calls.length = 0;
@@ -647,7 +652,7 @@ test("the run page reads progress by the run (progressOfRun), handing it the rec
   // Review: a continued attempt whose read threw still shows its own record and says it continues, not the failure.
   assert.deepEqual(down.progressContinues, { as: null });
   const downHtml = String((await renderPage("run", { query: { id: "gh-1" }, session, data: down, readOnly: false })).html);
-  assert.match(downHtml, /This run continues as a recovery job\./);
+  assert.match(downHtml, /the run continues from its last checkpoint in a recovery job/);
   assert.match(downHtml, /<dt>Turns<\/dt><dd>4<\/dd>/);
   assert.doesNotMatch(downHtml, /progress could not be read/);
   // An answer with no progress at all reads as unreachable, never as a snapshot or an absence.
@@ -847,7 +852,7 @@ test("a run page kept because a place could not be read says which, for both rol
     progress: async () => ({ absent: true }),
     runsPage: async () => ({ runs: [], next: null, mirror: "ok" }),
   };
-  const banner = (html) => (String(html).match(/<section id="p-outcome"[\s\S]*?<\/section>/)?.[0] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#39;/g, "'");
+  const banner = (html) => (String(html).match(/<section id="p-wrl-state"[\s\S]*?<\/section>/)?.[0] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#39;/g, "'");
   for (const [what, over, unread] of [
     ["a queue lookup over a set that was not whole", { jobStatus: async () => ({ found: null, state: null, continuesAs: null, queuedAs: null }) }, [RUN_PLACES.queues]],
     ["a queue that could not be read", { jobStatus: async () => ({ unreachable: true }) }, [RUN_PLACES.queues]],
@@ -887,7 +892,7 @@ test("the run page's children carry a reason only when it is a token", async () 
   assert.ok(!html.includes("/repos/acme/secret"), "no child's free text on the page");
 });
 
-test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board and the fleet chat, never Needs you's own list (#1357)", async () => {
+test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board and the Assistant, never Needs you's own list (#1357)", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const QID = "e".repeat(64);
   const choiceRow = { target: "acme/web#1", kind: "github", jobId: "gh-ask", parkedAt: 1, ageMs: 0, answered: false, chainCount: null, project: null, question: { id: QID, state: "open", mode: "fresh", options: "choice", choiceKeys: ["fix", "skip"], cue: "decision", generation: 1 } };
@@ -947,7 +952,7 @@ test("renderPage answers 503 for a run no place shows while the other places wer
   assert.match(html, /Read-only console<\/span>/);
   assert.match(html, /<body data-page="run"(?: data-now="\d+")? data-live="run" data-query="id=gh-404">/, "the run detail is live (issue #644: its progress panel moves)");
   for (const { id, html: inner } of await pagePanels("run", ctx)) {
-    const tag = id === "p-nav-projects" ? "div" : SHELL_PANEL_IDS.includes(id) ? "span" : "section";
+    const tag = ["p-nav-projects", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : SHELL_PANEL_IDS.includes(id) ? "span" : "section";
     assert.ok(html.includes(`<${tag} id="${id}" data-panel>${inner}</${tag}>`), id);
   }
 });

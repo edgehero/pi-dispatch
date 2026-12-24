@@ -83,7 +83,7 @@ def project_page():
     goal = wcard("Goal", f"""<p class="wf-q">Stable exports for the billing launch on 15 Jan.</p>
   <div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
   <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then api#140 and billing#270.</span></p>
-  <p class="wf-goal">{sm("flag")}<span><b>It waits for 6 decisions,</b> the price of exports first. <a class="link" href="#">Decide</a></span></p>""",
+  <p class="wf-goal">{sm("flag")}<span><a class="link" href="#">Its goal waits for 6 decisions</a></span></p>""",
                  id_="p-wp-goal", end='<a class="link" href="#">Roadmap</a>')
     lanes = [("line", "In line", ["Retry exports on HTTP 429"]), ("work", "Working", ["Clear error for expired keys"]),
              ("you", "Needs you", ["Export limit: per API key or per account?"]), ("review", "In review", ["Rotate the staging key", "Export filters (2 parts)"]),
@@ -195,33 +195,77 @@ ai-trigger: allow
 
 
 # ---------------------------------------------------------------- WorkRuns
+# mark, run, venue, project, task, how it ended (word, reason), started by, model, machine, took, paid or the plan, its tokens and cap, when
 RUNS_W = [
-    (None, "gh-8d14", "web", "Date format for exports", "Fix frontend issues", "mini1", "14m, running", "ChatGPT Pro", "14m ago"),
-    (None, "gh-5e7a", "api", "Clear error for expired keys", "Fix api issues · follow-up 1 of 3", "mini2", "3m, running", "Google AI Ultra", "3m ago"),
-    ("ask", "gh-2f6a", "api", "Export limit: per API key or per account?", "Triage new api issues", "mini1", "asked after 11m", "Google AI Ultra", "26m ago"),
-    ("fix", "gh-e9a0", "billing", "Round refunds to the cent", "Fix billing issues", "build3", "could not start", "$0.00", "47m ago"),
-    ("ready", "gh-4c2e", "web", "Sort exports by date", "Fix frontend issues", "mini1", "18m", "Claude Max", "52m ago"),
-    ("decide", "gh-7b21", "web", "Finish the browser tests", "Fix frontend issues", "mini2", "asked after 38m", "$4.71", "1h ago"),
-    ("ready", "gh-a40b", "api", "Rotate the staging key", "Fix api issues", "mini2", "22m", "$0.54", "3h ago"),
-    ("ready", "gh-91c3", "api", "Bump the SDK pin", "Fix api issues", "mini1", "9m", "$0.22", "4h ago"),
+    (None, "gh-4c2e", "local", "web", "acme/web#516", "Completed", "", "Fix frontend issues", "gpt-6.2-sol", "mini1", "18m", "Claude Max", "61,204 tokens, no dollar cap", "52m ago"),
+    ("fix", "gh-e9a0", "podman", "billing", "acme/billing#260", "Refused", "a declared secret could not be read", "Fix billing issues", "", "build3", "", "$0.00", "cap $5.00", "47m ago"),
+    ("decide", "gh-7b21", "local", "web", "acme/web#415", "Awaiting input", "", "Fix frontend issues", "z-ai/glm-6.2", "mini2", "38m", "$4.71", "212,480 tokens, cap $20.00", "1h ago"),
+    ("fix", "gh-22d0", "openshell", "api", "acme/api#160", "Failed", "<code class=\"code\">quota-odd</code>, no explanation yet", "Fix api issues", "gpt-6.2-sol", "mini2", "6m", "$0.31", "20,118 tokens, cap $5.00", "2h ago"),
+    ("ready", "gh-a40b", "openshell", "api", "acme/api#155", "Completed, without its flow", "", "Fix api issues", "gpt-6.2-sol", "mini2", "22m", "$0.54", "48,902 tokens, cap $5.00", "3h ago"),
+    ("DAY", "2026-12-08 UTC"),
+    ("ready", "gh-91c3", "local", "api", "acme/api#157", "Completed", "", "Fix api issues", "gpt-6.2-sol", "mini1", "9m", "$0.22", "19,377 tokens, cap $5.00", "8 Dec 11:10"),
 ]
+RUNS_FOOT = "6 runs, read from 3 hosts through the fleet&#39;s run mirror."
+
+
+def runs_find():
+    """The filter row (WorkShell's), on the page's ground: a search, the projects with their runs of the last 24 hours, the
+    outcome, and every other filter in a fold; what is applied under it, each to take off."""
+    projects = '<a href="#" aria-current="page">All <b>31</b></a>' + "".join(f'<a href="#">{ptag(q)} <b>{n}</b></a>' for q, n in [("api", 12), ("web", 11), ("billing", 5), ("docs", 3)])
+    sel = lambda l, v: f'<div class="field"><label>{l}</label><select class="select" aria-label="{l}"><option>{v}</option></select></div>'
+    more = "".join(sel(l, "Any") for l in ["Forge", "Reason", "Flow", "Trigger", "Host", "Venue", "Model"]) + '<div class="field"><label>Repository</label><input class="input" placeholder="owner/name" aria-label="Repository"></div>'
+    return f"""<section class="wr" id="p-wrs-find" data-panel aria-label="Find a run"><form class="wr-find">
+  <label class="search">{ic("search")}<input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>
+  <div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>{projects}</div>
+  <select class="select" aria-label="Outcome"><option>Any outcome</option></select>{btn("Apply", "", sm=False)}
+  <details class="wf-fold wr-more"><summary>{sm("chev-r")}<b>More filters</b><span>1 on</span></summary><div class="wf-fold__b"><div class="wr-fields">{more}</div><div class="tk__acts">{btn("Apply", "")}</div></div></details>
+</form>
+<div class="wf-chips wr-on" role="group" aria-label="Applied filters"><span class="chip"><span>Host: mini2</span><a class="chip__x" href="#" aria-label="Remove Host">{sm("failed")}</a></span>{btn("Clear filters", "ghost")}</div></section>"""
+
+
+def runs_table(rows=RUNS_W):
+    out = '<tr class="wt__g"><th scope="rowgroup" colspan="8">2026-12-09 UTC</th></tr>'
+    for r in rows:
+        if r[0] == "DAY":
+            out += f'<tr class="wt__g"><th scope="rowgroup" colspan="8">{r[1]}</th></tr>'
+            continue
+        m, run, venue, proj, task, word, why, by, model, host, took, paid, cap, when = r
+        ended = f'{word}{": " if why else ""}{f"<a href={chr(34)}#{chr(34)}>{why}</a>" if why else ""}'
+        out += (f'<tr><td>{mark(m)}</td><td class="wr-id"><a class="link code" href="#">{run}</a></td><td class="wr-task"><span class="wt__t">{ptag(proj)} <b><a class="sk-name" href="#">{task}</a></b><small>{ended}</small></span></td>'
+                f'<td class="wr-by"><span class="wt__r">{by}{f"<small>{model}</small>" if model else ""}</span></td><td class="wr-host"><span class="wt__r">{host}<small>{venue}</small></span></td><td class="wr-took">{took or "-"}</td>'
+                f'<td class="num wr-paid"><span class="wt__r">{paid}<small>{cap}</small></span></td><td class="wr-when">{when}</td></tr>')
+    heads = "".join(f'<th scope="col"{c}>{h}</th>' for h, c in [('<span class="sr">Status</span>', ""), ("Run", ""), ("Task", ""), ("Started by", ""), ("Machine", ""), ("Took", ""), ("Paid, or the plan", ' class="num"'), ("When", "")])
+    return f'<div class="wt-wrap"><table class="wt wt--slot wt--groups wt--runs"><thead><tr>{heads}</tr></thead><tbody>{out}</tbody></table></div>'
 
 
 def runs_page():
-    rows = [[mark(m), code(r), f'{ptag(p)} <b>{t}</b>', a, h, took, c, w] for m, r, p, t, a, h, took, c, w in RUNS_W]
-    table = wcard("Every attempt", wt([("", 0), ("Run", 0), ("Task", 0), ("Started by", 0), ("Machine", 0), ("Took", 0), ("Paid, or the plan", 1), ("When", 0)], rows),
-                  sub="today, newest first; a run on a plan names it, one on OpenRouter shows what it paid once it ends", id_="p-wrs-list",
-                  end='<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Needs you</button><button aria-pressed="false">Failed</button></div>')
-    delivered = wcard("Delivered, last 7 days", stats([("Pull requests", "31", "opened"), ("Merged", "24", "of 27 closed"), ("First pass", "19", "of 24"),
-                                                      ("Per merged change", "$1.31", "")]) + '<a class="link" href="#">Outcomes</a>', id_="p-wrs-delivered")
-    asks = wcard("Questions runs keep asking", f"""<div class="kn"><span class="kn__h"><b>Export tests command</b><small>a group sam named · 6 runs in api this week</small></span>
-  <span class="kn__h">{pi_avatar("sm")}<b>Drafted by run gh-d3a1, for Fix api issues&#39; instructions</b></span>
-  <p>Run the export tests with <code class="wf-mono">npm run test:exports</code> from the repository root.</p>
-  <div class="tk__acts">{btn("Try on 5 kept runs", "", "play")}{btn("Add to instructions", "primary", "done")}</div>
-  <span class="kn__s">Groups show a name, counts and run links, never the question text. Read a question on its run.</span></div>""", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
+    count = lambda n, w, t: f'<a class="wf-stat{f" tone-{t}" if t else ""}" href="#"><span>{w}</span><b>{n}</b></a>'
+    day = ('<div class="wf-stats wr-day" role="group" aria-label="Runs that ended in the last 24 hours, by outcome">' + count(24, "completed", "") + count(3, "refused", "refused") + count(2, "failed", "failed") + count(2, "awaiting input", "parked") +
+           count(0, "cancelled", "") + '<div class="wf-stat"><span>settled spend</span><b>$15.04</b><small>2 with no settled amount</small></div></div><p class="wf-sys__l">Counts are of the runs that ended in the last 24 hours.</p>')
+    seg = lambda on: '<div class="seg" role="group" aria-label="Show">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == on else ""}>{n}</a>' for n in ["All", "Awaiting input", "Failed", "Only problems"]) + "</div>"
+    table = wcard("Every attempt", day + runs_table() +
+                  f'<div class="wr-foot"><p class="wf-sys__l">{RUNS_FOOT}</p><span class="pager">{btn("Newest", "ghost")}{btn("Older", "")}</span></div>',
+                  sub="newest first", id_="p-wrs-list", end=seg("All"))
+    later = lambda t, x: f'<article class="stt">{mark(None)}<div><b>{t}</b><p>{x}</p></div></article>'
+    delivered = wcard("Delivered, last 7 days", later("Waits for #1308", "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task&#39;s own page says what became of its pull request."), id_="p-wrs-delivered")
+    ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
+    asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
+                 later("Waits for #1314", "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.") +
+                 '<p class="wf-sys__l">Groups show a name, counts and run links, never the question text: read that on a run&#39;s page. Each question of a set counts on its own.</p>', sub="operators only, last 7 days", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
+    states = wcard("The page in its other states", '<div class="stts">' + "".join(f'<article class="stt">{mark(m)}<div><b>{a}</b><p>{b}</p></div></article>' for m, a, b in [
+        (None, "The run mirror is off", "The list says it shows this host&#39;s runs."),
+        ("fix", "Other hosts not read", "Their runs may be missing, and the list says so: with none here either, it says that and never No run matches."),
+        ("fix", "This host not read", "The rows are the mirror&#39;s, and what the mirror does not hold is said to be missing."),
+        (None, "Stopped after 2,000 runs", "The list says how many it examined. Older goes on from there."),
+        (None, "Counts not whole", "Each says at least, and so does the spend. A day not read has no counts and says why."),
+        (None, "No run matches", "Said only where every host that was asked answered."),
+        (None, "As a viewer", "The same list, with no word on the questions runs ask, and no Sandboxes tab."),
+        (None, "From Zero touch", "The runs a person stepped into over its window, with the way back."),
+        (None, "On a phone", "The search stays and Filters folds the rest; a run is a stacked row."),
+    ]) + "</div>")
     inner = (head("Runs", "Every attempt pi made, on every task. Open a task to see its attempts in its story.") +
-             subtabs(SYSTEM_TABS["Runs"], "Runs", "Runs views") +
-             f'<div class="wf-cols"><div class="wf-stack">{table}</div><div class="wf-stack">{delivered}{asks}</div></div>')
+             subtabs(SYSTEM_TABS["Runs"], "Runs", "Runs views") + runs_find() +
+             f'<div class="wf-cols wf-cols--list"><div class="wf-stack">{table}</div><div class="wf-stack">{delivered}{asks}</div></div>' + states)
     return wshell("Runs", ["System", "Runs"], inner)
 
 
@@ -254,8 +298,12 @@ def run_page():
         state_tile(None, "Its checks first", "The review waits until every check of the head has passed. A head whose checks fail is not reviewed: the checks go back to pi, and no review is paid for."),
         state_tile(None, "No checks on this repository", "It starts once the head has stayed the same for two looks."),
         state_tile("fix", "Not reviewed", "The review stopped at its $0.30 before it gave a verdict. That is no rejection: the pull request waits for a person, as with no review."),
-        state_tile(None, "Follow-ups are off", "A rejection and its findings stand here, and the pull request waits for a person."),
-        state_tile(None, "As a viewer", "Rejected, 3 findings, round 1 of 3. Never a key or a line of it."),
+        state_tile("fix", "Rejected, and it stays here", "A test the pipeline can run is missing; its follow-ups are off, so nothing goes back to pi. The pull request waits for a person, and nothing merges it by itself.", more=findings([("no-test", "No test holds the reset. <small>A test the pipeline can run is missing</small>")])),
+        state_tile("todo", "A test for a person", "Asked with a To do; the merge is yours, also once it is done.", more='<h3 class="wf-h3">Tests for a person · 1</h3>' + findings([("press-button", "Press the reset button for five seconds: the light should go green.")])),
+        state_tile("todo", "A test for a person, on an approved change", "Asked with a To do; no merge grant merges this change while it is open."),
+        state_tile("todo", "A test for a person, in its other words", "Asked once the rest is done. Or reported already, so the merge is yours. Or asked 3 times, so not again; but no To do could be left; and nobody asks for it: do it before you merge. Or not asked by this review, once a newer one followed."),
+        state_tile("fix", "A test for a person is still open", "The merge gate leaves the change to you. Its row The tests for a person are done says No: one is still open. Or it says Not known: not every test of this task is on record for this commit. Test the change yourself, then merge it."),
+        state_tile(None, "As a viewer", "Rejected, 3 findings, round 1 of 3. Never a key or a line of it. Of a test: 1 test for a person."),
         state_tile(None, "No review", "Its automation has none, so this panel is not drawn. <a class='link' href='#'>Add one on the automation</a>.")])}</div>""", id_="p-wr-review-states", sub="other tasks, drawn here")
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]
@@ -263,20 +311,37 @@ def run_page():
     did = steps_list([f'{n}{c}<small class="wf-stepnote">{x}</small>' for n, c, x in zip(STEPS_WEB, calls, notes)], 5)
     none = ("<p>A skill with no declared steps shows the phases pi names itself: <b>Read the question</b>, <b>Look in the docs</b>, <b>Reply</b>. They are pi&#39;s words, so only operators read them.</p>"
             f"<p>{sm('chain')} <b>Possible calls:</b> pr-note. Its name is in the skill&#39;s text. It is a guess, not a step, and nothing counts or decides on it.</p>")
+    failed_calls = f'''<ol class="wf-next"><li>{sm("failed")}<span><b class="wf-mono">bash</b><small>npm test -- exports: 1 failed, "sorts by created date"</small></span></li></ol>'''
     what = wcard("What pi did", '<p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Everyone reads the steps. Under each, pi&#39;s own note: only operators read it.</p>' + did +
-                 fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") +
+                 fold("Tool calls and turns", props([("Turns", "23"), ("Tool calls", "19"), ("Failed", "1"), ("Longest", "42.0 s"), ("By tool", "bash 11, read 5, edit 3")]), sub="19 calls, 1 failed") +
+                 fold("Failed tool calls", failed_calls, sub="the last 1, kept after the transcript") +
+                 fold("Go on in your own terminal", f'''<p>Continue it in your own pi, as a fork of its session, on a machine that holds the session store. The session&#39;s transcript is not redacted and goes to your pi&#39;s provider; this run&#39;s own transcript is never written.</p><p>{code("pi-dispatch chat gh-4c2e")}</p>''', sub="its session was kept") +
+                 fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries, kept 24 hours after the end") +
                  fold("When a skill declares no steps", none, sub="as in a run of answer"), id_="p-wr-did")
     could = wcard("What the agent could read", f"""<ul class="wf-next">
-  <li>{sm("key")}<span><b>Your model key: no</b><small>it held a job token that worked only through this host&#39;s relay, and died with the job</small></span></li>
-  <li>{sm("git")}<span><b>A forge token for acme/web</b><small>one repository, one hour, revoked when the job ended</small></span></li>
-  <li>{sm("shield")}<span><b>No other secrets</b><small>none named for this automation</small></span></li>
-</ul>""", id_="p-wr-could")
+  <li>{sm("key")}<span><b>Its model key</b><small>a subscription connection. On this venue the agent can read its credentials, and the forge is on the egress allowlist</small></span></li>
+  <li>{sm("shield")}<span><b>2 variables of web&#39;s secret bundle</b><small>{code("EXPORT_API_KEY")} its value, {code("SENTRY_DSN")} its value. {code("NPM_TOKEN")}: the automation&#39;s own won, the bundle&#39;s was not passed</small></span></li>
+  <li>{sm("plug")}<span><b>Its MCP servers</b><small>{code("playwright")}. Whether the job held an access token for one is not recorded</small></span></li>
+  <li>{sm("git")}<span><b>Its forge token</b><small>what it could reach and until when is not recorded yet: waits for #1311</small></span></li>
+</ul>""" + fold("Its sandbox", props([("Venue", "local, on mini1"), ("Policy", "none: an OpenShell run names its mode, providers and placeholders here"), ("Rule hosts", "none: an OpenShell run names each here"),
+                                       ("Private endpoints", "none asked for"), ("Live transcript", "streams from this venue"), ("Bundle, live and steer", "each says why it was skipped, where it was")]), sub="local, no private endpoint") +
+                  note("Names only: no secret value reaches a log, a record or this page. Operators only."), id_="p-wr-could")
+    # The files the run kept (#920): an image small and opened whole, text opened in the console, anything else downloaded.
+    kept_rows = [("exports-newest-first.png", "image", "184 KB"), ("test-output.txt", "text, cleaned of the job&#39;s secrets", "12 KB"), ("exports.har", "download", "310 KB")]
+    kept = wcard("Kept files", '<ul class="wf-att">' + "".join(f'<li><a class="link code" href="#">{n}</a><span class="muted">{k} · {z}</span></li>' for n, k, z in kept_rows) +
+                 '</ul><ul class="plain wf-sys__l"><li>1 not kept: larger than one file may be</li></ul><p class="wf-sys__l">Kept until 8 Jan 14:20.</p>', sub="3", id_="p-artifacts")
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
           ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
-  {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-516"))]), sub="machine, model, session")}
+  {fold("Tokens and dollars", props([("Calls", "31"), ("Tokens", "61,204: 52,110 in, 9,094 out"), ("Cache", "48,300 read, 6,210 written"), ("Credential", "a subscription connection"), ("Token split", "58,900 this run, 2,304 subprocesses"),
+                                    ("Job cap", "none; a capped run has its bar here"), ("Settled", "no dollar hold was reserved")]), sub="61,204 tokens, $0.71 at list price")}
+  {fold("Limits it ran under", props([("Turns", "23 of 60; warning at 70% not queued"), ("Dollars", "no cap of its own"), ("Time", "idle 15 min, stall 10 min, no ceiling"), ("Kept by", "stopped only when idle, stalled or at the ceiling"), ("Last step", "53m ago"), ("Last activity", "52m ago")]), sub="turns, dollars, time")}
+  {fold("Memory and size", props([("Given", "4,096 MiB, 2 cores"), ("Peak", "1,310 MiB"), ("Pressure", "0.4 s some, 0 s full"), ("Peak swap", "0 MiB"), ("The machine offered", "4 slots, 16,384 MiB, 8 cores")]), sub="1,310 of 4,096 MiB")}
+  {fold("Related runs", props([("Parent", "none"), ("Children", "none among the 50 newest runs"), ("Depth", "0"), ("Refused children", "0; a job may queue at most 3"), ("Replica", "none"), ("Recovery of", "none")]), sub="no parent, no child found")}
+  {fold("Under the hood", props([("Machine", "mini1"), ("Venue", "local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Model roles", "strong " + code("claude-sonnet-5-5") + "; left out: cheap; class: a subscription"), ("Exit code", "0"), ("Session", "resumed, kept for the next run on web#516"), ("Plan", "none"), ("Read from", "this host&#39;s run history")]) +
+        '<h3 class="wf-h3">Raw log</h3><p>What its container printed, as captured on mini1. It may hold issue text, what people wrote and what its tools printed. The keys and passwords this console finds in the deployment&#39;s settings and known token shapes are blanked out. A secret that only the job held can still stand in it.</p><div class="tk__acts">' + btn("Read its last 200 lines", "", "eye") + '</div>', sub="machine, model, session, raw log")}
   {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
-                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Failed to load", "none")]), sub="from its record (#800)")}
+                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Tools", "9; removed: web_search"), ("Prompt additions", "1, " + code("sha256:7c1e0b4")), ("Used", "frontend-fix (its flow), playwright-check"), ("Failed to load", "none")]), sub="everything it asked for")}
 </aside>"""
     # A run with No limit (#1456): turns and dollars with no "of", and what is still there to stop it, said beside them.
     nolimit = wcard("A run with No limit", f"""{props([("Turns", "74, No limit"), ("Paid", "$3.12 on OpenRouter; No limit of its own, this deployment&#39;s cap is $10.00 a run")])}
@@ -285,9 +350,22 @@ def run_page():
           ("clock", "The idle limit", "15 minutes with nothing done; the stall and time limits too, where they are set"),
           ("pie", "A plan&#39;s window", "for a run on a plan"), ("cancel", "Stop", "a person&#39;s, at any time")])}""" +
                     note("No limit lifts only the automation&#39;s own turn limit and dollar cap. Turns then read as taken, never &#34;of&#34; a number."), id_="p-wr-nolimit", sub="another attempt&#39;s facts (#1456)")
+    run_states = wcard("The page in its other states", f"""<div class="stts">{"".join([
+        state_tile("fix", "It failed, or was refused as it ran", "Outcome opens with why and what to do, and a button to where it is fixed. The rest of the page stays."),
+        state_tile("fix", "Completed, without its flow", "The head and Outcome say it, and What it loaded names each thing that did not load, with the way to where it is fixed."),
+        state_tile(None, "It only read", "No pull request, no checks: Outcome says so, and no change is claimed."),
+        state_tile("fix", "A part could not be read", "That part says so and what would bring it back. It never reads as empty."),
+        state_tile(None, "It ran on another machine", "Kept files come from there while it runs. Its raw log does not: the page names the machine to read it on."),
+        state_tile(None, "No raw log", "Its machine captured none: capture is off unless PI_CAPTURE_JOB_LOGS=1 is set there."),
+        state_tile("fix", "No settings file beside the console", "The raw log is still shown. Beside it stands that this console does not know the deployment&#39;s keys there, so they may stand in it."),
+        state_tile(None, "Refused before its container", "It read nothing and left nothing: no workspace, no shell and no chat is offered."),
+        state_tile(None, "Its record does not tell", "&#34;Not recorded&#34;, for what started it, its parent, its session or its steps. Never a guess, and never &#34;none&#34;."),
+        state_tile(None, "A newer release wrote its record", "Its outcome, times, project and machine, and the sentence that says why there is no more."),
+        state_tile(None, "On a read-only console", "Everything is there to read, the raw log too. No button changes anything."),
+        state_tile(None, "As a viewer", "The task by its number, the outcome, the steps without pi&#39;s notes, what it loaded, the kept files and This work, with what each run of the task cost, this one too. Never this attempt&#39;s tokens and how its cost is made up, a secret&#39;s name, the sandbox, the transcript or the raw log, and the banner at the top names all of it.")])}</div>""", id_="p-wr-states", sub="drawn here, not on the page")
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}</div><div class="wf-stack">{side}{nolimit}</div></div>' + review_states)
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}{kept}</div><div class="wf-stack">{side}{nolimit}</div></div>' + review_states + run_states)
     return wshell("Tasks", ["Tasks", "web#516", "Attempt gh-4c2e"], inner)
 
 
@@ -451,7 +529,7 @@ ISSUES = [
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it would change, and Wake only its own workflow: tiles until then; How it runs, whose steps start no job yet), WorkAutomations (release-watch, opened)"),
-    (1271, "Runs: a Kept pages tab", "WorkRuns (its tab)"),
+    (1271, "Runs: a Kept pages tab", "WorkKeptPages"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
@@ -487,11 +565,11 @@ ISSUES = [
     (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkRequests, WorkTask, WorkCouncil"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
-    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPage, WorkSandboxes"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
-    (1364, "Build 9: the Assistant", "WorkAssistant"),
+    (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "deletes design/legacy"),
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
@@ -511,9 +589,11 @@ ISSUES = [
     (1569, "Follow-ups for an automation that holds a secret", "WorkChain (An automation that holds a secret)"),
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
     (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomes (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
-    (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkDecisions, WorkProject (Goal)"),
+    (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHome (What a goal waits for, Needs you), WorkRequests, WorkNeedsYou (What a person does with it), WorkRoadmap (Decisions), WorkProject (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
+    (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLogins"),
+    (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -660,19 +740,22 @@ README2 = {
 
 {FIX}
 """,
-"WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the question runs keep asking with pi's drafted fix.
+"WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
 
-{P2}
+**Built by #1360, part of #1352.** Delivered waits for #1308 and the drafted sentence for #1314: the page draws one tile for each, naming its issue, and no number stands in for one. The Outcomes tab comes with #1308.
 
 **How a person uses it.**
-- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
-- **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost (a running one shows its limit, and what it spent once it ends) and a relative time. Filter to what needs you or what failed.
-- **Delivered, last 7 days** (#1308).
-- **Questions runs keep asking** (#1314): a group a person named, how often, a sentence drafted by a run for the automation's instructions, Try on kept runs, Add to instructions.
+- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
+- **Find a run**: the filter row of WorkShell on the page's ground. A search by repository, target or job id; the projects with the runs of theirs that ended in the last 24 hours; the outcome; and under More filters the forge, reason, flow, trigger, host, venue, model and repository, each a list of what those runs hold. What is applied stands under it as chips, each to take off, with Clear filters. The address keeps it all.
+- **The last 24 hours**: how many runs ended each way, each a link to them, and what they settled. A count that is not whole says *at least*.
+- **Every attempt**: one status mark (#1325), the run, its task with how it ended and why, what started it and its model, the machine and its venue, how long, what was paid or the plan it ran on with its tokens and cap, and when. A row for each day. A reason this release does not know is shown as itself, *no explanation yet*. All, Awaiting input, Failed, Only problems (everything that did not complete). Newest and Older go by time.
+- **The foot** says where the list was read from and what may be missing.
+- **Delivered, last 7 days** waits for #1308.
+- **Questions runs keep asking**: the groups of Zero touch with the most questions this week, for operators. Each question of a set (#1566) counts on its own.
 
-**Panels.** `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
+**Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
-**The server provides.** Run records with their tasks; outcome records (#1308); Zero touch's question groups and a drafted fix (#1314).
+**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups. Later: outcome records (#1308) and a drafted sentence (#1314).
 
 **Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
 
@@ -680,20 +763,27 @@ README2 = {
 """,
 "WorkRun": f"""One attempt on a task: its outcome, what pi did, what the agent could read, and the machinery folded.
 
-{P2}
+**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change and the first pass wait for #1308, the forge token's reach and an automation's own secrets for #1311, and the page says so.
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
 - **The review** (`p-wr-review`, #1310), on an automation that has one: a second agent read the change once its checks had passed, once for each head, so a red build costs no review. Its verdict and the head it was given for; when; its run and its cost against its own cap; and what it found, 10 at most, a key and one line each, which can stand under an approval too. Nothing of it is posted on the forge, and an approval merges nothing. Where the automation holds a merge grant, the grant's review and this one are the same review, once a head: here the skill `review`, at most $0.30, on the Merging tab as WorkMerging draws it.
 - **The review in its other states** (`p-wr-review-states`): rejected, where the findings go back to the job as a follow-up with the cause review, counting toward the same 3 rounds; the same keys twice, where the task asks how it should end; a job image from before findings, whose verdict stands alone and sends nothing back; waiting for its checks, or for two looks at the same head where a repository has none; not reviewed, which is no rejection; follow-ups off; a viewer, who reads the word and how many; no review, with the way to add one.
-- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
+- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive, the project's council. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
-- **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
-- **The side**: the task, the attempt, what started it, time, turns taken of its limit, cost, and follow-ups (#1309). A run whose automation has **No limit** (#1456, `p-wr-nolimit`) shows the turns it took with no "of", and what can still stop it: No limit lifts only the automation's own turn limit and dollar cap, so the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so. Under the hood folds the machine, model, what it loaded and its session.
+- **Failed tool calls and the terminal's chat** (#1201, #647), folded under the steps: the last failed calls with what each asked and its error, kept after the transcript is gone; and `pi-dispatch chat <job id>`, or why this run has no session to go on with.
+- **What the agent could read** (#1311), for operators: the model key's source and who held it; the variables of a secret bundle by name, each its value or a placeholder, and a name the automation's own secret shadowed; the MCP servers its record holds, by name, and that whether the job held an access token for one is not recorded; what waits for #1311 says so. **Its sandbox** is folded there: the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private endpoints, and why a bundle, the live transcript or steering was skipped.
+- **Kept files** (`p-artifacts`, #920): an image small and opened whole, text opened in the console with the note that it was cleaned of the job's secrets, anything else a download; what was not kept and why; until when; on another machine, that machine and why it cannot be asked now. A viewer opens them too, but for a request's own.
+- **The side**: the task, the attempt, what started it (the person who made the task, a drive, a follow-up and for what, an answer, a recovery, a schedule, pi-dispatch itself, and beside it the automation whose settings it ran with), time, turns taken of its limit, cost, and follow-ups (#1309). Under them, folded: **Tokens and dollars** (calls, tokens and cache for each model with the credential's source, the token split, the job cap's bar, a floor written with ≥ and what it settled on), **Limits it ran under** (turns, dollars and time, what each stood on, the last step and activity, and whether its warning at 70% went out), **Memory and size** (the peak against the size given, pressure, swap and what the machine offered), **Related runs** (parent, children, depth, refused children, replicas, recoveries and forks), **Under the hood** and **What it loaded** (what loaded, what was left out and what went wrong, with versions, sources and the prompt additions' hashes).
+- **Let go on by** (#1241), for a run that went on by what its project's council settled: whose council, the vote, that no person answered, and a person's no to it. While the run waits or works the top of the page says it too, with how a person says no: steer or stop it, close the issue, or reply there with the comment phrase and /decline or another /choose.
+- **The raw log**, under Under the hood, for operators: what the run's container printed, read from the machine that captured it and from no other. It is fetched when a person presses, its last 200 lines, drawn as text; it goes to no model, no viewer and no other machine. A run of another machine names that machine; one that captured none says so. What was blanked out or cut is said beside it, never "all of it"; without the deployment's settings file it says that the keys are not known there.
+- **As a viewer**: this attempt's tokens and how its cost is made up, its dollar and time limits, memory, transcript, notes, chat, secrets, sandbox, workspace, session, parent and child runs and raw log are an operator's, and the banner says so. This work is a viewer's too, with what each run of the task cost, this one included.
+- A run whose automation has **No limit** (#1456, `p-wr-nolimit`) shows the turns it took with no "of", and what can still stop it: No limit lifts only the automation's own turn limit and dollar cap, so the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so.
+- **Its other states** (`p-wr-states`): drawn on the card only.
 
-**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`, `p-wr-nolimit`, `p-wr-review-states`.
+**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-artifacts`, `p-wr-props`, `p-wr-nolimit`, `p-wr-review-states`, `p-wr-states`.
 
-**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare.
+**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare. The files it kept, what it loaded, its failed calls, and the end of its captured log, asked for by itself.
 
 **Why it works this way.** "Did it deliver?" comes before "how did it run?".
 
@@ -815,7 +905,7 @@ CARDS2 = [
     ("WorkProjects", 1100, 1440, "Projects as cards: goal, lanes, delivered, spend, health", "Projects", projects_page),
     ("WorkProject", 1500, 1440, "A project's Overview: goal, board, delivered, health, knowledge, council, views", "Project api", project_page),
     ("WorkSkills", 1200, 1440, "A project's skills and the steps each declares in its SKILL.md", "Project web, Skills", skills_page),
-    ("WorkRuns", 1000, 1440, "Runs: every attempt with a status mark, delivered work, a drafted fix", "Runs", runs_page),
+    ("WorkRuns", 1000, 1440, "Runs: every attempt with a status mark, its filters, the questions runs keep asking", "Runs", runs_page),
     ("WorkRun", 1200, 1440, "One attempt: outcome, what pi did, what the agent could read", "Attempt gh-4c2e", run_page),
     ("WorkFleet", 1000, 1440, "Fleet: machines with labels and versions, what is in line and its lever", "Fleet", fleet_page),
     ("WorkSpend", 1000, 1440, "Spend: what it cost and what it delivered, by day and project", "Spend", spend_page),

@@ -147,7 +147,7 @@ pi-dispatch mcp status
 pi-dispatch mcp logout notion
 ```
 
-Only a person can sign in or out. No agent can, and neither can the fleet chat.
+Only a person can sign in or out. No agent can, and neither can the Assistant.
 
 **An app of your own.** Some vendors register nobody by themselves. The sign-in then asks for a client id and secret: create
 an OAuth app at the vendor, give it the return address `http://127.0.0.1:47264/callback`, and enter its id and secret when
@@ -183,6 +183,10 @@ What these vendors' public pages said on 23 December 2026. No sign-in to a real 
 vendor did; if not, remove pi-dispatch in your account at the vendor. A job that is running keeps the token it has until
 that ends, and is then stopped. Signing in again with another account reaches a running job too, at its next token, and does
 not end the first account's access: sign out before it, or remove pi-dispatch there.
+
+**A sandbox that waits for an answer** ([questions](questions.md#a-sandbox-that-waits)) gets the server's current token before pi goes on,
+however long it waited. If nobody is signed in any more and its token has run out, the sandbox closes and your answer starts a new run,
+which is refused until somebody signs in: the answer is then given back and the question is open again.
 
 **When the vendor ends the access early**, for example because you removed pi-dispatch in your account there, this host only
 learns it at the next renewal. A job that starts before that ends as `mcp-unavailable`: sign in again.

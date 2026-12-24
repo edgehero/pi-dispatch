@@ -262,6 +262,38 @@ ordinary comment job it is.
 What to do: nothing to fix. The run page of the question says which run the first answer started. See
 [questions.md](questions.md).
 
+### council-overruled
+
+Somebody answered `/approve`, `/decline` or `/choose <key>` on an item whose request the project's
+[council](council.md#let-it-decide) had settled, and chose otherwise. It counts against the council. The run the council let go
+on is stopped, or taken out of line if it had not started. Where no worker confirmed the stop, the reply says so, and the run is told
+again every minute until it has ended. No run starts for the answer itself.
+
+What to do: nothing to fix. If the work is still wanted another way, ask for it on the item, or run its automation again.
+
+### council-decided
+
+The same, with the choice the council had made. Nothing starts again.
+
+What to do: nothing to fix. The council's comment on the item names the run.
+
+### council-word-late
+
+The same kind of answer, where by the time a worker read it something else had been asked on the item, or what the council settled was
+no longer kept. An answer is for what stood there when it was written, so it answers nothing and starts no run. Several of them start
+none either.
+
+What to do: look at the item. Where something waits for you there now, answer that.
+
+### council-uncapped
+
+The project's [council](council.md#let-it-decide) had let this run go on, and the worker that took it has no dollar cap for it:
+neither the trigger's `run.maxCostUsd` nor that host's own `PI_MAX_COST_USD`. Nothing started and nothing was spent. The question is
+open again and waits for a person.
+
+What to do: answer the question on the item or in Needs you. Then set `run.maxCostUsd` on the trigger, or `PI_MAX_COST_USD` on every
+host.
+
 ### question-superseded
 
 An answer, or the new run an answer started, belongs to a question that was asked again, replaced by a newer one,
@@ -491,6 +523,28 @@ it mounts neither the private endpoints' folder nor this runtime's grant folder.
 
 What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), which
 replaces the proxy, then run the job again.
+
+### egress-lists-unenforced
+
+The job has hosts of its own to allow or to block (its project's `egress` in `projects.json`, its automation's
+`run.egress`), or this host's `egress-blocklist.conf` blocks some for everyone, and the egress proxy here does not hold
+those lists: it was started before pi-dispatch had them, its rules file was edited, it has not read the rules it mounts,
+it still sees an older copy of the blocklist, or the blocklist was changed and not reloaded. A blocked host would be open
+to the job. Nothing was spent.
+
+What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), then run
+the job again. After a change to `egress-blocklist.conf` by hand, reload the proxy instead (docs/egress.md, "Allow and block
+a host"). `pi-dispatch doctor` says which it is, and what mends it.
+
+### egress-helper-outdated
+
+The egress proxy on this host runs the rules of this release, and the helper program those rules ask
+(`egress-private/endpoint-grant` in the deployment folder) is one from before them. It answers no to every question, so the
+proxy refuses every request of every job, the model provider's among them. It happens where the rules were replaced by hand
+or by a new compose file, and the helper was not. Nothing was spent.
+
+What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), which puts the
+helper back to this release's copy, then run the job again.
 
 ### private-endpoint-venue-unsupported
 
@@ -883,10 +937,11 @@ What to do: rebuild or replace the image with one declaring `mergeReview`. See [
 
 ### job-image-council-unsupported
 
-The image does not declare councils (issue #1240), so its runner cannot ask a council's members for their votes. Nothing was
+The image does not declare councils (issue #1240), or not all of what this one needs, so its runner cannot ask a council's members for their votes. A
+[set of questions](council.md#a-set-of-questions) needs `councilSets` too (issue #1566). Nothing was
 spent, and the request waits for a person, as every request does.
 
-What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+What to do: rebuild or replace the image with one declaring `council`, `councilLooks`, `councilSets` and `exitAuth`. See [councils](council.md).
 
 ### job-image-task-draft-unsupported
 
@@ -1012,6 +1067,22 @@ The trigger asks for a venue (`run.backend`) that this deployment does not allow
 
 What to do: add the venue to `PI_BACKENDS` on the worker, or change the trigger's `run.backend`. See
 [backends.md](backends.md).
+
+### host-requirement-unmet
+
+The trigger's `run.requires` names machine labels, and the machine that took the job does not hold all of them. Nothing
+was spent, and the job is not tried again. The run's page names the label that was missing. It happens in three cases:
+
+- No live machine held the labels when the job was queued. A job is sent to one that does whenever there is one.
+- The label was set on the trigger after the job was queued. A new label binds the jobs already in line, and those were sent
+  without it, so a machine that does not hold it may have taken this one while another machine holds it.
+- The job runs on one machine only, as a schedule and a local command do, or was made by another job, and that machine does not
+  hold the label.
+
+What to do: for a job that was in line when the label was set, run it again: it goes to a machine that holds the label. Else give
+a machine the label, start the one that holds it, or change the trigger's `run.requires`. An `arch:`
+label cannot be given: it is the processor the machine's container runtime names. `pi-dispatch doctor` names every
+trigger no live machine can run. See [triggers.md](triggers.md#which-machine-runs-it).
 
 ### backend-floor-unobserved
 
@@ -2126,6 +2197,24 @@ Refused: the approved session could not be resumed. No approval can be transferr
 
 Check the current approval, its saved session, and the trigger declaration; reload before replying again.
 
+### approval-target-pending
+
+Another run on this item already waits for an approval, so the one this run asked for was not saved, and nothing it asked for was done. Decide the first one, then ask pi again.
+
+Decide the approval that waits on the task's page, then start the task again: pi asks once more.
+
+### approval-change-console
+
+Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.
+
+Open the task in the console: Approve and apply stands under the lines.
+
+### protected-change-refused
+
+The run proposed a change to a protected file that could not be put to a person, several times in a row, so nothing was changed. Look at the run, and make the change yourself or ask again.
+
+Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.
+
 ### job-image-approval-gates-unsupported
 
 Refused: the job image does not declare approval gates. Rebuild the job image with approval support. Not run.
@@ -2608,10 +2697,10 @@ What to do: Check that each member's model in the project's `council` is a chat 
 
 ### council-over-cap
 
-One member's vote, beside reading what the request is about, could cost more than the whole council may, so no member was asked
-and nothing was spent. The council's record says `cap-reached`, and the request waits for a person.
+What every member is asked first, the reading of what the request is about and one member's vote could together cost more than the whole
+council may, so no member was asked and nothing was spent. The council's record says `cap-reached`, and the request waits for a person.
 
-What to do: Raise `maxCostUsd` in the project's `council`: the job's log says what one vote needs (`council_over_cap`,
+What to do: Raise `maxCostUsd` in the project's `council`: the job's log says what it needs to start (`council_over_cap`,
 `needsMicros`, in millionths of a dollar). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's
 own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can
 write. See [councils](council.md#what-it-costs).
@@ -2992,7 +3081,7 @@ then longer, at most a minute apart.
 | Reason | What happened | What to do |
 |---|---|---|
 | `credentials-not-built` | A worker of an earlier release, which did not run a resident's credentials, refused an entry that names them. | Run this release on the entry's worker. |
-| `console-not-local` | The [fleet chat](fleet-chat.md)'s worker is not on the console's host: the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix socket, or the console's tokens file is not on this host. Its worker makes its console token in the console's own tokens file and never sends it off the host. | Name the console host's worker in the entry's `worker`. |
+| `console-not-local` | The [Assistant](fleet-chat.md)'s worker is not on the console's host: the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix socket, or the console's tokens file is not on this host. Its worker makes its console token in the console's own tokens file and never sends it off the host. | Name the console host's worker in the entry's `worker`. |
 | `egress-host-not-allowed` | A host in the entry's `egress` is not on the allowlist. | Add it to `egress-allowlist.conf`, or remove it. |
 | `egress-provider-host` | A writer lists a host where a provider's models are served. | Remove that host: a writer holds no model key. |
 | `private-endpoint-unknown` | The entry names an endpoint `private-endpoints.json` does not declare. | Declare it, or remove it. |

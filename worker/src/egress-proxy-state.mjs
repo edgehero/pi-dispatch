@@ -59,11 +59,11 @@ const VM_PREFIXES = Object.freeze(["/host_mnt/", "/run/desktop/mnt/host/"]);
  * `health` is doctor's advisory line; the rest is this module's.
  */
 export const PROXY_STATE_FORMAT =
-	'--format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}}';
+	'--format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}}';
 
 /** Where the proxy's files are mounted inside it (compose's and `up`'s mounts alike). */
 const SQUID_CONF = "/etc/squid/squid.conf";
-const ALLOWLIST = "/etc/pi-dispatch/allowlist.conf";
+export const ALLOWLIST_TARGET = "/etc/pi-dispatch/allowlist.conf";
 /** The declared model endpoints' rules (issue #503), the path the shipped rules `include`. */
 export const MODEL_ENDPOINTS_TARGET = "/etc/pi-dispatch/model-endpoints.conf";
 
@@ -90,6 +90,18 @@ export const GRANT_HELPER_TARGET = `${PRIVATE_DIR_TARGET}/${GRANT_HELPER_NAME}`;
 export const GRANTS_TARGET = "/etc/pi-dispatch/grants";
 
 /**
+ * Issue #1416: the blocklist, `egress-blocklist.conf` in the deployment folder, a file mounted like the allowlist and
+ * written in place for its reason (a file mount holds the inode); and the refusal log, one file on a tmpfs of its own
+ * inside the proxy, so what a job asked for never touches this host's disk and a flood ends at the tmpfs' size.
+ */
+export const BLOCKLIST_NAME = "egress-blocklist.conf";
+export const BLOCKLIST_TARGET = "/etc/pi-dispatch/blocklist.conf";
+export const REFUSAL_LOG_DIR = "/var/log/pi-egress";
+export const REFUSAL_LOG_PATH = `${REFUSAL_LOG_DIR}/refused.log`;
+/** The tmpfs as every shipped way of starting the proxy spells it: 8 MB, writable by squid's own user. */
+export const REFUSAL_LOG_TMPFS = `${REFUSAL_LOG_DIR}:rw,size=8m,mode=1777`;
+
+/**
  * Whether a copy of the proxy's rules `include`s the model endpoints' file (issue #503): an uncommented include line
  * naming exactly that path. A copy from before #503 does not, and a proxy started on it needs no third mount.
  */
@@ -106,13 +118,75 @@ export function rulesIncludePrivate(text) {
 	return includesPath(text, PRIVATE_INCLUDE_TARGET);
 }
 
+/** A copy of the rules as squid reads its lines: no comment, no blank line, inner whitespace as one space. */
+function directivesOf(text) {
+	return String(text ?? "").split(/\r?\n/).map((line) => line.replace(/^\s*#.*$/, "").trim().replace(/\s+/g, " ")).filter((line) => line !== "");
+}
+
+/**
+ * The rules' decisions, in order (issue #1416): every `http_access` and `include` line, and the ACLs the job's lists and
+ * the blocklist are read by, with this host's own addresses and the refusal log's lines. The ORDER is what makes a block win and what keeps an unlisted name from being resolved, so
+ * a copy is held to the whole list and never to the presence of one line.
+ */
+const LIST_DIRECTIVES = /^(?:http_access |include |external_acl_type |logformat |access_log |logfile_rotate |acl (?:allowed|blocked|job_clear|job_host|SSL_ports|Safe_ports|CONNECT|to_host_local|refused) )/;
+export const LIST_RULES = Object.freeze([
+	`acl allowed dstdomain -n "${ALLOWLIST_TARGET}"`,
+	"acl SSL_ports port 443",
+	"acl Safe_ports port 80",
+	"acl CONNECT method CONNECT",
+	"acl to_host_local dst 127.0.0.0/8 0.0.0.0/32 169.254.0.0/16 10.0.2.2/32 ::1 ::/128 fe80::/10",
+	"logformat pirefused %tS %>la %rm %>rd %>rP %Ss/%03>Hs",
+	"acl refused http_status 403",
+	`access_log stdio:${REFUSAL_LOG_PATH} logformat=pirefused on-error=drop refused`,
+	"logfile_rotate 0",
+	`acl blocked dstdomain -n "${BLOCKLIST_TARGET}"`,
+	`external_acl_type pi_job ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la %DST ${GRANT_HELPER_TARGET}`,
+	"acl job_clear external pi_job pass",
+	"acl job_host external pi_job jobhost",
+	"http_access deny blocked",
+	"http_access deny !job_clear",
+	"http_access deny allowed to_host_local",
+	`include ${PRIVATE_INCLUDE_TARGET}`,
+	`include ${MODEL_ENDPOINTS_TARGET}`,
+	"http_access deny CONNECT !SSL_ports",
+	"http_access allow CONNECT allowed",
+	"http_access deny !Safe_ports !CONNECT",
+	"http_access allow allowed",
+	"http_access deny !job_host",
+	"http_access deny to_host_local",
+	"http_access allow CONNECT SSL_ports",
+	"http_access allow !CONNECT Safe_ports",
+	"http_access deny all",
+]);
+
+/**
+ * Whether a copy of the rules enforces the lists (issue #1416): its deciding lines are exactly the shipped ones, in
+ * order. Any other copy, one from before #1416 or one an operator changed, is not PROVED to, and a job whose lists it
+ * would have to hold is refused before anything is spent (`egress-lists-unenforced`).
+ */
+export function rulesHoldLists(text) {
+	const found = directivesOf(text).filter((line) => LIST_DIRECTIVES.test(line));
+	return found.length === LIST_RULES.length && found.every((line, i) => line === LIST_RULES[i]);
+}
+
+/** Whether a copy of the rules reads the blocklist, whose file must then be mounted: without it squid starts and blocks nothing (measured). */
+export function rulesReadBlocklist(text) {
+	return directivesOf(text).some((line) => line.startsWith("acl ") && line.includes(`"${BLOCKLIST_TARGET}"`));
+}
+
+/** Whether a copy of the rules writes the refusal log. */
+export function rulesLogRefusals(text) {
+	return directivesOf(text).some((line) => line.startsWith("access_log ") && line.includes(REFUSAL_LOG_PATH));
+}
+
 function includesPath(text, path) {
 	return new RegExp(`^[ \\t]*include[ \\t]+${path.replace(/[.]/g, "\\.")}[ \\t]*$`, "m").test(String(text ?? ""));
 }
 
 /**
- * `{ status, health, image, entrypoint, cmd, mounts, networks }` from `PROXY_STATE_FORMAT`'s stdout, or null when it
- * is not that shape. `mounts` is the list as `[{ type, source, destination }]`, `networks` the attached names.
+ * `{ status, health, image, entrypoint, cmd, mounts, tmpfs, networks }` from `PROXY_STATE_FORMAT`'s stdout, or null when
+ * it is not that shape. `mounts` is the list as `[{ type, source, destination }]`, `tmpfs` the paths a tmpfs is mounted at
+ * (null where the runtime did not say), `networks` the attached names.
  */
 export function parseProxyState(stdout) {
 	let body;
@@ -135,6 +209,7 @@ export function parseProxyState(stdout) {
 		entrypoint: strings(body.entrypoint),
 		cmd: strings(body.cmd),
 		mounts: (Array.isArray(body.mounts) ? body.mounts : []).filter((m) => m && typeof m === "object").map((m) => ({ type: String(m.Type ?? ""), source: String(m.Source ?? ""), destination: String(m.Destination ?? "") })),
+		tmpfs: body.tmpfs !== null && typeof body.tmpfs === "object" && !Array.isArray(body.tmpfs) ? Object.keys(body.tmpfs) : body.tmpfs === null ? [] : null,
 		networks: body.networks && typeof body.networks === "object" ? Object.keys(body.networks) : [],
 	};
 }
@@ -156,10 +231,11 @@ const sameList = (a, b) => Array.isArray(a) && a.length === b.length && a.every(
  * mounting the two files is current, as every proxy made before #503 does. `rulesIncludePrivate` does the same for the
  * two folders issue #918 mounts (`rulesIncludePrivate`): the private endpoints' folder and THIS runtime's grant folder,
  * `grantsVenue` (`local` for the Docker proxy, `podman` for the rootless one), since an address is unique within one
- * daemon only. `outOfDate` is true when missing mounts that an include needs are the ONLY drift: the proxy is this
- * folder's, made before #503 or #918.
+ * daemon only. `rulesReadBlocklist` does it for the two mounts of issue #1416: the blocklist, without which
+ * squid starts and blocks nothing (measured), and the tmpfs its refusal log is on. `outOfDate` is true when missing mounts that the rules need are the ONLY
+ * drift: the proxy is this folder's, made before #503, #918 or #1416.
  */
-export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMounts = true, platform = "linux", rulesInclude = false, rulesIncludePrivate = false, grantsVenue = "local" }) {
+export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMounts = true, platform = "linux", rulesInclude = false, rulesIncludePrivate = false, rulesReadBlocklist = false, grantsVenue = "local" }) {
 	const drift = [];
 	if (digestOf(state.image) !== digestOf(EGRESS_PROXY_IMAGE)) drift.push(`it was created from ${state.image || "an unnamed image"}, not the pinned ${EGRESS_PROXY_IMAGE}`);
 	if (!sameList(state.entrypoint, EGRESS_PROXY_ENTRYPOINT)) drift.push(`its entrypoint is ${JSON.stringify(state.entrypoint)}, not the image's ${JSON.stringify(EGRESS_PROXY_ENTRYPOINT)}`);
@@ -180,7 +256,7 @@ export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMoun
 	// EACH BIND ON ITS OWN (round-cap re-review): an unknown one is unknown for itself, and the other expected bind and
 	// every extra mount are still compared; a caller refuses a removal only while an EXPECTED bind is unknown.
 	const vmPath = (source) => VM_PREFIXES.some((prefix) => source.startsWith(prefix)) || platform === "darwin" || platform === "win32";
-	const expected = { [SQUID_CONF]: resolve(cwd, "deploy/egress-proxy.conf"), [ALLOWLIST]: resolve(cwd, "egress-allowlist.conf") };
+	const expected = { [SQUID_CONF]: resolve(cwd, "deploy/egress-proxy.conf"), [ALLOWLIST_TARGET]: resolve(cwd, "egress-allowlist.conf") };
 	const same = (source, want) => {
 		try {
 			return source === want || realpath(source) === realpath(want);
@@ -209,6 +285,16 @@ export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMoun
 			drift.push(`nothing is mounted at ${destination}, where ${want} belongs: ${why}`);
 		}
 	}
+	// Issue #1416: the blocklist, and the tmpfs of the refusal log.
+	if (binds.some((m) => m.destination === BLOCKLIST_TARGET)) expected[BLOCKLIST_TARGET] = resolve(cwd, BLOCKLIST_NAME);
+	else if (rulesReadBlocklist) {
+		includeMissing += 1;
+		drift.push(`nothing is mounted at ${BLOCKLIST_TARGET}, where ${resolve(cwd, BLOCKLIST_NAME)} belongs: this folder's rules read it, and without it squid blocks nothing`);
+	}
+	if (rulesReadBlocklist && Array.isArray(state.tmpfs) && !state.tmpfs.includes(REFUSAL_LOG_DIR)) {
+		includeMissing += 1;
+		drift.push(`no tmpfs is mounted at ${REFUSAL_LOG_DIR}, so what it refuses is not recorded`);
+	}
 	const unknownSources = [];
 	for (const [destination, want] of Object.entries(expected)) {
 		const bind = binds.find((m) => m.destination === destination);
@@ -220,6 +306,7 @@ export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMoun
 	for (const m of state.mounts) {
 		if (m.type === "bind" && Object.hasOwn(expected, m.destination)) continue;
 		if (m.type === "volume" && IMAGE_VOLUMES.includes(m.destination)) continue;
+		if (m.type === "tmpfs" && m.destination === REFUSAL_LOG_DIR) continue;
 		drift.push(`it has a ${m.type || "mount"} at ${m.destination} (from ${m.source || "nowhere named"}) that the shipped proxy does not`);
 	}
 	const unknown = unknownSources.length > 0 ? `${unknownSources.join(", ")} ${unknownSources.length === 1 ? "is a path" : "are paths"} this host cannot resolve (the runtime's own VM's, as Docker Desktop reports its sources), so ${unknownSources.length === 1 ? "that mount cannot" : "those mounts cannot"} be compared from here` : null;

@@ -76,7 +76,7 @@ test("issue #1309: the service follows a pull request's join to its issue, and a
   assert.deepEqual(await down.ofItem("github:acme/web#516"), { unread: true });
 });
 
-test("issue #1309: dispatch_work answers by reference for an agent and the fleet chat alike, with no check name, and refuses what is not a reference", async () => {
+test("issue #1309: dispatch_work answers by reference for an agent and the Assistant alike, with no check name, and refuses what is not a reference", async () => {
   const stored = { "work:i:github:acme/web#516": JSON.stringify(RECORD()) };
   const fleet = { work: makeWorkService({ redis: { get: async (key) => stored[key] ?? null } }), dispose: async () => {} };
   const agent = await readWorkTool("GitHub:Acme/Web#516", { fleet });
@@ -107,6 +107,9 @@ test("issue #1309 part 3: where an item's follow-ups stand is shown in closed wo
   assert.equal(workShown(RECORD()).followUps, null, "an item none was ever due on");
   assert.deepEqual(workFollowUps({ state: { word: HOSTILE, why: HOSTILE, cause: HOSTILE, try: "2", of: HOSTILE, at: HOSTILE }, sent: {} }), { word: null, why: null, cause: null, try: null, of: null, since: null, sent: 0, wouldSend: 0, ran: 0 });
   assert.deepEqual(workFollowUps({ state: { word: "held", why: HOSTILE, cause: "conflict", try: 1, of: 3, at: 5 } }), { word: "held", why: null, cause: "conflict", try: 1, of: 3, since: 5, sent: 0, wouldSend: 0, ran: 0 });
+  const away = { state: { word: "held", why: "machine-away", cause: "checks", try: 1, of: 3, at: 5 } };
+  assert.equal(workFollowUps({ state: { ...away.state, machine: "mini2" } }).machine, "mini2", "issue #1321: a machine by its name");
+  assert.equal(Object.hasOwn(workFollowUps({ state: { ...away.state, machine: HOSTILE } }), "machine"), false);
   // What one task may cost, how many went (one refused at its pickup is none), that no more may, and since when one more is asked for.
   const many = Array.from({ length: 20 }, (_, i) => ({ sig: "f".repeat(64), cause: "checks", pr: 523, try: 1, jobId: `j${i}`, ...(i > 0 && { unrun: true }) }));
   const full = workFollowUps({ state: { ...followUps.state, limit: 6_000_000 }, sent: many, again: { pr: 523, head: "a".repeat(40), at: 4_500 } });

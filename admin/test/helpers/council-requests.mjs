@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { parseCouncilSettings } from "@edgehero/pi-dispatch/council-settings";
+import { councilOf as identityOf, makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { councilIdOfRow, makeCouncilReads } from "../../src/council-view.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { API_COUNCIL, ASK as ASK_TEXT, CARD_REASONS, CARD_VOTES, CONVENTION, PRODUCT, RAISE_TEXT, agreed, ended, oneClass, opened, voting } from "./council-goldens.mjs";
+import { API_COUNCIL, ASK as ASK_TEXT, CARD_REASONS, CARD_VOTES, CONVENTION, DECIDING, PRODUCT, RAISE_TEXT, agreed, ended, hex, oneClass, opened, voting } from "./council-goldens.mjs";
 import { needsFleet, needsSnapshot } from "./needs-goldens.mjs";
-import { TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";
+import { TASKS_NOW, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 import { RECORDS, TEXTS as TASK_TEXTS, taskFleet } from "./task-page-goldens.mjs";
 import { fakeCouncilRedis } from "../../../worker/test/helpers/council-redis.mjs";
 
@@ -131,8 +132,56 @@ const STATES = Object.freeze({
   "tasks-council-advised.operator": async () => drawn("tasks", "", await asked("advised")),
   "needs-council-flagged.operator": async () => drawn("parked", "", await asked("flagged")),
   "needs-council-no-file.operator": async () => drawn("parked", "", { world: await councilWorld({ snapshot: { projects: { invalid: "x" } } }) }),
+  // Let decide by a person (#1241): what was settled with nobody asked, a person's no to one, and a council that is back in shadow by itself.
+  "needs-council-decides.operator": async () => drawn("parked", "", { world: await decidedWorld() }),
+  "needs-council-decides.viewer": async () => drawn("parked", "", { world: await decidedWorld(), role: "viewer" }),
+  "needs-council-decides-agent.viewer": async () => drawn("parked", "", { world: await decidedWorld(), role: "agent" }),
+  "task-council-settled.operator": async () => drawn("task", "item=github%3Aacme%2Fapi%23118", { world: await goingOn() }),
+  "task-council-settled.viewer": async () => drawn("task", "item=github%3Aacme%2Fapi%23118", { world: await goingOn(), role: "viewer" }),
+  // Its run still in line: the same tile, and the Waitlists' Cancel under it.
+  "task-council-line.operator": async () => drawn("task", "item=github%3Aacme%2Fapi%23118", { world: await inLine() }),
+  "overview-council-settled.operator": async () => drawn("overview", "", { world: await inLine() }),
+  "overview-council-settled.viewer": async () => drawn("overview", "", { world: await inLine(), role: "viewer" }),
   "task-council-voting.viewer": () => drawn("task", WEB540, { role: "viewer" }),
   "task-council-unread.operator": async () => drawn("task", API131, { world: await councilWorld({ unread: true }) }),
 });
+/** The run that goes on by what api's council settled on api#118. */
+export const WENT_ON = "gh-council-3c90a1b2c3d4";
+/** A request a council that decides settled by itself (#1241), `hours` ago, and `no` a person's no to it, in that way. */
+export function settledBy({ name, item, project = "api", hours, runId = `gh-council-${hex(name).slice(0, 12)}`, no = null, unstopped = false, ...more }) {
+  const { record, text: said } = settled({ name, item, project, hours, choice: null, council: DECIDING, ...more });
+  return { record: { ...record, outcomes: ["settled"], settled: { at: record.endedAt + 2000, runId }, person: no === null ? null : { choice: null, by: "person", at: record.endedAt + 20 * MIN, ended: no, agreed: false }, ...(unstopped ? { unstopped: { at: record.endedAt + 20 * MIN } } : {}) }, text: said };
+}
+/**
+ * A world whose councils a person let decide: api's, which settled a raise on api#118 and one on api#109 that a person then said no to, and web's, which fell below its bar
+ * and is back in shadow by itself, written by the worker's own switch.
+ */
+export async function decidedWorld({ snapshot = {}, more = [settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }), settledBy({ name: "api-109", item: "api#109", hours: 20, no: "steered" })] } = {}) {
+  const world = await councilWorld({ came: {}, council: DECIDING, more, snapshot });
+  // Which councils settled on an item, as `takeSettle` keeps it beside the settle.
+  for (const { record } of more) world.redis.zsets.set(`council:settled:i:${hex(record.request.item.toLowerCase())}`, new Map([[record.id, record.settled.at]]));
+  const switches = makeCouncilSwitches({ redis: world.redis, now: () => NOW - 26 * HOUR });
+  for (const id of ["api", "web"]) {
+    const entry = world.snapshot.projects.projects.find((p) => p.id === id);
+    const proof = Array.from({ length: 10 }, (_, i) => ({ id: hex(`${id} proof ${i}`), at: NOW - (30 + i) * HOUR, ...identityOf(entry), settles: true, look: true, ask: hex(`${id} ask ${i}`), outcomes: ["would-settle"], person: { agreed: true } }));
+    assert.equal((await switches.open({ project: entry, records: proof, by: "ops", uncapped: [] })).ok, true);
+    if (id === "web") for (const n of [1, 2]) await switches.count({ project: id, id: hex(`web miss ${n}`), at: NOW - 27 * HOUR + n, agreed: false, ask: hex(`web miss ${n}`), ...identityOf(entry) });
+  }
+  return world;
+}
+/** The same while that run is at work on api#118, as the board and the task's page read it. */
+async function goingOn(over = {}) {
+  const base = await needsSnapshot();
+  const { work, active } = await tasksSnapshot({ parked: base.parked, running: [{ jobId: WENT_ON, queue: "pi-jobs", target: "acme/api#118", kind: "github", flow: "fix", project: "api", host: "mini1", triggerIndex: 1, startedAt: ago(56 * MIN) }] });
+  return decidedWorld({ snapshot: { work, active }, ...over });
+}
+
+/** The same with that run in line behind a busy slot. */
+export async function inLine(over = {}) {
+  const base = await needsSnapshot();
+  const { work, active, waiting } = await tasksSnapshot({ parked: base.parked, waiting: [waitRow({ jobId: WENT_ON, item: "github:acme/api#118", project: "api", state: "waiting", bucket: "slot", queue: "pi-jobs", queuedAt: ago(4 * MIN), attemptsMade: 0, stalled: 0 })] });
+  return decidedWorld({ snapshot: { work, active, waiting }, ...over });
+}
+
 export const COUNCIL_REQUEST_DRAW = STATES;
 export const COUNCIL_REQUEST_STATES = Object.freeze(Object.keys(STATES));

@@ -2,6 +2,7 @@
 // and stopped answering, on fakes. A paid enqueue has two phases. The connect is timed, and past its bound nothing was
 // sent. The add is not: its client's command bound decides alone, and what it throws once it was started is never
 // worded as "nothing was queued", unless Valkey itself refused it.
+import { lostField } from "@edgehero/pi-dispatch/host-lost";
 import { CHANGES_NOT_KNOWN } from "@edgehero/pi-dispatch/git-dirty";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -496,7 +497,7 @@ test("the previews of a re-run, a parked answer and Fire now end at their bound 
   const rerun = await timed(planRerun({ ...common, jobId: "gh-1", now: at }));
   assert.deepEqual(rerun.res, { refusal: "could not read the run or its job (no answer within 0.06 seconds); nothing was queued", unread: true });
   const parked = await timed(planParkedAnswer({ ...common, jobId: "gh-1", text: "yes", by: "rob", triggersPath, runsFn: async () => [], now: at }));
-  assert.deepEqual(parked.res, { refusal: "could not read the parked run or its job (no answer within 0.06 seconds); nothing was queued" });
+  assert.deepEqual(parked.res, { refusal: "could not read the parked run or its job (no answer within 0.06 seconds); nothing was queued", unread: true });
   const fire = await timed(planTriggerFire({ index: 0, triggersPath, url: "redis://x", env: {}, grantsEnv: {}, queueFn, parseConnectionFn, admissionFn: async () => ({}), planTimeoutMs: BOUND, now: at }));
   assert.deepEqual(fire.res, { unreachable: "The deployment's queue could not be read. Nothing was queued." });
   for (const { ms } of [rerun, parked, fire]) assert.ok(ms < 1500, `${ms} ms`);
@@ -1129,6 +1130,11 @@ test("the look for a run that is already queued matches by what a job's data or 
   };
   const asked = [];
   const queue = { getJobs: async (states, start, end) => (asked.push([states, start, end]), byState[states[0]] ?? []) };
+  // Issue #1422: a run that waits for its machine is in no state of these, and runs once more.
+  const lostRun = { id: "local-lost", timestamp: NOW - 5_000, data: { kind: "local", folder: "/srv/a", flow: "mend" } };
+  const redis = { smembers: async () => ["mini1"], hgetall: async () => ({ [lostField("pi-jobs", lostRun)]: JSON.stringify({ v: 1, host: "mini1", queue: "pi-jobs", id: lostRun.id, born: lostRun.timestamp, attemptsMade: 1, at: NOW, began: NOW, cause: "disk-full", container: "pi-job-x", venue: "local" }) }) };
+  const losing = { getJobs: async () => [], name: "pi-jobs", client: Promise.resolve(redis), getJob: async (id) => (id === lostRun.id ? lostRun : undefined) };
+  assert.deepEqual(await queuedAlready([losing], ALREADY_MATCH.local({ folder: "/srv/a", flow: "mend" })), { jobId: "local-lost", queuedAt: NOW - 5_000 });
   // A local run: this flow in this folder, whatever its task; the newest of them.
   assert.deepEqual(await queuedAlready([queue], ALREADY_MATCH.local({ folder: "/srv/a", flow: "fix" })), { jobId: "local-bbbb", queuedAt: NOW - 60_000 });
   assert.deepEqual(asked.slice(0, 5), ["active", "waiting", "prioritized", "delayed", "paused"].map((state) => [[state], 0, 200]), "each state by itself, one more than the bound");

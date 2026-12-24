@@ -286,7 +286,7 @@ test("init's ladders name no file the folder does not have, docker and podman (#
 test("init's file column is as wide as the longest name, so every note starts in one column (#480)", () => {
 	const { text } = nextFor({});
 	const rows = text.slice(0, text.indexOf("\nNext:")).split("\n").filter(Boolean);
-	assert.equal(rows.length, 18, text); // 11 since issue #499 scaffolds projects.json; 18 since #918 adds its file, folders and their two files
+	assert.equal(rows.length, 19, text); // 18 since #918 adds its file, folders and their two files; 19 since #1416 adds the blocklist
 	const starts = new Set(rows.map((row) => row.match(/^\S+\s+\S+\s+/)[0].length));
 	assert.equal(starts.size, 1, `every note starts in one column:\n${rows.join("\n")}`);
 	assert.ok(rows.some((row) => row.includes("egress-private/private-endpoints.conf ")), "the longest name, 36 characters, is followed by a space before its note");
@@ -307,7 +307,7 @@ test("init never writes through a dangling symlink: every scaffold is kept, and 
 	const dir = tmp();
 	const outside = tmp();
 	mkdirSync(join(dir, "deploy"));
-	const names = [".env", "triggers.json", "pause-windows.json", "pi-packages.json", "subscriptions.json", "scoped-limits.json", "model-endpoints.json", "model-endpoints.conf", "egress-allowlist.conf", "deploy/egress-proxy.conf"];
+	const names = [".env", "triggers.json", "pause-windows.json", "pi-packages.json", "subscriptions.json", "scoped-limits.json", "model-endpoints.json", "model-endpoints.conf", "egress-allowlist.conf", "egress-blocklist.conf", "deploy/egress-proxy.conf"];
 	for (const name of names) symlinkSync(join(outside, name.replace("/", "-")), join(dir, name));
 	const { out, text } = capture();
 	assert.equal(runInit(dir, { out, newPassword: () => PASSWORD }), 0);

@@ -2,6 +2,7 @@ import { LOCAL_EVENT_ID_RE } from "./local-event-identity.mjs";
 import { SELECTOR_NAME_MAX, SELECTOR_NAMES_MAX, selectorNameReadable } from "./deferred-start.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "./model-endpoints.mjs";
+import { ARCH_LABELS, REQUIRES_MAX, isRequirableLabel } from "./capabilities.mjs";
 import { LOCKS_MAX, LOCK_NAME_RE } from "./named-locks.mjs";
 import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { validateAnswerRules, validateStandingAnswers } from "./answerer.mjs";
@@ -45,6 +46,7 @@ export { isResidentsNearMiss };
 import { BACKEND_NAMES, backendFor, servesOf } from "./backends.mjs";
 import { SCHEDULER_JOB_ID_OVERHEAD, SLOT_DIGITS_MAX } from "./bullmq-internals.mjs";
 import { EGRESS_ENV_VARS, WORKER_ONLY_SECRET_VARS, configError } from "./config.mjs";
+import { isEgressNearMiss, parseEgressBlock } from "./egress-names.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { LEFT_OUT_NAMES_MAX, LOADED_JOB_TOOLS, LOADED_OVERLAY_NAME_RE, LOADED_TOOL_NAME_RE } from "./loaded-record.mjs";
 // SKILL_NAME_RE is the single-sourced skill charset (flow-gate exports it for exactly this reason:
@@ -61,6 +63,7 @@ import { validateModelRef } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { validateApprovalConfig } from "./approval-policy.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 // The project id rule, from its import-free module, so a bundle's `project` is held to the one rule projects.json is.
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { PROVIDER_STEERING_VARS } from "./provider-steering.mjs";
@@ -457,6 +460,11 @@ export const TRIGGERS_FILE_VERSION = 24;
  * `medium`, on a run that records as clean. Stamped, every older worker holds every job, an older receiver keeps its last
  * good file (whose jobs take the level at a current worker's pickup), and the level is never lost on the way.
  *
+ * `egress` (issue #1416), at 24: an older loader drops the list, and every job of the automation is refused at the hosts a
+ * person opened for it, on a run that says nothing of the list. Stamped, an older worker holds the job for an upgrade.
+ *
+ * `requires` (issue #1321), at 24: an older loader drops the list, so its receiver places the trigger's jobs on any machine
+ * and an older worker runs them there, on a machine without what they were written for, on a run that records as clean.
  * `healthRepair` (issue #1316), at 24: an older loader drops it and records nothing, while the file reads as a repair being
  * compared, and the record a person decides on would have holes nobody could see.
  *
@@ -468,7 +476,7 @@ export const TRIGGERS_FILE_VERSION = 24;
  *
  * `proposeViews` (issue #1328), at 24: an older receiver would queue the job without the tool its trigger offers.
  */
-export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, healthRepair: 24 });
+export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, healthRepair: 24 });
 
 /**
  * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
@@ -515,12 +523,19 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  *
  * `followUp` (issue #1568), at 24 when `maxTries` allows a task more than the three rounds an older loader knows, which refuses the
  * number and with it the whole file. A file with 1 to 3 keeps its version.
+ *
+ * `gates` (issue #1571), at 24 when it names `protected-change`: to an older loader that is one more approval in words, so its runs
+ * would ask a person for a change nothing then applies. Any other list keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
 	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
+	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 24 : 1,
+	// Issue #1567: a lock written as an object, `{ "name": ..., "whilePaused": ... }`, at 24. An older loader takes names alone and
+	// refuses the whole file as broken; stamped, its worker waits and its receiver keeps the file it had. A list of names keeps its version.
+	locks: (locks) => Array.isArray(locks) && locks.some((lock) => lock !== null && typeof lock === "object") ? 24 : 1,
 });
 
 /** Whether an answer rule or the zeroTouch block declares a provider key (issue #1013), either of its two fields. */
@@ -841,6 +856,7 @@ function normalizeKind(entry, index, path, state) {
 	validateQuotaReserve(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	validateCouncilSwitch(run, on.type, at, path);
+	validatePauseHours(run, on.type, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
 	if (!localEvent) {
 		for (const key of ["forge", "debounceSeconds", "reviewAuthors", "closeActors"]) {
@@ -1137,14 +1153,16 @@ function normalizeCronForge(on, run, index, path, state) {
 	const excludeExtensionTools = validateExcludeExtensionTools(on, run, at, path);
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
+	const egress = validateEgress(on, run, at, path);
 	const locks = validateLocks(on, run, at, path);
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
+	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	const mergeGrant = validateMergeGrant(run, "cron");
 	const review = validateReview(run, "cron");
 	return {
 		on: { type: "cron", id, pattern },
-		run: { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(steer !== undefined && { steer }) },
+		run: { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(steer !== undefined && { steer }) },
 	};
 }
 
@@ -1223,8 +1241,10 @@ function normalizeCron(on, run, index, path, state) {
 	const excludeExtensionTools = validateExcludeExtensionTools(on, run, `cron trigger "${id}"`, path);
 	const mcp = validateMcp(on, run, `cron trigger "${id}"`, path, { kind: "local" });
 	const privateEndpoints = validatePrivateEndpoints(on, run, `cron trigger "${id}"`, path);
+	const egress = validateEgress(on, run, `cron trigger "${id}"`, path);
 	const locks = validateLocks(on, run, `cron trigger "${id}"`, path);
 	const thinkingLevel = validateThinkingLevel(on, run, `cron trigger "${id}"`, path);
+	const requires = validateRequires(on, run, `cron trigger "${id}"`, path);
 	// Validated since #502; before it these three were copied untouched, so `run.provider: 7` loaded.
 	const ref = validateRunModel(on, run, `cron trigger "${id}"`, path);
 	// Issue #505: the portfolio flag. Strictly boolean, the house rule (`run.github`'s reason: a truthy string must not
@@ -1242,7 +1262,7 @@ function normalizeCron(on, run, index, path, state) {
 	// freeze today's default into every stored repeatable.
 	return {
 		on: { type: "cron", id, pattern },
-		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(roadmap !== undefined && { roadmap }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
+		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(roadmap !== undefined && { roadmap }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
 	};
 }
 
@@ -1698,6 +1718,31 @@ function validateCouncilSwitch(run, onType, at, path) {
 	if (typeof run.council !== "boolean") throw configError(`${at}: run.council must be true or false: ${path}`);
 	if (onType === "watch") throw configError(`${at}: run.council is not available on a watch rule: ${path}`);
 	if (run.command !== undefined) throw configError(`${at}: run.council is not available with run.command: a command asks no person anything, so no council has a request of its to look at: ${path}`);
+}
+
+/** The longest a sandbox waits paused for an answer (issue #1567), in whole hours: `run.pauseHours`' range is 1 to this. */
+export const PAUSE_HOURS_MAX = 24;
+
+/**
+ * `run.pauseHours` (issue #1567, `REQ-QUESTION-PAUSE`): how many hours the sandbox of a run that asked waits paused for the answer,
+ * a whole number from 1 to `PAUSE_HOURS_MAX`. Absent, nothing waits: the run ends when it asks, as before. Beside
+ * `run.awaitInput: true` alone, in either mode, since a run that cannot ask has nothing to wait for. Refused with
+ * `run.command` and `run.replicas`, which ask nobody, and on a watch rule, whose closed set of `run` keys refuses it in every loader.
+ *
+ * NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the worker that runs the job reads it from its own triggers file at
+ * pickup, by the entry the job's question will be checked against (triggers-file.mjs `makeFindQuestionPause`), so no receiver,
+ * poller or job builder needs it and none can drop it. No version row: an older loader drops the key, and an older worker ends the
+ * run at its question, which is what the absence it reads means.
+ */
+function validatePauseHours(run, onType, at, path) {
+	for (const key of Object.keys(run)) {
+		if (key !== "pauseHours" && ["pausehours", "pausehour", "hourspaused", "pausefor", "keeppaused"].includes(mcpKeySkeleton(key))) throw configError(`${at}: run.${key} is not a field -- did you mean run.pauseHours? A near miss is refused rather than dropped, since the run would end at its question while the file reads as though it waits: ${path}`);
+	}
+	if (run.pauseHours === undefined) return;
+	if (!Number.isSafeInteger(run.pauseHours) || run.pauseHours < 1 || run.pauseHours > PAUSE_HOURS_MAX) throw configError(`${at}: run.pauseHours must be a whole number of hours from 1 to ${PAUSE_HOURS_MAX} (got ${JSON.stringify(run.pauseHours)}); leave it out to end the run at its question: ${path}`);
+	if (onType === "watch") throw configError(`${at}: run.pauseHours is not available on a watch rule: ${path}`);
+	if (run.command !== undefined || run.replicas !== undefined) throw configError(`${at}: run.pauseHours cannot be combined with ${run.command !== undefined ? "run.command" : "run.replicas"}, whose runs ask nobody a question: ${path}`);
+	if (run.awaitInput !== true) throw configError(`${at}: run.pauseHours needs run.awaitInput: true, since only a run that may ask a question waits for its answer: ${path}`);
 }
 
 /**
@@ -3146,6 +3191,25 @@ function validatePrivateEndpoints(on, run, at, path) {
 	return [...ids];
 }
 
+/**
+ * `run.egress` -- the hosts this automation's jobs may reach beside everyone's (issue #1416, `INT-EGRESS-POLICY-CONTRACT`):
+ * `{ allow: [...] }`, 1 to 32 host names (egress-names.mjs), or undefined. It only adds: what an automation may not reach is its
+ * project's or everyone's to say, and a block at either wins over this list. A GRANT like `run.privateEndpoints`, so a person
+ * alone writes it (`wideningFieldRefusal`), and a near miss is refused for the same reason: a dropped list runs the job without
+ * the host its flow was written against while the file reads as though it were open.
+ *
+ * Not in the job's data: the worker reads it from the live file for as long as the job runs (`makeTriggerEgress`), so a host a
+ * person adds or takes away reaches the jobs that already run.
+ */
+function validateEgress(on, run, at, path) {
+	for (const [label, source] of [["run", run], ["on", on]]) {
+		for (const key of Object.keys(source ?? {})) {
+			if (isEgressNearMiss(key) || (label === "on" && key === "egress")) throw configError(`${at}: ${label}.${key} is not a field -- did you mean run.egress, with "allow" in it? A list the loader drops runs the job without its hosts while the file reads as though it named them, so a near miss is refused rather than dropped: ${path}`);
+		}
+	}
+	return run?.egress === undefined ? undefined : parseEgressBlock(run.egress, `${at}: run.egress`, path, { lists: ["allow"] });
+}
+
 // Only operator-chosen names may become fleet keys. Use the same repository grammar for
 // configuration and delivery, and the same case folding on the receiver and every worker.
 function githubLockKey(repo) {
@@ -3178,10 +3242,31 @@ function validateRepositoryLock({ on, run, ...entry }, at, path) {
 	return { default: rule.default, byRepo };
 }
 
+/** What a paused sandbox does with a lock (issue #1567): `keep` it for a while and then end, or `give-back` it at once. */
+export const LOCK_WHILE_PAUSED = Object.freeze(["keep", "give-back"]);
+
+/** The names of a `run.locks` list, whose entries are names or, as the file writes them (issue #1567), `{ name, whilePaused? }`. */
+export function lockNames(locks) {
+	return Array.isArray(locks) ? locks.map((lock) => (lock !== null && typeof lock === "object" ? lock.name : lock)) : locks;
+}
+
+/**
+ * What each lock a job of `run` takes on `repo` does while its sandbox waits paused (issue #1567), as `{ name: "keep" | "give-back" }`.
+ * A lock of `run.locks` guards something its holder may have left half changed (a test stack, a device), so it is kept unless its
+ * entry says `"whilePaused": "give-back"`. A lock of `run.repositoryLock` only makes runs take turns, so it is given back. Read off
+ * the entry as the file writes it: the list a job carries is names alone.
+ */
+export function lockPauseRules(run, repo) {
+	const names = selectedLocks(run, repo);
+	if (!Array.isArray(names)) return {};
+	if (run.repositoryLock) return Object.fromEntries(names.map((name) => [name, "give-back"]));
+	return Object.fromEntries(run.locks.map((lock, i) => [names[i], lock?.whilePaused === "give-back" ? "give-back" : "keep"]));
+}
+
 /** All possible names for inventory and stale-claim cleanup. A mapped job takes only one. */
 export function declaredRunLocks(run) {
 	const rule = run?.repositoryLock;
-	return rule ? [...new Set([rule.default, ...Object.values(rule.byRepo)])] : (run?.locks ?? []);
+	return rule ? [...new Set([rule.default, ...Object.values(rule.byRepo)])] : (lockNames(run?.locks) ?? []);
 }
 
 /** The console also draws files that failed validation. Never project raw entries from a bad map. */
@@ -3198,7 +3283,7 @@ export function repositoryLockDisplay(entry) {
 /** The list to carry or take live. Undefined for no lock, null for a missing or invalid mapped target. */
 export function selectedLocks(run, repo) {
 	const rule = run?.repositoryLock;
-	if (!rule) return run?.locks;
+	if (!rule) return lockNames(run?.locks);
 	const key = githubLockKey(repo);
 	return key === null ? null : [rule.byRepo[key] ?? rule.default];
 }
@@ -3228,7 +3313,9 @@ export function isLocksNearMiss(key) {
  * `run.locks` -- the named locks this trigger's jobs hold while they run (issue #1394, `REQ-NAMED-LOCKS`): every job of every
  * trigger that names the same lock runs one at a time, whichever repository, item or host it is for, oldest first.
  *
- * NAMES ONLY, up to `LOCKS_MAX`, each `LOCK_NAME_RE`. A lock needs no declaration elsewhere: naming it on two triggers is
+ * Up to `LOCKS_MAX`, each a name (`LOCK_NAME_RE`) or, since issue #1567, `{ "name": ..., "whilePaused": "keep" | "give-back" }`,
+ * which says what a paused sandbox does with it (`lockPauseRules`). The normalized list is the names alone, which is what a job
+ * carries: the worker that pauses reads the rule from its own file, by the entry it checks before it wakes. A lock needs no declaration elsewhere: naming it on two triggers is
  * what makes their jobs wait for each other. A near miss is refused, `run.privateEndpoints`' sweep and its reason: a
  * dropped list runs the job beside the job it was meant to wait for, while the file reads as though it named the lock.
  *
@@ -3260,7 +3347,13 @@ function validateLocks(on, run, at, path, { replicas } = {}) {
 	if (locks.length > LOCKS_MAX) throw configError(`${at}: run.locks names ${locks.length} locks, more than ${LOCKS_MAX}: ${path}`);
 	const seen = new Set();
 	for (let i = 0; i < locks.length; i++) {
-		const name = locks[i];
+		const written = locks[i];
+		const object = written !== null && typeof written === "object" && !Array.isArray(written);
+		if (object) {
+			for (const key of Object.keys(written)) if (key !== "name" && key !== "whilePaused") throw configError(`${at}: run.locks[${i}].${key} is not a field of a lock, which has a name and a whilePaused: ${path}`);
+			if (written.whilePaused !== undefined && !LOCK_WHILE_PAUSED.includes(written.whilePaused)) throw configError(`${at}: run.locks[${i}].whilePaused must be "keep" or "give-back" (got ${JSON.stringify(written.whilePaused)}): ${path}`);
+		}
+		const name = object ? written.name : written;
 		if (typeof name !== "string" || !LOCK_NAME_RE.test(name)) {
 			throw configError(`${at}: run.locks[${i}] must be a lock name: 1 to 32 of a-z, 0-9 and - (got ${JSON.stringify(name)}): ${path}`);
 		}
@@ -3270,7 +3363,7 @@ function validateLocks(on, run, at, path, { replicas } = {}) {
 	if (replicas !== undefined) {
 		throw configError(`${at}: run.locks cannot be combined with run.replicas: replicas race several sandboxes on one item at once, and a lock runs the jobs that name it one at a time: ${path}`);
 	}
-	return [...locks];
+	return lockNames(locks);
 }
 
 /** The spellings of `run.thinkingLevel` a key is refused for, compared after `mcpKeySkeleton` (issue #1409). */
@@ -3321,6 +3414,70 @@ function validateThinkingLevel(on, run, at, path) {
 		throw configError(`${at}: run.thinkingLevel must be one of ${FORK_THINKING_LEVELS.join(", ")}; leave it out for pi's default: ${path}`);
 	}
 	return level;
+}
+
+/** The spellings of `run.requires` a key is refused for, compared after `mcpKeySkeleton` (issue #1321). */
+const REQUIRES_NEAR_MISSES = Object.freeze(["requires", "require", "required", "requirement", "requirements", "hostlabel", "hostlabels", "machinelabel", "machinelabels", "requirelabels", "requireslabels", "runson"]);
+
+/**
+ * Whether `key` is refused as a spelling of `run.requires` rather than dropped (issue #1321): `isLocksNearMiss`'s two
+ * rules, plain ASCII by its skeleton and any other script by position, over this field's spellings.
+ */
+export function isRequiresNearMiss(key) {
+	if (key === "requires") return false;
+	if (/^[\x20-\x7E]*$/.test(key)) return REQUIRES_NEAR_MISSES.includes(mcpKeySkeleton(key));
+	const chars = [...key.toLowerCase()].filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+	return REQUIRES_NEAR_MISSES.some((spelling) => spelling.length === chars.length && chars.every((ch, i) => !/[a-z0-9]/.test(ch) || ch === spelling[i]));
+}
+
+/**
+ * `run.requires` -- the labels a machine must hold to run this trigger's jobs (issue #1321, `REQ-MACHINE-LABELS`): 1 to
+ * `REQUIRES_MAX`, and ALL of them. Each is a label a person gave a machine (`MACHINE_LABEL`), or `arch:arm64` or
+ * `arch:amd64`, which a machine has by itself.
+ *
+ * Whether any machine holds them is not asked here, `run.backend`'s rule: the labels are each host's own setting, and a
+ * reviewed file must not be refused over one. Doctor and the automation's page say when no live host does, and a worker
+ * without one refuses the job before it spends (`host-requirement-unmet`).
+ *
+ * Another `arch:` value is refused by name: no machine will ever say it. A near miss is refused, `run.locks`' sweep and
+ * its reason: a dropped list runs the job on a machine without what it was written for, while the file reads as though it
+ * asked. A watch rule takes none: its own allowlist refuses any key it does not know.
+ */
+function validateRequires(on, run, at, path) {
+	for (const [label, source, exactIsLegal] of [
+		["run", run, true],
+		["on", on, false],
+	]) {
+		for (const key of Object.keys(source ?? {})) {
+			if (exactIsLegal ? isRequiresNearMiss(key) : key === "requires" || isRequiresNearMiss(key)) {
+				if (!/^[\x20-\x7E]*$/.test(key)) {
+					throw configError(`${at}: ${label}.${JSON.stringify(key)} is not a field: a key outside plain ASCII with no plain letter other than run.requires' can be drawn exactly like it, which the loader would drop while the file reads as though it required a label. Write field names in plain ASCII: ${path}`);
+				}
+				throw configError(`${at}: ${label}.${key} is not a field -- did you mean run.requires? A requirement the loader drops runs the job on a machine without the label, while the file reads as though it asked for it, so a near miss is refused rather than dropped: ${path}`);
+			}
+		}
+	}
+	const requires = run?.requires;
+	if (requires === undefined) return undefined;
+	if (!Array.isArray(requires) || requires.length === 0) {
+		throw configError(`${at}: run.requires must be a non-empty array of machine labels when present (got ${JSON.stringify(requires)}); leave it out for any machine: ${path}`);
+	}
+	if (requires.length > REQUIRES_MAX) throw configError(`${at}: run.requires names ${requires.length} labels, more than ${REQUIRES_MAX}: ${path}`);
+	const seen = new Set();
+	for (let i = 0; i < requires.length; i++) {
+		const name = requires[i];
+		if (!isRequirableLabel(name)) {
+			throw configError(`${at}: run.requires[${i}] must be a machine label: 1 to 32 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit, or ${ARCH_LABELS.join(" or ")} (got ${JSON.stringify(name)}): ${path}`);
+		}
+		if (seen.has(name)) throw configError(`${at}: run.requires names ${JSON.stringify(name)} twice: ${path}`);
+		seen.add(name);
+	}
+	return [...requires];
+}
+
+/** Whether a job's `requires` is a list the loader would accept, for a worker reading job data it did not write. */
+export function isRequiresList(value) {
+	return Array.isArray(value) && value.length > 0 && value.length <= REQUIRES_MAX && value.every(isRequirableLabel) && new Set(value).size === value.length;
 }
 
 /**
@@ -3491,8 +3648,10 @@ function normalizeLabel(on, run, index, path) {
 	const excludeExtensionTools = validateExcludeExtensionTools(on, run, at, path);
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
+	const egress = validateEgress(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
+	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	const mergeGrant = validateMergeGrant(run, "label");
 	const followUp = validateFollowUp(run, "label");
@@ -3501,7 +3660,7 @@ function normalizeLabel(on, run, index, path) {
 	const healthRepair = validateHealthRepair(run, command, at, path);
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), ...(healthRepair !== undefined && { healthRepair }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), ...(healthRepair !== undefined && { healthRepair }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 
@@ -3550,12 +3709,14 @@ function normalizeComment(on, run, index, path, state) {
 	const excludeExtensionTools = validateExcludeExtensionTools(on, run, at, path);
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
+	const egress = validateEgress(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
+	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	return {
 		on: { type: "comment", phrase: on.phrase },
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
+		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 
@@ -3631,8 +3792,10 @@ function normalizeIssue(on, run, index, path) {
 	const excludeExtensionTools = validateExcludeExtensionTools(on, run, at, path);
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
+	const egress = validateEgress(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
+	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	const mergeGrant = validateMergeGrant(run, "issue");
 	const review = validateReview(run, "issue");
@@ -3645,7 +3808,7 @@ function normalizeIssue(on, run, index, path) {
 			...(number !== undefined && { number }),
 			...(once !== undefined && { once }),
 		},
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 
@@ -3732,8 +3895,10 @@ function normalizePullRequest(on, run, index, path) {
 	const excludeExtensionTools = validateExcludeExtensionTools(on, run, at, path);
 	const mcp = validateMcp(on, run, at, path, { kind: run.kind });
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
+	const egress = validateEgress(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
+	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	return {
 		on: {
@@ -3749,7 +3914,7 @@ function normalizePullRequest(on, run, index, path) {
 			...(number !== undefined && { number }),
 			...(once !== undefined && { once }),
 		},
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
+		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 

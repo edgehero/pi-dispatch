@@ -439,14 +439,14 @@ const CASES = [
   },
   {
     // The TUI's `r` through the deps index.ts builds (`withAuditedWrites(createDashboardDeps(paths, { killSwitchPlanFn
-    // }), panelWrite)`), with this process's VALKEY_URL (database 9) and the deployment .env's (database 8) disagreeing:
+    // }), panelWrite)`), with this process's VALKEY_URL (database 9) and the deployment .env's (database 10) disagreeing:
     // the kill switch's plan refuses the resume, and the refusal is the audit row's reason and the footer note. Neither
     // queue is switched. A live Valkey because the panel's own reader holds clients on VALKEY_URL from the first frame.
     site: "index.ts:<opts>",
     name: "the panel's r on a two-Valkey disagreement",
     kind: "fleet-resume",
     outcomes: ["ok", "failed"],
-    reason: /^VALKEY_URL is redis:\/\/[^ ]+\/9 in this shell and redis:\/\/[^ ]+\/8 in .*\.env \(what the service uses\): resume/,
+    reason: /^VALKEY_URL is redis:\/\/[^ ]+\/9 in this shell and redis:\/\/[^ ]+\/10 in .*\.env \(what the service uses\): resume/,
     checkReason: (reason, pattern) => {
       const { refused } = readModel.killSwitchPlan({ paused: false });
       assert.match(refused, pattern, "the full refusal retains its resume semantics even beyond the audit field's cap");
@@ -454,13 +454,13 @@ const CASES = [
       assert.equal(reason, [...escapeControls(refused)].slice(0, CONSOLE_AUDIT_FIELD_MAX).join(""), "the audit stores the exact escaped, code-point-bounded refusal, without losing or inventing bytes within its field");
     },
     live: true,
-    prepare: () => writeFileSync(ENV_FILE, `VALKEY_URL=${LIVE.replace(/\/9$/, "/8")}\n`),
+    prepare: () => writeFileSync(ENV_FILE, `VALKEY_URL=${LIVE.replace(/\/9$/, "/10")}\n`),
     run: async () => {
       await withPanel(async (comp) => {
         comp.handleInput("r");
         await until(() => /resume refused/.test(screen(comp)), "the resume's note");
         // The note carries the plan's whole sentence (the audit row's reason is cut at the writer's cap).
-        assert.match(screen(comp).replace(/\s*\n\s*/g, " "), /resume refused: VALKEY_URL is redis:\/\/\S+\/9 in this shell and redis:\/\/\S+\/8 in/);
+        assert.match(screen(comp).replace(/\s*\n\s*/g, " "), /resume refused: VALKEY_URL is redis:\/\/\S+\/9 in this shell and redis:\/\/\S+\/10 in/);
       });
     },
   },
@@ -680,12 +680,16 @@ test("the /dispatch command, the tools and the panel take this host's queue from
   const r = new IORedis(LIVE, { maxRetriesPerRequest: 1 });
   const metas = ["bull:pi-jobs@mini1:meta", "bull:pi-jobs@hostz:meta", "bull:pi-jobs@mini1:events", "bull:pi-jobs@hostz:events"];
   const created = async () => (await Promise.all(["mini1", "hostz"].map(async (n) => ((await r.exists(`bull:pi-jobs@${n}:meta`)) ? n : null)))).filter(Boolean);
+  let due = [];
   const surfaces = {
     command: () => command("pause"),
     tool: () => tool("dispatch_pause", {}),
     panel: () => withPanel(async (comp) => {
       comp.handleInput("p");
       await until(() => rowsOf(fx.files.logs).filter((row) => row.kind === "fleet-pause").length > 0, "the panel's pause row");
+      // The row is written before the pause (issue #642): wait for the shared queue and the one that is due, then a moment for one that is not.
+      const landed = async () => (await r.hget("bull:pi-jobs:meta", "paused")) === "1" && (await created()).length >= due.length;
+      for (const end = Date.now() + 15_000; Date.now() < end && !(await landed()); ) await settle(25);
       await settle(100);
     }),
   };
@@ -700,6 +704,8 @@ test("the /dispatch command, the tools and the panel take this host's queue from
     for (const [surface, run] of Object.entries(surfaces)) {
       for (const [envFile, shell, want] of [["PI_WORKER_NAME=mini1\n", "hostz", []], [QUIET_ENV, "mini1", []], ["PI_WORKER_NAME=mini1\n", "mini1", ["mini1"]]]) {
         await r.del(...metas);
+        await r.hdel("bull:pi-jobs:meta", "paused");
+        due = want;
         rmSync(join(fx.files.logs, "console-audit"), { recursive: true, force: true });
         writeFileSync(ENV_FILE, envFile);
         process.env.PI_WORKER_NAME = shell;
@@ -716,16 +722,17 @@ test("the /dispatch command, the tools and the panel take this host's queue from
   }
 });
 
-// Issue #964: on a VALKEY_URL disagreement (pi's environment names database 9, the deployment .env database 8) a pause
+// Issue #964: on a VALKEY_URL disagreement (pi's environment names database 9, the deployment .env database 10) a pause
 // reaches both Valkeys, and this host's own queue only the .env's, the one its worker drains: from the /dispatch command,
 // the tools and the panel's p alike. The reader's own Valkey here is pi's.
 test("on a VALKEY_URL disagreement the /dispatch command, the tools and the panel pause this host's queue on the .env's Valkey only (#964)", { timeout: 60_000, skip: LIVE ? false : "needs VALKEY_TEST_URL" }, async () => {
   const fx = deployment({ valkey: LIVE });
   const { default: IORedis } = await import("ioredis");
-  const envUrl = LIVE.replace(/\/9$/, "/8");
+  const envUrl = LIVE.replace(/\/9$/, "/10");
   const shellSide = new IORedis(LIVE, { maxRetriesPerRequest: 1 });
   const envSide = new IORedis(envUrl, { maxRetriesPerRequest: 1 });
-  // Only the keys these pauses make on database 8, never the database whole.
+  // Only the keys these pauses make on database 10, never the database whole: other files use it at the same time, and none empties it
+  // (database 8, which this took before, is emptied by the console's page tests, sometimes between a pause and its look).
   const drop = async () => {
     for (const r of [shellSide, envSide]) {
       const keys = [];
@@ -745,9 +752,11 @@ test("on a VALKEY_URL disagreement the /dispatch command, the tools and the pane
     panel: () => withPanel(async (comp) => {
       comp.handleInput("p");
       await until(() => rowsOf(fx.files.logs).filter((row) => row.kind === "fleet-pause").length > 0, "the panel's pause row");
-      await settle(100);
+      // The row is written before the pause (issue #642), so it says nothing of when the queues are paused: wait for those, on a slow machine too.
+      for (const end = Date.now() + 15_000; Date.now() < end && !(await landed()); ) await settle(25);
     }),
   };
+  const landed = async () => (await Promise.all([envSide.hget("bull:pi-jobs:meta", "paused"), shellSide.hget("bull:pi-jobs:meta", "paused"), envSide.hget("bull:pi-jobs@mini1:meta", "paused")])).every((paused) => paused === "1");
   try {
     writeFileSync(ENV_FILE, `VALKEY_URL=${envUrl}\nPI_WORKER_NAME=mini1\n`);
     for (const [surface, run] of Object.entries(surfaces)) {

@@ -62,7 +62,7 @@ import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDI
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { DEFAULT_MAX_TURNS, isTurnLimit } from "@edgehero/pi-dispatch/no-limit";
 import { NO_LIMIT_WORDS, noLimitConfirmLines, noLimitFacts, turnLimitText } from "./no-limit-words.mjs";
-import { TRIGGER_RUN_PERSON_KEYS } from "./file-form-fields.mjs";
+import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS } from "./file-form-fields.mjs";
 import { dollarRowsWithoutCap } from "@edgehero/pi-dispatch/scoped-limits";
 import { planTriggerAdd } from "./write-plans.mjs";
 import { alsoNaming } from "./trigger-gets-view.mjs";
@@ -1595,7 +1595,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const fields = plain(rawBody.trigger) ? { ...rawBody.trigger } : null;
       if (fields === null) return refuse("The new automation's fields are missing; fill the form again.");
       const person = {};
-      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds"]) {
+      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds", "asksOn", "pauseHours", "locks", "giveBack"]) {
         if (fields[key] !== undefined) person[key] = fields[key];
         delete fields[key];
       }
@@ -1616,7 +1616,14 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const rounds = person.roundsOn === true ? person.rounds ?? FOLLOW_UP_TRIES : null;
       if (rounds !== null && fields.kind !== "label") return refuse("Rounds go with a label automation: only its runs open a pull request that goes back to pi. Switch Repair off, or start it with a label.", 400, null, "rounds");
       if (rounds !== null && (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > FOLLOW_UP_TRIES_MAX)) return refuse(`Rounds a task must be 1 to ${FOLLOW_UP_TRIES_MAX}`, 400, null, "rounds");
-      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }), ...(review === undefined ? {} : { review }), ...(rounds === null ? {} : { resume: true, ...(rounds === FOLLOW_UP_TRIES ? {} : { followUp: { maxTries: rounds } }) }) } };
+      // Issue #1567: whether it may stop and ask, how long its sandbox then waits, and its locks with which are given back meanwhile.
+      if (person.pauseHours !== undefined && person.asksOn !== true) return refuse("A sandbox waits only where pi may ask. Switch Stop and ask a person on, or leave the hours empty.", 400, null, "pauseHours");
+      const named = Array.isArray(person.locks) && person.locks.length > 0 ? person.locks : null;
+      const gives = Array.isArray(person.giveBack) && person.giveBack.length > 0 ? person.giveBack : undefined;
+      const locks = named === null ? (gives === undefined ? undefined : null) : locksWritten(named, gives, undefined);
+      if (locks === null) return refuse("Given back while it waits names a lock that is not one of its locks.", 400, null, "giveBack");
+      const waits = { ...(person.asksOn === true ? { awaitInput: true } : {}), ...(person.pauseHours === undefined ? {} : { pauseHours: person.pauseHours }), ...(locks === undefined ? {} : { locks }) };
+      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...waits, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }), ...(review === undefined ? {} : { review }), ...(rounds === null ? {} : { resume: true, ...(rounds === FOLLOW_UP_TRIES ? {} : { followUp: { maxTries: rounds } }) }) } };
     }
     // The box a refusal stands under: the one the lines came from, else the field it names.
     const under = (field) => (pasted ? "entry" : field);
@@ -1693,6 +1700,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(run.review !== null && typeof run.review === "object" && !pasted ? [`After its checks pass, a second agent reviews each head of its pull requests: the skill ${run.review.flow}, up to ${run.review.maxCostUsd !== undefined ? dollars(run.review.maxCostUsd) : run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : "the deployment's cap"} each, held before it starts. It posts no comment on the forge, and what it finds beside a task's Done means becomes an issue of its own.`, "This widens what it may spend: a review of each head, with nobody asking."] : []),
       // Issue #1568: and its rounds, the same way: paid runs nobody asks for, how many a task gets, and that a person then ends it.
       ...(run.resume === true && !pasted ? [`A pull request of its own that goes red, stops merging${run.review === undefined ? "" : " or is rejected by its review"} goes back to pi in the same session, at most ${followUpTriesText(run.followUp?.maxTries ?? FOLLOW_UP_TRIES)}, up to ${run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : limits.capUsd ? `the deployment's $${limits.capUsd}` : "any amount"} each. After that you say how the task ends.`, "This widens what it may spend: rounds that start with nobody asking."] : []),
+      // Issue #1567: how long the keys of a job that asks stay in its container, and a lock another job may take meanwhile.
+      ...(run.pauseHours !== undefined && !pasted ? [`A job that asks keeps its container paused for up to ${run.pauseHours} ${run.pauseHours === 1 ? "hour" : "hours"}, with its forge token and its keys in it. Nothing runs in it meanwhile.`] : []),
+      ...(locksGivenBack(run.locks).length > 0 && !pasted ? [`While it waits, another job may take ${listed(locksGivenBack(run.locks))}.`] : []),
       ...noLimitConfirmLines({ turns: lifts.turns, dollars: lifts.dollars, facts: limits, own: run }),
       ...(lifts.turns || lifts.dollars ? [NO_LIMIT_AGENT_LINE] : []),
       ...(run.recover === true ? [RECOVER_WIDENS] : []),
@@ -1744,16 +1754,16 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
 
 /**
  * The `run` keys only a person sets that pasted lines may carry, each said as a widening on a line of its own: what a tool may never
- * set (`TRIGGER_RUN_PERSON_KEYS`), what the Edit tab changes (`CARD_FIELDS`) and the two the file keeps beside them. Not the skill,
+ * set (`TRIGGER_RUN_PERSON_KEYS`), what the Edit tab changes (`CARD_FIELDS`) and the three the file keeps beside them. Not the skill,
  * the provider and the model, which a tool proposes too; not the dollar limits, each said on the cost line and as its own widening;
  * not `secretBundle`, which has a line of its own (`BUNDLE_WIDENS`).
  */
-export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
+export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve", "egress"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
 
 /** The form's control for a field a refusal names in the file's words, where the two differ. */
 const ADD_FIELD_OF = Object.freeze({ any: "labels", kind: "forge" });
 /** The controls of New automation's form a refusal can stand under. */
-const ADD_FIELDS = Object.freeze(["name", "flow", "backend", "maxTurns", "maxCostUsd", "maxSubscriptionUsd", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover", "rounds"]);
+const ADD_FIELDS = Object.freeze(["name", "flow", "backend", "maxTurns", "maxCostUsd", "maxSubscriptionUsd", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover", "rounds", "pauseHours", "locks", "giveBack"]);
 
 /** The control a refusal of the add's planner or of the file's loader is about, by the field it names (`run.<field>`, `on.<field>` or the field's name first), else none. */
 function fieldOfAdd(refusal) {

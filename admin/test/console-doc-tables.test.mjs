@@ -194,7 +194,6 @@ test("each row of that table says what to do on the page its line's own buttons 
   const offered = `up to ${HOSTS_OFFERED} of the hosts that lack it`;
   assert.ok(rows.get("host-differs").todo.includes(offered), offered);
   assert.ok(read("specs/requirements.md").includes(offered), "the requirement");
-  assert.ok(read("design/legacy/components/LoadedStates/README.md").includes(offered), "the card");
   assert.deepEqual(loadedVerdict(S.hostDiffers(), HOST_LOADS).fixes.map((fix) => fix.label), ["Open build3", "Open mini1"]);
   // A scheduled run's way to its fix, which is not the trigger's page.
   assert.match(rows.get("no-flow").todo, /a scheduled run keeps no row, so its button opens the Automations list on its schedules, where it stands under its name/);
@@ -366,6 +365,8 @@ const NOT_IN_THE_TABLE = Object.freeze({
   // after "Refused: ": docs/console.md's New automation section says what it refuses, and this table is the Edit tab's.
   "The new automation must be an object of its fields": "new",
   "The new automation's fields are missing": "new",
+  "A sandbox waits only where pi may ask": "new",
+  "Given back while it waits names a lock": "new",
   "Refused: paste one automation": "new",
   "Refused: ${": "new",
   "${newer.message}, so nothing was written; add it": "version",

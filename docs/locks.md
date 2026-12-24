@@ -85,6 +85,23 @@ The setting is per host, read by the worker that picks the job up. Set it the sa
 or from the console (Settings, Connections, the host's environment). A change takes effect when that host's worker
 restarts.
 
+## While a question waits
+
+A run that [waits in its sandbox](questions.md#a-sandbox-that-waits) for an answer (`run.pauseHours`) keeps the locks of `run.locks`
+for at most 15 minutes, over all its questions together. Then its sandbox is closed and the lock is free: something half finished may stand behind it, so nothing goes on
+there after another job had its turn.
+
+A lock that protects nothing shared and only makes jobs take turns can be given back at once. Write the entry as an object:
+
+```json
+"locks": ["staging-stack", { "name": "billing-turns", "whilePaused": "give-back" }]
+```
+
+`"whilePaused": "keep"` is what a bare name means. The run takes the lock again before it goes on, and stands in line for it as
+long as its sandbox may wait: `PI_LOCK_WAIT_MAX_MS` does not end that wait. The lock of a `run.repositoryLock` is always given back. A run that
+names both kinds follows the first rule. In the browser it is the box **Given back while it waits** on the automation's Edit tab. An
+entry written as an object needs triggers file version 24.
+
 ## When a job's container does not stop
 
 If a job's container cannot be confirmed stopped (the runtime did not answer a stop), the job keeps its locks, renewed

@@ -211,7 +211,7 @@ test("the votes so far are read off a plain file of the runner's shape alone", (
 	assert.equal(votesSoFar({ dir }), null);
 	assert.equal(votesSoFar({ dir: undefined }), null);
 	const path = join(dir, "council.json");
-	for (const [text, want] of [["{}", null], ["null", null], ['{"votes":[]}', 0], ['{"votes":[1,2]}', 2], [JSON.stringify({ votes: Array(11).fill(1) }), null], [`{"votes":[],"x":"${"y".repeat(70_000)}"}`, null]]) { writeFileSync(path, text); assert.equal(votesSoFar({ dir }), want, text.slice(0, 30)); }
+	for (const [text, want] of [["{}", null], ["null", null], ['{"votes":[]}', 0], ['{"votes":[1,2]}', 2], [JSON.stringify({ votes: Array(11).fill(1) }), null], [`{"votes":[],"x":"${"y".repeat(200_000)}"}`, null]]) { writeFileSync(path, text); assert.equal(votesSoFar({ dir }), want, text.slice(0, 30)); }
 	const linked = tempDir("pd-council-votes-");
 	writeFileSync(path, '{"votes":[1]}');
 	symlinkSync(path, join(linked, "council.json"));

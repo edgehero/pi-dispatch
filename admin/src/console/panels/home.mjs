@@ -14,14 +14,15 @@ import { ARTIFACT_PINS_MAX } from "@edgehero/pi-dispatch/artifact-pins";
 import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
 import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { decisionsWait } from "./goal-decisions.mjs";
 import { usd2 } from "../../panel.mjs";
-import { NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
+import { NEED_GROUP_WORDS, NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml, unaskedQueuesText, waitingFloor } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
-import { UNREAD, activeUnread, activeUnreadText, healthOf, hostsOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
+import { UNREAD, activeUnread, activeUnreadText, healthOf, hostsOf, hrefTo, needsCountOf, needsItemsOf, needTabsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
 import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
@@ -54,6 +55,7 @@ export const HOME_WORDS = Object.freeze({
   allTasks: "All on Tasks",
   clearSub: "0, nothing needs you",
   clearTitle: "All clear",
+  clearElse: "Nothing else needs you",
   clearText: "No questions, failures or refusals in the last 24 hours.",
   workTitle: "pi is working on",
   workEmpty: "Nothing is running.",
@@ -109,7 +111,7 @@ export function homeGreeting(session, now) {
 }
 
 /** A card in the WorkHome card's frame: its head (title, a sub line, an end) and its body. */
-function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
+export function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
   return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
 }
 
@@ -224,7 +226,8 @@ function healthLine(s, view, need, listed) {
 function homeNeedRows(s, view) {
   const need = needsOf(s, { now: view.now });
   const items = needsItemsOf(need, view, projectsByJob(s));
-  return { need, items, shown: items.slice(0, NEEDS_YOU_HOME_MAX) };
+  const tab = needTabsOf(view, "overview", need, items);
+  return { need, items, tab, shown: tab.listed.slice(0, NEEDS_YOU_HOME_MAX) };
 }
 
 /**
@@ -236,27 +239,31 @@ function homeNeedRows(s, view) {
  * or a machine push past the five, on every tick of a live page; the load's choice-label read leaves these questions out
  * for the same reason, as Home draws no button for one. Where no always-on automation asks anything, no item is built.
  */
-export function homeResidentIds(snapshot, now) {
+export function homeResidentIds(snapshot, now, query = {}) {
   if (snapshot === null || typeof snapshot !== "object" || parkedResidentIds(snapshot).length === 0) return [];
-  const { shown } = homeNeedRows(snapshot, { role: "viewer", now, data: { snapshot } });
+  const { shown } = homeNeedRows(snapshot, { role: "viewer", now, query, data: { snapshot } });
   return parkedResidentIds({ parked: shown.filter((it) => it.kind === "resident-question").map((it) => it.request) });
 }
 
+/** The tab Home's Needs you has open, for the load that reads the words of its rows and no others; the same for every role. */
+export const homeKind = (snapshot, now, query = {}) => (snapshot === null || typeof snapshot !== "object" ? null : homeNeedRows(snapshot, { role: "viewer", now, query, data: { snapshot } }).tab.on);
+
 /**
- * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, at most five, with All on Tasks (Tasks' Needs
- * you, which lists them all); All clear where every read was made and nothing needs you.
+ * Needs you: the Needs you items (WorkNeedsYou), the most urgent first, in the three a person tells apart (issue #1573), at most five of
+ * the tab open, with All on Tasks (Tasks' Needs you, which lists them all); All clear where every read was made and nothing needs you.
  */
 export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
-  const { need, items, shown } = homeNeedRows(s, view);
+  const { need, items, tab, shown } = homeNeedRows(s, view);
   // The one number (`needsCountOf`), with "at least" where a part of what it stands on was not read; none without the questions.
-  const { count: total, atLeast } = needsCountOf(need) ?? { count: 0, atLeast: true };
+  const counted = needsCountOf(need);
+  const { count: total, atLeast } = counted ?? { count: 0, atLeast: true };
   const end = html`<a class="link" href="${hrefTo(view, "parked") ?? "/parked"}">${HOME_WORDS.allTasks}</a>`;
   // All clear by Needs you's one rule (`need.clear`, the headline's too): every read made, nothing to answer or fix, and
   // the last 24 hours read whole with no failure or refusal. Nothing to show but a day that is not clear says 0 and why.
-  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  if (need.clear) return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub: HOME_WORDS.clearSub, end, body: html`${stateTile(decisionsWait(s) ? HOME_WORDS.clearElse : HOME_WORDS.clearTitle, HOME_WORDS.clearText, ui.mark("ready"))}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
   const zero = need.read && !need.noWorker && items.length === 0 && need.questionsMore === 0 && need.fix === 0 && need.merges === 0;
-  const sub = zero ? HOME_WORDS.clearSub : `${total > shown.length ? `${count(shown.length)} of ` : ""}${atLeast ? "at least " : ""}${plural(total, "request")}, ${HOME_WORDS.youSub}`;
-  return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub, end, body: html`${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : null}${needsNotes(s, view, need, items, NEEDS_YOU_HOME_MAX)}` });
+  const sub = zero ? HOME_WORDS.clearSub : counted === null ? HOME_WORDS.youSub : `${atLeast ? "at least " : ""}${plural(total, "request")}, ${tab.inTab > shown.length ? `${count(shown.length)} of ${count(tab.inTab)} ${NEED_GROUP_WORDS[tab.on].tail} shown` : HOME_WORDS.youSub}`;
+  return wfCard({ title: HOME_WORDS.youTitle, help: NEEDS_YOU_HELP, sub, end, body: html`${total === 0 && items.length === 0 ? null : tab.tabs}${shown.length > 0 ? html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: view?.role !== "operator", solid: i === 0 }))}</ul>` : total > 0 && tab.inTab === 0 ? html`<p class="wf-sys__l">${NEED_GROUP_WORDS[tab.on].none}</p>` : null}${needsNotes(s, view, need, tab.listed, NEEDS_YOU_HOME_MAX, { on: tab.on })}` });
 });
 
 /**
@@ -295,7 +302,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
     return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ui.mark()}${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
-  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
+  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-ws-machines">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
   const unread = activeUnreadText(s, active.length);
   const sub = unread === null ? count(active.length) : active.length === 0 ? "not known" : `${count(active.length)} or more`;
@@ -444,7 +451,7 @@ const weekNote = (view) => {
  * that say where the number comes from and what was not read.
  */
 /** Separate "On plans" line for Home's spend panel (issue #1457): plan windows and list price, never added to Paid. */
-function homePlansLine(s, view, notionalMicros) {
+export function homePlansLine(s, view, notionalMicros) {
   const subRaw = s?.subscriptionAuth;
   const active = subRaw ? subscriptionAuthView(subRaw, { now: view.now }).connections.filter((c) => c.active === true && c.provider !== null) : [];
   const planParts = active.map((c) => `${providerPlanOrKey(c.provider, { subscription: true })}: ${planWindowSummary(c)}`);

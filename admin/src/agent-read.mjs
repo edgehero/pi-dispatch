@@ -14,6 +14,7 @@ import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgeher
 import { PROJECT_VIEW_AUTHORS } from "@edgehero/pi-dispatch/project-view-store";
 import { judgeProjectView, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
 import { agentWork } from "./work-view.mjs";
+import { RECORDED_WORDS } from "./egress-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
@@ -49,7 +50,7 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).
 const OWN_NOTES = new Set([NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE]);
 /** The fields an agent's copy of a read leaves out; exported for the fleet chat's outside-text rule (issue #1191). */
-export const AGENT_READ_PRIVATE_FIELDS = new Set(["closeActors", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "skillSteps", "stepNotes", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText", "projectSkills", "triggerSkills", "possibleCalls", "workTitles", "titles"]);
+export const AGENT_READ_PRIVATE_FIELDS = new Set(["closeActors", "councilWho", "councilEntry", "councilStands", "councilDoor", "taskCouncils", "runCouncil", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "skillSteps", "stepNotes", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText", "projectSkills", "triggerSkills", "possibleCalls", "workTitles", "titles", "hostDescriptions"]);
 const PRIVATE = AGENT_READ_PRIVATE_FIELDS;
 
 /**
@@ -115,7 +116,14 @@ const QUESTION_STATE_WORDS = new Set(QUESTION_STATES);
 /** The status marks a list's row may hold for a person (`markOfItem`'s own, console/needs-you.mjs; a test holds the two together). */
 export const AGENT_MARKS = new Set(["ask", "decide", "todo", "fix"]);
 const agentMarks = (map) => Object.fromEntries(Object.entries(map !== null && typeof map === "object" ? map : {}).filter(([id, mark]) => ID.test(id) && AGENT_MARKS.has(mark)).slice(0, 5000));
-const agentParkedCount = (value) => ({ count: count(value.count), atLeast: value.atLeast === true, ...("runs" in value ? { runs: agentMarks(value.runs), projects: agentMarks(value.projects), ready: value.ready === true } : {}) });
+/** The number of what needs a person in its three (issue #1573), `{ decide, do, change }`, counts alone. */
+const agentNeedKinds = (kinds) => ({ decide: count(kinds.decide) ?? 0, do: count(kinds.do) ?? 0, change: count(kinds.change) ?? 0 });
+/**
+ * The decisions the projects' goals wait for (issue #1573), how many and since when: never one's question, choices or answer, which are the
+ * flow's words and a person's. A person alone decides one, so an agent is told that they wait and gets nothing to answer with.
+ */
+export const agentGoalDecisions = (value) => ({ rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).filter((r) => typeof r?.project === "string" && ID.test(r.project)).map((r) => ({ project: r.project, ...(r.unread === true ? { unread: true } : { open: Array.isArray(r.open) ? r.open.length : count(r.open) ?? 0, ...(count(r.since) === null ? {} : { since: count(r.since) }) }) })), ...(value?.unreadable ? { unreadable: AGENT_UNREAD_WORD } : {}) });
+const agentParkedCount = (value) => ({ count: count(value.count), atLeast: value.atLeast === true, ...(value.kinds !== null && typeof value.kinds === "object" ? { kinds: agentNeedKinds(value.kinds) } : {}), ...("runs" in value ? { runs: agentMarks(value.runs), projects: agentMarks(value.projects), ready: value.ready === true } : {}) });
 
 /**
  * A roadmap's lanes, forecasts, dependencies and waits, by reference: never the flow's reasons. A wait is whom for as a
@@ -151,7 +159,7 @@ export function agentRoadmap(value) {
     done: (Array.isArray(f.done) ? f.done : []).slice(0, 50).filter((d) => ref(d?.ref)).map((d) => ({ ref: d.ref, member: typeof d.member === "string" && /^(github|gitlab|forgejo|azure):/.test(d.member) ? d.member : null, kind: d.kind === "pr" ? "pr" : "issue", reason: word(new Set(["completed", "merged", "not-planned", "closed"]), d.reason), closedAt: count(d.closedAt), createdAt: count(d.createdAt), entered: count(d.entered) })) } : null;
   const d = value.drive;
   const drive = d && typeof d === "object" ? {
-    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "waits-for-blockers", "no-trigger", "queue-unread"]), row?.reason) })),
+    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "waits-for-blockers", "waits-for-machine", "no-trigger", "queue-unread"]), row?.reason) })),
     compared: (Array.isArray(d.compared) ? d.compared : []).slice(0, 20).map((row) => ({ at: time(row?.at), started: ref(row?.started), would: ref(row?.would), same: row?.same === true })),
   } : null;
   return { current, proposal, pins, last, log, facts, ...(drive && { drive }) };
@@ -375,20 +383,28 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1325: the one number of what waits for a person, with the mark of each run and project it counts, as closed words:
   // without them an agent's list of runs had an empty slot on every row, also where a person is being asked.
   if (key === "parkedCount" && value !== null && typeof value === "object" && !Array.isArray(value)) return agentParkedCount(value);
+  // Issue #1573: a snapshot's counts and a page's words go by this name, and both come out as counts.
+  if (key === "goalDecisions") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentGoalDecisions(value) : undefined;
+  if (key === "decisionTitles") return undefined;
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.
   if (key === "work") return agentWork(value);
   // Issue #1310: what a review found is a second agent's own words, an operator's alone: an agent reads the counts on `work`.
   if (key === "workFindings" || key === "boardFindings") return undefined;
-  // Issue #1568: what people settled on a task is their own words, read by its runs and reviews and by no agent of a console.
-  if (key === "settled") return undefined;
+  // Issue #1568: what people settled on a task, or keep for a whole project, is their own words, read by its runs and reviews and by no
+  // agent of a console.
+  if (key === "settled" || key === "projectSettled") return undefined;
   // Nor its finish line, Done means: a person's words, the issue's and what reviews found beside them.
-  if (key === "finishLine") return undefined;
+  if (key === "finishLine" || key === "questionPauses" || key === "pausedSandboxes") return undefined;
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
+  // Issue #1416: a project's or an automation's egress lists, as counts: which hosts a person opened or shut is no agent's to read.
+  if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
+  // And what the proxies refused, numbers alone whatever the block carries.
+  if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", recorded: RECORDED_WORDS.includes(value.recorded) ? value.recorded : "unknown", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's
   // words and the request's counts (in `/api/state`, whose rows name no council, its words alone); a project's council settings (`mode`), rebuilt field by field, so its notes reach no agent;
   // and the council a run was, its id alone.

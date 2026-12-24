@@ -1,0 +1,29 @@
+{
+  "card": "WorkKeptPages",
+  "pr": 1360,
+  "words": "44afa1f77a8b553906e4bc642bfc366fba0951bf6b4d9dbd51487ce06e15ce5b",
+  "elements": [
+    {"el":"p-wkl-list","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":"Kept pages and files"},
+    {"el":"p-wkl-hosts","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptHosts","golden":["kept-pages.operator","kept-pages.viewer"],"shows":"Where they are"},
+    {"el":"The file and its kind","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":["decisions.html","a page or text","an image","a download"]},
+    {"el":"Whose it is, a run or an always-on automation","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":["gh-4c2e","a run","triage","always on"]},
+    {"el":"The machine that keeps it, its size, when it was kept, until when, and Open","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":["mini2","212 KB","52m ago","while it is there","Open"],"reason":"The column says Host, the word the console uses for a machine."},
+    {"el":"A page an always-on automation no longer has","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":["no longer in its /pages"]},
+    {"el":"Newest and Older go by time","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-older.operator"],"shows":["Newest","Older"]},
+    {"el":"Each machine that was asked, and why one gave no list","kind":"readme","status":"new","panel":"p-wkl-hosts","source":"admin/src/console/panels/kept.mjs#keptHosts","golden":["panels/kept-pages-part.operator"],"shows":["did not answer in time","was busy","runs an earlier release","could not read its store","was not asked","is not running now"]},
+    {"el":"A list with a machine missing never says that nothing is kept","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-part-empty.viewer"],"shows":["No file this list may show is in what was read."]},
+    {"el":"Nothing is kept, said only over whole reads","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-empty.operator"],"shows":["Nothing is kept"]},
+    {"el":"Nothing to show a viewer, whose list never says that nothing is kept","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-empty.viewer"],"shows":["No file this list may show is kept on any host that was read."]},
+    {"el":"A host that stopped at a bound, and which files can be missing for it","kind":"readme","status":"new","panel":"p-wkl-hosts","source":"admin/src/console/panels/kept.mjs#keptHosts","golden":["panels/kept-pages-older.operator","panels/kept-pages-part-empty.viewer"],"shows":["may be missing here"]},
+    {"el":"Nothing older is kept","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-behind-empty.operator"],"shows":["Nothing older is kept."]},
+    {"el":"Which hosts are running could not be read","kind":"readme","status":"new","panel":"p-wkl-hosts","source":"admin/src/console/panels/kept.mjs#keptHosts","golden":["panels/kept-pages-hosts-unread.operator"],"shows":["Which hosts are running could not be read"]},
+    {"el":"The list could not be read","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-unread.viewer"],"shows":["The list could not be read on this load."]},
+    {"el":"A read-only console draws the same list","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-readonly.operator"],"shows":["decisions.html"]},
+    {"el":"A long name wraps in its cell","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages-long-names.operator"],"shows":["a-kept-file-with-a-long-name-"]},
+    {"el":"A viewer reads the list without the files a request named, and that they are left out","kind":"readme","status":"new","panel":"p-wkl-hosts","source":"admin/src/console/panels/kept.mjs#KEPT_WORDS","golden":["kept-pages.viewer"],"shows":["Files a run's request named, or may have named, are not in this list: only an operator opening this page sees those."]},
+    {"el":"An operator sees a file a request named, marked as theirs alone","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["panels/kept-pages.operator"],"shows":["plan-of-the-limits.png","operators only"]},
+    {"el":"This host's store, and each other live host's own list over the artifacts channel, merged newest first","kind":"provides","status":"new","source":"worker/src/artifacts-channel.mjs#readHostArtifactsList"},
+    {"el":"Fifty files a page","kind":"provides","status":"new","source":"admin/src/read-model.mjs#KEPT_FILES_PAGE"},
+    {"el":"The December story the roadmap cards draw: its files, hosts, sizes and times","kind":"sample","status":"illustrative","reason":"Sample data. The goldens draw the same files from their own fixture."}
+  ]
+}

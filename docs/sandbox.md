@@ -213,6 +213,23 @@ publish refusal even when the sandbox is already running or its job user cannot 
 does not take, because pinning happens just before the shell opens. Drop the flag, or set `PI_EGRESS=0`,
 and those speak for themselves again.
 
+**A host port that is taken is said, and nothing opens.** Before it creates a network or a container, the command asks
+whether something on this host already listens on `127.0.0.1` at that port, and refuses naming the port and how to give another. With
+`--pin` the workspace is pinned first and stays pinned: only the shell is refused. It asks that one address: a server that listens on every address of the host may leave `127.0.0.1` free (it does on macOS), and
+then docker or podman decides.
+
+**Start your server on `0.0.0.0` inside the shell.** Several dev servers listen on the shell's own `127.0.0.1` unless told
+otherwise, and a published port does not reach a server that listens there alone: measured on docker 27.4.0, the connection
+opens and answers nothing. `0.0.0.0` is the container's own address, inside it. It opens nothing on the host's network: the
+port stays bound to `127.0.0.1` of the host.
+
+**From the console** an operator types the port on a kept workspace's card under **Runs > Sandboxes** and sees what it would
+do before there is a link ([Opening a sandbox](console.md#opening-a-sandbox)). The console draws that link only where the host
+last said its egress policy is off. The opener on your computer checks the port again, and the host checks the port and its
+policy again. With `--deployment`, as every link from the console opens, the policy is the one in that deployment's `.env`:
+`PI_EGRESS=0` in your own shell does not change it. A prepared workspace opens with the network it was prepared with, so one
+prepared while the policy was on takes no port; prepare it again after turning the policy off.
+
 **Always bound to `127.0.0.1`.** An explicit bind address is refused rather than honoured — there is no
 flag that puts a container full of agent-written code on your LAN. Ports exist only while the sandbox
 does; nothing is published by a job container, ever.
@@ -345,7 +362,9 @@ at another daemon is invisible to it, and only the rules above protect it.
   done). Three things follow.
   The window is a **floor** rather than a ceiling: a directory dies on the first sweep after its window
   closes, so at both defaults a retained workspace can live up to 48 hours. A restart after you lower
-  the retention setting still sweeps what the old one kept. And since issue #337 that reaper also removes
+  the retention setting still sweeps what the old one kept. The exception is a machine that runs out of disk: below 15% or 30 GB
+  free, whichever is less, it removes kept workspaces before their window closes, the oldest first, never one you pinned or one a question
+  is open on ([a machine keeps its own disk free](sizing.md#a-machine-keeps-its-own-disk-free)). And since issue #337 that reaper also removes
   the run's `pi-sandbox-<jobId>-net` network, on the directory's own clock: a network whose id the pass no
   longer finds on disk, with nothing running, no `pi-sandbox-` container attached, and no container of its
   own that has not finished, is disconnected from whatever is left on it and removed. Your shell is held
@@ -450,9 +469,9 @@ so only Remove all reaches it. The console starts no sandbox.
 
 ## From the console
 
-Operators can select **Runs → Sandboxes**, or use **Open in Terminal** on a kept run. The console submits no shell command. A checked `pi-dispatch-open://` link opens a helper in your own terminal; it shows the complete command and waits for Enter. Cancel or close the helper to do nothing. The link contains a fixed verb, sandbox ID and host, never a command, path or credential.
+Operators can select **Runs → Sandboxes**, or use **Open in Terminal** on a kept run. The console submits no shell command. A checked `pi-dispatch-open://` link opens a helper in your own terminal; it shows the complete command and waits for Enter. Cancel or close the helper to do nothing. The link contains a fixed verb, sandbox ID and host, and to open a shell at most one checked port to publish, never a command, path or credential. The opener reads that port again and refuses a link whose port is not one number, or two as `host:shell`. An opener of an earlier release refuses a link with a port and opens no terminal, so it never opens the shell without the port. Install the opener again from this release to use one.
 
-Configure the host in Fleet with its SSH target, deployment directory and absolute Node/CLI paths. Export the mapping and explicitly install it on your computer (the console folds this command below Open in Terminal, since no host can install a handler on your computer for you):
+Configure the host in Fleet with its SSH target, deployment directory and absolute Node/CLI paths. Export the mapping and explicitly install it on your computer (Sandboxes folds this command under **Install the opener**, since no host can install a handler on your computer for you):
 
 ```bash
 pi-dispatch opener install --config ./approved-sandbox-hosts.json
@@ -462,7 +481,7 @@ The imported mapping is local authority. A web page cannot enroll a different ho
 
 Linux URL delivery is measured with GNOME/GIO's desktop dispatcher (`gio`, provided by `libglib2.0-bin`) and a real X11 terminal. The generic fallback in `xdg-utils` 1.1.3 does not parse standard quoted desktop-entry commands, including executable paths with spaces. Use a compliant desktop dispatcher such as GIO, or copy the command on that setup.
 
-The copy command always remains available, folded below Open in Terminal ("Or on the host"), and is the route on phones. Selectable command text also works with JavaScript disabled; console writes require JavaScript and still pass through preview, confirmation and audit. Viewers receive no Sandboxes tab, shell list or terminal commands.
+The copy command always remains available ("Or on the host"), and is the route on phones. Selectable command text also works with JavaScript disabled; console writes require JavaScript and still pass through preview, confirmation and audit. Viewers receive no Sandboxes tab, shell list or terminal commands.
 
 An SSH command uses the configured absolute Node/CLI paths, a TTY and explicit `--deployment` loading. The deployment file must be owned by the account or root, have trusted parent directories and be readable exactly as the service loader reads it. Contradictory ambient runtime/capability settings refuse. If Docker or Podman is outside the SSH login's standard tool directories, set an absolute-directory `PATH` in the trusted deployment `.env`, as the worker service requires. The sandbox is re-executed in a clean environment so an SSH shell's `PI_EGRESS=0` cannot override an omitted deployment setting. That environment holds the deployment's sandbox, runtime and Valkey settings and, for `--new` alone, the settings a preparation reads ([below](#prepare-without-a-run)). Opening, attaching and `--list` neither read nor compare those. The command runs in the deployment folder, so a relative path there names the file the worker service reads. It holds no forge credential and no provider key. Ordinary CLI invocations without `--deployment` still read their own environment.
 

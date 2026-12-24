@@ -170,8 +170,8 @@ A flow is a short text file of instructions in your project, such as `.pi/skills
 [`examples/`](examples/) folder has one to copy.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-run-live.png?v=2026-12-12.3" alt="A running job in the console: its progress through the phases of its plan, the agent's note that three of ten tables are migrated, a box for sending it a message, the message it already received, and its live transcript">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-run-live.png?v=2026-12-24" alt="A running job in the console: its progress through the phases of its plan, the note that three of ten tables are migrated, what pi does live with one failed call, the message sent to it, and its limits beside it">
 </picture>
 
 ### 2. Near the loop: it comes to you when it needs you
@@ -188,8 +188,8 @@ in the form, so you can also tell its jobs what to do while they work. To let a 
 to the rule in `triggers.json`, which is a job for your technical person.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-question-dark.png?v=2026-12-13.4">
-  <img src="docs/images/console/console-question.png?v=2026-12-13.4" alt="A run that stopped to ask: the question in its own words, what it suggests and why, what waits on it, and the answers to pick from, each with what it does, or your own words">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-question-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-question.png?v=2026-12-24" alt="A run that stopped to ask: the question in its own words, what it suggests and why, what waits on it, and the answers to pick from, each with what it does, or your own words">
 </picture>
 
 ### 3. Out of the loop: you review what comes back
@@ -219,8 +219,8 @@ back. You are out of the loop for that work, and still in charge of what ships.
 <sub>Sample data. Nothing moves a project for you: the number tells you, and you decide.</sub>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-zero-touch.png?v=2026-12-12.3" alt="The Zero touch page: how often runs needed a person, what the cause was, and which projects run without help">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-zero-touch.png?v=2026-12-24" alt="The Zero touch page: how often runs needed a person, how long they waited for one, the questions they keep asking, and whether each fix helps">
 </picture>
 
 Out of the loop does not mean out of control. The spending limits hold with nobody watching and every job stays in its
@@ -247,8 +247,8 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-14">
-  <img src="docs/images/console/console-overview.png?v=2026-12-14" alt="The console's home page: where the work is, in six steps from waiting to done, one question, one roadmap to decide and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-overview.png?v=2026-12-24" alt="The console's home page: where the work is, in six steps from waiting to done, one question, one roadmap to decide and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
 </picture>
 
 <sub>Home: where the work is, what needs you and what pi is doing. What is waiting and why is one click away.</sub>
@@ -375,24 +375,24 @@ order. The page shows which model is resting and why, and suggests a cheaper mod
 ([approval gates](docs/approval-gates.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-14">
-  <img src="docs/images/console/console-approval.png?v=2026-12-14" alt="A task that asks to raise its limit from 5 to 8 dollars: why, what it suggests and what it blocks, then four ways to answer (approve, decline with a reason, ship what works, ask a question back), each with what it does">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-approval.png?v=2026-12-24" alt="A task that asks to raise its limit from 5 to 8 dollars: why, what it suggests and what it blocks, then four ways to answer (approve, decline with a reason, ship what works, ask a question back), each with what it does">
 </picture>
 
 **Drafted answers:** a rule you write can have the agent draft an answer to a question from sources it read. You read it, and only
 you send it ([answer rules](docs/answer-rules.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-14">
-  <img src="docs/images/console/console-draft.png?v=2026-12-14" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-draft.png?v=2026-12-24" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
 </picture>
 
 **Picking up where it stopped:** if a machine restarts or a job's box dies, a job that opted in continues from its last checkpoint
 instead of paying for everything again ([durable runs](docs/durable-runs.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-recovery-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-recovery.png?v=2026-12-11" alt="A run that lost its first attempt and continues as a recovery job: the attempt that failed, the checkpoints it had written and the recovery job that goes on from them">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-recovery-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-recovery.png?v=2026-12-24" alt="A run that lost its first attempt and goes on as a recovery job: the marks of the checkpoints it had written, the attempt that failed and what it cost, and the recovery at work">
 </picture>
 
 **Trying it yourself:** reopen a finished job's workspace in a fresh box with no keys, or prepare one from scratch, and open it in your
@@ -400,8 +400,8 @@ own terminal or your browser. The page says what pi can load there, which is onl
 ([sandboxes](docs/sandbox.md), [browser terminal](docs/sandbox-gateway.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-sandboxes-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-sandboxes.png?v=2026-12-12.3" alt="The Sandboxes page: choose a kept workspace, see what opens and what pi can load there, and open it in your terminal, with a button for a new one">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-sandboxes-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-sandboxes.png?v=2026-12-24" alt="The Sandboxes page: one kept workspace opened up, with its image, its network and how long it is kept, a button to attach in your terminal, a port to publish, and the other workspaces each host still keeps">
 </picture>
 
 **Updates:** which version of pi and which extensions your jobs run, what is newer, a capped trial on a real job, and Adopt. Nothing
@@ -477,8 +477,8 @@ two jobs of one trigger can start differently.
 can check a job you did not watch before you accept its work.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-run-loaded.png?v=2026-12-11" alt="The Loaded card of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-run-loaded.png?v=2026-12-24" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
 </picture>
 
 **A clean finish can still be missing something:** a job that finishes without its instructions reads **Completed, without
@@ -896,8 +896,8 @@ The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.m
 of every write, and Settings. Each write is a preview and a confirm, and paid and destructive ones look different.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-12">
-  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-12" alt="The two step preview of a steer: what will be sent, what it costs, how to undo it, and Confirm">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-24" alt="The two step preview of a steer: what will be sent, what it costs, how to undo it, and Confirm">
 </picture>
 
 <picture>
@@ -1004,9 +1004,9 @@ These forges have one auth source each, a token you create, so setting theirs to
 
 **Watching and steering:** [steering](docs/steering.md), [chat](docs/chat.md), [sessions](docs/sessions.md),
 [durable runs](docs/durable-runs.md), [questions](docs/questions.md), [approval gates](docs/approval-gates.md), [answer rules](docs/answer-rules.md),
-[councils](docs/council.md), [Zero touch](docs/zero-touch.md), [watch](docs/watch.md), [watch decisions](docs/watch-decisions.md), [dispatchers](docs/dispatchers.md),
+[councils](docs/council.md), [Zero touch](docs/zero-touch.md), [outcomes](docs/outcomes.md), [watch](docs/watch.md), [watch decisions](docs/watch-decisions.md), [dispatchers](docs/dispatchers.md),
 [reasons](docs/reasons.md), [job limits](docs/job-limits.md), [artifacts](docs/artifacts.md), [lifecycle feed](docs/lifecycle-feed.md),
-[residents](docs/residents.md), [fleet chat](docs/fleet-chat.md), [starters](docs/starters.md).
+[residents](docs/residents.md), [Assistant](docs/fleet-chat.md), [starters](docs/starters.md).
 
 **Triggers and flows:** [triggers](docs/triggers.md), [workflows](docs/workflows.md), [wait for](docs/wait-for.md), [named locks](docs/locks.md),
 [pause windows](docs/pause-windows.md), [replicas](docs/replicas.md), [canary](docs/canary.md),

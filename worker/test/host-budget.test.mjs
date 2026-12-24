@@ -136,6 +136,12 @@ test("the runtime's memory: docker's MemTotal and podman's host.memTotal in whol
 	assert.equal(docker.facts.memTotalMiB, 7937);
 	const podman = parseDaemonFacts(JSON.stringify({ host: { cpus: 4, memTotal: 16 * 1048576 * 1024 }, version: { Version: "5.8.1" } }));
 	assert.equal(podman.facts.memTotalMiB, 16384);
+	// Issue #1321: and the processor, in each runtime's own word for it. Docker gives the kernel's, Podman Go's.
+	const archIn = (body) => parseDaemonFacts(JSON.stringify(body)).facts.arch;
+	assert.equal(archIn({ ServerVersion: "27.4.0", OperatingSystem: "Docker Desktop", Architecture: "aarch64" }), "arm64");
+	assert.equal(archIn({ ServerVersion: "27.5.1", OperatingSystem: "Ubuntu", Architecture: "x86_64" }), "amd64");
+	assert.equal(archIn({ host: { arch: "arm64" }, version: { Version: "5.3.2" } }), "arm64");
+	assert.equal(archIn({ ServerVersion: "27.5.1", OperatingSystem: "Ubuntu", Architecture: "armv7l" }), null);
 	for (const bad of [undefined, "8g", -1, 1.5, 63 * 1048576, 2 ** 53]) assert.equal(memoryMiB(bad), null, String(bad));
 	assert.equal(memoryMiB(64 * 1048576), 64);
 });
@@ -1148,4 +1154,102 @@ test("misfitOf: the dimension that does not fit and its limit, from the same jud
 	for (const [size, share] of [[{ memMiB: 20480, cpuCenti: 100 }, null], [{ memMiB: 100, cpuCenti: 900 }, null], [{ memMiB: 9000, cpuCenti: 100 }, 50], [{ memMiB: 100, cpuCenti: 300 }, 50]]) {
 		assert.equal(misfitOf(size, budget, share)?.fitBy ?? null, neverFits(size, budget, share), JSON.stringify(size));
 	}
+});
+
+// Issue #1567 (DES-QUESTION-PAUSE): a sandbox that waits paused keeps its memory here, and nothing else.
+test("issue #1567: a paused job keeps its memory, gives back its CPU and its place in the count, and takes all three again only through the gate", async () => {
+	const { b } = budgetWith({ count: 1, facts: { memTotalMiB: 4096, hostCpus: 3 } });
+	await b.ready;
+	const size = { memMiB: 2048, cpuCenti: 200 };
+	const ticket = {};
+	assert.deepEqual(b.gate({ id: "waits", size, ticket }), { admitted: true });
+	assert.equal(b.gate({ id: "next", size }).why, "cpu");
+	assert.equal(b.pause("waits", { ticket: {} }), false, "another attempt's ticket pauses nothing");
+	assert.equal(b.sleep("waits", { ticket }), false, "only what waits can sleep");
+	assert.equal(b.pause("waits", { ticket }), true);
+	assert.deepEqual([b.snapshot().usedMemMiB, b.snapshot().usedCpuCenti, b.snapshot().running, b.snapshot().paused], [2048, 0, 0, 1]);
+	assert.deepEqual(b.gate({ id: "next", size }), { admitted: true });
+	assert.deepEqual(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, false, "two sandboxes and one slot");
+	assert.deepEqual([b.snapshot().usedMemMiB, b.snapshot().paused], [4096, 1], "refused, it still holds what it held");
+	assert.equal(b.wake({ id: "waits", ticket: {}, firstAt: 1, size }).admitted, false);
+	b.release("next");
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, true);
+	assert.deepEqual([b.snapshot().running, b.snapshot().paused, b.snapshot().usedCpuCenti], [1, undefined, 200]);
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, false, "one that runs is not woken again");
+});
+
+test("issue #1567: a job refused for memory that waiting sandboxes hold asks for as much as it lacks, once it would help, and stands behind the ones that came first", async () => {
+	const wanted = [];
+	const { b, clock } = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => wanted.push(x.memMiB) });
+	await b.ready;
+	const ticket = {};
+	b.gate({ id: "waits", size: { memMiB: 3072, cpuCenti: 100 }, ticket });
+	assert.equal(b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } }).why, "memory");
+	assert.deepEqual(wanted, [], "a running job is asked for nothing");
+	b.pause("waits", { ticket });
+	b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } });
+	assert.deepEqual(wanted, [1024]);
+	assert.equal(b.sleep("waits", { ticket }), true);
+	assert.equal(b.snapshot().usedMemMiB, 0);
+	assert.equal(b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } }).admitted, true);
+	clock.t += 1000;
+	assert.equal(b.gate({ id: "later", size: { memMiB: 2048, cpuCenti: 100 } }).admitted, true);
+	assert.equal(b.wake({ id: "waits", firstAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, false);
+	b.release("later");
+	assert.equal(b.gate({ id: "newer", size: { memMiB: 1024, cpuCenti: 100 } }).admitted, false, "the room that comes free is the sleeper's, which came first");
+	b.release("next");
+	assert.equal(b.wake({ id: "waits", firstAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, true);
+	const hopeless = [];
+	const full = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => hopeless.push(x) }).b;
+	await full.ready;
+	full.gate({ id: "small", size: { memMiB: 512, cpuCenti: 100 }, ticket });
+	full.pause("small", { ticket });
+	full.gate({ id: "runs", size: { memMiB: 3072, cpuCenti: 100 } });
+	full.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } });
+	assert.deepEqual(hopeless, [], "a sandbox loses its place for no job that would wait all the same");
+});
+
+test("issue #1567: a job its project's share stops asks that project's waiting sandboxes, and no other's, for what its share lacks", async () => {
+	const asked = async (projects, lacks = 1024) => {
+		const wanted = [];
+		const { b } = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => wanted.push(x), limits: [{ scope: "project:a", hostShare: 50 }] });
+		await b.ready;
+		const size = { memMiB: 1024, cpuCenti: 100 };
+		for (const [i, project] of projects.entries()) {
+			const ticket = {};
+			assert.equal(b.gate({ id: `waits-${i}`, project, size, ticket }).admitted, true);
+			b.pause(`waits-${i}`, { ticket });
+		}
+		b.gate({ id: "runs", project: "a", size });
+		const got = b.gate({ id: "next", project: "a", size: { memMiB: lacks, cpuCenti: 100 } });
+		return [got.why ?? "admitted", wanted];
+	};
+	assert.deepEqual(await asked(["a"]), ["share", [{ memMiB: 1024, project: "a" }]], "the machine has room, and the share does not");
+	assert.deepEqual(await asked(["b"]), ["admitted", []], "another project's sandbox is no part of it");
+	assert.deepEqual(await asked(["a", "b"], 1536), ["share", []], "nor counted as if it could help");
+});
+
+test("issue #1567: an answered sandbox in line is in the count of what stands before a job once: its memory is there already", async () => {
+	const wanted = [];
+	const { b } = budgetWith({ count: 1, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => wanted.push(x) });
+	await b.ready;
+	const ticket = {};
+	b.gate({ id: "waits", size: { memMiB: 2048, cpuCenti: 100 }, ticket });
+	b.pause("waits", { ticket });
+	b.gate({ id: "runs", size: { memMiB: 1024, cpuCenti: 100 } });
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size: { memMiB: 2048, cpuCenti: 100 } }).why, "count");
+	assert.equal(b.gate({ id: "next", size: { memMiB: 1024, cpuCenti: 100 } }).why, "count", "there is memory for it");
+	assert.deepEqual(wanted, [], "so nothing is put to sleep for it");
+	assert.equal(b.snapshot().heldMemMiB ?? 0, 0, "and a page counts its memory once");
+});
+
+test("issue #1567: a paused container nobody could end counts whole", async () => {
+	const { b } = budgetWith({ count: 1 });
+	await b.ready;
+	const ticket = {};
+	b.gate({ id: "waits", size: { memMiB: 512, cpuCenti: 100 }, ticket });
+	b.pause("waits", { ticket });
+	b.orphan("waits", { name: "pi-job-waits", ticket });
+	assert.deepEqual([b.snapshot().running, b.snapshot().usedCpuCenti], [1, 100]);
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size: { memMiB: 512, cpuCenti: 100 } }).admitted, false);
 });

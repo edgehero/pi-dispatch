@@ -132,7 +132,7 @@ const VIEW = { name: "vic", role: "viewer" };
 
 test("an initial Sandboxes stream never replays a warm view over a fresher HTTP document, even within the data TTL; cursor reconnects keep their cadence", async () => {
   let value = "old shell list", reads = 0;
-  const h = hubOn({ pageMinMs: { sandboxes: 5000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-sb-open", html: data.value }] });
+  const h = hubOn({ pageMinMs: { sandboxes: 5000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
   try {
     const warm = fakeRes();
     const leave = h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" });
@@ -166,7 +166,7 @@ test("new Sandboxes subscriptions joining an older in-flight load coalesce a fre
     const captured = { value };
     if (reads === 2) { signalOld(); await oldRead; }
     return captured;
-  }, pagePanels: async (_page, { data }) => [{ id: "p-sb-open", html: data.value }] });
+  }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
   try {
     const warm = fakeRes(), leaves = [];
     leaves.push(h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" }));
@@ -197,7 +197,7 @@ test("failed fresh Sandboxes loads retain HTTP panels and invalidate the old dat
       reads++;
       if (mode === "throw") throw new Error("unavailable");
       return { value, ...(mode === "readFailed" ? { readFailed: true } : {}) };
-    }, pagePanels: async (_page, { data }) => [{ id: "p-sb-open", html: data.value }] });
+    }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
     try {
       const warm = fakeRes(); h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" });
       await h.hub.tick(); warm.take();
@@ -1938,7 +1938,7 @@ test("stateOf: the day's refusals beside its failures, each listed reason held t
 test("stateOf: the named fields only, numbers as numbers, no error text, no host path, and failedReason for an operator alone", () => {
   const op = stateOf(SNAPSHOT, "operator", { now: T0 });
   const viewer = stateOf(SNAPSHOT, "viewer", { now: T0 });
-  assert.deepEqual(Object.keys(op).sort(), ["active", "activeUnknown", "at", "budget", "councilsUnknown", "counts", "dollars", "failed", "failures24h", "failures24hFloor", "fleetDegraded", "fleetError", "hosts", "parked", "parkedUnknown", "paused", "queueErrors", "queues", "refusals24h", "registryReadInPart", "residents", "role", "schedulerStallMax", "schedulers", "schedulersReadInPart", "unreadHosts", "unreadHostsMore", "version", "work", "workers"]);
+  assert.deepEqual(Object.keys(op).sort(), ["active", "activeUnknown", "at", "budget", "councilsUnknown", "counts", "dollars", "failed", "failures24h", "failures24hFloor", "fleetDegraded", "fleetError", "goalDecisions", "hosts", "needsYou", "parked", "parkedUnknown", "paused", "queueErrors", "queues", "refusals24h", "refusedHosts", "registryReadInPart", "residents", "role", "schedulerStallMax", "schedulers", "schedulersReadInPart", "unreadHosts", "unreadHostsMore", "version", "work", "workers"]);
   assert.equal(op.version, 1, "the scripts' interface carries its version");
   assert.deepEqual(op.paused, { state: false, partial: true });
   assert.deepEqual(op.counts, { waiting: 3, active: 1, paused: 0, delayed: 2, failed: 4 });
@@ -2433,10 +2433,10 @@ test("integration: every real page renders through the server, and a real live s
     for (const id of (await realPages.pagePanels(name, { query: name === "run" ? { id: "job-1" } : {}, session: { name: "alice", role: "operator" }, data: await realPages.loadPageData(name, name === "run" ? { id: "job-1" } : {}, pageDeps), readOnly: false })).map((p) => p.id)) {
       // A screen's panels are sections; the frame's (issue #737: the Parked count inside its navigation pill, the
       // overview's headline under its title) are spans, and a title bar's own (issue #1357, a task's) is a div.
-      // The Zero touch page draws its rate card alone while its report is not ready, as it is on this console, which
+      // The Zero touch page draws its numbers alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
-      if (name === "zero-touch" && id.startsWith("p-zt-") && id !== "p-zt-rate") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      if (name === "zero-touch" && id.startsWith("p-wzt-") && id !== "p-wzt-numbers") continue;
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.

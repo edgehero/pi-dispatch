@@ -466,8 +466,10 @@ test("no job meets both the question and the approval refusal: a question's cont
 const FILE_READERS = {
 	makeFindLocks: { not: "the named locks a job waits for (issue #1394): a job whose trigger is not as it was takes the locks it carries, so no edit of the file refuses a job in line" },
 	makeFindThinkingLevel: { not: "the thinking level a job runs at (issue #1409): a job that carries none takes its trigger's live level, one that carries one keeps it, and an unreadable file leaves the job as it arrived, so no edit of the file refuses a job in line" },
+	makeFindRequires: { not: "the machine labels a job requires (issue #1321): what it carries and what its trigger's live entry names together, held against this machine and never against the file, so no edit of the file makes a job in line a refusal its next machine would not give" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
+	makeFindQuestionPause: { not: "how long a question's sandbox may wait paused (issue #1567), read once a run asks: it judges a run that lives, never a job in line, and a wait it does not allow is a run that ends as it always did" },
 	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
 	makeCheckOnceSpent: { gate: "once-spent", call: ["processor.mjs", "checkOnceSpent(job)"] },
 	makeCheckMergePolicy: { gate: "merge", call: ["processor.mjs", "checkMergePolicy(job,"] },
@@ -493,11 +495,12 @@ const FILE_READERS = {
 	makeMergeGate: { not: "the merge gate (issue #834), a step after a run that reads its trigger's grant when it runs and admits no job" },
 	makeWorkflowRuntime: { not: "a workflow dispatcher's steps (issue #789), which its own configuration digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
 	makeDispatcherRuntime: { not: "a dispatcher's decisions (issue #1097), which its own config digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
+	makeEgressWiringFn: { not: "the hosts an automation allows, read for as long as its job runs, which refuses no job: the refusal of a proxy that does not hold them is the host's" },
 	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
 	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
 	makeWatchClosePolicy: { not: "a watch issue's quiet close, long after its run" },
-	parseTriggersDocument: { count: 5, not: "the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
+	parseTriggersDocument: { count: 8, not: "whether any trigger asks something of a machine, for the queues the roadmap's drive reads (#1321), the To do a review asks for on the task of a change it judged (issue #1573), as a run that nobody parked would ask it, after the review; what a reply comes to on an issue a council settled a request of (issue #1241), for the words of its one comment, after the settle; the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
 	makeHealthIssues: { not: "the words and the quiet spell of a health target's issue (issue #1316), long after its run" },
 	makeHealthMeasurer: { not: "the health sources to measure (issue #1316), whose findings are a watch rule's: it holds and refuses no job" },
 	makeHealthRepairStore: { not: "which label triggers record a health target's repair (issue #1316), a record only: nothing it reads starts, holds or changes a job in line" },
@@ -508,6 +511,7 @@ const FILE_READERS = {
 	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
 	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },
+	makeDiskKeepingFn: { not: "the images the file names (issue #1422), read before one is removed, so that none of them goes; no job is judged by it" },
 	startersDirOf: { not: "the starters folder beside the file (issue #1193), whose desk/ folders a desk mounts; the file itself is not read" },
 };
 

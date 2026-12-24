@@ -40,7 +40,8 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   offTitle: "Not on the roadmap",
   openTask: "Open the task",
   pinNote: "A pin keeps an item where you put it: no update of the flow moves a pinned item.",
-  councilTile: "Waits for #1241",
+  councilTile: "Yours to settle",
+  councilTileViewer: "A person's to settle",
   depsNote: "From the forge solid, from the roadmap dashed, as on the Timeline.",
   depsNone: "Nothing it waits on, and nothing waits on it.",
   costNote: "Measured from closed items, never a model's guess.",
@@ -49,7 +50,7 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   historyNote: `From the roadmap's log, its newest ${ROADMAP_ITEM_LOG_ROWS} rows; a pin is kept in its audit file alone.`,
   offNone: "Every open item of the last read is on a lane.",
   offUnread: "Not read yet: the open items show after the next read of the forge.",
-  makeNote: "Make a new item opens an issue on the forge, after a preview. An operator makes one here; the fleet chat or an agent only proposes one, which a person confirms.",
+  makeNote: "Make a new item opens an issue on the forge, after a preview. An operator makes one here; the Assistant or an agent only proposes one, which a person confirms.",
   noRoadmap: "No roadmap kept yet.",
   notMember: "No item of this project.",
   notOn: "Not on the roadmap.",
@@ -250,16 +251,16 @@ function requestLine(x) {
 }
 
 /**
- * Issue #1363, the carry-over's last part: the roadmap requests a project's council settles itself, where roadmap is in its
- * mandate, come with #1241 (a council that decides); until then it advises or records what it would choose, and a person
- * settles each. A tile names the issue, as the round's rule for data not built yet says; nothing where no council could.
+ * Issue #1363, the carry-over's last part: where the project's council has roadmap in its mandate it advises, or records what
+ * it would choose, and a person settles each request, also where the council decides others (issue #1241: a roadmap's request
+ * has no item whose state it could check, and what it moves starts runs nobody asked for). Nothing where it has no say here.
  */
 function councilTile(m) {
   const c = m.project?.council;
   const classes = Array.isArray(c?.mandate?.classes) ? c.mandate.classes : [];
   if (!c || c.mode === "off" || !classes.includes("roadmap")) return null;
-  const does = c.mode === "shadow" ? "only records what it would choose" : "only advises";
-  return html`<article class="stt">${ui.mark()}<div><b>${W.councilTile}</b><p>${`${m.id}'s council has roadmap in its mandate and ${does}; the requests it settles itself come with #1241.`}</p></div></article>`;
+  const does = c.mode === "advise" ? "advises on a request here" : "only records what it would choose on a request here";
+  return html`<article class="stt">${ui.mark()}<div><b>${m.operator ? W.councilTile : W.councilTileViewer}</b><p>${`${m.id}'s council has roadmap in its mandate and ${does}. No council settles one, also where it decides other requests: a person does.`}</p></div></article>`;
 }
 
 /** The Move menu: to the top, to the bottom and to each other lane, each the tab's `roadmap-move`, previewed and confirmed. */

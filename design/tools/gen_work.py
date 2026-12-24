@@ -71,7 +71,7 @@ def helppop(what, text, docs="", open_=False):
             f'<div class="wf-tip__b" role="note"><b>{what}</b><p>{text}</p>{link}</div></details>')
 
 
-NEEDS_HELP = ("Needs you", "What goes no further without a person: a question pi or an always-on automation asked, an approval, a To do, a merge left to a person, and what has to be fixed before work goes on. Blocking first, then High, then what has waited longest. A request its project&#39;s council still has and a To do held until a day are not here yet.", "docs/console.md")
+NEEDS_HELP = ("Needs you", "What goes no further without a person. Decide: a question, an approval, a merge left to a person. Do: a To do, and what has to be fixed before work goes on. Approve a change: a change to a protected file. Blocking first, then High, then what has waited longest. A request its project&#39;s council still has, a To do held until a day and a test pi runs itself are not here.", "docs/console.md")
 
 
 def onoff(name, on=True):
@@ -567,6 +567,19 @@ def need_full(t, top, lead):
 </div>"""
 
 
+GROUPS3 = ("Decide", "Do", "Approve a change")
+
+
+def group_of(t):
+    """Which of the three a request is (#1573), by its kind: its mark says it for all but a change to a protected file."""
+    return "Approve a change" if t["kind"] == "Approve a change" else "Do" if t["mk"] in ("todo", "fix") else "Decide"
+
+
+def grouped(t):
+    """The group before the kind, in full on its task, where no tab over the item says it."""
+    return " · ".join(dict.fromkeys((group_of(t), t["kind"])))
+
+
 def need_head(t, size="row"):
     """An item's top line and its lead: what it is and how long it waited, then what it says first."""
     by = t.get("by") or pi_avatar("sm") + f'pi asked in {code(t["run"])}'
@@ -576,7 +589,8 @@ def need_head(t, size="row"):
         lead = f'<blockquote class="ny__q"><p>&#8220;{t["ask"]}&#8221;</p><footer>{by}</footer></blockquote>'
     else:
         lead = f'<p class="ny__lead">{t["ask"]}</p>'
-    kind = f'<span class="ny__kind">{t["kind"]}</span>' if size != "card" else ""   # a lane card is narrow: its mark names the kind
+    # A row's group is the tab it stands under; in full it stands before the kind, and a lane card is narrow: its kind has a line of its own.
+    kind = f'<span class="ny__kind">{t["kind"] if size == "row" else grouped(t) if size == "full" else group_of(t)}</span>'
     top = (f'<div class="ny__top">{mark(t["mk"])}{ptag(t["p"]) if t.get("p") else ""}<span class="ny__ref">{t["ref"]}</span>'
            f'{kind}{prio_tag(t.get("prio"))}{for_one(t)}{when(t)}</div>')
     if t.get("linked"):
@@ -1176,20 +1190,96 @@ def pinned(id_="p-wh-pins", operator=True):
     return wcard("Pinned", f'<ul class="pins">{"".join(one(*x) for x in pins)}</ul>', sub="5 of 8, the same on every console", id_=id_, end='<a class="link" href="#">Kept pages</a>')
 
 
+# ---------------------------------------------------------------- the decisions a goal waits for, and the three kinds (#1573)
+FREE = "Free until March"
+DECISIONS = [   # id, its question, why, its choices, what the roadmap suggests; the one that holds up the most first, then the one asked longest ago
+    ("D1", "Charge for exports at launch, or later?", "Free until March asks no new terms of a customer. Charging at once needs a price page and a notice first.",
+     [(FREE, "The launch goes out without a price page"), ("Charge from day one", "The price page joins the launch")], FREE),
+    ("D3", "Who answers customers in the first week?", "The help page names a person, and nobody is named.", [("Us, by mail", ""), ("The partner&#39;s desk", "They need a week to prepare")], None),
+    ("D2", "Do we bill for work done before the launch?", "Old invoices need a rule before the first one goes out.", [("Start clean", ""), ("Bill it", "")], "Start clean"),
+    ("D4", "How do refunds go at first?", "The first ones come in the week of the launch.", [("Ops does each one", "In the bank&#39;s own pages"), ("In the app", "")], "Ops does each one"),
+    ("D5", "Which date do we name in the mail?", "The mail goes out a week before.", [("15 Jan", ""), ("No date yet", "")], None),
+    ("D6", "Is a trial 14 or 30 days?", "The sign-up says it in one line.", [("14 days", ""), ("30 days", "")], None),
+]
+DECIDED = [   # id, its question, the answer, who and when; the newest first
+    ("D0", "Which customers go first?", "The 12 in the pilot", "sam, 2 Dec"),
+]
+
+
+def dec_opts(name, rows):
+    """The list: which one stands open. Picking one decides nothing."""
+    return f'<div class="wq-opts" role="radiogroup" aria-label="api&#39;s decisions">' + "".join(
+        f'<label class="wq-opt"><input class="sr" type="radio" name="{name}" value="{i}"{" checked" if i == 1 else ""}><span class="wq-key wdc-id" title="{d}">{d}</span>'
+        f'<span><b>{q}</b><small>{f"Suggested: {s}" if s else "Yours to decide"}</small></span></label>' for i, (d, q, _, _, s) in rows) + "</div>"
+
+
+def dec_open(i, row, name):
+    """The one that stands open: its question, why, its answer's form and what it unblocks."""
+    _, q, why, choices, sug = row
+    opt = lambda v, t, e: (f'<label class="wq-opt wdc-ans"><input class="sr" type="radio" name="{name}-a{i}" value="{v}"{" checked" if t == sug else ""}>'
+                           f'<span><b>{t}</b>{"<em>roadmap suggests</em>" if t == sug else ""}{f"<small>{e}</small>" if e else ""}</span></label>')
+    answers = "".join(opt(n, *c) for n, c in enumerate(choices, 1)) + opt("_words", "Type your own", "In your own words")
+    holds = '<div><dt>Unblocks</dt><dd><span class="wdc-ref"><a class="link" href="#">api#140</a> on the path to 15 Jan</span></dd></div>' if i < 3 else ""
+    return (f'<div class="wq-why"><h3 class="wq-q">{q}</h3><p>{why}</p><div class="wq-opts" role="radiogroup" aria-label="{q}">{answers}</div>'
+            f'<dl>{holds}<div><dt>From</dt><dd>api&#39;s roadmap, 06:02. Its words, not pi-dispatch&#39;s</dd></div></dl>'
+            f'<div class="ny__acts">{btn("Decide", "answer", "flag")}<span class="ny__after">Starts no run and spends nothing.</span></div></div>')
+
+
+def dec_pair(name):
+    """Four decisions and the rest unfolded, beside the one that stands open."""
+    rows = list(enumerate(DECISIONS, 1))
+    return (f'<div class="wq-pair wdc"><div class="wdc-list">{dec_opts(name, rows[:4])}<details class="wdc-more"><summary class="link">Show {len(rows) - 4} more</summary>{dec_opts(name, rows[4:])}</details></div>'
+            f'<div class="wdc-whys">{"".join(dec_open(i, row, name) for i, row in rows)}</div></div>')
+
+
+def goal_waits(id_="p-wh-goal"):
+    """What a goal waits for, on Home above Needs you (#1573). It has a count of its own."""
+    return wcard("api&#39;s goal waits for you", dec_pair("wdc-h"), id_=id_, sub=f"{len(DECISIONS)} decisions, the one that holds up the most first", end='<a class="link" href="#">Roadmap</a>')
+
+
+def decided_banner():
+    """What stands above the page once a decision is confirmed (#1573)."""
+    from pulse import banner
+    return banner("ok", "done", f"Decided for api: {FREE}", "Charge for exports at launch, or later? By ops, 15:41. Every later run of api gets it as a settled answer, and so does the next roadmap update.", btn("Undo", "ghost"))
+
+
+def goal_decisions(id_="p-wrm-decisions"):
+    """The same list on the project's Roadmap, with what was decided, by whom and when (#1573)."""
+    rows = "".join(f'<tr><td>{mark("ready")}</td><td><span class="wt__t"><b title="{d}">{q}</b></span></td><td>{a}</td><td>{w}</td><td>{btn("Undo", "ghost", "rerun")}</td></tr>' for d, q, a, w in DECIDED)
+    table = ('<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Decision</th><th scope="col">Answer</th><th scope="col">Who and when</th><th scope="col"></th></tr></thead>'
+             f'<tbody>{rows}</tbody></table></div>')
+    return wcard("Decisions", dec_pair("wdc-r") + f'<h3 class="wf-h3">Decided</h3>{table}' + note("Later runs and reviews get these from the project&#39;s newest 25 settled answers, gone 35 days after the last run. The next roadmap update gets them from here.") +
+                 f'<h3 class="wf-h3">After you decide the first</h3>{decided_banner()}',
+                 id_=id_, sub=f"{len(DECISIONS)} open, the one that holds up the most first")
+
+
+def need_tabs(items, on="Decide"):
+    """Needs you as Decide, Do and Approve a change, each a link with its number. The three add up to the one number."""
+    return '<div class="seg" role="group" aria-label="What you do">' + "".join(
+        f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if g == on else ""}>{g} <b>{sum(1 for t in items if group_of(t) == g)}</b></a>' for g in GROUPS3) + "</div>"
+
+
+def tests_line():
+    """The tasks that wait for a test pi runs itself: said, and never counted (#1573)."""
+    return '<p class="wf-sys__l"><b>2 tasks wait for a test.</b> pi runs those itself, so they are not in your count.</p>'
+
+
 def home_page():
     # Blocking, then High, then the oldest: the 5 most urgent of them all (WorkNeedsYou's order).
     items = sorted(T["you"] + HOME_MORE, key=lambda t: ({"blocking": 0, "high": 1}.get(t.get("prio"), 2), -minutes(t["since"])))
-    you = "".join(you_row(t, solid=(i == 0)) for i, t in enumerate(items[:5]))
+    decide = [t for t in items if group_of(t) == "Decide"]
+    you = "".join(you_row(t, solid=(i == 0)) for i, t in enumerate(decide[:5]))
     work = "".join(work_row(t) for t in T["work"])
-    left = (composer() +
-            wcard("Needs you", f'<ul class="nys">{you}</ul>', sub=f"5 of {NEEDS} requests, the most urgent first", id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_=NEEDS_HELP) +
+    left = (composer() + goal_waits() +
+            wcard("Needs you", f'{need_tabs(items)}<ul class="nys">{you}</ul>{tests_line()}', sub=f"{NEEDS} requests, " + (f"5 of {len(decide)} to decide shown" if len(decide) > 5 else "the most urgent first"), id_="p-wh-you", end=f'<a class="link" href="#">All on Tasks</a>', help_=NEEDS_HELP) +
             wcard("pi is working on", f'<ul class="wf-rows">{work}</ul>', sub="3", id_="p-wh-work", end=f'<a class="link" href="#">On the board</a>'))
     right = suggests() + pinned() + activity(n=5, home=True) + week_chart() + coming_up()
     # What a viewer sees, panel by panel (design README, the viewer rule; REQ-CONSOLE-SECURITY (l)).
     viewer = wcard("As a viewer", f'<ul class="nys">{as_viewer(T["you"][0])}{as_viewer(T["you"][1])}</ul>' + props([
-        ("The greeting", "10 requests need you, 3 tasks are moving. Nothing of what the first blocks."),
+        ("The greeting", "api&#39;s goal waits for 6 decisions, 10 requests need you, 3 tasks are moving. Nothing of what the first blocks."),
+        ("What a goal waits for", "how many decisions, of which project and since when. No question, no choice"),
         ("Where the work is", "each lane&#39;s count and references, and the health line&#39;s counts"),
-        ("Needs you", "each item as above: its kind, project, reference, priority, how long it has waited and how the council decided"),
+        ("Needs you", "the three tabs with their counts, and each item as above: its kind, project, reference, priority, how long it has waited and how the council decided"),
         ("pi is working on", "each task&#39;s reference, step, time and limit; no title and no sentence"),
         ("Pinned", "each pin with its frame or image and Open; no Unpin"),
         ("What pi did", "what happened to which reference, and Always on with each state, count and the state&#39;s sentence; no titles, no page words and no agent writes"),
@@ -1201,11 +1291,22 @@ def home_page():
     states = wcard("Home in every state", f"""<div class="stts">{"".join([
         state_tile("ready", "All clear", "The headline: All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m. Needs you says so, as drawn beside; every panel keeps its place."),
         state_tile(None, "As a viewer", "References, counts and states, panel by panel, as drawn beside."),
+        state_tile("ready", "No decision open", "What a goal waits for is not drawn, and the greeting starts with Needs you."),
+        state_tile("decide", "No suggestion", "The decision says Yours to decide, and nothing is picked. Decide waits for a choice."),
+        state_tile(None, "Left out of an update", "An update&#39;s list is the whole list. A decision it leaves out goes, with a line under What changed on the project&#39;s Roadmap."),
+        state_tile(None, "A project&#39;s council", "It never settles what a goal waits for."),
+        state_tile("decide", "Asked again", "In the same words, one a person decided comes back only when the roadmap&#39;s update names the fact that changed. It says which, and what was decided, by whom and when."),
+        state_tile("decide", "In other words", "An answer stands for the question and the choices it was given to. In other words it is open and counts, whatever its id, with what was decided and how it was asked then beside it."),
+        state_tile(None, "Runs no longer get an answer", "Its row on the project&#39;s Roadmap says so: the project&#39;s list was full, no run read it for 35 days, or the question is open in other words now."),
+        state_tile(None, "Several goals wait", "A card a goal, three at most, the goal whose decision holds up the most first; a line links the others."),
+        state_tile("fix", "Decisions not read", "Home says that they could not be read, never that there are none, and never All clear."),
+        state_tile(None, "Decisions on a read-only console", "The question, why it is asked and what it unblocks. No choice and no button."),
         state_tile(None, "On a read-only console", "No Retry, Resume, Answer, choices, Start the proxy, Unpin, Write the task, pi suggests&#39; buttons or Not now; every Open stays."),
         state_tile("fix", "Not read", "Valkey did not answer: the greeting, the strip, the badge and Needs you say what they could not read, never 0; Always on says Not known; agent writes could not be verified from this console host&#39;s audit log, which is not a zero."),
         state_tile(None, "First run", "Until a job has run, Home leads with setting up (WorkFirstRun), its panels under it."),
         state_tile(None, "No always-on automation", "Always on is not drawn at all."),
         state_tile(None, "Today", "Last 7 days&#39; Today: what was paid by UTC hour, $15.04 of $25.00 on OpenRouter, 60% of the cap. Plan use is not dollars and is not in it.", today_svg()),
+        state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
         state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest or lets pi draft it. Hidden to a viewer and on a read-only console."),
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
@@ -1213,7 +1314,7 @@ def home_page():
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s plan", "Waits for #1310: of the open plans (WorkGoal) the one with the nearest date: its words, its date, how many of its tasks are done, its slack from the roadmap&#39;s forecasts, and its first task that is not done. No open plan with a date, no line: one that closed before its date is no longer named."),
         state_tile(None, "What the first one blocks", "The greeting names what the first request says it blocks. Where that is a task of an open plan it names the plan, once #1310 lands.")])}</div>""", id_="p-wh-states")
-    inner = (head("Good afternoon, ops", "pi is working on 3 tasks. 10 requests need you; the first blocks api#140 and billing#270.") + flow_strip() + home_runs() +
+    inner = (head("Good afternoon, ops", f"api&#39;s goal waits for {len(DECISIONS)} decisions. 10 requests need you too; the first blocks api#140 and billing#270. pi is working on 3 tasks.") + flow_strip() + home_runs() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>' +
              f'<div class="wf-cols"><div class="wf-stack">{viewer}</div><div class="wf-stack">{clear}{waiting}</div></div>' + states)
     return wshell("Home", ["Home"], inner)
@@ -1576,9 +1677,9 @@ def task_states(id_="p-wt-states"):
         state_tile(None, "A draft is on its way", "The draft job is in line or running. You can answer without it.", ""),
         state_tile("ask", "Not answered for you", "Not answered for you: a product decision. Yours to answer. Jev said product, 0.88.", '<a class="link" href="#">Open the draft run</a>'),
         state_tile(None, "Being answered", "The run queued or running on api#131 takes the answer: gh-2f9b.", '<a class="link" href="#">Open gh-2f9b</a>'),
-        state_tile("ready", "Answered through the fleet chat", "Answered by ops through the fleet chat, 15:41: the fleet chat drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
+        state_tile("ready", "Answered through the Assistant", "Answered by ops through the Assistant, 15:41: the Assistant drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
         state_tile(None, "On a read-only console", "The ask, In short, Why you, Blocks, Spent, the details and links. No choice, effect, suggestion or vote. This console is read-only: the choices are made on one that takes changes.", ""),
-        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 and you were not asked. A reply on its issue still steers it.", ""),
+        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 without asking you. Steer or stop its run or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and another /choose. A plain &quot;no&quot; there counts for nothing.", ""),
         state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, round 1 of 3, within the task&#39;s limit.", ""),
         state_tile("decide", "Its 3 rounds are used", "web#502&#39;s pull request #538 is still red after 3 rounds, each time on other checks. pi stops and asks once how the task should end (#1568).",
                    btn("Choose how it ends", "", "chev-r")),
@@ -1586,6 +1687,7 @@ def task_states(id_="p-wt-states"):
                    btn("Choose how it ends", "", "chev-r")),
         state_tile("decide", "The same findings again", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it asks how the task should end (#1310). What it found is under the question.",
                    btn("Choose how it ends", "", "chev-r")),
+        state_tile("todo", "A test for a person", "web#521: a test for a person, asked with a To do; the merge is yours, also once it is done. On a card: a test for a person, reported, or a test for a person, nobody asked.", ""),
         state_tile("decide", "Its last round is over", "web#521: 1 finding is left on PR #529. Merge it on GitHub, or close the task. Nothing goes back to pi, and it does not ask again.", btn("Close this task", "")),
         state_tile("ready", "Merges as it is", "web#521: what its last review left became issues of their own. You merge it on GitHub.", ""),
         state_tile(None, "Closing", "pi-dispatch closes its pull request and its issue at the next look, without merging, with one comment that says so.", ""),
@@ -1764,48 +1866,95 @@ NEW_CSS = """
 
 
 # ---------------------------------------------------------------- WorkAssistant
-def assistant_panel():
-    def me(t, txt):
-        return f'<li class="as-me"><span class="as-time">ops · {t}</span><p>{txt}</p></li>'
+OUTSIDE_WORDS = "words from outside"
 
-    def pi(t, body, foot=""):
-        return f'<li class="as-pi"><span class="as-time">{pi_avatar("sm")} pi · {t}</span><div class="as-b">{body}</div>{f"<small>{foot}</small>" if foot else ""}</li>'
+
+def as_tool(state, words, name, link=""):
+    """One tool call's row: what it did, the tool, and what it read. Its state is its mark: done, running, or waits for you."""
+    tone, glyph, said = {"done": ("ok", "done", ""), "run": ("running", "running", "running"), "wait": ("attention", "hourglass", "waits for you"), "fail": ("failed", "failed", "failed")}[state]
+    return (f'<li class="tone-{tone}">{sm(glyph)}<span>{words}{f" <em>{said}</em>" if said else ""}</span><span class="code">{name}</span>'
+            f'{f"<a class={chr(34)}link{chr(34)} href={chr(34)}#{chr(34)}>{link}</a>" if link else ""}</li>')
+
+
+def as_did(line_, tools=(), thought="", outside=False, open_=False):
+    """What stands under an answer: one line with what it read or changed, its cost and its time. It opens to the tool calls and the thought."""
+    out = f'<span class="as-out" title="Text from the run, not an instruction">{OUTSIDE_WORDS}</span>' if outside else ""
+    if not tools:
+        return f'<small class="as-line">{line_}</small>'
+    th = f'<details class="as-think"><summary>Thought for {thought}</summary><p>The person asks what is going on. I read Home first, then the tasks that wait.</p></details>' if thought else ""
+    return f'<details class="as-did"{" open" if open_ else ""}><summary>{sm("chev-r")}<span>{line_}</span>{out}</summary><ul class="as-tools">{"".join(tools)}</ul>{th}</details>'
+
+
+def as_me(t, txt):
+    return f'<li class="as-me"><span class="as-time">ops · {t}</span><p>{txt}</p></li>'
+
+
+def as_pi(t, body, foot=""):
+    return f'<li class="as-pi"><span class="as-time">{pi_avatar("sm")} pi · {t}</span><div class="as-b">{body}</div>{foot if foot.startswith("<") or not foot else as_did(foot)}</li>'
+
+
+def as_card(glyph, title, rows, act="Review and confirm", second="Change", foot="", badge_="preview", id_="", extra="", danger=False):
+    """A change that waits for the person: what it is, in rows, and one button that opens the console's own preview."""
+    i = f' id="{id_}" data-panel' if id_ else ""
+    b = (btn(act, "confirm-danger" if danger else "confirm", "") if act else "") + (btn(second, "") if second else "")
+    return f"""<div class="as-card"{i}>
+  <div class="as-card__h">{sm(glyph)}<b>{title}</b>{f'<span class="badge tone-idle">{badge_}</span>' if badge_ else ""}</div>
+  {props(rows) if rows else ""}{extra}
+  {f'<div class="as-card__a">{b}{f"<span class={chr(34)}muted{chr(34)}>{foot}</span>" if foot else ""}</div>' if b or foot else ""}
+</div>"""
+
+
+def as_modes(on):
+    return ('<span class="seg as-modes" role="group" aria-label="Show the Assistant as">' + "".join(
+        f'<button type="button" aria-pressed="{"true" if m == on else "false"}">{m}</button>' for m in ("Sidebar", "Overlay", "Page")) + "</span>")
+
+
+def as_head(on="Sidebar", state=None, close=True):
+    tone, words = state or ("ok", "Ready · $0.42 of its $3.00 today")
+    x = f'<button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button>' if close else ""
+    return f"""<div class="as-h">{pi_avatar()}<div><b>Assistant</b><small class="tone-{tone}"><span class="dot"></span>{words}</small></div>{x}</div>
+  <div class="as-bar">{as_modes(on)}<a class="btn btn--sm btn--ghost" href="#" aria-label="New conversation">{sm("plus")}New</a></div>"""
+
+
+def as_box(about="Tasks", busy=False, text="", k=""):
+    chip = f'<span class="as-about">About: <b>{about}</b><button type="button" aria-label="Remove {about}">{ic("failed", "ic ic--sm")}</button></span>' if about else ""
+    go = btn("Stop", "", "pause", sm=False) if busy else btn("Send", "primary", sm=False)
+    return f'<div class="as-in">{chip}<textarea rows="2" aria-label="Ask pi{k}" placeholder="Ask pi, or describe a task">{text}</textarea>{go}</div>'
+
+
+AS_FOOT = 'Most changes wait for your Confirm. What an agent may do alone it does at once, and says so. <a class="link" href="#">Which ones</a>'
+
+
+def assistant_panel():
+    me, pi = as_me, as_pi
     mini = "".join(f'<li>{ptag(p)}<span><b>{t}</b><small>{s}</small></span></li>' for p, t, s in [
         ("api", "Export limit: per key or per account?", "asks you; blocks the launch path"),
         ("web", "Finish the browser tests", "asks to raise its limit to $8.00"),
         ("billing", "Round refunds to the cent", "could not start: build3&#39;s proxy is down")])
-    auto = f"""<div class="as-card" id="p-wa-preview" data-panel>
-  <div class="as-card__h">{sm("bolt")}<b>New automation</b><span class="badge tone-idle">preview</span></div>
-  {props([("When", "Every Monday, 06:00 UTC"), ("First run", "Mon 14 Dec"), ("Where", ptag("billing") + " acme/billing, billing-ui"),
+    auto = as_card("bolt", "New automation", [("When", "Every Monday, 06:00 UTC"), ("First run", "Mon 14 Dec"), ("Where", ptag("billing") + " acme/billing, billing-ui"),
           ("Limit", "$3.00 a run, about $12 a month"), ("pi does", "Updates the dependencies, runs the tests, opens one pull request"),
-          ("Writes", "trigger 13 in triggers.json, and an audit row")])}
-  <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Change", "")}<span class="muted">Nothing starts until you confirm.</span></div>
-</div>"""
+          ("Writes", "trigger 13 in triggers.json, and an audit row")], act="Fill New automation", second="", foot="It writes nothing: the form opens with these fields, and you save it there.", id_="p-wa-preview")
     msgs = (me("15:38", "what&#39;s going on?") +
             pi("15:38", f"""<p><b>3 tasks are moving and 10 requests need you.</b> 5 of them are tasks; these three stop other work:</p><ul class="as-mini">{mini}</ul>
   <p>The other seven wait on Needs you. 5 of 9 slots are busy, $15.04 of today&#39;s $25.00 is paid on OpenRouter, and Claude Max needs signing in again, so new runs draw among the pools&#39; other models.</p>
-  <div class="as-acts">{btn("Answer api#131", "answer", "parked")}{btn("Open build3", "", "fleet")}</div>""", "read Home, Tasks and System · $0.004") +
+  <div class="as-acts">{btn("Answer api#131", "answer", "parked")}{btn("Open build3", "", "fleet")}</div>""", as_did("read Home, Tasks and System · $0.004 · 4s", [as_tool("done", "Read Needs you", "dispatch_parked", "Needs you"), as_tool("done", "Read the tasks at work", "dispatch_work", "Tasks"), as_tool("done", "Read the machines", "dispatch_fleet", "System")], "2s", outside=True, open_=True)) +
             me("15:40", "every monday update the dependencies in billing and open one pull request") +
-            pi("15:40", f"<p>Here it is as an automation. It is a new trigger for billing, like the ones under Automations.</p>{auto}", "read Automations and Spend · $0.006"))
-    widen = f"""<div class="as-card" id="p-wa-mandate" data-panel>
-  <div class="as-card__h">{sm("shield")}<b>Let api&#39;s council decide more</b><span class="badge tone-idle">preview</span></div>
-  {props([("Adds", "Roadmap: a move into or out of Now, dropping an item, new goals"), ("From", "the next request. It is in shadow, so you still decide each one"),
+            pi("15:40", f"<p>Here it is as an automation. It is a new trigger for billing, like the ones under Automations.</p>{auto}", "read Automations and Spend · $0.006 · 6s"))
+    widen = as_card("shield", "Let api&#39;s council decide more", [("Adds", "Roadmap: a move into or out of Now, dropping an item, new goals"), ("From", "the next request. It is in shadow, so you still decide each one"),
           ("Also", "Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council&#39;s"),
-          ("Never", "security, and money over a cap: no tool adds those"), ("Writes", "api&#39;s mandate, as council-mandate, with your name")])}
-  <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Not now", "")}<span class="muted">Widening waits for you.</span></div>
-</div>"""
+          ("Never", "security, and money over a cap: no tool adds those"), ("Writes", "api&#39;s mandate, as council-mandate, with your name")], second="Not now", foot="Widening waits for you.", id_="p-wa-mandate")
     msgs += (me("15:44", "let the council decide roadmap moves on api") +
-             pi("15:44", f"<p>That widens what it may decide, so it needs your Confirm.</p>{widen}", "read api&#39;s council · $0.003") +
+             pi("15:44", f"<p>That widens what it may decide, so it needs your Confirm.</p>{widen}", "read api&#39;s council · $0.003 · 3s") +
              me("15:45", "and stop it deciding raises on web") +
              pi("15:45", f"""<p><b>Done.</b> web&#39;s council no longer decides raises; they come to you. Narrowing only sends you more, so it applies at once.</p>
-  <div class="as-acts">{btn("Undo", "", "rerun")}<span class="muted">Undo widens it again, so it opens a preview.</span></div>""", "changed web&#39;s council · $0.002"))
+  <div class="as-acts">{btn("Undo", "", "rerun")}<span class="muted">Undo widens it again, so it opens a preview.</span></div>""", "changed web&#39;s council · $0.002 · 2s"))
     sugg = "".join(f'<a class="wf-chip" href="#">{x}</a>' for x in ["Why is web#415 waiting?", "What did pi finish this week?", "Pause everything"])
     return f"""<aside class="as" id="p-wa-chat" data-panel aria-label="Assistant">
-  <div class="as-h">{pi_avatar()}<div><b>Assistant</b><small>{sm("running")}Ready · sees the board you have open</small></div><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
+  {as_head()}
   <ol class="as-msgs">{msgs}</ol>
   <div class="wf-chips as-sugg" aria-label="Try">{sugg}</div>
-  <div class="as-in"><textarea rows="2" aria-label="Ask pi" placeholder="Ask pi, or describe a task"></textarea>{btn("Send", "primary", sm=False)}</div>
-  <p class="as-foot">The assistant does what you can do in the console. Every change is a preview first. One that only sends you more applies at once, with Undo.</p>
+  {as_box()}
+  <p class="as-foot">{AS_FOOT}</p>
 </aside>"""
 
 
@@ -1814,6 +1963,29 @@ def assistant_page():
              toolbar() + board(id_="p-wa-board"))
     return wshell("Tasks", ["Tasks", "Board"], inner, aside=assistant_panel(), tab="Ask pi")
 
+
+# The panel's own parts, given only to the cards that draw it (WorkAssistant here, and gen_work19.py's two).
+AS_PANEL_CSS = """
+.as-h small { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-muted); font-size: 12px; }
+.as-h small .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.as-bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.as-line, .as-did { color: var(--ink-muted); font-size: 12px; line-height: 18px; }
+.as-did summary { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; cursor: pointer; list-style: none; }
+.as-did summary::-webkit-details-marker, .as-think summary::-webkit-details-marker { display: none; }
+.as-did[open] > summary .ic { transform: rotate(90deg); }
+.as-out { padding: 0 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); font-weight: 650; }
+.as-tools { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.as-tools li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); color: var(--ink); }
+.as-tools li > .ic { color: var(--tone-ink); }
+.as-tools em { color: var(--tone-ink); font-style: normal; font-weight: 650; }
+.as-tools .code { grid-column: 2; color: var(--ink-muted); font-size: 11.5px; overflow-wrap: anywhere; white-space: normal; }
+.as-tools .link { grid-column: 3; grid-row: 1 / span 2; }
+.as-think { margin-top: 6px; }
+.as-think summary { cursor: pointer; list-style: none; }
+.as-think p { margin: 4px 0 0; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+.as-about { grid-column: 1 / -1; justify-self: start; display: inline-flex; gap: 4px; align-items: center; padding: 2px 4px 2px 10px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 12px; }
+.as-about button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); cursor: pointer; }
+"""
 
 AS_CSS = """
 .as { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 20px 24px; border-left: 1px solid var(--line); background: var(--surface); }
@@ -1843,6 +2015,18 @@ AS_CSS = """
 
 
 # ---------------------------------------------------------------- WorkSystem
+def sys_states():
+    """The page in its other states, each a tile: what differs from the page above, in its words."""
+    t = lambda m, a, b, x="": f'<article class="stt">{mark(m)}<div><b>{a}</b><p>{b}</p>{x}</div></article>'
+    return wcard("The page in its other states", f"""<div class="stts">
+  {t("ready", "Nothing is wrong", "The sentence is green: Running, no problems. Needs a look says No problem.")}
+  {t("fix", "Paused", "The sentence says so and Pause everything becomes Resume everything. Part paused, or a queue not read, offers both.")}
+  {t("fix", "Not read", "Each card says what was not read, and a count from it is at least. With nothing read, both the pause and the resume stay.")}
+  {t(None, "As a viewer", "Every count, reason and limit, no button and no command; why a job waits without the names an operator gave.")}
+  {t(None, "On a read-only console", "What an operator reads, with no button.")}
+</div>""")
+
+
 def system_page():
     probs = f"""<ul class="wf-rows">
   <li class="wf-row wf-row--prob"><div class="wf-row__m"><b class="wf-row__t">build3&#39;s network proxy is down</b>
@@ -1855,23 +2039,31 @@ def system_page():
     <p class="wf-row__why"><span>3 scheduled jobs wait until someone does.</span></p></div>
     <div class="wf-row__a">{btn("Open Connections", "", "chev-r")}</div></li>
 </ul>"""
-    machines = [("build3", "Linux build box", "podman", [1, 2, 0], "1 slot held by a cancelled run", "attention"),
-                ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], "2 free", "ok"),
-                ("mini2", "Mac mini with OpenShell", "local, openshell", [1, 0], "1 free", "ok")]
-    mrow = ""
-    for n, d, v, seq, s, tone in machines:
-        dots = "".join(f'<span class="wf-slot wf-slot--{["free", "busy", "held"][x]}"></span>' for x in seq)
-        mrow += f'<li class="wf-mach"><span class="wf-mach__n"><span class="dot tone-{tone}"></span><b>{n}</b><small>{d} · {v}</small></span><span class="wf-slots" aria-label="{s}">{dots}</span><span class="muted">{s}</span></li>'
-    mcard = wcard("Machines", f'<ul class="wf-machs">{mrow}</ul><a class="link" href="#">Fleet</a>', sub="3 · 5 of 9 slots busy", id_="p-ws-machines")
-    line_ = [("hourglass", "1 waits for a free machine", "api#163, 4m"), ("chain", "1 waits for another task", "web#433, after web#415"),
-             ("clock", "1 waits for its time", "Tidy the site folder, 03:00 UTC")]
-    lq = "".join(f'<li>{sm(g)}<span><b>{a}</b><small>{b}</small></span></li>' for g, a, b in line_)
-    qcard = wcard("In line", f'<ul class="wf-next">{lq}</ul><p class="wf-sys__l">The longest has waited 1h. Each says why on its card.</p>', sub="3 tasks", id_="p-ws-line")
-    spend = wcard("Limits", f"""{meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
-  {meterrow("Paid this week", "of $120.00", WEEK_USD / 120, f"${WEEK_USD:.2f}", "$120.00")}
-  {meterrow("Google AI Ultra", "of its month, resets 1 Jan", 0.44, "44%", "100%")}
-  <p class="wf-sys__l">Claude Max needs signing in again, so new runs leave it out of each pool and the other models keep their shares. ChatGPT Pro reports no window and has met no limit today.</p>
-  <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
+    machines = [("build3", "podman", "rhf", "1 slot held by a cancelled run", "attention", "attention"),
+                ("mini1", "local", "rrff", "2 free", "ok", ""),
+                ("mini2", "local, openshell", "rf", "1 free", "ok", "")]
+    mrow = "".join(f'<li class="wf-mach"><span class="wf-mach__n"><span class="dot tone-{t}"></span><b>{n}</b><small>{v}</small></span>'
+                   f'<span class="sls" role="img" aria-label="{n}: {w}">{slots(q)}</span><p class="wf-mach__say{" tone-" + tone if tone else ""}">{sm("attention") if tone else ""}<span>{w}</span></p></li>'
+                   for n, v, q, w, t, tone in machines)
+    health = fold("Health, queues and pauses", '<ul class="wf-machs">' + "".join(f'<li class="wf-mach"><span class="wf-mach__n"><b>{n}</b><small>beat {beat} ago</small></span>{btn("Pause " + n, "danger", "pause")}'
+                     f'<p class="wf-mach__say tone-{t}">{sm(g)}<span>{d}</span></p><p class="wf-mach__say">{qq}</p></li>' for n, beat, t, g, d, qq in [
+                         ("build3", "4s", "failed", "failed", "Doctor: the egress proxy is down, 5 minutes old", "Its own queue: 0 waiting, 1 running"),
+                         ("mini1", "2s", "attention", "attention", "1 doctor warning", "Its own queue: 0 waiting, 2 running"),
+                         ("mini2", "6s", "ok", "done", "Doctor: 14 passing", "Its own queue: 0 waiting, 1 running")]) + "</ul>")
+    mcard = wcard("Machines", f'<ul class="wf-machs">{mrow}</ul>{health}<a class="link" href="#">Fleet</a>', sub="3 · 5 of 9 slots busy", id_="p-ws-machines")
+    row = lambda p, r, w, b: f'<li><span class="wf-line__t">{ptag(p)}<a class="link code" href="#">{r}</a></span><span>{w}</span>{b}</li>'
+    lines = (fold("Waiting for a free slot", f'<ul>{row("api", "gh-6a21", "build3 has no free job slot.", btn("Cancel", "danger"))}</ul>', sub="1") +
+             fold("Waiting for another run to finish", f'<ul>{row("web", "gh-d4f0", "Chained after gh-b3d7; starts when its folder is free.", btn("Chain", "ghost"))}</ul>', sub="1") +
+             fold("Waiting on a time or a check", f'<ul>{row("ops", "gh-77c1", "Held until 03:00 UTC. Held 1h.", btn("Start now", "paid"))}</ul>', sub="1"))
+    nxt = nexts([("pause", "Next pause: billing", "22:00 to 06:00 UTC, from its pause window"), ("clock", "nightly-tidy", "03:00 UTC tomorrow"), ("clock", "pm-weekly", "Mon 06:00 UTC")])
+    qcard = wcard("In line", f'<div class="wf-line">{lines}</div><p class="wf-sys__l">Waiting longest, 1h: gh-77c1, held until a time.</p><h3 class="wf-h3">Scheduled next</h3>{nxt}{fold("What each queue holds", props([("Shared", "0"), ("build3", "1 waiting"), ("mini1", "2 delayed"), ("mini2", "0")]))}', sub="3 jobs", id_="p-ws-line")
+    spend = wcard("Limits", f"""<div class="wf-meters">{meterrow("Paid today", "the deployment", 0.6, "$15.04", "$25.00", hold=None)}
+  {meterrow("Paid this week", "the deployment", WEEK_USD / 120, f"${WEEK_USD:.2f}", "$120.00", hold=None)}
+  {meterrow("Jobs today", "refused from 80%", 0.62, "31", "50")}{meterrow("Jobs this week", "refused from 80%", 0.49, "98", "200")}</div>
+  {fold("Every other limit", f'<div class="wf-meters">{meterrow("Jobs this month", "refused from 80%", 0.27, "214", "800")}{meterrow("Tokens today", "every job", 0.38, "3.8M", "10M", hold=None)}{meterrow("web, paid this week", "a project", 0.26, "$10.40", "$40.00", hold=None)}{meterrow("claude-sonnet-5-5, paid this week", "a model", 0.4, "$12.00", "$30.00", hold=None)}{meterrow("acme/api, jobs today", "a limit of its own", 0.5, "6", "12", hold=None)}</div>', sub="5")}
+  <p class="wf-sys__l">The soft hold: past 80% of a job-count window new starts are refused, not held. It <a class="link" href="#">refused 2 today</a>. Dollar caps refuse at the cap.</p>
+  <p class="wf-sys__l">On plans: Claude Max needs signing in again · ChatGPT Pro has met no limit · Google AI Ultra: monthly allowance available.</p>
+  <a class="link" href="#">Spend</a>""", id_="p-ws-limits")
     stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: labeler&#39;s forge token is withdrawn first.</p>
   <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
   <div>{btn("Pause everything", "danger", "pause", sm=False)}</div>""", id_="p-ws-pause")
@@ -1880,30 +2072,10 @@ def system_page():
         ("spend", "Spend", "what it cost, by project and model"), ("config", "Settings", "secrets, connections, access")])
     deeper = wcard("Go deeper", f'<div class="wf-tpls wf-tpls--4">{links}</div>', id_="p-ws-deeper")
     inner = (head("System", "How the factory runs. You only need this page when something is wrong.") +
-             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 3 tasks are being worked on, 3 are in line, and $15.04 of today&#39;s $25.00 is spent.</span></p>' +
+             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 5 jobs are running, 3 are in line, and $15.04 of today&#39;s $25.00 is spent or held.</span></p>' +
              wcard("Needs a look", probs, sub="3", id_="p-ws-problems") +
-             f'<div class="wf-grid3">{mcard}{qcard}{spend}</div>' + deeper + stop)
+             f'<div class="wf-grid3">{mcard}{qcard}{spend}</div>' + deeper + stop + sys_states())
     return wshell("System", ["System"], inner, tab="System")
-
-
-SYS_CSS = """
-.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
-.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
-.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
-.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
-.wf-mach > .muted { grid-column: 1 / -1; }
-.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
-.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
-.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
-.wf-slots { display: flex; gap: 4px; }
-.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
-.wf-slot--busy { background: var(--running); box-shadow: none; }
-.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
-.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
-"""
 
 
 # ---------------------------------------------------------------- WorkFirstRun
@@ -2009,7 +2181,8 @@ MAP_PAGES = [
     ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
     ("Sandboxes", "/runs/sandboxes", [], "System &gt; Runs &gt; Sandboxes", "WorkSandboxes"),
     ("Zero touch", "/runs/zero-touch", [], "System &gt; Runs &gt; Zero touch", "WorkZeroTouch"),
-    ("Kept file", "/runs/kept", ["/artifact"], "System &gt; Runs &gt; Kept pages", "WorkKeptPage"),
+    ("Kept pages", "/runs/kept-pages", [], "System &gt; Runs &gt; Kept pages", "WorkKeptPages"),
+    ("Kept file", "/runs/kept", ["/artifact"], "System &gt; Runs &gt; Kept pages &gt; a page", "WorkKeptPage"),
     ("Fleet", "/fleet", [], "System &gt; Fleet &gt; Machines, Jobs", "WorkFleet, WorkJobs"),
     ("Host", "/fleet/host", [], "System &gt; Fleet &gt; a machine", "WorkHost"),
     ("Venue", "/fleet/venue", [], "System &gt; Fleet &gt; Venues", "WorkHost"),
@@ -2025,7 +2198,7 @@ MAP_PAGES = [
     ("Remembered browsers", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSignIn"),
     ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkSecurity"),
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
-    ("Fleet chat", "/chat", [], "Ask pi", "WorkAssistant"),
+    ("Assistant", "/chat", [], "Ask pi", "WorkAssistantPage"),
 ]
 # `/parked/rules` is drawn on WorkTask (its Answer rule). `/system` has its card, but the page is built from it in #1360,
 # and holds the overview's machinery as it was until then (#1356).
@@ -2068,7 +2241,7 @@ def map_page():
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
            ("Settings", "System > Settings", "general, secrets, access, what jobs hold, integrations: WorkSettings, WorkSecurity, WorkCredentials, WorkIntegrations"),
            ("Sign in, errors", "Sign in", "sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn"),
-           ("Fleet chat", "Ask pi (Assistant)", "same powers; every write a preview: WorkAssistant")]
+           ("Fleet chat", "Ask pi (Assistant)", "same powers; most changes wait for Confirm: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
     def page_row(t, path, old, place, card, planned=""):
         olds = " ".join(f"<code>{o}</code>" for o in old) or "<span class=wm-none>none</span>"
@@ -2199,11 +2372,13 @@ README = {
 {P}
 
 **How a person uses it.**
-- **The greeting** says the state in one sentence: 3 tasks moving, 10 requests need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.
+- **The greeting** says the state in one sentence: the decisions a goal waits for, 3 tasks moving, 10 requests need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.
+- **What a goal waits for** (`p-wh-goal`, #1573) stands above Needs you, with a count of its own: the decisions the project's roadmap update names. The one that holds up the most leads; four show and the rest unfold. The open one says its question, why it is asked, its choices with what each does, what the roadmap suggests and what it unblocks. A suggestion is picked first and counts once a person presses Decide; one with no suggestion has nothing picked. Decide opens a preview, starts no run and spends nothing. The answer reaches every later job of the project and the next roadmap update. No council settles one.
 - **What should pi do next?** Write a task in a sentence and press Write the task. New task opens with it (WorkNewTask), where a person writes the rest or lets pi draft it. The chips start from a common kind of task.
 - **Where the work is**: the six lanes as one strip, joined left to right, each with its count, a line on it and up to three references (#1309). Needs you is shaded: it is the one a person moves. Each opens the board filtered to it. Under it, one line of health: the problem, if any, how busy the machines are and today's spend.
 - **What ran, and what is next** (#1476): the run timeline as a summary, under the strip. One row per project, each run a thin bar on its lane with no words on it: done grey, running blue, waiting for you purple with a dotted tail to now, failed red, refused a dot; right of now what is in line, dashed. One sentence under it counts the window: runs, projects, each outcome, and what is next. 1h, 3h and 24h in its head; Timeline opens the full chart at the same window, with each run's name, rows by machine, history and zoom. A bar opens its run; hover or focus says what it was. It fits a narrow screen: the half hours and the hours near now drop from its axis.
-- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), a To do (what only a person can do outside pi-dispatch, #1470: here docs#93's batteries, with its steps, its day, its cost outside and Done…), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent show, and the card says 5 of 10; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
+- **Needs you in three kinds** (#1573): Decide, Do and Approve a change, a tab each with its number, which add up to the one number. It opens the first that holds something. A task that only waits for a test pi runs itself is never here: one line under the list says how many there are.
+- **Needs you**, most urgent first: Blocking, then High, then the oldest. Each item is the Needs you item (WorkNeedsYou): what pi asks, quoted, and who asked; why it is yours; pi's suggestion and why; what it blocks; its spend; how long it has waited; the choices, each opening a preview. A setup problem shows here too when it stops a task, with its fix as the action; so do a failed job (Retry, with what it holds), an always-on automation in a crash loop (Resume) or asking a question (Answer), and a wait only a person can clear (sign in again, used up, a wait check unread, each with the jobs that wait), a To do (what only a person can do outside pi-dispatch, #1470: here docs#93's batteries, with its steps, its day, its cost outside and Done…), and a project's roadmap that asks for a move or has a proposal to apply (Decide, #1254). What is listed is counted: the greeting, this card and the sidebar's badge say one number. The 5 most urgent of the open tab show, and the card says how many of how many where there are more; All on Tasks opens the rest. The card has one solid button: the first item's suggested answer. All on Tasks opens the Needs you view.
 - **pi is working on**: each task's sentence, its step, its time, and where its model was drawn: the plan it runs on, or its dollar limit on OpenRouter. What it used is shown once the run ends, in that unit.
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
@@ -2218,9 +2393,9 @@ README = {
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
-**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-waiting`, `p-wh-states`.
+**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-waiting`, `p-wh-states`.
 
-**The server provides.** #1309's work records and lane counts; each request's fields (#1238); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
+**The server provides.** #1309's work records and lane counts; each request's fields (#1238); each project's open decisions with what each unblocks (#1573); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
 **Why it works this way.**
 - A person opens Home to know what the system is doing and if they are needed. The strip answers the first at a glance, as a dashboard's KPI row does; Needs you and pi suggests answer the second.
@@ -2228,6 +2403,8 @@ README = {
 - The timeline shows when and where work happened, side by side per project, and where nothing did; the lists say what. The old Overview drew it, and Home brings it back.
 
 **Added for #1476.** What ran, and what is next, as the owner asked on 15 Dec. Built by #1476: the same chart the Timeline page draws, from the same reads, as a summary under the strip.
+
+**Added for #1573.** What a goal waits for, and the three kinds of Needs you, as the owner decided on 22 Dec. A launch waited for decisions that stood in a document, while the list of what needs a person was full of things that were not decisions. They had a card of their own, WorkDecisions, until they were built.
 
 {FIX}
 """,
@@ -2264,13 +2441,13 @@ README = {
 """,
 "WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
-**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Not yet in the console: a request a council settles by itself (#1241). Where its rounds ended the page asks once how the task should end (#1568, WorkQuestions). Beside a follow-up's state a person has Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
+**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Where it is stands first, in five steps, in place of the line about its lane (#1568, WorkChain). What a council settles by itself came with #1241. Where its rounds ended the page asks once how the task should end (#1568, WorkQuestions). Beside a follow-up's state a person has Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
 
 **Which panel is where.** The card holds two pages.
 
 | Page | Panels | When |
 |---|---|---|
-| A task, `/tasks/:item` | `p-wt-props`, `p-wt-story` | always, in every lane |
+| A task, `/tasks/:item` | `p-wtc-chain` (WorkChain), `p-wt-props`, `p-wt-story` | always, in every lane; no steps for a task on a folder |
 | | `p-wt-ask` | while it needs you: a question with its choices, a drafted answer, or an approval |
 | | `p-wt-parts`, `p-wt-journey` | while it needs you, under the request |
 | The same page in another state | `p-wt-approval`, `p-wt-draft`, `p-wt-cannot` | each is what `p-wt-ask` draws for an approval, for a question the answer rule drafted, and for one this console cannot answer |
@@ -2291,7 +2468,7 @@ README = {
 - **The preview**, the one part WorkNeedsYou and the run's page draw too: which question it answers, quoted; where the answer is posted, that the session goes on, what the run holds (its own limit, or the approved one), the audit name, and Withdraw, which takes the answer back while its run has not started, so the request waits for you again. After Confirm the page says the answer, who sent it and its audit row, and offers Withdraw; once the run has started there is no undo, since pi has the answer. The terminal route is folded.
 - **pi drafted an answer** (#753, #772): the draft with the sources it cites, why it may draft (the class and whether its sources answer it, each against the rule's 0.80), Open the draft, which fills the answer box, Answer myself, Drop the draft, and Don't draft these, which proposes a narrower rule. Keep it as a standing answer is a tick beside the answer. What Jev decided folds the nine classes.
 - **This question cannot be answered here**: why, and where to answer it instead; where to read it, how often it was resumed, the end of its transcript, and the other reasons it can say this. An approval whose automation changed or moved since pi asked takes no answer here or on the forge: End this request stands in place of every one, as in Needs you (WorkRequests).
-- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, the 3 rounds of a task used, or sooner the same failures or the same findings again (#1310), each of which asks how the task should end (#1568), its last round over with something left, ready to merge as it is, closing, in shadow on GitLab, a To do that is ordered or reminded later (#1470), with who said so, its day, their note, its follow-ups waiting until it is reported, and It came early or Done…, Another day, which keeps who ordered it and the note, and Take it back or Show it now; a report in line, with what was sent and Withdraw; a report whose run did not start, with Send it again; one whose day passed; one whose words could not be read; a conflict while it waits, its issue closed while pi works or before it started.
+- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the Assistant, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, the 3 rounds of a task used, or sooner the same failures or the same findings again (#1310), each of which asks how the task should end (#1568), its last round over with something left, ready to merge as it is, closing, in shadow on GitLab, a To do that is ordered or reminded later (#1470), with who said so, its day, their note, its follow-ups waiting until it is reported, and It came early or Done…, Another day, which keeps who ordered it and the note, and Take it back or Show it now; a report in line, with what was sent and Withdraw; a report whose run did not start, with Send it again; one whose day passed; one whose words could not be read; a conflict while it waits, its issue closed while pi works or before it started.
 
 **The answer rule's page.** What starts a draft, the job and its $0.05, 30 days of sent, edited, dropped and passed on with their cost, how much it may do in each project (Send without me is locked, OQ-051), what it may draft and never drafts, today's answers sent from a draft, and the rule as its file holds it, read only. A person changes or adds a rule here, after a preview; no tool can. Standing answers are beside it.
 
@@ -2342,15 +2519,15 @@ README = {
 """,
 "WorkAssistant": f"""The assistant beside the board: it says what is going on, and turns a sentence into an automation, shown as a preview.
 
-{P} The assistant is the fleet chat (#1191, #1292), renamed.
-
-**Built ahead of it (#1242)**, in today's fleet chat: a council's changes, `p-wa-mandate`. There the button reads Review and confirm, since the chat's one preview opens on a page.
+**Built by #1364**, beside every page. The assistant is the fleet chat (#1191, #1292), renamed. A council's changes, `p-wa-mandate`, came first (#1242). A card's button is Review and confirm, since the console's own preview opens from it.
 
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.
-- **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. **Confirm** writes it; **Change** edits it.
+- **Under an answer** stands one line: what it read, its cost and its time. It opens to the tool calls and the thought. **words from outside** marks text a run or an issue brought in.
+- **Sidebar, Overlay, Page** switch how it stands: WorkAssistantPage draws the other two. **About** names the page it was asked on, and can be taken off.
+- **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. The button fills New automation, where the person saves it. Every other kind of card is on WorkAssistantChanges.
 - **What a council may decide** (#1242): "let the council decide roadmap moves on api" widens its mandate, so a card shows what it adds and waits for **Confirm**; "stop it deciding raises on web" narrows it, so it applies at once, with **Undo**. No tool adds security, or money over a cap. "Write down for api that I decide anything customers pay for" drafts the person's decision notes on the same card, with the text in full; they are theirs once confirmed.
-- **Try** suggests questions. The foot says each change is a preview first, and that one that only sends the person more applies at once.
+- **Try** suggests questions. The foot says most changes wait for Confirm, and that what an agent may do alone it does at once (the owner, 24 Dec: each action keeps its mark).
 
 **Panels.** `p-wa-board`, `p-wa-chat`, `p-wa-preview`, `p-wa-mandate`.
 
@@ -2364,18 +2541,20 @@ README = {
 """,
 "WorkSystem": f"""System: how the factory runs, in one page, for when something is wrong or you want the machinery.
 
-{P}
+**Built (#1360).** The page at `/system`, in these panels and this order. As built, the sentence counts jobs, the word every page of the machinery uses; a fold of In line is titled in the worker's own words for a wait; a limit that is full or past the soft hold stands outside Every other limit; and the soft hold's line is on the job counts alone, since the worker refuses dollars at the cap.
 
 **How a person uses it.**
-- **The state in a sentence**, toned: running, with 3 problems.
-- **Needs a look**: each problem, what it stops, and how to fix it.
-- **Machines**, **In line** (by reason, in words) and **Limits**.
+- **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read. While a pause window for everything is on, it opens with "Paused now: everything until" its end, in yellow, and says what the window holds. A person's own pause, and no worker online, come before it.
+- **Needs a look**: each problem, what it stops, and how to fix it. The same problems Home's line of health counts.
+- **Machines**: each with its slots and what is wrong. A fold holds each one's beat, doctor result, own queue and pause.
+- **In line**: a fold for each reason, with its jobs, why each waits and what a person can do (Start now, Clear cooldown, Cancel). Under it **Scheduled next**: every pause that is on, a pause of everything first, the pause that starts next within a week, and the next three schedules, with how many are overdue; then what each queue holds.
+- **Limits**: the deployment's dollars and job counts, with the soft hold's line; a fold with every other limit (the month, tokens, projects, models, a repository's own), what the soft hold refused today, and the plans.
 - **Go deeper**: Runs, Fleet, Spend and Settings.
-- **Pause everything**: nothing new starts; running tasks finish.
+- **Pause everything**: nothing new starts; running tasks finish. **Resume everything** once it is paused, and both where a queue was not read.
 
 **Panels.** `p-ws-state`, `p-ws-problems`, `p-ws-machines`, `p-ws-line`, `p-ws-limits`, `p-ws-deeper`, `p-ws-pause`.
 
-**The server provides.** What the Overview's machinery panels read today: hosts, slots and doctor results, waiting jobs by reason, cap windows, and the kill switch.
+**The server provides.** What the Overview's machinery panels read: hosts, slots and doctor results, waiting jobs by reason, the pause windows and the schedules' next starts, cap windows, and the kill switch.
 
 **Why it works this way.** Nothing from the Overview is lost. It moves one click away, and a problem still reaches Needs you when it stops a task.
 
@@ -2400,7 +2579,7 @@ README = {
 """,
 }
 
-PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + SYS_CSS + FIRST_CSS + MAP_CSS
+PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + FIRST_CSS + MAP_CSS
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),
@@ -2418,6 +2597,6 @@ if __name__ == "__main__":
         out, extra = page(), ""
         if isinstance(out, tuple):
             out, extra = out
-        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + extra)
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + (AS_PANEL_CSS if name == "WorkAssistant" else "") + extra)
         readme(name, README[name])
     print("work first cards written")

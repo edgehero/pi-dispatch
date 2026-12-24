@@ -53,6 +53,8 @@ function seed(d) {
 	put(join(d.cwd, "merge-app-test.pem"), "-----BEGIN MERGE KEY-----\n");
 	put(join(d.cwd, "host-seal.key"), "-----BEGIN PRIVATE KEY-----\nhost-a\n", OLD, 0o600);
 	put(join(d.cwd, ".pi-dispatch-upgrade.json"), '{"v":1,"from":[],"to":[]}\n', OLD, 0o600);
+	// Issue #1422: the images this machine may remove, its own alone.
+	put(join(d.cwd, ".pi-dispatch-images.json"), '{"version":1,"images":{}}\n', OLD, 0o600);
 	put(join(d.cwd, "console-tokens.json"), '{"version":1,"tokens":[]}\n');
 	put(join(d.cwd, SEAL_PINS_FILE), '{"version":1,"pins":{"host-a":{"keyId":"0123456789abcdef","at":1}}}\n');
 	// The egress files rendered from the endpoint files, which the proxy mounts; the grant helper keeps its mode.
@@ -229,6 +231,8 @@ test("backup then restore into a clean deployment keeps the run records with the
 	const run = deps(clean, log);
 	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
 	assert.deepEqual(log, ["stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "stop valkey", "restore valkey volume-bytes", "start valkey", "start sandbox-gateway", "start console", "start receiver", "start worker", "doctor"]);
+	// Issue #1416: its lists came back by rename, which a running proxy does not see.
+	assert.match(run.printed.out, /keeps the lists from before the restore until it is started again.*docker restart pi-dispatch-egress-proxy.*systemctl --user restart pi-dispatch-egress-proxy\.service/);
 	const stores = resolveStores({ env: clean.env, cwd: clean.cwd, home: clean.home });
 	const { entries } = collectEntries(stores);
 	const back = new Map(entries.map((e) => [e.name, e]));
@@ -261,6 +265,7 @@ test("the seal key goes back only on its own host; the upgrade record, the seal 
 	assert.equal(statSync(join(same.cwd, "host-seal.key")).mode & 0o777, 0o600);
 	assert.equal(readFileSync(join(same.cwd, ".pi-dispatch-upgrade.json"), "utf8"), '{"v":1,"from":[],"to":[]}\n');
 	assert.equal(statSync(join(same.cwd, ".pi-dispatch-upgrade.json")).mode & 0o777, 0o600);
+	assert.equal(readFileSync(join(same.cwd, ".pi-dispatch-images.json"), "utf8"), '{"version":1,"images":{}}\n');
 	assert.match(readFileSync(join(same.cwd, SEAL_PINS_FILE), "utf8"), /0123456789abcdef/);
 	assert.equal(readFileSync(join(same.cwd, "merge-app-test.pem"), "utf8"), "-----BEGIN MERGE KEY-----\n");
 	assert.equal(readFileSync(outside, "utf8"), "-----BEGIN MOVED KEY-----\n");
@@ -275,6 +280,8 @@ test("the seal key goes back only on its own host; the upgrade record, the seal 
 	assert.ok(!existsSync(join(other.cwd, "host-seal.key")), "no second host holds host-a's key");
 	assert.match(elsewhere.printed.out, /left out: files\/host-seal-key\/host-seal\.key \(it is host-a's seal key, and this host is host-b: it makes its own at its next start\)/);
 	assert.ok(existsSync(join(other.cwd, ".pi-dispatch-upgrade.json")));
+	assert.ok(!existsSync(join(other.cwd, ".pi-dispatch-images.json")), "no second host may remove what a person ticked on host-a");
+	assert.match(elsewhere.printed.out, /\.pi-dispatch-images\.json \(it is host-a's list of the images it may remove, and this host is host-b: it keeps its own\)/);
 	assert.match(readFileSync(join(other.root, "console", SEAL_PINS_FILE), "utf8"), /0123456789abcdef/);
 	assert.ok(existsSync(join(other.root, "console", "tokens.json")));
 });
@@ -463,6 +470,28 @@ test("running jobs are listed and, with no terminal to ask, refuse unless --yes 
 	assert.equal(drained.manifest.scope, "files-only");
 });
 
+test("issue #1567: a job that only waits in a paused sandbox is no running job: it is said, never asked about and never waited for, and one that goes on meanwhile is", async () => {
+	const waits = { id: "78", what: "github, acme/web#4, flow fix", waits: true };
+	const works = { ...waits, waits: undefined };
+	const run = async (argv, jobs) => {
+		let at = NOW;
+		return backedUp(deployment(), { argv, now: () => at, sleep: async (ms) => void (at += ms), live: () => fakeLive([], { jobs }) });
+	};
+	const plain = await run([], [[waits]]);
+	assert.equal(plain.code, 0, plain.printed.err);
+	assert.match(plain.printed.out, /note: 1 job\(s\) wait in a paused sandbox for an answer\. Stopping the worker closes them; their questions stay open/);
+	assert.doesNotMatch(plain.printed.out, /run on this host now/);
+	const drained = await run(["--drain", "--drain-timeout", "4"], [[waits]]);
+	assert.equal(drained.code, 0, drained.printed.err);
+	assert.doesNotMatch(drained.printed.out, /running, waiting/);
+	const wakes = await run(["--drain", "--drain-timeout", "4"], [[waits], [waits], [works], []]);
+	assert.equal(wakes.code, 0, wakes.printed.err);
+	assert.match(wakes.printed.out, /1 running, waiting/, "looked at once more, since it may have been about to go on");
+	const works2 = await run(["--drain", "--drain-timeout", "4"], [[works]]);
+	assert.equal(works2.code, 1);
+	assert.match(works2.printed.err, /the drain timed out after 4 s/);
+});
+
 test("sessions and checkpoints are copied only with --with-sessions", async () => {
 	const d = deployment({ sessions: true });
 	seed(d);
@@ -502,6 +531,29 @@ test("a restore keeps a run record newer than the backup, and --check lists it, 
 	assert.match(readFileSync(join(d.state, "logs", "job-1.json"), "utf8"), /"newer":true/);
 	assert.equal(readFileSync(join(d.state, "logs", "job-2.json"), "utf8"), '{"jobId":"job-2","outcome":"infra"}\n');
 	assert.match(run.printed.out, /kept 1 run record\(s\) newer than the backup/);
+});
+
+test("a restore that puts Valkey back marks it for the councils before a worker starts, whatever comes of the rest, and --files-only and --check mark nothing (issue #1241)", async () => {
+	const d = deployment();
+	seed(d);
+	const seen = join(d.state, "logs", "councils", "seen.json");
+	put(seen, '{"n":40}\n');
+	const { folder, manifest } = await backedUp(d);
+	assert.ok(!manifest.entries.some((e) => e.name.includes("councils/seen.json")), "what this host saw of Valkey is no part of a backup: it says which of the two is the older");
+	for (const argv of [["--check"], ["--yes", "--files-only"]]) {
+		assert.equal(await runRestore([folder, ...argv], deps(d, []).deps), 0);
+		assert.equal(readFileSync(seen, "utf8"), '{"n":40}\n', argv.join(" "));
+	}
+	const log = [];
+	let atStart = null;
+	const writers = fakeWriters(log).map((w) => ({ ...w, start: async () => { atStart ??= readFileSync(seen, "utf8"); return w.start(); } }));
+	assert.equal(await runRestore([folder, "--yes"], deps(d, log, { writers }).deps), 0);
+	assert.deepEqual([JSON.parse(atStart), JSON.parse(readFileSync(seen, "utf8"))], [{ restored: true }, { restored: true }], "there before the first writer started");
+	// Half a volume is an older one as well, and nothing after it went back.
+	put(seen, '{"n":41}\n');
+	const broken = { ...fakeValkey([]), restore: async () => ({ ok: false, why: "tar" }) };
+	assert.notEqual(await runRestore([folder, "--yes"], deps(d, [], { valkeyHost: async () => broken }).deps), 0);
+	assert.deepEqual(JSON.parse(readFileSync(seen, "utf8")), { restored: true });
 });
 
 test("a restore without a terminal or --yes is refused, and one whose volume has no Valkey here asks for --files-only", async () => {

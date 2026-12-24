@@ -1,5 +1,5 @@
 /**
- * A resident's pins (issue #1192, `INT-RESIDENT-RUNTIME-CONTRACT` "Its pins"): the pages of its own it asks Overview to
+ * A resident's pins (issue #1192, `INT-RESIDENT-RUNTIME-CONTRACT` "Its pins"): the pages of its own it asks Home to
  * show, by name, in a reserved file of its `/pages` folder, `pins.json`, which its `pin_page` and `unpin_page` tools
  * write (image/runner/src/resident-pins.mjs) and its own code may write too. The worker reads it on each pages pass
  * (the minute's, and the last at a segment's end), behind the lease, and makes the resident's own pins in
@@ -13,7 +13,7 @@
  * own pins are removed. A resident's account is no console login: it pins through its worker, and only its own pages.
  *
  * THE ANSWER: `{ "version": 1, "at": <ISO>, "limit": 8, "pins": [{ "name", "state", "until"? }] }`, `state` one of
- * `pinned`, `full` (Overview holds 8 already), `held` (a person unpinned it; `until` says till when), `not-a-page`
+ * `pinned`, `full` (Home holds 8 already), `held` (a person unpinned it; `until` says till when), `not-a-page`
  * (its folder keeps no such page), or `{ "version": 1, "at", "refused": <why> }` for a file that is not one. Written
  * whole by a rename, and only when it says something new. Never throws: a pass that fails is logged with a closed code.
  */

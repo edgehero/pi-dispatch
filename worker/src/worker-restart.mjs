@@ -5,7 +5,9 @@
  *   drained  this process's OWN consumers stop taking jobs (`consumer-supervision.mjs` `stop()`: a LOCAL `pause(true)` of
  *            each BullMQ Worker this process holds, never `queue.pause()`, which would stop every host of the fleet, as
  *            `service restart --drain` does), then it waits for the jobs it is running to finish
- *            (`whenCurrentJobsFinished`), up to the deadline the person chose; past it, it restarts anyway.
+ *            (`whenCurrentJobsFinished`), up to the deadline the person chose; past it, it restarts anyway. A run that waited paused
+ *            for an answer and went on works without a slot of the queue's loop, and is waited for too (`atRest`, issue #1567). One that
+ *            still waits is not: its sandbox closes, and its question stays open.
  *   now      the same without the wait: what runs is interrupted as SIGTERM interrupts it, and durable runs recover.
  *
  * Then it stops as a signal stops it (`stop()`, index.mjs) and exits with `EXIT_WORKER_RESTART` (75), which every shipped
@@ -25,7 +27,7 @@ export const RESTART_START_DELAY_MS = 250;
  */
 export const RESTART_STOP_BOUND_MS = CONSUMER_SHUTDOWN_MS;
 
-export function makeWorkerRestart({ supervisor, workers = () => [], stop, exit = (code) => process.exit(code), log = () => {}, now = Date.now, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, startDelayMs = RESTART_START_DELAY_MS, stopBoundMs = RESTART_STOP_BOUND_MS } = {}) {
+export function makeWorkerRestart({ supervisor, workers = () => [], atRest = async () => {}, stop, exit = (code) => process.exit(code), log = () => {}, now = Date.now, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, startDelayMs = RESTART_START_DELAY_MS, stopBoundMs = RESTART_STOP_BOUND_MS } = {}) {
 	let underWay = null;
 	const sleep = (ms) => {
 		let timer;
@@ -40,7 +42,8 @@ export function makeWorkerRestart({ supervisor, workers = () => [], stop, exit =
 		let drained = true;
 		if (mode === "drained") {
 			const deadline = sleep(Math.max(0, deadlineMs));
-			const finished = Promise.all(workers().filter(Boolean).map((w) => Promise.resolve().then(() => w.whenCurrentJobsFinished?.(false)).catch(() => {}))).then(() => "drained");
+			// The loop's jobs first: one of them may go to wait meanwhile, and none that waits goes on any more once the pickup has stopped.
+			const finished = Promise.all(workers().filter(Boolean).map((w) => Promise.resolve().then(() => w.whenCurrentJobsFinished?.(false)).catch(() => {}))).then(() => Promise.resolve().then(atRest).catch(() => {})).then(() => "drained");
 			drained = (await Promise.race([finished, deadline.done.then(() => "deadline")])) === "drained";
 			deadline.cancel();
 		}

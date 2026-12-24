@@ -9,7 +9,7 @@ pi-dispatch chat https://github.com/o/r/issues/7        # the newest run on an i
 pi-dispatch chat 0123456789abcdef0123456789abcdef       # a stored session, by its key
 ```
 
-What happens depends on the run, and the console decides, by the same rule its run page's Chat panel uses:
+What happens depends on the run, and the console decides, by the same rule its page of the run uses:
 
 | The run is | `chat` |
 |---|---|
@@ -22,7 +22,7 @@ What happens depends on the run, and the console decides, by the same rule its r
 
 A park that is being answered is one whose answer was already sent: the run that resumes it has no record until it
 ends, so the console looks for it in the queue. The console's run lookup names that run (`pendingRunOnTarget`), and
-the run page's Chat panel links it; `chat` prints the console's sentence. "The same issue" ignores the case of the
+the run's page links it; `chat` prints the console's sentence. "The same issue" ignores the case of the
 repository path and leading zeros in the number, so `https://github.com/Acme/Web/issues/007` finds the runs on
 `acme/web#7`.
 
@@ -142,7 +142,7 @@ Ctrl+C leaves without answering. After an answer, `chat` prints the new job and 
 A run that asked an open question without a saved conversation ([questions.md](questions.md)) opens this same reply view,
 whatever its own state: the answer goes to the question's record through the console's question answer, and for a
 question that takes a decision only `/approve` or `/decline [reason]` is sent. A choice question takes `/choose` and one
-of the keys the view names, in either mode: in resume mode it answers the parked run with the key and its label. The new
+of the keys the view names, or your own words, in either mode: in resume mode a choice answers the parked run with the key and its label. The new
 run of the flow that asked is on the question's run page once it starts.
 
 ### A set of questions
@@ -258,18 +258,16 @@ somewhere it does not say.
 
 ## In the web console
 
-The run page has a **Chat** panel, between Progress and Inbox, that offers the same three modes for an operator:
+A run's page has the same three modes for an operator ([console.md](console.md#the-chat-panel)):
 
-- a running run: a link to its live transcript and the **Steer** and **Follow-up** forms (they move here from the
-  Inbox panel while the run takes messages, so the page never holds them twice);
-- a parked run: the answer form, the same answer its task takes, but only where the console would accept the
-  answer (otherwise the reason it would refuse, in its place); a park already being answered links the run that
-  answers it;
-- a finished run: the `pi-dispatch chat <id>` command to run on the host that keeps the sessions, or why its session
-  cannot be found from its record.
+- **It runs**: **Message pi**, with the form for a steer or a follow-up, beside its live transcript.
+- **It asks a person**: the request with its answer form, the one its task has, or the reason why the console would
+  refuse an answer. A park that is being answered links the run that answers it.
+- **It ended**: **Go on in your own terminal**, under What pi did, with the `pi-dispatch chat <id>` command to run on the
+  host that keeps the sessions, or why there is no session.
 
-A viewer sees the run's state only, and a read-only console draws no form. The running and parked modes show the
-`pi-dispatch chat <id>` command too. See [console.md](console.md#the-chat-panel).
+The first two have the command folded under the form too. A viewer sees the run's state only, and a read-only console draws
+no form.
 
 ## In pi: `/dispatch chat`
 

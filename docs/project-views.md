@@ -82,8 +82,9 @@ person adopts or dismisses it. A project keeps at most 20 proposals, each for 30
 place of that automation's older one of the same name, and of nobody else's. A proposal never changes a view that
 stands: where its name is taken, adopting it says that it replaces that view, and only then does.
 
-- **An agent or the fleet chat** uses the tool `dispatch_view_propose`. `dispatch_view_default` chooses the view a project
-  opens with, among the ones that stand.
+- **An agent or the Assistant** uses the tool `dispatch_view_propose`. `dispatch_view_default` chooses the view a project
+  opens with, among the ones that stand. Where a conversation with the Assistant holds text from outside, both wait for your
+  Confirm on their card; a view proposed that way still waits to be adopted.
 - **A job** whose trigger sets [`run.proposeViews`](triggers.md) gets the tool `view_propose`. It leaves one view in
   `/outbox/view.json`, read when the run completed. The run's record says what became of it, with a
   [reason](reasons.md#view-proposal-reasons) when it was refused. When several runs propose at once each waits its turn, up to 12

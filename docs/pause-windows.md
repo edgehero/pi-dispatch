@@ -32,20 +32,21 @@ windows. Two files in this repo to know apart: `pi-dispatch init` scaffolds an *
 `./pause-windows.json` (`{ "windows": [] }`) in the deployment folder, and `pause-windows.example.json` at
 the repo root is the **populated** example to copy windows out of.
 
-### Set the variable, even though two other things behave as if you had
+### Set the variable, even though the console and the panel work without it
 
-Three parts of the system decide on this path independently, and only one of them treats unset as off:
+Five parts of the system decide on this path independently, and only the worker treats unset as off:
 
 | Who | What it uses when `PI_PAUSE_WINDOWS_FILE` is unset |
 |---|---|
 | **The worker**, the only thing that actually defers a job | nothing: **the feature is off**, no windows are loaded |
 | `pi-dispatch init` | **scaffolds** `./pause-windows.json` and leaves the variable **commented out** in `.env` |
 | **The `/dispatch` panel** (and the `dispatch_pause_*` tools) | defaults to `./pause-windows.json` in **the panel's own cwd**, so it works from a deployment folder with no env wiring |
+| **The console** (Settings, its pause windows) | uses `pause-windows.json` in the **deployment folder** it serves, so a window added there shows and is saved |
 | `pi-dispatch up` | **sets the variable** in `.env` to the `pause-windows.json` in the folder it runs in, if `.env` does not already give it a value |
 
 Each is defensible alone. Together they compose into one silent trap: run `init`, then manage quiet hours
-through the panel, and you are editing a file **the worker never reads**. The panel answers
-`pause window added (live)`, the JSON on disk is correct, and nothing ever pauses.
+through the console or the panel, and you are editing a file **the worker never reads**. The panel answers
+`pause window added (live)`, the console lists the window, the JSON on disk is correct, and nothing ever pauses.
 
 So set the variable, to an **absolute** path, in the worker's own environment, and make sure the panel
 resolves the same file (export it there too, or let `/dispatch setup` write a **deployment pointer**:
@@ -83,7 +84,7 @@ wrapper do not agree about quoting, inline comments or spacing, and printing one
 
 | Field | Required | Meaning |
 |---|---|---|
-| `scope` | **yes** | What the window applies to: the job's **repo path** on **any** forge (GitHub, GitLab, Forgejo, Azure DevOps), the **folder** host path for a local/cron job, or `"*"` for **all** scopes. Prefix the repo with its forge (`"github:acme/web"`, `"forgejo:acme/web"`) to pause it on that forge only; a bare repo pauses it on every forge, and an unknown prefix or a repo that is not a forge repo (a trailing `/`, `#12`, a space at the start or end of a part) refuses the file. A worker older than the release that added prefixes reads a prefixed window as a name no job has and pauses nothing, and the file's `version` cannot warn it (a worker that old ignores `version`, and a prefix, which every release since reads, raises none): upgrade every worker before you write one. Matched exactly, so mind the segment count: GitHub and Forgejo are `owner/name`, but a GitLab project is `group/subgroup/project` and Azure DevOps is `project/repo` (the organisation is the deployment's `AZURE_ORG_URL`). The rule is just local → folder, anything else → repo, so a forge added later is scoped automatically. |
+| `scope` | **yes** | What the window applies to: the job's **repo path** on **any** forge (GitHub, GitLab, Forgejo, Azure DevOps), the **folder** host path for a local/cron job, or `"*"` for **all** scopes, and for what [dispatchers](dispatchers.md#pause) decide and do next, which only `"*"` holds. Prefix the repo with its forge (`"github:acme/web"`, `"forgejo:acme/web"`) to pause it on that forge only; a bare repo pauses it on every forge, and an unknown prefix or a repo that is not a forge repo (a trailing `/`, `#12`, a space at the start or end of a part) refuses the file. A worker older than the release that added prefixes reads a prefixed window as a name no job has and pauses nothing, and the file's `version` cannot warn it (a worker that old ignores `version`, and a prefix, which every release since reads, raises none): upgrade every worker before you write one. Matched exactly, so mind the segment count: GitHub and Forgejo are `owner/name`, but a GitLab project is `group/subgroup/project` and Azure DevOps is `project/repo` (the organisation is the deployment's `AZURE_ORG_URL`). The rule is just local → folder, anything else → repo, so a forge added later is scoped automatically. |
 | `from` | **yes** | Pause **start**, `"HH:MM"` 24-hour. |
 | `to` | **yes** | Resume time, `"HH:MM"` 24-hour. If `from > to` the window is **overnight** (spans midnight). `from == to` is rejected — a 24h pause isn't expressible; remove the trigger instead. |
 | `tz` | no (default `UTC`) | IANA timezone, e.g. `"Europe/Amsterdam"`, `"America/New_York"`. `from`/`to` are that zone's wall clock, DST-correct. |
@@ -141,7 +142,11 @@ accept that minute or lay down two adjacent windows:
 - **Zero cost while paused.** The check runs **before** the budget reservation, so a deferred job reserves no
   spend slot and counts nothing against your daily/weekly/monthly caps — a deferral is not a job start.
 - **Timezone-correct.** Wall-clock times are resolved in the window's `tz` using the runtime's built-in
-  timezone data (DST-correct), with no extra dependency.
+  timezone data, with no extra dependency.
+- **It follows the clock on the night the clock changes.** A window is on while the clock in its `tz` shows a time from
+  `from` up to `to`. Where the clock skips a time, a window that would start or end at it does so with the change. Where an
+  hour comes twice, the window follows both: one that ends at 02:30 ends at the first 02:30, and is on again for the half
+  hour the clock shows after it went back.
 
 ## The file's version
 
@@ -184,15 +189,18 @@ in is in [upgrading.md](upgrading.md#the-order).
 
 ## Managing windows
 
-Three equivalent ways, all writing the same validated file and taking effect live, **provided the panel and
-the worker resolve `PI_PAUSE_WINDOWS_FILE` to the same path** (see [Enable it](#enable-it) above):
+Four equivalent ways, all writing the same validated file and taking effect live, **provided the panel, the
+console and the worker resolve `PI_PAUSE_WINDOWS_FILE` to the same path** (see [Enable it](#enable-it) above):
 
 1. **Edit the file.** Change `pause-windows.json`; the worker hot-reloads it (keeps the last-good set on a bad edit).
 2. **In the panel.** Open `/dispatch`, press `w` → **add, edit, or delete** a window through operator
    dialogs. Editing re-prompts each field with its current value, so a blank answer keeps it and you only
    re-type what changes. The **PAUSE WINDOWS** section shows each window as `●` paused (with a resume
    countdown) or `○` open.
-3. **From an agent, human-gated.** The model tools `dispatch_pause_add` / `dispatch_pause_edit` /
+3. **In the console.** Under **Settings**, the **Pause windows** card adds, edits and deletes a window, each with a
+   preview and a Confirm ([console](console.md#actions)). **System** says which windows are on now, until when,
+   and when the next one starts ([System](console.md#system)).
+4. **From an agent, human-gated.** The model tools `dispatch_pause_add` / `dispatch_pause_edit` /
    `dispatch_pause_delete` (and the read-only `dispatch_pauses`) let an agent manage windows — edit is a
    **partial** change (pass only the fields to alter; the rest keep their value) — but each write **pops an
    operator confirmation the model can't answer**, and is refused when no operator is present.

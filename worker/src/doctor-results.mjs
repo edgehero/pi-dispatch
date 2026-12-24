@@ -393,7 +393,7 @@ export function publishRedactor(secrets = []) {
  * it), then JSON.parse's quoted snippet, then URLs (so a URL's own path is not mistaken for a filesystem path), then
  * paths, then the cap, which comes LAST so a cut can never leave the prefix of something the rules above would take.
  */
-export function redactText(text, { redact = publishRedactor() } = {}) {
+export function redactText(text, { redact = publishRedactor(), max = DOCTOR_LABEL_MAX } = {}) {
 	if (typeof text !== "string" || text === "") return "";
 	let out = text.replace(INVISIBLE, "").replace(CONTROLS, " ");
 	out = redact(out);
@@ -408,7 +408,7 @@ export function redactText(text, { redact = publishRedactor() } = {}) {
 	out = out.replace(URL_RUN, (_, scheme, rest) => urlShownForPublish(scheme.toLowerCase(), rest));
 	out = cutPaths(out);
 	out = out.replace(/\s+/g, " ").trim();
-	return out.length > DOCTOR_LABEL_MAX ? `${out.slice(0, DOCTOR_LABEL_MAX - 1)}\u2026` : out;
+	return out.length > max ? `${out.slice(0, max - 1)}\u2026` : out;
 }
 
 /** A safe integer at least 0, or null. */

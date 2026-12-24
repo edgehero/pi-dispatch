@@ -13,7 +13,7 @@ import { makeSandboxInventory, readSandboxInventories } from "@edgehero/pi-dispa
 import { FORGE_KINDS } from "@edgehero/pi-dispatch/forges";
 import { flowBasisOf } from "@edgehero/pi-dispatch/host-loads";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
-import { sandboxFromRun } from "../src/console/panels/sandboxes.mjs";
+import { sandboxOne } from "../src/console/panels/sandboxes.mjs";
 
 function setup() {
   const dir = tempDir("pd-sandbox-console-");
@@ -223,7 +223,7 @@ test("gateway selector preserves only matching host browser links and cannot pre
   assert.match(markup, /data-query="gatewaySelect=1&amp;host=mini1"/);
   const browser = markup.match(/<a[^>]+data-sandbox-kind="drive"[^>]+>/)?.[0];
   assert.match(browser, /host=mini1&amp;id=gh-9575/); assert.match(browser, /target="_self"/);
-  assert.doesNotMatch(markup, /gh-other|sandbox-prepare|sandbox-pin|sandbox-end|name="repo"|#p-sb-new/);
+  assert.doesNotMatch(markup, /gh-other|sandbox-prepare|sandbox-pin|sandbox-end|name="repo"|name="publish"|#p-wsb-fresh/);
   assert.equal(s.queued.length, 0); assert.equal(s.ended.length, 0);
 });
 
@@ -264,14 +264,14 @@ test("real manifest telemetry survives durable inventory and the service: per-wo
   const publisher = makeSandboxInventory({ redis, host: "mini1", read: telemetry, settings: s.inventory.hosts[0].settings, now: () => NOW });
   assert.equal((await publisher.publish()).published, true);
   s.fleet.sandboxInventory = () => readSandboxInventories(redis, { now: () => NOW });
-  for (const [id, image, workspace] of [["gh-forge", "pi-job:forge", "Its retained clone"], ["local-folder", "pi-job:folder", "Its original host folder"], ["gh-legacy", "As recorded in its kept manifest", "The workspace recorded in its kept manifest"]]) {
+  for (const [id, image, workspace] of [["gh-forge", "pi-job:forge", "its retained clone"], ["local-folder", "pi-job:folder", "its original host folder"], ["gh-legacy", "as recorded in its kept manifest", "the workspace recorded in its kept manifest"]]) {
     const query = { id, host: "mini1" };
     const data = await loadPageData("sandboxes", query, { now: () => NOW, fleet: s.fleet, sandboxes: s.service }, { role: "operator" });
     const page = String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html);
-    const section = page.split('id="p-sb-run" data-panel>')[1].split("</section>")[0];
+    const section = page.split('id="p-wsb-one" data-panel>')[1].split("</section>")[0];
     assert.ok(section.includes(image), `${id}: selected image survives the real writer and reader`);
     assert.ok(section.includes(workspace), `${id}: selected workspace kind determines the facts`);
-    assert.equal(section.includes(id === "local-folder" ? "Its retained clone" : "Its original host folder"), false);
+    assert.equal(section.includes(id === "local-folder" ? "its retained clone" : "its original host folder"), false);
     assert.doesNotMatch(page, /invented-project|\/private\/clone|\/private\/original|\/private\/legacy/);
   }
   await publisher.close();
@@ -330,8 +330,8 @@ test("every forge's trigger is a preparation option, a run of each fills its rep
     s.fleet.runById = async (id) => ({ record: { jobId: id, host: "mini1", kind, target: "acme/web#490", triggerIndex: 0 } });
     assert.equal((await s.service.read({ fromRun: "run-1" })).sourceRun?.repo ?? null, FORGE_KINDS.includes(kind) ? "acme/web" : null, kind);
     const view = { role: "operator", now: NOW, query: { id: "w1", host: "mini1" }, data: { sandboxes: { hosts: [{ name: "mini1", rows: [{ id: "w1", kind, v: "local", image: "pi-job:x" }] }] } } };
-    const workspace = String(sandboxFromRun(view)).match(/<dt[^>]*>\/workspace<\/dt>\s*<dd[^>]*>([^<]*)</)?.[1];
-    assert.equal(workspace, FORGE_KINDS.includes(kind) ? "Its retained clone" : kind === "local" ? "Its original host folder" : "The workspace recorded in its kept manifest", kind);
+    const workspace = String(sandboxOne(view)).match(/<b>\/workspace<\/b>: ([^<]*)\.</)?.[1];
+    assert.equal(workspace, FORGE_KINDS.includes(kind) ? "its retained clone" : kind === "local" ? "its original host folder" : "the workspace recorded in its kept manifest", kind);
   }
   // Two forge names side by side are a copy of the list, which a forge added to FORGES would not reach.
   const names = FORGE_KINDS.join("|");

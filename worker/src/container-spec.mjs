@@ -60,6 +60,8 @@ export const CONTAINER_INBOX_DIR = "/inbox";
  * runner's `CREDENTIAL_DIR`, held equal by a test. Outside `/job`, which is merge-gated input only.
  */
 export const CONTAINER_CREDENTIALS_DIR = "/run/pi-dispatch/credentials";
+/** Issue #1567: where the answer to a question a paused job waits on arrives. The runner's `ANSWER_DIR` is held to it by a test. */
+export const CONTAINER_ANSWER_DIR = "/run/pi-dispatch/answer";
 
 /**
  * The job image's home, and the uid its `USER` directive runs as (issue #341, `DES-JOB-USER-INFERRED-READ-BACK-ON-
@@ -188,6 +190,7 @@ export function containerSpec({
 	globalPiDir,
 	steerInboxDir,
 	credentialsDir,
+	answerDir,
 	secretFilesDir,
 	name,
 	size = DEFAULT_JOB_SIZE,
@@ -259,6 +262,8 @@ export function containerSpec({
 	// the job directory like the inbox and READ-ONLY for the same reason: the worker writes it, the agent cannot change what
 	// the runner applies. Relabelled like the other per-job directories. Absent unless armed.
 	if (credentialsDir) mounts.push({ host: credentialsDir, container: CONTAINER_CREDENTIALS_DIR, readOnly: true, ...own });
+	// Issue #1567: the answer a paused job goes on with, on the same terms: the worker writes it, the job only reads it.
+	if (answerDir) mounts.push({ host: answerDir, container: CONTAINER_ANSWER_DIR, readOnly: true, ...own });
 	// File secrets never nest in the retained job tree; the mount grants only this attempt its files.
 	if (secretFilesDir) mounts.push({ host: secretFilesDir, container: LAYOUTS.mounts.secretFiles, readOnly: true, ...own });
 

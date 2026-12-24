@@ -57,9 +57,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "resident-pause": rule("unattended", "A pause stops a resident and spends nothing.", "dispatch_resident_pause"),
   "resident-resume": rule("confirm", "Resuming starts a resident from its current entry, and it may spend again.", "dispatch_resident_resume"),
   "resident-restart": rule("confirm", "Restarting stops a resident and starts it again from its current entry, in a new segment that may spend.", "dispatch_resident_restart"),
-  // Issue #1192: a pin changes what Overview shows first, to everyone, and spends nothing; the owner's decision lets
+  // Issue #1192: a pin changes what Home shows first, to everyone, and spends nothing; the owner's decision lets
   // fleet agents pin and unpin as people do, 8 in all.
-  "artifact-pin": rule("unattended", "A pin changes what Overview shows first and spends nothing.", "dispatch_artifact_pin"),
+  "artifact-pin": rule("unattended", "A pin changes what Home shows first and spends nothing.", "dispatch_artifact_pin"),
   "model-pool-check": rule("person", "A paid call to each model in a pool is started by a person, from Models."),
   // Issue #1097: a dispatcher's pause and resume are a person's, the owner's decision: a pause stops its decisions and
   // spends nothing, a resume lets it spend again.
@@ -69,12 +69,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "workflow-pause": rule("person", "A workflow dispatcher's workflow is paused by a person, from its page."),
   "workflow-resume": rule("person", "A workflow's steps, which spend, are resumed by a person, from its page."),
   "workflow-cancel": rule("person", "A workflow is cancelled by a person, from its page: its checkpoint is deleted and cannot be brought back."),
-  "artifact-unpin": rule("unattended", "An unpin takes a pin off Overview and touches no file.", "dispatch_artifact_unpin"),
+  "artifact-unpin": rule("unattended", "An unpin takes a pin off Home and touches no file.", "dispatch_artifact_unpin"),
   "cancel-active": rule("unattended", "Cancellation stops work without widening its authority.", "dispatch_cancel"),
   "cancel-queued": rule("unattended", "Removal prevents a queued start.", "dispatch_cancel"),
   // Issues #1336 and #1337: a person's levers on a wait. Start now skips a date or a wait check someone chose, and starts a
   // run that may spend; a cleared cooldown sends jobs back to a provider that refused them. The agent names the page.
-  "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or Waitlists."),
+  "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or the System page's In line."),
   "cooldown-clear": rule("person", "Sending jobs back to a model that failed is a person's choice, on Models."),
   "cancel-held": rule("unattended", "Removal prevents a held start.", "dispatch_cancel", "dispatch_wait_cancel"),
   "cancel-all-held": rule("unattended", "Removal prevents held starts.", "dispatch_cancel"),
@@ -100,7 +100,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // one's upgrade and every roll back are a person's own, on the starter's page.
   "starter-upgrade": rule("confirm", "An upgrade may add schedules that run and spend, raise a cap, and replace a starter's flows.", "dispatch_starter_upgrade"),
   "starter-rollback": rule("person", "Rolling back puts back what the last upgrade replaced; only a person does it, on the starter's page."),
-  "fleet-chat-declare": rule("person", "Switching the fleet chat on is a person's choice, on Setup."),
+  "fleet-chat-declare": rule("person", "Switching the Assistant on is a person's choice, on Setup."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
   // Issue #1359: New automation on the console, a person's: its name, its dollar limits and pasted lines are a person's to write.
   "automation-add": rule("person", "A person adds an automation on New automation, with what only a person sets; a tool proposes one with dispatch_trigger_add."),
@@ -126,7 +126,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1310: a goal opens issues recorded as the person's and places them as their moves, and its later items enter Now as their
   // placement, so only a person confirms one: at New task, or on the fleet chat's card, in their own session with the very body
   // the card binds. Closing a plan only stops what would still move by itself. A refused task is tried again by the person.
-  "plan-create": rule("chat-card", "A goal opens issues recorded as the person's and places them as their moves; only a person confirms it: in New task, or on the fleet chat's card, in their own session.", "dispatch_plan"),
+  "plan-create": rule("chat-card", "A goal opens issues recorded as the person's and places them as their moves; only a person confirms it: in New task, or on the Assistant's card, in their own session.", "dispatch_plan"),
   "plan-close": rule("person", "A plan is the person's who confirmed it; a person closes it, on its page or the Roadmap. Closing moves nothing back."),
   "plan-task-again": rule("person", "Trying a refused task of a plan again opens an issue recorded as the person's; only a person does it, on the plan."),
   "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
@@ -152,8 +152,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "council-mandate": rule("confirm", "A council that may decide more lets models settle more, so a person confirms it.", "dispatch_council_mandate"),
   "council-notes": rule("confirm", "A council reads the decision notes as the person's own will, so a person confirms every word of them.", "dispatch_council_notes"),
   "council-narrow": rule("unattended", "Narrowing a council only sends a person more; its act refuses anything wider.", "dispatch_council_narrow"),
+  // Issue #1241: whether a council settles by itself is a person's confirm alone. A file edited to say so is shadow without it.
+  "council-decide-on": rule("person", "Only a person lets a council decide, on its project's page, once its shadow record meets the bar; no tool, chat or file can."),
+  "council-decide-off": rule("person", "Putting a council back in shadow is a press of the person's; an agent narrows its mode with the act for that."),
   // Putting that back widens it again, so it is a person's, pressed on the line where the chat said what it did.
-  "council-undo": rule("chat-card", "Putting back what the fleet chat narrowed lets a council do more again, so only a person does it, on the chat's own line."),
+  "council-undo": rule("chat-card", "Putting back what the Assistant narrowed lets a council do more again, so only a person does it, on the chat's own line."),
   // Central lists: which projects a list spans, its goals and its Now limit are a person's, at the console. Its items'
   // moves, pins and unpins are an operator's agent's too, as a project's roadmap's are; the fleet chat's tools for them
   // come with the Lists tab, and until then an agent token reaches them through the console's action API.
@@ -192,7 +195,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1568: what a person settled binds the agents of a task, so only a person lets one ask again.
   // Nor may an agent move the line a task is done by: a review holds its own change to it.
   "finish-set": rule("person", "What a task is done by is a person's to say, on its task."),
+  // Issue #1567: how long a machine keeps a waiting job's memory, files and keys, or a lock others wait for.
+  "question-keep": rule("person", "How long a sandbox waits for an answer is a person's to say, on its task."),
+  "question-free": rule("person", "Whether a waiting sandbox is closed is a person's to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
+  "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),
+  // Issue #1573: what a goal waits for is decided by a person, whom it binds and whom no council and no job stands in for.
+  "decision-answer": rule("person", "Only a person decides what a project's goal waits for, on Home or on its Roadmap; no council, job or tool can."),
+  "decision-undo": rule("person", "Only a person takes back what a person decided for a project's goal; no tool can."),
   "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),
   "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),
@@ -202,18 +212,21 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "secret-bundle-remove": rule("person", "Bundle declarations belong to the operator."),
   // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat may draft an answer or a decision as a card, sent only
   // once the person confirms it in their own session, recorded as theirs, given through the fleet chat.
-  "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
-  "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the fleet chat's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
+  "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the Assistant's card, which they confirm in their own session.", "dispatch_answer"),
+  "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the Assistant's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
   // Issue #1470: what a person did outside pi-dispatch is theirs alone to say, and nothing can check it. The fleet chat may write
   // their report or their day down on its card, as it drafts an answer; a step is ticked, and a hold taken off, by the person.
-  "todo-report": rule("chat-card", "Only a person reports a To do: at the console, or on the fleet chat's card, which they confirm in their own session. It is their word that something outside pi-dispatch was done.", "dispatch_answer"),
+  "todo-report": rule("chat-card", "Only a person reports a To do: at the console, or on the Assistant's card, which they confirm in their own session. It is their word that something outside pi-dispatch was done.", "dispatch_answer"),
   "todo-tick": rule("person", "Only a person ticks a To do's step: it is their word that it was done."),
-  "todo-hold": rule("chat-card", "Only a person says that a To do is ordered, or asks to be reminded of it: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
+  "todo-hold": rule("chat-card", "Only a person says that a To do is ordered, or asks to be reminded of it: at the console, or on the Assistant's card, which they confirm in their own session.", "dispatch_answer"),
   "todo-release": rule("person", "Only a person takes a To do's hold off."),
   "question-withdraw": rule("person", "Only a person says an item no longer needs a question; no tool can."),
   // Issue #1357: an approval whose trigger changed, which nothing can decide any more. Ending it grants nothing, and it is
   // still a person's to say that an answer is not waited for; not the fleet chat's card either.
   "approval-end": rule("person", "Only a person ends an approval request that its trigger left behind; no tool can."),
+  // Issue #1571: the lines of a protected file, and the one way they reach a branch. Reading them and saying yes is what a person is asked for.
+  "change-approve": rule("person", "Only a person approves a change to a protected file, under its lines at the console; no tool, no agent and no council can."),
+  "change-take-back": rule("person", "Only a person takes back a change a person approved; no tool can."),
   "answer-withdraw": rule("person", "Only a person takes back an answer a person gave; no tool can."),
   // Issue #1240: Decide now. It frees a request for the person who decides it and spends nothing, and it is still theirs to say
   // that they will not wait for the votes; an agent may stop the job as any other (`cancel-active`).
@@ -251,6 +264,30 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "triggers-copy": rule("person", "A triggers file is written over another machine's only by a person, after a preview of the change and its digest."),
   "triggers-put-back": rule("person", "A machine's own triggers file is put back over a copy only by a person, after a preview, while its file is still that copy."),
   "resident-log-read": rule("person", "An always-on automation's log may hold issue text; a person reads it, and no agent or tool asks for it."),
+  // Issue #1416: what a job may reach beside or despite the allowlist, at all three levels. An agent's own refused request is what
+  // proposes most of them, so none of the three is ever an agent's, a tool's, a chat card's or a page's.
+  "egress-allow": rule("person", "Allowing a host lets jobs send what they hold to it; only a person opens one."),
+  "egress-block": rule("person", "Which hosts jobs may never reach is a person's to say."),
+  "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
+  // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade. Each is one person's preview and Confirm; the
+  // machine's own worker refuses one that does not carry what that Confirm makes.
+  "host-rename": rule("person", "A machine's name is where its queue and its work are found; only a person changes it."),
+  "host-retire": rule("person", "A retired machine is out of the fleet for good; only a person decides that."),
+  "host-name": rule("person", "A machine's name is where its queue and its work are found; only a person gives it one."),
+  "valkey-listen": rule("person", "Opening the queue to a network is a decision made by a person at Valkey's own machine."),
+  "host-retire-gone": rule("person", "Giving up what a gone machine had begun cannot be taken back; only a person decides that."),
+  "host-image-pull": rule("person", "Pulling a job image changes what every job of a machine runs in; only a person asks for it."),
+  "host-proxy-reload": rule("person", "What jobs may reach is a person's to put in force."),
+  "host-proxy-rules": rule("person", "New proxy rules cut the connections of the jobs that run; only a person asks for them."),
+  "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
+  "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
+  "host-metrics-timer": rule("person", "A timer on a machine is a change of its account; only a person makes it."),
+  "fleet-upgrade-start": rule("person", "A fleet upgrade pauses every queue and changes the code of every machine; only a person starts one."),
+  "fleet-upgrade-stop": rule("person", "Stopping an upgrade half way leaves every queue paused; only a person decides that."),
+  "fleet-upgrade-go-on": rule("person", "Going on past a step that failed is a person's decision."),
+  "fleet-upgrade-end": rule("person", "Ending an upgrade resumes every queue and starts spending again; only a person decides that."),
+  "fleet-upgrade-rerun": rule("person", "It starts many paid runs at once; only a person decides that."),
+  "fleet-upgrade-back": rule("person", "Putting a machine back to an older release is a person's decision."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a
   // person's from its page: a sign-in hands a host a provider's credentials, and its answer may carry an authorization code.
@@ -351,6 +388,8 @@ const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
 export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project opted out of them, which may start paid runs by itself; only a person does that, on the project's own page.";
+/** Why a tool and the Assistant are refused a change of the members of a project with egress lists (issue #1416). */
+export const EGRESS_MOVES_REASON = "The project allows or blocks hosts, so a change of its members changes what their jobs may reach; only a person does that, on the project's own page.";
 
 /**
  * Whether the projects file changes in one project's council alone, and the worker's own judgement says that it narrows (issue #1242).
@@ -392,6 +431,8 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   }
   // Issue #1309: a write of the projects file after which follow-ups are on again for a member whose project had opted out: paid
   // runs nobody asks for one by one, a person's alone, as the switch itself is (`project-follow-ups`).
+  // Issue #1416: nor one that moves a repository in or out of a project's egress lists, which changes what its jobs reach.
+  if ((name === "project-edit" || name === "project-delete") && plan?.egressMoves === true) return { ...base, mode: "person", reason: EGRESS_MOVES_REASON };
   if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.optOutEnds) && plan.optOutEnds.length > 0) return { ...base, mode: "person", reason: OPT_OUT_END_REASON };
   // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no
   // model-callable tool writes one: person-only, whatever else the planned start would be allowed.

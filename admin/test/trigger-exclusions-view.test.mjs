@@ -20,6 +20,9 @@ import { TRIGGER_GETS_WORDS as W, alsoNaming, overlayStem, readTriggerGetsEntry,
 import { canaryTriggersFor, readUpdates } from "../src/updates-view.mjs";
 import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { LOADED_SAMPLES as S, loadedField, loadedRecord, source } from "./helpers/loaded-samples.mjs";
+import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { makeSandboxService } from "../src/sandbox-data.mjs";
+import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { GETS_ENTRY, TRIGGER_GETS_DRAW, TRIGGER_GETS_PATH, WATCH_INVESTIGATE, fileOnlyFs, getsFile, getsHostLoads, triggerGetsPage, watchRuleFile } from "./helpers/trigger-gets-goldens.mjs";
@@ -388,10 +391,20 @@ test("a fresh sandbox says what a job of that trigger would load, less what it l
   assert.match(shown({ excludes: ["p1"] }), /and up to 6 more, from/);
 });
 
-test("what a sandbox's trigger leaves out comes from the file, as its other facts do", async () => {
-  const { readFileSync } = await import("node:fs");
-  assert.match(readFileSync(new URL("../src/sandbox-data.mjs", import.meta.url), "utf8"), /excludes: Array\.isArray\(rawTrigger\?\.excludeExtensions\)/);
-  assert.match(readFileSync(new URL("../src/console/panels/sandboxes.mjs", import.meta.url), "utf8"), /excludes: data\?\.excludes \?\? \[\]/);
+test("what a sandbox's trigger leaves out comes from the file, and the drawn page says what its job would load without it", async () => {
+  const dir = tempDir("sandbox-excludes-"), paths = { triggersPath: join(dir, "triggers.json"), projectsPath: join(dir, "projects.json"), scopedLimitsPath: join(dir, "limits.json") };
+  nodeFs.writeFileSync(paths.projectsPath, JSON.stringify({ version: 1, projects: [] })); nodeFs.writeFileSync(paths.scopedLimitsPath, JSON.stringify({ version: 1, limits: [] }));
+  const hostLoads = await published({ mini1: { packages: [PI_LINT, { name: "pi-test-runner", version: "0.9.0" }], extensions: [GUARD, { name: "other", kind: "dir" }] } });
+  const fixture = sandboxFixture(NOW), query = parsePageQuery("sandboxes", "repo=acme/web&index=0&host=mini1&ref=HEAD").query;
+  const service = makeSandboxService({ paths, env: {}, deploymentDir: dir, fleet: { sandboxInventory: async () => ({ hosts: fixture.hosts, more: 0 }), sandboxSessions: async () => ({ sessions: [] }) }, now: () => NOW, planFn: () => ({ plan: { ...fixture.plan, triggerIndex: 0 } }) });
+  const loads = async (excludeExtensions) => {
+    nodeFs.writeFileSync(paths.triggersPath, JSON.stringify({ version: 2, triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...(excludeExtensions ? { excludeExtensions } : {}) } }] }));
+    const data = await loadPageData("sandboxes", query, { now: () => NOW, sandboxes: service, hostLoads: async () => hostLoads }, { role: "operator" });
+    const page = String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html);
+    return page.split('id="p-wsb-fresh" data-panel>')[1].split("</section>")[0].replace(/<[^>]+>/g, "");
+  };
+  assert.match(await loads(null), /would load pi-lint 1\.4\.2, pi-test-runner 0\.9\.0, git-guard\.ts and other, from/);
+  assert.match(await loads(["pi-lint", "git-guard"]), /would load pi-test-runner 0\.9\.0 and other, from/);
 });
 
 test("a canary is offered as a trigger that loads that package: one that leaves it out is no choice for it, and is for another", async () => {

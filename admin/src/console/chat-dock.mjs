@@ -1,5 +1,5 @@
 /**
- * The fleet chat on every page (issue #1191, the FleetChatSidebar and FleetChatOverlay cards): the top bar's chat button
+ * The fleet chat on every page (issue #1191; the WorkAssistant card since #1364): the top bar's chat button
  * and the dock beside the page, drawn by the shell for an operator on a console whose triggers file declares a fleet
  * chat (one resident entry with `console: true`). A console with none draws neither, so nothing on its pages moves.
  *
@@ -23,7 +23,9 @@
  */
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { chatStateLine, waitingWords } from "./chat-parts.mjs";
+import { waitingWords } from "./chat-parts.mjs";
+import { treeHtml } from "./chat-tree-html.mjs";
+import { stateLineTree } from "./chat-view.mjs";
 
 export const CHAT_DOCK_COOKIE = "pd_chat_dock";
 export const CHAT_DOCK_MODES = Object.freeze(["open", "overlay", "closed"]);
@@ -67,7 +69,7 @@ export function fleetChatDeclared(residents) {
 export function chatButtonHtml({ mode = "open", here = false, side = false } = {}) {
   const state = here ? html` aria-current="page"` : html` aria-expanded="${mode === "closed" ? "false" : "true"}"`;
   return side
-    ? html`<a class="wf-ask" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment")}<span>Ask pi</span></a>`
+    ? html`<a class="wf-ask" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment")}<span>Ask pi</span><kbd data-chat-keys>⌘K</kbd></a>`
     : html`<a class="btn btn--sm wf-askbtn" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment", { size: "sm" })}Ask pi</a>`;
 }
 
@@ -81,19 +83,23 @@ export function dockWaitingHtml(n) {
 }
 
 /**
- * The header's state line (issue #1292): a dot in the state's tone, its word, and today's spend against its day hold;
- * empty and hidden for a state not read. `chat-client.mjs` `setDockState` draws the same elements.
+ * The Assistant's head (the WorkAssistant card), over the dock and its own page alike: its name and state (`stateLineTree`: the word,
+ * and today's money against its day hold; empty and hidden for a state not read, never a guess), how it is shown, New, and Close where
+ * it can be closed. On its own page Sidebar and Overlay lead back to the page the person came from, with the Assistant so (`script.mjs`).
  */
-export function chatStateHtml(state) {
-  const line = chatStateLine(state);
-  if (line === null) return html`<p class="fc-state" data-chat-state hidden></p>`;
-  return html`<p class="fc-state" data-chat-state><span class="dot tone-${line.tone}"></span><span><b>${line.word}</b>${line.money === null ? null : html`, ${line.money}`}</span></p>`;
+export function chatDockHeadHtml({ state = null, mode = null, page = false, modes = true } = {}) {
+  const pressed = (on) => html` aria-pressed="${on ? "true" : "false"}"`;
+  const way = (m, label) => (page ? html`<button type="button" data-chat-go="${m}"${pressed(false)}>${label}</button>` : html`<button type="button" data-chat-mode="${m}"${pressed(mode === m)}>${label}</button>`);
+  const here = page ? html`<button type="button"${pressed(true)}>Page</button>` : html`<a href="/chat" data-chat-page-link>Page</a>`;
+  const fresh = page
+    ? html`<a class="btn btn--sm btn--ghost" href="/chat" aria-label="New conversation">${ui.icon("plus", { size: "sm" })}New</a>`
+    : html`<button type="button" class="btn btn--sm btn--ghost" data-chat-new aria-label="New conversation">${ui.icon("plus", { size: "sm" })}New</button>`;
+  return html`<div class="as-h"><span class="wf-pi" aria-hidden="true">pi</span><div><h2 class="as-name">Assistant</h2>${treeHtml(stateLineTree(state))}</div>${page ? null : html`<button type="button" class="roundbtn wf-x" data-chat-mode="closed" aria-label="Close the Assistant" title="Close">${ui.icon("failed", { size: "sm" })}</button>`}</div><div class="as-bar">${modes ? html`<span class="seg as-modes" role="group" aria-label="Show the Assistant as">${way("open", "Sidebar")}${way("overlay", "Overlay")}${here}</span>` : null}${fresh}</div>`;
 }
 
 /** The dock's frame, in its mode; the bundle fills `[data-chat-dock-body]`. `about` is the page it is docked on. */
 export function chatDockHtml({ mode = "open", about = null, canConfirm = true, waiting = null, state = null } = {}) {
-  const pressed = (m) => html` aria-pressed="${mode === m ? "true" : "false"}"`;
   const aboutData = about === null ? null : html` data-chat-about="${encodeURIComponent(JSON.stringify(about))}"`;
   const count = canConfirm ? dockWaitingHtml(waiting) : null;
-  return html`<aside id="fc-dock" class="fc-dockbar" data-chat-dock data-mode="${mode}" aria-label="Fleet chat"${aboutData}${canConfirm ? null : html` data-can-confirm="false"`}><div class="fc-dockbar__rail"><button type="button" class="roundbtn" data-chat-mode="open" aria-label="Open the fleet chat" title="Open the fleet chat"${count === null ? null : html` aria-describedby="${CHAT_WAITING_ID}"`}>${ui.icon("comment")}</button>${count}</div><div class="fc-dockbar__in"><div class="fc-drawer__h"><h2>Fleet chat</h2><div class="fc-drawer__a"><div class="fc-modes" role="group" aria-label="Show the fleet chat"><button type="button" data-chat-mode="open"${pressed("open")}>Sidebar</button><button type="button" data-chat-mode="overlay"${pressed("overlay")}>Overlay</button><a class="fc-modes__page" href="/chat" data-chat-page-link>Page</a></div><button type="button" class="roundbtn" data-chat-mode="closed" aria-label="Close the fleet chat" title="Close">${ui.icon("chev-r")}</button></div></div>${chatStateHtml(state)}<div class="fc-dockbar__body" data-chat-dock-body><p class="fc-note">The fleet chat opens here when its script has loaded.</p></div></div></aside><div class="fc-dockbar__scrim" data-chat-mode="open" aria-hidden="true"></div>`;
+  return html`<aside id="fc-dock" class="fc-dockbar" data-chat-dock data-mode="${mode}" aria-label="Assistant"${aboutData}${canConfirm ? null : html` data-can-confirm="false"`}><div class="fc-dockbar__rail"><button type="button" class="roundbtn" data-chat-mode="open" aria-label="Open the Assistant" title="Open the Assistant (⌘K or Ctrl K)"${count === null ? null : html` aria-describedby="${CHAT_WAITING_ID}"`}>${ui.icon("comment")}</button>${count}</div><div class="fc-dockbar__in">${chatDockHeadHtml({ state, mode })}<div class="fc-dockbar__body" data-chat-dock-body><p class="as-line">The Assistant opens here when its script has loaded.</p></div></div></aside><div class="fc-dockbar__scrim" data-chat-mode="open" aria-hidden="true"></div>`;
 }

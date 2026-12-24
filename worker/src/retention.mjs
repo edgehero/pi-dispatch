@@ -54,6 +54,32 @@ export const ASKED_UNTIL_MAX_MS = 366 * 86_400_000;
  */
 export const LOCAL_JOB_KEPT_COMPLETED_S = 24 * 3600;
 export const LOCAL_JOB_KEPT_FAILED_S = 7 * 24 * 3600;
+/** A watch's queue job, however it ends (`enqueueWatchJob`), in seconds: a reference, whose finding has a store of its own. */
+export const WATCH_JOB_KEPT_S = 7 * 24 * 3600;
+
+/**
+ * The `removeOnComplete` / `removeOnFail` of a job that is kept for less than a forge job (issue #1594), `ownS` its own time
+ * in seconds. BullMQ applies the rule of the job that FINISHES to the whole completed or failed set, never to that job
+ * alone: an `age` of a day there removed every delivery's job older than a day, and with it the only thing that refuses
+ * the delivery a second time (`REQ-DEDUP-BY-DELIVERY-GUID`). So `age` is the forge retention on every job, and the job's
+ * own time is `own`, which BullMQ stores and does not read: the worker removes that one job by it (finished-jobs.mjs). A
+ * `count` is the same mistake, the newest n of the WHOLE set, so no job on a `pi-jobs` queue carries one.
+ */
+export const finishedJobKept = (ownS) => ({ age: FORGE_JOB_RETENTION_S, own: ownS });
+
+/**
+ * The rule a job finishes with, from the one it was queued with: what the worker reads at every pickup, so a job, a
+ * schedule or a stalled job queued before issue #1594 (`{ age: 86400 }`, or a `count`), or by an older release beside
+ * this one, cannot remove another's. A shorter `age` becomes that job's `own`. What touches no other job is left as it
+ * is: `true` and a count of 0 (this job goes as it ends), `false`, a negative count and no rule at all (it stays).
+ */
+export function finishedJobRule(rule) {
+	if (typeof rule === "number") return rule > 0 ? { age: FORGE_JOB_RETENTION_S } : rule;
+	if (rule === null || typeof rule !== "object" || rule.count === 0) return rule;
+	const age = rule.age > 0 ? rule.age : FORGE_JOB_RETENTION_S;
+	const own = rule.own ?? (age < FORGE_JOB_RETENTION_S ? age : undefined);
+	return { age: Math.max(age, FORGE_JOB_RETENTION_S), ...(own !== undefined && { own }) };
+}
 
 /**
  * The shared run index's member cap (`PI_RUN_MIRROR_MAX_RUNS`). Every writer trims the index to its OWN cap, so in a

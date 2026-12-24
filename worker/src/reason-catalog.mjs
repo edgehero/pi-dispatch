@@ -37,7 +37,7 @@
 
 import {
 	MERGE_POLICY_COMMENTS,
-	PRIVATE_ENDPOINT_COMMENTS,
+	EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS,
 	MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS,	BUNDLE_COMMENTS,
 	LOCK_COMMENTS,
 	QUESTION_COMMENTS,
@@ -60,6 +60,13 @@ export const REASONS_DOC = "docs/reasons.md";
 const imageRefusal = (what, so) => `Refused: the job image does not declare ${what}, so ${so}. Rebuild the image from a version that has this feature. Not run.`;
 const REBUILD = "Rebuild the job image from a release that declares the feature, or set the trigger's `run.image` to one that does.";
 
+/** Issue #1571: what to do next where an approval's common step is not it. */
+const APPROVAL_NEXT = Object.freeze({
+	"protected-change-refused": "Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.",
+	"approval-target-pending": "Decide the approval that waits on the task's page, then start the task again: pi asks once more.",
+	"approval-change-console": "Open the task in the console: Approve and apply stands under the lines.",
+});
+
 /**
  * Every top-level reason: `[token, sentence, next]`. Grouped as `docs/reasons.md` groups them. A sentence written as a
  * table read is derived; a string literal is written here for one of the three reasons in the header.
@@ -75,6 +82,8 @@ const ROWS = [
 	["private-endpoint-unknown", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-unknown"], "Declare the endpoint in this worker's private-endpoints.json and run `pi-dispatch egress render`, or take the id out of the trigger."],
 	["private-endpoint-proxy-outdated", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-proxy-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["private-endpoint-venue-unsupported", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-venue-unsupported"], "Run the trigger on the local or podman venue."],
+	["egress-lists-unenforced", EGRESS_LISTS_COMMENTS["egress-lists-unenforced"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman). If `egress-blocklist.conf` was edited by hand there, reload the proxy instead: `pi-dispatch doctor` gives the command. Then re-run the job."],
+	["egress-helper-outdated", EGRESS_LISTS_COMMENTS["egress-helper-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["job-image-merge-policy-unsupported", "Refused: the job image cannot honor the trigger's merge permission. Nothing was spent.", REBUILD],
 	["job-image-merge-review-unsupported", "Refused: the job image cannot record a merge review's verdict. Nothing was spent.", REBUILD],
 	["watch-unavailable", "The worker could not resolve the watch reference safely. No investigation started.", "Check watch runtime configuration and worker availability."],
@@ -114,7 +123,7 @@ const ROWS = [
 	["council-day-cap", "The project's councils have no room left in their day for another, so this one did not start and nothing was spent.", "Raise `dayUsd` in the project's `council`, or wait for the next UTC day."],
 	["council-late", "The council waited more than 6 hours for a slot, so it was not held. Nothing was spent.", "Check what holds the job queue: a full host or a paused worker."],
 	["council-refused", TERMINAL_COMMENTS["council-refused"], "Check that each member's model in the project's `council` is a chat model the job image knows."],
-	["council-over-cap", TERMINAL_COMMENTS["council-over-cap"], "Raise `maxCostUsd` in the project's `council`: the job's log says what one vote needs (`council_over_cap`, `needsMicros`). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can write."],
+	["council-over-cap", TERMINAL_COMMENTS["council-over-cap"], "Raise `maxCostUsd` in the project's `council`: the job's log says what it needs to start (`council_over_cap`, `needsMicros`). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can write."],
 	["merge-review-invalid", "The queued merge review was malformed, or this worker cannot prepare one. No call was made.", "Nothing to do unless it repeats; then check what writes to the job queue."],
 	["merge-review-grant-changed", "The trigger no longer grants the run a review, so none was made. The merge gate's next look judges the run by the trigger as it stands.", "Nothing to do: the trigger as it stands decides."],
 	["job-image-task-draft-unsupported", "Refused: the job image cannot draft a task read only and hand the draft back signed. Nothing was spent.", REBUILD],
@@ -179,7 +188,7 @@ const ROWS = [
 	["model-roles-shadowed", TERMINAL_COMMENTS["model-roles-shadowed"], "Remove the conflicting subagent extension or staged package and run again."],
 	["job-image-model-roles-unsupported", "Refused: the job image does not declare modelRoles support. Rebuild it before running role-mapped jobs. Not run.", REBUILD],
 	["job-image-subscription-roles-unsupported", imageRefusal("subscription role children", "its runner would start this job's subagent as a separate pi process, which the subscription refuses, and the job would stop at the first child call"), REBUILD],
-	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
+	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, APPROVAL_NEXT[token] ?? "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
 	// Issue #917: the question reasons. The answer itself is a completed run that started nothing; the rest end a reply or a
 	// continuation before any spend.
 	["question-answered", QUESTION_COMMENTS["question-answered"], "Nothing to fix: open the run the question names to follow the new run of its flow. The job that carries a person's report of a To do ends this way too."],
@@ -187,6 +196,12 @@ const ROWS = [
 	["question-superseded", QUESTION_COMMENTS["question-superseded"], "Answer the question as it stands now, on the item or from the console's Needs you."],
 	["question-policy-changed", QUESTION_COMMENTS["question-policy-changed"], "Review the trigger that asked; if the question still matters, let the flow ask it again under the current trigger."],
 	["question-state-unavailable", QUESTION_COMMENTS["question-state-unavailable"], "Check that Valkey answers and that every worker and the console run this release, then run the flow again if its question still matters."],
+	// Issue #1241: a bare answer on an item whose request the project's council had settled. Neither starts a run, and the comment says what became of it.
+	["council-overruled", "The project's council had settled this request, and this answer chose otherwise: it counts against the council, and the run the council let go on is stopped where it had not ended. Nothing else was started and nothing was spent.", "Nothing to fix. If the work is still wanted another way, ask for it on the item, or run its automation again."],
+	["council-decided", "The project's council had settled this request already, with the same choice, so nothing was started again and nothing was spent.", "Nothing to fix: the run the council let go on is the one there is. Its comment on the item names it."],
+	["council-word-late", "This answer came too late. The council had settled the request, and since then something else was asked there, or the request is no longer kept. Nothing was started and nothing was spent.", "Look at the item: where something waits for you there now, answer that."],
+	// Issue #1241: the same cap the settle asked for, on the worker that took the run.
+	["council-uncapped", "The project's council had let this run go on, and the worker that took it has no dollar cap for it: neither the trigger's `run.maxCostUsd` nor that host's `PI_MAX_COST_USD`. Nothing was started and nothing was spent, and the question is open again for a person.", "Answer the question on the item or in Needs you. Then set `run.maxCostUsd` on the trigger, or `PI_MAX_COST_USD` on every host."],
 	["job-image-questions-unsupported", imageRefusal("questions a fresh job answers (both `questions` and `exitAuth`)", "its runner could not ask the question `run.awaitInput` arms without `run.resume`"), REBUILD],
 	// ── Stopped while running ───────────────────────────────────────────────────────────────────────────────────────
 	["worker-abort", TERMINAL_COMMENTS["worker-abort"], "Check the worker log for the shutdown, then run the job again if its work is still wanted."],
@@ -334,6 +349,7 @@ const ROWS = [
 	["job-image-observable-runner-unsupported", imageRefusal("support for a venue whose sandbox must observe the runner", "the job could reach neither its model nor anything else"), REBUILD],
 	// ── The venue and the host ──────────────────────────────────────────────────────────────────────────────────────
 	["backend-unblessed", "Refused: the trigger asks for a venue this deployment does not bless (`PI_BACKENDS`). Not run.", "Add the venue to `PI_BACKENDS` on the worker, or change the trigger's `run.backend`."],
+	["host-requirement-unmet", "Refused: the trigger's jobs run only on a machine that holds the labels in its `run.requires`, and the machine that took this one does not. Not run.", "Give a machine the label, start one that holds it, or change the trigger's `run.requires`. A job that was already in line when the label was set went to a machine without it: run it again, and it goes to one that holds it. An `arch:` label is the machine's own: its container runtime says it."],
 	["backend-floor-unobserved", "Refused: this deployment's `PI_BACKEND_FLOOR` requires a guarantee this host is not observed to provide right now, so the job was not run. Not run.", "Run `pi-dispatch doctor` on the worker to see which observation failed, then fix the runtime or lower the floor."],
 	["venue-local-folders-unsupported", "Refused: this job runs against a folder on this machine, and its venue copies a job's files instead of editing a folder in place. Not run.", "Run it on a venue that mounts folders (local or podman) with the trigger's `run.backend`."],
 	["job-user-unmappable", "Refused: the worker host's container runtime cannot give this job a non-root user that can read and write its own files, or answered in a form the worker cannot read, so the job had no user it could safely run as. Not run.", "Run `pi-dispatch doctor` on the worker: it names the cause (for example a rootless daemon, userns-remap, a worker running as root, a worker whose primary group is root or the Docker socket's, or a runtime answer it cannot read)."],

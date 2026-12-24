@@ -1,11 +1,12 @@
 // env-internal PI_APPROVAL_GATES: validated worker declarations, never a host setting.
 // env-internal PI_APPROVAL_DECISION: the host-owned durable decision for this staged session.
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { closeSync, constants, fstatSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { configError } from "./outcome.mjs";
 import { registerExact } from "./exact-arguments.mjs";
 import { askDigestOf } from "./question-contract.mjs";
-import { APPROVAL_FILE, approvalFileText, pickRequestFields, requestFieldProblems } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, approvalFileText, pickRequestFields, requestFieldProblems } from "./request-contract.mjs";
+import { PROTECTED_CHANGE_GATE, PROTECTED_FILES_MAX, PROTECTED_LINES_MAX, PROTECTED_PATCH_MAX_BYTES, patchProblem } from "./protected-paths.mjs";
 import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, requestProperties, requestRefusalText } from "./request-fields.mjs";
 
 export const APPROVAL_TOOL = "request_approval";
@@ -43,23 +44,62 @@ export const APPROVAL_REQUEST_DESCRIPTION = [
 ].join(" ");
 
 /**
+ * Issue #1571: the words beside the tool where a run may propose a change to a protected file. It says what a job must not do (push
+ * one itself), what to hand over, and that everything else is pushed first: the worker judges the patch on the branch as it then
+ * stands, and the change is put on top of it.
+ */
+export const PROTECTED_CHANGE_WORDS = [
+	`You never push a change to a protected file yourself: CI and review rules (.github/, .gitlab-ci.yml, CODEOWNERS and the like), .gitattributes, and what every later run reads (AGENTS.md, CLAUDE.md, .pi/, .agents/). Propose it with action ${PROTECTED_CHANGE_GATE}.`,
+	"First push all your other work and open the pull request; an empty commit will do where there is no other work. Then edit the protected files in your working copy, write the change with git diff -- <files> > a file, put the working copy back with git checkout -- <files>, and call this tool with patch, the path of that file.",
+	`The patch holds protected files only, at most ${PROTECTED_FILES_MAX} files and ${PROTECTED_LINES_MAX} lines, text only: no rename, no link, no binary file, no change of a file's mode, and no secret's value.`,
+	"The summary says why, in words for a person who has seen nothing of your work. A person reads the lines and approves, and then pi-dispatch puts exactly them on the branch as one commit; you go on after its checks. A patch that does not hold comes back to you with the reason.",
+].join(" ");
+
+/** The patch a run names, read once from a plain file: `{ patch }`, or `{ problem }` as a sentence pi can act on. */
+export function readPatchFile(path, { cwd = process.cwd() } = {}) {
+	if (typeof path !== "string" || path === "" || path.includes("\0")) return { problem: "patch is the path of a file you made with git diff." };
+	let fd;
+	try {
+		fd = openSync(resolve(cwd, path), constants.O_RDONLY | constants.O_NONBLOCK);
+		const at = fstatSync(fd);
+		if (!at.isFile()) return { problem: `${path} is not a plain file.` };
+		if (at.size > PROTECTED_PATCH_MAX_BYTES) return { problem: `The patch is larger than ${PROTECTED_PATCH_MAX_BYTES / 1024} KB. Propose less at a time.` };
+		const patch = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(fd));
+		const problem = patchProblem(patch);
+		return problem === null ? { patch } : { problem };
+	} catch (error) {
+		return { problem: error instanceof TypeError ? "The patch is not UTF-8 text." : `${path} could not be read (${error?.code ?? "error"}).` };
+	} finally {
+		if (fd !== undefined) closeSync(fd);
+	}
+}
+
+/**
  * The factory and the state run-job reads at exit. `request` (issue #1238) is the forge the request fields are judged
  * against, from PI_REQUEST_FIELDS, or null: null keeps the tool's schema and words byte for byte what they were. `images`
  * (issue #1405, PI_REQUEST_IMAGES) offers a detail's images, beside those fields only.
  * `state.summary` and `state.request` are read only by `writeApprovalFile`, at a completed `awaiting-approval` exit.
  */
-export function createRequestApproval(gates, { request = null, images = false } = {}) {
+export function createRequestApproval(gates, { request = null, images = false, readPatch = readPatchFile } = {}) {
+	const proposes = request !== null && gates.includes(PROTECTED_CHANGE_GATE);
 	const imagesOffered = request !== null && images === true;
-	const state = { called: false, approval: null, summary: null, request: null };
-	const parameters = { type: "object", properties: { action: { type: "string", enum: gates }, summary: { type: "string", maxLength: 16384 }, ...(request !== null ? requestProperties({ kind: "approval", images: imagesOffered }) : {}) }, required: ["action", "summary"], additionalProperties: false };
+	const state = { called: false, approval: null, summary: null, request: null, patch: null };
+	const parameters = { type: "object", properties: { action: { type: "string", enum: gates }, summary: { type: "string", maxLength: 16384 }, ...(proposes ? { patch: { type: "string", maxLength: 4096, description: `Only with action ${PROTECTED_CHANGE_GATE}, and then required: the path of the file that holds the change, made with git diff.` } } : {}), ...(request !== null ? requestProperties({ kind: "approval", images: imagesOffered }) : {}) }, required: ["action", "summary"], additionalProperties: false };
 	return { state, factories: [{ name: APPROVAL_FACTORY, factory(api) {
 		registerExact(api, {
 			name: APPROVAL_TOOL,
 			label: "request approval",
-			description: request === null ? APPROVAL_DESCRIPTION : imagesOffered ? `${APPROVAL_REQUEST_DESCRIPTION} ${REQUEST_IMAGE_WORDS}` : APPROVAL_REQUEST_DESCRIPTION,
+			description: `${request === null ? APPROVAL_DESCRIPTION : imagesOffered ? `${APPROVAL_REQUEST_DESCRIPTION} ${REQUEST_IMAGE_WORDS}` : APPROVAL_REQUEST_DESCRIPTION}${proposes ? ` ${PROTECTED_CHANGE_WORDS}` : ""}`,
 			parameters,
 			async execute(toolCallId, args) {
 				if (!args || !gates.includes(args.action) || typeof args.summary !== "string" || args.summary.length > 16384 || typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return { content: [{ type: "text", text: "The requested action is not a declared approval gate." }], isError: true };
+				// Issue #1571: the patch is read here, once, so what is handed over is what the run had when it asked.
+				let patch = null;
+				if (args.action === PROTECTED_CHANGE_GATE) {
+					const read = proposes ? readPatch(args.patch) : { problem: "This run cannot hand over a patch. Say in words what a person should change." };
+					if (read.problem) return { content: [{ type: "text", text: `Nothing was asked: ${read.problem}` }], isError: true };
+					patch = read.patch;
+				} else if (args.patch !== undefined) return { content: [{ type: "text", text: `patch goes with action ${PROTECTED_CHANGE_GATE} only.` }], isError: true };
 				// Issue #1238: every broken bound at once, and nothing parks; the run can call again.
 				if (request !== null) {
 					// The summary is kept as the request's private copy, which the worker reads only well formed: a lone surrogate
@@ -68,6 +108,8 @@ export function createRequestApproval(gates, { request = null, images = false } 
 					if (problems.length > 0) return { content: [{ type: "text", text: requestRefusalText(problems) }], isError: true };
 					state.summary = args.summary;
 					state.request = pickRequestFields(args, { kind: "approval" });
+					state.patch = patch;
+					if (patch !== null && Buffer.byteLength(approvalFileText({ action: args.action, toolCallId, summary: state.summary, request: state.request, patch })) > APPROVAL_FILE_MAX_BYTES) return { content: [{ type: "text", text: "Nothing was asked: the patch and the request together are too large. Shorten the details, or propose less at a time." }], isError: true };
 				}
 				state.called = true;
 				state.approval = { action: args.action, toolCallId };
@@ -90,7 +132,7 @@ export function createRequestApproval(gates, { request = null, images = false } 
  */
 export function writeApprovalFile({ sessionFile, state, approval, writeFile = writeFileSync, unlink = unlinkSync } = {}) {
 	if (!sessionFile || !approval || typeof state?.summary !== "string" || state.approval?.toolCallId !== approval.toolCallId) return null;
-	const text = approvalFileText({ action: approval.action, toolCallId: approval.toolCallId, summary: state.summary, request: state.request });
+	const text = approvalFileText({ action: approval.action, toolCallId: approval.toolCallId, summary: state.summary, request: state.request, patch: state.patch ?? null });
 	const path = join(dirname(sessionFile), APPROVAL_FILE);
 	try {
 		unlink(path);

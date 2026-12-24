@@ -226,7 +226,7 @@ test("a GitLab cron run in shadow mode would merge, read with the jobs' token al
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		forges: { gitlab: gitlabGateAdapter({ reads: async () => ({ request: jobs, token: "jobs-token" }), read: { ...gitlabReads, readChangeSet: async (args) => (fetched.push(args), { changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }) }, selfId: () => 2, merge: async () => { throw new Error("shadow never merges"); }, remoteUrl: (repo) => `https://gitlab.test/${repo}.git` }) },
 	});
-	assert.deepEqual(await gate.afterRun({ job: cronJob, record }), { queued: true, pin: "push" });
+	assert.deepEqual(await gate.afterRun({ job: cronJob, record }), { queued: true, pin: "push", head: "a".repeat(40) });
 	const subject = queued[0].subject;
 	// GitLab names no required checks: a pass counts on a second look that sees the same pipelines passed.
 	assert.equal((await gate.check(subject)).outcome, "waiting");

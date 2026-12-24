@@ -1,0 +1,321 @@
+/**
+ * What the runs delivered (issue #1308, `REQ-RUN-OUTCOMES`): the outcome records (outcome-store.mjs) joined with the run
+ * records by run id, counted over 7, 30 or 90 days, with what the count covers, as the Zero touch report is (zero-touch.mjs).
+ * Read by Runs' Outcomes view, an automation's page, the model comparison and the portfolio snapshot, so each number is
+ * reckoned once. READS ONLY: nothing here asks a forge or writes a key.
+ *
+ * TWO THINGS ARE COUNTED, and they are not the same: RUNS (completed, completed with no change) and PULL REQUESTS (opened,
+ * merged, their cost). A pull request belongs to a window when a run that ended in it names it, and is then judged by EVERY run
+ * that names it: its cost, its touches and whether its first push was the one merged.
+ *
+ * UNKNOWN IS NEVER ZERO. A pull request opened before the records reach may have had runs nobody can see, so its cost, its
+ * first pass and its touches are not known; one whose run has no cost on record has no cost. Those are left out of the number
+ * they would falsify, counted beside it (`costUnknown`, `firstPassUnknown`, `touchUnknown`), and make it `partial`. A share with
+ * nothing decided under it is null.
+ */
+import { cronRunOf } from "./bullmq-internals.mjs";
+import { readCapacityRecords } from "./capacity-records.mjs";
+import { meteredMicros, notionalMicros } from "./dollar-budget.mjs";
+import { OUTCOME_KINDS, OUTCOME_UNFOLLOWED_PURPOSES, isMerged } from "./outcome-record.mjs";
+import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeTtlMs } from "./outcome-store.mjs";
+import { RECORD_CLOCK_SKEW_MS } from "./run-history.mjs";
+import { TOUCH_CAUSES, makeTouchStore } from "./touch-state.mjs";
+import { zeroTouchProjectMatches } from "./zero-touch.mjs";
+
+const DAY = 86_400_000;
+export const OUTCOME_WINDOWS = Object.freeze([7, 30, 90]);
+/** What the numbers can be split by. */
+export const OUTCOME_DIMENSIONS = Object.freeze(["project", "repository", "trigger", "flow", "model"]);
+/** Why a report is partial, beside the store's own gaps (`OUTCOME_GAPS`) and the touch index's: each a word a page explains. */
+export const OUTCOME_PARTIALS = Object.freeze([
+	"window-cut", "runs-not-followed", "run-records-missing", "run-history-unavailable", "run-history-partial",
+	"outcomes-unread", "pull-requests-cut", "costs-unknown", "touches-unknown",
+]);
+/** A merge nobody looked at again this long after it was seen is not being watched any more: its last look was due a day before. */
+const WATCH_ENDS_MS = 8 * DAY;
+/** How long after a run its follower may still be writing its record. */
+const FOLLOW_GRACE_MS = 5 * 60_000;
+
+const ms = (v) => { const at = typeof v === "number" ? v : Date.parse(v ?? ""); return Number.isSafeInteger(at) && at >= 0 ? at : null; };
+const median = (values) => {
+	if (values.length === 0) return null;
+	const sorted = [...values].sort((a, b) => a - b);
+	const i = Math.floor(sorted.length / 2);
+	return sorted.length % 2 ? sorted[i] : Math.round((sorted[i - 1] + sorted[i]) / 2);
+};
+const share = (part, whole) => (whole > 0 ? part / whole : null);
+
+/** The trigger a run came from, as the merge gate keys it: `cron:<id>`, `rule:<row>`, or null for one no record names. */
+export function outcomeTriggerOf(record) {
+	const cron = cronRunOf(rootOf(record));
+	if (cron !== null) return `cron:${cron.id}`;
+	return Number.isSafeInteger(record?.triggerIndex) ? `rule:${record.triggerIndex}` : null;
+}
+/** The run a record belongs to: a recovery's is the run it continues. */
+const rootOf = (record) => (typeof record?.recoveryOf === "string" && record.recoveryOf !== "" ? record.recoveryOf : record?.jobId);
+const modelOf = (record) => (typeof record?.provider === "string" && typeof record?.model === "string" ? `${record.provider}/${record.model}` : null);
+
+/**
+ * What one run was billed and what its subscription calls would have cost, in micro-dollars: `{ billed, notional }`, `billed`
+ * null when the record says neither what it settled nor what its meter counted, or counted something nobody can read. The
+ * settled number already leaves the subscription's calls out; the meter's does not, so they are taken off it here (issue #1008).
+ *
+ * Null too for a run retried or picked up after a stall under one id: its record replaced the attempts before it, and both its
+ * meter and its settled dollars are the last attempt's alone, so what the run cost is more than any number on it.
+ */
+export function outcomeCostOf(record) {
+	const metered = meteredMicros(record?.tokens?.cost);
+	const notional = notionalMicros(record?.tokens ?? null, metered);
+	if (notional === null || record?.stalledRepick === true || (Array.isArray(record?.earlier) && record.earlier.length > 0)) return { billed: null, notional: notional ?? 0 };
+	const settled = record?.dollars?.settledMicros;
+	if (Number.isSafeInteger(settled) && settled >= 0) return { billed: settled, notional };
+	return { billed: metered === null ? null : metered - notional, notional };
+}
+
+/** Whether a run record is one the follower keeps an outcome for: a forge run whose container started and whose end is final. */
+const isFollowed = (record) => OUTCOME_KINDS.includes(record?.kind) && Number.isInteger(record.exitCode) && !OUTCOME_UNFOLLOWED_PURPOSES.includes(record.purpose) && record.reason !== "recovery-enqueued" && record.reason !== "recovery-superseded";
+
+const pullKey = (outcome) => (outcome.pullRequest === null ? null : `${outcome.repo}!${outcome.pullRequest}`);
+/** A repository and number as a merge review's run record names them, which says no forge. */
+const reviewedKey = (repo, number) => `${repo.slice(repo.indexOf(":") + 1)}#${number}`;
+
+/** Every pull request the records name, judged by all of its runs. */
+function pullsOf({ outcomes, runs, records, events, fromMs, touchFromMs, nowMs }) {
+	const named = new Map();
+	for (const outcome of outcomes) {
+		const key = pullKey(outcome);
+		if (key !== null) named.set(key, [...(named.get(key) ?? []), outcome]);
+	}
+	// The attempts a run lost before the one that ended it: a recovery's earlier records, whose tokens were paid too.
+	const own = new Set(outcomes.map((o) => o.runId));
+	const earlier = new Map();
+	const reviews = new Map();
+	for (const record of records) {
+		if (record.purpose === "merge-review") {
+			const target = typeof record.target === "string" ? record.target.toLowerCase() : null;
+			if (target !== null) reviews.set(target, [...(reviews.get(target) ?? []), record]);
+		} else if (!own.has(record.jobId)) earlier.set(rootOf(record), [...(earlier.get(rootOf(record)) ?? []), record]);
+	}
+	const forgesOf = new Map();
+	for (const list of named.values()) {
+		const key = reviewedKey(list[0].repo, list[0].pullRequest);
+		forgesOf.set(key, (forgesOf.get(key) ?? 0) + 1);
+	}
+	const touched = new Map();
+	const touches = [...events, ...records.flatMap((r) => (Array.isArray(r.touches) ? r.touches : []))];
+	for (const e of touches) if (e?.type !== "stop" && e?.type !== "wait-end" && TOUCH_CAUSES.includes(e?.cause) && ms(e.at) !== null && e.at <= nowMs) touched.set(e.runId, Math.max(touched.get(e.runId) ?? 0, e.at));
+
+	const pulls = new Map();
+	for (const [key, list] of named) {
+		list.sort((a, b) => Date.parse(a.endedAt) - Date.parse(b.endedAt) || (a.runId < b.runId ? -1 : 1));
+		const { repo, pullRequest: number } = list[0];
+		const openedAt = list.map((o) => ms(o.openedAt)).find((at) => at !== null) ?? null;
+		// Every run on it is on record when the pull request itself is younger than the records.
+		const whole = openedAt !== null && openedAt >= fromMs;
+		const merge = list.find(isMerged) ?? null;
+		const lastRead = (o, kinds) => Math.max(0, ...o.looks.filter((l) => l.read && kinds.includes(l.step.split("-")[0])).map((l) => Date.parse(l.at)));
+		const latest = (from, kinds) => from.reduce((best, o) => (best === null || lastRead(o, kinds) >= lastRead(best, kinds) ? o : best), null);
+		const stands = merge ?? latest(list.filter((o) => o.delivery === "open" || o.delivery === "closed"), ["look", "checks", "delivery"]);
+		const delivery = merge !== null ? "merged" : stands?.delivery ?? "unknown";
+		// The last look at an open one that read nothing: it may have been merged since.
+		const unread = delivery === "unknown" || (delivery === "open" && stands.looks.at(-1)?.read === false);
+		// First pass: merged at the head the first run that pushed left. A run before it whose push nobody knows may be that one.
+		const first = list.find((o) => o.change !== "none") ?? null;
+		const merges = list.filter(isMerged);
+		// The head that was merged, from a run that was merged at its own; without one, what the first run's own look said.
+		const mergedHead = merges.find((o) => o.delivery === "merged" && o.head !== null && o.firstPass !== null)?.head ?? null;
+		const firstPass = merge === null || !whole || first === null || first.change !== "pushed" || first.head === null ? null : mergedHead !== null ? first.head === mergedHead : isMerged(first) ? first.firstPass : null;
+		const watched = latest(merges, ["after"]);
+		const over = watched !== null && watched.after === "watching" && nowMs - (ms(watched.mergeSeenAt) ?? 0) > WATCH_ENDS_MS;
+		const after = merge === null ? null : merges.some((o) => o.after === "reverted") ? "reverted" : over ? "unknown" : watched.after ?? "unknown";
+
+		let billed = whole ? 0 : null;
+		let notional = 0;
+		const add = (record) => {
+			const cost = record === undefined ? { billed: null, notional: 0 } : outcomeCostOf(record);
+			billed = billed === null || cost.billed === null ? null : billed + cost.billed;
+			notional += cost.notional;
+		};
+		const touchIds = new Set();
+		let touch = false;
+		let starts = Infinity;
+		for (const o of list) {
+			const record = runs.get(o.runId);
+			add(record);
+			const root = record === undefined ? o.runId : rootOf(record);
+			for (const lost of earlier.get(root) ?? []) add(lost);
+			for (const id of [o.runId, root]) touchIds.add(id);
+			const created = ms(record?.jobCreatedAt);
+			for (const id of new Set([o.runId, root])) if (touched.has(id) && (created === null || touched.get(id) >= created - RECORD_CLOCK_SKEW_MS)) touch = true;
+			starts = Math.min(starts, created ?? ms(record?.startedAt) ?? -1);
+		}
+		// A review's record names a repository and a number and no forge: the same pair on two forges is nobody's to add.
+		const reviewed = reviews.get(reviewedKey(repo, number)) ?? [];
+		if (reviewed.length > 0 && forgesOf.get(reviewedKey(repo, number)) > 1) billed = null;
+		else for (const record of reviewed) add(record);
+
+		const mergedAt = merge === null ? null : ms(merge.mergedAt);
+		pulls.set(key, {
+			key, repo, number, openedAt, delivery, unread, mergedAt, mergedBy: merge?.mergedBy ?? null, firstPass, after,
+			timeToMergeMs: mergedAt !== null && openedAt !== null && mergedAt >= openedAt ? mergedAt - openedAt : null,
+			billedMicros: billed, notionalMicros: notional,
+			touched: touch ? true : whole && starts >= touchFromMs ? false : null,
+			runs: list.map((o) => o.runId),
+		});
+	}
+	return pulls;
+}
+
+/** The issue's numbers over some runs of the window and the pull requests they name. */
+function numbersOf(rows, pulls) {
+	const named = [...new Set(rows.map((r) => r.pull).filter((k) => k !== null))].map((k) => pulls.get(k));
+	const merged = named.filter((p) => p.delivery === "merged");
+	const closed = named.filter((p) => p.delivery === "closed").length;
+	const passes = merged.filter((p) => p.firstPass !== null);
+	const priced = merged.filter((p) => p.billedMicros !== null);
+	const times = merged.map((p) => p.timeToMergeMs).filter((v) => v !== null);
+	const after = (word) => merged.filter((p) => p.after === word).length;
+	const billed = priced.reduce((n, p) => n + p.billedMicros, 0);
+	const out = {
+		runs: rows.length,
+		completed: rows.filter((r) => r.outcome === "completed").length,
+		noChange: rows.filter((r) => r.outcome === "completed" && r.change === "none").length,
+		unread: rows.filter((r) => r.unread).length,
+		pullRequests: named.length,
+		merged: merged.length,
+		closedUnmerged: closed,
+		open: named.filter((p) => p.delivery === "open").length,
+		mergeShare: share(merged.length, merged.length + closed),
+		firstPass: passes.filter((p) => p.firstPass).length,
+		firstPassUnknown: merged.length - passes.length,
+		firstPassShare: share(passes.filter((p) => p.firstPass).length, passes.length),
+		timeToMergeMs: median(times),
+		timeToMergeUnknown: merged.length - times.length,
+		mergedBilledMicros: priced.length > 0 ? billed : null,
+		costPerMergedMicros: priced.length > 0 ? Math.round(billed / priced.length) : null,
+		notionalPerMergedMicros: priced.length > 0 ? Math.round(priced.reduce((n, p) => n + p.notionalMicros, 0) / priced.length) : null,
+		costUnknown: merged.length - priced.length,
+		mergedNoTouch: merged.filter((p) => p.touched === false).length,
+		touchUnknown: merged.filter((p) => p.touched === null).length,
+		reverted: after("reverted"), checksFailed: after("checks-failed"), stable: after("stable"), watching: after("watching"), afterUnknown: after("unknown"),
+	};
+	const reasons = [];
+	if (rows.some((r) => r.record === null)) reasons.push("run-records-missing");
+	if (out.unread > 0 || named.some((p) => p.unread)) reasons.push("outcomes-unread");
+	if (named.some((p) => p.cut)) reasons.push("pull-requests-cut");
+	if (out.costUnknown > 0) reasons.push("costs-unknown");
+	if (out.touchUnknown > 0) reasons.push("touches-unknown");
+	return { ...out, partial: reasons.length > 0, reasons };
+}
+
+/**
+ * The report, from what was read. PURE: `nowMs` is the clock, `coverage.fromMs` the instant every source reaches back to and
+ * `coverage.touchFromMs` the touch index's own, and `coverage.mirrorFromMs` where the other hosts' runs begin when that is
+ * later than was asked for (absent when it is not, or when no other host is named). `filters` holds any of the dimensions (`project` as the Zero touch report
+ * reads it, `~` for runs of no project). `{ version, windowDays, coverage, totals, groups, pulls, rows }`; `totals.partial` is
+ * whether any number in it may be short, for the window or for the reasons it names.
+ */
+export function computeOutcomes({ outcomes = [], records = [], events = [], nowMs, windowDays = 30, coverage = {}, filters = {} } = {}) {
+	if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("nowMs must be an injected non-negative millisecond clock");
+	if (!OUTCOME_WINDOWS.includes(windowDays)) throw new TypeError("windowDays must be 7, 30 or 90");
+	const requestedFromMs = Math.max(0, nowMs - windowDays * DAY);
+	const sinceMs = Math.min(nowMs, Math.max(0, Number.isFinite(coverage.fromMs) ? coverage.fromMs : nowMs));
+	const fromMs = Math.max(requestedFromMs, sinceMs);
+	const touchFromMs = Number.isFinite(coverage.touchFromMs) ? coverage.touchFromMs : nowMs;
+	const reasons = new Set(Array.isArray(coverage.reasons) ? coverage.reasons : []);
+	if (sinceMs > requestedFromMs) reasons.add("window-cut");
+	const runs = new Map(records.filter((r) => typeof r?.jobId === "string").map((r) => [r.jobId, r]));
+	const kept = outcomes.filter((o) => Date.parse(o.endedAt) <= nowMs);
+	const pulls = pullsOf({ outcomes: kept, runs, records, events, fromMs: sinceMs, touchFromMs, nowMs });
+	for (const p of pulls.values()) p.cut = p.openedAt === null || p.openedAt < sinceMs;
+
+	const wanted = Object.entries(filters).filter(([name, value]) => OUTCOME_DIMENSIONS.includes(name) && value !== null && value !== undefined);
+	const matches = (row) => wanted.every(([name, value]) => (name === "project" ? row.record !== null && zeroTouchProjectMatches(row.project, value) : row[name] === value));
+	const rows = kept.filter((o) => Date.parse(o.endedAt) >= fromMs).map((o) => {
+		const record = runs.get(o.runId) ?? null;
+		return {
+			runId: o.runId, endedAt: Date.parse(o.endedAt), record, pull: pullKey(o), change: o.change, delivery: o.delivery,
+			// Whether the run's own record says less than it should: its change or what it opened could not be read.
+			unread: o.change === "unknown" || (o.delivery === "unknown" && o.looks.length > 0),
+			outcome: record?.outcome ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : outcomeTriggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), target: record?.target ?? null,
+		};
+	}).filter(matches);
+	const shown = [...new Set(rows.map((r) => r.pull).filter((k) => k !== null))].map((k) => pulls.get(k));
+	// A forge run with no outcome record was not followed: its worker had outcomes off, or could not write one. One before the
+	// window, or outside the split, counts too where it may have worked on a pull request shown: its cost would be missing there.
+	const followed = new Set(kept.map((o) => o.runId));
+	const mayBeOn = (repository, endedAt) => shown.some((p) => p.repo === repository && p.openedAt !== null && endedAt >= p.openedAt);
+	const unfollowed = records.filter((r) => isFollowed(r) && !followed.has(r.jobId) && ms(r.endedAt) !== null && ms(r.endedAt) <= nowMs - FOLLOW_GRACE_MS).filter((r) => {
+		const repository = typeof r.target === "string" ? `${r.kind}:${r.target.replace(/(?:#|!)\d+$/, "").toLowerCase()}` : null;
+		return mayBeOn(repository, ms(r.endedAt)) || (ms(r.endedAt) >= fromMs && matches({ record: r, project: r.project ?? null, repository, trigger: outcomeTriggerOf(r), flow: r.flow ?? null, model: modelOf(r) }));
+	}).length;
+	if (unfollowed > 0) reasons.add("runs-not-followed");
+	// Another host's runs are in the mirror alone. Where it begins after the window, or after a pull request shown was opened,
+	// one of them may be missing, whatever this host's own files reach back to.
+	if (Number.isFinite(coverage.mirrorFromMs) && coverage.mirrorFromMs > Math.min(fromMs, ...shown.map((p) => p.openedAt ?? Infinity))) reasons.add("run-history-partial");
+
+	const totals = numbersOf(rows, pulls);
+	const all = [...new Set([...reasons, ...totals.reasons])];
+	const groups = Object.fromEntries(OUTCOME_DIMENSIONS.map((name) => {
+		const by = new Map();
+		for (const row of rows) by.set(row[name], [...(by.get(row[name]) ?? []), row]);
+		return [name, [...by].map(([key, list]) => ({ key, ...numbersOf(list, pulls) })).sort((a, b) => b.runs - a.runs || String(a.key).localeCompare(String(b.key)))];
+	}));
+	return {
+		version: 1, windowDays,
+		coverage: { requestedFromMs, fromMs, toMs: nowMs, partial: all.length > 0, reasons: all, unfollowed },
+		totals: { ...totals, partial: all.length > 0, reasons: all },
+		groups,
+		pulls: shown,
+		rows: rows.map(({ record: _record, ...row }) => row),
+	};
+}
+
+/**
+ * The numbers a portfolio snapshot gives of a project's last 30 days (issue #1318, `outcomes30d`), from `computeOutcomes`'
+ * `totals` or one of its groups: whole numbers and one boolean, `costPerMergedMicros` null where no merged pull request has a
+ * known cost. `complete` is false when anything made a number short, the window included.
+ */
+export function outcomes30dOf(numbers, coverage) {
+	return {
+		pullRequests: numbers.pullRequests, merged: numbers.merged, closedUnmerged: numbers.closedUnmerged, open: numbers.open, firstPass: numbers.firstPass,
+		reverted: numbers.reverted, noChange: numbers.noChange, mergedNoTouch: numbers.mergedNoTouch, costPerMergedMicros: numbers.costPerMergedMicros,
+		complete: numbers.partial !== true && coverage?.partial !== true,
+	};
+}
+
+/**
+ * Read and count. `state` is `ready`; `off` for a deployment whose workers follow nothing (`enabled` false); `not-started`
+ * when no worker has followed a run yet; or `unavailable` when the outcome store did not answer. Only `ready` has numbers to
+ * show. Never throws for a store or a history that cannot be read.
+ */
+export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true } = {}) {
+	const nowMs = now();
+	const nothing = (state, reasons) => ({ ...computeOutcomes({ nowMs, windowDays, filters, coverage: { fromMs: nowMs, reasons } }), state });
+	if (!enabled) return nothing("off", []);
+	if (redis === null) return nothing("unavailable", ["outcomes-unavailable"]);
+	const bound = timeoutMs ? { timeoutMs } : {};
+	const keptDays = outcomeTtlMs(retentionDays) / DAY;
+	const [kept, runs, touches] = await Promise.all([
+		makeOutcomeStore({ redis, now, retentionDays, ...bound }).readAll(),
+		readCapacityRecords({ redis, logsDir, sinceMs: Math.max(0, nowMs - Math.min(keptDays, OUTCOME_MAX_RETENTION_DAYS) * DAY), nowMs, retentionDays, localHost, fs, ...bound, ...(indexMax ? { indexMax } : {}) }),
+		makeTouchStore({ redis, retentionDays, now, ...bound }).read(),
+	]);
+	if (kept.coverage.reasons.includes("outcomes-unavailable")) return nothing("unavailable", kept.coverage.reasons);
+	if (kept.coverage.reasons.includes("outcomes-not-started")) return nothing("not-started", kept.coverage.reasons);
+	const reasons = [...kept.coverage.reasons];
+	const local = runs.coverage.local;
+	const mirror = runs.coverage.mirror;
+	// The history covers what either source does; a host whose runs neither holds shows as an outcome with no run record.
+	const historyFrom = Math.min(local?.fromMs ?? Infinity, mirror?.fromMs ?? Infinity);
+	if (historyFrom === Infinity) reasons.push("run-history-unavailable");
+	else if (runs.coverage.skipped > 0 || runs.coverage.newerSkipped > 0 || runs.mirrorState.startsWith("unreachable")) reasons.push("run-history-partial");
+	// This host's runs are whole in its own files, so a young mirror hides nothing unless another host is named.
+	const own = localHost === null ? runs.coverage.localHosts : [localHost];
+	const others = local === null || [...runs.coverage.localHosts, ...(mirror?.hosts ?? [])].some((host) => !own.includes(host));
+	const report = computeOutcomes({
+		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, windowDays, filters,
+		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, ...(mirror?.truncated && others ? { mirrorFromMs: mirror.fromMs } : {}), reasons },
+	});
+	return { ...report, state: "ready" };
+}

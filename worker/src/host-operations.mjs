@@ -19,8 +19,8 @@
  *   env-unset         the person chose for the services that read it: `drained` (this worker once its jobs finish, at
  *                     most 30 minutes), `now`, or `later` (the registry row's `restartNeeded` says it until then). The
  *                     receiver is restarted at once either way, through the receiver path above.
- *   overlay-set       one `KNOWN_KEYS` setting of this host's settings.json, which the worker reads at each job's start:
- *   overlay-unset     no restart.
+ *   overlay-set       one `HOST_SET_KEYS` setting of this host's settings.json, which the worker reads at each job's start
+ *   overlay-unset     (its labels and description, issue #1321, at each beat): no restart.
  *   leftover-remove   (issue #1293 PR 6) one leftover job container by its name, or all of them: what this host's
  *                     runtimes list in the job namespace (`pi-job-`, the boot reaper's own judgement of "ours", so never a
  *                     sandbox's `pi-sandbox-` or a resident's `pi-resident-`) that no running job of this worker holds.
@@ -76,11 +76,23 @@
  *   triggers-restore  here; and this host's own file put back after a copy. Each `host-elsewhere.mjs`'s plan and apply; the
  *                     log is read whatever else runs, as doctor is.
  *
+ *   egress-lists      (issue #1416) names added to or taken out of everyone's allowlist or blocklist in this deployment folder,
+ *                     and the running egress proxies told to read them, once (`egress-everyone.mjs`).
+ *
+ *   rename            (issue #1361) what a machine is asked to do about itself, each its module's plan and apply: another name
+ *   retire            (`machine-rename.mjs`), leaving the fleet (`machine-retire.mjs`), a release's job image pulled, the end of
+ *   image-pull        the worker's log, doctor's live check of one venue and the metrics timer (`machine-ops.mjs`), and the
+ *   proxy-reload      egress proxy's rules read again or replaced (`machine-proxy.mjs`). Their apply carries a person's confirm
+ *   proxy-rules       (`machine-contract.mjs`), judged here: this machine's name, at most two minutes old, else
+ *   service-log       `not-confirmed`. While a rename or a retirement is under way every other operation but doctor and the
+ *   venue-check       two logs is refused `machine-changing`.
+ *   metrics-timer
+ *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
+import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -91,6 +103,14 @@ const hash = (value) => createHash("sha256").update(JSON.stringify(value)).diges
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
 /** The service manager this platform's shipped unit names. */
 export const managerOf = (platform) => (platform === "linux" ? "systemd" : platform === "darwin" ? "launchd" : platform === "win32" ? "nssm" : null);
+
+/** The jobs a worker runs now as a plan lists them, `{ rows, jobs, jobsMore }`: `rows` every one with its own id, for a digest. */
+export function runningJobRows(list, at) {
+	const all = (list ?? []).filter((j) => j !== null && typeof j === "object");
+	const rows = all.map((j, i) => ({ id: publishedJobId(j.id) ?? `unnamed-${i + 1}`, raw: typeof j.id === "string" ? j.id : null, ageSec: Number.isSafeInteger(j.at) ? Math.max(0, Math.floor((at - j.at) / 1000)) : 0 })).sort((a, b) => b.ageSec - a.ageSec || a.id.localeCompare(b.id));
+	const jobs = rows.slice(0, HOST_LIMITS.jobsListed).map(({ id, ageSec }) => ({ id, ageSec }));
+	return { rows, jobs, jobsMore: rows.length - jobs.length };
+}
 
 export function makeHostOperations({
 	host,
@@ -159,6 +179,16 @@ export function makeHostOperations({
 	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log", "triggers-restore" }`, each `{ plan(input),
 	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
 	elsewhere = null,
+	// Issue #1416: everyone's egress lists on this host, `{ plan(input), apply(input, expected) }` (`egress-everyone.mjs`), which
+	// takes the setup lock itself. Null where this worker changes none (`unsupported`).
+	everyoneLists = null,
+	// Issue #1422: this machine's own disk, `{ "disk-clean", "image-adopt" }`, each `{ plan(input), apply(input, expected) }`
+	// (`host-disk.mjs`). Null answers `unsupported`.
+	disk = null,
+	// Issue #1361: what this machine is asked to do about itself, by operation, each `{ plan(input), apply(input, expected, meta) }`;
+	// one absent answers `unsupported`. `changing()` says whether a rename or a retirement is under way here.
+	machine = null,
+	changing = () => false,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -195,9 +225,8 @@ export function makeHostOperations({
 		// counted nor bound, so a preview could say nothing is interrupted while it was). Its id is published as the
 		// registry row publishes one (`publishedJobId`: itself where safe to show, else its digest), and the digest binds
 		// the ids themselves; an entry with no id at all is still counted, by its pickup.
-		const all = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object");
-		const rows = all.map((j, i) => ({ id: publishedJobId(j.id) ?? `unnamed-${i + 1}`, raw: typeof j.id === "string" ? j.id : null, ageSec: Number.isSafeInteger(j.at) ? Math.max(0, Math.floor((at - j.at) / 1000)) : 0 })).sort((a, b) => b.ageSec - a.ageSec || a.id.localeCompare(b.id));
-		const jobs = rows.slice(0, HOST_LIMITS.jobsListed).map(({ id, ageSec }) => ({ id, ageSec }));
+		// One that waits in a paused sandbox (issue #1567) is interrupted by a restart now, and is not waited for by a drained one.
+		const { rows, jobs } = runningJobRows((runningJobs() ?? []).filter((j) => input.mode === "now" || j?.paused !== true), at);
 		const plan = { mode: input.mode, deadlineMin: input.mode === "drained" ? input.deadlineMin : null, managed: managed === true, manager, jobs, jobsMore: rows.length - jobs.length, underWay: restart?.underWay?.() === true, exitCode: EXIT_WORKER_RESTART };
 		// A restart now interrupts what runs, so its digest binds which jobs those are; a drained one waits for whatever runs.
 		// Both bind this process's boot identity, so only the process the person previewed is restarted.
@@ -459,6 +488,16 @@ export function makeHostOperations({
 		}
 	}
 
+	// Issue #1361: what goes on whatever else runs here, since it changes nothing.
+	const LOOKS = ["doctor", "resident-log", "service-log"];
+	/** A person's confirm as an apply carries it: for this machine, and no older than a request may be. */
+	const confirmed = (confirm) => {
+		const at = Number(now());
+		return confirm?.name === host && Number.isSafeInteger(confirm.at) && at - confirm.at <= MACHINE_LIMITS.confirmMs && confirm.at - at <= HOST_LIMITS.aheadMs;
+	};
+	/** Why a machine operation does not go beside what already runs here, or null. An upgrade and an import replace or run the worker's own files. */
+	const besideRefusal = (op) => (op === "service-log" ? null : upgrading() ? "upgrading" : ["rename", "retire"].includes(op) && importRunning() ? "running" : null);
+
 	return {
 		/** Whether an upgrade asked of this process is under way (its install, its checks, its restart's scheduling). */
 		upgrading: () => upgrading(),
@@ -466,14 +505,22 @@ export function makeHostOperations({
 		backingUp: () => backingUp(),
 		/** The backup module, for the worker's minute publish of its list and its last run (`start.mjs`). */
 		backups: backuper,
-		async plan(op, input) {
+		async plan(op, input = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
+			if ((op === "backup" || op === "restore") && changing()) return refused("machine-changing");
 			if (op === "backup" || op === "restore") return backuper ? backuper.plan(op, input) : refused("unsupported");
 			// A log is read whatever runs here, as doctor is: it changes nothing.
 			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
-			if (op !== "doctor" && backingUp()) return refused("backup-running");
+			if (!LOOKS.includes(op) && backingUp()) return refused("backup-running");
+			if (!LOOKS.includes(op) && changing()) return refused("machine-changing");
+			if (MACHINE_OPERATIONS.includes(op)) {
+				const beside = besideRefusal(op);
+				return beside ? refused(beside) : machine?.[op] ? machine[op].plan(input) : refused("unsupported");
+			}
 			// Issue #1359 (row 11): a Start now and a copy of the triggers file, each its module's plan.
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
+			if (op === "egress-lists") return everyoneLists ? everyoneLists.plan(input) : refused("unsupported");
+			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].plan(input) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
@@ -487,10 +534,20 @@ export function makeHostOperations({
 		/** `meta` is the request's own `{ id, host, requestedAt }`, which a sealed value is bound to. */
 		async apply(op, input, expected, meta = {}) {
 			if (!HOST_OPERATIONS.includes(op)) return refused("unsupported");
+			if ((op === "backup" || op === "restore") && changing()) return refused("machine-changing");
 			if (op === "backup" || op === "restore") return backuper ? backuper.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
-			if (op !== "doctor" && backingUp()) return refused("backup-running");
+			if (!LOOKS.includes(op) && backingUp()) return refused("backup-running");
+			if (!LOOKS.includes(op) && changing()) return refused("machine-changing");
+			if (MACHINE_OPERATIONS.includes(op)) {
+				const { confirm, ...asked } = input ?? {};
+				if (!confirmed(confirm)) return refused("not-confirmed");
+				const beside = besideRefusal(op);
+				return beside ? refused(beside) : machine?.[op] ? machine[op].apply(asked, expected, meta) : refused("unsupported");
+			}
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
+			if (op === "egress-lists") return everyoneLists ? everyoneLists.apply(input, expected) : refused("unsupported");
+			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].apply(input, expected) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");

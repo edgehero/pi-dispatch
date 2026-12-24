@@ -10,6 +10,9 @@
  * budget keeps watching such a container until the runtime says it is gone; without a budget nothing does, and the
  * job leaves the list when its processor ends. A job listed by both is listed once, as running.
  *
+ * A job whose sandbox waits paused for an answer (issue #1567) stays listed, `w: 1`: it holds no slot, so a reader counts it in none.
+ * A console from before counts it as running, which says one job too many and never a free slot that is not there.
+ *
  * WHY THIS MEETS THE CONTENT RULE (names, integers and digests). Every field is an integer, the fixed 1, or an id:
  *   - `id` is the job id, the one every run record already carries in `jobId` and `runs:rec:<id>` already puts in
  *     Valkey. Each shape the project mints is charset-checked by construction: `gh-`, `gl-`, `fj-` and the other forge
@@ -21,7 +24,7 @@
  *     carried and cannot satisfy it. No quote, backslash, slash or control character can reach the JSON, so the
  *     writer's path-shape check never refuses the field.
  *   - `p` is a project id (`isProjectId`) or null; `runs:rec:*` already carries project ids.
- *   - `m`, `c`, `at` and orphan stop `s` are integers (MiB, hundredths of a CPU, epoch millis), `o` is 1;
+ *   - `m`, `c`, `at` and orphan stop `s` are integers (MiB, hundredths of a CPU, epoch millis), `o` and `w` are 1;
  *     `v` is the orphan runtime from this build's closed venue table.
  *   - `h` and `ha` are the actual dollar reservation (micro-dollars) and its epoch instant. A zero is known zero;
  *     absent fields mean an older host or an orphan whose reservation this process cannot know, never zero.
@@ -53,7 +56,7 @@ export function publishedJobId(id) {
 }
 
 /**
- * The list a row publishes, before the cap: `[{ id, p, m, c, at, o?, v?, s? }]`, oldest first. `running` is the in-flight
+ * The list a row publishes, before the cap: `[{ id, p, m, c, at, o?, w?, v?, s? }]`, oldest first. `running` is the in-flight
  * map's entries (`{ id, project, memMiB, cpuCenti, at }`), `budgetEntries` the host budget's ledger (`entries()`), of
  * which only orphans are taken. An entry with no id or no instant is left out and counted in `skipped`.
  */
@@ -70,7 +73,7 @@ export function liveJobsOf({ running = [], budgetEntries = [], defaultVenue = nu
 		if (seen.has(id)) return; // one job, two pickups (or running and orphaned): listed once
 		seen.add(id);
 		const venue = typeof e.orphan?.venue === "string" ? e.orphan.venue : (e.orphan?.venue && typeof e.orphan.venue === "object" ? (e.orphan.venue.backend ?? defaultVenue) : null);
-		out.push({ id, p: isProjectId(e.project) ? e.project : null, ...(positiveInt(e.memMiB) ? { m: e.memMiB } : {}), ...(positiveInt(e.cpuCenti) ? { c: e.cpuCenti } : {}), at: e.at, ...(nonnegativeInt(e.holdMicros) && positiveInt(e.holdAt) ? { h: e.holdMicros, ha: e.holdAt } : {}), ...(orphan ? { o: 1, ...(BACKEND_NAMES.includes(venue) ? { v: venue } : {}), ...(positiveInt(e.orphan?.since) ? { s: e.orphan.since } : {}) } : {}) });
+		out.push({ id, p: isProjectId(e.project) ? e.project : null, ...(positiveInt(e.memMiB) ? { m: e.memMiB } : {}), ...(positiveInt(e.cpuCenti) ? { c: e.cpuCenti } : {}), at: e.at, ...(nonnegativeInt(e.holdMicros) && positiveInt(e.holdAt) ? { h: e.holdMicros, ha: e.holdAt } : {}), ...(!orphan && e.paused === true ? { w: 1 } : {}), ...(orphan ? { o: 1, ...(BACKEND_NAMES.includes(venue) ? { v: venue } : {}), ...(positiveInt(e.orphan?.since) ? { s: e.orphan.since } : {}) } : {}) });
 	};
 	// Running first, so a job both running and in the ledger as an orphan (it cannot be: the gate defers it) reads as running.
 	for (const e of Array.isArray(running) ? running : []) push(e, false);
@@ -124,11 +127,11 @@ function parseList(list) {
 		const c = ok ? optionalSize(e.c) : undefined;
 		const venue = ok && (e.v === undefined || e.v === null || BACKEND_NAMES.includes(e.v));
 		const since = ok && (e.s === undefined || e.s === null || positiveInt(e.s));
-		if (!ok || !venue || !since || typeof e.id !== "string" || !LIVE_JOB_ID_RE.test(e.id) || !(e.p === undefined || e.p === null || isProjectId(e.p)) || m === undefined || c === undefined || !positiveInt(e.at) || !(e.o === undefined || e.o === 1 || typeof e.o === "boolean")) {
+		if (!ok || !venue || !since || typeof e.id !== "string" || !LIVE_JOB_ID_RE.test(e.id) || !(e.p === undefined || e.p === null || isProjectId(e.p)) || m === undefined || c === undefined || !positiveInt(e.at) || !(e.o === undefined || e.o === 1 || typeof e.o === "boolean") || !(e.w === undefined || e.w === 1 || e.w === true)) {
 			dropped++;
 			continue;
 		}
-		jobs.push({ id: e.id, p: e.p ?? null, m, c, at: e.at, o: e.o === 1 || e.o === true, ...(nonnegativeInt(e.h) && positiveInt(e.ha) ? { h: e.h, ha: e.ha } : {}), ...(e.v != null ? { v: e.v } : {}), ...(e.s != null ? { s: e.s } : {}) });
+		jobs.push({ id: e.id, p: e.p ?? null, m, c, at: e.at, o: e.o === 1 || e.o === true, ...(nonnegativeInt(e.h) && positiveInt(e.ha) ? { h: e.h, ha: e.ha } : {}), ...(e.w ? { w: true } : {}), ...(e.v != null ? { v: e.v } : {}), ...(e.s != null ? { s: e.s } : {}) });
 	}
 	return { jobs, dropped };
 }

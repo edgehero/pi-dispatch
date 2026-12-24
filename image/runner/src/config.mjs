@@ -139,6 +139,10 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// (the default) is byte-identical to every job before the feature.
 		// Issue #686: on the stdin frame channel (`steerFrames`) a copying venue's job reads its messages as frames.
 		steer: parseSteerForLayout(parseSteer(env, "PI_STEER"), layout, steerFrames === true),
+		// INT-CONTAINER-JOB-INPUTS (issue #1567): whether a question may wait inside this container (question-wait.mjs), and
+		// whether this container goes on from a transcript that slept in that wait. Both `false` (the default) are
+		// byte-identical to every job before the feature.
+		...parseQuestionPause(env, layout),
 		// Issue #683: which file layout this container uses, `mounts` or `sandbox` (layout.mjs).
 		layout,
 		retry: {
@@ -508,6 +512,20 @@ function parseRecover(env) {
 	if (recovering && !env.PI_SESSION_FILE) throw configError("PI_RECOVERING is set but PI_SESSION_FILE is not: there is no checkpoint to resume");
 	if (recovering && env.PI_COMMAND) throw configError("PI_RECOVERING is set on a command job (PI_COMMAND): a command run has no tool loop to resume");
 	return { recover, recovering };
+}
+
+// env-internal PI_QUESTION_PAUSE, PI_WAKE: the worker's own per-job inputs (issue #1567), "1" or absent. Strict for parseAskMode's
+// reason. A wait needs a question to wait on and the answer's mount, which the sandbox layout has none of; a wake needs a
+// transcript to go on from, and is never a crash's recovery as well: that one answers the same open call with other words.
+function parseQuestionPause(env, layout) {
+	const questionPause = parseRecoverFlag(env, "PI_QUESTION_PAUSE", "let a question wait inside the container");
+	const waking = parseRecoverFlag(env, "PI_WAKE", "go on from a transcript that slept in a question");
+	if (questionPause && !env.PI_AWAIT_INPUT) throw configError("PI_QUESTION_PAUSE is set but PI_AWAIT_INPUT is not: a job not armed to ask has no question to wait on");
+	if (questionPause && layout !== "mounts") throw configError("PI_QUESTION_PAUSE is set on a venue with no answer mount");
+	if (waking && !questionPause) throw configError("PI_WAKE is set but PI_QUESTION_PAUSE is not: only a job that may wait can have slept");
+	if (waking && !env.PI_SESSION_FILE) throw configError("PI_WAKE is set but PI_SESSION_FILE is not: there is no transcript to go on from");
+	if (waking && env.PI_RECOVERING) throw configError("PI_WAKE and PI_RECOVERING are both set: a run goes on from a sleep or from a crash, never both");
+	return { questionPause, waking };
 }
 
 /**

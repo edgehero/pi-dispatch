@@ -229,6 +229,9 @@ test("Back up now: the plan is the command's own check in closed facts, and the 
 	const two = hostBackup(deployment(), { runningJobs: () => jobs });
 	const p2 = await two.b.plan("backup", { jobs: "interrupt", sessions: true });
 	assert.equal(p2.plan.mode, "interrupt");
+	// Issue #1567: one that waits in a paused sandbox is interrupted, and not waited for.
+	const paused = hostBackup(deployment(), { runningJobs: () => [{ id: "gh-1", at: NOW, paused: true }] });
+	for (const [mode, count] of [["interrupt", 1], ["drain", 0]]) assert.equal((await paused.b.plan("backup", { jobs: mode, sessions: true })).plan.jobs.length, count, mode);
 	jobs = [...jobs, { id: "gh-2", at: NOW }];
 	assert.equal((await two.b.apply("backup", { jobs: "interrupt", sessions: true }, p2.digest, { id: REQ })).reason, "plan-stale");
 	jobs = jobs.slice(0, 1);
@@ -686,9 +689,12 @@ test("a second apply while a run holds the lock is refused backup-running, not s
 
 test("the worker's host operations take the stale-aware lock, and their backup module resumes only its drain's two queues (wiring, the lab)", () => {
 	// No wiring harness runs a host operation's lock, so the source is held to it: the one lock every host operation takes
-	// says a gone holder as such (`setup-lock-stale`), and the bare `acquireSetupLock` is not called beside it.
+	// says a gone holder as such (`setup-lock-stale`), and the bare `acquireSetupLock` is not called beside it. It says it is the
+	// worker's (issue #1361), so the next worker frees one of its own; a backup's or restore's run takes its lock with no such
+	// mark, since it outlives the worker.
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.ok(src.includes("lock: () => acquireSetupLockNamingStale(deployDir),"), "the host operations' lock");
+	assert.ok(src.includes('lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),'), "the host operations' lock");
+	assert.match(readFileSync(new URL("../src/backup.mjs", import.meta.url), "utf8"), /acquireSetupLock\(dir, \{ fs \}\)/, "the run's own lock has no worker's mark");
 	assert.doesNotMatch(src, /\bacquireSetupLock\(/, "no bare lock beside it");
 	assert.ok(src.includes("queues: [QUEUE, hostQueueName(config.workerName)],"), "the two queues a drain of this host pauses");
 });

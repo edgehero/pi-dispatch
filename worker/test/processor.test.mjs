@@ -1175,6 +1175,23 @@ test("a NON-config throw after the reserve still keeps its slot and still throws
 	assert.equal(redis.decrCalls, 0, "an untagged throw releases nothing");
 });
 
+test("issue #1422: the attempt after one the machine lost goes on under its run slot, and says when it holds one of its own", async () => {
+	const held = [];
+	const { deps: d } = deps({ hostRetrySlot: async () => true, noteRunSlot: (on) => held.push(on) });
+	const result = await runJob(ghJob, d);
+	assert.equal(d.redis.incrCalls, 0, "the job is not counted twice");
+	assert.equal(result.budgetReserved, true, "the slot it carries is held");
+	const full = deps({ redis: fakeRedis(10), hostRetrySlot: async () => true });
+	assert.equal((await runJob(ghJob, full.deps)).outcome, "completed", "its slot is already in the full day");
+	const anew = deps({ redis: fakeRedis(10), hostRetrySlot: async () => false });
+	assert.equal((await runJob(ghJob, anew.deps)).reason, "over-budget", "one that holds none is counted, and the cap holds");
+	held.length = 0;
+	const never = deps({ noteRunSlot: (on) => held.push(on), runContainer: async () => { throw new InfraRetry("x", { reason: "container-never-started" }); } });
+	await assert.rejects(() => runJob(ghJob, never.deps));
+	assert.deepEqual(held, [true, false], "taken, then given back");
+	assert.equal(never.deps.redis.decrCalls, 1);
+});
+
 test("container-never-started (spawn fault) after reserving RELEASES the slot, still throws InfraRetry", async () => {
 	const redis = fakeRedis();
 	const { deps: d } = deps({
@@ -1200,10 +1217,10 @@ test("exit-1 infra retry KEEPS the slot -- the container ran and spent, so no re
 test("a DETACHED run keeps its slot and retries as container-detached, never refunded as never-started (#345)", async () => {
 	const redis = fakeRedis();
 	const logged = [];
-	const { deps: d } = deps({ redis, runContainer: async () => ({ code: 125, aborted: false, detached: true }), log: (event, fields) => logged.push([event, fields]) });
+	const { deps: d } = deps({ redis, runContainer: async () => ({ code: 125, aborted: false, detached: true, cutShort: true }), log: (event, fields) => logged.push([event, fields]) });
 	await assert.rejects(
 		() => runJob(ghJob, d),
-		(e) => e instanceof InfraRetry && e.reason === "container-detached" && e.exitCode === 125 && e.budgetReserved === true,
+		(e) => e instanceof InfraRetry && e.reason === "container-detached" && e.exitCode === 125 && e.budgetReserved === true && e.cutShort === true,
 	);
 	assert.equal(redis.decrCalls, 0, "the container started, so the slot stays spent even though 125 is a never-started code");
 	assert.ok(logged.some(([e, f]) => e === "container_exit" && f.detached === true));

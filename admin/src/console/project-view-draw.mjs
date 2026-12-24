@@ -204,12 +204,12 @@ export function projectViewBody(spec, view, { id = "vw", limit = null } = {}) {
   return html`${m.said === null ? null : note(m.said)}${layout}${m.sum === null || empty ? null : sumHtml(m.sum)}${more}${unknown}<p class="wf-sys__l">${SOURCE_SAID[m.source]}.</p>`;
 }
 
-const BY_WORDS = Object.freeze({ person: "a person", chat: "the fleet chat", agent: "an agent", job: "a run", resident: "an always-on automation", repository: "the repository" });
+const BY_WORDS = Object.freeze({ person: "a person", chat: "the Assistant", agent: "an agent", job: "a run", resident: "an always-on automation", repository: "the repository" });
 /** Whether pi, and not a person, wrote a view: its mark stands beside its name for as long as it exists. */
 export const madeByAgent = (entry) => ["chat", "agent", "job", "resident"].includes(entry?.by?.kind);
 export const AGENT_MARK_WORDS = "Made by an agent";
 
-/** Who made a view, and who took it up: "made by an agent for the fleet chat, adopted by sam". A person's name is an operator's to read. */
+/** Who made a view, and who took it up: "made through the Assistant, adopted by sam". A person's name is an operator's to read. */
 export function madeText(entry, view) {
   if (entry === null || entry.id === PROJECT_VIEW_DEFAULT_ID) return "built in";
   const by = entry.by;

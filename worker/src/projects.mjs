@@ -21,6 +21,7 @@ import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "node
 import { isAbsolute, resolve } from "node:path";
 import { configError } from "./config.mjs";
 import { councilOn, councilSettingsDigest, councilVersionFor, parseCouncilSettings } from "./council-settings.mjs";
+import { isEgressNearMiss, parseEgressBlock } from "./egress-names.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.mjs";
@@ -30,7 +31,7 @@ import { neededVersion } from "./store-version.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 4;
+export const PROJECTS_VERSION = 5;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -42,8 +43,11 @@ export const PROJECTS_VERSION = 4;
  * turn paid follow-up jobs back on for this one with no word.
  * `council` (issue #1240), at 4: an older admin would drop a project's council on its next write, of any project, its caps, its
  * mandate and the person's notes with it, and an older worker would run none, so every request would reach a person with no word why.
+ * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
+ * without them, so a host the project blocks would open again with no word.
+ * 5 is a word inside that block, `mode: "decide"` (issue #1241, `COUNCIL_MODE_VERSIONS`), which an older build refuses and the whole file with it.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, egress: 5 });
 
 /** A project's roadmap settings (issue #1254): the modes, and what keep mode may change alone by default. */
 export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
@@ -52,7 +56,7 @@ export const ROADMAP_GOALS_MAX = 600;
 export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_SETTING_ALONE });
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, egress? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -69,6 +73,8 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 
 // Issue #1240: the stored form of a council, for the admin's writers, which rebuild an entry whole.
 export { storedCouncil } from "./council-settings.mjs";
+// Issue #1416: and of a project's own egress lists.
+export { storedEgress } from "./egress-names.mjs";
 
 // The id rule lives in an import-free module, so the run record can check an id without this module's graph.
 export { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId };
@@ -176,6 +182,9 @@ function parseProjectsText(text, path, write) {
 	const councilNeeds = (project) => (project.council === undefined ? 1 : Math.max(PROJECTS_FIELD_VERSIONS.council, councilVersionFor(project.council)));
 	const council = projects.findIndex((project) => version < councilNeeds(project));
 	if (council !== -1) throw configError(`project at index ${council} ("${projects[council].id}"): council needs "version": ${councilNeeds(projects[council])} in this file, so that an older console refuses the file rather than drop the block: ${path}`);
+	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
+	const listed = projects.findIndex((project) => project.egress !== undefined);
+	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -223,7 +232,18 @@ function normalizeProject(entry, index, path, write) {
 	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path, { write });
 	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
 	const council = parseCouncil(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }) };
+	const egress = parseEgress(entry, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(egress !== null && { egress }) };
+}
+
+/**
+ * A project's own egress lists (issue #1416, egress-names.mjs): `egress: { allow?, block? }`, up to 32 host names each, or null
+ * where it has none. A near miss of the key is refused, since a dropped list leaves a blocked host open while the file reads as
+ * though it were shut.
+ */
+function parseEgress(entry, at, path) {
+	for (const key of Object.keys(entry)) if (isEgressNearMiss(key)) throw configError(`${at}: ${key} is not a field: did you mean "egress", with "allow" and "block" in it? A list this file's readers drop is one no job is held to, so a near miss is refused: ${path}`);
+	return entry.egress === undefined ? null : parseEgressBlock(entry.egress, `${at} egress`, path);
 }
 
 /**
@@ -396,11 +416,12 @@ export function memberScopeOf(job) {
  * input only where it is set, so every fleet that opts out of nothing keeps the fingerprint it had. A council that is on
  * (issue #1240) is in it the same way, as its settings' digest: a council asked on one host and picked up on another with other
  * settings ends as `request-changed`, and doctor then names why. Its notes are a person's words, and only their digest leaves.
+ * A project's egress lists (issue #1416) are in it as a digest: two hosts whose lists differ open different hosts to the same job.
  */
 export function projectsFingerprintInput(projects) {
 	return (Array.isArray(projects) ? projects : [])
 		.filter((p) => isProjectId(p?.id))
-		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }) }))
+		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }), ...(p.egress !== undefined && { egress: hash16(JSON.stringify([[...(p.egress.allow ?? [])].sort(), [...(p.egress.block ?? [])].sort()])) }) }))
 		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

@@ -90,19 +90,19 @@ test("the console's run page for an openshell run, completed and refused: no san
     const ctx = ctxOf(record);
     const page = (await pagePanels("run", ctx)).map((p) => p.html).join("") + String(runTranscriptSection(ctx));
     assert.ok(!commands(page).some((line) => line.startsWith("pi-dispatch sandbox ")), `${record.jobId}: no command for a venue with no sandbox shell`);
-    assert.ok(page.includes("Its workspace is not reopenable (openshell has no sandbox shell)."), record.jobId);
+    assert.ok(page.includes(record === REFUSED ? "No workspace was made: it was refused before its container started." : "Its workspace is not reopenable (openshell has no sandbox shell)."), record.jobId);
     assert.ok(!page.includes("expired, or not started yet"), `${record.jobId}: never the switch, the expiry and the start alone`);
   }
   const done = (await pagePanels("run", ctxOf(COMPLETED))).map((p) => p.html).join("");
-  assert.match(done, /<dt>Steering<\/dt><dd>skipped: its venue copies the job&#39;s files \(no \/inbox mount\) and its job image does not declare steerStdin/);
-  assert.match(done, /<dt>Live transcript<\/dt><dd>none: its venue streams the transcript only from a job image that declares transcriptStderr/);
+  assert.match(done, /<dt>Steering of this run<\/dt><dd><span[^>]*>skipped: its venue copies the job&#39;s files \(no \/inbox mount\) and its job image does not declare steerStdin/);
+  assert.match(done, /<dt>Its live transcript<\/dt><dd><span[^>]*>none: its venue streams the transcript only from a job image that declares transcriptStderr/);
   assert.match(done, /This run's record holds no progress \(it had no live transcript to read it from: its venue streams/);
   assert.match(done, /No live transcript: its venue streams the transcript only from a job image that declares transcriptStderr, and this one does not/);
   // The refused run never reached a container, so it names no skip: the venue's clause is one of the causes.
   const refused = (await pagePanels("run", ctxOf(REFUSED))).map((p) => p.html).join("");
   assert.match(refused, /This run's record holds no progress \(an older worker, run progress off on its host, or its venue or job image does not stream it\)/);
-  assert.match(refused, /<dt>Steering<\/dt><dd>not armed: its trigger sets no run\.steer/);
-  assert.match(refused, /<dt>Live transcript<\/dt><dd>No live transcript:/, "every run names its transcript state, including a run without a skip token");
+  assert.match(refused, /<dt>Steering of this run<\/dt><dd><span[^>]*>none is recorded/, "its record says nothing of steering, so neither does the page");
+  assert.match(refused, /<dt>Its live transcript<\/dt><dd><span[^>]*>No live transcript:/, "every run names its transcript state, including a run without a skip token");
   // A local run keeps the command and the sentences it always had.
   const local = { ...COMPLETED, jobId: "gh-l1", backend: "local", steerSkipped: undefined, liveSkipped: undefined };
   const localPage = (await pagePanels("run", ctxOf(local))).map((p) => p.html).join("") + String(runTranscriptSection(ctxOf(local)));

@@ -185,7 +185,7 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 			let answer;
 			// Only for the turn being answered: the console takes the turn a call names as the conversation it acts in.
 			if (turn !== state.busy) answer = { ok: false, error: "that tool call is not for the turn being answered, so the console was not asked" };
-			else if (state.console === null) answer = { ok: false, error: `the fleet chat cannot reach the console (${state.refusal ?? "unavailable"})` };
+			else if (state.console === null) answer = { ok: false, error: `the Assistant cannot reach the console (${state.refusal ?? "unavailable"})` };
 			else {
 				try {
 					const got = await state.console.postJson("/api/chat/tool", { turn, call, tool, input: input ?? {} });
@@ -212,7 +212,7 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 					return;
 				case "done":
 				case "fail":
-					if (typeof p.turn === "string" && ID_RE.test(p.turn)) void add(p.turn, record.type, record.type === "done" ? { conv: p.conv, message: p.message ?? null, usage: p.usage ?? null, saved: p.saved === true } : { reason: p.reason ?? "error" });
+					if (typeof p.turn === "string" && ID_RE.test(p.turn)) void add(p.turn, record.type, record.type === "done" ? { conv: p.conv, message: p.message ?? null, usage: p.usage ?? null, saved: p.saved === true } : { reason: p.reason ?? "error", ...(p.usage ? { usage: p.usage } : {}) });
 					if (p.turn === state.busy) {
 						state.busy = null;
 						void next();

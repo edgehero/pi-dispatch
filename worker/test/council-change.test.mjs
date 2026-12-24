@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COUNCIL_MODE_ORDER, councilChange } from "../src/council-change.mjs";
-import { COUNCIL_CLASSED, countCouncil } from "../src/council-count.mjs";
+import { COUNCIL_CLASSED, councilLooks, countCouncil } from "../src/council-count.mjs";
 import { COUNCIL_FIELDS, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MODES, parseCouncilSettings } from "../src/council-settings.mjs";
 import { parseUsdMicros } from "../src/money.mjs";
 import { agreed, convention, councilWorld, outputOf, settingsOf } from "./helpers/council-world.mjs";
@@ -88,7 +88,7 @@ test("what narrows is proved by the count and by the day's money: whatever is sp
 		const choices = request.kind === "approval" ? ["approve", "decline"] : ["a", "b"];
 		const votes = c.members.flatMap((_, member) => Array.from({ length: c.rounds }, (_x, i) => ({ member, round: i + 1, choice: choices[0], sure: "sure", enough: true, flagged: false })));
 		const stop = costs > usd(c.maxCostUsd) ? "cap" : takes > c.maxMinutes ? "time" : null;
-		return countCouncil({ mode: c.mode, members: c.members.length, rounds: c.rounds, choices, votes: stop === null ? votes : [], request, classed: c.decisionModel === null ? null : classed(category, confidence), mandate: c.mandate, knows: { notes: c.notes !== null, decisions: 5, whole: true, files: 1 }, stop }).would;
+		return countCouncil({ mode: c.mode, members: c.members.length, rounds: c.rounds, choices, votes: stop === null ? votes : [], looks: councilLooks(c.mode) ? c.members.map((_, member) => ({ member, act: request.kind === "approval" ? "money" : "code", besides: [], language: "en", refers: 0, found: 0 })) : null, request, classed: c.decisionModel === null ? null : classed(category, confidence), mandate: c.mandate, knows: { notes: c.notes !== null, decisions: 5, whole: true, files: 1 }, stop }).would;
 	};
 	const scenes = requests.flatMap((request) => [...CLASSES, null].flatMap((category) => [0.9, 0.7].flatMap((confidence) => [40_000, 200_000, 320_000].flatMap((costs) => [3, 10].flatMap((takes) => DAYS.map((day) => ({ request, category, confidence, costs, takes, ...day })))))));
 	// Councils drawn from every field's values at once, the same ones each time.
@@ -154,9 +154,10 @@ test("a field, a word or a value this does not know asks, on either side, and so
 		assert.equal(councilChange(from, to).verdict, "asks", `${JSON.stringify(from)} to ${JSON.stringify(to)}`);
 	}
 	assert.equal(councilChange({ ...base, quorum: 2 }, { ...base, quorum: 2 }).verdict, "same");
-	// #1241's mode: no file of this release holds it, and the order is said already.
-	for (const mode of COUNCIL_MODES) assert.equal(councilChange({ ...base, mode: "decide" }, { ...base, mode }).verdict, "narrows");
-	for (const mode of COUNCIL_MODES) assert.equal(councilChange({ ...base, mode }, { ...base, mode: "decide" }).verdict, "asks");
+	// Leaving decide for any other mode is narrower, and no way into it is (issue #1241).
+	const others = COUNCIL_MODES.filter((mode) => mode !== "decide");
+	for (const mode of others) assert.equal(councilChange({ ...base, mode: "decide" }, { ...base, mode }).verdict, "narrows");
+	for (const mode of others) assert.equal(councilChange({ ...base, mode }, { ...base, mode: "decide" }).verdict, "asks");
 	// Another spelling of the same amount is no change, and the same words in another order are the same mandate.
 	assert.equal(councilChange({ ...base, dayUsd: "3" }, { ...base, dayUsd: "3.00" }).verdict, "same");
 	assert.equal(councilChange(parse({ mandate: { classes: ["scope", "product"] } }), parse({ mandate: { classes: ["product", "scope"] } })).verdict, "same");

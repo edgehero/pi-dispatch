@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SETUP_FAILED_REASONS, SETUP_REASONS } from "../src/setup-reasons.mjs";
-import { WORK_DONE_MS, WORK_LANES, laneOf } from "../src/work-lanes.mjs";
+import { WORK_DONE_MS, WORK_LANES, laneOf, waitsForTest } from "../src/work-lanes.mjs";
 import { emptyWorkRecord, mergeWorkRun, workFactsOf, workRunOf } from "../src/work-record.mjs";
 
 const NOW = Date.parse("2026-12-12T12:00:00.000Z");
@@ -118,6 +118,24 @@ test("issue #1309 part 3, the lanes: what goes back to its job is in line, and w
   assert.equal(lane({ followUp: { word: "held" }, gate: { ...left, reason: "floor" } }), "you", "anything else the gate left is a person's");
   assert.equal(lane({ followUp: null, gate: { ...left, reason: "checks-failed" } }), "you");
   assert.equal(lane({ followUp: { word: "held", why: "in-flight" }, checks: { state: "passed" } }), "review", "a state left over says nothing once nothing is wrong");
+});
+
+test("issue #1573: a pull request rejected for a test the pipeline can run, and for nothing else, is no person's, whether or not a round goes back for it", () => {
+  const now = Date.UTC(2026, 11, 24);
+  const lacks = { head: "a".repeat(40), pr: 40, verdict: "reject", reason: null, count: 2, missing: 2, at: now - 5 };
+  const facts = (over = {}, verdict = {}) => ({ item: "github:acme/web#12", pr: { number: 40, state: "open", draft: false, ours: true, movedAt: now - 9 }, checks: { state: "passed" }, look: "open", gate: { outcome: "left", mode: "merge", reason: "review-rejected", at: now - 4 }, followUp: null, verdict: { ...lacks, ...verdict }, ...over });
+  const at = (...a) => [laneOf(facts(...a), {}, now).lane, waitsForTest(facts(...a))];
+  for (const followUp of [null, { word: "would", cause: "review" }, { word: "unable", cause: "review" }]) assert.deepEqual(at({ followUp }), ["review", true], JSON.stringify(followUp));
+  assert.deepEqual(at({ followUp: { word: "held", cause: "review" } }), ["line", true], "it goes back within the limit");
+  assert.deepEqual(at({ followUp: { word: "stopped", why: "follow-up-cap", cause: "review" } }), ["you", true], "past it a person says how the task ends");
+  assert.deepEqual(at({}, { missing: 1 }), ["you", false], "a finding beside it that is no missing test");
+  assert.deepEqual(at({}, { missing: undefined }), ["you", false], "a review of a job image that names none");
+  assert.deepEqual(at({}, { yours: 1 }), ["you", false], "a test only a person can do beside it");
+  assert.deepEqual(at({}, { at: now - 10 }), ["you", false], "a review of an earlier push says nothing of this one");
+  assert.deepEqual(at({}, { pr: 39 }), ["you", false]);
+  assert.deepEqual(at({ gate: { ...facts().gate, reason: "floor" } }), ["you", true], "a file only a person may merge is a person's all the same");
+  assert.deepEqual(at({ checks: { state: "failed" } }), ["you", true], "and so are failed checks that nothing goes back for");
+  assert.deepEqual([waitsForTest(null), waitsForTest({ ...facts(), pr: { number: 40, state: "merged" } }), waitsForTest(facts({ verdict: { ...lacks, verdict: "approve" } }))], [false, false, false]);
 });
 
 test("issue #1357: the order where a setup refusal, a question and a follow-up meet on one red pull request", () => {

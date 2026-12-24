@@ -1,3 +1,4 @@
+import { makeProgress } from "@edgehero/pi-dispatch/run-progress";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
@@ -105,11 +106,24 @@ async function freshValkey() {
   return {
     redis,
     q,
+    /** A run that has ended is on no list of jobs to come: its job, wherever a test queued it, is moved to the completed ones. */
+    async ended(jobId) {
+      for (const queue of opened) {
+        const took = await redis.lrem(`bull:${queue.name}:wait`, 0, jobId) + await redis.zrem(`bull:${queue.name}:prioritized`, jobId);
+        if (took > 0) await redis.multi().zadd(`bull:${queue.name}:completed`, Date.now(), jobId).hset(`bull:${queue.name}:${jobId}`, { finishedOn: Date.now(), returnvalue: JSON.stringify({ outcome: "completed" }) }).exec();
+      }
+    },
     async done() {
       for (const queue of opened) await queue.close().catch(() => {});
       redis.disconnect();
     },
   };
+}
+
+/** `planRerun` of a run that has ended (issue #1360: one that is still in line is refused, whatever its record says). */
+async function planEnded(v, args) {
+  await v.ended(args.jobId);
+  return planRerun(args);
 }
 
 /** Jobs that FAILED for real: added, then taken by a bare BullMQ Worker whose processor throws (one attempt each). */
@@ -147,6 +161,8 @@ function writeRecord(logsDir, record) {
 }
 
 // ---- cancel held: every fleet queue ----
+
+const NOW_1360 = Date.parse("2026-12-24T09:00:00Z");
 
 test("cancelHeldJob finds a held job on a HOST queue, which the shared-queue-only version refused as gone", live, async () => {
   const v = await freshValkey();
@@ -400,7 +416,7 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
     const { jobId } = await enqueueForgeJob(mini1, "github", original);
     writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
     const random = (n) => Buffer.alloc(n, 0xab);
-    const planned = await planRerun({ url: URL12, logsDir, jobId, triggersPath, env: { PI_MAX_COST_USD: "2" }, random });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath, env: { PI_MAX_COST_USD: "2" }, random });
     assert.equal(planned.plan.kind, "forge", JSON.stringify(planned));
     assert.equal(planned.plan.deliveryId, "console-abababababababab");
     assert.equal(planned.plan.job.mayMerge, true);
@@ -425,15 +441,15 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
     assert.deepEqual(ok, { ok: true, jobId: forgeDeliveryJobId("github", "console-abababababababab"), queue: "pi-jobs@mini1" });
     // Refusals by name.
     writeRecord(logsDir, { jobId: "gh-gone", kind: "github", target: "org/repo#8", outcome: "completed" });
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-gone", triggersPath })).refusal, /the queue no longer holds gh-gone's data \(a forge job's data is kept 31 days\)/);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-nothing", triggersPath })).refusal, /no run record for gh-nothing/);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId })).refusal, /triggers file is not known here .*forge run cannot be rebuilt from its trigger/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-gone", triggersPath })).refusal, /the queue no longer holds gh-gone's data \(a forge job's data is kept 31 days\)/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-nothing", triggersPath })).refusal, /no run record for gh-nothing/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId })).refusal, /triggers file is not known here .*forge run cannot be rebuilt from its trigger/);
     const cmd = await enqueueForgeJob(shared, "github", { ...original, flow: undefined, command: "triage", trigger: { ...original.trigger, deliveryId: "orig-cmd" } });
     writeRecord(logsDir, { jobId: cmd.jobId, kind: "github", target: "org/repo#7", outcome: "completed" });
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: cmd.jobId, triggersPath })).refusal, /ran the command \/triage, and a \/command run is not re-run/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: cmd.jobId, triggersPath })).refusal, /ran the command \/triage, and a \/command run is not re-run/);
     const reply = await enqueueForgeJob(shared, "github", { ...original, parkedReply: true, trigger: { ...original.trigger, deliveryId: "orig-reply" } });
     writeRecord(logsDir, { jobId: reply.jobId, kind: "github", target: "org/repo#7", outcome: "completed" });
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: reply.jobId, triggersPath })).refusal, /answered a parked run; answer the parked run again/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: reply.jobId, triggersPath })).refusal, /answered a parked run; answer the parked run again/);
   } finally {
     await v.done();
   }
@@ -448,7 +464,7 @@ test("issue #1456: a folder run's re-run keeps its own turns and dollar cap, thr
     const shared = await makeFailed(v, "pi-jobs", [{ id: "local-own", data: { ...run, maxTurns: 5, maxCostUsd: "2.00" } }, { id: "local-plain", data: run }]);
     const plan = async (jobId) => {
       writeRecord(logsDir, { jobId, kind: "local", target: "/srv/site", outcome: "failed", reason: "exit-1" });
-      const got = await planRerun({ url: URL12, logsDir, jobId, triggersPath: null, env: {}, ...local });
+      const got = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath: null, env: {}, ...local });
       assert.equal(got.refusal, undefined);
       return got.plan;
     };
@@ -478,11 +494,11 @@ test("issue #1358: a task made in the console with a skill of its own runs again
     const task = { repo: "org/repo", target: { type: "issue", number: 9, title: "T", body: "B" }, flow: "docs", maxTurns: 5, startedBy: "new-task", newTask: { project: "web", by: "ops", options: ["flow", "maxTurns"], flow: "fix" }, trigger: { event: "issues", action: "new-task", deliveryId: "console-task-0123456789abcdef", sender: {}, matched: { index: 0, type: "label", label: "pi" } } };
     const { jobId } = await enqueueForgeJob(shared, "github", task);
     writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#9", outcome: "failed", reason: "exit-1" });
-    const { plan, refusal } = await planRerun({ url: URL12, logsDir, jobId, triggersPath });
+    const { plan, refusal } = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath });
     assert.equal(refusal, undefined);
     assert.deepEqual([plan.job.flow, plan.job.maxTurns, plan.job.startedBy, plan.job.newTask], ["fix", 60, undefined, undefined]);
     forgeTriggers(triggersPath, [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "docs" } }]);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId, triggersPath })).refusal, /runs "docs" now, not "fix"/, "its automation is the one it was started for, never one that runs the skill it was given");
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId, triggersPath })).refusal, /runs "docs" now, not "fix"/, "its automation is the one it was started for, never one that runs the skill it was given");
   } finally {
     await v.done();
   }
@@ -520,12 +536,12 @@ test("planRerun and rerunRefusalOf agree on every cheap refusal, both ways: the 
     for (const [name, record] of cases) {
       const held = (await shared.getJob(record.jobId))?.data ?? null;
       const said = rerunRefusalOf(record, Date.now(), held);
-      const planned = await planRerun({ url: URL12, logsDir, jobId: record.jobId, triggersPath });
+      const planned = await planEnded(v, { url: URL12, logsDir, jobId: record.jobId, triggersPath });
       if (said !== null) assert.equal(planned.refusal, said, `${name}: the planner refuses with rerunRefusalOf's bytes`);
       else assert.ok(!cheap.has(planned.refusal), `${name}: passed by rerunRefusalOf, so the planner says no cheap refusal (${planned.refusal ?? "a plan"})`);
     }
     assert.ok(cheap.size >= 6, "every cheap refusal was met");
-    assert.equal((await planRerun({ url: URL12, logsDir, jobId: "gh <x>" })).refusal, rerunRefusalOf({ jobId: "gh <x>" }, Date.now(), undefined), "a bad id");
+    assert.equal((await planEnded(v, { url: URL12, logsDir, jobId: "gh <x>" })).refusal, rerunRefusalOf({ jobId: "gh <x>" }, Date.now(), undefined), "a bad id");
   } finally {
     await v.done();
   }
@@ -544,7 +560,7 @@ test("a forge re-run takes its authority from the trigger NOW: deleted, replaced
     await shared.add("github", data, { jobId: "gh-auth-1" });
     writeRecord(logsDir, { jobId: "gh-auth-1", kind: "github", target: "org/repo#7", outcome: "completed" });
     const cron = { on: { type: "cron", id: "n", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/tmp", flow: "audit", task: "t" } };
-    const plan = () => planRerun({ url: URL12, logsDir, jobId: "gh-auth-1", triggersPath, env: {} });
+    const plan = () => planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-1", triggersPath, env: {} });
     // Deleted: the file has nothing at index 1 any more.
     forgeTriggers(triggersPath, [cron]);
     assert.match((await plan()).refusal, /^the trigger that started this run changed or is gone; start it again from the forge \(no trigger row 2 any more\)/);
@@ -581,31 +597,31 @@ test("a forge re-run takes its authority from the trigger NOW: deleted, replaced
     writeRecord(logsDir, { jobId: "gh-auth-2", kind: "github", target: "org/repo#7", outcome: "completed" });
     const review = { on: { type: "label", any: ["rv"] }, run: { kind: "github", flow: "review" } };
     forgeTriggers(triggersPath, [review, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", maxCostUsd: "0.25" } }]);
-    const overridden = await planRerun({ url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} });
+    const overridden = await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} });
     assert.deepEqual([overridden.plan?.job.flow, overridden.plan?.job.maxCostUsd], ["review", "0.25"], "the override's flow, the comment trigger's fields");
     // The phrase it answered changed (issue #918's review): another comment trigger's authority, refused here by name.
     forgeTriggers(triggersPath, [review, { on: { type: "comment", phrase: "@bot" }, run: { kind: "github", flow: "fix" } }]);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} })).refusal, /changed or is gone; .*no longer answers the phrase it matched/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} })).refusal, /changed or is gone; .*no longer answers the phrase it matched/);
     forgeTriggers(triggersPath, [review, { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", command: "triage" } }]);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} })).refusal, /changed or is gone; .*runs a command now/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} })).refusal, /changed or is gone; .*runs a command now/);
     forgeTriggers(triggersPath, [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }, cron]);
     // (index 1 is the cron entry now)
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} })).refusal, /changed or is gone; .*is a local trigger now, not github/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-2", triggersPath, env: {} })).refusal, /changed or is gone; .*is a local trigger now, not github/);
     // A pull request run's action: the trigger at its index must still fire on it.
     await shared.add("github", { ...data, console: undefined, target: { type: "pull_request", number: 9, title: "t", body: "b" }, trigger: { event: "pull_request", action: "opened", deliveryId: "auth-4", sender: { id: 9 }, matched: { index: 1, type: "pull_request", action: "opened" } } }, { jobId: "gh-auth-4" });
     writeRecord(logsDir, { jobId: "gh-auth-4", kind: "github", target: "org/repo#9", outcome: "completed" });
     forgeTriggers(triggersPath, [cron, { on: { type: "pull_request", action: ["opened", "synchronize"] }, run: { kind: "github", flow: "fix" } }]);
-    assert.ok((await planRerun({ url: URL12, logsDir, jobId: "gh-auth-4", triggersPath, env: {} })).plan, "still fires on opened");
+    assert.ok((await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-4", triggersPath, env: {} })).plan, "still fires on opened");
     forgeTriggers(triggersPath, [cron, { on: { type: "pull_request", action: ["synchronize"] }, run: { kind: "github", flow: "fix" } }]);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-auth-4", triggersPath, env: {} })).refusal, /no longer fires on opened/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-4", triggersPath, env: {} })).refusal, /no longer fires on opened/);
     // A replica re-runs as itself only while the trigger still races that many.
     await shared.add("github", { ...data, console: undefined, replica: 2, replicas: 2, trigger: { ...data.trigger, deliveryId: "auth-3" } }, { jobId: "gh-auth-3" });
     writeRecord(logsDir, { jobId: "gh-auth-3", kind: "github", target: "org/repo#7", outcome: "completed" });
     forgeTriggers(triggersPath, [cron, { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", replicas: 2 } }]);
-    const replica = await planRerun({ url: URL12, logsDir, jobId: "gh-auth-3", triggersPath, env: {} });
+    const replica = await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-3", triggersPath, env: {} });
     assert.deepEqual([replica.plan?.job.replica, replica.plan?.job.replicas], [2, 2]);
     forgeTriggers(triggersPath, [cron, { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } }]);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "gh-auth-3", triggersPath, env: {} })).refusal, /start it again from the forge \(it no longer runs replica 2\)/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "gh-auth-3", triggersPath, env: {} })).refusal, /start it again from the forge \(it no longer runs replica 2\)/);
   } finally {
     await v.done();
   }
@@ -622,7 +638,7 @@ test("planRerun of a local run re-runs its folder, flow and task on this host's 
     await shared.add("local", { kind: "local", folder, flow: "fix", task: "do it", chainDepth: 1 }, { jobId: "local-abc" });
     writeRecord(logsDir, { jobId: "local-abc", kind: "local", target: "local:x", outcome: "completed" });
     const env = { PI_WORKER_NAME: "mini1" };
-    const planned = await planRerun({ url: URL12, logsDir, jobId: "local-abc", env });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId: "local-abc", env });
     assert.deepEqual([planned.plan.kind, planned.plan.queue, planned.plan.job], ["local", "pi-jobs@mini1", { folder, flow: "fix", task: "do it" }], "a root run: the folder, flow and task only");
     const ok = await enqueueRerun(planned.plan, { url: URL12, now });
     assert.equal(ok.ok, true);
@@ -639,11 +655,11 @@ test("planRerun of a local run re-runs its folder, flow and task on this host's 
     assert.notEqual(nextMinute.jobId, ok.jobId);
     // The folder rule: a dirty tree refuses at the plan, and at the enqueue when it turned dirty after the preview.
     writeFileSync(join(folder, "dirty"), "x\n");
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-abc", env })).refusal, /uncommitted changes/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "local-abc", env })).refusal, /uncommitted changes/);
     assert.match((await enqueueRerun(planned.plan, { url: URL12, now })).refusal, /uncommitted changes .*not so at the preview/);
     // Expired data names its retention.
     writeRecord(logsDir, { jobId: "local-old", kind: "local", target: "local:x", outcome: "completed" });
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-old", env })).refusal, /24 hours after it completes and 7 days after it fails/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "local-old", env })).refusal, /24 hours after it completes and 7 days after it fails/);
   } finally {
     await v.done();
   }
@@ -658,7 +674,7 @@ test("planRerun of a chained child's folder run keeps the thinking level it carr
     await shared.add("local", { kind: "local", folder, flow: "fix", task: "do it", chainDepth: 1, parentJobId: "local-parent", thinkingLevel: "xhigh", dataVersion: 20 }, { jobId: "local-think" });
     writeRecord(logsDir, { jobId: "local-think", kind: "local", target: "local:x", outcome: "completed" });
     const env = { PI_WORKER_NAME: "mini1" };
-    const planned = await planRerun({ url: URL12, logsDir, jobId: "local-think", env });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId: "local-think", env });
     assert.deepEqual(planned.plan.job, { folder, flow: "fix", task: "do it", thinkingLevel: "xhigh" });
     const ok = await enqueueRerun(planned.plan, { url: URL12, now: () => Date.UTC(2026, 9, 30, 12) });
     assert.equal(ok.ok, true);
@@ -679,15 +695,15 @@ test("planRerun of a cron run fires its trigger as the file says now (`pi-dispat
     const folder = gitRepo("pd-642-cron-");
     writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder, flow: "audit", task: "t" } }] }));
     writeRecord(logsDir, { jobId: "repeat:nightly:1760500000000", kind: "local", target: "local:x", outcome: "completed" });
-    const planned = await planRerun({ url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now });
     assert.equal(planned.plan.kind, "cron");
     assert.equal(planned.plan.queue, "pi-jobs");
     assert.equal(planned.plan.job.flow, "audit");
     const ok = await enqueueRerun(planned.plan, { url: URL12, now });
     assert.deepEqual(ok, { ok: true, jobId: manualTriggerJobId({ triggerId: "nightly", now: new Date(now()) }), queue: "pi-jobs" });
     writeFileSync(triggersPath, JSON.stringify({ triggers: [] }));
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now })).refusal, /no cron trigger with id "nightly" .* any more/);
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", env: {}, now })).refusal, /triggers file is not known here/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now })).refusal, /no cron trigger with id "nightly" .* any more/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", env: {}, now })).refusal, /triggers file is not known here/);
   } finally {
     await v.done();
   }
@@ -703,7 +719,7 @@ test("planRerun's cron refusals and its fleet flag: another host's trigger, a /c
     await v.q("pi-jobs");
     writeRecord(logsDir, { jobId: "repeat:nightly:1760500000000", kind: "local", target: "local:x", outcome: "completed" });
     const seen = [];
-    const plan = (schedule, env = {}) => planRerun({ url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env, loadSchedulesFn: (cfg, opts) => (seen.push(opts), [schedule]) });
+    const plan = (schedule, env = {}) => planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env, loadSchedulesFn: (cfg, opts) => (seen.push(opts), [schedule]) });
     assert.match((await plan({ schedulerId: "nightly", unserved: true, data: { folder: "/elsewhere", flow: "f" } })).refusal, /cron trigger "nightly" runs on another host: its folder is not on this machine/);
     assert.match((await plan({ schedulerId: "nightly", data: { folder: "/x", command: "triage" } })).refusal, /cron trigger "nightly" runs the command \/triage, and a \/command run is not re-run from the console/);
     // The fleet flag the loader is asked with: whether this deployment names its worker (a fleet member), as the worker's own loader is.
@@ -724,7 +740,7 @@ test("planRerun of a local run that named no flow (blank) is refused by name", l
     const shared = await v.q("pi-jobs");
     await shared.add("local", { kind: "local", folder: "/srv/x", flow: "  ", task: "t" }, { jobId: "local-noflow" });
     writeRecord(logsDir, { jobId: "local-noflow", kind: "local", target: "local:x", outcome: "completed" });
-    assert.equal((await planRerun({ url: URL12, logsDir, jobId: "local-noflow", localRepoProblemFn: () => null, gitDirtyFn: () => false })).refusal, "local-noflow named no flow, and a run needs one");
+    assert.equal((await planEnded(v, { url: URL12, logsDir, jobId: "local-noflow", localRepoProblemFn: () => null, gitDirtyFn: () => false })).refusal, "local-noflow named no flow, and a run needs one");
   } finally {
     await v.done();
   }
@@ -752,7 +768,7 @@ test("the reserve of a re-run and a parked answer uses the deployment's model en
     writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "completed", reason: "awaiting-input", endedAt: "2026-10-15T10:00:00.000Z" });
     const now = () => Date.parse("2026-10-15T11:00:00Z");
     const env = { PI_MAX_COST_USD: "2" };
-    const rerun = (over) => planRerun({ url: URL12, logsDir, jobId, triggersPath, env, ...over });
+    const rerun = (over) => planEnded(v, { url: URL12, logsDir, jobId, triggersPath, env, ...over });
     const answer = (over) => planParkedAnswer({ url: URL12, logsDir, jobId, text: "ok", by: "alice", triggersPath, env, runsFn: async () => [], now, ...over });
     for (const [what, fn] of [["re-run", rerun], ["parked answer", answer]]) {
       assert.equal((await fn({ modelEndpoints })).plan.reserve.dollarsMicros, 0, `${what}: zero-rated on the declared endpoint, so $0`);
@@ -855,8 +871,14 @@ test("issue #1357: an approval whose trigger changed is planned and ended by a p
     assert.match((await plan()).refusal, follows);
     // The run that would do the work again was refused over the request, and its record is the newer one on the item: the
     // request still waits, so it is still answered here, as the worker would take it.
-    const approve = () => planParkedAnswer({ url: URL12, logsDir, jobId, text: "/approve", by: "alice", triggersPath, runsFn: async () => [{ jobId: "gh-refused", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: "2026-12-13T10:30:00.000Z" }], now });
+    const approve = (text = "/approve") => planParkedAnswer({ url: URL12, logsDir, jobId, text, by: "alice", triggersPath, runsFn: async () => [{ jobId: "gh-refused", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: "2026-12-13T10:30:00.000Z" }], now });
     assert.ok((await approve()).plan, "a later run refused over it is no answer");
+    // Issue #1571: a request that holds a change to a protected file is approved under its lines alone, whatever surface asks; words and a decline still go.
+    const kept = await v.redis.get(`run:approval:request:${requestId}`);
+    await v.redis.set(`run:approval:request:${requestId}`, JSON.stringify({ ...JSON.parse(kept), change: JSON.stringify({ v: 1, step: "ask", files: [] }) }));
+    assert.match((await approve()).refusal, /approved on its task's page, under its lines \(approval-change-console\); nothing was queued/);
+    assert.ok((await approve("/decline not this way")).plan, "a decline goes as any other");
+    await v.redis.set(`run:approval:request:${requestId}`, kept);
     write({ gateBudgetRaiseUsd: 20 });
     assert.equal((await approve()).refusal, APPROVAL_POLICY_MOVED);
     const got = await plan();
@@ -1433,7 +1455,7 @@ test("a client's or a registry's error reaches no refusal unbounded: the planner
   const fakes = { url: "redis://x", parseConnectionFn: () => ({}), timeoutMs: 200 };
   const logsDir = tempDir("pd-737-bounded-words-");
   assert.deepEqual(await planRerun({ ...fakes, logsDir, jobId: "gh-1", redisFn: boom, queueFn: boom }), { refusal: `could not read the run or its job (${bounded}); nothing was queued`, unread: true });
-  assert.deepEqual(await planParkedAnswer({ ...fakes, logsDir, jobId: "gh-1", text: "yes", by: "alice", triggersPath: join(logsDir, "triggers.json"), redisFn: boom, queueFn: boom }), { refusal: `could not read the parked run or its job (${bounded}); nothing was queued` });
+  assert.deepEqual(await planParkedAnswer({ ...fakes, logsDir, jobId: "gh-1", text: "yes", by: "alice", triggersPath: join(logsDir, "triggers.json"), redisFn: boom, queueFn: boom }), { refusal: `could not read the parked run or its job (${bounded}); nothing was queued`, unread: true });
   // A read that threw is Valkey's refusal, 503 (issue #965), as a failed job's preview answers it.
   assert.deepEqual(await planSteer({ ...fakes, jobId: "gh-1", text: "x", by: "alice", redisFn: boom, queueFn: boom }), { refusal: `Nothing was sent: could not read the job or its inbox (${bounded})`, status: 503 });
   assert.deepEqual(await planSteerWithdraw({ ...fakes, jobId: "gh-1", id: "a".repeat(32), redisFn: boom, queueFn: boom }), { refusal: `could not read the job or its inbox (${bounded}); nothing was changed`, status: 503 });
@@ -1973,7 +1995,7 @@ test("planRerun of a forge run whose trigger sets run.maxSubscriptionUsd: the re
     const { jobId } = await enqueueForgeJob(shared, "github", original);
     assert.equal((await shared.getJob(jobId)).data.dataVersion, 12, "the stored job asks for a worker that reads the allowance");
     writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "subscription-allowance" });
-    const planned = await planRerun({ url: URL12, logsDir, jobId, triggersPath, env: {}, random: (n) => Buffer.alloc(n, 0xcd) });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath, env: {}, random: (n) => Buffer.alloc(n, 0xcd) });
     assert.equal(planned.plan.kind, "forge", JSON.stringify(planned));
     const cfg = {};
     assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
@@ -2122,7 +2144,7 @@ test("planRerun with Run after (issue #1126): a cron re-run fires its trigger he
     const folder = gitRepo("pd-1126-cron-");
     writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder, flow: "audit", task: "t" } }] }));
     writeRecord(logsDir, { jobId: "repeat:nightly:1760500000000", kind: "local", target: "local:x", outcome: "completed" });
-    const planned = await planRerun({ url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now: () => at, after });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId: "repeat:nightly:1760500000000", triggersPath, env: {}, now: () => at, after });
     assert.equal(planned.plan.kind, "cron");
     assert.deepEqual(planned.plan.deferredStart, { at: after, source: "console" });
     const ok = await enqueueRerun(planned.plan, { url: URL12, now: () => at });
@@ -2149,7 +2171,7 @@ test("planRerun with Run after (issue #1126): a forge re-run carries the date in
     const { jobId } = await enqueueForgeJob(shared, "github", original);
     writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
     const after = at + 2 * 86_400_000;
-    const planned = await planRerun({ url: URL12, logsDir, jobId, triggersPath, now: () => at, random: (n) => Buffer.alloc(n, 0xcd), after });
+    const planned = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath, now: () => at, random: (n) => Buffer.alloc(n, 0xcd), after });
     assert.deepEqual(planned.plan.job.deferredStart, { at: after, source: "console" });
     assert.equal(JSON.stringify(planned.plan.job.trigger).includes("deferredStart"), false);
     // Its own window: the original's (same target and flow, minutes ago) does not swallow a dated re-run.
@@ -2162,7 +2184,7 @@ test("planRerun with Run after (issue #1126): a forge re-run carries the date in
     const folder = gitRepo("pd-1126-repo-");
     await shared.add("local", { kind: "local", folder, flow: "fix", task: "do it" }, { jobId: "local-1126" });
     writeRecord(logsDir, { jobId: "local-1126", kind: "local", target: "local:x", outcome: "completed" });
-    assert.match((await planRerun({ url: URL12, logsDir, jobId: "local-1126", now: () => at, after })).refusal, /is a folder run, and Run after holds only a forge or cron re-run/);
+    assert.match((await planEnded(v, { url: URL12, logsDir, jobId: "local-1126", now: () => at, after })).refusal, /is a folder run, and Run after holds only a forge or cron re-run/);
   } finally {
     await v.done();
   }
@@ -2506,9 +2528,13 @@ test("a withdrawn answer leaves the question open with its deadline, and a reply
     assert.equal(reply.error, undefined, JSON.stringify(reply));
     const before = await kept(s.redis, ["*question*", "run:held:*"]);
     assert.ok(before.length >= 3, `the question's and the held reply's keys are there: ${before.map(([k]) => k)}`);
-    const sent = await s.send(await s.answer({ text: "Per account" }));
+    const answer = await s.answer({ text: "Per account" });
+    // Issue #1568: what it settles, for the project to keep, and the same question named again by the withdraw.
+    assert.deepEqual([answer.settles.item, answer.settles.entries.map((e) => [e.id, e.answer])], ["github:org/repo#7", [[`${q.id.slice(0, 16)}-1`, "Per account"]]]);
+    const sent = await s.send(answer);
     const planned = await s.plan(sent);
     assert.deepEqual([planned.plan.what, planned.plan.said, planned.plan.waits], ["answer", { decision: null, label: null, words: "Per account" }, true], JSON.stringify(planned));
+    assert.deepEqual(planned.plan.settles, { kind: "github", repo: "org/repo", id: q.id, generation: 1 });
     assert.equal((await withdrawAnswer(planned.plan, { url: URL12, now: withdrawNow })).ok, true);
     assert.deepEqual(await kept(s.redis, ["*question*", "run:held:*"]), before);
     const record = (await q.store.read(q.id)).record;
@@ -2811,4 +2837,67 @@ test("a draft whose answer is taken back counts as dropped and no longer as sent
   } finally {
     await v.done();
   }
+});
+
+test("planRerun refuses a run that still goes on, by the queue or by its progress where the queue could not be read, and says what it could not read (issue #1360)", async () => {
+  const ENDED = NOW_1360 - 5 * 60_000;
+  const record = { jobId: "local-goes", kind: "local", outcome: "failed", reason: "exit-1", startedAt: new Date(ENDED - 60_000).toISOString(), endedAt: new Date(ENDED).toISOString() };
+  const snapshot = (over) => JSON.stringify({ ...makeProgress({ jobId: "local-goes", now: () => ENDED + 60_000 }).snapshot(), ...over });
+  const plan = async ({ id: jobId = "local-goes", over = {}, states, progress = null, rowUnread = false }) => {
+    const logsDir = tempDir("pd-1360-goes-on-");
+    writeRecord(logsDir, { ...record, jobId, ...over });
+    const read = [];
+    const redisFn = () => ({ on() {}, async get(key) { read.push(key); if (rowUnread && key !== "run:progress:local-goes") throw new Error("no answer"); return key === "run:progress:local-goes" ? progress : null; }, hget: async () => null, smembers: async () => [], scan: async () => ["0", []], disconnect() {}, quit() {} });
+    const queueFn = (_connection, { name }) => ({ name, getJob: async (id) => (Object.hasOwn(states, id) ? { id, data: { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" }, getState: async () => states[id] } : null), getJobs: async () => [], close: async () => {} });
+    const got = await planRerun({ url: "redis://unused", logsDir, jobId, redisFn, queueFn, parseConnectionFn: () => ({}), timeoutMs: 200, localRepoProblemFn: () => null, gitDirtyFn: async () => false, now: () => NOW_1360 });
+    return { ...got, asked: read.includes("run:progress:local-goes") };
+  };
+  const rest = "so nothing new starts from it now: it can be run again or forked once that has ended";
+  const recovering = { reason: "recovery-enqueued" };
+  const refused = [
+    [{ states: { "local-goes": "active" } }, `local-goes is at work again, ${rest}`],
+    [{ states: { "local-goes": "delayed" } }, `local-goes is in line again, ${rest}`],
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r2": "active" } }, `local-goes goes on as local-goes.r2, which is at work, ${rest}`],
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "waiting" } }, `local-goes goes on as local-goes.r1, which is in line, ${rest}`],
+    // Whether its machine lost it was not read: its recovery works all the same, and so does what its record says of the machine.
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r2": "active" }, rowUnread: true }, `local-goes goes on as local-goes.r2, which is at work, ${rest}`],
+    [{ over: { hostWait: "disk-full" }, states: { "local-goes": "failed" }, rowUnread: true }, `local-goes waits for its machine and runs once more by itself, ${rest}, or once you cancel it`],
+    // The first recovery failed too, and the second is under the first run's id, not under its own.
+    [{ id: "local-goes.r1", over: { ...recovering, recoveryOf: "local-goes" }, states: { "local-goes": "failed", "local-goes.r1": "failed", "local-goes.r2": "waiting" } }, `local-goes.r1 goes on as local-goes.r2, which is in line, ${rest}`],
+    [{ states: { "local-goes": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
+  ];
+  for (const [world, says] of refused) assert.equal((await plan(world)).refusal, says);
+  // Read, and over; or a recovery that ended, with a key a dead worker left behind: the queue's word stands, and the key is not asked.
+  for (const world of [{ states: { "local-goes": "failed" }, progress: snapshot() }, { over: recovering, states: { "local-goes": "failed", "local-goes.r1": "failed" }, progress: snapshot() }]) {
+    const got = await plan(world);
+    assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread, got.asked], [undefined, "local", undefined, false], JSON.stringify(got));
+  }
+  // Not read, and no later try is known: nothing is refused, and the preview is told so.
+  for (const progress of [null, snapshot({ ended: true, outcome: "completed" }), snapshot({ startedAt: ENDED - 30_000 }), "not a snapshot"]) {
+    const got = await plan({ states: { "local-goes": "unknown" }, progress });
+    assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread], [undefined, "local", true], `${progress}`);
+  }
+  for (const over of [{}, recovering]) {
+    const got = await plan({ over, states: { "local-goes": "failed" }, rowUnread: true });
+    assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread], [undefined, "local", true], JSON.stringify(over));
+  }
+});
+
+test("an answer is planned again at its confirm: what it starts must be what was previewed, its next run's cap and model as well (issue #1360)", async () => {
+  const id = "a".repeat(64);
+  const plan = (over = {}) => ({ kind: "question-answer", id, generation: 1, forge: "github", queue: "pi-jobs", askedRunId: "gh-asked", target: { type: "issue", number: 7 }, deliveryId: "console-0123456789abcdef", reserve: null,
+    job: { repo: "o/r", target: { type: "issue", number: 7 }, questionAnswer: { id, generation: 1 }, replyReceivedAt: 1, trigger: { type: "comment", deliveryId: "console-0123456789abcdef" } }, runFields: { flow: "fix", model: "openai/gpt-x", maxCostUsd: 1.5 }, ...over });
+  const added = [];
+  const confirm = (fresh) => enqueueQuestionAnswer(plan(), { url: "redis://unused", again: async () => fresh, parseConnectionFn: () => ({}), queueFn: () => { added.push(1); throw new Error("reached the queue"); } }).catch((error) => ({ reached: error.message }));
+  for (const runFields of [{ flow: "fix", model: "openai/gpt-x", maxCostUsd: 50 }, { flow: "fix", model: "openai/gpt-y", maxCostUsd: 1.5 }, undefined]) {
+    assert.match((await confirm({ plan: plan({ runFields }) })).invalid, /^what this answer starts changed since the preview/, JSON.stringify(runFields));
+  }
+  assert.match((await confirm({ plan: plan({ job: { ...plan().job, repo: "o/other" } }) })).invalid, /changed since the preview/);
+  assert.equal((await confirm({ refusal: "this question was withdrawn" })).invalid, "this question was withdrawn");
+  assert.deepEqual(added, [], "none of these reached the queue");
+  // The same start under a delivery id and a moment of its own goes on.
+  const same = await confirm({ plan: plan({ deliveryId: "console-fedcba9876543210", job: { ...plan().job, replyReceivedAt: 9, trigger: { type: "comment", deliveryId: "console-fedcba9876543210" } } }) });
+  assert.equal(same.invalid, undefined, JSON.stringify(same));
+  assert.equal(added.length, 1);
 });

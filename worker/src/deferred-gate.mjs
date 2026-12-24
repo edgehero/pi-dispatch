@@ -34,6 +34,7 @@
 
 import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, datedStartOf, deferredStartBeyondMaxComment, deferredStartOf, isDateLabel, labelsMatchRequires, withoutDeferredKeyPart } from "./deferred-start.mjs";
 import { semanticItemOfId } from "./forges.mjs";
+import { jobIsLive, lostJobsOf } from "./host-lost.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
 import { semanticWindowKeyOf } from "./bullmq-internals.mjs";
 import { waitBackoffMs } from "./wait-for.mjs";
@@ -61,12 +62,10 @@ export const DATED_SKEW_HOP_MAX_MS = 30_000;
 /** How many of a queue's running jobs the joined check reads at a date (`liveUndatedJob`). */
 export const DATED_JOINED_ACTIVE_MAX = 500;
 
-const LIVE_STATES = new Set(["waiting", "active", "delayed", "prioritized", "waiting-children"]);
-
 /**
  * The live undated job that carries a dated job's item and flow at its date, or null (start.mjs wires it as
- * `liveWindowOwner`): the plain window's owner when it is still queued or running, else a RUNNING job of the same queue
- * whose semantic id is `dedupId`. The window lives ten minutes from the undated job's enqueue (and goes on a policy end),
+ * `liveWindowOwner`): the plain window's owner when it is still queued or running, else a job of the same queue that
+ * RUNS, or waits for its machine to run once more (issue #1422), whose semantic id is `dedupId`. The window lives ten minutes from the undated job's enqueue (and goes on a policy end),
  * so a run that has gone on longer is in no window; the running jobs are read too, as many as one read takes
  * (`DATED_JOINED_ACTIVE_MAX`, far more than a fleet's concurrency). `queue` is a BullMQ queue (`client`, `getJob`,
  * `getJobs`).
@@ -75,10 +74,10 @@ export async function liveUndatedJob({ queue, job, dedupId }) {
 	const owner = await (await queue.client).get(semanticWindowKeyOf(queue, dedupId));
 	if (typeof owner === "string" && owner !== "" && owner !== job?.id) {
 		const found = await queue.getJob(owner);
-		if (found && LIVE_STATES.has(await found.getState())) return owner;
+		if (found && (await jobIsLive(queue, found))) return owner;
 	}
 	const running = await queue.getJobs(["active"], 0, DATED_JOINED_ACTIVE_MAX - 1);
-	const live = (running ?? []).find((other) => other?.deduplicationId === dedupId && other.id !== job?.id);
+	const live = [...(running ?? []), ...(await lostJobsOf(queue))].find((other) => other?.deduplicationId === dedupId && other.id !== job?.id);
 	return live ? live.id : null;
 }
 
@@ -280,7 +279,7 @@ export async function deferredStartGate(ctx) {
 		}
 		if (claim.replaced) {
 			// The holder of the old date ends when it wakes and finds the lease taken; waking it now ends it now, rather
-			// than leaving a row on the Waitlists until a date nobody asked for any more.
+			// than leaving a row in the console's In line until a date nobody asked for any more.
 			await promoteHeldDated([{ jobId: claim.replaced, queueName: claim.queueName }], { deps, waitState });
 			deps?.log?.("deferred_start_moved", { jobId: job.id, from: claim.replaced });
 		}

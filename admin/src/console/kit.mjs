@@ -3,15 +3,13 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
  * The console's kit (issue #737): the Pulse design's components as pure functions, each returning a fragment built with
  * `html`, so a page says `ui.badge("failed", "Failed")` and gets the design's markup and class names, never its own copy
  * of them. Imported as `import * as ui from "./kit.mjs"`. The markup is the component cards' (Shell, Status, Actions,
- * CardsAndBanners, DataTable, FactsAndLevels, FieldsDiffCommand, since PR 3 TimelineAndWaitlists, and since PR 4
- * RunsScreen and RunsPhone), pinned helper by helper in `admin/test/console-kit.test.mjs` against each
+ * CardsAndBanners, DataTable, FactsAndLevels, FieldsDiffCommand, since PR 3 TimelineAndWaitlists), pinned helper by helper in `admin/test/console-kit.test.mjs` against each
  * card's own sample.
  *
  * WHERE A HELPER'S LOOK LIVES. Most classes the kit writes are bundle.css's. A few are the console's own, for parts the
- * bundle has no rule for (it draws them in a card's own style block): the summary strip and a table's day rows
- * (`runs-css.mjs` `RUNS_CSS`, served on the runs page), a question's own forms and quote (`parked-css.mjs` `QCARD_CSS`,
- * served on the run page). The kit test holds every class a helper
- * writes to one of those stylesheets.
+ * bundle has no rule for (it draws them in a card's own style block): a question's own forms and
+ * quote (`parked-css.mjs` `QCARD_CSS`, served on the run page). The kit test holds every class a helper writes to one of
+ * those stylesheets.
  *
  * THE RULES EVERY HELPER KEEPS.
  *   - Every value is escaped: it goes through `html`, which scrubs control bytes and escapes markup, and only a
@@ -64,7 +62,7 @@ const ICONS = new Set(ICON_NAMES);
 export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "tip", "wrap", "graph", "root", "insights-tips", "graph-nodes", "q", "transcript", "wf-dlg-t"]);
 
 /**
- * The runs search field's id (the RunsScreen card's search pill): the top bar's Search button links to `/runs#q`
+ * The runs search field's id (the WorkRuns card's search pill): the top bar's Search button links to `/runs#q`
  * (`shell.mjs` `SEARCH_HREF`) and the browser script focuses the field it names. It is reserved (`RESERVED_IDS`), so no
  * other helper can write it, and `searchPill` is the one helper that may: the runs page's filter bar and the run-id 404
  * each draw one such field, the one the button and the script mean.
@@ -149,8 +147,6 @@ const FIELD_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const FIELD_TYPES = new Set(["turns", "int", "json", "list"]);
 /** A row's end with a look of its own (`rowPill`): its text, in a status's ink or the faint ink. */
 const END_KEYS = new Set(["text", "status", "faint"]);
-/** A summary strip item's options (`sumStrip`). */
-const SUM_KEYS = new Set(["n", "label", "status", "href", "floor", "hidePhone"]);
 
 /** A status kind's entry, or a throw: the closed set of `STATUS_KINDS`. */
 function statusOf(status, who) {
@@ -569,17 +565,16 @@ function cellOf(c, col, stack) {
  * reads) or an `aria-label`, and one of them is required; every head is `<th scope="col">`. `rows` are lists of cells,
  * or `{ cells, mark, id }` where `mark` (attention, failed) tints the row and `id` names it, so a link elsewhere can
  * open the page at it (the audit log's `#seq-41`); a row id is held to the kit's id rule like any other (`idOf`). A
- * cell is a value or `{ html, id, num, wide, hidePhone, when, tgt, act }`; bundle.css never breaks an `id` cell's text
- * (the runs page lets a long id wrap inside a box of its own, `runs-css.mjs`). A column's `num` and `hidePhone` mark
- * its head as well as its cells, so a page's stylesheet can leave a whole column out. `stack` turns the rows into
+ * cell is a value or `{ html, id, num, wide, hidePhone, when, tgt, act }`; bundle.css never breaks an `id` cell's text. A
+ * column's `num` and `hidePhone` mark its head as well as its cells, so a page's stylesheet can leave a whole column out. `stack` turns the rows into
  * stacked blocks on a phone, each cell labelled from its column's head (`data-l`), or not labelled where the head's
  * `l` is "". A first head `MARK_HEAD` is the status slot's column (issue #1325): narrow on a desktop, and on a phone the start of the
  * row's block, its other cells clear of it. With no rows, `empty` is drawn instead: a fragment as it is, text as a note.
  *
- * A row may be `{ group: label }` instead (the RunsScreen card's day rows, "Thursday 8 October"): a header across every
+ * A row may be `{ group: label }` instead (the Locks tab's rows, each lock over its line): a header across every
  * column, `<tr class="tbl-group"><th scope="rowgroup" colspan="N">`, for the rows under it. Each group is a `<tbody>` of
  * its own, opened at its header, so `scope="rowgroup"` names exactly its own rows and not the whole table's; the rows
- * before the first header (none, as the runs page draws them) keep a body of their own. A group row carries nothing
+ * before the first header keep a body of their own. A group row carries nothing
  * else, and a group with no rows under it is the caller's to leave out.
  */
 export function tbl({ label = null, caption = null, heads, rows, stack = false, empty = null }) {
@@ -744,94 +739,6 @@ export function schedulerRunOf(jobId) {
   return { scheduler: run.id, at: Number.isSafeInteger(run.ms) && run.ms <= DEFER_TIME_MAX_MS ? run.ms : null };
 }
 
-/** The narrowest wait bar, px: the Waitlists card's at 375 px, against which a segment's room is judged. */
-export const WAIT_BAR_PX = 310;
-
-/** A wait bar row's height and the gap between two rows, px. */
-const WAIT_ROW = Object.freeze({ h: 30, gap: 6 });
-
-/**
- * The least share of the narrowest bar a segment showing `text` takes, in percent: its glyph (10 px in, 14 wide, 6
- * before the count), its count at 13 px, 800 (each character taken as a tabular digit, 8.8 px in Chrome, so 9; a group
- * comma is narrower), and 10 px before the segment's end.
- */
-const segmentPct = (text) => ((30 + text.length * 9 + 10) / WAIT_BAR_PX) * 100;
-
-/**
- * Each count's share of 100, in proportion, except that a share under its `floors[i]` is raised to it and the others
- * share what is left in proportion again, until none is under (so a bar of 1, 1, 1 and 2 is 20, 20, 20 and 40, the
- * card's). The floors add up to at most 100, so what is left is never negative.
- */
-function sharesOf(counts, floors) {
-  const out = counts.map(() => null);
-  let room = 100;
-  let left = counts.reduce((a, b) => a + b, 0);
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const [i, n] of counts.entries()) {
-      if (out[i] === null && (room * n) / left < floors[i]) {
-        out[i] = floors[i];
-        room -= floors[i];
-        left -= n;
-        changed = true;
-      }
-    }
-  }
-  return out.map((w, i) => w ?? (room * counts[i]) / left);
-}
-
-/**
- * The bar's rows: the segments in order, cut into the fewest rows, as even in number as they can be, whose segments'
- * least shares each fit in one row (`[[from, to], ...]`). One segment's least share is under a row's whole (its count
- * at most 16 digits and 5 commas is 229 px of 310), so there is always a cut.
- */
-function waitRowsOf(floors) {
-  for (let k = 1; ; k += 1) {
-    const size = Math.ceil(floors.length / k);
-    const rows = [];
-    for (let from = 0; from < floors.length; from += size) rows.push([from, Math.min(floors.length, from + size)]);
-    if (rows.every(([from, to]) => floors.slice(from, to).reduce((a, b) => a + b, 0) <= 100)) return rows;
-  }
-}
-
-/**
- * The waiting jobs by reason as one bar (the TimelineAndWaitlists card's Waitlists): a segment per reason with jobs,
- * each `{ icon, count }`, its width its share of them (`sharesOf`), its icon and its count in it, the segments
- * alternating their two greys (`wb--0` to `wb--3`, as the card's four, then again). A segment of 0 jobs is not drawn,
- * and a bar with none draws nothing. An image named by `label`. Each segment's edge is placed from the running total,
- * so a row's widths add up to exactly 100%.
- *
- * NO SEGMENT IS NARROWER THAN ITS GLYPH AND ITS COUNT. A segment takes at least what they need on the narrowest bar
- * (`WAIT_BAR_PX`), sized to its count's digits; when the segments' least shares add up to more than the bar, it wraps
- * into rows (`waitRowsOf`), each row a bar of its own, `WAIT_ROW.gap` apart. One least share for every segment, 100% /
- * n with seven reasons or more, had drawn every count out of sight at 375 px and cut a three-digit count to "1:".
- */
-export function waitBar(segments, { label } = {}) {
-  if (!Array.isArray(segments)) throw new TypeError("kit.waitBar: segments is a list");
-  if (!given(label)) throw new TypeError("kit.waitBar: the bar is named");
-  for (const s of segments) {
-    if (typeof s?.icon !== "string" || !ICONS.has(s.icon)) throw new RangeError(`kit.waitBar: unknown icon ${JSON.stringify(s?.icon)}`);
-    wholeOf(s.count, "a segment's count", "waitBar");
-  }
-  const drawn = segments.filter((s) => s.count > 0).map((s) => ({ ...s, text: grouped(s.count, "waitBar") }));
-  if (drawn.length === 0) return html``;
-  const floors = drawn.map((s) => segmentPct(s.text));
-  const rows = waitRowsOf(floors);
-  const parts = rows.map(([from, to], r) => {
-    const y = r * (WAIT_ROW.h + WAIT_ROW.gap);
-    const row = drawn.slice(from, to);
-    const shares = sharesOf(row.map((s) => s.count), floors.slice(from, to));
-    let total = 0;
-    const edges = [0, ...shares.map((w) => Number(svgNum((total += w), 0, 100, 2)))];
-    return row.map((s, i) => {
-      const x = svgNum(edges[i], 0, 100, 2);
-      return html`<rect class="wb wb--${(from + i) % 4}" x="${x}%" y="${y}" width="${svgNum(edges[i + 1] - edges[i], 0, 100, 2)}%" height="${WAIT_ROW.h}" rx="8"/><g transform="translate(10 ${y + 8})"><use class="wb-g" href="#i-${s.icon}" x="${x}%" width="14" height="14"></use></g><text class="wb-t" x="${x}%" dx="30" y="${y + 20}">${s.text}</text>`;
-    });
-  });
-  const height = rows.length * WAIT_ROW.h + (rows.length - 1) * WAIT_ROW.gap;
-  return html`<svg class="wbar" height="${height}" role="img" aria-label="${label}">${parts}</svg>`;
-}
-
 // ---- notices -----------------------------------------------------------------------------------------------------------------
 
 /**
@@ -992,7 +899,7 @@ export function seg(items, { label }) {
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
 /**
- * A search pill (the RunsScreen and ErrorPage cards'): the search icon and a search field in one pill, the field named
+ * A search pill (the WorkRuns and ErrorPage cards'): the search icon and a search field in one pill, the field named
  * by `label` in visually hidden text inside the `<label>`. `id` is the field's: `SEARCH_ID` for the runs search (the one
  * reserved id a helper may write, see there), else any kit id. `name` is its query parameter and `value` what it holds
  * (null for none); without an `id` the label around the field names it alone. The field is a bare `<input>`, as the cards draw it, not the kit's `.input`, whose ring and ground
@@ -1006,21 +913,9 @@ export function searchPill({ id = null, name, value = null, max = null, label = 
 }
 
 /**
- * The Filters button that folds a filter bar on a phone (the RunsPhone card's): an `fpill` with the settings icon, its
- * label and, where filters are applied, their number in bold. Drawn `hidden` with `data-reveal`, `data-filter-toggle`
- * and `aria-expanded="false"`: the browser script shows it and folds the bar (`.filterbar[data-collapsible]`,
- * `script.mjs`), so a page without the script shows every filter and no button that does nothing. bundle.css draws the
- * button on a phone alone (`.filterbar__toggle`).
- */
-export function filterToggle({ count = null, label = "Filters" } = {}) {
-  const n = count === null ? 0 : wholeOf(count, "count", "filterToggle");
-  return html`<button class="fpill filterbar__toggle" type="button" data-filter-toggle aria-expanded="false" hidden data-reveal>${icon("config", { size: "sm" })}${label}${n === 0 ? null : html` <b>(${grouped(n, "filterToggle")})</b>`}</button>`;
-}
-
-/**
- * A filter pill (the RunsScreen card's project chips): a link drawn as a pill, its `label` (text, or a fragment such as a
+ * A filter pill (the configuration page's links to its sections): a link drawn as a pill, its `label` (text, or a fragment such as a
  * project's `ptag`), then its `count` in bold where one is given, "at least" before it where the count is a lower bound
- * (`floor`, as `sumStrip` says it). `on` marks the filter in force (`fpill--on`, the
+ * (`floor`). `on` marks the filter in force (`fpill--on`, the
  * primary fill) and says so with `aria-current="page"`, since the link leads to the page shown, so the state is never
  * the colour alone.
  */
@@ -1030,49 +925,13 @@ export function fpill({ label, count = null, floor = false, href, on = false }) 
 }
 
 /**
- * An applied filter as a removable chip (the RunsScreen card's): "label:", its `value` in the code face, and a link that
+ * An applied filter as a removable chip (the WorkRuns card's): "label:", its `value` in the code face, and a link that
  * removes it (`href`: the page's query without that filter), an icon named for what it removes ("Remove Outcome"). A
  * link, not a button: removing a filter is opening the page without it, which needs no script.
  */
 export function fchip({ label, value, href }) {
   const name = plainOf(label, "a label", "fchip");
   return html`<span class="chip">${name}: <span class="code">${value}</span><a class="chip__x" href="${hrefOf(href, "fchip")}" aria-label="${`Remove ${name}`}">${icon("failed", { size: "sm" })}</a></span>`;
-}
-
-/**
- * A row of pills or chips (the project pills, the applied filters and Clear filters), named for what it holds
- * (`role="group"`, `label`). `items` are fragments. It wraps above a phone and scrolls inside itself on one
- * (`runs-css.mjs`), so many projects or a long filter value never widen the page.
- */
-export function chipRow(items, { label }) {
-  if (!Array.isArray(items)) throw new TypeError("kit.chipRow: items is a list");
-  if (!given(label)) throw new TypeError("kit.chipRow: a row of chips is named");
-  return html`<div class="chiprow" role="group" aria-label="${label}">${items}</div>`;
-}
-
-/**
- * A summary strip (the RunsScreen card's counts by outcome): a named list (`label`) of items, each `{ n, label, status,
- * href, floor, hidePhone }`: its number in bold over its label, in a status's tone with the status's icon (`status`
- * null for a neutral item), a link where `href` is given (the runs filtered to it). `n` is a count (grouped, "1,204") or
- * text ("$6.13"); `floor` says the count is a lower bound, in words ("at least 2,000"), where the read stopped short.
- * `hidePhone` leaves an item off a phone's strip, which shows the counts that matter (the RunsPhone card's four).
- */
-export function sumStrip(items, { label }) {
-  if (!Array.isArray(items)) throw new TypeError("kit.sumStrip: items is a list");
-  if (!given(label)) throw new TypeError("kit.sumStrip: a strip is named");
-  const drawn = items.map((it) => {
-    if (it === null || typeof it !== "object" || Array.isArray(it)) throw new TypeError("kit.sumStrip: an item is { n, label, status, href, floor, hidePhone }");
-    for (const k of Object.keys(it)) if (!SUM_KEYS.has(k)) throw new RangeError(`kit.sumStrip: unknown item option ${JSON.stringify(k)}`);
-    const { n, label: what, status = null, href = null, floor = false, hidePhone = false } = it;
-    const shown = typeof n === "number" ? grouped(n, "sumStrip") : n;
-    if (typeof shown !== "string" && !isSafeHtml(shown)) throw new TypeError(`kit.sumStrip: a value is a count, text or a fragment, not ${JSON.stringify(n)}`);
-    const s = status === null ? null : statusOf(status, "sumStrip");
-    const inner = html`<b>${floor ? html`<small>at least</small> ` : null}${shown}</b><span>${s === null ? null : icon(s.icon, { size: "sm" })}${what}</span>`;
-    const cls = classes("sumstrip__i", s !== null && `tone-${s.tone}`);
-    const item = href === null ? html`<span class="${cls}">${inner}</span>` : html`<a class="${cls}" href="${hrefOf(href, "sumStrip")}">${inner}</a>`;
-    return html`<li${hidePhone ? html` class="hide-phone"` : null}>${item}</li>`;
-  });
-  return html`<ul class="sumstrip" aria-label="${label}">${drawn}</ul>`;
 }
 
 /**
@@ -1132,15 +991,17 @@ function hiddenOf(f) {
  * nothing is written until its Confirm. The attributes are the console's other action forms' (`panels/common.mjs`
  * `actForm`), `autocomplete="off"` included, so the script's one delegated handler reads both alike.
  */
-export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false, lands = null }) {
+export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false, lands = null, slotTo = null }) {
   if (typeof action !== "string" || !ACTION_RE.test(action)) throw new RangeError(`kit.actForm: an action is a name the script posts, [a-z0-9-]{1,40}, not ${JSON.stringify(action)}`);
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
   // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
   if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
   // `atOnce` (issue #1309): a press that only narrows, whose preview the script confirms itself where the server says it does
   // (script.mjs, "a press that applies at once": the one way, for every such act).
+  // `slotTo` (issue #1359's `data-slot-to`): the panel its preview opens after, for a form in a page's head.
+  if (slotTo !== null && !/^p-[a-z0-9-]{1,40}$/.test(String(slotTo))) throw new RangeError(`kit.actForm: slotTo is a panel's id, not ${JSON.stringify(slotTo)}`);
   // `lands` (issue #1470): the page that is read again once it is made, where the one it was pressed on says what was asked for.
-  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null}${lands === null ? null : html` data-lands="${hrefOf(lands, "actForm")}"`} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
+  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null}${lands === null ? null : html` data-lands="${hrefOf(lands, "actForm")}"`}${slotTo === null ? null : html` data-slot-to="${slotTo}"`} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
 }
 
 // ---- a request's answer ----------------------------------------------------------------------------------------------------
@@ -1278,11 +1139,11 @@ export function questionWithdrawForm({ questionId, generation, label = "Withdraw
  * a page may carry. `btn` (a `btn` kind or a list of them, as `btn` takes) draws the link as that button instead, as
  * the SetupScreen card draws "What triggers can do" beside its primary: a ghost button, the same link otherwise.
  */
-export function outLink({ href, label, code = false, btn: kind = null }) {
+export function outLink({ href, label, code = false, btn: kind = null, icon: glyph = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.outLink: unknown button kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = kind === null ? classes("link", code && "code") : classes("btn", ...kinds.map((k) => `btn--${k}`), code && "code");
-  return html`<a class="${cls}" href="${outHrefOf(href, "outLink")}" rel="noreferrer noopener" target="_blank">${label}</a>`;
+  return html`<a class="${cls}" href="${outHrefOf(href, "outLink")}" rel="noreferrer noopener" target="_blank">${glyph === null ? null : icon(glyph, { size: "sm" })}${label}</a>`;
 }
 
 /**

@@ -13,7 +13,7 @@
  *
  * PURE. Nothing here judges money or policy: whether a job would be refused is said only where the worker's own word for it is
  * certain from the facts (an MCP server it names that is not on a machine, `mcp-server-unknown`; a venue a machine does not bless,
- * `backend-unblessed`), and each such cell names that word.
+ * `backend-unblessed`; a label a machine does not hold, `host-requirement-unmet`), and each such cell names that word.
  */
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
@@ -121,6 +121,7 @@ function cellOf(rowKey, { row, budget, trigger, defaults, sandbox, retentionHour
   if (rowKey === "sandbox") {
     if (sandbox === null || sandbox === undefined) return null;
     if (sandbox.blessed === false) return { says: [`does not run ${sandbox.backend}`], key: `x:${sandbox.backend}`, refuses: { word: "backend-unblessed", why: `${sandbox.backend} is not a venue it runs` } };
+    if (Array.isArray(sandbox.lacksLabels)) return { says: [`no label ${listed(sandbox.lacksLabels)}`], key: `l:${sandbox.lacksLabels.join(",")}`, refuses: { word: "host-requirement-unmet", why: `it does not hold ${listed(sandbox.lacksLabels)}` } };
     const serves = BACKENDS[sandbox.backend]?.serves ?? null;
     if (serves === null) return { says: [sandbox.backend ?? "its venue not published"], key: `?:${sandbox.backend}` };
     const has = [["liveTranscript", "live transcript"], ["steering", "messages"], ["recovery", "recovery"], ["sandboxShell", "a shell"]].filter(([k]) => serves[k] === "yes" || serves[k] === "image").map(([, w]) => w);
@@ -183,7 +184,7 @@ function fileCell(rowKey, { trigger, defaults, viewer, defaultBackend }) {
     return { says: [n > 0 ? `${n} named` : "none"], sub };
   }
   const venue = trigger.backend ?? null;
-  return { says: [venue !== null ? venue : `${defaultBackend ?? "local"}, the deployment's default`], sub: trigger.retainSandbox === false ? "no run keeps its workspace" : null };
+  return { says: [venue !== null ? venue : `${defaultBackend ?? "local"}, the deployment's default`], sub: [...(Array.isArray(trigger.requires) ? [`only on a machine with ${listed(trigger.requires)}`] : []), ...(trigger.retainSandbox === false ? ["no run keeps its workspace"] : [])].join("; ") || null };
 }
 
 /**

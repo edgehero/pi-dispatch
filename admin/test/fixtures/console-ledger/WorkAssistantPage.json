@@ -1,0 +1,32 @@
+{
+  "card": "WorkAssistantPage",
+  "pr": 1364,
+  "words": "58cedad097c7d778be264e2282594e0a96b5ea4ee74559b07a007566b344ef9e",
+  "elements": [
+    {"el":"p-wap-list","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatList","golden":["panels/chat.operator","panels/chat-new.operator"]},
+    {"el":"p-wap-chat","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatConversation","golden":["panels/chat.operator","panels/chat-answer.operator","panels/chat-none.operator"]},
+    {"el":"p-wap-about","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatAbout","golden":["panels/chat.operator","panels/chat-new.operator"]},
+    {"el":"p-wap-state","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatResident","golden":["panels/chat.operator","panels/chat-none.operator"]},
+    {"el":"p-wap-overlay","kind":"panel","status":"illustrative","reason":"The overlay is the dock over the page, the shell's aside, not a panel of a page: panels/dock-overlay.operator, opened with ⌘K in console-chat-browser.mjs."},
+    {"el":"p-wap-rail","kind":"panel","status":"illustrative","reason":"The closed dock, the shell's aside: panels/dock-closed-waiting.operator."},
+    {"el":"p-wap-setting","kind":"panel","status":"illustrative","reason":"A row of Settings, not a panel of its own: the element below."},
+    {"el":"p-wap-states","kind":"panel","status":"illustrative","reason":"The card draws every state side by side; the page draws the one that is so, over its box in p-wap-chat."},
+    {"el":"p-wap-never","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatNever","golden":["panels/chat.operator","panels/chat.viewer"]},
+    {"el":"p-wap-who","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatWho","golden":["panels/chat.operator","panels/chat.viewer"]},
+    {"el":"p-wap-on","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatSwitchOn","golden":["panels/chat-none.operator"]},
+    {"el":"p-wap-built","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatBuilt","golden":["panels/chat.operator","panels/chat.viewer"]},
+    {"el":"**Ask pi** in the sidebar opens it beside the page, ⌘K over the page","kind":"readme","status":"new","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"\"overlay\"","reason":"Ctrl K on other keyboards. The kept choice of sidebar or closed does not move (console-chat-browser.mjs)."},
+    {"el":"The closed rail and its count of what waits","kind":"readme","status":"new","source":"admin/src/console/chat-dock.mjs#dockWaitingHtml","golden":["panels/dock-closed-waiting.operator"],"shows":"Open the Assistant"},
+    {"el":"**This conversation** says what it spent and whether its changes wait for you, and since when","kind":"readme","status":"new","panel":"p-wap-about","source":"admin/src/console/panels/chat.mjs#chatAbout","golden":["panels/chat.operator"],"shows":["Spent","$0.013","Tool calls","each waits for you, since","Made at once"]},
+    {"el":"Your own conversations, the newest 50, kept for 90 days","kind":"readme","status":"new","panel":"p-wap-list","source":"admin/src/console/panels/chat.mjs#chatList","golden":["panels/chat.operator"],"shows":["why did gh-2f6a park, and is labeler still down?","Yours only. The newest 50, kept for 90 days."]},
+    {"el":"Its state, model, day hold, and where it runs","kind":"readme","status":"new","panel":"p-wap-state","source":"admin/src/console/panels/chat.mjs#chatResident","golden":["panels/chat.operator"],"shows":["Ready","Signed in with","Its settings"],"reason":"Signed in with says a subscription, a key or your own server, where this console's machine runs it; the plan's name is not known here."},
+    {"el":"Each state: not switched on, paused, everything paused, its money spent, refused, waiting for the plan, starting, not signed in, the sign-in ended, not reached","kind":"state","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-view.mjs#stateTree","golden":["panels/chat-fleet-paused.operator","panels/chat-starting.operator"],"shows":"data-chat-state","reason":"chat-view.test.mjs draws every one."},
+    {"el":"Today's money is spent, with where to change it","kind":"state","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-view.mjs#stateTree","golden":["panels/chat-spent.operator"],"shows":["Today's money is spent","Change its limit"]},
+    {"el":"Switching it on: a model, its day hold, one button","kind":"readme","status":"new","panel":"p-wap-on","source":"admin/src/console/panels/chat.mjs#fleetChatForm","golden":["panels/chat-none.operator"],"shows":"Switch on the Assistant","reason":"Setup's own form, its action and its preview."},
+    {"el":"**Its rules** are at the foot of the page, and a viewer reads them too","kind":"readme","status":"new","panel":"p-wap-never","source":"admin/src/console/panels/chat.mjs#CHAT_NEVER","golden":["panels/chat.operator","panels/chat.viewer"],"shows":"Take a key or a token"},
+    {"el":"Its row under Settings","kind":"readme","status":"new","source":"admin/src/console/panels/residents.mjs#fleetChatSettingsLine","golden":["panels/config-fleet-chat.operator"],"shows":["Assistant","its settings","Open"]},
+    {"el":"The five layers, the versions, and the libraries checked","kind":"readme","status":"new","panel":"p-wap-built","source":"admin/src/console/panels/chat.mjs#CHAT_PINS","golden":["panels/chat.operator"],"shows":["Your browser","1.11.0","Libraries checked"],"reason":"Two folds, the versions and the libraries."},
+    {"el":"**The server provides.** The person's conversations and their messages; for each answer its tool calls, its cost from the runner's meter and its time","kind":"provides","status":"new","source":"admin/src/console/chat-parts.mjs#messageSpent"},
+    {"el":"The December story, the amounts and the times","kind":"sample","status":"illustrative","reason":"sample data"}
+  ]
+}

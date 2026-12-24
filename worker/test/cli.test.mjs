@@ -26,8 +26,23 @@ test("`doctor --live` reaches runDoctor as live: true, and the usage names the f
 	// deps bag, where runDoctor reads it strictly as `=== true`.
 	const { readFileSync } = await import("node:fs");
 	const src = readFileSync(new URL("../src/cli.mjs", import.meta.url), "utf8");
-	assert.match(src, /runDoctor\(env, \{ json: flags\.includes\("--json"\), fix: flags\.includes\("--fix"\), live: flags\.includes\("--live"\), openshell: flags\.includes\("--openshell"\), secrets: flags\.includes\("--secrets"\), publish: !flags\.includes\("--no-publish"\), publishBy \}\)/);
-	assert.match(src, /pi-dispatch doctor \[--json\] \[--fix\] \[--live\] \[--openshell\] \[--secrets\]/, "issue #683 adds --openshell, issue #704 --secrets");
+	assert.match(src, /runDoctor\(env, \{ json: flags\.includes\("--json"\), fix: flags\.includes\("--fix"\), live: flags\.includes\("--live"\), venue, openshell: flags\.includes\("--openshell"\), secrets: flags\.includes\("--secrets"\), publish: !flags\.includes\("--no-publish"\), publishBy \}\)/);
+	assert.match(src, /pi-dispatch doctor \[--json\] \[--fix\] \[--live \[--venue=NAME\]\] \[--openshell\] \[--secrets\]/, "issue #683 adds --openshell, issue #704 --secrets");
+});
+
+test("--venue=NAME goes with --live alone, and a name that is no venue of this host is refused (#1361)", async () => {
+	for (const flags of [["--venue=local"], ["--live", "--venue"], ["--live", "--venue-x=1"]]) {
+		const errs = [];
+		assert.equal(await main(["doctor", ...flags], env, { writeErr: (s) => errs.push(s) }), 2, flags.join(" "));
+		assert.match(errs.join(""), /--venue=NAME goes with --live/);
+	}
+	const { runDoctor } = await import("../src/doctor.mjs");
+	const { tempDir } = await import("./helpers/temp-dir.mjs");
+	const out = [];
+	const spawned = [];
+	assert.equal(await runDoctor({ PI_BACKENDS: "local", PATH: "" }, { live: true, venue: "podman", publish: false, cwd: tempDir("doctor-venue-"), spawn: (...a) => { spawned.push(a); throw new Error("nothing starts"); }, out: (s) => out.push(s) }), 2);
+	assert.match(out.join(""), /"podman" is no venue of this host's PI_BACKENDS \(local\)/);
+	assert.deepEqual(spawned, []);
 });
 
 test("doctor publishes unless --no-publish, and --publish beside --no-publish is refused before doctor runs (#712)", async () => {
@@ -37,7 +52,7 @@ test("doctor publishes unless --no-publish, and --publish beside --no-publish is
 	const { readFileSync } = await import("node:fs");
 	const src = readFileSync(new URL("../src/cli.mjs", import.meta.url), "utf8");
 	assert.match(src, /const flags = argv\.slice\(1\);/);
-	assert.match(src, /pi-dispatch doctor \[--json\] \[--fix\] \[--live\] \[--openshell\] \[--secrets\] \[--no-publish\]/);
+	assert.match(src, /pi-dispatch doctor \[--json\] \[--fix\] \[--live \[--venue=NAME\]\] \[--openshell\] \[--secrets\] \[--no-publish\]/);
 });
 
 test("--by-worker takes the worker's interval, 0 to 168 hours, and anything else is refused before doctor runs (#712, #1293)", async () => {

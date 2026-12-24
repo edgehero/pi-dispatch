@@ -25,7 +25,7 @@
  * (an error body can echo the request). Each read answers a value, or null for "could not be read", and never throws
  * for a 403 or 404: the gate turns a null into a reason word. Anything else throws, and the gate's job retries.
  */
-import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
+import { MERGE_GATE_READ_MS, commitsOf, pathsOf, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
 import { workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -71,7 +71,13 @@ export function makeForgejoRequest({ apiUrl, token, fetchFn = fetch, timeoutMs =
 }
 
 /** The open pull request whose head is `branch` on the run's own repository, in GitHub's read's shape, or null. */
-export async function findJobPullRequest({ request, repo, branch }) {
+export async function findJobPullRequest(args) {
+	const pr = await openPullRequestOf(args);
+	return pr === null || pr.ambiguous ? pr : { number: pr.number, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, draft: pr.draft === true };
+}
+
+/** That pull request as Forgejo lists it, `{ ambiguous: true }` where it is not one, or null. */
+async function openPullRequestOf({ request, repo, branch }) {
 	const own = [];
 	let complete = false;
 	try {
@@ -93,7 +99,7 @@ export async function findJobPullRequest({ request, repo, branch }) {
 	if (own.length !== 1) return own.length === 0 ? null : { ambiguous: true };
 	const pr = own[0];
 	if (!Number.isSafeInteger(pr.number) || !SHA.test(pr.head?.sha ?? "")) return null;
-	return { number: pr.number, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, draft: pr.draft === true };
+	return pr;
 }
 
 /** The repository's default branch, or null. */
@@ -112,6 +118,17 @@ export async function branchTipOf({ request, repo, branch }) {
 	try {
 		const data = await request("GET", `${repoPath(repo)}/branches/${branchPath(branch)}`);
 		return SHA.test(data?.commit?.id ?? "") ? data.commit.id : null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
+/** How many commits came in on the way from commit `from` to commit `to` (issue #1567), or null where the forge does not say. */
+export async function commitsBetweenOf({ request, repo, from, to }) {
+	const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : null);
+	try {
+		return count((await request("GET", `${repoPath(repo)}/compare/${from}...${to}`))?.total_commits);
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -274,16 +291,23 @@ export const readChangeSet = (args) => readGitChangeSet(args);
  */
 const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse(text)) ? Date.parse(text) : null);
 const idOf = (user) => (Number.isSafeInteger(user?.id) ? user.id : null);
+/**
+ * When a pull request was opened and merged and the commit that merged it (issue #1308), in GitHub's read's shape. Measured on
+ * Forgejo 15.0.13 on 2026-12-23 (worker/test/fixtures/outcome-lab/forgejo.json) for all five merge styles; a fast-forward's
+ * merge commit is the pull request's own head.
+ */
+const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged === true ? timeOf(pr.merged_at) : null, mergeCommit: pr.merged === true && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null });
 
 /**
  * The newest pull request whose head is `branch` on the run's own repository, open first, else one that ended, in GitHub's
  * read's shape. Measured: the base and head lookup answers a merged or closed pull request, and goes on answering the
- * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`).
+ * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`). `{ ambiguous: true }`
+ * where that list did not say: more open pull requests than are read, or two on the branch.
  */
 export async function findWorkPullRequest({ request, repo, branch }) {
-	const open = await findJobPullRequest({ request, repo, branch });
-	if (open?.ambiguous) return null;
-	if (open !== null) return { number: open.number, state: "open", draft: open.draft, head: open.head, base: open.base, authorId: open.authorId };
+	const open = await openPullRequestOf({ request, repo, branch });
+	if (open?.ambiguous) return open;
+	if (open !== null) return { number: open.number, state: "open", draft: open.draft === true, head: open.head.sha, base: open.base?.ref ?? null, authorId: idOf(open.user), ...lifeOf(open) };
 	const base = await defaultBranchOf({ request, repo });
 	if (base === null) return null;
 	let pr;
@@ -294,7 +318,7 @@ export async function findWorkPullRequest({ request, repo, branch }) {
 		throw error;
 	}
 	if (pr?.head?.ref !== branch || pr.head.repo?.full_name?.toLowerCase() !== String(repo).toLowerCase() || !Number.isSafeInteger(pr.number) || !SHA.test(pr.head.sha ?? "")) return null;
-	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: idOf(pr.user) };
+	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: idOf(pr.user), ...lifeOf(pr) };
 }
 
 /**
@@ -314,7 +338,7 @@ export async function lookPullRequestOf({ request, repo, number }) {
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === true ? "clean" : pr.draft === true || pr.mergeable !== false ? "unknown" : "refused";
-	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login) };
+	return { etag: null, number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: idOf(pr.user), headRepo: typeof pr.head.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login), ...lifeOf(pr) };
 }
 
 /**
@@ -413,6 +437,41 @@ export async function pushedByOf({ request, repo, branch, head }) {
 			return sha === head ? idOf(last.act_user) : null;
 		}
 		return null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
+/*
+ * Issue #1308, the reads only the outcome follower makes, in GitHub's shape. Measured on Forgejo 15.0.13 on 2026-12-23
+ * (worker/test/fixtures/outcome-lab/forgejo.json). What they answer is matched in memory and dropped.
+ */
+
+/**
+ * The paths a pull request changes, one page: `{ paths, whole }`, or null when unread. An instance may page below what is asked
+ * for and says so only in a header this request drops, so `whole` is whether the page holds as many files as the pull request
+ * says it changes (`changedFiles`); a count nobody read is not whole.
+ */
+export async function pullRequestPathsOf({ request, repo, number, changedFiles = null }) {
+	let data;
+	try {
+		data = await request("GET", `${repoPath(repo)}/pulls/${number}/files?limit=${PAGE}`);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	if (!Array.isArray(data)) return null;
+	return { paths: pathsOf(data), whole: Number.isSafeInteger(changedFiles) && data.length === changedFiles };
+}
+
+/**
+ * One page of the default branch's newest commits, in GitHub's read's shape. Forgejo's own `since` is not asked for: the page
+ * is newest first, and the caller knows from the merge commit itself whether it reaches back far enough.
+ */
+export async function defaultBranchCommitsOf({ request, repo }) {
+	try {
+		return commitsOf(await request("GET", `${repoPath(repo)}/commits?limit=${PAGE}&stat=false&verification=false&files=false`));
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;

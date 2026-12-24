@@ -27,6 +27,9 @@ A size isolates **memory and CPU**, and nothing else.
 - **Memory is a hard limit.** A job holds at most its `memory`, with no swap beyond it, and a job that needs more is
   stopped alone (`oom-killed`) while its neighbours keep running. Docker with `SwapLimit` false cannot hold the swap
   part; doctor warns there.
+- **A sandbox that waits for an answer keeps its memory, and no slot and no CPU.** Its `memory` stays counted in the host
+  budget ([a sandbox that waits](questions.md#a-sandbox-that-waits)). When a job does not fit, the one that has waited longest
+  is put to sleep and its memory is free.
 - **CPU is shared by weight, inside a ceiling.** Under contention a job with more `cpus` gets more CPU than one with
   fewer. No single job may use more than the host's CPU budget, and all jobs together stay inside it where the
   [CPU reserve](#5-the-cpu-reserve-across-all-jobs) is in place.
@@ -45,18 +48,97 @@ A size isolates **memory and CPU**, and nothing else.
 
 `pi-dispatch doctor` reads filesystem capacity for `PI_JOBS_DIR`, `PI_SANDBOX_DIR`, `PI_LOGS_DIR`
 and `PI_ARTIFACTS_DIR`, with the same defaults as the worker. Each line shows MiB available to the
-worker account, total MiB and the free percentage. Less than 15% available is a warning, not a
-job-start gate. Run doctor as the worker account so reserved blocks and directory access match.
+worker account, total MiB and the free percentage. Below the clean-up mark (15% or 30 GB, [below](#a-machine-keeps-its-own-disk-free)) is a
+warning. Run doctor as the worker account so reserved blocks and directory access match.
 If a directory does not exist yet, doctor measures its nearest existing ancestor and says so.
 A permission error, I/O error or unsupported capacity read warns that space is unknown.
 
 These are filesystem readings, not directory sizes. Several lines can describe the same disk;
-do not add them together. They do not measure free space inside a Docker Desktop or OrbStack VM.
-For Docker's images, containers, volumes and build cache, inspect `docker system df` separately;
-that command reports usage, not the VM filesystem's free space.
+do not add them together. Docker's own disk, which can be inside a Docker Desktop or OrbStack VM, has
+a line of its own below them, from what the worker last read.
 
-This observation does not add size-based sweeping, image or build-cache pruning, automatic pause,
-or host-failure retries. Retention remains time-based, and one job can still fill the disk.
+## A machine keeps its own disk free
+
+Images, build cache, kept sandboxes and the files of runs fill a machine until no job can start. The worker looks at its
+disks every five minutes, and at Docker's own disk too, and cleans up by itself.
+
+**Below 15% or 30 GB free**, whichever is less, it removes, in this order, until there is room again:
+
+1. Kept sandboxes, the oldest first, also before their time is over. One you pinned stays, and so does one a question is open on.
+2. Files of runs whose time is over. Nothing younger goes.
+3. Job images nothing names any more. The version before the one you use stays, so you can go back.
+4. Docker's build cache that was not used in the last 72 hours.
+
+**It removes only its own images**: the ones `pi-dispatch up` or `doctor --fix` pulled on this machine, and the ones a person
+ticked. The console's page to tick one on is not there yet, so until it is only the first kind goes. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
+stays as long as an automation (also one that is switched off), a resident, a kept sandbox, a job in line, an open question or `PI_JOB_IMAGE` names it, or
+a container uses it, also a stopped one. If Docker, the triggers file, the kept sandboxes or the queue could not be read, or a file of
+them is missing, no image goes. If you have no triggers file at all, no image goes either: write one with an empty list, `{ "version": 1, "triggers": [] }`.
+
+Each thing goes only for the full disk it is on: a full logs disk removes no sandbox. After each clean-up the worker rests 15 minutes.
+
+**Two deployments on one Docker** leave each other's images alone. Each keeps a small empty volume on that Docker
+(`pi-dispatch-images-...`) that says which images it uses, written again within half a minute after your triggers, projects or pulled images change. An image both pulled goes for
+neither. Remove the volume of a deployment that is gone, or its images stay for ever. Never remove that of one that still runs.
+
+**Below 5% or 10 GB free**, whichever is less, this machine starts no new job. Running jobs finish, and jobs in line wait or go to another
+machine. No queue is paused. It starts jobs again by itself a quarter above that limit, at least 2 GB above it, also after a restart in between.
+You get at most one notice a day for a disk, through [`PI_ON_FAILURE`](notifications.md#pi_on_failure-one-command-wired-by-you):
+`host-disk-docker failed disk-critical <host>`, with the disk in the first word. `pi-dispatch status` names the machine under `diskHolds`, and
+the console says it on Fleet and on the overview.
+
+Each disk has its own numbers:
+
+| Disk | Cleans up below | Starts no job below | Starts jobs again at |
+|---|---|---|---|
+| 1 TB | 30 GB | 10 GB | 12.5 GB |
+| 460 GB | 30 GB | 10 GB | 12.5 GB |
+| 60 GB | 9 GB | 3 GB | 5 GB |
+| 20 GB | 3 GB | 1 GB | 3 GB |
+| 10 GB | 1.5 GB | 0.5 GB | 1.5 GB |
+
+The limit is always under the clean-up mark. If your settings ask for more, it starts at four fifths of that mark, and doctor says so.
+
+After `docker system prune -a` Docker may have no image left to measure its disk with. A machine that held its jobs then keeps
+holding them, and doctor asks you to pull the job image. If Docker or Podman does not answer for a whole day, its disk holds no job any more.
+
+On a disk under 20 GB, 2 GB above the limit would be more than the clean-up asks for. There jobs start again at the clean-up mark, 15%.
+
+On a disk that other files fill, cleaning may not be enough: the machine then keeps
+holding its jobs until you free space or lower the mark. **Before you upgrade, check the disk**: a machine that is
+under 5% or 10 GB free starts no job after the upgrade.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PI_DISK_LOW_PERCENT` | 15 | Clean up below this percentage free. `0` never cleans up for the disk's sake |
+| `PI_DISK_LOW_GB` | 30 | Or below this many GB, where that is less. `0` is the percentage alone |
+| `PI_DISK_CRITICAL_PERCENT` | 5 | Start no new job below this percentage free. `0` never holds a job |
+| `PI_DISK_CRITICAL_GB` | 10 | Or below this many GB, where that is less. `0` is the percentage alone |
+| `PI_BUILD_CACHE_KEEP_HOURS` | 72 | Build cache used within this many hours stays |
+
+These work at every `PI_SWEEP_INTERVAL_HOURS`, `0` included: that setting says how often old things go by their age. Images whose
+time is over also go on that timed sweep, on a disk with room too.
+
+`pi-dispatch doctor` shows how much each part uses, what may go, which images would go and why the others stay. What was
+removed is pulled or built again when a job needs it.
+
+On Podman the worker looks at the disk, removes kept sandboxes and old files, and holds jobs, but it does not remove images or cache.
+
+### When Docker stops while a job runs
+
+A job that ran when Docker stopped, or when the disk had no room at all (under 1% or 2 GB), did not fail by itself. Its issue says that the
+machine stopped it, and the job goes back in line **once**, by itself, when Docker has answered for half a minute.
+
+**Only when the machine did cut it short.** A container can finish its work, and push it, while Docker is away. When Docker is back, the
+worker looks: a container that still runs is stopped, and one that Docker says was killed counts too. Where nothing shows it, the
+job does not run again. Its issue says so, and you decide. A job that you killed or cancelled, that ran out of time or out of
+memory, never runs again by this.
+
+It keeps the run it was counted for, so a limit on runs counts it once. If it fails that way again, it ends as failed. After a day without
+its machine it ends as failed too, also when Docker is still down. Until then its page says "Waits for its machine", and you
+can cancel it there or with `pi-dispatch cancel <job>`.
+
+Such a run did use tokens before it was stopped, and the new run uses its own.
 
 ## How many CPUs a job's tools see
 

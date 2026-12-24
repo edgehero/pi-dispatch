@@ -59,15 +59,26 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.match(start, /const mergeGateStore = makeMergeGateStore\(\{ redis \}\);/);
 	assert.match(start, /permissions: \{ contents: "read", metadata: "read" \}/, "the review's fetch can read one repository and nothing more");
 	// Issue #1310: under the head's own key for an automation's own review, the run's for a grant's (`reviewJobIdOf`).
-	assert.match(start, /enqueueReview: \(reference\) => enqueueMergeReviewJob\(runtimeQueue, reference, \{ jobId: reviewJobIdOf\(reference\) \}\)/);
+	// Issue #1321: and on the queue its venue and labels lead to, which `makeReviewStart` keeps before the add.
+	assert.match(start, /const reviewStart = makeReviewStart\(\{ store: mergeGateStore, placement: ownPlacement, onShared: async \(jobId\) => Boolean\(await runtimeQueue\.getJob\(jobId\)\), enqueue: \(queue, reference, opts\) => enqueueMergeReviewJob\(queueNamed\(queue\), reference, opts\) \}\);/);
+	assert.match(start, /const ownPlacement = makeOwnPlacement\(\{ readFleet: \(\) => readLiveHosts\(redis, \{ now, prune: false \}\), now \}\);/);
+	// A follow-up and a drive's start: placed, asked after, held for a pause and added by their claim's queue.
+	for (const [part, more] of [[start.slice(start.indexOf("makeFollowUpsFn({"), start.indexOf("makeFollowUpsFn({") + 6_000), /jobState: async \(jobId, queue\) => \{\n\t\t\tconst job = await queueNamed\(queue\)\.getJob\(jobId\);/], [start.slice(start.indexOf("makeDriveStarter({"), start.indexOf("makeDriveStarter({") + 2_500), /\n\t\tbusyRefs,/]]) for (const wired of [/enqueue: \(kind, fields, queue\) => enqueueLateForgeJob\(queueNamed\(queue\), kind, fields\),/, /queuePaused: ownQueuePaused,/, /placement: ownPlacement,/, more]) assert.match(part, wired);
+	assert.match(start, /const driveQueues = makeDriveQueues\(\{ every: everyJobQueue, before: \(\) => \(cronQueue === runtimeQueue \? \[runtimeQueue\] : \[runtimeQueue, cronQueue\]\), runs: /);
+	assert.match(start, /const busyRefs = async \(\) => \{\n\t\tconst queues = await driveQueues\(\);/, "an item worked on another machine is being worked");
+	assert.match(start, /const ownQueuePaused = makeOwnQueuePaused\(\{ shared: runtimeQueue, queueNamed \}\);/);
+	assert.match(start, /enqueueReview: reviewStart\.ask,\n\t\treviewAway: reviewStart\.away,/);
 	assert.equal([...start.matchAll(/onReview: reviewNote,/g)].length, 2, "the gate's deadline and the review's verdict note the same work record (issue #1310)");
 	assert.match(start, /enqueueStep: \(step, subject\) => enqueueMergeGateJob\(runtimeQueue, step, subject, \{ jobId: mergeGateJobId\(subject\.runId, step\) \}\)/);
 	assert.match(start, /store: mergeGateStore,\n\t\t\/\/[^\n]*\n\t\tstopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,\n\t\tenqueueStep:/, "a switched-off gate's review is not run, nor one under the stop every worker reads");
 	assert.equal([...start.matchAll(/stopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,/g)].length, 2, "the gate and the review read the same stop (issue #1228)");
 	assert.match(start, /\n\t\t\tmergeReview,\n/, "handed to the pickup");
 	// Issue #1568: one list of what is settled, for the review and for every run of an item.
-	assert.match(start, /const settledAnswers = makeSettled\(\{ store: workStore, log \}\);/);
-	assert.match(start, /\n\t\tsettledOn: \(item\) => settledAnswers\.forReview\(item\),\n/);
+	assert.match(start, /const settledAnswers = makeSettled\(\{ store: workStore, projectOf: \(scope\) => projectOf\(scope, projects\.current\), goalAnswers: makeGoalAnswers\(\{ decisions: \(project\) => roadmapStore\.decisions\(project\), log \}\), log \}\);/);
+	assert.match(start, /\n\t\tsettledOn: \(item, scope\) => settledAnswers\.forReview\(item, scope\),\n/);
 	assert.match(start, /\n\t\t\tsettled: settledAnswers,\n/);
+	// Issue #1573: a person's test is asked through the question runtime, and the sweep that expires a question runs once it stands.
+	assert.match(start, /\n\t\tonYours: \(seen\) => askReviewTodo\(seen\),\n/);
+	assert.match(start, /const stands = await questionRuntime\.askForReview\(options\);\n\t\t\tif \(stands\) startQuestionSweep\(\);/);
 	assert.match(start, /\n\t\t\t\tmergeReview,\n/, "handed to the preparer");
 });

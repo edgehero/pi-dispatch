@@ -152,7 +152,9 @@ export const PROJECT_VIEW_ACTIONS = [
 
   entry("project-view-propose", async (body, ctx) => {
     const { project: id, spec: sent } = body ?? {};
-    if (roleOf(ctx) === "person") return { refusal: "a person makes a view with New view; a proposal is an agent's, for a person to adopt" };
+    // A proposal of the Assistant's that waited for the person's Confirm is made in their session, and stays the Assistant's: they adopt it as any other.
+    const chat = roleOf(ctx) === "person" && typeof ctx.asked?.chat === "string";
+    if (roleOf(ctx) === "person" && !chat) return { refusal: "a person makes a view with New view; a proposal is an agent's, for a person to adopt" };
     const project = projectFor(id, ctx);
     const spec = specOf(sent);
     const got = await stateFor(ctx, project.id);
@@ -163,10 +165,10 @@ export const PROJECT_VIEW_ACTIONS = [
     if (adoptedOf(got.held, spec.id)?.digest === digest) return { unchanged: `${project.id} already has this view; nothing was changed` };
     return {
       target: `project-view:${project.id}:proposals`,
-      payload: { project: project.id, spec },
+      payload: { project: project.id, spec, ...(chat ? { chat: true } : {}) },
       summary: [`Propose the view ${spec.id} for ${project.id}`, ...shapeLines(spec), "It shows nothing until a person adopts it, and goes after 30 days", "Audited as project-view-propose, and in the views' own audit rows"],
     };
-  }, async ({ payload: p }, ctx) => outcomeOf(await ctx.a.projectViews.propose(p.project, p.spec, { by: actorOf(ctx) }), "the proposal")),
+  }, async ({ payload: p }, ctx) => outcomeOf(await ctx.a.projectViews.propose(p.project, p.spec, { by: p.chat === true ? { kind: "chat" } : actorOf(ctx) }), "the proposal")),
 
   entry("project-view-adopt", async (body, ctx) => {
     const { project: id, proposal: key, digest, as: name, replace: over } = body ?? {};

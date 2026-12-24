@@ -31,7 +31,7 @@ const fallbackLine = plan => {
   const others = Object.keys(PROVIDER_KEY_NAMES).filter(provider => !plan.aliases.includes(provider) && PROVIDER_KEY_NAMES[provider].includes(plan.fallbackKey)).sort();
   return `Future ${plan.provider} jobs use ${plan.key} instead of ${plan.fallbackKey}, which pi reads only while ${plan.key} is unset. The write leaves ${plan.fallbackKey} in place${others.length ? `, since pi can still read it for ${others.join(", ")}` : ""}.`;
 };
-const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks", "write-env": "Write the key in the deployment's .env" });
+const EFFECT_WORDS = Object.freeze({ "write-worker-unit": "Write the worker user service", "write-receiver-unit": "Write the receiver user service", "start-worker": "Start the worker", "start-receiver": "Start the receiver", "stop-worker": "Stop the worker", "stop-receiver": "Stop the receiver", "restart-worker": "Restart the worker", "restart-receiver": "Restart the receiver", "write-stack-files": "Write the deployment's runtime stack files", "start-valkey": "Start the deployment's Valkey", "start-proxy": "Start the deployment's egress proxy", "start-keeper": "Start the rootless network keeper", "write-provider-key": "Write the provider API key once", "publish-doctor": "Run non-live doctor and publish its sanitized checks", "write-env": "Write the key in the deployment's .env", "restart-valkey": "Start Valkey again" });
 export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS.map(reason => [reason, {
   "setup-busy": "Another setup operation holds the deployment lock. Wait for it. After a crash, inspect its PID and external effects on the host; remove .pi-dispatch-setup.lock only when no setup operation remains.",
   "provider-shadowed": "Another credential source takes precedence; use the host's terminal to review it.",
@@ -44,6 +44,10 @@ export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS
   "missing-receiver": "Install the receiver package on this host before starting its service.",
   "process-timeout": "The host operation timed out. Some effects may have landed; inspect the host before retrying.",
   "plan-stale": "The deployment changed since preview. Preview it again.",
+  "valkey-by-hand": "No Valkey that pi-dispatch started runs on this machine, or its published ports were set by hand. Change where it listens where it was started, such as the compose file. Nothing was changed.",
+  "valkey-no-password": "Valkey has no password of at least 16 characters here, so it is not opened to a network. Run pi-dispatch up, which gives it one. Nothing was changed.",
+  "valkey-not-back": "Valkey did not come up on the new address, and the old one was put back where that was possible. Run pi-dispatch doctor on this machine, and pi-dispatch up if Valkey is away.",
+  "invalid-value": "That value cannot be used here. For Valkey's address: one IPv4 address this machine has, on a private network. Nothing was changed.",
 }[reason] ?? `Host setup reports ${reason}. Inspect the deployment with pi-dispatch doctor or use its terminal command.`])));
 const problem = (refusal, status = 409) => ({ refusal, status });
 const invalid = (text, partial = false) => ({ invalid: text, ...(partial ? { partial: true } : {}) });
@@ -223,7 +227,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
       if (privateEntry.session.id !== session?.id || privateEntry.action !== action || privateEntry.expiresAt <= now() || !authorized(session)) return invalid("The setup sign-in, action or private preview changed. Preview again.");
       active.set(ref, { session: privateEntry.session, controller });
       if (action.startsWith("setup-viewer-")) {
-        viewerLock = acquireSetupLock(deployment, { fs, random });
+        viewerLock = acquireSetupLock(deployment, { fs, random, by: "console" });
         if (viewerLock.refusal) return invalid("Another host setup operation holds this deployment lock, or the deployment cannot be verified. Inspect the host and preview again after it finishes.");
         if (!authorized(session)) return invalid("The setup sign-in ended before the viewer write. Nothing was changed.");
         if (action === "setup-viewer-revoke") {

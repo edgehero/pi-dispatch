@@ -56,6 +56,8 @@ const silent = () => new Promise(() => {});
 const READS = {
   "fleet.snapshot": ["valkey", () => ({ ...fileViewsFixture({ pinned: false }), queue: { counts: {}, fleetDegraded: null }, hostBudgets: [{ name: "build3", jobs: "[]", jobsMore: "0" }], parked: [{ jobId: "gh-9", kind: "github", target: "acme/web#9", parkedAt: NOW - 3_600_000, ageMs: 3_600_000, pendingScan: { jobId: null } }], runs: [], schedulers: [], waiting: { rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false } })],
   "fleet.parkedCount": ["valkey", () => 2],
+  // Issue #1271: what the hosts keep, asked of each over its own channel.
+  "fleet.keptFiles": ["bound", () => ({ entries: [], next: null, hosts: [{ name: "build3", self: true, state: "read", cut: false, unread: 0 }], stopped: [], registry: "read" })],
   // Issue #1394: the named locks of the Locks tab.
   "fleet.locks": ["bound", () => ({ locks: [], unread: false, unreachable: false })],
   "fleet.transcriptMeta": ["valkey", () => ({ exists: true, ended: true, outcome: "completed", length: 3, lastId: "1730000000000-0" })],
@@ -80,7 +82,7 @@ const READS = {
   "fleet.runsWindow": ["bound", () => ({ at: NOW, floor: false, partial: false, byOutcome: {}, byProject: [], projectsMore: 0, byReason: {}, values: {}, spentMicros: 0, unpriced: 0 })],
   // Issue #1355: what the workers read of a project's skills, and whether a person's page asks for them again.
   // Issue #1240: a project's councils, and one of them.
-  "councils.ofProject": ["valkey", () => ({ rows: [], more: 0, unreadable: 0, day: null, tallies: {} })],
+  "councils.ofProject": ["valkey", () => ({ rows: [], more: 0, unreadable: 0, day: null })],
   "councils.one": ["valkey", () => ({ none: true })],
   "skills.read": ["valkey", () => ({ repositories: new Map(), hosts: new Map(), asks: new Map() })],
   hostLoads: ["valkey", () => ({ hosts: [], more: 0 })],
@@ -155,6 +157,8 @@ const BOUNDS = {
   "fleet.runsWindow": [RUN_MIRROR_READ_MS, (opts) => opts?.timeoutMs, Infinity],
   "fleet.triggerSkew": [TRIGGER_SKEW_READ_MS, (index, waiting, opts) => opts?.timeoutMs],
   "fleet.followUpTotals": [FOLLOW_UPS_READ_MS, (_detail, opts) => opts?.timeoutMs],
+  // Issue #1271: the list hands each host's answer the page's `within`.
+  "fleet.keptFiles": asks(ARTIFACTS_READ_MS, 0),
   // Issue #1394: the Locks tab's read, bounded like the skew check.
   "fleet.locks": [LOCKS_READ_MS, (opts) => opts?.timeoutMs],
   zeroTouch: asks(ZERO_TOUCH_STORE_MS, 0),
@@ -272,7 +276,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     hostLoads: read("hostLoads"),
     answerer: { read: read("answerer.read") },
     gatewayView: read("gatewayView"),
-    sandboxes: { hosts: () => ({ config: null }), read: read("sandboxes.read"), workspace: read("sandboxes.workspace") },
+    sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), read: read("sandboxes.read"), workspace: read("sandboxes.workspace") },
     zeroTouch: read("zeroTouch"),
     zeroTouchRuns: read("zeroTouchRuns"),
     triggerFireCheck: read("triggerFireCheck"),
@@ -393,6 +397,7 @@ const CASES = [
   // Its pages are asked at once: the query names the host, so nothing of the resident's own files is waited for.
   { page: "artifact", qs: "resident=triage&name=decisions.html&host=build3", label: "a resident's page", starts: { "fleet.residentPages": [0] } },
   { page: "artifact", qs: "id=gh-1&name=report.html", label: "a run's file" },
+  { page: "kept-pages" },
   { page: "chat", qs: "conv=c0123456789abcdef", label: "a conversation" },
   // Issue #1324: the starters pages read each machine's published copy first, which a row names when it differs.
   { page: "starters", starts: { starters: [1] } }, { page: "starter", qs: "name=dev-team", starts: { starters: [1] } },
@@ -524,7 +529,7 @@ test("each read that takes a bound is handed what is left of the page's deadline
   const recovered = CASES.find((one) => one.label === "a replica that was recovered");
   const handoffs = [
     { read: "fleet.runsPage", page: "runs" }, { read: "fleet.runsWindow", page: "runs", own: D }, { read: "zeroTouchRuns", page: "runs", qs: "touched=1&days=30" },
-    { read: "zeroTouch", page: "zero-touch" }, { read: "answerer.read", page: "parked" }, { read: "updates", page: "updates" }, { read: "hostCapacity", page: "host", qs: "name=build3" },
+    { read: "zeroTouch", page: "zero-touch" }, { read: "zeroTouch", page: "runs" }, { read: "fleet.keptFiles", page: "kept-pages" }, { read: "answerer.read", page: "parked" }, { read: "updates", page: "updates" }, { read: "hostCapacity", page: "host", qs: "name=build3" },
     { read: "fleet.runById", page: "run", qs: "id=gh-1" }, { read: "fleet.runById", page: "sandboxes", qs: "id=gh-1" },
     { read: "setup", page: "setup", after: "fleet.snapshot" }, { read: "setup", page: "connections", after: "fleet.snapshot" }, { read: "connections", page: "connections", after: "fleet.snapshot" },
     { read: "modelsView", page: "models", after: "fleet.snapshot" }, { read: "projectView", page: "project", qs: "id=web", after: "fleet.snapshot" }, { read: "triggerList", page: "automation", after: "fleet.snapshot" },
@@ -667,8 +672,8 @@ test("a run whose record is in this host's files is drawn on a Valkey that answe
   assert.deepEqual([data.children, data.childrenIncomplete], [[], true], "the reader's own answer: this host's runs, the mirror not reached");
   // Everything only Valkey answers was asked for at the start, beside the record or as soon as it was read, and is the
   // read that failed; none of it was asked for after the deadline.
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(9).fill(0));
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "gatewayView", "hostLoads", "sandboxes.workspace"]);
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(10).fill(0));
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "fleet.workTitles", "gatewayView", "hostLoads", "sandboxes.workspace"]);
   assert.deepEqual(data.transcript, { unreachable: true, exists: false });
   for (const field of ["progress", "inbox", "chat", "rerunCheck"]) assert.deepEqual(data[field], { unreachable: true }, field);
   assert.deepEqual(data.sandboxCheck, { elsewhere: true }, "what the files answer is drawn as read");
@@ -730,6 +735,8 @@ const STARTS = {
   // Issue #1358: New task's own two, beside the board's snapshot.
   newTask: [0], "newTask.read": [0],
   "fleet.snapshot": [0], "fleet.parkedCount": [0], "fleet.transcriptMeta": [0], "fleet.inbox": [0], "fleet.runById": [0], "fleet.runsPage": [0], "fleet.runsWindow": [0],
+  // Issue #1271: the Kept pages list's own read.
+  "fleet.keptFiles": [0],
   // Issue #1394: the Locks tab's read, beside the snapshot.
   "fleet.locks": [0],
   hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
@@ -767,11 +774,11 @@ test("a page takes its longest chain of reads, not their sum: on every page each
     assert.equal(got.took, chain * T, `${nameOf(c)}: back after its longest chain of ${chain}`);
     assert.ok(!Object.hasOwn(got.data, "deadlineSpent"), `${nameOf(c)}: nothing is cut`);
   }
-  // In numbers: the page of a run that goes on as a recovery asks fourteen reads of half a second each. One after
-  // another that is seven seconds, more than the deadline; its longest chain is three, a second and a half.
+  // In numbers: the page of a run that goes on as a recovery asks fifteen reads of half a second each. One after
+  // another that is seven and a half seconds, more than the deadline; its longest chain is three, a second and a half.
   const c = CASES.find((one) => one.label === "a run that goes on as a recovery");
   const got = await loaded(c.page, queryOf(c), OP, { answers: c.answers, without: c.without, takes: T });
-  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [14, 1_500]);
+  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [15, 1_500]);
 });
 
 test("the Insights assembly is started as soon as the load has read its clock, before anything else of the load: its window and the page's instant stay together", async () => {

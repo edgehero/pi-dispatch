@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { BACKEND_NAMES, servesOf, SERVES } from "@edgehero/pi-dispatch/backends";
 import { SERVES_TEXT, CUSTODY_TEXT, venueCustody } from "../src/read-model.mjs";
 import { phases, noProgress } from "../src/console/kit.mjs";
-import { runChat, runSummary, runSandbox, runTranscriptState, runHeadline, runRest, runTail, runSecrets, runModels, runResources, runCostPanel } from "../src/console/panels/run.mjs";
+import { runChat, runEndedProps, runDid } from "../src/console/panels/run.mjs";
+import { runActs, runAttempt, runCouldRead, runLiveFacts, runLiveProgress, runRefused, runTranscriptState, runWorkspace } from "../src/console/panels/run-live.mjs";
 import { pagePanels, renderPage, loadPageData } from "../src/console/pages.mjs";
 import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
@@ -32,13 +33,12 @@ test("#739 running without stream and parked expired transcript use truthful loc
   const kept = String(runChat(view({ ...parked.data, transcript: { exists: true } })));
   assert.match(kept, /<div data-run-question><\/div>/);
   assert.doesNotMatch(kept, /agent question text/);
-  assert.match(String(runTail(view({ ...parked.data, transcript: { exists: true } }))), /<div data-run-tail><\/div>/);
 });
 
 test("#739 cancelled before start collapses unused panels; saved sessions alone offer a fork", () => {
   const refused = view({ run: { record: record({ outcome: "policy", reason: "operator-cancel", budgetReserved: false, exitCode: null, tokens: null }) } });
-  assert.match(String(runRest(refused)), /Nothing ran/);
-  for (const render of [runCostPanel, runResources, runTail]) assert.equal(String(render(refused)), "");
+  assert.match(String(runRefused(refused)), /<h2>Cancelled before it started<\/h2>.*Nothing was spent\. It never started, so there is no workspace to open\./s);
+  for (const render of [runAttempt, runCouldRead, runWorkspace, runLiveProgress, runTranscriptState]) assert.equal(String(render(refused)), "");
   const fork = (session) => String(runChat(view({ run: { record: record({ session }) }, chat: { state: "finished", mode: "fork" } })));
   assert.match(fork({ resumed: false, reason: "promote-failed", bytes: 22 }), /no saved transcript to fork/);
   assert.doesNotMatch(fork(null), /data-copy/);
@@ -47,21 +47,21 @@ test("#739 cancelled before start collapses unused panels; saved sessions alone 
 
 test("sandbox words come from every venue's declarations and credential custody; retained deadline is shown", () => {
   for (const backend of BACKEND_NAMES) {
-    const out = String(runSandbox(view({ run: { record: record({ backend }) } })));
+    const out = String(runCouldRead(view({ run: { record: record({ backend }) } })));
     for (const key of SERVES) assert.ok(out.includes(SERVES_TEXT[key][servesOf(backend)[key]].replace(/'/g, "&#39;")), `${backend}: ${key}`);
     assert.ok(out.includes(CUSTODY_TEXT[venueCustody(backend)].replace(/'/g, "&#39;")), backend);
   }
-  const kept = String(runSandbox(view({ run: { record: record() }, sandboxCheck: { retained: true, until: AT + 60_000 } })));
+  const kept = String(runWorkspace(view({ run: { record: record() }, sandboxCheck: { retained: true, until: AT + 60_000 } })));
   assert.match(kept, /until <time datetime="2026-10-28T10:01:00.000Z"/);
-  assert.match(String(runSandbox(view({ run: { record: record() }, sandboxCheck: { retained: false, why: "swept" } }))), /swept/);
+  assert.match(String(runWorkspace(view({ run: { record: record() }, sandboxCheck: { retained: false, why: "swept" } }))), /swept/);
 });
 
 test("title cancel guard, trigger numbering and turn budget use the shared state and record facts", () => {
   const v = view({ activeRun: { target: "acme/web#42", host: "mini1", maxTurns: 40 }, chat: { state: "active", jobState: "active", mode: "live" }, run: { missing: true } });
-  assert.match(String(runHeadline(v)), /data-action="cancel-active"/);
-  assert.doesNotMatch(String(runHeadline({ ...v, role: "viewer" })), /data-action/);
-  assert.doesNotMatch(String(runHeadline({ ...v, readOnly: true })), /data-action/);
-  const summary = String(runSummary(view({ run: { record: record({ triggerIndex: 0, triggerType: "comment", turns: 14, maxTurns: 40 }) } })));
+  assert.match(String(runActs(v)), /data-action="cancel-active"/);
+  assert.doesNotMatch(String(runActs({ ...v, role: "viewer" })), /data-action/);
+  assert.doesNotMatch(String(runActs({ ...v, readOnly: true })), /data-action/);
+  const summary = String(runEndedProps(view({ run: { record: record({ triggerIndex: 0, triggerType: "comment", turns: 14, maxTurns: 40 }) } })));
   assert.match(summary, /row 1/);
   assert.match(summary, /14 of 40/);
 });
@@ -72,15 +72,15 @@ test("run page has one fixed panel set and static transcript inside the page gri
   const ctx = { query: { id }, session: { name: "ops", role: "operator" }, data };
   const got = await renderPage("run", ctx);
   assert.doesNotMatch(String(got.html), /class="legacy"/);
-  assert.match(String(got.html), /<h1>repeat:/);
-  assert.match(String(got.html), /<section id="p-transcript" data-panel>[\s\S]*?<\/section><div id="transcript"/);
-  assert.match(String(got.html), /class="cols"/);
+  assert.match(String(got.html), /<span aria-current="page">Attempt repeat:/);
+  assert.match(String(got.html), /<section id="p-transcript" data-panel>[\s\S]*?<\/section><details id="transcript"/);
+  assert.match(String(got.html), /class="wf-cols wf-cols--task"/);
   const panels = await pagePanels("run", ctx);
   assert.ok(panels.some((p) => p.id === "p-headline"));
   assert.ok(panels.every((p) => !p.html.includes('id="transcript"')));
 });
 
-test("running facts are loaded only without a record and no extra queue field is serialized", async () => {
+test("running facts are loaded without a record, or beside an earlier try's while the job works again, and no extra queue field is serialized", async () => {
   let called = 0;
   const fleet = { runById: async () => ({ missing: true }), runLiveFacts: async () => { called++; return { target: "acme/web#42", kind: "github", host: "mini1", maxTurns: 40 }; } };
   const data = await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT });
@@ -89,6 +89,8 @@ test("running facts are loaded only without a record and no extra queue field is
   fleet.runById = async () => ({ record: record() });
   await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT });
   assert.equal(called, 1);
+  fleet.jobStatus = async () => ({ found: true, state: "active" });
+  assert.equal((await loadPageData("run", { id: "gh-pulse" }, { fleet, now: () => AT })).activeRun.host, "mini1", "only the job says which machine has it now");
 });
 
 test("the viewer page and panel stream render only the viewer card's panels and never private words or actions", async () => {
@@ -113,8 +115,8 @@ test("a refusal keeps the static transcript outside swaps but its empty state pa
   const panels = await pagePanels("run", ctx);
   assert.equal(panels.find((p) => p.id === "p-transcript").html, "");
   const page = String((await renderPage("run", ctx)).html);
-  assert.match(page, /<section id="p-transcript" data-panel><\/section><div id="transcript"/);
-  assert.match(RUN_CSS, /#p-transcript:empty \+ #transcript \{ display: none; \}/);
+  assert.match(page, /<section id="p-transcript" data-panel><\/section><details id="transcript"/);
+  assert.match(RUN_CSS, /#p-transcript:empty \+ #transcript, #p-transcript:has\(\[data-tx-none\]\) \+ #transcript \{ display: none; \}/);
 });
 
 test("run outcome actions get a full wrapping row so a refused re-run explanation cannot widen a phone", async () => {
@@ -123,22 +125,32 @@ test("run outcome actions get a full wrapping row so a refused re-run explanatio
   assert.match(RUN_CSS, /\.banner__act \.card__sub \{ flex-basis: 100%; overflow-wrap: anywhere; \}/);
 });
 
-test("the parked question leads the main column while live steering stays in the side column", async () => {
-  const ctx = (mode) => ({ session: { role: "operator" }, query: { id: "gh-pulse" }, data: { now: AT, run: { record: record({ reason: mode === "reply" ? "awaiting-input" : null }) }, chat: { state: mode === "reply" ? "parked" : "active", mode, jobState: "active" }, transcript: { exists: true } } });
+test("the table of a run's tool calls has its lines and its room in the card it stands in", async () => {
+  const { RUN_CSS } = await import("../src/console/run-css.mjs");
+  const progress = { turns: 2, steps: 3, failed: 0, interrupted: 0, toolMs: 9_000, longestStepMs: 4_000, phasesDeclared: 0, tools: { bash: 2, read: 1 } };
+  const page = String((await renderPage("run", { query: { id: "gh-pulse" }, session: { name: "ops", role: "operator" }, data: { now: AT, run: { record: record({ progress }) } } })).html);
+  assert.match(page, /<div class="wf-card run-did"><section id="p-wr-did"(?:(?!class="card")[^])*?<table class="grid"/, "the table stands in a card of the one layout");
+  assert.match(RUN_CSS, /\n:is\(\.card, \.wf-card\) \.grid :is\(th, td\) \{ padding: 8px; border-bottom: 1px solid var\(--line\);/);
+});
+
+test("the parked question leads the main column while live steering stands after the transcript", async () => {
+  const ctx = (mode) => ({ session: { role: "operator" }, query: { id: "gh-pulse" }, data: { now: AT, run: { record: record({ reason: mode === "reply" ? "awaiting-input" : null }) }, chat: { state: mode === "reply" ? "parked" : "active", mode, jobState: mode === "reply" ? "completed" : "active" }, transcript: { exists: true } } });
   const parked = String((await renderPage("run", ctx("reply"))).html);
-  assert.match(parked, /class="stack run-main"><section id="p-chat" data-panel>/);
+  assert.match(parked, /class="wf-stack run-main"><section id="p-chat" data-panel>/);
   assert.equal((parked.match(/id="p-chat"/g) ?? []).length, 1);
   const live = String((await renderPage("run", ctx("live"))).html);
-  assert.match(live, /class="stack run-side"><section id="p-chat" data-panel>/);
+  assert.match(live, /class="wf-stack run-main"><section id="p-wr-outcome" data-panel>/);
+  assert.ok(live.indexOf('id="p-chat"') > live.indexOf('id="transcript"'));
 });
 
 
 test("queued jobs claim no sandbox and an unread live venue is unknown rather than a legacy local run", () => {
   const data = { run: { missing: true }, activeRun: { target: "acme/web#42", host: null, backend: null }, chat: { state: "queued", jobState: "waiting" } };
-  assert.equal(String(runSandbox(view(data))), "");
-  const running = String(runSandbox(view({ ...data, chat: { state: "active", jobState: "active" } })));
+  assert.equal(String(runCouldRead(view(data))), "");
+  assert.match(String(runLiveFacts(view(data))), /<dt>Machine<\/dt><dd><span>none yet<\/span>/);
+  const running = String(runLiveFacts(view({ ...data, chat: { state: "active", jobState: "active" } })));
   // Absent, not unread (issue #988): the job is at work and has published no venue yet. It said "could not yet be read".
-  assert.match(running, /This running job has not published its venue yet\. Its host's default is not known here\./);
+  assert.match(running, /<dt>Venue<\/dt><dd><span>not published yet<\/span>/);
   assert.doesNotMatch(running, /could not/);
   assert.doesNotMatch(running, /local run from before|Kept on|Who holds the credentials/);
 });
@@ -147,18 +159,26 @@ test("#1201: once the transcript is gone an operator's page lists the failed too
   const rec = { jobId: "gh-1201", outcome: "failed", host: "mini", startedAt: "2026-12-03T10:00:00.000Z", endedAt: "2026-12-03T10:05:00.000Z" };
   const toolLog = { failed: 12, calls: [{ tool: "bash", line: "npm test <b>x</b>", error: "FAIL\n<script>alert(1)</script>", at: Date.UTC(2026, 11, 3, 10, 4) }, { tool: "?", line: null, error: null, at: null }] };
   const view = (role, transcript) => ({ role, query: { id: "gh-1201" }, data: { run: { record: rec }, transcript, toolLog: role === "operator" ? toolLog : undefined } });
-  const gone = String(runTranscriptState(view("operator", { exists: false })));
+  // Issue #1360: an ended run's stand in What pi did, folded, whether its transcript is still there or not.
+  const gone = String(runDid(view("operator", { exists: false })));
   assert.match(gone, /<b>Failed tool calls\.<\/b> Kept with the run after its transcript: the last 2 of 12\./);
   assert.match(gone, /<p class="tx__line">npm test &lt;b&gt;x&lt;\/b&gt;<\/p>/);
   assert.match(gone, /<pre>FAIL\n&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/pre>/);
   assert.match(gone, /Its error was not kept\./);
   assert.doesNotMatch(gone, /<script>/);
-  assert.doesNotMatch(String(runTranscriptState(view("operator", { exists: true, ended: true }))), /Failed tool calls/, "while the stream lives, the transcript says it");
-  assert.doesNotMatch(String(runTranscriptState(view("viewer", { exists: false }))), /Failed tool calls|npm test/);
+  assert.match(String(runDid(view("operator", { exists: true, ended: true }))), /the last 2 of 12\./);
+  assert.doesNotMatch(String(runTranscriptState(view("operator", { exists: true, ended: true }))), /Failed tool calls/, "said once");
+  assert.doesNotMatch(`${runDid(view("viewer", { exists: false }))}${runTranscriptState(view("viewer", { exists: false }))}`, /the last 2|npm test/);
   const unread = { role: "operator", query: { id: "gh-1201" }, data: { run: { record: rec }, transcript: { exists: false }, toolLog: { unreachable: true } } };
-  assert.match(String(runTranscriptState(unread)), /Its failed tool calls could not be read\./);
+  assert.match(String(runDid(unread)), /Its failed tool calls could not be read\./);
   const none = { role: "operator", query: { id: "gh-1201" }, data: { run: { record: rec }, transcript: { exists: false }, toolLog: { absent: true } } };
-  assert.doesNotMatch(String(runTranscriptState(none)), /failed tool calls/i);
+  assert.doesNotMatch(String(runDid(none)), /Kept with the run|could not be read/i);
+  // A run that asked keeps the page of a run at work, whose transcript line lists them once the stream is gone.
+  const asked = view("operator", { exists: false });
+  asked.data.run = { record: { ...rec, outcome: "completed", reason: "awaiting-input" } };
+  assert.match(String(runTranscriptState(asked)), /Kept with the run after its transcript: the last 2 of 12\./);
+  asked.data.transcript = { exists: true, ended: true };
+  assert.doesNotMatch(String(runTranscriptState(asked)), /Failed tool calls/, "while the stream lives, the transcript says it");
 });
 
 test("#1201: the run page reads the tool log for an operator alone; a viewer's and an agent's page data never hold it", async () => {
@@ -199,7 +219,8 @@ test("#1201: the Loaded card's Used line, an operator's: the skills read, the fl
 });
 
 test("#1201: the hub's load of an operator group reads the tool log, by the record; a viewer group's does not; a continued run draws none", async () => {
-  const { runTranscriptState, skillsUsedRow } = await import("../src/console/panels/run.mjs");
+  const { skillsUsedRow } = await import("../src/console/panels/run.mjs");
+  const { runTranscriptState } = await import("../src/console/panels/run-live.mjs");
   const asked = [];
   const rec = record();
   const fleet = { runById: async () => ({ record: rec }), toolLog: async (id, r) => { asked.push([id, r?.jobId ?? null]); return { failed: 1, calls: [{ tool: "bash", line: "npm test", error: "boom", at: AT }], skills: [], skillsReported: true }; } };

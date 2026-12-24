@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -35,6 +35,8 @@ test("every pick names a golden that exists, with a name of its own", () => {
     assert.ok(CONSOLE_WIDTHS.includes(shot.width), `${shot.file}: a width the console is checked at`);
     assert.ok(CONSOLE_THEMES.includes(shot.theme));
     assert.match(shot.file, /^console-[a-z-]+\.png$/);
+    // What a picture keeps is still on the page: a panel that went leaves a picture nobody can take.
+    for (const [, id] of (shot.selector ?? "").matchAll(/#([\w-]+)/g)) assert.ok(readFileSync(new URL(`fixtures/console/${shot.key}.html`, import.meta.url), "utf8").includes(`id="${id}"`), `${shot.file}: ${shot.key} has #${id}`);
   }
 });
 
