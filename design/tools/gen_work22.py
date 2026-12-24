@@ -47,7 +47,7 @@ def hostadd_page():
                     note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model."), id_="p-wha-install")
     wait = wcard("3. Its first beat", rows_([(sm("clock"), "Not seen yet", "this page looks again every few seconds")]) +
                  note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:") + cmdbox("node --env-file=.env node_modules/.bin/pi-dispatch doctor") +
-                 rows_([("", "NOAUTH or WRONGPASS", "the password in its .env is not Valkey&#39;s"), ("", "ECONNREFUSED or a timeout", "the address is wrong, or a firewall stands between"),
+                 rows_([("", "Valkey answers, and takes no password from it", "the password in its .env is missing or not Valkey&#39;s"), ("", "Valkey reachable, with a cross", "the address is wrong, or a firewall stands between"),
                         ("", "Nothing wrong there", "its name in .env may not be build4. The machines here are build3, mini1, mini2")]), id_="p-wha-wait")
     checks = wcard("4. After it joins", wt([("", False), ("What", False), ("build4", False), ("Others", False)], [
         [mark("ready"), "<b>pi-dispatch</b>", "5.6.1", "the same"], [mark("ready"), "<b>Job image</b>", "pi-job:5.6.1 " + code("4b1e77c09a12"), "the same"],
