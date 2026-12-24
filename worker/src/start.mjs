@@ -132,6 +132,7 @@ import { makeResidentModelStart, residentModelAdmission, residentModelDials, res
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
+import { makeResidentAuditCopy } from "./resident-audit-copy.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
@@ -304,10 +305,13 @@ import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-prefligh
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
+import { openRunSpent as makeRunSpent } from "./run-spent.mjs";
+import { keepStepTimes, withLastStepTimes } from "./step-times.mjs";
 import { makeRunMirror, mirrorWindowMs, readMirroredRecord } from "./run-mirror.mjs";
 import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
 import { isFinalOutcome, makeLateForge, settleInbox } from "./inbox-settle.mjs";
+import { keepInbox } from "./steer-inbox.mjs";
 import { makeHeldSettle } from "./held-settle.mjs";
 import { readProgressKey, readStepsKey } from "./run-progress.mjs";
 import { makeSkillSteps } from "./skill-steps-read.mjs";
@@ -1163,6 +1167,8 @@ export async function startWorker(
 		// Issue #1136: each blessed venue's resident runner, a seam so a wiring test's boot sweep lists nothing and no
 		// runtime CLI is spawned for a resident.
 		makeResidentRunner: makeResidentRunnerFn = makeResidentRunner,
+		// Issue #1382: the audit rows' copier, a seam so a wiring test writes nothing to a Valkey.
+		makeResidentAuditCopy: makeResidentAuditCopyFn = makeResidentAuditCopy,
 		makeResidentReapers: makeResidentReapersFn = (opts) => ({ records: makeResidentRecordsReaper(opts), audit: makeResidentAuditReaper(opts), feeds: makeResidentFeedReaper({ ...opts, residentsDir: opts.residentsDir }) }),
 		// The local event reconciler's loop, a seam so a wiring test sees the removal hook it is started with.
 		startLocalEventReconciler: startLocalEventReconcilerFn = startLocalEventReconciler,
@@ -2501,6 +2507,7 @@ export async function startWorker(
 	// Valkey client the opener is built even with every other reader off (`steer: true`); a job that is not armed hands no
 	// ack consumer and is tailed exactly as before (or not at all).
 	const steerWired = Boolean(redis);
+	const messagesTtlMs = mirrorWindowMs(config.logRetentionDays);
 	const openLiveTranscript =
 		config.liveTranscripts || config.runProgress || runCheckpointer || steerWired
 			? makeLiveTranscriptOpenerFn({ redis, log, transcripts: config.liveTranscripts, progress: config.runProgress, roadmapEdits: Boolean(redis), makeCommenter: makeProgressCommenter, toolLogTtlMs: mirrorWindowMs(config.logRetentionDays), ...(runCheckpointer ? { checkpoint: (args) => runCheckpointer.open(args) } : {}), ...(steerWired ? { steer: true } : {}) })
@@ -2510,6 +2517,8 @@ export async function startWorker(
 	// writes (`durableHost`), the one this host is known by in the fleet: the open key names it.
 	let councilOverruled = null;
 	let councilRunEnded = null;
+	// Issue #1603 (INT-RUN-SPENT-KEY): what a run at work has spent so far, off its runner's signed lines, for its page.
+	const openRunSpent = redis ? (args) => makeRunSpent({ redis, now, log, ...args }) : null;
 	const openInboxRelay = steerWired ? (args) => makeInboxRelayFn({ redis, host: durableHost, now, log, ...args,
 		onDelivered: async ({ runId, id, at }) => {
 			const intent = await touchOutbox.begin({ runId, cause: "steer", at, nonce: id });
@@ -2626,6 +2635,8 @@ export async function startWorker(
 		// the job's own completion path: a slow Valkey may cost a row in a panel and must never hold up a
 		// job that has already finished and already been written to disk. `mirror` never rejects.
 		void runMirror?.mirror(record, sanitizeJobId(record.jobId));
+		// Issue #1603: how long each step of its skill took, for the next run of it. Not awaited, and it never rejects.
+		void keepStepTimes({ redis, job: job.data, record, log });
 		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
 		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
 		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
@@ -3410,6 +3421,7 @@ export async function startWorker(
 				openJobLog,
 				...(openLiveTranscript ? { openLiveTranscript } : {}),
 				...(openInboxRelay ? { openInboxRelay } : {}),
+				...(openRunSpent ? { openRunSpent } : {}),
 				globalPiDir: config.globalPiDir,
 				allowGlobalExtensions: config.allowGlobalExtensions,
 				packagePaths: getPackagePaths,
@@ -3494,6 +3506,7 @@ export async function startWorker(
 		// opener, whose relay writes a steered job's messages as frames on the exec's stdin there (part 2).
 		...(openLiveTranscript ? { openLiveTranscript } : {}),
 		...(openInboxRelay ? { openInboxRelay } : {}),
+		...(openRunSpent ? { openRunSpent } : {}),
 		globalPiDir: config.globalPiDir,
 		allowGlobalExtensions: config.allowGlobalExtensions,
 		packagePaths: getPackagePaths,
@@ -3963,6 +3976,7 @@ export async function startWorker(
 						openJobLog,
 						openLiveTranscript, // issues #643 and #644: null when PI_LIVE_TRANSCRIPTS=0 and PI_RUN_PROGRESS=0 (and no Valkey client, #646)
 						openInboxRelay, // issue #646: the steer inbox relay, null without a Valkey client
+						openRunSpent, // issue #1603: what a run at work has spent, null without a Valkey client
 						globalPiDir: config.globalPiDir, // REQ-GLOBAL-PI-OVERLAY: :ro overlay mount when configured
 						allowGlobalExtensions: config.allowGlobalExtensions,
 						// REQ-GLOBAL-PI-OVERLAY: staged package paths; every job receives them unless its trigger set
@@ -4447,7 +4461,7 @@ export async function startWorker(
 			// record it writes); a steer job's waiting messages are then `late`, never left `queued` until the key expires.
 			const lostError = { reason: "recovery-host-lost" };
 			if (job?.data?.steer === true) {
-				const steered = await settleInbox({ redis, job, error: lostError, log, onLateForge: lateForgeShared });
+				const steered = await settleInbox({ redis, job, error: lostError, log, onLateForge: lateForgeShared, messagesTtlMs });
 				if (steered) lostError.steered = steered;
 			}
 			if (job?.data?.awaitInput === true) await heldSettle({ job, error: lostError, queueName: QUEUE });
@@ -4731,6 +4745,9 @@ export async function startWorker(
 	// the jobs'. A token this worker's own GitHub App minted (`expiryOf`, read from the auth already resolved, never a new
 	// call) is refused as pi-dispatch's own, as is one equal to a forge credential in the worker's environment.
 	const residentAudit = makeResidentAudit({ logsDir: residentLogsDir, host: config.workerName, now });
+	// Issue #1382: those rows, and the CLI's, copied to Valkey behind the file, so a console on any machine shows them. On every
+	// worker, one that runs no resident among them: that it copies is what tells a quiet machine from a silent one.
+	const residentAuditCopy = makeResidentAuditCopyFn({ redis, logsDir: residentLogsDir, host: config.workerName, retentionDays: config.logRetentionDays, now, log });
 	// Issue #1263: the forge seam a resident's item reads take: this worker's own auth (`ensureAuth`), and for each read a
 	// host of that forge whose every request carries the read's deadline signal, so a forge that does not answer is let go.
 	// A forge counts as configured only while this worker holds its sign-in, or a transient failure left a re-resolve
@@ -5102,6 +5119,7 @@ export async function startWorker(
 			settleHeld: heldSettle,
 			// The take inside the park sequence (processor.mjs), which starts the held answer before the parked comment.
 			takeHeld: heldSettle.take,
+			messagesTtlMs, // issue #1603: how long the senders of a run's messages are kept, its record's own life
 			// Issue #1108: a paid model pool check, resolved at pickup like a grouping job.
 			modelPoolCheckRuntime,
 			// Issue #1097: a dispatcher decision, resolved at pickup, collected after its container.
@@ -5411,7 +5429,8 @@ export async function startWorker(
 			checkResidentFolders: (job) => (job?.kind === "local" ? checkResidentFolders(job, { directories: residentDirectoriesNow() }) : null),
 			checkSecretFilesPlacement: (job, { prepared = null } = {}) => checkSecretFilesPlacement(job, { jobsDir: config.jobsDir, globalPiDir: config.globalPiDir, prepared }),
 			// Issue #1355: the steps a job's skill declares, read off its prepared directory, the overlay and the staged packages.
-			skillStepsOf: makeSkillSteps({ globalPiDir: config.globalPiDir, log }),
+			// Issue #1603: and how long each took the last time, for the page of the run that starts.
+			skillStepsOf: withLastStepTimes(makeSkillSteps({ globalPiDir: config.globalPiDir, log }), { redis }),
 			packageCanary: makePackageCanaryRuntime({ globalPiDir: config.globalPiDir, env, host: config.workerName, log, publishFacts: (facts) => publishCanaryFacts(redis, facts) }),
 			prepareWorkspace: makePrepareWorkspaceFn({
 				jobsDir: config.jobsDir,
@@ -5817,7 +5836,9 @@ export async function startWorker(
 		residentHostBudget = worker.hostBudget ?? null;
 		if (Object.values(residentEntriesNow() ?? {}).some((entry) => entry?.worker === config.workerName)) residentsDirUsable();
 		void residentSupervisor.boot();
-		extraClosers.push(residentSupervisor);
+		residentAuditCopy.start();
+		// Issue #1382: the rows the residents' stops write go into the copy too, so its last pass follows them.
+		extraClosers.push({ close: () => Promise.resolve(residentSupervisor.close()).finally(() => residentAuditCopy.close()) });
 
 		// REQ-LOCAL-JOB-VISIBILITY: exactly one terminal line per job, carrying the job id and outcome,
 		// where the operator is already looking. This is the local counterpart of the GitHub issue
@@ -5930,7 +5951,7 @@ export async function startWorker(
 				// forge, about a run that goes on. So they close then only for a job no recovery can continue, whose run ended
 				// with it.
 				if (!settledElsewhere || !isRecoveryArmed(job.data)) {
-					if (job.data?.steer === true) void settleInbox({ redis, job, error: { reason: typeof err?.reason === "string" ? err.reason : "infra" }, log, onLateForge: lateForge });
+					if (job.data?.steer === true) void settleInbox({ redis, job, error: { reason: typeof err?.reason === "string" ? err.reason : "infra" }, log, onLateForge: lateForge, messagesTtlMs });
 					// Issue #638: the same for an awaitInput run's held replies; a failure never parked, so they are dropped, and
 					// a second close (the processor settled first) acts on nothing.
 					if (job.data?.awaitInput === true) void heldSettle({ job, error: { reason: typeof err?.reason === "string" ? err.reason : "infra" } });
@@ -5993,6 +6014,8 @@ export async function startWorker(
 			const crashedSteps = stepsKey !== null && stepsKey.startedAt === snap.startedAt ? stepsKey.skillSteps : null;
 			const r = await enqueueRecovery({ job, cause: "stall", pointer });
 			if (!r?.enqueued) return false;
+			// Its messages wait for the recovery, however long that waits for a machine.
+			if (job.data?.steer === true) void keepInbox({ redis, runId });
 			// `attemptsMade` already counts this attempt here (moveToFailed added one), and `buildRecord` adds one for a record
 			// written while processing, so the record is handed the count from before the move: it then names THIS attempt.
 			const at = now();

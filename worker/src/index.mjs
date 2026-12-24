@@ -59,6 +59,7 @@ import { releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { isFinalOutcome, settleInbox } from "./inbox-settle.mjs";
+import { keepInbox } from "./steer-inbox.mjs";
 import { holdsReplies, makeAwaitKeeper } from "./held-settle.mjs";
 import { effectiveJobLimits, malformedJobLimits, WALL_CLOCK_FALLBACK_MS } from "./job-limits.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -579,7 +580,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			try { held = await deps.settleHeld({ job, result, afterTake: false }); } catch {}
 		}
 		if (job.data?.steer !== true) return;
-		const steered = await settleInbox({ redis, job, result, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}) });
+		const steered = await settleInbox({ redis, job, result, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}), messagesTtlMs: deps?.messagesTtlMs ?? null });
 		if (steered) result.steered = steered;
 	};
 	const recordBeforePickup = makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun, now });
@@ -786,7 +787,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #638: a run both steer-armed and awaitInput can end parked with a held reply AND a late steer message.
 			// Only one of them becomes the resumed job: the held reply, settled first, and the late messages are then
 			// answered (`heldResumed`), never a second job for the same parked run.
-			const steered = await settleInbox({ redis, job, result, error, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 || Number(heldTaken?.resumed) > 0 || heldTaken?.taken === "other" }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}) });
+			const steered = await settleInbox({ redis, job, result, error, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 || Number(heldTaken?.resumed) > 0 || heldTaken?.taken === "other" }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}), messagesTtlMs: deps?.messagesTtlMs ?? null });
 			const skipped = typeof steerRan?.steerSkipped === "string" ? steerRan.steerSkipped : null;
 			const target = result ?? error;
 			if (target === null || typeof target !== "object") return;
@@ -2884,6 +2885,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						if (r?.asleep === true) {
 							if (r.lingering === true || r.clientKilled === true) stopDidNotTake = true;
 							if (r.clientKilled === true) killedClient = true;
+							// Its messages wait with it: no relay runs until it wakes.
+							if (job.data?.steer === true) await keepInbox({ redis, runId: runIdOf(job) });
 							return r;
 						}
 						// A bind-mounted sandbox may outlive its command even without an abort. Only the runtime's

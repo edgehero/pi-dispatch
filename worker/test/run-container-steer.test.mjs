@@ -87,12 +87,14 @@ function relays({ deliverMs = 0 } = {}) {
 	const opened = [];
 	const order = [];
 	const delivered = [];
+	const unseen = [];
 	const open = (args) => {
 		opened.push(args);
 		return {
 			start: async () => order.push("start"),
 			afterBaseline: () => order.push("baseline"),
-			delivered: async (id) => {
+			delivered: async (id, { seen = true } = {}) => {
+				if (!seen) unseen.push(id);
 				if (deliverMs > 0) await new Promise((r) => setTimeout(r, deliverMs));
 				delivered.push(id);
 				order.push(`delivered:${id.slice(0, 2)}`);
@@ -100,7 +102,7 @@ function relays({ deliverMs = 0 } = {}) {
 			stop: async () => (order.push("stop"), {}),
 		};
 	};
-	return { opened, order, delivered, open };
+	return { opened, order, delivered, unseen, open };
 }
 
 const sinkSaying = (fields) => () => ({ write() {}, close: async () => ({ turns: 1, tokens: null, session: null, usage: null, context: null, exitReason: null, exitAuth: "verified", ...fields }) });
@@ -256,6 +258,7 @@ test("RC05 + RC06: the ack is over the CONTAINER NAME (PI_JOB_ID), not the job i
 	}) })({ job: STEER_JOB, prepared, name: "pi-job-run7", signal: new AbortController().signal, jobId: "run7", exitAuth: true, binds: true });
 	assert.ok(envOf(rec).includes("PI_JOB_ID=pi-job-run7"), "the runner MACs over this string");
 	assert.deepEqual(r.delivered, [IDA], "a MAC over the job id does not verify");
+	assert.deepEqual(r.unseen, [], "the transcript's own ack was seen as it came");
 	assert.ok(r.order.indexOf("delivered:aa") < r.order.indexOf("stop"), "the slow mark finished before the relay stopped");
 });
 
@@ -271,6 +274,7 @@ test("F3: with the transcript swapped for a symlink (the tail refuses it), the i
 		},
 	}) })({ job: STEER_JOB, prepared, name: "pi-job-s1", signal: new AbortController().signal, jobId: "s1", exitAuth: true, binds: true });
 	assert.deepEqual(r.delivered.sort(), [IDA, IDC]);
+	assert.deepEqual(r.unseen.sort(), [IDA, IDC], "at a time nobody saw (#1603)");
 	assert.ok(r.order.indexOf("stop") > Math.max(r.order.indexOf("delivered:aa"), r.order.indexOf("delivered:cc")), "marked before the relay stops");
 	assert.deepEqual(result.steer, { delivered: 2, pending: 0 }, "the ids are acted on, never handed on");
 });

@@ -77,6 +77,8 @@
     "./artifacts-channel": "./src/artifacts-channel.mjs",
     "./run-progress": "./src/run-progress.mjs",
     "./run-tool-log": "./src/run-tool-log.mjs",
+    "./run-messages": "./src/run-messages.mjs",
+    "./run-spent": "./src/run-spent.mjs",
     "./skill-steps": "./src/skill-steps.mjs",
     "./skill-file": "./src/skill-file.mjs",
     "./skill-listing": "./src/skill-listing.mjs",
