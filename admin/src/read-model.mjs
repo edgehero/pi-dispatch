@@ -36,6 +36,7 @@ import { makeFollowUpTotals } from "./follow-up-view.mjs";
 import { finishDigest, finishWith } from "@edgehero/pi-dispatch/finish-line";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeHealthReads } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
@@ -304,7 +305,7 @@ export const DEPLOYMENT_SCAFFOLD_FILES = Object.freeze([".env", "triggers.json",
  * PI_BACKENDS, PI_BACKEND_FLOOR, PI_EGRESS, PI_EGRESS_PROXY, DOCKER_HOST and PI_DISPATCH_RUN_ROOTS stay this process's
  * own on purpose (`OQ-038`, `INT-DEPLOYMENT-POINTER-CONTRACT`), and so do the panel's own settings (PI_DISPATCH_*).
  */
-export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_CONSOLE_TOKENS_FILE", "PI_GLOBAL_PI_DIR", "PI_SANDBOX_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_ARTIFACTS_DIR", "PI_CAPTURE_JOB_LOGS", "PI_SCHEDULER_STALL_MAX", "PI_CHAIN_DEPTH_MAX", "PI_CHAIN_MAX_PER_JOB", "PI_RUN_MIRROR_MAX_RUNS", "PI_WORKER_NAME", "PI_CONSOLE_LISTEN", "PI_CONSOLE_BIND_PUBLIC", "PI_SESSIONS_DIR", "PI_SECRET_BUNDLES", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "TMPDIR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_CONSOLE_TOKENS_FILE", "PI_GLOBAL_PI_DIR", "PI_SANDBOX_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_ARTIFACTS_DIR", "PI_CAPTURE_JOB_LOGS", "PI_SCHEDULER_STALL_MAX", "PI_CHAIN_DEPTH_MAX", "PI_CHAIN_MAX_PER_JOB", "PI_RUN_MIRROR_MAX_RUNS", "PI_WORKER_NAME", "PI_CONSOLE_LISTEN", "PI_CONSOLE_BIND_PUBLIC", "PI_SESSIONS_DIR", "PI_SECRET_BUNDLES", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_HEALTH_PROBES", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "TMPDIR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 // The console's address (the insights move to the console): `/dispatch insights` and the `i` key print the spend
 // screen's URL from the PI_CONSOLE_LISTEN the console itself reads from this `.env` (`console/link.mjs`).
 // The session store (issue #647, part 2): `/dispatch chat` forks a finished run from the PI_SESSIONS_DIR the worker
@@ -317,6 +318,8 @@ export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "P
 // profiles beside the overlay's, and a profile add refuses a name the env already declares (the worker reads a name in
 // both sources as ambiguous). DISPLAY ONLY too, and still not a capability key in OQ-038's sense: the panel never runs
 // the resolver it names.
+// PI_HEALTH_PROBES (issue #1316) under the same limit: an operator reads which script this machine's probe is, and only
+// the worker runs one.
 // The dollar settings (issue #501) are among them: `dispatch_set`'s confirm states a dollar key's effective value, and
 // in a pointer deployment the cap the worker runs under lives in the deployment's `.env`, not in pi's environment.
 // Of those, the paths: a relative one in `.env` is relative to the service's working directory, the deployment folder.
@@ -4524,7 +4527,7 @@ function displayByKind(entry) {
     case "label":
       // Issue #1363: the project whose roadmap's drive starts its runs (`run.roadmapDrive`), as its id; absent on every other record,
       // so a label trigger with none keeps exactly its keys.
-      return { type: "label", any: normalizeSelector(on.any), all: normalizeSelector(on.all), none: normalizeSelector(on.none), flow, command, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, replicas, forge, ...(typeof run.roadmapDrive?.project === "string" && { roadmapDrive: run.roadmapDrive.project }) };
+      return { type: "label", any: normalizeSelector(on.any), all: normalizeSelector(on.all), none: normalizeSelector(on.none), flow, command, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, replicas, forge, ...(typeof run.roadmapDrive?.project === "string" && { roadmapDrive: run.roadmapDrive.project }), ...(typeof run.healthRepair?.project === "string" && { healthRepair: run.healthRepair.project }) };
     case "comment":
       return { type: "comment", phrase: typeof on.phrase === "string" ? on.phrase : null, flow, command, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, replicas, forge };
     case "pull_request": {
@@ -5832,7 +5835,7 @@ export function createFleetReader(
       const sources = config.watchSources ?? {};
       // Issue #1359: how each is read where it is pulled (a file, journald or Loki), by its kind alone: the path, the unit and the
       // address stay in the file, as its secret's name does.
-      return Object.entries(sources).slice(0, 256).map(([id, source]) => ({ id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) }));
+      return Object.entries(sources).slice(0, 256).map(([id, source]) => (source?.health ? { id, project: source.project, maxPerDay: source.maxPerDay, health: { everyMinutes: source.health.intervalMinutes, targets: Array.isArray(source.health.targets) ? source.health.targets.length : 0 } } : { id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) })); // A health source (issue #1316) is measured here: no signature, no delivery.
     },
     async listRules() {
     const configured = readTriggers({ triggersPath: paths.triggersPath, fs });
@@ -6681,6 +6684,7 @@ export function createFleetReader(
 
   const roadmapService = makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn });
   const councilReads = makeCouncilReads({ redis, now: nowFn });
+  const healthReads = makeHealthReads({ redis, triggersPath: paths.triggersPath, env: () => dollarEnvFn(), hosts: () => lastHosts, fs, now: nowFn });
   /**
    * The roadmaps that wait for a person (issue #1357): `{ rows }` of counts (`roadmap-view.mjs` `waitingNow`), `{ rows: [],
    * unreadable }` where Valkey did not answer or the projects file could not be read (which projects keep a roadmap is then
@@ -6792,6 +6796,8 @@ export function createFleetReader(
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
+    // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
+    health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
     // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
     councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
     // Issue #1358: what a person asked for through New task, and what became of it (new-task-view.mjs).

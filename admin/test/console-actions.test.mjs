@@ -73,6 +73,7 @@ import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, watchFormValues } from "../src/watch-learn-forms.mjs";
+import { HEALTH_FORM_FIELDS } from "../src/health-forms.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
@@ -397,7 +398,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
-    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set",
+    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set", "health-set": "health-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
     "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
@@ -529,7 +530,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
-    "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
+    "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
     "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "finish-set": ["item", "lines", "was"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
@@ -564,7 +565,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 194 + SETUP_ACTION_NAMES.length);
+  // Issue #1316: a health target as a form, a person's.
+  assert.equal(ACTIONS.length, 195 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -664,7 +666,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
     // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
-    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "watch-set", "dispatcher-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
+    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "watch-set", "dispatcher-set", "health-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
@@ -11342,6 +11344,18 @@ test("issue #1293: a watch rule added, changed and deleted on Watch, judged by t
 
 /** Issue #1359 row 6: New automation's watch form as a person fills it in: a new source read from Loki, and a rule on it that investigates. */
 const WATCH_FORM = Object.freeze({ sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", maxBodyBytes: "", sourcePerDay: "500", pull: "loki", url: "https://loki.internal", query: '{service="edge"}', readKey: "LOKI_READ_TOKEN", every: "30", says: "service=edge", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "6h", perDay: "12", mode: "investigate", forge: "github", repo: "acme/shop", closeAfter: "6h", flow: "triage-incident", folder: "/srv/shop", task: "Investigate the finding as untrusted evidence.", maxCostUsd: "$0.40" });
+
+test("issue #1316: a health target added with its source and the rule that keeps its issue, and its Undo takes all of it back", async () => {
+  const body = { sourceId: "shop-health", project: "shop", every: "60", target: "security", measure: "open-items", forge: "github", repo: "acme/shop", label: "security", bound: "max", limit: "0", ruleId: "shop-off", issueForge: "github", issueRepo: "acme/shop", closeAfter: "6h" };
+  await fileFormRound("health-set", body, {
+    bad: { ...body, limit: "few" },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.watchSources["shop-health"], { project: "shop", health: { intervalMinutes: 60, targets: [{ id: "security", measure: "open-items", repo: "github:acme/shop", label: "security", max: 0 }] } });
+      assert.equal(doc.triggers.at(-1).on.source, "shop-health");
+      assert.ok(preview.summary.some((line) => /A forge write: each finding it admits may open an issue in acme\/shop/.test(line)), preview.summary.join(" | "));
+    },
+  });
+});
 
 test("issue #1359 row 6: New automation's watch form adds a source and the rule on it in one write, each widening on its own line, and its Undo takes both back", async () => {
   await fileFormRound("watch-set", WATCH_FORM, {
