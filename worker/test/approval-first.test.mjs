@@ -51,7 +51,8 @@ const world = async (p, { continueJob = RUN, prefix = `run:question-first-${p.re
 	};
 };
 const passed = { state: "passed", names: ["test"] };
-const standing = async (id, use) => { const key = `bull:pi-jobs:${id}`; await valkey.hset(key, "name", "x"); try { return await use(); } finally { await valkey.del(key); } };
+/** The job stands on the host's own queue: other files delete every key of the shared one. */
+const standing = async (p, id, use) => { const key = `bull:pi-jobs@host-${p.repo.slice(6)}:${id}`; await valkey.hset(key, "name", "x"); try { return await use(); } finally { await valkey.del(key); } };
 
 test("every state of a change that is not over goes before an answer that starts a run, until the run that goes on has ended", { skip }, withWorld(async (p, patch) => {
 	const w = await world(p);
@@ -72,7 +73,7 @@ test("every state of a change that is not over goes before an answer that starts
 	assert.equal(p.jobs.size, 1);
 	assert.equal(await w.says(), "queued");
 	assert.equal((await p.approvals.claim({ requestId, jobId: job })).ok, true);
-	assert.equal(await standing(job, w.says), "working");
+	assert.equal(await standing(p, job, w.says), "working");
 	assert.equal(await w.says(), "lost", "and one whose job is gone is ended by a person");
 	assert.equal((await p.approvals.finish({ requestId, jobId: job })).ok, true);
 	assert.equal(await w.says(), null, "only now");

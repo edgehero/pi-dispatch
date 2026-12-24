@@ -82,9 +82,11 @@ test("an answer is refused before its preview in every state of the change, in w
   await p.runtime.sweep();
   said.push(await says("queued"));
   await p.approvals.claim({ requestId, jobId: job });
-  await redis.hset(`bull:pi-jobs:${job}`, "name", "x");
+  // On the host's own queue: other files delete every key of the shared one.
+  const standing = `bull:pi-jobs@host-${p.repo.slice(6)}:${job}`;
+  await redis.hset(standing, "name", "x");
   said.push(await says("working"));
-  await redis.del(`bull:pi-jobs:${job}`);
+  await redis.del(standing);
   said.push(await says("lost"));
   assert.equal(new Set(said).size, said.length, "each its own");
   await p.approvals.finish({ requestId, jobId: job });
