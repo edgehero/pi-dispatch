@@ -5601,7 +5601,7 @@ export async function collectChecks(shellVars, seams) {
 				// the file (`secretBundles` included, which it predates), so the fix says to upgrade those first. NAMES only,
 				// sorted and capped, never a value.
 				const description = overlay.carry?.unknownKeys?.includes("hostDescription") ? hostDescriptionProblem(overlay.carry.doc.hostDescription) : null;
-				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "correct it in that file" });
+				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "write it again on the machine's Settings in the console, or correct it in that file" });
 				const unknown = [...(overlay.carry?.unknownKeys ?? [])].filter((key) => key !== "hostDescription").map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
 				if (unknown.length > 0) {
 					const shown = unknown.slice(0, UNKNOWN_KEYS_SHOWN);
