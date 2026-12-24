@@ -83,7 +83,8 @@ function world({ env = [], triggers = TRIGGERS } = {}) {
     const path = join(tempDir("run-actions-transcript-"), "s.jsonl");
     const entries = [{ type: "session", version: 3, id: "session", timestamp: iso(at), cwd: "/workspace" }, { type: "message", id: "u1", parentId: null, message: { role: "user", content: "task" } }, { type: "message", id: "a1", parentId: "u1", message: { role: "assistant", content: [{ type: "text", text: "TRANSCRIPT-WORDS" }] } }];
     writeFileSync(path, `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
-    const store = createForkStore({ dir: join(sessions, ".fork-sources"), now: () => at, hostName: "mini1" });
+    // A worker gives a snapshot 5 seconds; a busy machine gets a minute here, where the time it takes is not what is asked.
+    const store = createForkStore({ dir: join(sessions, ".fork-sources"), now: () => at, hostName: "mini1", checkpointLimits: { snapshotTimeoutMs: 60_000 } });
     const primed = base ? await store.primeBase({ runId, workspace: START, baseSha: START_SHA }) : { ok: true };
     assert.equal(primed.ok, true, JSON.stringify(primed));
     const got = store.publish({ runId, sessionKey: "1".repeat(32), baseSha: START_SHA, venue, piVersion: "1.2.0", transcriptPath: path });
