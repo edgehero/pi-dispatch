@@ -1,4 +1,5 @@
 import { makeLocalEventStore, startLocalEventReconciler } from "./local-event-store.mjs";
+import { startFinishedJobSweep } from "./finished-jobs.mjs";
 import { makeLocalEventRuntime } from "./local-event-runtime.mjs";
 import { readLocalWorkspaceIdentity } from "./local-workspace.mjs";
 import { makeHistoryReader, serveHistory } from "./history-reader.mjs";
@@ -1154,6 +1155,7 @@ export async function startWorker(
 		makeResidentReapers: makeResidentReapersFn = (opts) => ({ records: makeResidentRecordsReaper(opts), audit: makeResidentAuditReaper(opts), feeds: makeResidentFeedReaper({ ...opts, residentsDir: opts.residentsDir }) }),
 		// The local event reconciler's loop, a seam so a wiring test sees the removal hook it is started with.
 		startLocalEventReconciler: startLocalEventReconcilerFn = startLocalEventReconciler,
+		startFinishedJobSweep: startFinishedJobSweepFn = startFinishedJobSweep,
 		makeRunMirror: makeRunMirrorFn = makeRunMirror,
 		// Issue #761: the portfolio snapshot's factory, a seam so a wiring test sees the run index cap it is handed.
 		makePortfolioSnapshot: makePortfolioSnapshotFn = makePortfolioSnapshot,
@@ -4367,6 +4369,9 @@ export async function startWorker(
 	const localEventStore = makeLocalEventStore({ redis });
 	// Issue #1136: a cancelled local event whose queue job the reconciler removes ends there, in this worker's feed.
 	if (hostQueue) extraClosers.push(startLocalEventReconcilerFn({ store: localEventStore, worker: config.workerName, queueFor: () => cronQueue, log, onRemoved: (job) => lifecycleRemovalLines(lifecycleFeed, job) }));
+	// Issue #1594: a finished local job goes after its own day or week, by its own id. Whatever PI_SWEEP_INTERVAL_HOURS says:
+	// that is for files, and the queue has always let these jobs go.
+	extraClosers.push(startFinishedJobSweepFn({ redis, names: hostQueue ? [QUEUE, hostQueue] : [QUEUE], log }));
 	// Issue #920 (REQ-FORGE-JOB-ARTIFACTS): what a forge job leaves in /artifacts, kept in PI_ARTIFACTS_DIR within the
 	// operator's limits. Off (`on` false: nothing staged, mounted or kept) when PI_ARTIFACTS_MAX_FILES is 0.
 	const artifactsRuntime = makeArtifactsRuntime({

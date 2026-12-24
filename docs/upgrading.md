@@ -1529,6 +1529,22 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### A delivery stays known for its 31 days (#1594)
+
+A webhook that is delivered again is refused for 31 days. A finished local, scheduled or watch job used to cut that to a day or a week for
+every delivery on its queue, and a delivery sent again after that ran, and was paid, a second time. Nothing to set, and nothing to do but
+upgrade **every worker**: a delivery that was already forgotten cannot be brought back.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Queued jobs and schedules | No move. The rule by which the queue lets a finished job go is now `{ age: 2678400, own: <seconds> }` on a local, scheduled or watch job, and holds no count on any. A job or schedule stored before the upgrade is read as if it said so. |
+| Finished jobs | A local or scheduled job still goes a day after it completed and a week after it failed, a watch's after a week. The worker now removes them itself, by id, up to 1,000 looked at a minute in each list, so on a queue with very many finished jobs one can stay some minutes longer. |
+| Failed jobs | The failed list grows: a local job that failed also removed forge failures older than a week, and they now stay 31 days. So `failed` in `pi-dispatch status` and the console goes up, and Retry all can list, and on a yes run and pay for, failures up to 31 days old. Its preview says how many. |
+| Valkey memory | Local jobs take what they took. Merge gate steps, dispatcher decisions, reviews, drafts and councils were cut to the queue's newest 5,000 finished jobs and are now kept 31 days: about 1 KB each, so 1,000 a day come to about 31 MB. Deliveries that used to be forgotten early stay too, with their issue text. |
+| Worker log | New line `finished_jobs_sweep_failed`, once while Valkey does not answer. |
+| Mixed versions | An older worker still forgets deliveries when it finishes a local job that was queued before the upgrade, or by a process of an earlier release. A job queued by this release is harmless there, but one on an older machine's own queue stays up to 31 days, since that worker does not read `own` and no other worker looks at that queue. |
+| Rolling back | Nothing to undo. Finished local jobs then stay up to 31 days, since an earlier release does not read `own`, and new ones forget deliveries again. |
+
 #### Sign in to an MCP server (#1264)
 
 | Stored state | What changes and how to move it |

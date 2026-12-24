@@ -94,8 +94,8 @@ test("a valid cron trigger normalizes to the scheduler shape; omitted provider/m
 	assert.equal("jobId" in s.opts, false);
 	assert.equal("attempts" in s.opts, false);
 	assert.equal("backoff" in s.opts, false);
-	assert.equal(s.opts.removeOnComplete.age, 24 * 3600);
-	assert.equal(s.opts.removeOnFail.age, 7 * 24 * 3600);
+	// Its own day and week; the age is the whole set's (issue #1594).
+	assert.deepEqual([s.opts.removeOnComplete, s.opts.removeOnFail], [{ age: 31 * 24 * 3600, own: 24 * 3600 }, { age: 31 * 24 * 3600, own: 7 * 24 * 3600 }]);
 });
 
 test("run-level provider/model/maxTurns pass through verbatim into data", () => {

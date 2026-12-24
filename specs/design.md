@@ -198,6 +198,24 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   id -- so `enqueueForgeJob` compares and returns `{ jobId, deduplicated, survivingJobId? }`, and the
   receiver stops logging `enqueued` and answering "queued" for a delivery that created nothing
   (`REQ-DEDUP-BY-DELIVERY-GUID` carries the surface contract).
+- **A finished job is kept by its own time, never by another's** (issue #1594, `REQ-DEDUP-BY-DELIVERY-GUID`): BullMQ
+  5.80.4 hands the finishing job's keep rule to `moveToFinished-14.lua`, which removes from the whole set by `age` and
+  by `count`. Three parts keep a delivery's 31 days. (1) Every add on a `pi-jobs` queue names the forge `age` and no
+  `count`; a job kept for less carries its own seconds beside it, `{ age, own }` (`finishedJobKept`, retention.mjs),
+  which BullMQ stores and does not read, so an older worker that finishes it does no harm either. (2) The worker reads
+  every job it takes through `finishedJobRule` (`ruleFinishedJobs`, over the Worker's `createJob`, the one place it
+  makes a job it finishes, a stalled one included), which covers what was queued before, and a schedule's next run is
+  stored with the new rule from its next tick. (3) `startFinishedJobSweep` (finished-jobs.mjs) removes the jobs whose
+  own time is over: once a minute, for each finished set of the shared queue and the worker's own, up to 1,000 jobs in
+  scripts of 250, on from where it stopped. Each script judges and removes in one step, by the job's stored options, and only a
+  member of the set that has a finish time and an own time below the forge's, so two workers may walk one queue and a
+  job put back in line is safe. It runs whatever `PI_SWEEP_INTERVAL_HOURS` says: that is for files. **What it costs**:
+  local jobs take what they took. A kind that carried `count: 5000` (merge gate steps, dispatcher decisions, reviews,
+  drafts, councils) is now kept its 31 days however many there are, about 1 KB a job. **Rejected**: the forge `age`
+  alone, with no removal (a schedule that runs every minute would hold 44,640 jobs instead of 1,440); the Worker's own
+  `removeOnComplete` option (BullMQ reads it only for a job that names no rule); `Queue.clean` (by the set again); a queue for
+  local jobs (a second concurrency, pause and order to keep equal); a list of what to remove when (a second truth that
+  a killed worker leaves wrong).
 - **Policy outcomes end the semantic window** (issue #899): the worker's common result boundary releases a terminal
   policy job's stored key after processing and cleanup. The classifier follows `outcome: "policy"`, not individual
   refusal reasons or spend; `recovery-enqueued` and `recovery-superseded` keep their handoff behavior. The real job's
@@ -27673,6 +27691,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1594) | **`DES-QUEUE-BULLMQ-OVER-CUSTOM` AMENDED**: NEW bullet "A finished job is kept by its own time, never by another's": the forge `age` on every add and at every finish, a job's own time as `own`, and a paced removal by id in the worker, with what was rejected. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: the rule is in the job's options, not its data, and an older worker reads it without harm. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked: this sweep reads no file and no setting. |
 | 2026-12-22 (#1563, pi 1.11.0) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**, the write guard's resolution: since pi 1.11.0 a `write` opens its path as written and an `edit` the first of `readCandidates` that names an entry, so the guard judges every place an edit may open and, beside it, the rule before 1.11.0 for a host pi older than the pin (the extension loads there with an advisory, #96). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED** in three sentences: the plan's models, five since `gemini-helium`; its sign-in files re-read and their pins moved. `DES-DOLLAR-RESERVE-AND-SETTLE` (the notional twin, every plan model with a priced twin under `google`), `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` (the composer's image and classifier registry fallbacks are the composed provider's own methods, which the runtime half counts once), `DES-RECOVERY-REPLAY-CLASSES` (replay runs only a tool the turn has, so `missingToolError` never applies) and `DES-RESIDENT-SUPERVISOR` (its example names `nace-ai/drex-max-v2`) UNCHANGED, checked. |
 | 2026-12-17 (#1450) | **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` AMENDED**: the child ledger cache checks a non-repeating write revision in a fixed-size prefix as well as metadata, so inode reuse in one filesystem clock tick cannot hide spend. Legacy ledgers are read whole. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `INT-RUN-HISTORY-FILE-CONTRACT`: no cap, settlement or kept record changes. |
 | 2026-12-16 (#1422, first part) | `DES-DOCTOR-RESULTS-PUBLISHED` AMENDED: read-only per-store host filesystem capacity observations, below-15% advisory warnings, explicit ancestor and unreadable cases. UNCHANGED, checked: `DES-RETENTION-SWEEPS-ON-A-TIMER` (no sweep changes), `DES-HOST-BUDGET` (no admission or reservation changes), `INT-DOCTOR-RESULTS-KEY` (existing derived dirs checks and publication policy), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` (no paid path or retry changes). Docker/VM usage, cleanup, automatic pause and host recovery remain open. |
