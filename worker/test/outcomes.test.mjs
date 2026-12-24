@@ -196,10 +196,37 @@ test("#1308 a cost that may be too low is not known and says so: a retry under o
 	const lost = { ...recordOf(RUNS[13]), jobId: "lost", tokens: { cost: 5 }, dollars: undefined, flow: "answer", endedAt: new Date(NOW - 9 * DAY).toISOString() };
 	const week = (over, record = {}) => report({ windowDays: 7, records: [...RECORDS, { ...lost, ...record }], ...over });
 	const got = week({ outcomes: long });
-	assert.deepEqual([got.coverage.unfollowed, got.totals.reasons], [1, ["runs-not-followed"]]);
-	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed"], "whichever split shows the pull request");
+	assert.deepEqual([got.coverage.unfollowed, got.totals.reasons], [1, ["runs-not-followed", "costs-unknown"]]);
+	assert.deepEqual([got.totals.costUnknown, got.pulls.find((p) => p.key === "forgejo:acme/api!4").billedMicros], [1, null], "it was on the item this pull request's own run was on");
+	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed", "costs-unknown"], "whichever split shows the pull request");
 	assert.deepEqual(week({}).totals.reasons, [], "it ended before every pull request shown was opened");
 	assert.deepEqual(week({ outcomes: long }, { target: `${W}#3` }).totals.reasons, [], "another repository's");
+});
+
+test("#1313 a run nobody followed takes the cost of the pull request it worked on, and only of that one; where it cannot be told, the cost is in doubt", () => {
+	// api #4 is of run 14, on item 114, and was merged five hours after it was opened.
+	const opened = day(6) - 5 * 60_000;
+	const missed = (over, start = opened + HOUR) => ({ ...recordOf(RUNS[13]), jobId: "missed", startedAt: instantOf(start), jobCreatedAt: instantOf(start), endedAt: instantOf(start + 20 * 60_000), ...over });
+	const api4 = (records, outcomes = OUTCOMES) => { const p = report({ records, outcomes }).pulls.find((x) => x.key === "forgejo:acme/api!4"); return [p.billedMicros, p.costInDoubt]; };
+	const beside = (...args) => api4([...RECORDS, missed(...args)]);
+	assert.deepEqual(api4(RECORDS), [110_000, false]);
+	assert.deepEqual(beside({}), [null, false], "on the item its own run was on");
+	assert.deepEqual(beside({ target: `${A}#4` }), [null, false], "on the pull request itself");
+	assert.deepEqual(beside({ target: `${A}#200` }), [110_000, false], "on another item, so on another branch");
+	assert.deepEqual(beside({ target: `${W}#114` }), [110_000, false], "another repository");
+	assert.deepEqual(beside({ kind: "github" }), [110_000, false], "another forge");
+	assert.deepEqual(beside({}, opened + 6 * HOUR), [110_000, false], "it started after the merge");
+	assert.deepEqual(beside({}, opened - HOUR), [110_000, false], "it ended before the pull request was there");
+	assert.deepEqual(beside({ target: A }), [110_000, true], "its record names no item");
+	assert.deepEqual(beside({ jobId: "repeat:weekly:1700000000000", target: A }), [110_000, false], "another schedule has a branch of its own");
+	// None of its own runs ran when it was opened, and this one did: it may have been the one that opened it.
+	const later = RECORDS.map((r) => (r.jobId === "run-14" ? { ...r, startedAt: instantOf(opened + HOUR), jobCreatedAt: instantOf(opened + HOUR), endedAt: instantOf(opened + 2 * HOUR) } : r));
+	assert.deepEqual(api4([...later, missed({ target: `${A}#200` }, opened - 60_000)]), [110_000, true]);
+	assert.deepEqual(api4([...RECORDS, missed({ target: `${A}#200` }, opened - 60_000)]), [110_000, false], "its own run opened it");
+	// A schedule's pull request, and a run of the same schedule that nobody followed.
+	const cron = RUNS[5], of = (id) => ({ ...recordOf(cron), jobId: `repeat:${id}:${cron.at + HOUR}`, startedAt: instantOf(cron.at + 60_000), endedAt: instantOf(cron.at + 30 * 60_000) });
+	const web4 = (id) => report({ records: [...RECORDS, of(id)] }).pulls.find((x) => x.key === "github:acme/web!4").billedMicros;
+	assert.deepEqual([web4("nightly"), web4("weekly")], [null, 250_000]);
 });
 
 /** Valkey as the three stores read it: one host's runs in the mirror, the outcomes and the touches. */

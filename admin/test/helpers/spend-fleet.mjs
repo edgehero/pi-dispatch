@@ -49,11 +49,11 @@ export function fleetRecords({ n = 54, everyMs = 3 * HOUR } = {}) {
   });
 }
 const outcome = (runId, pullRequest, mergedMs, over = {}) => ({ v: 1, runId, repo: "github:acme/web", pullRequest, change: "pushed", head: "h", openedAt: iso(mergedMs - DAY), endedAt: iso(mergedMs - DAY), delivery: "merged", mergedAt: iso(mergedMs), mergedBy: "human", mergeSeenAt: iso(mergedMs + HOUR), looks: [], touches: [], ...over });
-/** Five changes merged in the last week, one of them by a run nobody could price, and one whose end nobody could read. */
+/** Five changes merged in the last week, one of them by a run nobody could price, and one whose end nobody could read. No other run was on them: a forge numbers its items and its pull requests in one row. */
 export function fleetDelivered(records) {
   const at = (days) => NOW - days * DAY;
-  const outcomes = [["run-008", 101, 0.3], ["run-013", 102, 1.2], ["run-020", 103, 1.6], ["run-026", 104, 2.4], ["run-031", 105, 3.1]].map(([id, pull, days]) => outcome(id, pull, at(days)));
-  outcomes.push(outcome("run-036", 106, at(1), { delivery: "open", mergedAt: null, mergeSeenAt: null, looks: [{ step: "look-1", at: iso(at(1)), read: false }] }));
+  const outcomes = [["run-008", 201, 0.3], ["run-013", 202, 1.2], ["run-020", 203, 1.6], ["run-026", 204, 2.4], ["run-031", 205, 3.1]].map(([id, pull, days]) => outcome(id, pull, at(days)));
+  outcomes.push(outcome("run-036", 206, at(1), { delivery: "open", mergedAt: null, mergeSeenAt: null, looks: [{ step: "look-1", at: iso(at(1)), read: false }] }));
   return { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: at(90), touchFromMs: at(90) } }), state: "ready" };
 }
 export const FLEET_SNAPSHOT = Object.freeze({ at: iso(NOW - 3 * DAY), triggerId: "portfolio-manager", jobId: "run-portfolio", projects: {

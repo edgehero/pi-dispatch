@@ -87,6 +87,11 @@ test("what one merged change cost is at least so much only where runs are missin
   const pulls = fleetDelivered(fleetRecords()).pulls.filter((p) => p.mergedAt !== null && p.billedMicros !== null);
   assert.equal(whole.delivered.costPerMergedMicros, Math.round(pulls.reduce((sum, p) => sum + p.billedMicros, 0) / pulls.length));
   assert.equal(spendApi(await fleetPayload("spend", { short: true })).delivered.costInPart, true, "a run nobody read may have worked on one of them");
+  // A run nobody followed (#1313): on the item of one of them it takes that one's cost, and where it names no item it may be on any.
+  const beside = async (target) => { const records = fleetRecords(), own = records.find((r) => r.jobId === "run-020"); return spendApi(await fleetPayload("spend", { records, delivered: fleetDelivered([...records, { ...own, jobId: "run-beside", endedAt: new Date(Date.parse(own.endedAt) + 3_600_000).toISOString(), target }]) })).delivered; };
+  const [on, any] = [await beside("acme/web#100"), await beside("acme/web")];
+  assert.deepEqual([on.priced, on.costUnknown, on.costInPart], [3, 2, false]);
+  assert.deepEqual([any.priced, any.costUnknown, any.costInPart], [4, 1, true]);
 });
 
 test("a run on a plan the plans file names is that plan's, also where the record says a subscription carried it", async () => {

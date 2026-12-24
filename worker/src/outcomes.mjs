@@ -11,7 +11,7 @@
  * UNKNOWN IS NEVER ZERO. A pull request opened before the records reach may have had runs nobody can see, so its cost, its
  * first pass and its touches are not known; one whose run has no cost on record has no cost. Those are left out of the number
  * they would falsify, counted beside it (`costUnknown`, `firstPassUnknown`, `touchUnknown`), and make it `partial`. A share with
- * nothing decided under it is null.
+ * nothing decided under it is null. The same for a pull request a run worked on that nobody followed (`missedOn`).
  */
 import { cronRunOf } from "./bullmq-internals.mjs";
 import { readCapacityRecords } from "./capacity-records.mjs";
@@ -74,6 +74,30 @@ export function outcomeCostOf(record) {
 
 /** Whether a run record is one the follower keeps an outcome for: a forge run whose container started and whose end is final. */
 const isFollowed = (record) => OUTCOME_KINDS.includes(record?.kind) && Number.isInteger(record.exitCode) && !OUTCOME_UNFOLLOWED_PURPOSES.includes(record.purpose) && record.reason !== "recovery-enqueued" && record.reason !== "recovery-superseded";
+
+/** What a run works on, as the follower finds its branch: its item's number, or its schedule. Null where its record says neither. */
+const placeOf = (record) => {
+	const cron = cronRunOf(rootOf(record));
+	if (cron !== null) return `cron:${cron.id}`;
+	const item = /[#!](\d+)$/.exec(record?.target ?? "");
+	return item === null ? null : `#${Number(item[1])}`;
+};
+const repositoryOf = (record) => (typeof record?.target === "string" ? `${record.kind}:${record.target.replace(/(?:#|!)\d+$/, "").toLowerCase()}` : null);
+
+/**
+ * Whether one of its repository's runs nobody followed (`missed`) worked on this pull request while it was open: `"on"` for one on its number, or
+ * on the item or schedule one of its own runs was on; `"maybe"` where that cannot be told, for one that names no item, and for one
+ * that ran when it was opened where none of its own did; null for neither. One on another item pushed to another branch.
+ */
+function missedOn(pull, missed, runs) {
+	const from = (record) => ms(record.startedAt) ?? ms(record.jobCreatedAt) ?? 0;
+	const during = pull.openedAt === null ? [] : missed.filter((r) => ms(r.endedAt) >= pull.openedAt && (pull.mergedAt === null || from(r) <= pull.mergedAt));
+	const own = pull.runs.map((id) => runs.get(id)).filter((r) => r !== undefined);
+	const places = new Set([`#${pull.number}`, ...own.map(placeOf).filter((place) => place !== null)]);
+	if (during.some((r) => places.has(placeOf(r)))) return "on";
+	const opened = own.some((r) => from(r) <= pull.openedAt);
+	return during.some((r) => placeOf(r) === null || (!opened && from(r) <= pull.openedAt)) ? "maybe" : null;
+}
 
 const pullKey = (outcome) => (outcome.pullRequest === null ? null : `${outcome.repo}!${outcome.pullRequest}`);
 /** A repository and number as a merge review's run record names them, which says no forge. */
@@ -227,7 +251,17 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	const runs = new Map(records.filter((r) => typeof r?.jobId === "string").map((r) => [r.jobId, r]));
 	const kept = outcomes.filter((o) => Date.parse(o.endedAt) <= nowMs);
 	const pulls = pullsOf({ outcomes: kept, runs, records, events, fromMs: sinceMs, touchFromMs, nowMs });
-	for (const p of pulls.values()) p.cut = p.openedAt === null || p.openedAt < sinceMs;
+	const followed = new Set(kept.map((o) => o.runId));
+	const missed = records.filter((r) => isFollowed(r) && !followed.has(r.jobId) && ms(r.endedAt) !== null && ms(r.endedAt) <= nowMs - FOLLOW_GRACE_MS);
+	const missedBy = new Map();
+	for (const r of missed) missedBy.set(repositoryOf(r), [...(missedBy.get(repositoryOf(r)) ?? []), r]);
+	for (const p of pulls.values()) {
+		p.cut = p.openedAt === null || p.openedAt < sinceMs;
+		// Its cost without such a run's is too low, so it has none; where nobody can tell, it says so.
+		const on = missedOn(p, missedBy.get(p.repo) ?? [], runs);
+		if (on === "on") p.billedMicros = null;
+		p.costInDoubt = on === "maybe" && p.billedMicros !== null;
+	}
 
 	const wanted = Object.entries(filters).filter(([name, value]) => OUTCOME_DIMENSIONS.includes(name) && value !== null && value !== undefined);
 	const matches = (row) => wanted.every(([name, value]) => (name === "project" ? row.record !== null && zeroTouchProjectMatches(row.project, value) : row[name] === value));
@@ -242,11 +276,10 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	}).filter(matches);
 	const shown = [...new Set(rows.map((r) => r.pull).filter((k) => k !== null))].map((k) => pulls.get(k));
 	// A forge run with no outcome record was not followed: its worker had outcomes off, or could not write one. One before the
-	// window, or outside the split, counts too where it may have worked on a pull request shown: its cost would be missing there.
-	const followed = new Set(kept.map((o) => o.runId));
+	// window, or outside the split, counts too where a pull request shown was open: what it did there is not in the numbers.
 	const mayBeOn = (repository, endedAt) => shown.some((p) => p.repo === repository && p.openedAt !== null && endedAt >= p.openedAt);
-	const unfollowed = records.filter((r) => isFollowed(r) && !followed.has(r.jobId) && ms(r.endedAt) !== null && ms(r.endedAt) <= nowMs - FOLLOW_GRACE_MS).filter((r) => {
-		const repository = typeof r.target === "string" ? `${r.kind}:${r.target.replace(/(?:#|!)\d+$/, "").toLowerCase()}` : null;
+	const unfollowed = missed.filter((r) => {
+		const repository = repositoryOf(r);
 		return mayBeOn(repository, ms(r.endedAt)) || (ms(r.endedAt) >= fromMs && matches({ record: r, project: r.project ?? null, repository, trigger: outcomeTriggerOf(r), flow: r.flow ?? null, model: modelOf(r) }));
 	}).length;
 	if (unfollowed > 0) reasons.add("runs-not-followed");

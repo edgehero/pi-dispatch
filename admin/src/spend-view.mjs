@@ -73,7 +73,7 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
     },
     week: week === null ? null : { usedMicros: amount(week.usedMicros), capMicros: amount(week.capMicros), ofProject: week.projectFallback !== true && typeof week.basis === "string" && week.basis.startsWith("project:") },
     days: Array.isArray(p?.paidDays?.days) ? p.paidDays.days.map((day) => ({ date: day.date, today: day.today === true, ...dayMoney(day), heldMicros: !day.today ? 0 : heldToday, ...mergedOn(day.date) })) : null,
-    delivered: d === null ? null : { state: d.state, merged: count(d.merged), priced: count(d.priced), costUnknown: count(d.costUnknown), costPerMergedMicros: amount(d.costPerMergedMicros), followedFromMs: d.followedFromMs ?? null, costInPart: short, notKnown: count(d.notKnown), undated: count(d.undated), partial: d.partial === true, reasons: d.reasons ?? [] },
+    delivered: d === null ? null : { state: d.state, merged: count(d.merged), priced: count(d.priced), costUnknown: count(d.costUnknown), costPerMergedMicros: amount(d.costPerMergedMicros), followedFromMs: d.followedFromMs ?? null, costInPart: short || d.inDoubt === true, notKnown: count(d.notKnown), undated: count(d.undated), partial: d.partial === true, reasons: d.reasons ?? [] },
     byAutomation: rows(paid?.trigger, (r) => ({ row: Number.isSafeInteger(r.index) ? r.index + 1 : null, kind: r.key === "manual" || r.type === null ? r.key : r.type, key: r.key, label: r.label ?? null })),
     byRepository: rows(paid?.repository, (r) => { const at = placeOf(r.key, fullPaths); return { name: at.name, folder: at.folder, projects: (p?.repoProjects?.[r.key ?? "(no target)"] ?? []).filter((id) => typeof id === "string" && ID.test(id)) }; }),
     byModel: rows(paid?.model, (r) => ({ model: r.key })),
