@@ -326,3 +326,18 @@ test("a run in line has spent nothing on its first try, and one that started bef
     assert.doesNotMatch(cardText(all(panels)), /It has not started yet|nothing yet/, at);
   }
 });
+
+test("a page open on an ended run that goes to work again opens its transcript, once, and a person's own fold then stands", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await page({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED }) }), { url: `/run?id=${LIVE_ID}` });
+  const box = w.document.getElementById("transcript"), [stream] = w.EventSource.streams;
+  stream.emit("open");
+  assert.equal(box.hasAttribute("open"), false, "an ended run's stands closed");
+  const send = async (world) => { for (const [id, html] of Object.entries(await livePanels(world))) stream.emit("panel", { id, html }); await flush(); };
+  await send({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED, turns: 3 }) });
+  assert.equal(box.hasAttribute("open"), false, "an update of an ended run opens nothing");
+  await send(LIVE_WORLDS["working-again"]());
+  assert.equal(box.hasAttribute("open"), true);
+  box.removeAttribute("open");
+  await send(LIVE_WORLDS["working-again"]());
+  assert.equal(box.hasAttribute("open"), false, "the next update leaves it as the person has it");
+});
