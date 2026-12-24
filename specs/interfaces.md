@@ -15472,9 +15472,10 @@ that only the jobs of the triggers naming them may reach through the egress prox
 
 ## INT-WAIT-PROFILES-CONTRACT
 
-- **A job that cleared (AMENDED 2026-12-24, #1602).** `wait:cleared:<jobId>` STRING `<epoch ms>`, PX 25 hours, written by the wait gate
-  each time the job's own `run.waitFor` conditions let it through, and read by that gate alone: while it stands, no other job's
-  `wait:key:` or `wait:done:` ends this job. Its conditions are asked again at each pickup, as before. A worker older than this key
+- **A job that cleared (AMENDED 2026-12-24, #1602).** `wait:cleared:<jobId>` STRING `<epoch ms>`, the job's own `timestamp`, PX 25 hours, written by
+  the wait gate each time the job's own `run.waitFor` conditions let it through, and read by that gate alone: while it stands, no
+  other job's `wait:key:` or `wait:done:` ends this job. Its conditions are asked again at each pickup, as before, and an answer that
+  is not go deletes the key: the job waits as any other again. Another job queued later under the same id does not match the value. A worker older than this key
   neither writes nor reads it.
 - **A person's Start now (AMENDED 2026-12-09, #1336).** One more `wait:` key, the one the console WRITES:
   `wait:start:<jobId>` STRING `<skip> <atMs> <by>` (`startNowValue`, worker/src/wait-state.mjs, the one spelling),

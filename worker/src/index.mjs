@@ -1070,7 +1070,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const conditionsArmed = Array.isArray(job.data?.waitFor) && job.data.waitFor.length > 0;
 			// Issue #1602: one whose own conditions cleared, and that a later gate put back in line, is ended by no other job's mark or
 			// lease. Its conditions are asked again all the same, as they always were. Optional-called, as `startNowOf` is.
-			const clearedBefore = conditionsArmed && (await waitState.hasCleared?.(job.id)) === true;
+			const clearedBefore = conditionsArmed && (await waitState.hasCleared?.(job.id, job.timestamp)) === true;
 			if (dedupId && conditionsArmed && !clearedBefore) {
 				// Issue #1602: a run a person confirmed after that is no sibling: it asked for conditions of its own, and meets them below.
 				const satisfiedBy = await waitState.satisfiedBy(dedupId, { confirmedAt: confirmedAtOf(job) });
@@ -1078,11 +1078,6 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					return await supersededBy(satisfiedBy, { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
 				}
 			}
-
-			const claimWait = async (untilMs) => {
-				const claim = await waitState.claim(job.id, { dedupId, untilMs, isLive: deps?.isJobLive });
-				return clearedBefore && (claim.heldBy || claim.retry) ? { ok: true } : claim;
-			};
 
 			const unreadable = unreadableConditions(job.data);
 			if (unreadable.length > 0) {
@@ -1132,7 +1127,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// target for the rest of the hold. Optional: an unwired probe means the holder cannot be
 				// checked, which ADMITS and says so -- one duplicate run beats one dropped delivery, which is
 				// `OQ-027`'s call ("one wasted vault read beats one dropped job") on this feature's terms.
-				const claim = await claimWait(holdUntil);
+				const claim = await waitState.claim(job.id, { dedupId, untilMs: holdUntil, isLive: deps?.isJobLive });
 				if (claim.heldBy) {
 					// Another delivery for this same target and flow is already holding. Both would clear
 					// together and both would be paid, which is the accumulation the acceptance forbids.
@@ -1240,11 +1235,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// Claimed BEFORE the check, not after: a second delivery for an already-held target is a free
 					// determinate refusal, and paying for a subprocess first inverts the free-before-costly rule
 					// this gate's own header invokes. Tier 1 already claims in this order.
-					const claim = await claimWait(nowMs + waitBackoffMs(intervalMs(), held));
-					if (claim.heldBy) {
+					// One that cleared before goes on to its check whoever holds the lease, or may hold it.
+					const claim = await waitState.claim(job.id, { dedupId, untilMs: nowMs + waitBackoffMs(intervalMs(), held), isLive: deps?.isJobLive });
+					if (claim.heldBy && !clearedBefore) {
 						return await supersededBy(claim.heldBy, { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
 					}
-					if (claim.retry) {
+					if (claim.retry && !clearedBefore) {
 						deps?.log?.("wait_supersede_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: SUPERSEDE_RECHECK_MS });
 						await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder: claim.holder });
 					}
@@ -1291,6 +1287,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					deps?.log?.("wait_check_aborted", { jobId: job.id, profile: checked });
 					await deferTo(job, token, nowMs + THROTTLE_FLOOR_MS, "wait-aborted", { project });
 				}
+
+				// It waits again, so it is one of those that wait: whoever holds the lease ends it at its next pickup.
+				if (clearedBefore && verdict?.verdict !== "go") await waitState.forgetCleared?.(job.id);
 
 				// What every check that did not say go is held to (issue #1335): the hold below, and an answer this gate cannot
 				// read further down. One definition, so the two cannot drift apart again.
@@ -1382,7 +1381,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const heldForMs = await waitState.heldForMs(job.id);
 			// Say so before releasing: a sibling held on this target must find the answer, not an empty lease.
 			if (heldForMs !== null && conditionsArmed) await waitState.markSatisfied(job.id, { dedupId });
-			if (conditionsArmed) await waitState.noteCleared?.(job.id);
+			if (conditionsArmed) await waitState.noteCleared?.(job.id, job.timestamp);
 			await waitState.release(job.id, { dedupId });
 			if (heldForMs !== null) deps?.log?.("wait_cleared", { jobId: job.id, label: waitLabel(job.data), heldForMs });
 		}

@@ -8707,7 +8707,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   person confirmed on the console after the hold cleared, it is admitted at once and meets its conditions like any other; one
   confirmed while the first still waits ends `wait-superseded`, and its preview says, where a run like it is in line whose
   automation has conditions, that a second one ends while one waits for them. Given a job whose own conditions cleared and that a
-  later gate (a lock, a busy repository) put back in line, no other job's hold ends it, whoever asked for that one. A request from a forge
+  later gate (a lock, a busy repository) put back in line, no other job's hold ends it, whoever asked for that one, for as long as
+  its own check still says go. A request from a forge
   keeps the 15 minutes (`worker/test/wait-gate.test.mjs`, `admin/test/bounded-requests.test.mjs`). Given the authored
   trigger declares conditions the job arrived WITHOUT — a service below the version floor dropped the
   field — the job is refused `wait-skew` pre-spend rather than run immediately, and the refusal names both

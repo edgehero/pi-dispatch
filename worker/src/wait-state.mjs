@@ -41,7 +41,9 @@
  *   wait:done:<dedupId>       STRING jobId -- this target's wait was satisfied, briefly remembered
  *   wait:key:<dedupId>        STRING jobId -- the supersede lease, TTL sized to the expected hold
  *   wait:cleared:<jobId>      STRING <ms> -- this job's own conditions cleared (issue #1602), so while a later gate (a lock, a busy
- *                             repository) holds it, no other job's lease or mark ends it. A day, renewed at each pickup
+ *                             repository) holds it, no other job's lease or mark ends it. The value is when the job was queued,
+ *                             so another job under the same id does not have it. 25 hours, renewed at each pickup, and gone
+ *                             as soon as a check of the job does not say go
  *
  * Dated requests (issue #1126, `deferred-start.mjs`) add four more, and four fields to the hold hash (`source`,
  * `dateLabel`, `readFailSince`, `wakeAt`, the last set right before the worker promotes a held job to read early), each
@@ -358,21 +360,31 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 		/**
 		 * This job's own conditions cleared (issue #1602), and whether they did. A gate after this one can put it back in line, and it then
 		 * meets this gate again with its lease given up. Another job may hold by then, one a person confirmed for the same target, and
-		 * that one must not end a job that had only a later gate to pass. Fail open both ways, as the mark above.
+		 * that one must not end a job that had only a later gate to pass. A job whose check does not say go any more waits as any other
+		 * does, and gives this up (`forgetCleared`): two that wait for the same thing still end in one run. `queuedAt` is the job's own
+		 * `timestamp`. Fail open, as the mark above.
 		 */
-		async noteCleared(jobId) {
+		async noteCleared(jobId, queuedAt) {
 			try {
-				await redis.set(clearedKey(jobId), String(now()), "PX", CLEARED_MS);
+				await redis.set(clearedKey(jobId), String(queuedAt), "PX", CLEARED_MS);
 			} catch {
 				// Without it the job is judged as one that never cleared.
 			}
 		},
 
-		async hasCleared(jobId) {
+		async hasCleared(jobId, queuedAt) {
 			try {
-				return (await redis.get(clearedKey(jobId))) !== null;
+				return (await redis.get(clearedKey(jobId))) === String(queuedAt);
 			} catch {
 				return false;
+			}
+		},
+
+		async forgetCleared(jobId) {
+			try {
+				await redis.del(clearedKey(jobId));
+			} catch {
+				// It stays until it expires: two runs of one request at worst, which the check of each allowed.
 			}
 		},
 

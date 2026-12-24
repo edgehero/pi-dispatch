@@ -127,6 +127,8 @@ test("a very long text is cut between two words and outside any quotes, so a cre
 	assert.equal(scrubCredentials(`failed: "${'\\"'.repeat(16 * 1024 * 1024)}`), "failed: \u2026");
 	// An escape that stands across the cut.
 	assert.equal(scrubCredentials(`"${"y".repeat(SCRUBBED_READ_MAX - 2)}\\"${"y ".repeat(500)}@h"`), "\u2026");
+	// One that begins exactly there.
+	for (const less of [1, 0, -1]) assert.equal(scrubCredentials(`"ssh://bob:hunter2 ${"y".repeat(SCRUBBED_READ_MAX - 19 - less)}\\"${"y ".repeat(500)}@h"`), "\u2026", String(less));
 	// What stands before the cut is judged as ever, and what is shown says that there was more.
 	assert.equal(scrubCredentials(`tcp://bob:pw@h down ${"y".repeat(long)}`), "tcp://[redacted]@h down \u2026");
 });

@@ -1033,32 +1033,78 @@ test("issue #1602: with real Valkey semantics the mark's age is read off its rem
 	for (const [left, by] of [[-2, null], [-1, "gh-first"], [null, null]]) { at.left = left; assert.equal(await state.satisfiedBy("k", { confirmedAt: NOW }), by, String(left)); }
 });
 
-test("issue #1602: a job whose conditions cleared, held by a busy repository since, is ended by no later run's lease or mark", { skip }, async () => {
-	// `said` is what the later run's own check answers while the first still waits for its repository.
-	for (const said of [{ verdict: "hold", fault: false }, { verdict: "hold", fault: true }, GO]) {
-		const redis = fakeRedis();
-		redis.pttl = async (k) => (redis.store.has(k) ? 5 * 60_000 : -2);
-		let clock = NOW, asked = "first";
-		const state = makeWaitState({ redis, now: () => clock });
-		const { processor, seen } = tier2({ redis, waitState: state, now: () => clock, deps: { isJobLive: async () => true, checkWait: async () => (asked === "first" ? GO : said) } });
-		const first = spyJob(forge([{ profile: "jira" }]), { id: "gh-first" });
-		await state.hold("gh-first", { dedupId: "acme/web#7:deploy#0", untilMs: NOW });
-		// Its conditions clear, and the pickup is put back by what stands after them: here the mark and the lease as that leaves them.
-		assert.equal((await processor(first.job, "tok", new AbortController().signal)).outcome, "completed");
-		const ran = seen.containerCalls;
-		clock = NOW + 11 * 60_000;
-		asked = "later";
+/** A first job of a target and a later one, each with a check of its own (`says`) and a repository that can be busy. */
+function twoOfOneTarget({ live = async () => true } = {}) {
+	const redis = fakeRedis();
+	redis.pttl = async (k) => (redis.store.has(k) ? 5 * 60_000 : -2);
+	const w = { redis, minute: 0, says: GO };
+	const now = () => NOW + w.minute * 60_000;
+	const state = makeWaitState({ redis, now });
+	const { processor, seen } = tier2({ redis, waitState: state, now, deps: { isJobLive: (id) => live(id), checkWait: async () => w.says } });
+	const jobs = {};
+	const make = (id, deliveryId, minute) => {
 		const data = forge([{ profile: "jira" }]);
-		const later = spyJob({ ...data, trigger: { ...data.trigger, deliveryId: "console-0123456789abcdef" } }, { id: "gh-later" });
-		later.job.timestamp = clock - 1_000;
-		await processor(later.job, "tok", new AbortController().signal).catch((e) => assert.equal(e.name, "DelayedError"));
-		if (said === GO) await state.markSatisfied("gh-later", { dedupId: "acme/web#7:deploy#0" });
-		else assert.equal(redis.store.get("wait:key:acme/web#7:deploy#0"), "gh-later", "the later run holds the lease");
+		jobs[id] = spyJob({ ...data, trigger: { ...data.trigger, deliveryId } }, { id }).job;
+		jobs[id].timestamp = NOW + minute * 60_000;
+	};
+	// What a pickup came to: `ran`, `held`, or the reason it ended for.
+	const pickup = async (id, minute, says) => {
+		w.minute = minute;
+		w.says = says;
 		const before = seen.containerCalls;
-		asked = "first";
-		assert.equal((await processor(first.job, "tok", new AbortController().signal)).outcome, "completed", JSON.stringify(said));
-		assert.deepEqual([ran, seen.containerCalls - before], [1, 1]);
+		const out = await processor(jobs[id], "tok", new AbortController().signal).catch((err) => { assert.equal(err.name, "DelayedError"); return null; });
+		return out === null ? "held" : seen.containerCalls > before ? "ran" : out.reason;
+	};
+	// The mark of the first job is over: 15 minutes, which the fake store does not count.
+	const markOver = () => redis.store.delete("wait:done:acme/web#7:deploy#0");
+	return { ...w, state, jobs, make, pickup, markOver, redis };
+}
+const CONSOLE = "console-0123456789abcdef";
+
+test("issue #1602: a job whose conditions cleared, held by a later gate since, is ended by no later run's lease or mark", { skip }, async () => {
+	for (const live of [async () => true, async () => null]) for (const heldFirst of [true, false]) for (const said of [NOT_YET, { verdict: "hold", fault: true }]) {
+		const w = twoOfOneTarget({ live });
+		w.make("gh-a", "d-1", 0);
+		if (heldFirst) assert.equal(await w.pickup("gh-a", 0, NOT_YET), "held");
+		// Its conditions clear. The container stands for what comes after the gate: what a later gate's deferral leaves in Valkey is the same.
+		assert.equal(await w.pickup("gh-a", 1, GO), "ran");
+		w.make("gh-c", CONSOLE, 11);
+		assert.equal(await w.pickup("gh-c", 11.1, said), "held");
+		assert.equal(w.redis.store.get("wait:key:acme/web#7:deploy#0"), "gh-c", "the later run has the lease");
+		assert.equal(await w.pickup("gh-a", 11.2, GO), "ran", "and the first one still goes on");
+		assert.equal(await w.pickup("gh-c", 12, GO), "ran");
+		assert.equal(await w.pickup("gh-a", 12.1, GO), "ran", "nor does the later one's mark end it");
 	}
+});
+
+test("issue #1602: a job whose check says not yet again waits as any other, so two that wait together still end in one run", { skip }, async () => {
+	for (const again of [NOT_YET, { verdict: "hold", fault: true }, { verdict: "perhaps" }]) for (const delivery of ["d-2", CONSOLE]) {
+		const w = twoOfOneTarget();
+		w.make("gh-a", "d-1", 0);
+		assert.equal(await w.pickup("gh-a", 0, NOT_YET), "held");
+		assert.equal(await w.pickup("gh-a", 1, GO), "ran");
+		w.markOver();
+		w.make("gh-b", delivery, 20);
+		assert.equal(await w.pickup("gh-b", 20.1, NOT_YET), "held");
+		assert.equal(await w.pickup("gh-a", 20.2, again), "held");
+		assert.equal(await w.pickup("gh-b", 30, GO), "ran");
+		assert.equal(await w.pickup("gh-a", 31, GO), "wait-superseded", JSON.stringify(again));
+	}
+});
+
+test("issue #1602: that a job cleared is its own, not that of another job queued later under its id, and it outlives any one deferral", { skip }, async () => {
+	const w = twoOfOneTarget();
+	w.make("gh-a", "d-1", 0);
+	assert.equal(await w.pickup("gh-a", 1, GO), "ran");
+	assert.equal(await w.state.hasCleared("gh-a", NOW), true);
+	w.markOver();
+	w.make("gh-b", "d-2", 20);
+	assert.equal(await w.pickup("gh-b", 20.1, NOT_YET), "held");
+	w.make("gh-a", "d-1", 25);
+	assert.equal(await w.pickup("gh-a", 25.1, GO), "wait-superseded", "the delivery sent again after its first job was cancelled");
+	const sent = [];
+	await makeWaitState({ now: () => NOW, redis: { set: async (...args) => sent.push(args) } }).noteCleared("gh-a", NOW);
+	assert.deepEqual(sent, [["wait:cleared:gh-a", String(NOW), "PX", 25 * 3600 * 1000]]);
 });
 
 test("the throttle floor stays distinguishable from the scope re-check by wake instant", { skip }, async () => {
