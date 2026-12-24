@@ -99,7 +99,7 @@ test("while it waits it says for what, and a run of a machine that is gone is sa
   assert.equal(r.waits.since, since, "the same reason is one wait");
   w.counts = async () => [{ queue: "pi-dispatch", paused: true, active: 0 }, { queue: "pi-dispatch@m9", paused: true, active: 1, gone: "m9" }];
   r = await run(r, w, { max: 2 });
-  assert.match(waitingWords({ record: r }), /still counts as running for m9, which is not there any more[^]*retire it from its page/);
+  assert.match(waitingWords({ record: r }), /still counts as running for m9, which is not there any more, so nothing ends it\. Start that machine, and this goes on by itself\. Or stop this upgrade and end it, and then retire that machine from its page\.$/);
   assert.equal(r.phase, "wait");
   w.counts = async () => Object.keys(w.queues).map((queue) => ({ queue, paused: w.queues[queue], active: 0 }));
   r = await run(r, w);

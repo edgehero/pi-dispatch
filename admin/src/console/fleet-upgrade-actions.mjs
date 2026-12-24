@@ -52,7 +52,7 @@ export function waitingWords({ record, stranded = false }) {
   const words = {
     unread: () => "Not every queue can be read, so whether a job still runs is not known. It goes on by itself once they can.",
     jobs: () => `It waits for the jobs that run on ${about.join(", ")}.`,
-    gone: () => `A job still counts as running for ${about.join(", ")}, which ${about.length === 1 ? "is" : "are"} not there any more, so nothing ends it. Start that machine, or retire it from its page; then this goes on by itself.`,
+    gone: () => `A job still counts as running for ${about.join(", ")}, which ${about.length === 1 ? "is" : "are"} not there any more, so nothing ends it. Start that machine, and this goes on by itself. Or stop this upgrade and end it, and then retire that machine from its page.`,
   };
   return Object.hasOwn(words, record.waits?.why ?? "") ? words[record.waits.why]() : null;
 }
