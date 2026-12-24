@@ -5,7 +5,7 @@ Cards:
   paused sandboxes keep of it, its week, its disk, where jobs run on it, its labels and its registry row, and doctor in full.
 - WorkHostSettings (#1361, with #1321 and #1422): the same machine's Settings, each change a request its own worker carries out."""
 from gen_work20 import *
-from gen_work16 import disk_bar, disk_key, DISK, TOTAL, OTHER, OURS, MAY, FREE, LOW, STOP, AGAIN
+from gen_work16 import disk_bar, disk_key, DISK, DISK_SET, TOTAL, OTHER, OURS, MAY, FREE, LOW, STOP, AGAIN
 
 PMAC = "**Built by #1361**, part of #1352, with #1422's disk, #1321's labels and what a sandbox that waits keeps (#1567)."
 MACHINE_VIEWS = ["Overview", "Settings"]
@@ -126,17 +126,19 @@ def host_page():
 # ---------------------------------------------------------------- WorkHostSettings
 def hostsettings_page():
     save = lambda t="Preview the change": acts(btn(t, "", "eye"))
+    # One field is one request, so each has its own preview.
+    one = lambda f: f"<div>{f}{save()}</div>"
     ident = wcard("Identity", props([("Name", "build3 " + btn("Rename", "ghost", "edit"))]) +
-                  '<div class="wf-cols--even wf-cols">' + field("Description", "Linux build box in the office", "One line, up to 80 characters. Empty takes it away. Only people read it.") +
-                  field("Labels", "big-disk, node", "Up to 8, with commas. Empty takes them away. An automation asks for them.") + "</div>" + save() +
+                  '<div class="wf-cols--even wf-cols">' + one(field("Description", "Linux build box in the office", "One line, up to 80 characters. Empty takes it away. Only people read it.")) +
+                  one(field("Labels", "big-disk, node", "Up to 8, with commas. Empty takes them away. An automation asks for them.")) + "</div>" +
                   props([("Its own label", '<span class="lbl">arch:amd64</span> its container engine says it'), ("Time zone", "Europe/Amsterdam, as the others")]), id_="p-whs-ident")
     room = wcard("Room", wt([("", False), ("Now", False), ("New", False)], [
         ask("Jobs at once", "3", '<span class="formrow"><span class="wf-box wf-box--sm">3</span>' + btn("Preview", "", "eye") + "</span>"),
         ask("Memory budget", "24 GiB, set by hand", '<span class="formrow"><span class="wf-box wf-box--sm">24g</span>' + btn("Preview", "", "eye") + "</span>"),
         ask("CPU budget", "auto: 12 cores", '<span class="formrow"><span class="wf-box wf-box--sm">auto</span>' + btn("Preview", "", "eye") + "</span>")]) +
-        note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job; the budgets hold once the worker restarts."), id_="p-whs-room")
+        note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job; the budgets hold once the worker restarts. Change what you want, then Restart once, under Services."), id_="p-whs-room")
     venues = wcard("Venues", props([("Allowed", "podman, the default")]) +
-                   '<div class="wf-cols--even wf-cols">' + field("Allowed venues", "podman", "With commas, the default first.") + field("Asks of each venue", "egress=enforced", "A venue below it is refused before anything is spent.") + "</div>" + save() +
+                   '<div class="wf-cols--even wf-cols">' + one(field("Allowed venues", "podman", "With commas, the default first.")) + one(field("Asks of each venue", "egress=enforced", "A venue below it is refused before anything is spent.")) + "</div>" +
                    acts(btn("Check podman for real", "", "doctor")) + note("Check for real starts short-lived containers with no model and no key. It costs nothing."), id_="p-whs-venues")
     keep = wcard("What it keeps, and for how long", wt([("", False), ("Now", False), ("New", False)], [
         ask("Kept sandboxes", "24 hours", '<span class="formrow"><span class="wf-box wf-box--sm">24</span>' + btn("Preview", "", "eye") + "</span>"),
@@ -150,8 +152,7 @@ def hostsettings_page():
     alone = wcard("What it does by itself", '<ul class="wq-lines">' + line("ok", f"Above {LOW} GB", "The daily sweep", "Sandboxes and files past their time go.") +
                   line("attention", f"Below {LOW} GB", "It cleans up at once", "15% or 30 GB free, whichever is less. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.") +
                   line("refused", f"Below {STOP} GB", "No new job starts", f"5% or 10 GB free, whichever is less. Running jobs finish. Jobs start again by themselves at {AGAIN} GB.") + "</ul>" +
-                  fold("Change when", '<div class="wdk-set">' + "".join(f'<label class="field"><span class="field__l">{l}</span><input class="input" type="number" value="{v}"></label>' for l, v in [
-                      ("Clean up below, % free", 15), ("or below, GB free", 30), ("Start no job below, % free", 5), ("or below, GB free", 10), ("Keep build cache, hours", 72)]) + "</div>" + btn("Preview the change", "", "eye")), id_="p-wdk-alone", sub="to its disk")
+                  fold("Change when", wt([("", False), ("Now", False), ("New", False)], [ask(n, f"{v} {u}", f'<span class="formrow"><span class="wf-box wf-box--sm">{v}</span>' + btn("Preview", "", "eye") + "</span>") for n, v, u in DISK_SET])), id_="p-wdk-alone", sub="to its disk")
     reqs = wcard("Requests to build3&#39;s worker", f'<ul class="wf-next">{rq(None, ("Start the proxy", "sent 14:20 by ops, its worker has it"))}{rq("done", ("Labels", "done 13:02, by ops"))}{rq("refused", ("Memory budget", "refused 12:40: the machine has 24 GiB"))}{rq("noanswer", ("Pull the job image", "no answer, sent 11:58. Is the worker running?"))}</ul>' +
                  note("The console asks; the machine&#39;s own worker does it and says how it ended. The newest 50 of each kind are kept."), id_="p-whs-requests")
     services = wcard("Services", wt([("Service", False), ("State", False), ("", False)], [
@@ -206,7 +207,7 @@ README21 = {
                    "**Corrected by #1361.** The card said that what a venue declares is checked. A promise that something else keeps is asserted, and pi-dispatch cannot check it.", PMAC),
     "WorkHostSettings": rd("A machine's Settings: its name, labels and room, its venues, what it keeps, its services and log, the proxy, its images, Valkey's address on Valkey's own machine, and the requests its worker carried out.",
                            "- **Identity**: Rename, one line of description and the labels (#1321). An emptied field takes the value away. The description is for people alone.\n"
-                           "- **Room**: jobs at once and both budgets, each beside what holds now.\n"
+                           "- **Room**: jobs at once and both budgets, each beside what holds now. A change is written at once and holds once the worker restarts, so several take one restart.\n"
                            "- **Venues**: which are allowed, what the machine asks of one, and Check for real.\n"
                            "- **What it keeps, and for how long**: sandboxes, an idle shell, run records, and the folders of the console's own machine.\n"
                            "- **Open its sandboxes from here**: the SSH target of a machine this console does not run on.\n"

@@ -90,6 +90,7 @@ def chain_page():
 TOTAL, OTHER, LOW, STOP, AGAIN = 460, 236, 30, 10, 13
 DISK = [("Build cache", 47, 39, "used in the last 3 days"), ("Kept sandboxes", 34, 22, "pinned, or a question is open on it"),
         ("Job images", 29, 17, "an automation names it, or it is the version before"), ("Files of runs", 11, 3, "not 30 days old yet"), ("Valkey", 7, 0, "the queue and its history")]
+DISK_SET = [("Clean up below", 15, "% free"), ("or below", 30, "GB free"), ("Start no job below", 5, "% free"), ("or below that many", 10, "GB free"), ("Keep build cache", 72, "hours")]
 OURS, MAY = sum(d[1] for d in DISK), sum(d[2] for d in DISK)
 FREE = TOTAL - OTHER - OURS
 assert LOW == min(round(TOTAL * .15), 30) and STOP == min(round(TOTAL * .05), 10) and AGAIN == round(max(STOP * 1.25, STOP + 2) + .1) and FREE > LOW
@@ -124,8 +125,7 @@ def disk_page():
     alone = wcard("What it does by itself", '<ul class="wq-lines">' + row("ok", f"Above {LOW} GB", "The daily sweep", "Sandboxes and files past their time go, as today.") +
                   row("attention", f"Below {LOW} GB", "It cleans up at once", "15% or 30 GB free, whichever is less. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.") +
                   row("refused", f"Below {STOP} GB", "No new job starts", f"5% or 10 GB free, whichever is less. Running jobs finish. Jobs start again by themselves at {AGAIN} GB.") + "</ul>" +
-                  fold("Change when", '<div class="wdk-set">' + "".join(f'<label class="field"><span class="field__l">{l}</span><input class="input" type="number" value="{v}"></label>' for l, v in [
-                      ("Clean up below, % free", 15), ("or below, GB free", 30), ("Start no job below, % free", 5), ("or below, GB free", 10), ("Keep build cache, hours", 72)]) + "</div>" + btn("Preview the change", "")), id_="p-wdk-alone")
+                  fold("Change when", wt([("", False), ("Now", False), ("New", False)], [[f"<b>{n}</b>", f"{v} {u}", f'<span class="formrow"><span class="wf-box wf-box--sm">{v}</span>' + btn("Preview", "", "eye") + "</span>"] for n, v, u in DISK_SET])), id_="p-wdk-alone")
     states = wcard("In every state", tile_row(
         state_tile("run", "Cleaning up", "21 GB free. 11 GB removed so far, 9 GB to go.", ""),
         state_tile("fix", "No new job starts", "mini1 has 8 GB free. 4 tasks wait, and pi-dispatch is making room. This is one notice, and it goes by itself.", ""),

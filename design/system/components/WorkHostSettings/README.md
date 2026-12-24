@@ -4,7 +4,7 @@ A machine's Settings: its name, labels and room, its venues, what it keeps, its 
 
 **How a person uses it.**
 - **Identity**: Rename, one line of description and the labels (#1321). An emptied field takes the value away. The description is for people alone.
-- **Room**: jobs at once and both budgets, each beside what holds now.
+- **Room**: jobs at once and both budgets, each beside what holds now. A change is written at once and holds once the worker restarts, so several take one restart.
 - **Venues**: which are allowed, what the machine asks of one, and Check for real.
 - **What it keeps, and for how long**: sandboxes, an idle shell, run records, and the folders of the console's own machine.
 - **Open its sandboxes from here**: the SSH target of a machine this console does not run on.

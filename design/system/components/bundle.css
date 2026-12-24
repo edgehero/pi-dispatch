@@ -2124,6 +2124,8 @@ input.cst-n { width: 76px; }
 .as-page .as-msgs:empty { min-height: 0; }
 .as-convs a { overflow-wrap: anywhere; }
 .wf-cols--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wf-cols--even .field + .tk__acts, .wf-cols--even .act > .field + .btn { margin-top: 10px; }  /* a field's own Preview, under its hint */
+.wt td > .act { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }  /* a setting's new value and its Preview, in a row's cell */
 @media (max-width: 1180px) { .wf-cols--even { grid-template-columns: minmax(0, 1fr); } }
 .as-plan small { white-space: pre-wrap; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
