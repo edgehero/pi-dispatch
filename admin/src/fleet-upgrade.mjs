@@ -17,7 +17,13 @@
  * PROGRESS IS IN VALKEY (`fleet:upgrade`), so it outlives this console's own restart, and each step LOOKS before it asks: what is
  * done already is not asked again, whoever did it. WHAT WAS CONFIRMED IS ON DISK (`FLEET_UPGRADE_FILE`, in the console's own
  * deployment folder): a console goes on only with the upgrade that file names, so a record somebody else wrote into Valkey
- * starts nothing. One console drives at a time (a lease of `LEASE_MS`), and one upgrade is open per fleet.
+ * starts nothing. The place in Valkey is taken first and the file written after it, so a Start that comes second leaves the first
+ * one's file alone. The file goes when the upgrade stands still: only a person's Go on writes it again. One console drives at a time
+ * (a lease of `LEASE_MS`), and one upgrade is open per fleet. One that runs in Valkey and that no console goes on with says so
+ * (`stranded`): Go on, on any console, takes it up.
+ *
+ * NOT BESIDE A MACHINE THAT CHANGES. A machine being renamed or retired marks itself in Valkey before it looks for an upgrade, and an
+ * upgrade is in Valkey before it looks for such marks, so whichever comes second does not begin.
  *
  * A MACHINE LEFT ON AN OLD IMAGE is said at the end. Where `PI_JOB_IMAGE` names an image of the operator's own, or one this machine
  * cannot prove to be ours, its worker is upgraded and its jobs go on in that image, which a newer worker may settle at the floor. So
@@ -28,11 +34,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
+import { FLEET_UPGRADE_KEY, hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
+import { UPGRADE_STORES, UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 
-export const FLEET_UPGRADE_KEY = "fleet:upgrade";
+export { FLEET_UPGRADE_KEY };
 export const FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease";
+/** The refused runs that were run again after an upgrade, by their job id: each is run again once. */
+export const FLEET_UPGRADE_RERUNS_KEY = "fleet:upgrade:reruns";
 export const FLEET_UPGRADE_FILE = ".pi-dispatch-fleet-upgrade.json";
 export const LEASE_MS = 60_000;
 export const TICK_MS = 5_000;
@@ -40,8 +49,6 @@ export const FLEET_UPGRADE_LIMITS = Object.freeze({ machines: 64, notes: 12, ask
 export const FLEET_UPGRADE_STATES = Object.freeze(["running", "stopped", "done", "ended"]);
 export const FLEET_UPGRADE_PHASES = Object.freeze(["pause", "wait", "machines", "resume"]);
 export const MACHINE_STEPS = Object.freeze(["image", "worker", "late-image", "late-restart", "units", "console", "doctor"]);
-/** The stores with a version of their own: an older release may not read what the new one wrote into them. */
-export const ROLLBACK_STORES = Object.freeze(["triggers", "settings", "pauseWindows", "projects"]);
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const isRelease = (v) => typeof v === "string" && UPGRADE_VERSION_RE.test(v);
@@ -73,11 +80,11 @@ export const failuresOf = (checks) => checks.filter((c) => c.level === "fail").m
 export const confirmedDigest = (r) => createHash("sha256").update(JSON.stringify([r.id, r.to, r.by, r.at, r.pausedBefore, r.machines.map((m) => [m.name, m.from, m.own === true, m.podman === true])])).digest("hex");
 
 /** A new upgrade's record. `machines` are `{ name, from, own, podman, reads, failing }` in the order they go; this console's is last. */
-export function newFleetUpgrade({ to, by, at, pausedBefore, machines, stores = {}, id = randomBytes(16).toString("hex") }) {
+export function newFleetUpgrade({ to, by, at, pausedBefore, machines, id = randomBytes(16).toString("hex") }) {
   const ordered = [...machines.filter((m) => !m.own), ...machines.filter((m) => m.own)];
   return {
-    v: 1, id, to, by, at, rev: 0, state: "running", phase: "pause", reason: null, tries: 0, pausedBefore: [...pausedBefore], stores, resumedAt: null,
-    machines: ordered.map((m) => ({ name: m.name, from: m.from, own: m.own === true, podman: m.podman === true, reads: m.reads ?? {}, failing: m.failing ?? [], state: "waiting", step: "image", asked: null, back: false, lateImage: false, passed: [], notes: [] })),
+    v: 1, id, to, by, at, rev: 0, state: "running", phase: "pause", reason: null, tries: 0, pausedBefore: [...pausedBefore], waits: null, resumedAt: null,
+    machines: ordered.map((m) => ({ name: m.name, from: m.from, own: m.own === true, podman: m.podman === true, reads: m.reads ?? {}, stores: m.stores ?? null, failing: m.failing ?? [], state: "waiting", step: "image", asked: null, back: false, lateImage: false, passed: [], notes: [] })),
   };
 }
 
@@ -92,6 +99,11 @@ end
 redis.call('SET', KEYS[1], ARGV[3])
 if ARGV[4] ~= '0' then redis.call('EXPIRE', KEYS[1], ARGV[4]) end
 return 1`;
+const DROP_LUA = `local cur = redis.call('GET', KEYS[1])
+if not cur then return 0 end
+local ok, r = pcall(cjson.decode, cur)
+if not ok or type(r) ~= 'table' or r.id ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[1])`;
 const LEASE_LUA = `local cur = redis.call('GET', KEYS[1])
 if cur and cur ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
@@ -111,6 +123,10 @@ export function makeFleetUpgradeStore({ redis, me = randomBytes(8).toString("hex
       return record === null ? { record: null, unreadable: true } : { record };
     },
     begin: (record) => write(record, "", 0),
+    /** One that was begun and is not to be: nothing of it stays. */
+    drop: (record) => redis.eval(DROP_LUA, 1, FLEET_UPGRADE_KEY, record.id),
+    /** Whether a console drives now. */
+    driven: async () => Number(await redis.exists(FLEET_UPGRADE_LEASE_KEY)) === 1,
     async save(before, after) {
       const next = { ...after, rev: before.rev + 1 };
       return (await write(next, before.id, before.rev)) ? next : null;
@@ -120,11 +136,11 @@ export function makeFleetUpgradeStore({ redis, me = randomBytes(8).toString("hex
   };
 }
 
-/** What this console confirmed, on its own disk: `{ id, digest }`. Written whole or not at all, for this account alone. */
+/** What this console confirmed, on its own disk: `{ id, rev, digest }`, `rev` the record's as it was confirmed. Written whole or not at all, for this account alone. */
 export function writeIntent(dir, record, { fs = nodeFs } = {}) {
   const path = join(dir, FLEET_UPGRADE_FILE);
   const tmp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify({ v: 1, id: record.id, digest: confirmedDigest(record) })}\n`, { mode: 0o600, flag: "wx" });
+  fs.writeFileSync(tmp, `${JSON.stringify({ v: 1, id: record.id, rev: record.rev, digest: confirmedDigest(record) })}\n`, { mode: 0o600, flag: "wx" });
   fs.renameSync(tmp, path);
 }
 export function confirmedHere(dir, record, { fs = nodeFs } = {}) {
@@ -135,7 +151,11 @@ export function confirmedHere(dir, record, { fs = nodeFs } = {}) {
     return got?.v === 1 && got.id === record.id && got.digest === confirmedDigest(record);
   } catch { return false; }
 }
-export const removeIntent = (dir, { fs = nodeFs } = {}) => fs.rmSync(join(dir, FLEET_UPGRADE_FILE), { force: true });
+/** The file goes once its upgrade stands still, never one a person's Go on wrote after `record` was read. */
+export function removeIntent(dir, record, { fs = nodeFs } = {}) {
+  const path = join(dir, FLEET_UPGRADE_FILE);
+  try { const got = JSON.parse(fs.readFileSync(path, "utf8")); if (got.id === record.id && got.rev <= record.rev) fs.rmSync(path, { force: true }); } catch { /* none, or not one of ours: it confirms nothing */ }
+}
 
 const LEFT_IMAGES = Object.freeze({ custom: "image-custom", default: "image-unproven" });
 /** Why the image a machine's jobs run stays, by its `image-pull` plan, or null where the official one takes its place. */
@@ -146,7 +166,7 @@ const doneReason = (r) => (oldImages(r).length > 0 ? "old-image" : null);
 
 /**
  * One look at an open upgrade and at most one thing asked: the record as it is afterwards. `world` is what it sees and asks:
- * `counts()` the queues `[{ queue, paused, active }]` or null, `pause()`, `resume(queue)` true where it was done, `row(name)` a
+ * `counts()` the queues `[{ queue, paused, active, gone }]` or null, `gone` the machine whose own queue it is and that is not live, `pause()`, `resume(queue)` true where it was done, `row(name)` a
  * machine's live row or null (undefined: not read), `ask(name, op, phase, input, expected)`, `doctor(name)` `{ at, failing }` or null, `version`
  * this console's release, `restartConsole()` false where nothing would start it again, `now()`.
  * `save(record)` keeps what is about to be asked BEFORE it is asked, so a console that dies in between looks for it afterwards.
@@ -154,8 +174,10 @@ const doneReason = (r) => (oldImages(r).length > 0 ? "old-image" : null);
 export async function stepFleetUpgrade(before, world, save) {
   const r = clone(before);
   const now = Number(world.now());
-  const stop = (reason) => ({ ...r, state: "stopped", reason });
+  const stop = (reason) => ({ ...r, state: "stopped", reason, waits: null });
   if (r.state !== "running") return r;
+  /** It goes on by itself, and until then this is why it does not: `why` and the queues or machines it is about. */
+  const waits = (why, names) => { const about = [...names].sort().slice(0, 5); return { ...r, waits: r.waits?.why === why && String(r.waits.about) === String(about) ? r.waits : { why, about, since: now } }; };
   const again = (reason) => { r.tries += 1; return r.tries >= FLEET_UPGRADE_LIMITS.retries ? stop(reason) : r; };
 
   if (r.phase === "pause") {
@@ -164,18 +186,22 @@ export async function stepFleetUpgrade(before, world, save) {
   }
   if (r.phase === "wait") {
     const queues = await world.counts();
-    if (queues === null) return r;
+    if (queues === null) return waits("unread", []);
     // Somebody resumed the fleet meanwhile: a person's decision, never overruled by pausing again.
     if (queues.some((q) => !q.paused)) return stop("resumed-meanwhile");
-    return queues.some((q) => q.active > 0) ? r : { ...r, phase: "machines" };
+    const busy = queues.filter((q) => q.active > 0);
+    if (busy.length === 0) return { ...r, phase: "machines", waits: null };
+    // A run on the own queue of a machine that is gone ends by nobody: said apart, for a person settles it.
+    const gone = busy.filter((q) => typeof q.gone === "string");
+    return gone.length === busy.length ? waits("gone", gone.map((q) => q.gone)) : waits("jobs", busy.map((q) => q.queue));
   }
   if (r.phase === "resume") {
     const queues = await world.counts();
-    if (queues === null) return r;
+    if (queues === null) return waits("unread", []);
     for (const { queue, paused } of queues) {
       if (paused && !r.pausedBefore.includes(queue) && !(await world.resume(queue))) return again("resume-failed");
     }
-    return { ...r, state: "done", reason: doneReason(r), resumedAt: r.resumedAt ?? now };
+    return { ...r, state: "done", reason: doneReason(r), waits: null, resumedAt: r.resumedAt ?? now };
   }
 
   const m = r.machines.find((x) => x.state !== "done");
@@ -272,17 +298,23 @@ export async function stepFleetUpgrade(before, world, save) {
     m.state = "done";
     m.asked = null;
     m.at = now;
-    // One that went back stands apart: the others are not taken on by themselves after it.
-    return m.back && r.resumedAt === null ? stop("put-back") : r;
+    // One that went back stands apart: the others are not taken on by themselves after it, least of all with the queues running.
+    return m.back && (r.resumedAt === null || r.machines.some((x) => x.state !== "done")) ? stop("put-back") : r;
   }
   if (m.asked === null) m.doctorBefore = seen?.at ?? null;
   if (m.asked !== null) return late(FLEET_UPGRADE_LIMITS.doctorMs) ? stop("doctor-silent") : r;
   return (await ask("doctor", {}, () => null)) ?? r;
 }
 
-/** A person's Go on: the step it stopped at is looked at afresh, and one only a person could do counts as done by them. */
-export function goOn(record) {
-  const r = { ...clone(record), state: "running", reason: null, tries: 0 };
+/** Whether a Go on pauses the fleet again first: its queues run, since it was ended or done, and a machine has yet to be upgraded. */
+export const pausesAgain = (record) => record.resumedAt !== null && record.machines.find((x) => x.state !== "done")?.back === false;
+/**
+ * A person's Go on: the step it stopped at is looked at afresh, and one only a person could do counts as done by them. `paused` are
+ * the queues paused now, which stay paused at the end where the fleet is paused again.
+ */
+export function goOn(record, { paused = record.pausedBefore } = {}) {
+  const r = { ...clone(record), state: "running", reason: null, tries: 0, waits: null };
+  if (pausesAgain(record)) return { ...r, phase: "pause", resumedAt: null, pausedBefore: [...paused] };
   // A fleet somebody resumed is paused again first, by this person's own word.
   if (record.reason === "resumed-meanwhile") return { ...r, phase: "pause" };
   const m = r.machines.find((x) => x.state !== "done");
@@ -299,7 +331,7 @@ export function goOn(record) {
 
 /** One machine goes back to the release it had: its image, then its worker, then doctor. Only on an upgrade that stands still. */
 export function putBack(record, name) {
-  const r = { ...clone(record), state: "running", reason: null, tries: 0, phase: "machines" };
+  const r = { ...clone(record), state: "running", reason: null, tries: 0, waits: null, phase: "machines" };
   const at = r.machines.findIndex((m) => m.name === name);
   const [m] = r.machines.splice(at, 1);
   const cut = Math.max(0, r.machines.findIndex((x) => x.state !== "done"));
@@ -310,22 +342,26 @@ export function putBack(record, name) {
 
 /**
  * Why a machine cannot go back to the release it had, or null. The new release writes a store in a shape the old one does not read
- * only when something new is used, so it is told by the store itself: its version now, against what the old worker said it reads,
- * and where it said nothing, against the version it had when the upgrade began.
+ * only when something new is used, so it is told by that machine's own files, as its worker says them now (`storesNow`): the version of
+ * each against what the old worker said it reads, or else the version it had when the upgrade began. `unread` are the ones that cannot
+ * be told: not read, or past the first version with nothing known of what the old release takes.
  */
-export function backProblem(machine, storesBefore, storesNow) {
-  const newer = ROLLBACK_STORES.filter((store) => {
-    const now = storesNow[store];
-    if (now === null || now === undefined) return true;
-    const reads = machine.reads?.[store];
-    return now > (Number.isSafeInteger(reads) ? reads : storesBefore?.[store] ?? 1);
-  });
-  return newer.length > 0 ? { stores: newer, unread: newer.filter((s) => storesNow[s] === null || storesNow[s] === undefined) } : null;
+export function backProblem(machine, storesNow) {
+  const newer = [];
+  const unread = [];
+  for (const store of UPGRADE_STORES) {
+    const now = storesNow?.[store];
+    const known = [machine.reads?.[store], machine.stores?.[store]].find((v) => Number.isSafeInteger(v));
+    if (!Number.isSafeInteger(now) || (known === undefined && now > 1)) unread.push(store);
+    else if (now > (known ?? 1)) newer.push(store);
+  }
+  return newer.length + unread.length > 0 ? { stores: newer, unread } : null;
 }
 
+const instantOf = (run) => { const at = run.endedAt ?? run.startedAt ?? run.at; return typeof at === "string" ? Date.parse(at) : Number(at); };
 /** The runs refused since the upgrade began because an older receiver queued them without a field: each has its own Run again, with its reserve. */
 export const SKEW_REASONS = Object.freeze(["trigger-skew", "wait-skew"]);
-export const skewedRuns = (runs, since) => (Array.isArray(runs) ? runs : []).filter((run) => SKEW_REASONS.includes(run?.reason) && Number(run.at) >= since);
+export const skewedRuns = (runs, since) => (Array.isArray(runs) ? runs : []).filter((run) => SKEW_REASONS.includes(run?.reason) && instantOf(run) >= since);
 
 /** Which machines an upgrade to `to` takes: every live one on an older release. The rest are named with why not. */
 export function machinesFor(rows, to, { self = null, only = null } = {}) {
@@ -354,7 +390,9 @@ export function driveFleetUpgrade({ store, world, dir, fs = nodeFs, readOnly = f
   const giveBack = async () => { if (!held) return; held = false; await store.release(); };
   async function look() {
     const { record } = await store.read();
-    if (record === null || record.state !== "running" || !confirmedHere(dir, record, { fs })) return false;
+    if (record === null || !confirmedHere(dir, record, { fs })) return false;
+    // It stands still, so nobody but a person sets it going again: what this console had confirmed is over.
+    if (record.state !== "running") { removeIntent(dir, record, { fs }); return false; }
     held = await store.lease();
     if (!held) return true;
     let at = record;
@@ -377,30 +415,39 @@ export function driveFleetUpgrade({ store, world, dir, fs = nodeFs, readOnly = f
   };
 }
 
-const versionIn = (fs, path) => {
-  if (typeof path !== "string" || path === "") return 1;
-  let text;
-  try { text = fs.readFileSync(path, "utf8"); } catch (error) { return error?.code === "ENOENT" ? 1 : null; }
-  try { const v = JSON.parse(text)?.version; return v === undefined ? 1 : Number.isSafeInteger(v) ? v : null; } catch { return null; }
-};
 const STORE_FIELDS = Object.freeze({ triggers: "triggersVersion", settings: "settingsVersion", pauseWindows: "pauseWindowsVersion" });
 
 /**
  * The upgrade over this console's own reads and requests. `readRows()` the registry's live rows, or null where they were not read whole; `fleet`
  * the fleet reader (its pause and resume, one rule with the pages'); `doctorOf(name)` a machine's published doctor record or null.
  */
-export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, doctorOf, paths, dir, version, self = () => null, consoleRestart, readOnly = false, fs = nodeFs, now = Date.now, log = () => {}, timers = {}, store = makeFleetUpgradeStore({ redis }) }) {
+export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, doctorOf, dir, version, self = () => null, consoleRestart, readOnly = false, fs = nodeFs, now = Date.now, log = () => {}, timers = {}, store = makeFleetUpgradeStore({ redis }) }) {
   const counts = async () => {
     const got = await fleet.snapshot({ switchQueues: true }).catch(() => null);
     // A read that was short may miss a queue whose jobs run: it says nothing, rather than that none do.
     if (!Array.isArray(got?.queueCounts) || got.queue?.fleetDegraded || got.switchIncomplete || got.switchTruncated || got.queueErrors?.length > 0) return null;
-    return got.queueCounts.map((q) => ({ queue: q.queue, paused: q.paused === true, active: Number(q.counts?.active ?? 0) }));
+    const queues = got.queueCounts.map((q) => ({ queue: q.queue, paused: q.paused === true, active: Number(q.counts?.active ?? 0) }));
+    // Whose own queue it is, where that machine is not live: nobody ends what is active there.
+    if (!queues.some((q) => q.active > 0 && q.queue.includes("@"))) return queues;
+    const rows = await readRows().catch(() => null);
+    return queues.map((q) => { const host = q.queue.slice(q.queue.indexOf("@") + 1); return rows !== null && q.active > 0 && q.queue.includes("@") && !rows.some((h) => h?.name === host) ? { ...q, gone: host } : q; });
   };
   const doctor = async (name) => {
     const got = await doctorOf(name).catch(() => null);
     return got ? { at: got.at, failing: failuresOf(got.checks) } : null;
   };
-  const stores = () => ({ triggers: versionIn(fs, paths.triggersPath), settings: versionIn(fs, paths.settingsFile), pauseWindows: versionIn(fs, paths.pauseWindowsPath), projects: versionIn(fs, paths.projectsFile) });
+  /** The machines that are being renamed or retired now, live or not. Throws where that was not read. */
+  const changing = async () => {
+    const names = new Set();
+    let cursor = "0";
+    do {
+      const [next, keys] = await redis.scan(cursor, "MATCH", hostChangingKey("*"), "COUNT", 1000);
+      cursor = next;
+      for (const key of keys) names.add(key.slice(hostChangingKey("").length));
+    } while (cursor !== "0");
+    return [...names].filter((name) => NAME_RE.test(name)).sort();
+  };
+  const plan = (host, release, who, more = {}) => hostRequests.askHost({ host, op: "upgrade", phase: "plan", input: { version: release, ...more }, by: who });
   let by = "console";
   const world = {
     now, counts, doctor, version,
@@ -416,9 +463,14 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
   };
   const driver = driveFleetUpgrade({ store: { ...store, async read() { const got = await store.read(); if (got.record) by = got.record.by; return got; } }, world, dir, fs, readOnly, log, ...timers });
   return {
-    version, self, stores, counts,
+    version, self, counts, changing,
     consoleManaged: () => consoleRestart?.managed?.() === true,
-    read: () => store.read(),
+    /** The record, and `stranded` where it runs in Valkey and no console goes on with it: this one never confirmed it, and none drives. */
+    async read() {
+      const got = await store.read();
+      if (got.record?.state !== "running" || confirmedHere(dir, got.record, { fs }) || (await store.driven())) return got;
+      return { ...got, stranded: true };
+    },
     /** The live machines with what their release reads and which checks fail on them now, or null where they were not read. */
     async rows() {
       const rows = await readRows().catch(() => null);
@@ -429,21 +481,63 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
         failing: ((await doctor(h.name))?.failing ?? []).map((f) => f.key),
       })));
     },
-    planUpgrade: (host, release, who) => hostRequests.askHost({ host, op: "upgrade", phase: "plan", input: { version: release }, by: who }),
+    planUpgrade: plan,
+    /** The same plan with the versions its own files have now, or without them from a worker that does not know the question. */
+    async planWithStores(host, release, who) {
+      const got = await plan(host, release, who, { stores: true });
+      return got?.reason === "invalid-request" ? plan(host, release, who) : got;
+    },
     planImage: (host, release, who) => hostRequests.askHost({ host, op: "image-pull", phase: "plan", input: { release }, by: who }),
-    /** Begin: the file first, so a record never stands that no console goes on with. False where one is open already. */
+    /**
+     * Begin: `{ begun: true }`, or `{ begun: false }` where one is open already, `{ begun: false, changing }` where a machine changes its name
+     * or leaves. The fleet's one place first, then this console's file: a second Start touches nothing of the first's. What fails
+     * after the place was taken gives it back; a console that ends in between leaves a record that `stranded` says.
+     */
     async start(record) {
-      writeIntent(dir, record, { fs });
-      if (!(await store.begin(record))) return false;
+      if (!(await store.begin(record))) return { begun: false };
+      try {
+        const busy = await changing();
+        if (busy.length > 0) { await store.drop(record); return { begun: false, changing: busy }; }
+        writeIntent(dir, record, { fs });
+      } catch (error) { await store.drop(record).catch(() => {}); throw error; }
       void driver.kick();
-      return true;
+      return { begun: true };
     },
     /** A person's change of an open upgrade, over the revision they saw: the record as kept, or null where it moved meanwhile. */
     async change(before, after) {
-      if (after.state === "running") writeIntent(dir, after, { fs });
       const kept = await store.save(before, after);
-      if (kept !== null && kept.state === "running") void driver.kick();
+      if (kept === null) return null;
+      if (kept.state === "running") { writeIntent(dir, kept, { fs }); void driver.kick(); }
       return kept;
+    },
+    /** The runs refused since `since` for want of a field, newest first: `{ runs, short }`, `short` where not all could be read. */
+    async skewed(since) {
+      const runs = [];
+      for (let before = null, pages = 0; pages < 20; pages += 1) {
+        const got = await fleet.runsPage({ before, limit: 100, match: (run) => skewedRuns([run], since).length > 0 });
+        if (!Array.isArray(got?.runs) || got.unreachable) return { runs, short: true };
+        runs.push(...got.runs);
+        if (got.next === null || got.next <= since || runs.length > 200) return { runs, short: runs.length > 200 };
+        before = got.next;
+      }
+      return { runs, short: true };
+    },
+    /** Which of `ids` were run again already, or were asked to be with no end known: `{ id: "done" | "asked" }`. */
+    async reruns(ids) {
+      if (ids.length === 0) return {};
+      const got = await redis.hmget(FLEET_UPGRADE_RERUNS_KEY, ...ids);
+      return Object.fromEntries(ids.flatMap((id, i) => (got[i] ? [[id, got[i] === "done" ? "done" : "asked"]] : [])));
+    },
+    /** One run is run again once: `claim` answers whether it is this caller's to do, `settle` how it ended. */
+    async claimRerun(id) {
+      const mine = Number(await redis.hsetnx(FLEET_UPGRADE_RERUNS_KEY, id, "asked")) === 1;
+      await redis.expire(FLEET_UPGRADE_RERUNS_KEY, OVER_TTL_S);
+      return mine;
+    },
+    async settleRerun(id, done) {
+      if (!done) return void (await redis.hdel(FLEET_UPGRADE_RERUNS_KEY, id));
+      await redis.hset(FLEET_UPGRADE_RERUNS_KEY, id, "done");
+      await redis.expire(FLEET_UPGRADE_RERUNS_KEY, OVER_TTL_S);
     },
     resumeQueue: world.resume,
     kick: driver.kick,

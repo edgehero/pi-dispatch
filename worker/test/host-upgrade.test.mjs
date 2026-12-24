@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSy
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { compareRelease, installedIntegrityMatches, looseFact, makeHostUpgrade, makeNpmRunner, npmEnvOf, readDeploymentInstall, readUpgradeRecord, registryArg, upgradeInstallArgs, UPGRADE_RECORD_FILE } from "../src/host-upgrade.mjs";
+import { compareRelease, installedIntegrityMatches, looseFact, makeHostUpgrade, makeNpmRunner, npmEnvOf, readDeploymentInstall, readUpgradeRecord, registryArg, storeVersions, upgradeInstallArgs, UPGRADE_RECORD_FILE } from "../src/host-upgrade.mjs";
 import { makeHostOperations, untilUpgradeDone } from "../src/host-operations.mjs";
 import { hostInputOf, UPGRADE_LIMITS, validHostResult } from "../src/setup-contract.mjs";
 
@@ -96,7 +96,7 @@ function npmFake({ dir, published = {}, latest = "5.7.1", failInstall = false, f
 
 const RELEASES = { "@edgehero/pi-dispatch@5.7.0": "1.8.0", "@edgehero/pi-dispatch-admin@5.7.0": null, "@edgehero/pi-dispatch-receiver@5.7.0": null, "@earendil-works/pi-coding-agent@1.8.0": null, "@edgehero/pi-dispatch@5.7.1": "1.8.0", "@edgehero/pi-dispatch@5.6.0": "1.7.0", "@edgehero/pi-dispatch-admin@5.6.0": null, "@edgehero/pi-dispatch-receiver@5.6.0": null, "@earendil-works/pi-coding-agent@1.7.0": null };
 
-function world({ dep = deployment(), managed = true, published = RELEASES, npm: npmOpts = {}, entry = () => ({ entry: "x", version: "5.6.0" }), adminTrusted = true, receiverPlan = { active: true }, env = {}, jobs = [], consoleHere = false } = {}) {
+function world({ dep = deployment(), managed = true, published = RELEASES, npm: npmOpts = {}, entry = () => ({ entry: "x", version: "5.6.0" }), adminTrusted = true, receiverPlan = { active: true }, env = {}, jobs = [], consoleHere = false, stores = null } = {}) {
 	const npm = npmFake({ dir: dep.dir, published, ...npmOpts });
 	const events = [];
 	let underWay = false;
@@ -109,7 +109,7 @@ function world({ dep = deployment(), managed = true, published = RELEASES, npm: 
 		receiver: { plan: async () => receiverPlan }, restartReceiver: async () => { events.push(["restart-receiver"]); return 0; }, consoleInstalled: async () => consoleHere,
 		restart, runningJobs: () => jobs, checkEntry: (path) => { events.push(["check-entry", path]); return entry(path); },
 		trustedFile: (path) => (adminTrusted ? path : null), looseOf: () => ({ path: join(dep.dir, "node_modules", "@edgehero", "pi-dispatch-admin"), mode: 0o40775 }),
-		bootId: "b".repeat(32), now: () => instant, log: (event, fields) => logs.push([event, fields]),
+		bootId: "b".repeat(32), now: () => instant, log: (event, fields) => logs.push([event, fields]), stores,
 	});
 	const lock = () => { locked++; return { release() { released++; } }; };
 	return { dep, npm, events, upgrade, logs, lock, counts: () => ({ locked, released }) };
@@ -120,6 +120,22 @@ async function settled(w) {
 	for (let i = 0; i < 200 && w.upgrade.state().running !== null; i++) await new Promise((r) => setImmediate(r));
 	assert.equal(w.upgrade.state().running, null, "the continuation ended");
 }
+
+test("asked for them, a plan says which version each of this machine's own files has now, and never otherwise (#1361)", async () => {
+	const dir = tempDir("upgrade-stores-");
+	const file = (name, text) => { const path = join(dir, name); writeFileSync(path, text); return path; };
+	const now = storeVersions({ triggers: file("triggers.json", '{"version":99,"triggers":[]}'), settings: file("settings.json", "{}"), pauseWindows: join(dir, "none.json"), projects: file("projects.json", "{") });
+	assert.deepEqual(now, { triggers: 99, settings: 1, pauseWindows: 1, projects: null });
+	const w = world({ stores: () => now });
+	const plain = await w.upgrade.plan({ version: "5.7.0" });
+	const asked = await w.upgrade.plan({ version: "5.7.0", stores: true });
+	assert.deepEqual([plain.plan.stores, asked.plan.stores], [undefined, now]);
+	assert.equal(asked.digest, plain.digest, "what they are now binds nothing");
+	const { packages: _p, integrity: _i, registry: _r, ...answer } = asked;
+	assert.equal(validHostResult({ version: 1, id: "a".repeat(32), op: "upgrade", phase: "plan", ...answer }), true, JSON.stringify(answer));
+	assert.deepEqual(hostInputOf("upgrade", { version: "5.7.0", stores: true }), { version: "5.7.0", stores: true });
+	assert.equal(hostInputOf("upgrade", { version: "5.7.0", stores: "yes" }), null);
+});
 
 test("the input is one exact version and nothing else; the bounds are the contract's", () => {
 	assert.deepEqual(hostInputOf("upgrade", { version: "5.7.0" }), { version: "5.7.0" });

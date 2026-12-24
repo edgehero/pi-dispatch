@@ -46,7 +46,7 @@ import * as nodeFs from "node:fs";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { looseSetupPath, resolveSetupWorkerEntry, trustedSetupFile } from "./setup-host-entry.mjs";
-import { UPGRADE_LIMITS, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_VERSION_RE } from "./setup-contract.mjs";
+import { UPGRADE_LIMITS, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_STORES, UPGRADE_VERSION_RE } from "./setup-contract.mjs";
 import { compareVersions } from "./updates.mjs";
 
 /** The record of the last upgrade's versions, in the deployment folder: what Undo puts back. */
@@ -305,7 +305,21 @@ export function makeReleaseLookup({ deployDir, env = {} }) {
 	return (release) => viewOf(npm, WORKER, release, { cwd: deployDir, registry: null });
 }
 
+/** The version each of this machine's own files has now (`UPGRADE_STORES`): 1 where it says none or is not there, null where it does not read. */
+export function storeVersions(paths, { fs = nodeFs } = {}) {
+	const of = (path) => {
+		if (typeof path !== "string" || path === "") return 1;
+		try {
+			const v = JSON.parse(fs.readFileSync(path, "utf8"))?.version;
+			return v === undefined ? 1 : Number.isSafeInteger(v) && v > 0 && v <= 999_999 ? v : null;
+		} catch (error) { return error?.code === "ENOENT" ? 1 : null; }
+	};
+	return Object.fromEntries(UPGRADE_STORES.map((store) => [store, of(paths[store])]));
+}
+
 export function makeHostUpgrade({
+	// `() => ({ triggers, settings, pauseWindows, projects })`: those versions, for a plan that asks.
+	stores = null,
 	host,
 	deployDir,
 	ownEntry,
@@ -424,6 +438,7 @@ export function makeHostUpgrade({
 			latest: isVersion(newest.version) && newest.name === WORKER ? newest.version : null,
 			last: last ? { ...last } : null,
 			loose: trust.loose,
+			...(input.stores === true && stores ? { stores: stores() } : {}),
 		};
 		if (trust.refused) return refused("unsafe-entry", { plan });
 		// What it would do, never what it saw only for the words (the jobs running, the newest release, the last outcome).
@@ -530,7 +545,7 @@ export function makeHostUpgrade({
  * the command's own stop and start), and the console unit read as doctor reads it. `shared` is what `makeHostOperations`
  * hands over: the restart, the receiver's planner, the running jobs, the manager and the boot identity.
  */
-export function wiredHostUpgrade(shared, { host, deployDir, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
+export function wiredHostUpgrade(shared, { files = {}, host, deployDir, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
 	const found = npmBesideNode();
 	return makeHostUpgrade({
 		...shared,
@@ -541,6 +556,7 @@ export function wiredHostUpgrade(shared, { host, deployDir, env, service, servic
 		npm: found ? makeNpmRunner({ cli: found.cli, env: npmEnvOf(env) }) : null,
 		restartReceiver: async () => (await service()).runService(["restart", "--receiver"], { ...serviceDeps, out: () => {}, err: () => {} }),
 		consoleInstalled: () => consoleServiceHere({ service, home, deployDir }),
+		stores: () => storeVersions(files),
 		log,
 	});
 }

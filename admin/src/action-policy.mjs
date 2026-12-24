@@ -263,6 +263,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "fleet-upgrade-stop": rule("person", "Stopping an upgrade half way leaves every queue paused; only a person decides that."),
   "fleet-upgrade-go-on": rule("person", "Going on past a step that failed is a person's decision."),
   "fleet-upgrade-end": rule("person", "Ending an upgrade resumes every queue and starts spending again; only a person decides that."),
+  "fleet-upgrade-rerun": rule("person", "It starts many paid runs at once; only a person decides that."),
   "fleet-upgrade-back": rule("person", "Putting a machine back to an older release is a person's decision."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a

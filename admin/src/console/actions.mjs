@@ -134,7 +134,7 @@ import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
-import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_RULES } from "./fleet-upgrade-actions.mjs";
+import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_RULES, rerunAfterUpgrade } from "./fleet-upgrade-actions.mjs";
 import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions } from "./egress-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
@@ -2436,6 +2436,7 @@ const jobActions = [
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p },
         reserve: p.reserve ?? null,
+        ...(read?.already ? { already: true } : {}),
         summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
       };
     },
@@ -2464,6 +2465,8 @@ const jobActions = [
       // `counted` (issue #987): an add that was not confirmed says the start this confirm counted was used.
       const res = await ctx.a.rm.enqueueRerun(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now, ...(counted ? { counted: true } : {}) });
       const out = funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
+      // Issue #1361: a refused run that was run again here is not run again with the ones a fleet upgrade left.
+      if (out.ok && entry.payload.plan.touchSource) await ctx.a.fleetUpgrade?.settleRerun?.(entry.target, true)?.catch(() => {});
       // An agent's re-run was counted against the hour before this: an answer that queued nothing says the start is gone.
       if (counted && typeof out.invalid === "string" && out.partial !== true) return { ...out, invalid: `${out.invalid}${/[.!?]$/.test(out.invalid) ? "" : "."} ${START_USED}` };
       if (counted && out.unreachable) return { invalid: `Nothing was queued and one start of this hour's dispatch_run allowance was used: the queue could not be reached`, partial: true };
@@ -3652,6 +3655,7 @@ const WRITE_RULES = {
   // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
   ...MACHINE_WRITE_RULES,
   ...FLEET_UPGRADE_WRITE_RULES,
+  "fleet-upgrade-rerun": { ...FLEET_UPGRADE_WRITE_RULES["fleet-upgrade-rerun"], confirmLabel: (out) => bulkPaidLabel("Run again", out) },
   // Issue #1359 (row 11): work on other machines (elsewhere-actions.mjs).
   ...elsewhereWriteRules({ paidLabel, rerunCancel, undoBefore: UNDO_SENTENCES.rerunBefore }),
   // Issue #1416: the egress lists, at three levels (egress-actions.mjs).
@@ -4552,7 +4556,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS, ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose

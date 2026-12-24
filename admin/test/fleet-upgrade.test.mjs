@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
-import { overWords } from "../src/console/fleet-upgrade-actions.mjs";
+import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, makeFleetUpgradeService, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, removeIntent, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+import { overWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const TO = "5.9.0";
@@ -47,7 +47,7 @@ function worldOf(names, { own = null, console = FROM, active = 0 } = {}) {
   return w;
 }
 const keysOf = (labels) => failuresOf(labels.map((label) => ({ level: "fail", label }))).map((f) => f.key);
-const begin = (names, over = {}) => newFleetUpgrade({ to: TO, by: "ann", at: 1_000_000, pausedBefore: ["held"], id: "a".repeat(32), machines: names.map((name) => ({ name, from: FROM, own: name === over.own, podman: name === over.podman, failing: over.failing ?? [] })), stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } });
+const begin = (names, over = {}) => newFleetUpgrade({ to: TO, by: "ann", at: 1_000_000, pausedBefore: ["held"], id: "a".repeat(32), machines: names.map((name) => ({ name, from: FROM, own: name === over.own, podman: name === over.podman, failing: over.failing ?? [] })) });
 /** Steps until it stands still; each saved record is read back as Valkey would give it. */
 async function run(record, w, { max = 60 } = {}) {
   let r = record;
@@ -86,7 +86,24 @@ test("counts that could not be read whole are never taken as no job running", as
   const w = worldOf(["m1"]);
   w.counts = async () => null;
   const r = await run(begin(["m1"]), w, { max: 8 });
-  assert.deepEqual([r.phase, w.asked], ["wait", []]);
+  assert.deepEqual([r.phase, w.asked, r.waits.why], ["wait", [], "unread"]);
+  assert.match(waitingWords({ record: r }), /Not every queue can be read/);
+});
+
+test("while it waits it says for what, and a run of a machine that is gone is said apart", async () => {
+  const w = worldOf(["m1"], { active: 1 });
+  let r = await run(begin(["m1"]), w, { max: 3 });
+  assert.match(waitingWords({ record: r }), /waits for the jobs that run on pi-dispatch/);
+  const since = r.waits.since;
+  r = await run(r, w, { max: 3 });
+  assert.equal(r.waits.since, since, "the same reason is one wait");
+  w.counts = async () => [{ queue: "pi-dispatch", paused: true, active: 0 }, { queue: "pi-dispatch@m9", paused: true, active: 1, gone: "m9" }];
+  r = await run(r, w, { max: 2 });
+  assert.match(waitingWords({ record: r }), /still counts as running for m9, which is not there any more[^]*retire it from its page/);
+  assert.equal(r.phase, "wait");
+  w.counts = async () => Object.keys(w.queues).map((queue) => ({ queue, paused: w.queues[queue], active: 0 }));
+  r = await run(r, w);
+  assert.deepEqual([r.state, r.waits, waitingWords({ record: r })], ["done", null, null]);
 });
 
 test("this console's own machine goes last, and the console that comes back goes on from there", async () => {
@@ -208,14 +225,38 @@ test("one machine goes back, its image first, and the others are not taken on af
   assert.deepEqual([back.state, w2.m.m1.version, w2.queues["pi-dispatch"]], ["done", FROM, false]);
 });
 
-test("a machine cannot go back past a store its old release does not read", () => {
-  const m = { reads: { triggers: 22, settings: 2, pauseWindows: 1 } };
-  const before = { triggers: 22, settings: 1, pauseWindows: 1, projects: 4 };
-  assert.equal(backProblem(m, before, { ...before }), null);
-  assert.equal(backProblem(m, before, { ...before, settings: 2 }), null);
-  assert.deepEqual(backProblem(m, before, { ...before, triggers: 24 }).stores, ["triggers"]);
-  assert.deepEqual(backProblem(m, before, { ...before, projects: 5 }).stores, ["projects"], "no worker says what it reads of it: what it was then decides");
-  assert.deepEqual(backProblem(m, before, { ...before, triggers: null }), { stores: ["triggers"], unread: ["triggers"] });
+test("after an end and a put back it stands still, and going on pauses the fleet again before it touches a machine", async () => {
+  const w = worldOf(["m1", "m2"]);
+  w.fails = { "image-pull": "pull-failed" };
+  let r = await run(begin(["m1", "m2"]), w);
+  w.fails = {};
+  r = await run(goOn(r), w, { max: 6 });
+  // Ended by a person: the queues run again, one of them paused since.
+  r = { ...r, state: "ended", reason: null, resumedAt: w.at };
+  r.machines[0].state = "done";
+  w.queues = { "pi-dispatch": false, held: false, mine: true };
+  r = await run(putBack(r, "m1"), w);
+  assert.deepEqual([r.state, r.reason, w.m.m1.version, w.queues["pi-dispatch"]], ["stopped", "put-back", FROM, false]);
+  w.asked.length = 0;
+  w.active = 1;
+  r = await run(goOn(r, { paused: ["mine"] }), w, { max: 6 });
+  assert.deepEqual([r.phase, r.resumedAt, w.queues["pi-dispatch"], w.asked], ["wait", null, true, []], "no machine is touched while a job runs");
+  w.active = 0;
+  r = await run(r, w);
+  assert.deepEqual([r.state, w.m.m2.version, w.m.m1.version, w.queues], ["done", TO, FROM, { "pi-dispatch": false, held: false, mine: true }]);
+});
+
+test("a machine cannot go back past a store its old release does not read, and what cannot be told is said so", () => {
+  const m = { reads: { triggers: 22, settings: 2, pauseWindows: 1 }, stores: { triggers: 22, settings: 1, pauseWindows: 1, projects: 4 } };
+  const now = { triggers: 22, settings: 1, pauseWindows: 1, projects: 4 };
+  assert.equal(backProblem(m, now), null);
+  assert.equal(backProblem(m, { ...now, settings: 2 }), null);
+  assert.deepEqual(backProblem(m, { ...now, triggers: 24 }), { stores: ["triggers"], unread: [] });
+  assert.deepEqual(backProblem(m, { ...now, projects: 5 }).stores, ["projects"], "no worker says what it reads of it: what it was then decides");
+  assert.deepEqual(backProblem(m, { ...now, triggers: null }), { stores: [], unread: ["triggers"] });
+  assert.deepEqual(backProblem({ ...m, stores: null }, now), { stores: [], unread: ["projects"] }, "an old worker said nothing of it, and it is past its first version");
+  assert.equal(backProblem({ ...m, stores: null }, { ...now, projects: 1 }), null);
+  assert.equal(backProblem(m, null).unread.length, 4);
 });
 
 test("which machines: every live one on an older release, and the rest with why not", () => {
@@ -269,6 +310,18 @@ test("a console goes on only with what its own file names, under the lease, and 
   writeFileSync(join(dir, FLEET_UPGRADE_FILE), "{");
   assert.equal(confirmedHere(dir, record), false);
   assert.ok(readFileSync(join(dir, FLEET_UPGRADE_FILE)));
+  // It stands still: this console's file goes, so whoever sets the record running again in Valkey starts nothing.
+  kept = { ...record, state: "stopped", rev: 7 };
+  writeIntent(dir, { ...record, rev: 8 });
+  await drive().kick();
+  assert.equal(confirmedHere(dir, record), true, "a Go on written since this look read the record stays");
+  writeIntent(dir, kept);
+  await drive().kick();
+  assert.equal(confirmedHere(dir, record), false);
+  w.queues["pi-dispatch"] = false;
+  kept = { ...record, rev: 9 };
+  await drive().kick();
+  assert.equal(w.queues["pi-dispatch"], false);
 });
 
 test("a machine whose worker says this is its undo is not taken along, and one with none to undo is not put back", async () => {

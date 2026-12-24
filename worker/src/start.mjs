@@ -5489,7 +5489,7 @@ export async function startWorker(
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				auth: authOps,
 				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
-				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
+				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
 				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
 				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),

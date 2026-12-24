@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MACHINE_BOUND, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
 import { MACHINE_ACTIONS, MACHINE_ACTION_OPS, boundLines, machineReasonWords } from "../src/console/machine-actions.mjs";
-import { FLEET_UPGRADE_ACTIONS } from "../src/console/fleet-upgrade-actions.mjs";
+import { FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade } from "../src/console/fleet-upgrade-actions.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 
 const D = "a".repeat(64);
@@ -16,7 +16,7 @@ const PLANS = {
   retire: { jobs: "move", deadlineMin: 30, bound: [{ what: "running", count: 1, names: ["gh-1"] }, { what: "queued", count: 2, names: ["gh-2", "gh-3"] }], proxies: ["docker"], timer: true, receiver: true, console: false, manager: "systemd", failed: 3 },
   "image-pull": { release: "5.9.0", venues: ["docker"], present: false, setting: { kind: "custom", value: "acme/job:1" }, repoint: false, running: false, last: null },
   "proxy-reload": { proxies: ["docker"] },
-  "proxy-rules": { proxies: ["docker"], own: 2, added: 3, removed: 1, jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0 },
+  "proxy-rules": { proxies: ["docker"], own: 2, added: 3, removed: 1, fresh: ["http_access deny blocked", "http_access allow CONNECT SSL_ports"], gone: ["http_access allow old"], yours: [], jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0 },
   "service-log": { service: "worker", source: "journal", shown: null },
   "venue-check": { venue: "podman", running: false, boundSec: 300, last: null },
   "metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
@@ -56,7 +56,12 @@ test("a preview says what is cut, moved, left and not undone", async () => {
   assert.match((await image(unproven)).summary.join("\n"), /nothing on that machine proves that it is the official image[^]*set PI_JOB_IMAGE to ghcr\.io\/edgehero\/pi-job:5\.9\.0 there/);
   assert.match((await image(unproven, "unchanged")).unchanged, /^mini1 has that image already\. Jobs there run pi-job:latest/);
   assert.match((await image({ kind: "official", value: "x" }, "unchanged")).unchanged, /uses it already/);
-  assert.match(await said("host-proxy-rules"), /3 lines new, 1 line gone\. Your own 2 lines are kept[^]*cuts the 1 job that runs there now: gh-1/);
+  assert.match(await said("host-proxy-rules"), /3 lines new, 1 line gone\. Your own 2 lines are kept[^]*New acl and http_access lines: http_access deny blocked; http_access allow CONNECT SSL_ports\.\nGone acl and http_access lines: http_access allow old\.[^]*cuts the 1 job that runs there now: gh-1/);
+  const check = async (venue) => (await act("host-venue-check").preview({ host: "mini1", venue }, world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { ...PLANS["venue-check"], venue } }) }).ctx)).summary.join("\n");
+  assert.match(await check("podman"), /it starts a small container there, and stops after 300 seconds/);
+  for (const venue of ["openshell", "openshell-bind"]) assert.match(await check(venue), /starts no sandbox, and stops after/);
+  const yours = await act("host-proxy-rules").preview(BODIES["host-proxy-rules"], world({ plan: () => ({ state: "refused", reason: "proxy-rules-yours", plan: { ...PLANS["proxy-rules"], yours: ["http_access allow allowed"] } }) }).ctx);
+  assert.match(yours.refusal, /would undo your change\. No longer as shipped: http_access allow allowed\. By hand on that machine: pi-dispatch up/);
   for (const name of Object.keys(BODIES)) assert.doesNotMatch(await said(name), /undefined|NaN|null/, name);
   assert.deepEqual(MACHINE_ACTIONS.filter((a) => a.name !== "host-retire-gone" && ["host-rename", "host-retire", "host-proxy-rules"].includes(a.name)).length, 3);
 });
@@ -116,13 +121,13 @@ const fleetAct = (name) => FLEET_UPGRADE_ACTIONS.find((a) => a.name === name);
 function service(over = {}) {
   const s = {
     record: null, started: [], version: "5.8.1", resumed: [],
-    self: () => "m2", consoleManaged: () => true, stores: () => ({ triggers: 1, settings: 1, pauseWindows: 1, projects: 1 }),
+    self: () => "m2", consoleManaged: () => true, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 }, changing: async () => [],
     read: async () => ({ record: s.record }),
     rows: async () => [{ name: "m1", version: "5.8.1", backends: null, reads: {}, failing: [] }, { name: "m2", version: "5.8.1", backends: { blessed: ["podman"] }, reads: {}, failing: [] }],
     counts: async () => [{ queue: "pi-dispatch", paused: false, active: 2 }, { queue: "held", paused: true, active: 0 }],
-    planUpgrade: async () => ({ state: "planned", plan: { undo: false, console: true, receiver: "restart" } }),
+    planWithStores: async () => ({ state: "planned", plan: { undo: false, console: true, receiver: "restart", ...(s.stores ? { stores: s.stores } : {}) } }),
     planImage: async (h) => (h === "m1" ? { state: "planned", plan: { setting: { kind: "default", value: "pi-job:latest" }, repoint: false } } : { state: "refused", reason: "unsupported" }),
-    start: async (r) => { s.started.push(r); return true; },
+    start: async (r) => { s.started.push(r); return { begun: true }; },
     change: async (before, after) => (before.rev === s.record.rev ? (s.record = { ...after, rev: before.rev + 1 }) : null),
     resumeQueue: async (q) => { s.resumed.push(q); return true; },
     ...over,
@@ -142,7 +147,7 @@ test("the fleet upgrade's preview names the machines in order, what waits for a 
 test("nothing is paused where a machine cannot take the upgrade, one is open, or the fleet could not be resumed", async () => {
   const start = fleetAct("fleet-upgrade-start");
   const refused = async (s, body = { version: "5.9.0" }, extra = {}) => (await start.preview(body, fleetCtx(s, extra))).refusal;
-  assert.match(await refused(service({ planUpgrade: async (h) => (h === "m1" ? { state: "refused", reason: "not-npm-install" } : { state: "planned", plan: {} }) })), /m1's worker does not run from an npm install[^]*Nothing was started/);
+  assert.match(await refused(service({ planWithStores: async (h) => (h === "m1" ? { state: "refused", reason: "not-npm-install" } : { state: "planned", plan: {} }) })), /m1's worker does not run from an npm install[^]*Nothing was started/);
   const open = service();
   open.record = newFleetUpgrade({ to: "5.9.0", by: "ann", at: 1, pausedBefore: [], machines: [{ name: "m1", from: "5.8.1" }] });
   assert.match(await refused(open), /open already/);
@@ -151,8 +156,14 @@ test("nothing is paused where a machine cannot take the upgrade, one is open, or
   assert.match(await refused(service({ consoleManaged: () => false })), /No service manager runs this console/);
   assert.match(await refused(service(), { version: "5.9.0" }, { killSwitchPlanFn: () => ({ refused: "two Valkeys" }) }), /two Valkeys/);
   assert.match(await refused(service(), { version: "5.9.0", hosts: "m1,m9" }), /m9 is not running now/);
+  assert.match(await refused(service({ changing: async () => ["m9"] })), /m9 is being renamed or retired\. Nothing was started/);
+  assert.match(await refused(service({ changing: async () => { throw new Error("no"); } })), /could be read/);
   const s = service();
   const out = await start.preview({ version: "5.9.0" }, fleetCtx(s));
+  s.start = async () => ({ begun: false, changing: ["m1"] });
+  assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /m1 is being renamed or retired/);
+  s.start = async () => ({ begun: false });
+  assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /Another upgrade was begun meanwhile/);
   s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
   assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /changed since the preview/);
   assert.deepEqual(s.started, []);
@@ -160,7 +171,7 @@ test("nothing is paused where a machine cannot take the upgrade, one is open, or
 
 test("stop, go on, end and put back each do one thing, over the revision a person saw", async () => {
   const s = service();
-  s.record = { ...newFleetUpgrade({ to: "5.9.0", by: "ann", at: 1, pausedBefore: ["held"], machines: [{ name: "m1", from: "5.8.1" }, { name: "m2", from: "5.8.1" }], stores: s.stores() }), phase: "machines" };
+  s.record = { ...newFleetUpgrade({ to: "5.9.0", by: "ann", at: 1, pausedBefore: ["held"], machines: [{ name: "m1", from: "5.8.1", reads: { triggers: 22 } }, { name: "m2", from: "5.8.1" }] }), phase: "machines" };
   s.record.machines[0].state = "done";
   const ctx = fleetCtx(s);
   const both = async (name, body = {}) => { const out = await fleetAct(name).preview(body, ctx); return out.refusal ?? (await fleetAct(name).apply({ payload: out.payload }, ctx)); };
@@ -175,15 +186,79 @@ test("stop, go on, end and put back each do one thing, over the revision a perso
   s.record.rev += 1;
   assert.match((await fleetAct("fleet-upgrade-go-on").apply({ payload: go.payload }, ctx)).invalid, /moved on since the preview/);
   assert.match(await both("fleet-upgrade-back", { host: "m2" }), /was not upgraded yet/);
-  s.stores = () => ({ triggers: 24, settings: 1, pauseWindows: 1, projects: 1 });
+  s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
+  s.stores = { triggers: 24, settings: 1, pauseWindows: 1, projects: 1 };
   assert.match(await both("fleet-upgrade-back", { host: "m1" }), /m1 cannot go back to 5\.8\.1: the triggers file was written with something 5\.8\.1 does not read/);
-  s.stores = () => ({ triggers: 1, settings: 1, pauseWindows: 1, projects: 1 });
+  s.stores = null;
+  assert.match(await both("fleet-upgrade-back", { host: "m1" }), /Whether 5\.8\.1 can read the triggers file[^]*could not be told, so m1 is not put back/);
+  s.rows = async () => [{ name: "m2", version: "5.8.1" }];
+  assert.match(await both("fleet-upgrade-back", { host: "m1" }), /m1 does not report now/);
+  s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
+  s.stores = { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 };
   assert.deepEqual(await both("fleet-upgrade-back", { host: "m1" }), { ok: true, state: "applied" });
   assert.deepEqual([s.record.state, s.record.machines[0].back, s.record.machines[0].step], ["running", true, "image"]);
   s.record = { ...s.record, state: "stopped", reason: "doctor-failed" };
   s.counts = async () => [{ queue: "pi-dispatch", paused: true, active: 0 }, { queue: "held", paused: true, active: 0 }];
   assert.deepEqual(await both("fleet-upgrade-end"), { ok: true, state: "applied" });
-  assert.deepEqual([s.record.state, s.resumed], ["ended", ["pi-dispatch"]]);
+  assert.deepEqual([s.record.state, s.resumed, s.record.resumedAt], ["ended", ["pi-dispatch"], 9_000]);
+  // Over already: what is paused now a person paused, and going on pauses the fleet again first.
+  s.record = { ...s.record, state: "stopped", reason: "put-back", machines: s.record.machines.map((m, i) => ({ ...m, state: i === 0 ? "done" : "waiting" })) };
+  s.record.machines[0].back = true;
+  const again = await fleetAct("fleet-upgrade-go-on").preview({}, ctx);
+  assert.match(again.summary.join("\n"), /pauses every queue again first[^]*pi-dispatch, held, paused now, stay paused at the end/);
+  s.resumed.length = 0;
+  const kept = s.record;
+  assert.deepEqual(await both("fleet-upgrade-end"), { ok: true, state: "applied" });
+  assert.deepEqual(s.resumed, []);
+  s.record = kept;
+  assert.deepEqual(await both("fleet-upgrade-go-on"), { ok: true, state: "applied" });
+  assert.deepEqual([s.record.phase, s.record.resumedAt, s.record.pausedBefore], ["pause", null, ["pi-dispatch", "held"]]);
+});
+
+test("an upgrade that runs and that no console goes on with says so, and Go on takes it up as it is", async () => {
+  const s = service();
+  s.record = { ...newFleetUpgrade({ to: "5.9.0", by: "bob", at: 1, pausedBefore: [], machines: [{ name: "m1", from: "5.8.1" }] }), phase: "wait" };
+  const ctx = fleetCtx(s);
+  assert.match((await fleetAct("fleet-upgrade-go-on").preview({}, ctx)).refusal, /does not stand still/);
+  s.read = async () => ({ record: s.record, stranded: true });
+  const out = await fleetAct("fleet-upgrade-go-on").preview({}, ctx);
+  assert.match(out.summary.join("\n"), /No console goes on with it[^]*bob began it/);
+  assert.deepEqual(await fleetAct("fleet-upgrade-go-on").apply({ payload: out.payload }, ctx), { ok: true, state: "applied" });
+  assert.deepEqual([s.record.state, s.record.phase, s.record.rev], ["running", "wait", 1]);
+});
+
+test("the runs an older release refused run again once each, through their own action, and one that fails leaves the others", async () => {
+  const at = Date.parse("2026-12-24T10:00:00Z");
+  const claimed = new Map([["r-before", "done"], ["r-lost", "asked"]]);
+  const asked = [];
+  const rerun = {
+    preview: async ({ jobId }) => (jobId === "r-gone" ? { refusal: "its data expired" } : { payload: { plan: { id: jobId, queue: "pi-dispatch" } }, expect: { rerunAuthority: `a-${jobId}` }, reserve: { dollarsMicros: 5 }, ...(jobId === "r-line" ? { already: true } : {}) }),
+    apply: async (entry) => { asked.push([entry.target, entry.payload.plan.id, entry.expect.rerunAuthority]); return { "r-bad": { invalid: "the trigger changed" }, "r-cut": { invalid: "not confirmed", partial: true }, "r-off": { unreachable: true } }[entry.target] ?? { ok: true, queue: "pi-dispatch" }; },
+  };
+  const ids = ["r-1", "r-2", "r-bad", "r-cut", "r-off", "r-before", "r-lost", "r-gone", "r-line", "r-over"];
+  const s = service({
+    skewed: async (since) => { assert.equal(since, 5); return { runs: ids.map((jobId) => ({ jobId, reason: "trigger-skew", endedAt: new Date(at).toISOString() })), short: false }; },
+    reruns: async (list) => Object.fromEntries(list.filter((id) => claimed.has(id)).map((id) => [id, claimed.get(id)])),
+    claimRerun: async (id) => { if (claimed.has(id)) return false; claimed.set(id, "asked"); return true; },
+    settleRerun: async (id, done) => { if (done) claimed.set(id, "done"); else claimed.delete(id); },
+  });
+  s.record = newFleetUpgrade({ to: "5.9.0", by: "ann", at: 5, pausedBefore: [], machines: [{ name: "m1", from: "5.8.1" }] });
+  const action = rerunAfterUpgrade({ rerun: () => rerun, doneSince: async () => new Set(["r-over"]), bulkReserve: (list) => ({ slots: list.length }), reserveTail: (r) => `, reserve ${r.dollarsMicros}`, max: 100 });
+  const ctx = fleetCtx(s);
+  assert.match((await action.preview({}, ctx)).refusal, /still open/);
+  s.record.state = "done";
+  const [one, two] = [await action.preview({}, ctx), await action.preview({}, ctx)];
+  assert.deepEqual(one.targets.map((t) => t.jobId), ["r-1", "r-2", "r-bad", "r-cut", "r-off"]);
+  assert.match(one.summary.join("\n"), /r-1, queue pi-dispatch, reserve 5[^]*Left out: r-before: it was run again already; r-lost: it was asked to run again before[^]*r-gone: its data expired; r-line: a run like it is queued or running; r-over: a later run did its work/);
+  assert.deepEqual(one.reserve, { slots: 5 });
+  const got = await action.apply(one, ctx);
+  assert.deepEqual(got.results.map((r) => [r.jobId, r.ok, r.partial === true]), [["r-1", true, false], ["r-2", true, false], ["r-bad", false, false], ["r-cut", false, true], ["r-off", false, false]]);
+  assert.deepEqual(asked[0], ["r-1", "r-1", "a-r-1"]);
+  asked.length = 0;
+  const second = await action.apply(two, ctx);
+  assert.deepEqual(asked.map(([id]) => id), ["r-bad", "r-off"], "a second confirm starts none twice, and may try the ones that sent nothing");
+  assert.match(second.results[0].reason, /run again already/);
+  assert.match(second.results[3].reason, /how that ended is not known/);
 });
 
 test("a machine with no name gets the one it goes by, from its own console alone and through the setup child", async () => {
