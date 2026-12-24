@@ -52,13 +52,13 @@ def approve_page():
         ["are in a file it cannot read this way", "Not checked. Read the lines yourself"]]) +
         note("Worker code reads the lines and says this, never pi. It says what is new in the file, not whether that is wise."), id_="p-wac-reach")
     steps_ = "".join(f'<li class="ch">{sm(g)}<b>{n}</b><small>{d}</small><span>{who}</span></li>' for g, n, d, who in [
-        ("edit", "pi proposes", "The lines, and why. The rest of its work is on the branch.", "pi"),
-        ("shield", "It is checked", "It fits the branch, touches protected files alone, and holds no secret.", "pi-dispatch"),
-        ("eye", "You see it", "The difference as it stands on the branch now.", "You"),
-        ("git", "It is applied", "One commit, with exactly those lines.", "pi-dispatch"),
-        ("running", "pi goes on", "Once the checks have passed.", "pi"),
-        ("pr", "The merge", "As without it: a person&#39;s, or a merge grant&#39;s.", "You")])
-    how = wcard("How it travels", f'<ol class="chs chs--plain">{steps_}</ol>', id_="p-wac-how", sub="and who moves each step on")
+        ("edit", "pi proposes", "The lines, and why. The rest of its work is on the branch, and its run has ended.", "pi"),
+        ("shield", "It is checked", "It fits the branch, touches protected files alone, and holds no secret of the run.", "pi-dispatch"),
+        ("eye", "You see it", "The difference as it stands on the branch now. Decline it or ask for something else, and pi goes on with your words in a new run.", "You"),
+        ("git", "It is applied", "After your Confirm: one commit with exactly those lines, before any run starts.", "pi-dispatch"),
+        ("running", "Its checks run, then pi goes on", "pi waits for the checks of that commit, two hours at most. Then it goes on in a new run and is told how they ended. Zero touch counts that it asked.", "pi-dispatch"),
+        ("pr", "The merge", "As without it: a person&#39;s, or a merge grant&#39;s. These lines count there as seen by a person.", "You")])
+    how = wcard("How it travels", f'<ol class="chs chs--plain">{steps_}</ol>' + note("No council votes on one and no rule drafts an answer. How its request is written has the patch and what it can reach, and none of what only a question has."), id_="p-wac-how", sub="and who moves each step on")
     where = wcard("In Needs you", f'<ul class="nys">{need(CHG, "row", solid=True)}</ul><h3 class="wf-h3">As a viewer</h3><ul class="nys">{as_viewer(CHG)}</ul>', id_="p-wac-where", sub="under Approve a change (#1573)")
     states = wcard("In every state", tile_row(
         state_tile("decide", "The file changed first", "Nothing is applied. The new difference stands here, and says what moved.", ""),
@@ -160,7 +160,7 @@ README15 = {
                             "- **One screen**: the question in pi's words, three facts pi-dispatch worked out, the lines, and three answers: Approve and apply, Ask for something else, Decline.\n"
                             "- **What it can reach** says what is new in the file: a permission, a secret, something from outside. A file it cannot read this way says Not checked.\n"
                             "- **Approve and apply** opens a preview, then adds one commit with exactly those lines, with the person's name in it. Take it back works until the merge.\n"
-                            "- **How it travels**: pi proposes, it is checked, a person sees it, it is applied, pi goes on. A change that does not fit goes back to pi and never reaches a person.\n"
+                            "- **How it travels**: pi proposes, it is checked, a person sees it, it is applied, its checks run, pi goes on. It stands under the request in place of How an answer travels. A change that does not fit goes back to pi and never reaches a person.\n"
                             "- **In Needs you**: a row under Approve a change, and what a viewer reads of it.\n"
                             "- **Every state**: the file changed first, it does not fit, another file, something else, declined, no permission, nobody can say whether it was applied, a question on the same task, somebody pushed over it, a take back that stopped, a file that can be run, a long change, a read-only console, another forge.",
                             ["p-wac-ask", "p-wac-preview", "p-wac-done", "p-wac-reach", "p-wac-how", "p-wac-where", "p-wac-states"],

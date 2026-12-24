@@ -463,7 +463,7 @@ function checkedOf(p, view, facts) {
   // Issue #1470: what a report does, where it goes and that nobody can check it, as the card says them.
   const mine = !isTodo(p.question) || !canAct(view) ? [] : [["Your report", `goes to pi and to operators: a number and a note never stand in a comment on ${shortItem(p.target)}`], ["Cannot check", "that it was done: Done is your word"]];
   const holds = limits?.ok !== true ? [] : isTodo(p.question) ? [["A report holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]] : p.reason === "awaiting-approval"
-    ? [["Approving holds", slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
+    ? [["Approving holds", isProtectedChange(p) ? html`nothing until the checks of its commit are over, then ${slot(limits.limitMicros, true)}` : slot(limits.raiseMicros ?? limits.limitMicros, true)], ["Declining holds", html`${slot(limits.limitMicros, true)}${Number.isSafeInteger(limits.limitMicros) ? ", its usual limit" : null}`]]
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
   return [
     ["Asked", html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
@@ -529,7 +529,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     // as it draws no choice; where the councils were not read it says so, and never that there was none.
     const council = item.council;
     const votes = !canAct(view) ? null : councilFold(council, { reasons: own(view.data?.councilReasons, council?.id), labelOf: item.asked.labelOf, now: view.now });
-    const unread = council === null && (view.data?.councilsUnreachable === true || view.data?.snapshot?.councilsUnreachable === true);
+    const unread = !guarded && council === null && (view.data?.councilsUnreachable === true || view.data?.snapshot?.councilsUnreachable === true);
     if (council !== null && Array.isArray(council.votes) && council.votes.length > 0 && canAct(view)) shown.why = html`${item.why}. <a class="link" href="${`${councilHref(council.project, council.id)}#p-wco-votes`}">Their reasons</a>`;
     shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true && !guarded && !isTodo(p.question) ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
   }

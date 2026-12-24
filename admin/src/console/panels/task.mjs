@@ -16,6 +16,7 @@ import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
 import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { CHANGE_WORDS, changesDone, checksWait } from "../protected-change-part.mjs";
+import { isProtectedChange } from "../../protected-change-view.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
@@ -72,6 +73,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   message: "Message pi",
   partsTitle: "How a request is written, and who reads it",
   journeyTitle: "How an answer travels",
+  changeTitle: "How it travels",
   journeySub: "and who moves each step on",
   noOwn: "There is no such task: it was never made here, or it ended more than 35 days ago.",
   noRecord: "No task by this reference: pi has started nothing on it and nothing of it waits. A task begins with a trigger's label on an issue, or its phrase in a comment.",
@@ -315,7 +317,7 @@ function askCard(view) {
     if (asked.length > 0) parts.push(...wholeWithin(needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.kind === "resident-question" && asked.includes(residentQuestionIdOf(it.request)))).map((it) => needItemHtml({ ...onItsTask(it), title: null }, { size: "full", now: view.now, viewer: !operator, solid: false })));
     // Issue #1470: a task whose only open request is a To do held until a day needs nobody: it is in line.
     const held = requests.some((p) => todoHeld(p.question, view.now) !== null);
-    return wfCard(asksNow(view) ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts.length === 1 ? null : asked.length ? plural(parts.length, "request") : `${plural(requests.length, "request")}, the oldest first`, parts);
+    return wfCard(askingNow(view).length > 0 ? TASK_PAGE_WORDS.needs : held ? HOME_LANES.line.name : requests.every((p) => isTodo(p.question)) ? TASK_PAGE_WORDS.reported : TASK_PAGE_WORDS.answered, parts.length === 1 ? null : asked.length ? plural(parts.length, "request") : `${plural(requests.length, "request")}, the oldest first`, parts);
   }
   // Issue #1358: a task pi-dispatch keeps itself says where it stands from its own record, and what a person does with its change.
   const own = localShort(item) === null || card === null && view.data?.folderTask?.task == null ? null : folderAsk(view, card);
@@ -521,15 +523,46 @@ export const REQUEST_GOES = Object.freeze([
   ["A report of a To do", "yes", "done, or that it cannot be done", "done, or that it cannot be done", "who reported it and which of the two"],
 ].map((r) => Object.freeze(r)));
 
+/**
+ * The same three of a change to a protected file (issue #1571), which adds its patch. What only a question has, or a council, a draft or a choice of pi's
+ * own, is no part of one: `CHANGE_LACKS` are the names left out where nothing but a change is asked.
+ */
+export const CHANGE_PARTS = Object.freeze({
+  parts: [
+    ["The change", "the agent; pi-dispatch reads it off the branch", "every line, of up to 5 protected files and 400 lines", "operators; a viewer reads that one waits"],
+    ["What it can reach", "pi-dispatch", "what is new in those lines: rights, secrets, actions, images", "operators"],
+  ],
+  fields: [["patch", "with a change to a protected file alone, and then required: a file made with git diff; up to 5 files, 400 lines and 64 KB, text only", "The patch is larger than 64 KB. Propose less at a time."]],
+  goes: [["The change and what it can reach", "yes", "that one waits, and for how long", "that one waits, and for how long", "the commit, once a person approved it"]],
+});
+const CHANGE_LACKS = new Set(["Choices", "A set of questions", "What changed", "Council", "A draft", "A To do", "A report", "choices", "questions", "changed", "todo",
+  "The questions of a set", "Council votes and reasons", "A To do's steps, day and cost", "A report of a To do"]);
+const CHANGE_READS = Object.freeze({ "Why you": ["Why you", "pi-dispatch", "why a person decides: only a person can approve such a change", "operators"],
+  recommendation: ["recommendation", "approve or decline; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
+  "Blocks, choices, details, images, links": ["Blocks, details, images, links", "yes", "how many", "how many", "no"] });
+/** The rows of one of the three for what is asked on this page: with the change's where one is, and without what a change lacks where all are. */
+const partsFor = (asked, rows, more) => {
+  if (!asked.some(isProtectedChange)) return rows;
+  const only = asked.every(isProtectedChange);
+  return [...more, ...(only ? rows.filter(([name]) => !CHANGE_LACKS.has(name)).map((row) => (Object.hasOwn(CHANGE_READS, row[0]) ? CHANGE_READS[row[0]] : row)) : rows)];
+};
+
 const tableHtml = (heads, rows) => html`<div class="wt-wrap" role="region" aria-label="${heads.filter((h) => h !== "").join(", ")}" tabindex="0"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map((cells) => html`<tr>${cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 const codeOf = (text) => html`<span class="code">${text}</span>`;
-/** Whether a request stands in front of a person on this page: the two parts under it are drawn only then. */
-const asksNow = (view) => taskOf(view).requests.some((p) => answeringJobOf(p, view) === null && todoHeld(p.question, view.now) === null);
+/** The requests that stand in front of a person on this page: the two parts under it are drawn only where there is one. */
+const askingNow = (view) => taskOf(view).requests.filter((p) => answeringJobOf(p, view) === null && todoHeld(p.question, view.now) === null);
 
 /** `p-wt-parts`: how a request is written, and who reads it, folded. */
 export function taskParts(view) {
-  if (!asksNow(view)) return html``;
-  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], REQUEST_PARTS.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], REQUEST_FIELDS.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p><p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`, { sub: `${REQUEST_FIELDS.length} fields, their bounds, what a refusal says` })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], REQUEST_GOES)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
+  const asked = askingNow(view);
+  if (asked.length === 0) return html``;
+  const [parts, fields, goes] = [partsFor(asked, REQUEST_PARTS, CHANGE_PARTS.parts), partsFor(asked, REQUEST_FIELDS, CHANGE_PARTS.fields), partsFor(asked, REQUEST_GOES, CHANGE_PARTS.goes)];
+  const change = asked.every(isProtectedChange);
+  const [calls, choices] = change
+    ? [html`${codeOf("request_approval")} takes these fields, each optional but ${codeOf("patch")}.`, "A choice of pi's own is not shown beside a change: a person approves exactly its lines, asks for something else or declines."]
+    : [html`${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional.`, "Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved."];
+  const older = change ? null : html`<p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`;
+  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], parts.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${calls} A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], fields.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>${choices}</p>${older}`, { sub: `${fields.length} fields, their bounds, what a refusal says` })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], goes)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
 }
 
 /**
@@ -572,6 +605,16 @@ export const JOURNEY_OTHERS = Object.freeze({
   }),
 });
 
+/** A change to a protected file goes its own way (issue #1571, the card's `p-wac-how`): nobody looks before a person, and its commit and that one's checks come before pi. */
+export const CHANGE_JOURNEY = Object.freeze([
+  ["edit", "pi proposes", "The lines, and why. The rest of its work is on the branch, and its run has ended.", "pi"],
+  ["shield", "It is checked", "It fits the branch, touches protected files alone, and holds no secret of the run.", "pi-dispatch"],
+  ["eye", "You see it", "The difference as it stands on the branch now. Decline it or ask for something else, and pi goes on with your words in a new run.", "You", "A person sees it", "The difference as it stands on the branch now. Declined, or asked for something else, pi goes on with their words in a new run.", "An operator"],
+  ["git", "It is applied", "After your Confirm: one commit with exactly those lines, before any run starts.", "pi-dispatch", "It is applied", "After an operator's Confirm: one commit with exactly those lines, before any run starts.", "pi-dispatch"],
+  ["running", "Its checks run, then pi goes on", "pi waits for the checks of that commit, two hours at most. Then it goes on in a new run and is told how they ended. Zero touch counts that it asked.", "pi-dispatch"],
+  ["pr", "The merge", "As without it: a person's, or a merge grant's. These lines count there as seen by a person.", "You", "The merge", "As without it: a person's, or a merge grant's. These lines count there as seen by a person.", "A person"],
+].map((r) => Object.freeze(r)));
+
 /**
  * `p-wt-journey`: how the answer to the request on this page travels, and who moves each step on. Nothing where none can be
  * answered here: the steps from You answer on are this console's, and its request says where to go instead.
@@ -584,6 +627,6 @@ export function taskJourney(view) {
   // Issue #1566: a set of questions goes one way in either mode: a council may look at it, and no rule drafts for it.
   const set = p.request?.questions !== undefined ? JOURNEY_OTHERS.set : {};
   const paused = waitsPaused(p, view) ? JOURNEY_OTHERS.paused : {};
-  const rows = ANSWER_JOURNEY.map((row, i) => paused[i] ?? set[i] ?? others[i] ?? row);
-  return wfCard(TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);
+  const rows = isProtectedChange(p) ? CHANGE_JOURNEY : ANSWER_JOURNEY.map((row, i) => paused[i] ?? set[i] ?? others[i] ?? row);
+  return wfCard(isProtectedChange(p) ? TASK_PAGE_WORDS.changeTitle : TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);
 }

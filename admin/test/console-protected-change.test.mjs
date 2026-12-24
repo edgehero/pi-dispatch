@@ -91,6 +91,22 @@ test("what stopped it stands over the lines, and the patch goes to a page only w
   for (const word of CHANGE_LAST) assert.ok(Object.hasOwn(CHANGE_LAST_WORDS, word) || Object.hasOwn(TAKE_BACK_WORDS, word), word);
 });
 
+test("how it travels and how it is written are a change's own: no council, no draft and no To do on its page, and the commit and its checks come before pi", async () => {
+  const [mine, theirs] = [text(main(await draw("task-change.operator"))), text(main(await draw("task-change.viewer")))];
+  for (const said of [mine, theirs]) {
+    assert.ok(!/council|votes|draft|To do|A set of questions|await_human_input|How an answer travels/i.test(said), said.match(/.{60}(?:council|votes|draft|To do|A set of questions|await_human_input|How an answer travels).{40}/i)?.[0]);
+    assert.ok(!/puts the run back in line/.test(said));
+    assert.match(said, /How it travels .*pi proposes .*It is checked .*sees? it .*It is applied .*one commit with exactly those lines, before any run starts.*Its checks run, then pi goes on .*in a new run and is told how they ended.*The merge/);
+    assert.match(said, /The change the agent; pi-dispatch reads it off the branch/);
+    assert.match(said, /patch with a change to a protected file alone/);
+  }
+  assert.ok(mine.includes("After your Confirm") && theirs.includes("After an operator's Confirm") && !/[Yy]our (?:Confirm|words)/.test(theirs));
+  assert.match(mine, /Approving holds nothing until the checks of its commit are over, then 1 job slot and up to \$2\.00/);
+  // A question beside it keeps its own words, with the change's part among them.
+  const both = text(main(String(await CHANGE_DRAW["task-change-first.operator"]())));
+  assert.ok(both.includes("A set of questions") && both.includes("The change the agent"));
+});
+
 test("what stands on the branch is said with its commit, who approved it and Take it back, until its pull request is over", async () => {
   const page = await draw("task-change-done.operator");
   assert.ok(text(page).includes("Applied to #184 Commit 7c2e9b4 on .github/workflows/test.yml , approved by ops at") && text(page).includes("pi goes on in a new run once its checks are over."));
