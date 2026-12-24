@@ -13863,7 +13863,7 @@ folders. A job whose scope is a member belongs to that project, and its run reco
 
 - **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
   `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
-  reader sees in it and no control character, `date` a real calendar day `YYYY-MM-DD`. A near miss of the key (`Goal`, or
+  reader sees in it and no control character, `date` a real calendar day from 2000 to 2099, `YYYY-MM-DD`. A near miss of the key (`Goal`, or
   `goals` written as an object) refuses the file. Projects share a goal by its name (`goalKeyOf`: letter case and runs of
   blanks aside); two dates under one name are both answered and none is picked (`sharedGoals`). `roadmap.alone` may also list
   `into-now` with `out-of-now` (one without the other refuses the file), and `drop` (`ROADMAP_SETTING_ALONE`); absent, it is
