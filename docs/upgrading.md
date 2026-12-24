@@ -1807,7 +1807,7 @@ upgrade **every worker**: a delivery that was already forgotten cannot be brough
 | Triggers file | `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder`, and a trigger's `run` gains `knowledge` and `proposeNotes`. A resident's entry gains `proposeNotes`. Any of them makes the file version 24, which an earlier release refuses whole. A file with none stays byte for byte what it was. `adoptedAt` is still read. |
 | Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. NEW `resident:notes:*`, how many notes a resident proposed today and what became of its last file (40 days). |
 | Job input | NEW `/job/knowledge.md` and one sentence that names it, only for a trigger with `run.knowledge`. |
-| Job environment | NEW `PI_PROPOSE_NOTES`, `1`, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Job environment | NEW `PI_PROPOSE_NOTES`, `1`, or `only` for a forge job, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
 | Job tools | NEW `note_propose`, offered with that flag alone. |
 | Residents | NEW `PI_RESIDENT_PROPOSE_NOTES`, `1`, only for an entry with `proposeNotes`. `notes.json` is a reserved name in `/pages`, never kept as a page, and in `/inbox`, where its worker answers. |
 | Run records | `knowledge` and `notes`, counts and closed words, only on a run of such a trigger. An earlier release ignores both. |

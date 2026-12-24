@@ -27,10 +27,10 @@ function session() {
 }
 const NOTE = { title: "How are the tests run?", text: "npm test", sources: ["docs/testing.md"] };
 
-test("PI_PROPOSE_NOTES: absent or empty is off, \"1\" is on, anything else is a config error", () => {
-	assert.equal(parseRunnerEnv(BASE).proposeNotes, false);
-	assert.equal(parseRunnerEnv({ ...BASE, PI_PROPOSE_NOTES: "" }).proposeNotes, false);
-	assert.equal(parseRunnerEnv({ ...BASE, PI_PROPOSE_NOTES: "1" }).proposeNotes, true);
+test("PI_PROPOSE_NOTES: absent or empty is off, \"1\" is on, \"only\" too for a forge job, anything else is a config error", () => {
+	assert.equal(parseRunnerEnv(BASE).proposeNotes, null);
+	assert.equal(parseRunnerEnv({ ...BASE, PI_PROPOSE_NOTES: "" }).proposeNotes, null);
+	for (const on of ["1", "only"]) assert.equal(parseRunnerEnv({ ...BASE, PI_PROPOSE_NOTES: on }).proposeNotes, on);
 	for (const bad of ["0", "true", "2"]) assert.throws(() => parseRunnerEnv({ ...BASE, PI_PROPOSE_NOTES: bad }), (error) => error.piDispatchExit === EXIT_POLICY, bad);
 });
 

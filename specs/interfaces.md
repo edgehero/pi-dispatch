@@ -1926,8 +1926,8 @@ refactor apart.
 ## INT-CONTAINER-JOB-INPUTS
 
 - **AMENDED 2026-12-24 (#1317)**: `/job/knowledge.md`, what the job's project knows (`INT-PROJECT-KNOWLEDGE`), 0444, for a job of a trigger with `run.knowledge` that is
-  told something; its `instructions`, or a cron or folder job's `task`, end with one fixed sentence that names it. `PI_PROPOSE_NOTES` (env-internal, "1" or absent) offers
-  `note_propose` (`INT-KNOWLEDGE-NOTES`); the runner refuses another value as a config error. Reserved from `run.secrets` and `PI_FORWARD_ENV`, refused for a resident, and
+  told something; its `instructions`, or a cron or folder job's `task`, end with one fixed sentence that names it. `PI_PROPOSE_NOTES` (env-internal, "1", "only" or absent) offers
+  `note_propose` (`INT-KNOWLEDGE-NOTES`), "only" to a forge job, whose `/outbox` is there for its notes alone and whose prompt is told of no chaining; the runner refuses another value as a config error. Reserved from `run.secrets` and `PI_FORWARD_ENV`, refused for a resident, and
   non-secret (it rides openshell's `--env`). Both are absent, and every input byte for byte what it was, on every other job.
 
 - **AMENDED 2026-12-11 (#1409)**: `PI_RUN_THINKING_LEVEL` (env-internal, one of pi's seven levels, or absent) is a
@@ -23261,7 +23261,7 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
 
 **container (agent) to worker to the console.** Issue #1317, `REQ-PROJECT-KNOWLEDGE`.
 
-- **In**: `PI_PROPOSE_NOTES`, `1` or absent, on a job whose live trigger says `run.proposeNotes: true`, on an image that declares `notePropose`
+- **In**: `PI_PROPOSE_NOTES`, `1`, or `only` for a forge job, on a job whose live trigger says `run.proposeNotes: true`, on an image that declares `notePropose`
   (`job-image-notes-unsupported` before anything is reserved). It offers `note_propose({ title, text, sources? })`, at most 3 a run.
 - **Out, `/outbox/notes.json`** (at most 64 KiB, a regular file, `readOutboxFile`), read on the completed branch only: `{ version: 1, notes: [{ title, text, sources? }] }`, that shape
   exactly, at most 3 notes, a title of one line and 160 bytes, a text of 2000 bytes, `sources` 0 to 4 different paths. A note with a character nobody sees in its title, text, paths or folder is
@@ -24839,4 +24839,4 @@ is said before a run draws it.
 | 2026-12-24 (#1328, a project's own views, after review) | **`INT-PROJECT-VIEW` AMENDED**: a view's money is the Spend page's for the same filter; one spend scan for every project, in slices; the names in a filter by reader; the rows this release cannot read; a proposal's automation and its 12 second wait; the jobs that never propose; a repository on a forge alone. No version moves: no release has written these keys yet. |
 | 2026-12-24 (#1328, a project's own views beside the Assistant) | **`INT-PROJECT-VIEW` AMENDED**, its bullet "Who": a proposal of the Assistant that waited for a person's Confirm is a proposal of the Assistant, not the person's own view. |
 | 2026-12-24 (#1328, a project's own views, after the recheck) | **`INT-PROJECT-VIEW` AMENDED**: a name in a filter is told where an automation that can start work for this project has it, no longer where any automation has. A title, a label and every other text a person signs also refuse a code point that is no character ever (U+FFFE, `unseen.mjs`). |
-| 2026-12-24 (#1317, what a project knows, after its recheck) | **`INT-KNOWLEDGE-NOTES` AMENDED**: a resident's note whose sources could not be read is settled as `unreadable` after three tries, counted by the note in `resident:notes:<name>`'s `tries`; a note without sources takes no look; `gap` says of a note what `hidden` said of its spaces and empty lines. **`INT-PROJECT-KNOWLEDGE` AMENDED**: a host asks its disk nothing for a lane it is still sweeping. |
+| 2026-12-24 (#1317, what a project knows, after its recheck) | **`INT-KNOWLEDGE-NOTES` AMENDED**: a resident's note whose sources could not be read is settled as `unreadable` after three tries, counted by the note in `resident:notes:<name>`'s `tries`; a note without sources takes no look; `gap` says of a note what `hidden` said of its spaces and empty lines. `PI_PROPOSE_NOTES` is `only` for a forge job, which is told of no chaining. **`INT-PROJECT-KNOWLEDGE` AMENDED**: a host asks its disk nothing for a lane it is still sweeping. |

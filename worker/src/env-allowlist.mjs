@@ -735,8 +735,9 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// The trigger's run.progress (issue #644): "1" offers the job the report_progress tool. Absent means not armed,
 		// PI_AWAIT_INPUT's rule.
 		PI_REPORT_PROGRESS: reportProgress === true ? "1" : undefined,
-		// The trigger's run.proposeNotes (issue #1317): "1" offers the job note_propose. The processor's decision, read live.
-		PI_PROPOSE_NOTES: proposeNotes === true ? "1" : undefined,
+		// The trigger's run.proposeNotes (issue #1317): "1" offers the job note_propose, and "only" says as well that its outbox is there
+		// for that alone (a forge job, which chains nothing). The processor's decision, read live.
+		PI_PROPOSE_NOTES: proposeNotes === "1" || proposeNotes === "only" ? proposeNotes : undefined,
 		// Issue #1328: the trigger's run.proposeViews, on a job of a project: "1" offers it view_propose, and "only" says as well that
 		// its outbox is there for that alone (a forge job, which chains nothing).
 		PI_PROPOSE_VIEWS: proposeViews === "1" || proposeViews === "only" ? proposeViews : undefined,

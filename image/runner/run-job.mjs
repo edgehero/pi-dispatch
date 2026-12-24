@@ -879,8 +879,8 @@ async function main() {
 		excludeExtensions: cfg.excludeExtensions,
 		log: loadTee.log,
 		...(extensionFactories.length > 0 && { extensionFactories }),
-		// Issue #1328: a forge job's outbox is there for the view it proposes alone. It can chain no job, so its prompt is told of none.
-		...(cfg.proposeViews === "only" && { outboxMount: "" }),
+		// Issues #1317, #1328: a forge job's outbox is there for the notes or the view it proposes alone. It can chain no job, so its prompt is told of none.
+		...((cfg.proposeViews === "only" || cfg.proposeNotes === "only") && { outboxMount: "" }),
 		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
 		// buildResidentResourceLoader), and none of the job's tiers above.
 		...(resident !== null && { resident: true, agentDir, adapterRoots: subscriptionEntries.filter((entry) => !subscriptionRoute(entry.provider).native && typeof entry.root === "string").map((entry) => entry.root) }),

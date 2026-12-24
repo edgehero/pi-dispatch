@@ -1549,7 +1549,7 @@ test("no builtin: extension (MCP, codemode, tool-search, llama.cpp) is loaded in
 	assert.match(runJob, /const reportProgress = cfg\.reportProgress \? createReportProgress\(\{ steps: declaredSteps\?\.steps \?\? null \}\) : null;/);
 	// Issue #1328: made only where the worker armed it, and a forge job's prompt is told of no outbox.
 	assert.match(runJob, /const viewPropose = cfg\.proposeViews !== null \? createViewPropose\(\) : null;/);
-	assert.match(runJob, /\.\.\.\(cfg\.proposeViews === "only" && \{ outboxMount: "" \}\)/);
+	assert.match(runJob, /\.\.\.\(\(cfg\.proposeViews === "only" \|\| cfg\.proposeNotes === "only"\) && \{ outboxMount: "" \}\)/);
 	assert.match(runJob, /const roleSubagents = roleInputs \? createRoleSubagents\(roleInputs, \{ excludeTools: sessionExclusions, \.\.\.roleChildren \}\) : null;/);
 	assert.match(runJob, /const inbox = cfg\.steer \? createInbox\(\{ [^\n]*\}\) : null;/);
 	assert.match(runJob, /const jobMcp = mcpDocument \? createJobMcp\(/);

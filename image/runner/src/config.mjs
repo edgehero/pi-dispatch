@@ -434,13 +434,13 @@ function parseReportProgress(env, name) {
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer report_progress, or leave it unset)`);
 }
 
-// env-internal PI_PROPOSE_NOTES: the worker's own per-job input (issue #1317), "1" or absent: offer note_propose. Strict for
-// parseReportProgress' reason.
+// env-internal PI_PROPOSE_NOTES: the worker's own per-job input (issue #1317): "1", "only" (a forge job, as PI_PROPOSE_VIEWS has it), or
+// absent: offer note_propose. Strict for parseReportProgress' reason.
 function parseProposeNotes(env) {
 	const raw = env.PI_PROPOSE_NOTES;
-	if (raw === undefined || raw === "") return false;
-	if (raw === "1") return true;
-	throw configError(`invalid PI_PROPOSE_NOTES: ${JSON.stringify(raw)} (want "1" to offer note_propose, or leave it unset)`);
+	if (raw === undefined || raw === "") return null;
+	if (raw === "1" || raw === "only") return raw;
+	throw configError(`invalid PI_PROPOSE_NOTES: ${JSON.stringify(raw)} (want "1" or "only" to offer note_propose, or leave it unset)`);
 }
 
 // env-internal PI_ROADMAP_EDIT, PI_ROADMAP_BOARD: the worker's own per-job inputs (issue #1254), "1" or absent: offer

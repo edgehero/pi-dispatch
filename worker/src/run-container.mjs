@@ -665,7 +665,7 @@ export function makeRunContainer({
 			// PI_REPORT_PROGRESS=1). The worker reads the phases it reports only for the same job (`job.progress` below).
 			reportProgress: job.progress === true ? true : undefined,
 			// Issue #1317: whether the runner offers `note_propose`, off `job` as the processor set it from the live trigger.
-			proposeNotes: job.proposeNotes === true ? true : undefined,
+			proposeNotes: job.proposeNotes === true ? (job.kind === "local" ? "1" : "only") : undefined,
 			// Issue #1328: whether the runner offers `view_propose`: the trigger's opt-in and the processor's word (`viewsOf`) that the
 			// job is of a project and may leave a proposal. The worker reads `/outbox/view.json` for the same job alone.
 			proposeViews: job.proposeViews === true && typeof job.viewsOf === "string" && prepared.outboxDir ? (job.kind === "local" ? "1" : "only") : undefined,
