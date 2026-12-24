@@ -2355,6 +2355,10 @@ ${FIT_JS}
     var keep = focusIn(el);
     var places = placesIn(el);
     var folds = foldsIn(el);
+    // Issue #1360: an ended run's page that turns into one at work again. Its transcript was a closed fold under What pi did, and
+    // is now the page's Live part, whose summary is hidden while it is open: opened once, as this swap empties What pi did.
+    var again = el.id === "p-wr-did" && !!el.firstChild && !markup ? document.getElementById("transcript") : null;
+    if (again) again.setAttribute("open", "");
     outside(function () {
       el.innerHTML = markup;
       // First of all, so whatever below looks at where a thing is finds it where the reader had it.

@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OLD_PANEL_ANCHORS } from "../src/console/addresses.mjs";
 import * as ui from "../src/console/kit.mjs";
+import { runWorkspace, runWorkspaceState } from "../src/console/panels/run-live.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { laterTryWorks } from "../src/read-model.mjs";
+import { NOW } from "../../launch/fixture-deployment.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
 import { drawEnded, endedRecord } from "./helpers/run-ended-goldens.mjs";
-import { LIVE_ID, LIVE_WORLDS, atWork, inLine, liveFacts, livePanels, liveProgress, recovering, refused, refusedRecord, stopped } from "./helpers/run-live-goldens.mjs";
+import { LIVE_ID, LIVE_WORLDS, asked, atWork, inLine, liveData, liveFacts, livePanels, liveProgress, recovering, refused, refusedRecord, stopped } from "./helpers/run-live-goldens.mjs";
 import { flush, runConsoleScript } from "./helpers/script-dom.mjs";
 
 /**
@@ -152,4 +155,197 @@ test("a refused run's viewer is told why it was refused, and the banner does not
   assert.match(cardText(viewer["p-viewer"]), /Why it did not start is shown to you too\./);
   assert.doesNotMatch(cardText(viewer["p-viewer"]), /failure reasons/);
   assert.match(cardText((await livePanels(LIVE_WORLDS.working(), "viewer"))["p-viewer"]), /failure reasons/, "the control");
+  // Where a record is drawn, its outcome and reason stand at the side for this reader: the banner does not say they are kept from them.
+  for (const [id, world] of Object.entries(LIVE_WORLDS)) {
+    const p = await livePanels(world(), "viewer");
+    if (/Outcome|Reason/.test(cardText(p["p-wr-props"] ?? ""))) assert.doesNotMatch(cardText(p["p-viewer"]), /failure reasons/, id);
+  }
+  assert.match(cardText((await livePanels(LIVE_WORLDS["working-again"](), "viewer"))["p-wr-props"]), /container-infra-exit/, "the control: such a page is among them");
+});
+
+const UNREAD = async () => { throw new Error("ECONNREFUSED"); };
+const FAILED = { outcome: "failed", reason: "container-infra-exit" };
+/** A key nobody wrote for 11 minutes, of a try that began after the records here ended (24 minutes ago). */
+const silent = (over = {}) => liveProgress({ updatedAt: NOW - 11 * 60_000, startedAt: NOW - 20 * 60_000, ...over });
+
+test("a later try at work is known without the queue: the workspace is that run's, and offers nothing to reproduce", async () => {
+  // The queue throws; the progress key began after the record here ended.
+  const world = () => atWork({ record: stopped(FAILED), fleet: { jobStatus: UNREAD } });
+  const { data } = await liveData(world());
+  assert.equal(data.chat.unreachable, true);
+  assert.equal(laterTryWorks(data), true);
+  const panels = await livePanels(world());
+  assert.match(cardText(panels["p-wrl-state"]), /Working again/);
+  assert.match(cardText(panels["p-workspace"]), /Opens when it ends\./);
+  assert.doesNotMatch(cardText(panels["p-workspace"]), /Reproduce it|Open in Terminal|Found something/);
+  // One that has ended, one that began before the record's end, and a run with no record are no later try at work; a silent one is.
+  const says = (progress, more = {}) => laterTryWorks({ ...data, progress, ...more });
+  assert.deepEqual([says(liveProgress({ ended: true, outcome: "completed" })), says(liveProgress({ startedAt: NOW - 30 * 60_000 })), says(null), says({ unreachable: true }), says(liveProgress(), { run: { missing: true } }), laterTryWorks(null)], [false, false, false, false, false, false]);
+  assert.equal(says(liveProgress({ updatedAt: NOW - 13 * 60_000 })), true);
+  // A recovery's own key, where the queue does not name the recovery.
+  const unread = (key) => recovering({ fleet: { jobStatus: UNREAD, progressOfRun: async () => ({ progress: key, continues: true, continuesAs: null }) } });
+  const lost = (await liveData(unread(liveProgress({ startedAt: NOW - 8 * 60_000 })))).data;
+  assert.deepEqual([lost.chat.unreachable, laterTryWorks(lost)], [true, true]);
+  assert.match(cardText((await livePanels(unread(liveProgress({ startedAt: NOW - 8 * 60_000 }))))["p-workspace"]), /Opens when it ends\./);
+  assert.equal(laterTryWorks((await liveData(unread(silent({ startedAt: NOW - 38 * 60_000 })))).data), false, "the lost attempt's own last word is no try at work");
+});
+
+test("the workspace speaks of steering only where a message can be sent, and says each purpose only of the run it is true of", async () => {
+  const text = async (world) => cardText((await livePanels(world))["p-workspace"]);
+  assert.match(await text(LIVE_WORLDS.working()), /steer it/);
+  const line = await text(LIVE_WORLDS["recovery-queued"]());
+  assert.match(line, /Opens when it ends\./);
+  assert.doesNotMatch(line, /steer|running/i);
+  const purpose = { asks: "Look before you answer.", "asks-approval": "Look before you decide.", answered: "Look at what it left.", "being-answered": "Look at what it left.", "again-ended": "Look at what it left.", "queued-again": "Reproduce it." };
+  for (const [id, title] of Object.entries(purpose)) assert.ok((await text(LIVE_WORLDS[id]())).includes(title), `${id}: ${await text(LIVE_WORLDS[id]())}`);
+  const over = (record) => runWorkspaceState({ role: "operator", now: NOW, query: { id: LIVE_ID }, data: { run: { record }, chat: { jobState: "completed", mode: "fork" } } }).title;
+  assert.equal(over(stopped()), "Try it before you merge.");
+  assert.equal(over(stopped({ outcome: "policy", reason: "operator-cancel" })), "Look at what it left.", "stopped by a person, it did not complete");
+});
+
+test("a run in line again links no fork: its form is not on that page", async () => {
+  const points = { ok: true, entries: [{ id: "1a2b3c4d", positions: ["at"], type: "message", role: "user" }] };
+  const drawn = async (id) => { const { query, data } = await liveData(LIVE_WORLDS[id]()); return String(runWorkspace({ role: "operator", now: data.now, env: {}, query, data: { ...data, forkPoints: points, rerunCheck: { ok: true } } })); };
+  assert.doesNotMatch(await drawn("queued-again"), /#run-fork|Fork unavailable/);
+  assert.match(await drawn("asks"), /href="#run-fork"/, "the control");
+});
+
+test("Recovery says that none was needed only of a run that completed on its first attempt", async () => {
+  const on = { runTrigger: async () => ({ index: 0, name: "Fix frontend issues", type: "label", any: ["pi:frontend"], flow: "frontend-fix", recover: true }) };
+  const said = async (world) => cardText((await livePanels({ ...world, fleet: { ...world.fleet, ...on } }))["p-recovery"]);
+  const none = "None was needed", first = { jobId: LIVE_ID, attempt: 1 };
+  assert.match(await said({ id: LIVE_ID, record: endedRecord(first) }), /None was needed: this run finished on its first attempt\./);
+  for (const over of [{ outcome: "failed", reason: "timeout" }, { attempt: 2 }, { attempt: null }, { stalledRepick: true }, { outcome: "policy", reason: "operator-cancel" }]) {
+    const text = await said({ id: LIVE_ID, record: endedRecord({ ...first, ...over }) });
+    assert.match(text, /No recovery is on record\./, JSON.stringify(over));
+    assert.ok(!text.includes(none), JSON.stringify(over));
+  }
+  for (const id of ["asks", "asks-approval", "answered", "queue-unread", "queued-again", "working-again", "again-ended"]) {
+    const text = await said(LIVE_WORLDS[id]());
+    assert.match(text, /No recovery is on record\./, id);
+    assert.ok(!text.includes(none), id);
+  }
+  // A run at work has no record, and nothing is said of a recovery yet.
+  assert.equal(await said(LIVE_WORLDS.working()), "");
+});
+
+test("no sentence of a recovery says that a machine was lost: the record holds a fault of the infrastructure, and no more", async () => {
+  for (const id of ["recovering", "recovery-queued"]) for (const role of ["operator", "viewer"]) assert.doesNotMatch(cardText(all(await livePanels(LIVE_WORLDS[id](), role))), /host was lost|machine was lost/i, `${role}, ${id}`);
+});
+
+test("a recovery that went silent has no sign of life, by its state, its progress and its line, and is never said to be at work", async () => {
+  const world = recovering();
+  const read = world.fleet.progressOfRun;
+  const quiet = { ...world, fleet: { ...world.fleet, progressOfRun: async (id) => (id === LIVE_ID ? read(id) : { progress: silent() }) } };
+  for (const role of ["operator", "viewer"]) {
+    const panels = await livePanels(quiet, role), state = cardText(panels["p-wrl-state"]);
+    assert.match(state, /No sign of life/, role);
+    assert.match(state, /No update for 11 min; the worker may be gone: the recovery this run goes on as, gh-8d14\.r1/, role);
+    assert.match(panels["p-wrl-state"], /href="[^"]*\/run\?id=gh-8d14\.r1"/);
+    assert.match(cardText(panels["p-wrl-state"]), /Open Fleet/);
+    assert.match(cardText(panels["p-headline"]), /No sign of life/);
+    assert.match(cardText(panels["p-wrl-progress"]), /The recovery, gh-8d14\.r1 ?, gave no update for 11 min/);
+    assert.doesNotMatch(cardText(all(panels)), /is at work\.|at work, on|Recovery running/, role);
+  }
+  assert.match(cardText((await livePanels(quiet))["p-recovery"]), /gh-8d14\.r1 no sign of life/);
+  // While the recovery waits, the run's key holds the lost attempt's last word: that is no recovery at work, and none gone silent.
+  const own = silent({ startedAt: NOW - 38 * 60_000, updatedAt: NOW - 30 * 60_000 }), waits = recovering({ queued: true });
+  for (const world of [waits, recovering()]) {
+    const panels = await livePanels({ ...world, fleet: { ...world.fleet, progressOfRun: async () => ({ progress: own, continues: true, continuesAs: `${LIVE_ID}.r1` }) } });
+    assert.match(cardText(panels["p-wrl-state"]), world === waits ? /Recovery in line/ : /Recovering/);
+    assert.doesNotMatch(cardText(all(panels)), /No sign of life|is at work\./);
+  }
+  assert.match(cardText(all(await livePanels(recovering()))), /is at work\..*Recovery running.*at work, on mini1/s, "the control");
+});
+
+test("a run at work again that went silent has no sign of life either", async () => {
+  // Its later try began after the record here ended, and wrote nothing for 11 minutes.
+  const panels = await livePanels(atWork({ record: stopped(FAILED), fleet: { progress: async () => liveProgress({ updatedAt: NOW - 11 * 60_000 }) } }));
+  assert.match(cardText(panels["p-wrl-state"]), /No sign of life No update for 11 min/);
+  assert.match(cardText(panels["p-headline"]), /No sign of life/);
+  assert.doesNotMatch(cardText(all(panels)), /Working again/);
+});
+
+test("the run a recovery went on as is listed once, also when it has a record already", async () => {
+  const world = recovering(), id = `${LIVE_ID}.r1`;
+  const record = endedRecord({ jobId: id, target: world.record.target, recoveryOf: LIVE_ID, recovered: { from: "live", n: 1, fromAttempt: 1, checkpointSeq: 3, orphans: 0, replayed: 0, interrupted: 0, notStarted: 0 } });
+  const card = (await livePanels({ ...world, records: { [id]: record } }))["p-recovery"];
+  const rows = [...card.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => cardText(m[0])).filter((row) => row.includes(id));
+  assert.equal(rows.length, 1, rows.join(" | "));
+  assert.equal([...(await livePanels(world))["p-recovery"].matchAll(/<li>[\s\S]*?<\/li>/g)].filter((m) => cardText(m[0]).includes(id)).length, 1, "the control: with no record yet, once too");
+});
+
+test("one page says one outcome: the transcript of a last try is how that try ended, and a stopped one is not said to stream", async () => {
+  const again = await livePanels(LIVE_WORLDS["again-ended"]());
+  assert.match(cardText(again["p-wrl-progress"]), /ended \(completed\)/);
+  assert.match(cardText(again["p-transcript"]), /It has ended \(completed\)/);
+  assert.match(cardText((await livePanels(LIVE_WORLDS.asks()))["p-transcript"]), /It has ended \(awaiting input\)/, "a run that asked is said by its record, whose reason the stream does not hold");
+  const cut = recovering({ fleet: { transcriptMeta: async () => ({ exists: true, ended: false, outcome: null, length: 12, lastId: "1-0" }) } });
+  const text = cardText((await livePanels(cut))["p-transcript"]);
+  assert.match(text, /It has no end entry\./);
+  assert.doesNotMatch(text, /as they happen/);
+});
+
+test("an approval is never said to be over, in every state of it and for both roles", async () => {
+  const record = stopped({ reason: "awaiting-approval", approval: { requestId: "a".repeat(64), action: "budget-raise" }, session: { resumed: false, reason: "absent", bytes: 41_200 } });
+  const states = {
+    "nobody came since": {}, "a run in line on its item": { fleet: { pendingAnswer: async () => ({ jobId: "gh-2f6b" }) } }, "a later run on its item": { later: "gh-2f6b" },
+    "the runs could not be read": { fleet: { runsPage: UNREAD } }, "too many jobs to look through": { fleet: { pendingAnswer: async () => ({ unknown: true, tooMany: true }) } }, "the queue could not be read": { fleet: { jobStatus: UNREAD } },
+  };
+  for (const role of ["operator", "viewer"]) for (const [what, over] of Object.entries(states)) for (const readOnly of [false, true]) {
+    const panels = await livePanels(asked({ record, ...over }), role, { readOnly }), at = `${role}, ${what}, ${readOnly}`;
+    const { "p-actions": _, ...page } = panels, text = cardText(all(page));
+    assert.doesNotMatch(text, /This run is finished|It waits for an approval|Awaiting approval web|Your answer starts/, at);
+    assert.equal(panels["p-chat"], "", at);
+    if (what === "the queue could not be read") { assert.match(text, /Whether this run still works or waits is not known/, at); assert.match(cardText(panels["p-headline"]), /Asked a person/, at); continue; }
+    const state = cardText(panels["p-wrl-state"]);
+    assert.match(state, /It asked for an approval.*Whether it was decided since is on its task/, at);
+    assert.equal(/Another run on the same item came after it: gh-2f6b/.test(state), JSON.stringify(over).includes("later") || what.includes("in line"), at);
+    if (role === "operator") assert.match(cardText(panels["p-workspace"]), state.includes("Another run") ? /Look at what it left\./ : /Look before you decide\./, at);
+  }
+});
+
+test("where the page cannot tell whether a request still waits, its badge says that it asked and no more", async () => {
+  for (const id of ["asks-unknown", "asks-too-many", "queue-unread"]) {
+    const head = cardText((await livePanels(LIVE_WORLDS[id]()))["p-headline"]);
+    assert.match(head, /Asked a person/, id);
+    assert.doesNotMatch(head, /Awaiting/, id);
+  }
+  assert.match(cardText((await livePanels(LIVE_WORLDS.asks()))["p-headline"]), /Awaiting input/, "the control: the queue and the question say that it waits");
+});
+
+test("a run in line has spent nothing on its first try, and one that started before is not said to be new", async () => {
+  const drawn = (over) => livePanels(inLine({ bucket: "retry", why: "retry", ...over }));
+  const first = await drawn({});
+  assert.match(cardText(first["p-wrl-facts"]), /Started not yet.*Spent nothing yet/s);
+  assert.match(cardText(first["p-wrl-state"]), /It has not started yet\./);
+  for (const over of [{ attemptsMade: 1 }, { stalled: 1 }]) {
+    const panels = await drawn(over), at = JSON.stringify(over);
+    assert.match(cardText(panels["p-wrl-facts"]), /Started an earlier try did.*Spent not known here/s, at);
+    assert.match(cardText(panels["p-wrl-state"]), /An earlier try of this run started, and its record is not here\./, at);
+    assert.doesNotMatch(cardText(all(panels)), /It has not started yet|nothing yet/, at);
+  }
+});
+
+test("a link to the chat of a page that has none lands on its state, which says why", async () => {
+  const land = async (world) => runConsoleScript(CONSOLE_SCRIPT, await page(world), { url: `/run?id=${LIVE_ID}#p-chat` }).location.hash;
+  for (const id of ["answered", "being-answered", "asks-approval", "asks-todo", "asks-unknown", "asks-too-many", "queue-unread", "queued"]) assert.equal(await land(LIVE_WORLDS[id]()), "#p-wrl-state", id);
+  assert.equal(await land(LIVE_WORLDS.refused()), "#p-wrl-refused");
+  for (const id of ["working", "asks"]) assert.equal(await land(LIVE_WORLDS[id]()), "#p-chat", `${id}: it has one`);
+  assert.equal(await land({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID }) }), "#p-wr-did");
+});
+
+test("a page open on an ended run that goes to work again opens its transcript, once, and a person's own fold then stands", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await page({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED }) }), { url: `/run?id=${LIVE_ID}` });
+  const box = w.document.getElementById("transcript"), [stream] = w.EventSource.streams;
+  stream.emit("open");
+  assert.equal(box.hasAttribute("open"), false, "an ended run's stands closed");
+  const send = async (world) => { for (const [id, html] of Object.entries(await livePanels(world))) stream.emit("panel", { id, html }); await flush(); };
+  await send({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED, turns: 3 }) });
+  assert.equal(box.hasAttribute("open"), false, "an update of an ended run opens nothing");
+  await send(LIVE_WORLDS["working-again"]());
+  assert.equal(box.hasAttribute("open"), true);
+  box.removeAttribute("open");
+  await send(LIVE_WORLDS["working-again"]());
+  assert.equal(box.hasAttribute("open"), false, "the next update leaves it as the person has it");
 });

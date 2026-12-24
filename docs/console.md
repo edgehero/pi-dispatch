@@ -2868,7 +2868,7 @@ updates by itself.
 - **Working again, or in line again.** An earlier try of the same run ended and the worker tries once more. The new try's
   progress and transcript lead, and the card says that what stands beside is the earlier try's. Between the end of the
   last try and its record, the card says that the record is not here yet.
-- **Recovering.** The machine was lost while it worked, and the run goes on from its last checkpoint under another id
+- **Recovering.** An infrastructure fault ended the attempt, such as a lost machine, and the run goes on from its last checkpoint under another id
   ([durable runs](durable-runs.md)). The card leads to that run, and **Recovery**, an operator's, shows both attempts on one line with
   their checkpoints, each attempt with its own cost and never a sum. A recovery in line says how long it waits for its machine.
 - **Refused before it started.** **Why it was refused** has the reason and what to do from the [reason catalog](reasons.md), the
@@ -2911,7 +2911,7 @@ other pages leave such records out and say how many ("2 records from a newer pi-
 console to read them whole.
 
 A viewer's banner names what is kept from them on the page they have: of a run that has not ended the transcript, chat, phase names,
-notes, failure details and actions, of an ended run [every part of the attempt that is an operator's](#the-page-of-an-ended-run). No
+notes and actions, and the failure reasons while no record is drawn, of an ended run [every part of the attempt that is an operator's](#the-page-of-an-ended-run). No
 form or command is sent to a viewer.
 
 ### This work
@@ -3978,9 +3978,10 @@ Re-running this command explicitly replaces the opener's approved hosts. A link 
 console never sends its own host configuration to the local handler automatically.
 
 A run's page has one operator-only **Workspace** card. A completed run says **Try it before you merge**,
-a failed run with a kept workspace says **Reproduce it**, and a parked run says **Look before you answer**. A shell
+a failed run with a kept workspace says **Reproduce it**, a parked run says **Look before you answer**, and one that asked
+for an approval **Look before you decide**. One that was answered, or was stopped, says **Look at what it left**. A shell
 edit does not reach the job that an answer starts, so put the finding in the answer. A running or recovering run
-says **Opens when it ends** and links to steering. A run whose container never started has nothing to open, and one refused
+says **Opens when it ends**, and links to steering while it takes a message. A run whose container never started has nothing to open, and one refused
 before it started has no such card. An ended run's **Try it in its workspace**, in Outcome, scrolls to it and starts nothing.
 
 The row names the host and known kept deadline, and who opened an existing shell. Its native opener remains available;

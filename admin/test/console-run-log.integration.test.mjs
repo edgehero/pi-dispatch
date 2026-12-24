@@ -187,10 +187,11 @@ test("a raw log reaches the operator who asked, and no other person, answer, fil
 
     // Neither this server's output nor any file it wrote (the audit log among them) holds a line, or a secret of it.
     assert.ok(!c.out().includes(MARK) && !c.out().includes(DEPLOYMENT_KEY), "the server's own output");
-    // The mirror is written beside an answer, never before it, so a busy machine can still be writing it here.
+    // The mirror is written beside an answer, and a row is left out of it while nothing is connected: on a busy machine that can be
+    // every sign-in above, so another is made until one is copied.
     let kept = "";
-    for (let tries = 0; tries < 100 && !kept.includes("console:audit"); tries += 1) {
-      if (tries > 0) await sleep(100);
+    for (let tries = 0; tries < 40 && !kept.includes("console:audit"); tries += 1) {
+      if (tries > 0) { await sleep(250); if (tries % 4 === 0) await c.ask("/login", { method: "POST", body: { token: c.tokens.viewer } }); }
       kept = await inStore(async (redis) => JSON.stringify([await redis.keys("*"), await redis.lrange("console:audit", 0, -1)]));
     }
     assert.ok(kept.includes("console:audit"), "the audit's mirror in Valkey was written");
