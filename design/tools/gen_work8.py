@@ -13,16 +13,29 @@ from gen_work7 import *
 
 P61 = "**Built (#1361, part of #1352).**"
 
-P8L = "**Built (#1394, in the one layout by #1361).** `/fleet/locks`. A waiting run says its lock where every wait is said, and One at a time with is a box on an automation's Edit tab. A lock held by a job whose sandbox is paused waits for #1567."
+P8L = "**Built (#1394, in the one layout by #1361).** `/fleet/locks`. A waiting run says its lock where every wait is said, and One at a time with is a box on an automation's Edit tab. A lock kept by a run that waits for an answer (#1567) says so, with the way to its question and Free it now."
 P8M = "**Planned (#1315).** Not built. Merge grants with risk classes, a deployment floor, the reviewer's `person` word and a bar per class, in the one layout of #1352. The owner accepted every suggested answer on 9 Dec."
+
+
+# The line under a question, as the WorkQuestions card draws it (gen_work14): Held now has it where its job waits for an answer.
+CSS8L = """
+.wq-lines { list-style: none; margin: 0; padding: 0; }
+.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
+.wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }
+.wq-lines b { font-size: 15px; line-height: 22px; }
+.wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
+"""
 
 
 # ---------------------------------------------------------------- WorkLocks
 def locks_page():
     rows = wt([("Lock", False), ("Named by", False), ("Now", False), ("Waiting", True), ("", False)], [
         [code("staging-stack"), "Deploy web to staging, Deploy api to staging", "held by " + code("gh-9a41") + " web#540, on build3, 41m", "2", btn("Open", "ghost", "chev-r")],
+        [code("billing-db"), "Migrate the billing database", "held by " + code("gh-2f18") + " billing#264, on mini1, 22m<br>" + mark("ask") + " waits for your answer, until 10:30 at most", "2", btn("Open", "ghost", "chev-r")],
         [code("dev-board"), "Bench tests", "free", "0", btn("Open", "ghost", "chev-r")]])
-    lst = wcard("Locks", rows + note("A lock runs the jobs of every automation that names it one at a time, in any repository, on any machine."), id_="p-wlk-list", sub="2, from the triggers file")
+    lst = wcard("Locks", rows + note("A lock runs the jobs of every automation that names it one at a time, in any repository, on any machine."), id_="p-wlk-list", sub="3")
     line_ = wcard("staging-stack: who waits", wt([("", False), ("Job", False), ("Task", False), ("Waiting", False), ("Gives up", False), ("", False)], [
         ["1", code("gh-b7c2"), "api#170 Deploy to staging", "38m", "in 1h 22m", btn("Cancel", "ghost", "cancel")],
         ["2", code("gh-c0d4"), "web#541 Deploy to staging", "12m", "in 1h 48m", btn("Cancel", "ghost", "cancel")]]) +
@@ -31,6 +44,10 @@ def locks_page():
     held = wcard("Held now", props([("By", code("gh-9a41") + " Deploy web to staging, for web#540"), ("On", "build3, since 09:43"),
                                     ("Covers", "the whole job: the deploy and its end-to-end tests"), ("Claim", "renewed every 5 minutes; lapses 35 minutes after its last renewal")]) +
                  note("Cancel the holder to free the lock now; its claim goes when its container has stopped."), id_="p-wlk-held")
+    asks = wcard("Held now, while its job waits for you", props([("By", code("gh-2f18") + ' <a class="link" href="#">billing#264</a> Usage metering'), ("On", "mini1, since 10:02"),
+                                    ("Waits for your answer", '<a class="link" href="#">Does the old meter table go?</a>'), ("Asked", "10:15, 9 minutes ago"), ("Until", "10:30 at most, in 6 minutes")]) +
+                 '<ul class="wq-lines"><li><span class="wq-pill tone-refused">Holds a lock</span><span><b>pi keeps its place for 6 minutes</b><small>It holds billing-db, and 2 jobs wait for it. After 15 minutes the sandbox closes and the lock is free. Your answer then starts a new run.</small></span>' +
+                 f'<span>{btn("Free it now", "")}</span></li></ul>' + note("The 15 minutes count over all the questions of one run. Free it now closes the sandbox and leaves the question open."), id_="p-wlk-asks", sub="billing-db")
     how = wcard("How a lock is set", props([("On an automation", "One at a time with: up to 4 lock names, set in its form"), ("Gives up after", "2h, the default for every lock " + btn("Change", "ghost", "edit")),
                                            ("Not covered", "jobs a job chains take no lock (known gap)")]) +
                 yaml_block('triggers.json, Deploy web to staging\n<span class="ae-add">+ "locks": ["staging-stack"]</span>', "What the form writes"), id_="p-wlk-how")
@@ -43,9 +60,10 @@ def locks_page():
         state_tile("fix", "Holder not known", "Valkey could not be read, so jobs that name a lock wait rather than risk two at once (owner, 10 Dec).", ""),
         state_tile(None, "An older worker", "A worker below the triggers file&#39;s version holds every job until it is upgraded.", btn("Upgrade", "ghost", "rerun")),
         state_tile("fix", "A claim no worker wrote", "Its value is not one a worker writes, so no job can take the lock until it lapses. Run doctor on the machine.", ""),
-        state_tile("ask", "Held while its job waits for you", "A run paused with its sandbox kept holds its lock until you answer: comes with #1567.", "")), id_="p-wlk-states")
+        state_tile("ask", "Held while its job waits for you", "A run that waits for an answer keeps a lock on something shared, for 15 minutes at most over all its questions. Then its sandbox closes and the lock is free.", btn("Open the question", "ghost") + btn("Free it now", "ghost")),
+        state_tile(None, "Given back while its job waits", "A lock that only makes jobs take turns is free while its job waits for an answer. That job takes it again before it goes on, and stands in this line for it.", "")), id_="p-wlk-states")
     inner = (head("Fleet", "Locks: jobs that share a resource, such as one test stack, run one at a time across every machine.") + views(FLEET_VIEWS, "Locks", "Fleet views") +
-             f'<div class="wf-cols"><div class="wf-stack">{lst}{line_}</div><div class="wf-stack">{held}{how}</div></div>' + states)
+             f'<div class="wf-cols"><div class="wf-stack">{lst}{line_}</div><div class="wf-stack">{held}{asks}{how}</div></div>' + states)
     return wshell("Fleet", ["System", "Fleet", "Locks"], inner)
 
 
@@ -150,10 +168,10 @@ def merging_page():
 
 README8 = {
     "WorkLocks": rd("System > Fleet > Locks: each named lock, the automations that name it, who holds it, who waits oldest first, how one is set, and every state around a lock.",
-                    "- **Locks**: name, the automations that name it, the holder, how many wait.\n- **Who waits**: oldest first by when the job was made, how long, when it gives up; Cancel. A waiting job holds no project slot.\n- **Held now**: the holder, its machine, what the hold covers, its claim.\n- **How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit, 2h by default and changeable in Settings.\n- **Every state**: free, held, its machine stopped, container not confirmed gone, gave up waiting (`lock-wait-expired`), holder not known, an older worker.",
-                    ["p-wlk-list", "p-wlk-line", "p-wlk-held", "p-wlk-how", "p-wlk-states"],
+                    "- **Locks**: name, the automations that name it, the holder, how many wait.\n- **Who waits**: oldest first by when the job was made, how long, when it gives up; Cancel. A waiting job holds no project slot.\n- **Held now**: the holder, its machine, what the hold covers, its claim.\n- **Held while its job waits for an answer** (#1567): the same card, with the question and the way to it, since when, until when, and Free it now, which closes the sandbox and leaves the question open. A lock that is given back meanwhile is free, and its job stands in line for it once the answer is there.\n- **How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit, 2h by default and changeable in Settings.\n- **Every state**: free, held, its machine stopped, container not confirmed gone, gave up waiting (`lock-wait-expired`), holder not known, an older worker, held or given back while its job waits for an answer.",
+                    ["p-wlk-list", "p-wlk-line", "p-wlk-held", "p-wlk-asks", "p-wlk-how", "p-wlk-states"],
                     "`run.locks` on the trigger, the scope gate at pickup with the scope lease (`slot:s:<hash>`), an ordered waiter set per lock, the `lock-busy` deferral with its holder, `lock-wait-expired`.",
-                    "A lock is one more hold in the scope gate, so it shows where jobs already show: here, in Held and delayed, on a run that waits, and in an automation's form.", P8L),
+                    "A lock is one more hold in the scope gate, so it shows where jobs already show: here, in Held and delayed, on a run that waits, and in an automation's form. `p-wlk-asks` is the card's: the page has one Held now, in the form its lock is in.", P8L),
     "WorkVenues": rd("System > Fleet > Venues: where a job's container can run. Which machines allow each venue, what each promises beside the others, one in full, what a machine asks for, and OpenShell on each machine.",
                      "- **Venues**: each of the four, the machines that allow it, where it is the default, and who holds a job's credentials.\n- **Compared**: the 14 promises and the 4 things a venue can do, one column a venue. Each word has its own mark, so it is never colour alone.\n- **One in full**: a venue by name, each promise with the question it answers, its key in the settings, who makes it true when pi-dispatch does not, and what it depends on.\n- **What a machine asks of a venue**: `PI_BACKEND_FLOOR` in words, with whether each venue it names meets it.\n- **OpenShell on each machine**: engine, modes and where its gateway runs, with the command that sets a gateway right folded under it.\n- **Other states**: a machine that says nothing, a gateway elsewhere, machines that could not be read, and a viewer, who sees the page without the command.",
                      ["p-wvn-list", "p-wvn-compare", "p-wvn-one", "p-wvn-serves", "p-wvn-floors", "p-wvn-gateway", "p-wvn-states"],
@@ -174,6 +192,6 @@ CARDS8 = [
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS8:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + (CSS8L if name == "WorkLocks" else ""))
         readme(name, README8[name])
     print("work first, locks and merging, written")

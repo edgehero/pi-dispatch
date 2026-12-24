@@ -277,7 +277,7 @@ ROLEBOARD = f'<div class="cards-3 ac-roles">{"".join(role_col(*r) for r in ROLES
 # read-only banner. It names settings and a database number, never a value or an address.
 RESTART = banner('attention', 'rerun', 'This console needs a restart',
     '<span class="code">VALKEY_URL</span> has changed in the deployment\'s .env since this console started, and the console keeps the value it started with until it is restarted. '
-    'Pause the fleet and Resume the fleet already use the <span class="code">VALKEY_URL</span> the .env names now; the pages read the one the console started with. '
+    'Pause everything and Resume everything already use the <span class="code">VALKEY_URL</span> the .env names now; the pages read the one the console started with. '
     'Valkey refused database 16, the one <span class="code">VALKEY_URL</span> named when this console started, and the console does not try a refused database again. '
     'Name one that Valkey has, or raise <span class="code">databases</span> in its configuration, then restart the console.', small=True)
 

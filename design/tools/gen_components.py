@@ -26,7 +26,7 @@ AGENT_POLICY_CSS = """
 
 # 3 Actions and confirm
 comp("Actions", 820, "Actions and confirm", f"""
-{card('Buttons', '<div class="cmp-row">' + btn('Open Fleet', 'primary', sm=False) + btn('Spend', sm=False) + btn('Answer', 'answer', 'parked', sm=False) + btn('Re-run', 'paid', 'rerun', sm=False) + btn('Pause fleet', 'danger', 'pause', sm=False) + btn('See why', 'ghost', sm=False) + '<button class="btn" type="button" disabled>Re-run</button></div>', sub='one solid pill per card; paid and destructive are outlined until confirm')}
+{card('Buttons', '<div class="cmp-row">' + btn('Open Fleet', 'primary', sm=False) + btn('Spend', sm=False) + btn('Answer', 'answer', 'parked', sm=False) + btn('Re-run', 'paid', 'rerun', sm=False) + btn('Pause everything', 'danger', 'pause', sm=False) + btn('See why', 'ghost', sm=False) + '<button class="btn" type="button" disabled>Re-run</button></div>', sub='one solid pill per card; paid and destructive are outlined until confirm')}
 <div class="stack">
 <p class="agent-policy">{ic("shield", "ic ic--sm")}<b>Agent may act alone</b><span>Pausing narrows execution. Its Undo resumes and needs a person.</span></p>
 <p class="agent-policy">{ic("shield", "ic ic--sm")}<b>Person confirms for an agent</b><span>Raising a cap can widen spend.</span></p>
@@ -34,7 +34,7 @@ comp("Actions", 820, "Actions and confirm", f"""
 </div><div class="cards-3">
 {confirm('safe', 'Set maxTurns to 40', ['maxTurns: <b>30</b> to <b>40</b>', 'Applies to jobs that start after you confirm'], 'Set maxTurns back to 30', 'Confirm')}
 {confirm('paid', 'Re-run gh-f0c2', ['Starts a new run of acme/web#491, flow fix, on mini1', 'Reserves up to <b>$2.00</b> before it spends'], 'Cancel the new run', 'Re-run for up to $2.00')}
-{confirm('danger', 'Pause the fleet', ['Pauses every queue: nothing new starts', 'Running jobs finish', 'Valkey <span class="code">redis://127.0.0.1:6399/0</span>'], 'Resume the fleet', 'Pause the fleet')}
+{confirm('danger', 'Pause everything', ['Pauses every queue: nothing new starts', 'Running jobs finish', 'Valkey <span class="code">redis://127.0.0.1:6399/0</span>'], 'Resume everything', 'Pause everything')}
 </div>
 """, style=AGENT_POLICY_CSS, subtitle="Buttons, agent capability reasons, and confirm bars in safe, paid and destructive forms")
 

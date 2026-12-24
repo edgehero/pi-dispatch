@@ -358,8 +358,8 @@ def states_page():
         ("Viewer", f"No chat. The page says: {chr(8220)}The fleet chat is for operators.{chr(8221)}"),
         ("Agent token", "Refused. The fleet chat is not a tool another agent can call."),
     ], 1), id_="p-chat-who")
-    paused = card("Fleet paused", banner("idle", "pause", "The fleet is paused, and the fleet chat with it",
-                                         "Resume the fleet from Fleet to talk to it again. Your conversations stay readable.", act=btn("Open Fleet", "", "chev-r")),
+    paused = card("Everything is paused", banner("idle", "pause", "Everything is paused, and the fleet chat with it",
+                                         "Resume everything from Fleet to talk to it again. Your conversations stay readable.", act=btn("Open Fleet", "", "chev-r")),
                   sub="the page, as drawn then", id_="p-chat-paused")
     inner = (f'<div class="cols fc-two"><div class="stack">{resident_card()}{paused}</div><div class="stack">{never}{who}</div></div>'
              + card("How the fleet chat reads", st, flush=True, sub="on its page and its resident card", id_="p-chat-states"))

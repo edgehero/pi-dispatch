@@ -115,7 +115,7 @@ def live_page():
         state_tile("fix", "Nothing to show", "Valkey could not be read, so this panel has nothing to show. The next refresh tries again.", ""),
         state_tile(None, "Shown as last seen", "The machines as they were at 15:37: the registry could not be read.", ""),
         state_tile(None, "At least", "At least 3 failed today: mini2 could not be read. A count is never shown as complete when it is not.", ""),
-        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause the fleet is still offered whenever a queue&#39;s state is not known.", btn("Pause the fleet", "danger", "pause"))),
+        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause everything is still offered whenever a queue&#39;s state is not known.", btn("Pause everything", "danger", "pause"))),
         id_="p-wlv-reads")
     tr = wcard("A transcript, live", tile_row(
         state_tile(None, "Following", "New entries appear at the bottom as pi writes them.", ""),
