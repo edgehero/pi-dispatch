@@ -11393,7 +11393,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **Traces to**: `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL`, `INT-PROJECT-KNOWLEDGE`, `INT-KNOWLEDGE-NOTES`, `INT-TRIGGERS-FILE-CONTRACT`,
   `DES-PROJECT-KNOWLEDGE`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-NO-CONTEXT-FILES-MANDATORY`, `CONST-BUDGET-BEFORE-TOKENS`.
 - **Code evidence**: worker/src/knowledge.mjs -> freshnessOf; worker/src/knowledge-check.mjs -> makeKnowledgeCheck; worker/src/knowledge-git.mjs;
-  worker/src/knowledge-looks.mjs; worker/src/knowledge-file.mjs -> knowledgeFor; worker/src/knowledge-notes.mjs -> collectNotes;
+  worker/src/knowledge-looks.mjs; worker/src/knowledge-file.mjs -> knowledgeFor; worker/src/knowledge-collect.mjs -> collectNotes;
   worker/src/knowledge-runtime.mjs -> makeKnowledgeRuntime; image/runner/src/note-propose.mjs; admin/src/knowledge-plans.mjs;
   admin/src/knowledge-data.mjs; admin/src/console/knowledge-actions.mjs. Tests: worker/test/knowledge*.test.mjs,
   image/runner/test/note-propose.test.mjs, admin/test/knowledge.test.mjs.

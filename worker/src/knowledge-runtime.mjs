@@ -18,7 +18,8 @@ import * as nodeFs from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { freshnessOf } from "./knowledge.mjs";
 import { answersFor, KNOWLEDGE_FILE, KNOWLEDGE_SENTENCE, knowledgeFor } from "./knowledge-file.mjs";
-import { collectNotes, commitFiles } from "./knowledge-notes.mjs";
+import { commitFiles } from "./commit-files.mjs";
+import { collectNotes } from "./knowledge-collect.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { memberScopeOf } from "./projects.mjs";
 

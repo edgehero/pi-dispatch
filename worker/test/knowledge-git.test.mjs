@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { plainFilesOf, readFolderFiles, readRepositoryFiles } from "../src/knowledge-git.mjs";
+import { plainFilesOf } from "../src/commit-files.mjs";
+import { readFolderFiles, readRepositoryFiles } from "../src/knowledge-git.mjs";
 import { serveGit } from "./helpers/git-http.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 

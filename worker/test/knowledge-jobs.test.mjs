@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DAY_MS, sourceKey } from "../src/knowledge.mjs";
 import { answersFor, KNOWLEDGE_FILE, KNOWLEDGE_FILE_BYTES, KNOWLEDGE_SENTENCE, knowledgeFor } from "../src/knowledge-file.mjs";
-import { collectNotes, commitFiles, NOTES_LIMITS, noteIdOf, noteOf, parseNotes } from "../src/knowledge-notes.mjs";
+import { commitFiles } from "../src/commit-files.mjs";
+import { collectNotes } from "../src/knowledge-collect.mjs";
+import { NOTES_LIMITS, noteIdOf, noteOf, parseNotes } from "../src/knowledge-notes.mjs";
 import { KNOWLEDGE_SKIPPED, NOTES_WHY, recordedKnowledge, recordedNotes } from "../src/knowledge-record.mjs";
 import { makeKnowledgeRuntime } from "../src/knowledge-runtime.mjs";
 import { runJob } from "../src/processor.mjs";
@@ -127,6 +129,12 @@ test("looks nobody can read hold every answer with a source back, and answers wi
 	assert.deepEqual(await knows.told(JOB, [answer("s", { sources: [WEB] })], { project: "web", redact: String }), { text: null, facts: { skipped: "state-unread" } });
 	assert.equal((await knows.told(JOB, [answer("plain")], { project: "web", redact: String })).facts.given, 1);
 	await assert.rejects(knows.fresh([answer("s", { sources: [WEB] })]), "a draft or a council waits, and never guesses");
+	const changed = makeKnowledgeRuntime({ find: () => ({}), looks: { read: async () => lookOf(WEB, B) }, now: () => NOW });
+	assert.deepEqual((await changed.fresh([answer("s", { sources: [WEB] }), answer("plain")])).map((a) => a.id), ["plain"], "nor are they given one that is held back");
+	const jobDir = tempDir("knowledge-jobs-");
+	symlinkSync(join(jobDir, "elsewhere"), join(jobDir, KNOWLEDGE_FILE));
+	assert.throws(() => changed.write({ jobDir }, "x"), { code: "EEXIST" });
+	assert.equal(existsSync(join(jobDir, "elsewhere")), false, "nothing is written through a name that stood there");
 });
 
 test("a stranger's pull request, or one whose head nobody could read, gets neither", async () => {
@@ -165,8 +173,8 @@ const collect = (outboxDir, over = {}) => collectNotes({ outboxDir, project: "we
 
 test("a note is kept for the job's own project with the file its commit had, its text without the run's credentials", async (t) => {
 	const store = shelf();
-	assert.deepEqual(await collect(outboxOf(t, doc([{ ...NOTE, text: "the key is hunter2" }])), { store }), { proposed: 1, kept: 1 });
-	assert.deepEqual({ ...store.kept[0], id: "x" }, { id: "x", project: "web", runId: "run-1", repo: "github:acme/web", title: NOTE.title, text: "the key is [redacted]", sources: [{ repo: "github:acme/web", path: "package.json", sha: A }] });
+	assert.deepEqual(await collect(outboxOf(t, doc([{ ...NOTE, title: "Is hunter2 the key?", text: "the key is hunter2" }])), { store }), { proposed: 1, kept: 1 });
+	assert.deepEqual({ ...store.kept[0], id: "x" }, { id: "x", project: "web", runId: "run-1", repo: "github:acme/web", title: "Is [redacted] the key?", text: "the key is [redacted]", sources: [{ repo: "github:acme/web", path: "package.json", sha: A }] });
 	assert.equal(noteOf(JSON.stringify({ v: 1, at: NOW, ...store.kept[0] }), "web").runId, "run-1");
 	assert.equal(noteOf(JSON.stringify({ v: 1, at: NOW, ...store.kept[0] }), "shop"), null, "never read as another project's");
 });

@@ -4,7 +4,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { answerAsCited } from "./knowledge.mjs";
-import { commitFiles } from "./knowledge-notes.mjs";
+import { commitFiles } from "./commit-files.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE, QUESTION_COMMENT_RE, answerApiRoot, answerConfigDigest, answerRuleConfigDigest, validAnswerSource } from "./answerer.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";

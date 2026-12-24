@@ -16,24 +16,12 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAskpassHelper, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
+import { plainFilesOf } from "./commit-files.mjs";
 import { askFolder, headOf } from "./folder-git.mjs";
 import { boundedGit, fetchFault, READ_FLAGS, remoteHeadOf, removeScratch, REPOSITORY_SKILLS_LIMITS, SCRATCH, sweepScratch } from "./repository-skills.mjs";
 
 /** Paths asked for in one command: 100 of 512 bytes are far within any system's argument limit. */
 const PATHS_AT_ONCE = 100;
-const PLAIN = new Set(["100644", "100755"]);
-
-/** The plain files of an `ls-tree -z` answer, path to blob id. */
-export function plainFilesOf(output) {
-	const out = new Map();
-	for (const record of String(output).split("\0")) {
-		const tab = record.indexOf("\t");
-		if (tab === -1) continue;
-		const [mode, type, oid] = record.slice(0, tab).split(" ");
-		if (type === "blob" && PLAIN.has(mode)) out.set(record.slice(tab + 1), oid);
-	}
-	return out;
-}
 
 /** `paths` at one commit, each to its blob id or null where there is no such plain file, over `ask(args)`. */
 async function filesAt(ask, commit, paths) {
