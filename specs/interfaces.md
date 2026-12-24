@@ -21750,7 +21750,8 @@ The finding schema is source (optional, must match route), fields (structured st
   references, numbers, times and closed words only. A target that leaves the file loses its state at the next look.
 - **`run.healthRepair`** (a label entry on a forge, `{ "project": "<id>" }`, version 24): `validateHealthRepair`. A verdict is
   `would-start`, `no-trigger`, `being-worked`, `open-pull-request`, `day-cap` or `unread`. `day-cap` is the project row's `day` of jobs, or a
-  `dayUsd` with less left than the job's own cap (`makeProjectDayCap`).
+  `dayUsd` with less left than the job's own cap (`makeProjectDayCap`). Residual, named: a job on a subscription that bills nothing
+  holds no dollars at its pickup, and the record judges it as if it did, since its connection is settled only there.
 - **The issue's mapping** (`watch:issue:<identity>`, every watch issue's): while `state` is `pending` it holds `askedAt`, the last attempt
   to create the issue, and `firstAskedAt`, from a day before which the forge is searched for the marker. A mapping without them, an
   earlier release's, starts its hour at the first look. A health source's mapping has `health`, the target's id; one a signed source
