@@ -5555,10 +5555,15 @@ export async function startWorker(
 		let lookRuns = null;
 		// Human preparation uses its own bounded control worker, outside the paid processor and its slot ledgers.
 		const prepareSandbox = createSandboxPreparerFn({ config, env, forgeFor, readTriggers: () => readFileSync(onceTriggersFile, "utf8"), projects: () => projects.current, limits: () => scopedLimits.current, now });
-		const sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor });
-		// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
-		settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
-		extraClosers.push(sandboxControl);
+		// Issue #1595: one whose connection is lost for good is made anew under the same supervisor, so the closer reads the last one.
+		let sandboxControl;
+		const startSandboxControl = () => {
+			sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor, replace: startSandboxControl });
+			// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
+			settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
+		};
+		startSandboxControl();
+		extraClosers.push({ name: sandboxControl?.name, get closing() { return sandboxControl?.closing; }, close: () => sandboxControl?.close?.() });
 		// Issue #1293 (INT-HOST-REQUESTS): the console's host requests, beside the sandbox control queue and never inside the
 		// paid processor. None where this host's `.env` sets PI_HOST_REQUESTS=0. The doctor spawner is built further down,
 		// so the operations read it late (`doctorRuns`).

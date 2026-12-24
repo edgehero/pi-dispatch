@@ -114,7 +114,7 @@ export async function listSandboxPreparations(queue, { limit = SANDBOX_PREPARE_P
 	} catch { return { unreachable: true, rows: [] }; }
 }
 
-export function startSandboxPrepareWorker({ connection, host, prepare, pin = null, config = null, now = Date.now, Worker: WorkerClass = Worker, workerOptions = {}, log = () => {}, supervisor = null } = {}) {
+export function startSandboxPrepareWorker({ connection, host, prepare, pin = null, config = null, now = Date.now, Worker: WorkerClass = Worker, workerOptions = {}, log = () => {}, supervisor = null, replace = null } = {}) {
 	assertJudgedConnection(connection);
 	if (typeof prepare !== "function") throw new Error("sandbox control worker needs a preparer");
 	const pinWorkspace = pin ?? (config ? createSandboxPinHandler({ config, now }) : null);
@@ -139,6 +139,6 @@ export function startSandboxPrepareWorker({ connection, host, prepare, pin = nul
 		} finally { if (release) await releaseSlot(redis, job.data); }
 	}, { lockDuration: 30_000, ...workerOptions, ...(supervisor ? { autorun: false } : {}), connection, concurrency: 1, maxStalledCount: 1 });
 	onValkeyError(worker, "sandbox control worker");
-	supervisor?.attach(worker, "sandbox");
+	supervisor?.attach(worker, "sandbox", { replace });
 	return worker;
 }

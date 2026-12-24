@@ -52,10 +52,16 @@ export function observeConsumer(worker, events) {
 	};
 	const clients = [worker.connection?._client, worker.blockingConnection?._client].filter(Boolean);
 	const listeners = [];
-	for (const client of clients) for (const event of ["ready", "close", "reconnecting", "end"]) {
-		const fn = () => events.connection();
-		client.on(event, fn);
-		listeners.push(() => client.removeListener(event, fn));
+	const lastErrors = new Map();
+	for (const client of clients) {
+		for (const event of ["ready", "close", "reconnecting", "end"]) {
+			const fn = () => events.connection();
+			client.on(event, fn);
+			listeners.push(() => client.removeListener(event, fn));
+		}
+		const failed = (error) => { lastErrors.set(client, String(error?.code ?? error?.message ?? error)); };
+		client.on("error", failed);
+		listeners.push(() => client.removeListener("error", failed));
 	}
 	return {
 		connection() {
@@ -65,6 +71,13 @@ export function observeConsumer(worker, events) {
 			if (statuses.some((s) => s === "reconnecting" || s === "close")) return "reconnecting";
 			return "starting";
 		},
+		/** Which client ended, and the last error it gave before that (issue #1595): what a log line needs to name a cause. */
+		ended() {
+			const client = clients.find((c) => c.status === "end");
+			return client === undefined ? null : { client: client === worker.connection?._client ? "queue" : "blocking", lastError: lastErrors.get(client) ?? null };
+		},
+		/** Whether the client the locks of this consumer's jobs are renewed on ended (lock-manager.js goes through `worker.client`). */
+		locksLost: () => worker.connection?._client?.status === "end",
 		rateLimited: () => worker.isRateLimited?.() === true,
 		close: () => { for (const remove of listeners) remove(); },
 	};

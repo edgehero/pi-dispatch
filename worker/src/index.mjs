@@ -18,7 +18,7 @@ import { modelAttemptIdOf } from "./model-attempts.mjs";
 import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
-import { makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
+import { drainFailedConsumer, makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
 import { ruleFinishedJobs } from "./bullmq-internals.mjs";
 import { finishedJobRule } from "./retention.mjs";
 import { jobContainerName } from "./backend-local.mjs";
@@ -3876,7 +3876,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// Issue #1104: whether `stop` (below) has begun, read by every processor when it classifies a killed client.
 	let shutdownRequested = false;
 	let fatalExit = false;
-	const consumerSupervisor = makeConsumerSupervisor({ onFatal: (fault) => { fatalExit = true; void failureShutdown(fault); } });
+	const consumerSupervisor = makeConsumerSupervisor({ onFatal: (fault) => { fatalExit = true; void failureShutdown(fault); }, onReplaced: (fault) => deps?.log?.("consumer_replaced", fault) });
 
 	// THE HOST-WIDE BOUND, and the reason it has to exist at all. `PI_CONCURRENCY` bounds a HOST -- its RAM
 	// and its share of the provider's concurrent-stream budget (DES-CONCURRENCY-3) -- but BullMQ's own
@@ -4129,7 +4129,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// A release that failed has already stopped mattering; the exit that follows is what a stop owes.
 		}
 	})();
-	failureShutdown = makeConsumerFailureShutdown({ stop, log: deps?.log });
+	failureShutdown = makeConsumerFailureShutdown({ stop, drain: () => drainFailedConsumer(consumerSupervisor), log: deps?.log });
 	// The signal path is `stop()` then exit, and the split is issue #299's: a boot that refuses AFTER the
 	// Worker exists must be able to undo what it built WITHOUT exiting, because the refusal's own error --
 	// not a 0 -- has to reach `cli.mjs`'s entryExitCode, and with every handle released above the process
