@@ -8862,7 +8862,7 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   let pause = waits();
   let failed = false;
   const told = [];
-  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), !failed) };
+  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), { ok: true }) };
   const a = { fleet: { questionPause } };
   const c = await start({ paths, a });
   const readOnly = await start({ paths, readOnly: true, a });

@@ -11,6 +11,7 @@
  */
 import { finishDigest, finishTyped } from "@edgehero/pi-dispatch/finish-line";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
+import { writeUnanswered } from "../job-actions.mjs";
 import { shortRef } from "../words.mjs";
 
 export const FINISH_ACTION_NAMES = Object.freeze(["finish-set"]);
@@ -19,10 +20,13 @@ const DIGEST_RE = /^[0-9a-f]{64}$/;
 const UNREAD = "What this task is done by could not be read, so nothing was changed. Try again in a moment.";
 const MOVED = "Done means changed since you read it, so nothing was changed. Read the task again.";
 const SAME = "These are the lines that stand already, set by a person.";
-const FAILED = Object.freeze({
+/** What the store says of its own accord, here and in `task-end`. */
+export const FINISH_FAILED = Object.freeze({
   newer: "A newer release of pi-dispatch wrote this task's Done means, so this console cannot change it. Upgrade the console.",
   contended: "Other writes to this task's Done means kept winning, so nothing was changed. Try again.",
 });
+/** Lines that were sent and not answered (issue #1614), here and in `task-end`. */
+export const FINISH_UNANSWERED = Object.freeze({ what: "Done means", done: "set", asked: "the change", next: "Read the task again before you set it once more." });
 const refuse = (refusal, status = 409) => ({ refusal, status });
 const count = (n) => `${n} ${n === 1 ? "line" : "lines"}`;
 const listed = (lines) => lines.map((line, i) => `${i + 1}. ${line}`);
@@ -60,7 +64,7 @@ const set = {
   async apply(entry, ctx) {
     const { item, lines, was } = entry.payload ?? {};
     const got = await ctx.a.fleet.finishLine.set(item, { lines, was });
-    if (got.error !== undefined) return FAILED[got.error] === undefined ? { unreachable: true } : { invalid: FAILED[got.error] };
+    if (got.error !== undefined) return FINISH_FAILED[got.error] === undefined ? writeUnanswered(got, FINISH_UNANSWERED) : { invalid: FINISH_FAILED[got.error] };
     return got.set ? { ok: true } : { invalid: MOVED };
   },
 };

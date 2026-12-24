@@ -990,6 +990,26 @@ async function storeWrite(redis, timeoutMs, unconfirmed, write) {
   return { silent: tracked.mayStand ? { invalid: unconfirmedWrite(unconfirmed), partial: true } : { unreachable: "Valkey did not answer; nothing was changed" } };
 }
 
+/** What a store that answers `{ error }` says of its own accord: Valkey answered, and the store wrote nothing. */
+const STORE_SAID = Object.freeze(["newer", "contended", "moved"]);
+/**
+ * One write through a store the fleet reader holds (issue #1614): the store's answer, with `mayStand: true` beside an error that is its
+ * client's where the write was asked for and not answered. `write` is handed the client the store must use. A store that throws throws
+ * on, with the same mark on what it threw.
+ */
+export async function trackedWrite(redis, write) {
+  const tracked = writeTracking(redis);
+  try {
+    const got = await write(tracked.redis);
+    return got?.error !== undefined && !STORE_SAID.includes(got.error) && tracked.mayStand ? { ...got, mayStand: true } : got;
+  } catch (error) {
+    if (tracked.mayStand && error !== null && typeof error === "object" && !STORE_SAID.includes(error.code)) error.mayStand = true;
+    throw error;
+  }
+}
+/** What a confirm says where Valkey did not answer such a write: `unconfirmed`'s sentence where it may stand, else that nothing was changed. */
+export const writeUnanswered = (got, unconfirmed) => (got?.mayStand === true ? { invalid: unconfirmedWrite(unconfirmed), partial: true } : { unreachable: true });
+
 /**
  * The one word each store's own timer rejects with (the worker's question groups, fixes and answer drafts). Such a
  * timer ends a read before the client's bound does, and its error carries no code and no name, so the word is the only

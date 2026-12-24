@@ -627,7 +627,9 @@ The bar's other states:
   pin ("The sandbox request may or may not have been made"), and the accounting of a configuration fix or a zero touch
   instruction ("The fix's accounting row may or may not have been staged", with the file itself not changed); and,
   since #1608, the answer to an always-on automation's question, a tick, a day or its release on a To do, the
-  withdrawal of a question and the end of an approval request. Each could land when Valkey answers again, where the
+  withdrawal of a question and the end of an approval request; and, since #1614, Done means (also as one more round with
+  your own lines), an answer taken off a task's or a project's list, Keep a day longer and Free it now, the stop of a
+  draft, and a decision of a goal given or taken back. Each could land when Valkey answers again, where the
   console said before that nothing was changed, or that it was done. The bar never says nothing was changed here: it
   says some of it may have been done, and Look again reloads the page so you see what did. The audit log has no
   outcome for a change that partly landed, so such a write's line reads `failed` (for the kill switch, its reason says

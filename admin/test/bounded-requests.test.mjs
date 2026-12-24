@@ -742,7 +742,7 @@ const planText = (weights, basis = null, top = {}) => JSON.stringify({ version: 
 
 test("the tracking write client: a read leaves wrote false, every other command sets it before it leaves, and the state's commands are the seven its comment names (#987)", async () => {
   // Each read alone, then each write alone, on a client of its own: the flag is up when the command reaches the client.
-  for (const name of ["get", "exists", "lrange"]) {
+  for (const name of ["get", "exists", "lrange", "hget", "mget", "time"]) {
     const t = writeTracking({ [name]: async () => t.wrote });
     assert.equal(await t.redis[name]("k"), false, `${name} is a read`);
     assert.equal(t.wrote, false);
