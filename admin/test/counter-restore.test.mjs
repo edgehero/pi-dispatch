@@ -65,7 +65,7 @@ test("the counter is raised to what every machine's runs settled and hold, and t
   assert.deepEqual(out.plan, { window: "day", key: "budget:usd:2026-12-24", from: usd(1.2), to: usd(4.8 + 2.4 + 1) });
   assert.equal(out.summary[0], "Raise today's spend counter from $1.20 to $8.20");
   assert.equal(out.summary[1], "ada: $4.80 from 3 runs");
-  assert.equal(out.summary[2], "bob: $2.40 from 1 run, and $1.00 for jobs that have not ended");
+  assert.equal(out.summary[2], "bob: $2.40 from 1 run, and $1.00 of jobs that run, or that ended with no record of it");
   assert.equal(out.summary[3], "The daily cap of $10.00 then has $1.80 left until 2026-12-25 00:00 UTC.");
   assert.match(out.summary[4], /^This is the least that was spent\./);
   assert.match(out.summary[5], /^2 runs with a cost are not in it either/);
@@ -143,7 +143,7 @@ test("a machine that is on and cannot say it all refuses with its reason", async
   assert.match(await refused({ answer: { state: "unknown", reason: "host-did-not-answer" } }), /bob's worker did not answer/);
   assert.match(await refused({ short: ["runs-removed"] }), /bob removes its run records sooner than today began \(PI_LOG_RETENTION_DAYS\)/);
   assert.match(await refused({ short: ["runs-unread"] }), /bob has run records it could not read/);
-  assert.match(await refused({ short: ["holds-unknown"] }), /a job on bob is taking or settling money right now, or what it has in this counter is not known/);
+  assert.match(await refused({ short: ["holds-unknown"] }), /a job on bob is taking or settling money right now, or what one left in this counter is not known/);
   assert.match(await refused({ hostsMore: 2 }), /holds runs of more machines than it can name/);
   // A machine that goes off between the preview and the Confirm: not a smaller sum.
   const w = fleet().add("ada", { settled: 4 }).add("bob", { settled: 1 });

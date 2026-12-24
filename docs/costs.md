@@ -677,8 +677,12 @@ So there are four ways out for the rest of the window:
   - It refuses while an always-on automation may hold money in the window: it writes no run record, so nothing says how
     much. Use one of the ways below, or wait until that window ends.
   - The sum is the least that was spent. It has no run of a machine that nothing names any more (a flush takes the
-    list of machines and the shared history too, so start every machine first), nothing a resident spent before, and only the
-    last attempt of a job that ran again.
+    list of machines and the shared history too, so start every machine first) and nothing an always-on automation spent. A job that
+    ran again counts with every try, and so does one whose worker stopped in the middle or that waits for an answer.
+  - After an upgrade from a release before this one, it refuses in the windows that already had runs: those did not write down each
+    try, so a crashed or retried one would be missed. The day's works the next day, the week's from Monday, the month's from the
+    first. Until then use one of the ways below.
+  - It also refuses for the rest of a window where a worker was cut off at the very moment it took or settled money.
 
 - **Put the spend back by hand.** `INCRBY` by the shortfall in micro-dollars, then `EXPIRE` with the window's own lifetime in
   seconds (172800 for a day, 777600 for a week, 3456000 for a month), both printed with their values. The `EXPIRE` has

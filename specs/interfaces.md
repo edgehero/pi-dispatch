@@ -18630,13 +18630,22 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   deployment's dollar windows that are open now, from its own run files: `{ valkey, windows, hosts, hostsMore }`, `valkey` the tag of the
   Valkey it counts in, and per window `day`, `week` and `month`:
   - `bucket`, and `settledMicros` with `runs`: the records' settled sum by the rule of doctor's check (`DES-DOLLAR-RESERVE-AND-SETTLE`).
-  - `heldMicros`: what the jobs it runs now have there and no record says yet, each in the windows it was really taken in
-    (`deploymentWindowsOf` of its hold). A job that settles later takes its reserve off the counter, and a run that waits for a person has
-    settled long before its record. A job whose own record is there already counts by the record alone.
-  - `uncounted`: runs with money that ended in the window whose record does not say that this Valkey's counter had them.
+  - `heldMicros`: what every try of a job has there and no record says, each in the windows it was really taken in
+    (`deploymentWindowsOf` of its hold): what a running one holds, since it takes its reserve off the counter when it settles, what a run
+    that waits for a person settled long before its record, and (CORRECTED 2026-12-24) what a try left there whose worker died or whose
+    record its retry wrote over. A try whose own record is there (the same job, host and `startedAt`) adds only what that record does not say.
+  - **The file of a try** (`worker/src/taken-dollars.mjs`, 2026-12-24): `<PI_LOGS_DIR>/dollars/<32 hex>.json` (folder 0700, file 0600, a
+    temporary file renamed over the name), `{ v: 1, host, id, at, counted: { moving, parts: [{ micros, in }] } }`: the job's id, its admission
+    instant, whether a step that moves its money is under way, and the micro-dollars it has in the counters `in` names (`reservedIn`'s shape).
+    Written before each such step and after it, by a worker alone, for a job that reserves dollars. It outlives its run and goes 40 days after
+    its last write, whatever `PI_LOG_RETENTION_DAYS` is (the sweep's `dollars_taken`, also at boot). A write that fails is logged
+    (`dollars_taken_unwritten`), takes the older file away, and does not hold the job up.
+  - `uncounted`: runs with money that ended in the window of which neither the record nor the file says that this Valkey's counter had them.
   - `short`: why the sum is not whole, of `runs-removed` (its files are removed sooner than the window began), `runs-unread`,
-    `holds-unknown` (a running job takes or settles money at this moment, or a step's answer never came) and `residents` (a resident of
-    this machine may hold money there, which no run record says). A machine never gives a short sum without its word.
+    `holds-unknown` (a job takes or settles money at this moment, or a step's answer never came, as when its worker died there),
+    `tries-unsaid` (a run the window's counter has left no file, so it ran under a release from before them and what a try before or beside it
+    left is not known; it passes with the window) and `residents` (a resident of this machine may hold money there, which no run record
+    says). A machine never gives a short sum without its word.
   - `hosts` names at most 64 other machines whose runs are in its folder with when the last one ended, `hostsMore` counts the rest. A folder
     that does not list is refused `logs-unreadable`.
   - **The key `counter-restore:usd`** goes with it: 32 random hex characters, a restore's own token, for 5 minutes. The console's Confirm sets
@@ -23570,6 +23579,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after the second review of Spend) | **`INT-HOST-REQUESTS` CORRECTED**: `counted-dollars` counts what every try left in the counters, off the NEW files `<PI_LOGS_DIR>/dollars/`, and has the short word `tries-unsaid`. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. |
 | 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a session alone, an agent token's reading the viewer's body. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |
 | 2026-12-24 (#1361, a plan from the console) | **`INT-SUBSCRIPTIONS-FILE-CONTRACT` AMENDED**: the console writes an entry of it. `INT-ENVELOPE-FILE-CONTRACT` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the portfolio manager's set-up writes what a person could. |
 | 2026-12-24 (#1361, after a review of the lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: `counted-dollars` counts what a run settled and no record says yet, each hold in the windows it was taken in, and has the word `residents`; the key `counter-restore:usd`. **`INT-RUN-BUDGET-LEDGER` UNCHANGED, checked**: its script carries `settle_key`, whose answers and moves are the same |

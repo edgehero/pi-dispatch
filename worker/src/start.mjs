@@ -23,6 +23,7 @@ import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
 import { makeCountedDollars, residentSpends } from "./counted-dollars.mjs";
+import { makeTakenDollars } from "./taken-dollars.mjs";
 import { dollarWindowCaps, meteredMicros, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
@@ -2017,6 +2018,10 @@ export async function startWorker(
 	// Never throws.
 	const reapZeroTouchOutcomes = makeZeroTouchOutcomeReaper({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, log });
 	await reapZeroTouchOutcomes();
+	// Issue #1361: what each try of a job took from the dollar windows, kept as long as a month's counter lives, whatever the run
+	// history's own retention is: it is the counters' account, not history. Never throws.
+	const takenDollars = makeTakenDollars({ logsDir: config.logsDir, host: config.workerName, now, log });
+	await takenDollars.reap();
 
 	// REQ-RESURRECTABLE-SANDBOX: sweep retained per-job directories past their window, so what `cleanup`
 	// kept for re-opening stays bounded. Third in the row and deliberately its own sweep -- a different
@@ -5124,6 +5129,7 @@ export async function startWorker(
 			defaultVenue: config.defaultBackend,
 			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
 			noteWorkTitle,
+			takenDollars,
 			// A lost-lock replay of a settled record: that record wrote the job's `ended` line, so the completed listener writes
 			// none.
 			lifecycleEnded: (job) => markEnded(job),
@@ -6317,6 +6323,7 @@ export async function startWorker(
 					{ name: "console_audit", reap: reapConsoleAudit },
 					{ name: "touch_outbox", reap: () => touchOutbox.repair() },
 					{ name: "zero_touch_outcomes", reap: (options) => reapZeroTouchOutcomes(options) },
+					{ name: "dollars_taken", reap: (options) => takenDollars.reap(options) },
 					// Its result goes to the follow-ups (issue #978), which run outside this sweep's in-flight guard.
 					{ name: "sandbox", reap: async (options) => sandboxFollowUps.after(await reapSandboxes(options)) },
 					// Issue #920: the artifacts store, its own retention, beside the sandbox store it is kept apart from.

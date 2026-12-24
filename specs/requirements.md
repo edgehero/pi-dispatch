@@ -6025,10 +6025,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
     answer, is of an earlier release, runs its clock in another window or could not read some of its runs refuses the whole window, by
     its name and with the reason. So does a machine list, a mirror, a triggers file, a cap or a counter that could not be read.
   - The sum counts each run once, in the counters it was really taken in: a job that started before a cap was set is in none of that
-    cap's, and a run that waits for a person counts at what it settled. A machine where a job takes or settles money at that moment, or
-    where a resident may hold some, gives no sum.
+    cap's, and a run that waits for a person counts at what it settled, also after its worker restarted. What a try left in the counter whose
+    worker died, or that failed and was tried again, is in the sum. A machine where a job takes or settles money at that moment or was cut
+    off while it did, where the window has runs of a release that did not write each try down, or where a resident may hold some, gives no sum.
   - The Confirm asks everybody again and writes only where every figure is the preview's: a second click, a run that ended, a job that
-    started and midnight each end in no write.
+    started and the end of the window each end in no write, the last also between the machines' answers and the write.
   - The preview shall name each machine with its amount, and say that the sum is the least that was spent and what is not in it. There is
     no Undo. Tests: `admin/test/counter-restore.test.mjs`, `admin/test/counter-restore.valkey.test.mjs`, `worker/test/counted-dollars.test.mjs`.
 - **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Seventeen actions, a person's alone (no agent token, tool, fleet
@@ -15832,6 +15833,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-ACTIONS` CORRECTED**, the lost spend counter: the sum has what a crashed, a waiting and a retried try left, or the machine gives none, and the end of the window before the write ends in no write. |
 | 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |
 | 2026-12-24 (#1361, #1312, #1318, after a review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: what one merged change cost says how many had no known cost in place of "≥", a day before the outcomes begin has no number of merges, By project stands under the first chart, a lost counter is said at the top, Breakdown has the daily cap and the merges, and what the metrics file holds is held against what it prints. `REQ-CONSOLE-SECURITY` UNCHANGED, checked. |
 | 2026-12-24 (#1361, plans, the portfolio manager and the split) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`, a person's alone. `REQ-DELEGATED-ALLOCATION` UNCHANGED, checked: the set-up writes through the envelope's one writer, and the split is only removed where no machine is governed by one. |

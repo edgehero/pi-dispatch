@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as fsp from "node:fs/promises";
 import { recordReasonEnum } from "./helpers/spec-enum.mjs";
 import { test } from "node:test";
 import { BUDGET_RECHECK_MS, NEVER_FITS_RECHECK_MS, hostBudgetSettings, makeHostBudget } from "../src/host-budget.mjs";
 import { parseProjects } from "../src/projects.mjs";
 import { newerRecord } from "../src/run-history.mjs";
 import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
+import { makeTakenDollars, takenSince } from "../src/taken-dollars.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // The host budget's gates inside the processor (issue #596, phase 2, DES-HOST-BUDGET). index.mjs imports bullmq: skip
 // below the node floor or without deps, and hard-fail where CI requires the worker tests (the scope-mutex posture).
@@ -779,14 +782,18 @@ test("a running job's entry holds its reservation, in the windows it was taken i
 	const redis = { ...fakeRedis(), incrby: async (k, n) => (kept.set(k, (kept.get(k) ?? 0) + n), kept.get(k)), decrby: async () => 0, eval: async () => [0, 0] };
 	const runningJobs = mod.makeRunningJobs();
 	const settings = () => ({ ...SETTINGS(), maxCostUsd: 2, dailyCostUsd: 10, weeklyCostUsd: null, monthlyCostUsd: null });
-	const h = harness({ extra: { runningJobs, redis, getSettings: settings }, extraDeps: { valkeyTag: "0123456789abcdef" } });
+	const logsDir = tempDir("taken-");
+	const h = harness({ extra: { runningJobs, redis, getSettings: settings }, extraDeps: { valkeyTag: "0123456789abcdef", takenDollars: makeTakenDollars({ logsDir, host: "ada" }) } });
 	const run = h.processor(ghJob("paid").job, "tok", signal());
 	await h.untilStarted(1);
 	const [entry] = runningJobs.list();
 	const [key] = [...kept.keys()].filter((k) => k.startsWith("budget:usd:"));
 	assert.deepEqual(entry.counted, { moving: false, parts: [{ micros: 2_000_000, in: { day: key.slice("budget:usd:".length), valkey: "0123456789abcdef" } }] });
+	// And its file says the same while its container runs, which is what a worker that dies here leaves.
+	assert.deepEqual((await takenSince(logsDir, 0, fsp)).tries, [{ v: 1, host: "ada", id: entry.id, at: entry.at, counted: entry.counted }]);
 	h.releaseNext();
 	await run;
+	assert.equal((await takenSince(logsDir, 0, fsp)).tries.length, 1, "and stays when it ended: a retry's record may be written over its own");
 });
 
 // Issue #599, phase 2: the jobs this host runs now, an entry per admitted pickup, gone on every exit.

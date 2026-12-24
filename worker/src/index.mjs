@@ -2972,7 +2972,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				runningJobs: deps.runningJobs ?? runningJobs,
 				// Observability follows the actual reservation, never the configured cap before admission.
 				onDollarHold: (hold) => runningJobs.update?.(runningKey, { holdMicros: hold?.amountMicros ?? 0, holdAt: hold?.at ?? Date.parse(startedAt) }),
-				onDollarCounted: (counted) => runningJobs.update?.(runningKey, { counted }),
+				onDollarCounted: (counted) => {
+					runningJobs.update?.(runningKey, { counted });
+					// Issue #1361: and on disk, before the step it announces, so that a worker that dies leaves word of it.
+					deps.takenDollars?.say({ id: job.id, at: Date.parse(startedAt), counted });
+				},
 				// Issue #1104: whether this processor removes a killed client's container before that job's retry can start, which
 				// its host budget's sweep does (`killedClient` above), and no other host can start it meanwhile. The hold is this
 				// host's process memory, so only a job no other host drains qualifies: one on this host's own queue, or any job

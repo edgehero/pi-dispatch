@@ -1580,7 +1580,8 @@ Release numbers come from the git tags.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Host requests | NEW operation `counted-dollars`, a look: what a machine's own runs put into the dollar windows. A worker of an earlier release does not know it, and then the button that raises a lost counter names that machine and refuses. Upgrade every machine before you use it: an earlier worker does not end a restore when a run settles, which is why it cannot take part. |
+| Host requests | NEW operation `counted-dollars`, a look: what a machine's own runs put into the dollar windows. A worker of an earlier release does not know it, and then the button that raises a lost counter names that machine and refuses. Upgrade every machine before you use it: an earlier worker does not end a restore when a run settles, which is why it cannot take part. In a window that already had runs before the upgrade it refuses until that window ends, because the earlier release did not write down what each try of a job took. |
+| `<PI_LOGS_DIR>/dollars/` | NEW folder: one small file for each try of a job that reserves dollars, with its id, times and amounts, kept 40 days. An earlier release ignores it. Nothing to migrate. |
 | Valkey keys | NEW: `counter-restore:usd`, for 5 minutes while a counter is put back. An earlier release does not read it. `budget:usd:*` UNCHANGED, checked: a raised counter has the same value and lifetime a reserve gives it. |
 | `subscriptions.json`, `projects.json`, `envelope.json`, triggers file | UNCHANGED in format, checked. The console can now write a plan, and sets up the portfolio manager in the other three. |
 | `portfolio-manager/` beside the triggers file | NEW folder, only where the console set the manager up: its flow and your priorities. A set-up you made by hand stays as it is, and the console finds it. |

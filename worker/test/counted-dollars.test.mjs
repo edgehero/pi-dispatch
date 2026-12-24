@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import * as nodeFs from "node:fs";
+import { mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { makeCountedDollars, residentSpends } from "../src/counted-dollars.mjs";
@@ -8,6 +9,7 @@ import { COUNTER_RESTORE_KEY, COUNTER_RESTORE_TTL_S, RAISE_COUNTER_SCRIPT, begin
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { hostRequestOf } from "../src/host-requests.mjs";
 import { HOST_OPERATIONS, hostInputOf, validHostResult } from "../src/setup-contract.mjs";
+import { TAKEN_DOLLARS_DIR, countedShape, makeTakenDollars } from "../src/taken-dollars.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361: what one machine's own runs put into the dollar windows, and the counter that is only ever raised.
@@ -18,8 +20,13 @@ const TAG = "0123456789abcdef";
 const iso = (ms) => new Date(ms).toISOString();
 const buckets = (ms) => { const at = deploymentWindowsAt(ms); return { day: at.day.bucket, week: at.week.bucket, month: at.month.bucket }; };
 const run = (id, agoH, usd, over = {}) => { const end = NOW - agoH * H; return { jobId: id, host: "ada", startedAt: iso(end - H / 4), endedAt: iso(end), outcome: "completed", dollars: { basis: "metered", settledMicros: Math.round(usd * 1e6), reservedIn: { valkey: TAG, ...buckets(end - H / 4) } }, ...over }; };
-function machine(records, { running = [], retentionDays = 60, now = () => NOW, valkey = TAG } = {}) {
+/** The worker's own files, dated to the test's clock. */
+const takenIn = (logsDir, host = "ada", ms = NOW) => makeTakenDollars({ logsDir, host, now: () => ms, fs: { ...nodeFs, renameSync(from, to) { utimesSync(from, ms / 1000, ms / 1000); nodeFs.renameSync(from, to); } }, log: (event) => assert.fail(event) });
+/** What a run's own try left on disk as it ended: the amount its record says, where it says it. */
+const tryOf = (r) => ({ id: r.jobId, at: Date.parse(r.startedAt), counted: { moving: false, parts: r.dollars?.reservedIn ? [{ micros: r.dollars.settledMicros, in: r.dollars.reservedIn }] : [] } });
+function machine(records, { running = [], retentionDays = 60, now = () => NOW, valkey = TAG, tries = null } = {}) {
 	const logsDir = tempDir("counted-");
+	for (const t of tries ?? records.filter((r) => typeof r.text !== "string" && r.host === "ada").map(tryOf)) takenIn(logsDir).say(t);
 	for (const r of records) { const p = join(logsDir, `${r.jobId}.json`); writeFileSync(p, typeof r.text === "string" ? r.text : JSON.stringify(r)); utimesSync(p, NOW / 1000, NOW / 1000); }
 	return { logsDir, counted: makeCountedDollars({ host: "ada", logsDir, valkey, retentionDays, running: () => running, now }) };
 }
@@ -45,7 +52,7 @@ test("each window holds what this machine's runs settled in it, and what its run
 
 test("what a running job settled and no record says yet is in the sum, once, in the windows it was taken in", async () => {
 	const waits = holding("waits", 1.5, H);
-	const paid = run("waits", 0, 1.5);
+	const paid = run("waits", 0, 1.5, { startedAt: iso(waits.at) });
 	assert.deepEqual(sums((await machine([run("a", 1, 1)], { running: [waits] }).counted.plan()).plan).day, [1_000_000, 1, 1_500_000, 0, []]);
 	assert.deepEqual(sums((await machine([run("a", 1, 1), paid], { running: [waits] }).counted.plan()).plan).day, [2_500_000, 2, 0, 0, []], "its record is there, and the job not yet gone from the list");
 	const again = holding("waits", 2, 0);
@@ -90,6 +97,63 @@ test("a sum known to be short says why, window by window, and a folder that is n
 	assert.deepEqual(await gone.counted.plan(), { state: "refused", reason: "logs-unreadable" });
 	mkdirSync(gone.logsDir);
 	assert.equal((await machine([], { valkey: null }).counted.plan()).reason, "unavailable");
+});
+
+test("each try of a job counts, by the file it left: one whose worker died, one its retry wrote over, and one that waited in two days", async () => {
+	const at = NOW - 5 * H;
+	const left = (id, atMs, ...usd) => ({ id, at: atMs, counted: { moving: false, parts: usd.map((n) => ({ micros: Math.round(n * 1e6), in: { valkey: TAG, ...buckets(NOW) } })) } });
+	const second = run("a", 1, 0.25);
+	const day = async (records, tries, opts = {}) => sums((await machine(records, { tries, ...opts }).counted.plan()).plan).day;
+	assert.deepEqual(await day([second], [left("a", at, 2), tryOf(second)]), [250_000, 1, 2_000_000, 0, []], "died with its whole hold in the counter, and ran again");
+	assert.deepEqual(await day([], [left("a", at, 0.5)]), [0, 0, 500_000, 0, []], "waited for a person as its worker went");
+	const waited = run("w", 1, 2.5, { dollars: { basis: "metered", settledMicros: 2_500_000 } });
+	const parts = { ...left("w", Date.parse(waited.startedAt), 0.5), counted: { moving: false, parts: [{ micros: 500_000, in: { valkey: TAG, ...buckets(NOW - 24 * H) } }, { micros: 2_000_000, in: { valkey: TAG, ...buckets(NOW) } }] } };
+	assert.deepEqual(sums((await machine([waited], { tries: [parts] }).counted.plan()).plan), { day: [0, 0, 2_000_000, 0, []], week: [0, 0, 2_500_000, 0, []], month: [0, 0, 2_500_000, 0, []] }, "its record names no window, and its file each");
+	assert.deepEqual(await day([second], [left("a", Date.parse(second.startedAt), 0.25, 2)]), [250_000, 1, 2_000_000, 0, []], "a record that says less than its own file");
+	assert.deepEqual(await day([second], [left("a", Date.parse(second.startedAt))]), [250_000, 1, 0, 0, []], "and one that says more");
+	assert.deepEqual(await day([], [{ id: "x", at, counted: { moving: false, parts: [{ micros: 9, in: { valkey: "f".repeat(16), ...buckets(NOW) } }] } }]), [0, 0, 0, 0, []], "another Valkey's counter");
+	assert.deepEqual(await day([], [left("a", at, 2)], { running: [holding("a", 9, 5 * H)] }), [0, 0, 2_000_000, 0, []], "a running try is counted once, by its file");
+});
+
+test("a sum that may miss a try says so: a step nobody saw the end of, a file that does not read, and runs from before the files", async () => {
+	const short = async (records, tries, spoil = () => {}) => { const m = machine(records, { tries }); spoil(m.logsDir); return Object.values((await m.counted.plan()).plan.windows).map((v) => v.short); };
+	const moving = { id: "m", at: NOW - H, counted: { moving: true, parts: [] } };
+	assert.deepEqual(await short([], [moving]), [["holds-unknown"], ["holds-unknown"], ["holds-unknown"]]);
+	assert.deepEqual(await short([run("m", 0, 1, { startedAt: iso(NOW - H) })], [moving]), [[], [], []], "its own record says what became of it");
+	assert.deepEqual(await short([run("m", 0, 1, { startedAt: iso(NOW - H / 2) })], [moving, tryOf(run("m", 0, 1, { startedAt: iso(NOW - H / 2) }))]), [["holds-unknown"], ["holds-unknown"], ["holds-unknown"]], "a later try's record says nothing of it");
+	assert.deepEqual(await short([run("old", 60, 1), run("new", 1, 1)], [tryOf(run("new", 1, 1))]), [[], ["tries-unsaid"], ["tries-unsaid"]], "a run of Tuesday from before the files");
+	assert.deepEqual(await short([run("uncapped", 1, 1, { dollars: { basis: "metered", settledMicros: 5 } })], []), [[], [], []], "one that no window held took nothing");
+	assert.deepEqual(await short([], [moving], (dir) => { for (const f of readdirSync(join(dir, TAKEN_DOLLARS_DIR))) writeFileSync(join(dir, TAKEN_DOLLARS_DIR, f), "{ torn"); }), [["runs-unread"], ["runs-unread"], ["runs-unread"]]);
+	const m = machine([]);
+	takenIn(m.logsDir, "bob").say({ id: "b", at: NOW - H, counted: { moving: false, parts: [{ micros: 5, in: { valkey: TAG } }] } });
+	assert.deepEqual((await m.counted.plan()).plan.hosts, [{ name: "bob", lastMs: NOW - H }], "another machine's try, or this one's under its old name: that one has to answer");
+});
+
+test("a try's file: whole or not there, no false one after a write that failed, and gone after the month's counter", async () => {
+	const logsDir = tempDir("taken-");
+	const dir = join(logsDir, TAKEN_DOLLARS_DIR);
+	const t = { id: "../a b", at: 5, counted: { moving: false, parts: [] } };
+	const logged = [];
+	let full = false;
+	const taken = makeTakenDollars({ logsDir, host: "ada", now: () => NOW, log: (event, f) => logged.push([event, f]), fs: { ...nodeFs, writeFileSync(...a) { if (full) throw Object.assign(new Error("full"), { code: "ENOSPC" }); nodeFs.writeFileSync(...a); } } });
+	assert.deepEqual(await taken.reap(), { removed: 0 }, "no folder yet");
+	assert.equal(taken.say(t), true);
+	const [name] = readdirSync(dir);
+	assert.match(name, /^[0-9a-f]{32}\.json$/, "an id is never a path");
+	assert.equal(nodeFs.statSync(join(dir, name)).mode & 0o777, 0o600);
+	assert.equal(taken.say({ ...t, counted: { moving: true, parts: [] } }), true);
+	assert.equal(readdirSync(dir).length, 1, "one file for a try");
+	full = true;
+	assert.equal(taken.say(t), false);
+	assert.deepEqual(readdirSync(dir).filter((n) => n.endsWith(".json")), []);
+	assert.deepEqual(logged.splice(0), [["dollars_taken_unwritten", { cause: "ENOSPC" }]]);
+	full = false;
+	for (const [id, days] of [["old", 41], ["new", 39]]) { taken.say({ ...t, id }); const f = readdirSync(dir).map((n) => join(dir, n)).find((p) => nodeFs.statSync(p).mtimeMs > Date.now() - 60_000 && nodeFs.readFileSync(p, "utf8").includes(`"${id}"`)); utimesSync(f, NOW / 1000 - days * 86_400, NOW / 1000 - days * 86_400); }
+	writeFileSync(join(dir, "notes.txt"), "mine");
+	utimesSync(join(dir, "notes.txt"), 1, 1);
+	assert.deepEqual(await taken.reap(), { removed: 1 });
+	assert.equal(readdirSync(dir).length, 2, "the newer one, and a file that is not one of these");
+	for (const bad of [null, {}, { moving: "no", parts: [] }, { moving: false, parts: [{ micros: 1.5, in: {} }] }, { moving: false, parts: [{ micros: 1, in: null }] }]) assert.equal(countedShape(bad), null);
 });
 
 test("the request is a look: it takes nothing, it runs beside a backup, and it has no apply", async () => {

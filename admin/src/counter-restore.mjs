@@ -33,7 +33,8 @@ export const WINDOW_WORDS = Object.freeze({
 const SHORT_WORDS = Object.freeze({
   "runs-removed": (name, w) => `${name} removes its run records sooner than ${w.began} (PI_LOG_RETENTION_DAYS), so some of them are gone`,
   "runs-unread": (name) => `${name} has run records it could not read`,
-  "holds-unknown": (name) => `a job on ${name} is taking or settling money right now, or what it has in this counter is not known`,
+  "holds-unknown": (name) => `a job on ${name} is taking or settling money right now, or what one left in this counter is not known`,
+  "tries-unsaid": (name, w) => `${name} ran jobs since ${w.began} under a version that did not write down each try, so what a retried or crashed one left in the counter is not known`,
   residents: (name) => `${name} has a resident that may hold money in this counter, and no run record says how much`,
 });
 
@@ -157,6 +158,10 @@ export function makeCounterRestore({ rm, paths, env, hostRequests, triggersPath 
       pinned: triggersPath === null ? () => [] : pinned,
       ask: (host) => hostRequests.askHost({ host, op: "counted-dollars", phase: "plan", input: {}, by: "console" }),
     }),
-    raise: (j) => rm.raiseCounter({ url: paths.valkeyUrl, window: { key: j.key, ttlSeconds: j.ttlSeconds }, held: j.held, toMicros: j.toMicros, token: j.token }),
+    raise: async (j) => {
+      // The last answers and the write have midnight between them once in a while: yesterday's counter is nobody's any more.
+      if (deploymentWindowsAt(Number(now()))[j.window].key !== j.key) return { invalid: `A new ${j.window} began before the counter was raised. Nothing was changed. Look again.` };
+      return rm.raiseCounter({ url: paths.valkeyUrl, window: { key: j.key, ttlSeconds: j.ttlSeconds }, held: j.held, toMicros: j.toMicros, token: j.token });
+    },
   };
 }

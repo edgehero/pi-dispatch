@@ -8428,7 +8428,13 @@ decision model is still refused under a cap as `unboundable`.
        counter lost in between it left one below zero. `dollar-key-writers.test.mjs` lists every command in the source that moves a
        number in Valkey, so a new one is looked at. REJECTED: writing first and taking
        it back where a run turned out to have settled, since the button would then lower a counter. A resident may hold money that no run
-       record says (`resident:budget:*` has no window names a sum could use), so its machine answers `residents` and nothing is raised.
+       record says (`resident:budget:*` has no window names a sum could use), so its machine answers `residents` and nothing is raised. **What a record cannot say** (CORRECTED 2026-12-24): a worker that dies leaves
+       its jobs' reservations in the counters and no record, a run that waited then had settled with none, and a retry writes over the record
+       of the try before it. So each try's amounts are written to a small file before and after every step that moves them
+       (`taken-dollars.mjs`), and the answer takes the larger of the file and the record per window. A try whose container never started
+       leaves nothing there that was spent, so its last word is what is still in the counter by its record. REJECTED: a short word for every
+       crash and retry, which would close the button for the rest of the month after each; the run's budget ledger in Valkey, which is lost
+       with the counter; a file taken away at the run's end, since its record may be written over later.
      - **Not checked**: the job-count windows and the token counter (no record says which of their windows it counted
        in), the scoped, project, `_other` and model dollar windows (each key a hash per ledger), and a deployment
        window whose only cap is an allocation envelope's total (the caps are read from the settings alone).
@@ -27822,6 +27828,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: what a crashed, a waiting and a retried try left in a counter is in the restore's sum, from a file each try writes as it takes money. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: a refused reserve gives back by `settle_key` too, so it ends a restore that read its amount in the counter, and never makes a lost counter again below zero. |
 | 2026-12-24 (#1361, after a review of Spend) | **`DES-OPERATOR-CONSOLE` AMENDED**: the axis of Capacity's charts is in the reader's zone, by the one time rule (`data-axis-at`). `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after a review of the lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: the raise goes under a token of its own, which every settlement and give-back that moves money deletes (`settle_key`), since a counter that is missing or clamped reads the same after a run settled into it |

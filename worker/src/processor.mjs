@@ -3422,6 +3422,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// Valkey did not answer. reserveDollars tried to give back what it had added, key by key (a key it could
 					// not is logged, dollar_giveback_error), so nothing is held by this job; the job-count
 					// slots are refunded by the never-started arm below, and the job is retried: nothing started.
+					publishCounted(false); // What may be left there was never spent, so no sum of spent money misses it.
 					log("dollar_reserve_error", { code: typeof error?.code === "string" ? error.code : "error" });
 					throw new InfraRetry("the dollar windows could not be reserved", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 				}
@@ -3432,6 +3433,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// in its own step, only if it finds the hold held. Without one, nothing was reserved or recorded, and nothing is
 					// given back.
 					const code = typeof reservation?.error === "string" ? reservation.error : "unknown";
+					if (!reservation?.hold) publishCounted(false);
 					if (code === RUN_BUDGET_TOO_MANY_WINDOWS && !reservation.hold) {
 						// Issue #1163: more dollar windows than a hold's record carries (`RUN_BUDGET_MAX_KEYS`), which only a job with
 						// no model list meets, since it reserves in every model row of scoped-limits.json. Nothing was reserved or
@@ -3828,6 +3830,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 						reservation = await reserveDollars(redis, { ledgers, amountMicros: left, now: at, log });
 					}
 				} catch (error) {
+					publishCounted(false);
 					log("dollar_reserve_error", { code: typeof error?.code === "string" ? error.code : "error" });
 					return { wait: true };
 				}
@@ -4486,7 +4489,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (dollarHold !== null) {
 			const hold = dollarHold;
 			dollarHold = null;
-			publishCounted(true); // Until the record, which follows at once: this run has ended.
+			publishCounted(true);
+			let left = true;
 			if ((e?.piDispatchConfig === true && !containerRan) || isNeverStartedRetry(e)) {
 				// Issue #645: a RECORDED hold is given back only by the call that moves it `held` -> `released` in the run's
 				// ledger; any other answer means someone else finished it or the ledger cannot say, and giving it back again
@@ -4508,6 +4512,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// means the script never ran: nothing was reserved, and the record says so. Any other answer (since issue
 					// #1156 a release that errored may have run whole, every window given back with it): nobody can say, so the
 					// record keeps the floor, the money-safe statement, and names no window, which only lowers doctor's floor.
+					left = false;
 					dollars = holdUnanswered && moved === "not-held"
 						? dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: 0, basis: "refunded", modelBasis: heldModel ? "refunded" : null })
 						: dollarsRecord({ reservedMicros: hold.amountMicros, settledMicros: hold.amountMicros, basis: "floor", modelBasis: heldModel ? "floor" : null });
@@ -4525,6 +4530,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 			// A failed give-back becomes a settled floor, not a running job's reservation.
 			publishDollarHold(null);
+			// Issue #1361: what this try leaves in the counter, said here too: the record of a try that is tried again is written over.
+			// Nothing where a release cannot say what it moved: no container ran, so what may be left there was never spent.
+			countedParts.splice(holdUnanswered ? countedParts.length : -1, 1, ...(left ? [{ micros: dollars.settledMicros, in: dollars.reservedIn ?? {} }] : []));
+			publishCounted(false);
 		}
 		// The record reads `dollars` off the error on every throw path (buildRecord), so a retried or failed attempt says
 		// what its windows were charged.

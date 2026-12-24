@@ -471,6 +471,37 @@ test("an unreserved job whose exit line reports a cost above 0 is logged dollar_
 	assert.deepEqual(usdKeys(redis), []);
 });
 
+// ---- issue #1361: what each try says it has in the counters, on disk before the step it announces ----
+
+test("however a try ends, what it said last is what it left in the counter, and each step that moves money is announced first", async () => {
+	const TAG = "0123456789abcdef";
+	const down = () => { throw Object.assign(new Error("down"), { code: "ECONNRESET" }); };
+	const cases = {
+		"a run that settled": {},
+		"a container that never started, which the queue tries again": { runContainer: async () => ({ code: 125, aborted: false, exitLineCode: 125, tokens: null }) },
+		"a defect after the reserve": { runContainer: async () => { throw new TypeError("a defect"); } },
+		"a refusal by the week": { redis: keyedRedis({ [WEEK]: 49 * USD }), before: { day: 0, week: 49 * USD } },
+		"a reserve that Valkey did not answer": { redis: Object.assign(keyedRedis(), { incrby: down }) },
+		"a release that reached one key of two": { runContainer: async () => ({ code: 125, aborted: false, exitLineCode: 125, tokens: null }), partly: true },
+	};
+	for (const [name, { before = { day: 0, week: 0 }, partly = false, ...over }] of Object.entries(cases)) {
+		const said = [];
+		const redis = over.redis ?? keyedRedis();
+		for (const step of ["incrby", "eval"]) {
+			const real = redis[step];
+			let n = 0;
+			redis[step] = async (...args) => {
+				if (String(step === "eval" ? args[2] : args[0]).startsWith("budget:usd")) assert.equal(said.at(-1)?.moving, true, `${name}: ${step} is announced`);
+				return partly && step === "eval" && ++n === 2 ? down() : real(...args);
+			};
+		}
+		await runJob(job, deps({ ...over, redis, valkeyTag: TAG, onDollarCounted: (c) => said.push(structuredClone(c)) }).deps).catch(() => {});
+		assert.equal(said.at(-1).moving, false, `${name}: nothing is left open`);
+		const has = (w) => said.at(-1).parts.reduce((n, p) => n + (typeof p.in[w] === "string" ? p.micros : 0), 0);
+		assert.deepEqual({ day: has("day"), week: has("week") }, { day: (redis.store.get(DAY) ?? 0) - before.day, week: (redis.store.get(WEEK) ?? 0) - before.week }, name);
+	}
+});
+
 // ---- PR #542's review, round 3: an exit line the job's own tools forged ----
 
 // What a tool child writes to the runner's stdout before the container is stopped: a "clean" zero-call line.
