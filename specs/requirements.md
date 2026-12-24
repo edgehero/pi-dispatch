@@ -2989,8 +2989,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   to be that try's, the machine a try works on is the live facts' and never an earlier record's, and a later try that ended without its record
   yet does not leave the earlier one standing as the run's end. A VIEWER READS states, steps, counts and times, and no word pi or a
   person wrote, on the page, in its live updates and in `/api/run`. The raw log is offered of an ended run alone. A recovery's attempts
-  each keep their own cost, and no sum is made. An old panel's anchor lands on what took its part in the state the run is in, and one of a panel the state leaves empty lands on the banner that says why (`p-wrl-state`, `p-wrl-refused`). The state
-  "paused" is in the table and drawn by nothing until #1567. Acceptance: `admin/test/console-run-states.test.mjs`,
+  each keep their own cost, and no sum is made. An old panel's anchor lands on what took its part in the state the run is in, and one of a panel the state leaves empty lands on the banner that says why (`p-wrl-state`, `p-wrl-refused`). **A run whose sandbox waits for an answer (AMENDED 2026-12-24, #1567)** has no record and an active job, so its worker's word
+  (`run:question:pause:*`) alone tells it from one at work. The page shall say which of the ways it waits is so (paused, gave its turn, in
+  line, holds a lock, asleep, answered and not taken yet, or going on with the answer) in the words of its task's page, with Keep a day
+  longer and Free it now; draw the request itself, answered there with the page's one solid button, or one way to its task where the
+  request is not to be had; offer no message, and Cancel with what it leaves; and never say that it works, is live or is silent, nor count
+  the wait as work. A wait of an earlier ask, of another run or of a job that ended is not this run's. Whether it waits not read is said
+  and marked, never taken for at work. A viewer reads the state and its time, and no word of the question and no button. A run that
+  ended asking says under its request why the sandbox closed, or why it never waited in one. Acceptance: `admin/test/console-run-states.test.mjs`,
+  `console-run-paused.test.mjs` (each of those, by the page's own load),
   `console-run-live.test.mjs`, `console-run-ended.test.mjs` (the swap from every live state, for both roles),
   `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLive card's ledger.
 
@@ -12638,9 +12645,9 @@ What a person answered on a task stays settled for its later runs and reviews (i
 ## REQ-SANDBOX-FROM-THE-CONSOLE
 
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card, and a port from the console.** `/runs/sandboxes` shall be drawn as the
-  WorkSandboxes card draws it, live and for operators alone, in five panels: the workspace that was opened (`p-wsb-one`),
-  every kept one (`p-wsb-kept`), a fresh one (`p-wsb-fresh`), the shells open now (`p-wsb-open`) and how one opens
-  (`p-wsb-how`). Every action, address, query key, count and source sentence it had shall stay. A workspace is of an id AND a
+  WorkSandboxes card draws it, live and for operators alone, in six panels: the workspace that was opened (`p-wsb-one`),
+  every kept one (`p-wsb-kept`), a fresh one (`p-wsb-fresh`), the shells open now (`p-wsb-open`), the sandboxes that wait for an
+  answer (`p-wsb-paused`) and how one opens (`p-wsb-how`). Every action, address, query key, count and source sentence it had shall stay. A workspace is of an id AND a
   host: an address that names only the id, where two hosts keep one, opens neither and names both. A workspace a shell stands
   on is attached to, never opened a second time; one past its window offers Pin and no opener link. "None is kept" is said
   only where every host's list was read whole.
@@ -12664,8 +12671,13 @@ What a person answered on a task stays settled for its later runs and reviews (i
     be said where a target is needed and shall make the pill Not live; so shall the browser terminals' read, and an enrollment
     that could not be read is not a gateway that is off. A run's record speaks for the host its attempt ran on: a workspace of the
     same id on another host says its task and what its run loaded are not known.
-  - The paused sandboxes of #1567 are not here: their place is a panel of their own after Open now, since nobody can open a shell
-    in one.
+  - **The sandboxes that wait for an answer (AMENDED 2026-12-24, #1567)** shall have a panel of their own after Open now, since nobody can
+    open a shell in one: each over all hosts, the one that closes first on top, with its task (the way to where it is answered), its host,
+    the memory it keeps or that this is not known, the lock it holds, its state and time in its task's words, and Keep a day longer
+    and Free it now. One whose answer was sent stands in no list of questions and shall be found by its host's row. None is one quiet
+    line, said only where every source was read; what could not be read, or a bound left out (`PAUSES_READ_MAX`), is said, and only
+    the first makes the pill Not live. An agent and the fleet chat are told of none. A job whose sandbox waits shall be counted in no
+    slot and called no running job on System, Fleet and its host's page. Held by `admin/test/console-sandboxes-paused.test.mjs`.
   - **Acceptance**: `admin/test/console-sandboxes.test.mjs` (what is a port; each refusal and that no link or command on the
     page carries one; the preview's link and its command; an address of one id on one host; Pin and End naming the exact
     object; every panel empty for a viewer and an agent), `worker/test/opener.test.mjs` (the link's one form, a smuggled
@@ -16502,3 +16514,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, what a person can do to a run) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the six parts of the WorkRunActions card in the four panels a run's page had, and what is not stated because nothing records it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the re-run bullet: a re-run, a fork, a message and a Withdraw are offered exactly where their planners take them, by one judgement; `fork-never-started` is new. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (a message's text is never listed, one form while the run takes messages), `REQ-TERMINAL-CHAT` (which chat a run can have), `REQ-CONSOLE-SECURITY` (clause (l): a viewer has no form and no command), `CONST-BUDGET-BEFORE-TOKENS`. |
 | 2026-12-24 (#1360, the close-out of a run's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**: what a run loaded is a fold of About this attempt and its banner is `p-wr-outcome`, where the entry still named the old panels, and three places cited cards that are gone. **AMENDED**: the page of a run in line sends an old link to its chat, transcript or workspace to the line that says when each comes, and a refused run's to its banner. The fourteen old cards of a run's page left `design/legacy`; the ledgers of WorkRun, WorkRunLive, WorkRunActions and WorkSandboxes hold what was on them. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a managed fork's window key is a digest of what it asks for, so the same fork twice is one job. **`REQ-MANAGED-RUN-FORK` AMENDED** with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its #1360 paragraph: a run that still goes on is refused by the planners and not only left out by the page, an answer is planned again at its Confirm, and two Confirms add one job. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its bullet on what a person can do to a run: Reserves in the preview's words, and a run that waits for a person has not ended. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (the first answer counts, as before), `CONST-BUDGET-BEFORE-TOKENS` (the page's figure is `estimateReserve`'s, no second budget check). |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |

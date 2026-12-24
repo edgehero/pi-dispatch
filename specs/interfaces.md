@@ -19681,7 +19681,7 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
 
 ## INT-CONSOLE-EVENT-STREAM
 
-**Extension (#771).** The Sandboxes page and its five panels require the operator role before data is read or a stream is registered. Viewer events never contain shell leases, commands, opener links or preparation results. Stream admission, lifetime, limits and person/session binding are UNCHANGED, checked.
+**Extension (#771).** The Sandboxes page and its panels (six since #1360, with the sandboxes that wait for an answer) require the operator role before data is read or a stream is registered. Viewer events never contain shell leases, commands, opener links or preparation results. Stream admission, lifetime, limits and person/session binding are UNCHANGED, checked.
 
 An initial Sandboxes subscription without `Last-Event-ID` holds the panels its HTTP response rendered until a fresh
 bounded load succeeds. It never replays a previously cached empty view over newer cleanup warnings. Initial reads
@@ -24138,3 +24138,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, pins are on Home) | **`INT-ARTIFACT-PINS-KEY` CORRECTED**, words only: the page that draws the pins is Home since #1356, and a pin's preview, its answers and the tools' descriptions now say so. The key, its fields and the hold are UNCHANGED, checked. |
 | 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |

@@ -20321,7 +20321,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     THE LATER TRY: an infra retry keeps the id, so a record can be an earlier try's. The try that works now is read from the live
     facts, also where a record exists. The transcript stands beside the page, so the old card with its last lines is gone and `#p-tail` leads
     to it. Departures from the card: "Started by" goes by the ended page's rule over the id and the automation's row, and says what
-    is known only at the end, and what waits for #1308 or #1567 names its issue.
+    is known only at the end, and what waits for #1308 names its issue.
+    A SANDBOX THAT WAITS (AMENDED 2026-12-24, #1567) is read by the run (`questionPause.ofRun`, a recovery by the run it recovers), and is
+    this run's only while its job is active and the question's generation is the wait's (`runPauseOf`). It is asked before every other state,
+    since its job reads active and its progress is written on by its worker while nothing in it moves; so the last word is never later than
+    the moment it paused. An answer that was sent and not taken is a state of its own, `sent`: the question's own answering job says it, and
+    no worker does. The words and the two buttons are `pause-part.mjs`'s, which the task's page and Sandboxes draw too, and a closed one's `stopped`
+    names a Cancel beside a worker's stop, since the worker writes both as that. Whether pi-dispatch is paused is not read here: the worker's own
+    `hold` says it. THE LIST ON SANDBOXES (`paused-sandboxes.mjs`) JOINS TWO SOURCES, for neither is whole: the open questions, which lose one as
+    soon as it is answered, and the hosts' rows (`w` of `jobs`), which know no question. A read is spent first on what a host names, so the
+    bound cuts what waits least likely. REJECTED: an index of waiting sandboxes, a third place that could disagree with those two.
   - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
     and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
     `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
@@ -28600,3 +28609,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360, what a person can do to a run) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: where the parts are drawn, why the page asks the planners' own judgements, what it still leaves to the preview, the departures from the card, and what was rejected. Two citations follow functions that moved to `panels/run-actions.mjs`. |
 | 2026-12-24 (#1360, the close-out of a run's page) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: the fourteen old cards of a run's page left `design/legacy` with their generators, and the stylesheet lost the old Workspace row's rules, the old outcome banner's and a transcript's fork button's, which nothing drew. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on what a person can do to a run: why the rule that a run goes on is the planners', when the progress key counts and when the queue is believed over it, why an answer is planned again at Confirm, and the residual of an answer to a saved conversation whose question is withdrawn while it waits. `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: a fork still has an id, a branch and a session of its own. |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
