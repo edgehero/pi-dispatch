@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkDecisions", "WorkApproveChange", "WorkFault", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
+    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkDecisions", "WorkApproveChange", "WorkFault", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
     "Projects": ["WorkProjects", "WorkProject", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkNetwork", "WorkHost", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
@@ -32,7 +32,7 @@ BUILD_1352 = {  # #1352's build issues, each with the cards it builds
     1361: ["WorkFleet", "WorkJobs", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
     1362: ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkSecurity", "WorkSignIn"],
     1363: ["WorkProjects", "WorkProject", "WorkProjectSettings", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
-    1364: ["WorkAssistant"],
+    1364: ["WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges"],
     1365: ["WorkFirstRun", "WorkSetup"],
 }
 STATUS = {
