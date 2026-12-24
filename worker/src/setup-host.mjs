@@ -262,11 +262,13 @@ export async function runSetupHost(request, deps = {}) {
 	finally { lock?.release?.(); }
 }
 
-/** `setup-host --finish` (issue #1361): a change of Valkey's listen address this console was cut short in, taken to its end. One word out: `unguarded` where Valkey runs on 127.0.0.1 alone for want of a good password. */
-export async function runSetupHostFinish({ out = (text) => process.stdout.write(text), cwd = process.cwd(), env = process.env } = {}) {
-	const { finishValkeyListen } = await import("./valkey-listen.mjs");
+/** `setup-host --finish` (issue #1361): a change of Valkey's listen address this console was cut short in, taken to its end. One word out, for the console: `unguarded` where Valkey runs on 127.0.0.1 alone for want of a good password. The same in words, for a person, beside it. */
+export async function runSetupHostFinish({ out = (text) => process.stdout.write(text), err = () => {}, cwd = process.cwd(), env = process.env } = {}) {
+	const { finishValkeyListen, finishedListenWords } = await import("./valkey-listen.mjs");
 	const got = await finishValkeyListen({ dir: nodeFs.realpathSync(cwd), fs: nodeFs, env, home: homedir() });
 	out(`${got === null ? "nothing" : got.why && got.state !== "down" ? "unguarded" : got.state}\n`);
+	const words = finishedListenWords(got);
+	if (words !== null) err(words);
 	return got === null || ["applied", "back", "closed", "busy"].includes(got.state) ? 0 : 1;
 }
 

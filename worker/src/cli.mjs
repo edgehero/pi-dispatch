@@ -211,7 +211,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	}
 	if (cmd === "setup-host") {
 		const { runSetupHostCli, runSetupHostFinish } = await import("./setup-host.mjs");
-		if (argv.length === 2 && argv[1] === "--finish") return runSetupHostFinish({ out: write, cwd, env });
+		if (argv.length === 2 && argv[1] === "--finish") return runSetupHostFinish({ out: write, err: writeErr, cwd, env });
 		if (argv.length !== 1) return 2;
 		return runSetupHostCli({ env });
 	}

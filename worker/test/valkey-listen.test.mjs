@@ -291,3 +291,15 @@ test("up's container and the installed unit carry the address the .env names", (
 	assert.deepEqual(stackComponents({ venues: { localUsed: false }, env: {}, includeValkey: true, armed: false, valkeyListen: LAN, valkeyPassword: PASSWORD }).valkeyListen, LAN);
 	assert.match(stackComponents({ venues: { localUsed: false }, env: {}, includeValkey: true, armed: false, valkeyListen: "0.0.0.0", valkeyPassword: PASSWORD }).notes[0], /PI_VALKEY_LISTEN: it is not on a private network/);
 });
+
+test("`setup-host --finish` has one word for the console and the same in words for a person", async () => {
+	const { runSetupHostFinish } = await import("../src/setup-host.mjs");
+	const dir = tempDir("listen-finish-");
+	const said = async () => { const got = { out: "", err: "" }; const code = await runSetupHostFinish({ out: (t) => { got.out += t; }, err: (t) => { got.err += t; }, cwd: dir, env: {} }); return [code, got.out, got.err]; };
+	assert.deepEqual(await said(), [0, "nothing\n", ""]);
+	nodeFs.writeFileSync(join(dir, VALKEY_LISTEN_JOURNAL), "{}"); // no record of this release: nothing is started for it
+	const [code, out, err] = await said();
+	assert.deepEqual([code, out], [1, "unreadable\n"]);
+	assert.equal(err, finishedListenWords({ state: "unreadable" }));
+	assert.match(finishedListenWords({ state: "closed", listen: null, why: "it is empty" }), /127\.0\.0\.1 alone.*it is empty/);
+});
