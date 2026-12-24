@@ -30,12 +30,14 @@ export const WINDOW_WORDS = Object.freeze({
   week: { its: "this week's", cap: "weekly", began: "this week began" },
   month: { its: "this month's", cap: "monthly", began: "this month began" },
 });
+/** The way where no button can help: the commands, a lower cap or a pause, each written out there. */
+export const BY_HAND = "Do it by hand, as docs/costs.md says under When a counter resets";
 const SHORT_WORDS = Object.freeze({
   "runs-removed": (name, w) => `${name} removes its run records sooner than ${w.began} (PI_LOG_RETENTION_DAYS), so some of them are gone`,
   "runs-unread": (name) => `${name} has run records it could not read`,
   "holds-unknown": (name) => `a job on ${name} is taking or settling money right now, or what one left in this counter is not known`,
   "tries-unsaid": (name, w) => `${name} ran jobs since ${w.began} under a version that did not write down each try, so what a retried or crashed one left in the counter is not known`,
-  residents: (name) => `${name} has a resident that may hold money in this counter, and no run record says how much`,
+  residents: (name) => `${name} has an always-on automation that may hold money in this counter, and no run record says how much. ${BY_HAND}`,
 });
 
 /**
@@ -92,6 +94,17 @@ export function judgeWindow({ window, nowMs, capMicros, held, machines, answers 
   return { ...base, state: toMicros > counterMicros ? "raise" : "whole", toMicros, why: [] };
 }
 
+/** The always-on automations whose own money is in the deployment's counters, `[{ name, worker }]`: one with a day hold, paused too, since it may hold some from before. */
+export const holdersOf = (residents) => Object.entries(residents ?? {}).filter(([, r]) => Number(r.dayHoldMicros) > 0).map(([name, r]) => ({ name, worker: r.worker }));
+/** The same off the triggers file, for a page that offers no button that could only refuse; null where the file does not read, `[]` where there is none. */
+export function restoreHolders({ triggersPath, fs = nodeFs }) {
+  try {
+    return holdersOf(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).residents);
+  } catch (error) {
+    return error?.code === "ENOENT" ? [] : null;
+  }
+}
+
 /** Every figure a Confirm holds to, as one digest. */
 export const restoreDigest = (j) => createHash("sha256").update(JSON.stringify({ window: j.window, bucket: j.bucket, held: j.held, to: j.toMicros, machines: j.machines })).digest("hex");
 
@@ -142,7 +155,7 @@ export function makeCounterRestore({ rm, paths, env, hostRequests, triggersPath 
     let text;
     try { text = fs.readFileSync(triggersPath, "utf8"); } catch (error) { if (error?.code === "ENOENT") return []; throw error; }
     const { triggers, residents } = parseTriggersDocument(text, triggersPath);
-    return [...new Set([...triggers.flatMap((t) => (typeof t?.run?.worker === "string" && t.off !== true ? [t.run.worker] : [])), ...Object.values(residents ?? {}).flatMap((r) => (Number(r.dayHoldMicros) > 0 ? [r.worker] : []))])];
+    return [...new Set([...triggers.flatMap((t) => (typeof t?.run?.worker === "string" && t.off !== true ? [t.run.worker] : [])), ...holdersOf(residents).map((r) => r.worker)])];
   };
   return {
     read: (window, { confirm = false } = {}) => readCounterRestore({

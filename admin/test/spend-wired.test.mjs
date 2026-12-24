@@ -70,11 +70,23 @@ test("the page after a Confirm shows what was just written, not what was read be
     assert.equal(await noPlan(), false, "the plan is there");
     await act("plan-remove", { id: "max-200" });
     assert.equal(await noPlan(), true, "and gone");
+    // A split a manager wrote, on a deployment that names no envelope any more: it is said, removed, and then gone.
+    const split = async () => {
+      const { text } = await call("/spend/budget-split", { cookie });
+      return { kept: text.includes("but a split is still stored"), none: text.includes("so there is no split"), remove: text.includes('data-action="split-remove"') };
+    };
+    assert.deepEqual(await split(), { kept: false, none: true, remove: false });
+    await direct.set("alloc:plan", JSON.stringify({ v: 1, planId: "0123456789abcdef" }));
+    await act("plan-save", { was: "", id: "max-200", vendor: "anthropic", provider: "anthropic", amount: "200", currency: "USD" });
+    assert.deepEqual(await split(), { kept: true, none: false, remove: true });
+    await act("split-remove", {});
+    assert.equal(await direct.exists("alloc:plan"), 0);
+    assert.deepEqual(await split(), { kept: false, none: true, remove: false });
     assert.deepEqual(err.filter((line) => /unexpected failure|TypeError/.test(line)), []);
   } finally {
     stop();
     await running?.catch(() => {});
-    for (const pattern of ["console:audit", "bull:pi-jobs:*"]) {
+    for (const pattern of ["console:audit", "bull:pi-jobs:*", "alloc:plan"]) {
       const keys = await direct?.keys(pattern).catch(() => []) ?? [];
       if (keys.length > 0) await direct.del(...keys).catch(() => {});
     }

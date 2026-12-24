@@ -600,9 +600,11 @@ function splitCountMap(v, keys) {
  */
 export function normAllocation(v) {
   if (v === null || v === undefined || typeof v !== "object") return null;
-  if (v.unset === true) return { kind: "unset" };
+  // `stored` (issue #1361): whether Valkey still holds a split, null where nobody asked or it did not answer.
+  const stored = typeof v.stored === "boolean" ? v.stored : null;
+  if (v.unset === true) return { kind: "unset", stored };
   // `fileCase` (issue #988): which case the envelope file is in, a closed word; a payload that says none was refused.
-  if (typeof v.problem === "string" && v.problem !== "") return { kind: "problem", problem: clip(escapeInterpreted(v.problem), 240), fileCase: ["absent", "unreadable", "refused"].includes(v.envelopeCase) ? v.envelopeCase : "refused" };
+  if (typeof v.problem === "string" && v.problem !== "") return { kind: "problem", problem: clip(escapeInterpreted(v.problem), 240), fileCase: ["absent", "unreadable", "refused"].includes(v.envelopeCase) ? v.envelopeCase : "refused", stored };
   const window = SPLIT_WINDOWS.includes(v.window) ? v.window : null;
   const totalMicros = microsOr(v.totalMicros);
   if (typeof v.unreachable === "string" && v.unreachable !== "") return { kind: "unreachable", unreachable: clip(escapeInterpreted(v.unreachable), 160), window };
@@ -1220,7 +1222,7 @@ function splitCountsLine(label, counts, empty) {
  * agent text, drawn only in the panel's `b` view). No host is named: the page is a file meant to be shared.
  */
 export function splitSectionHtml(na, tips, names, windowLabel) {
-  if (na.kind === "unset") return '<div id="split" class="dim">no envelope (PI_ENVELOPE_FILE is unset), so there is no split and delegation is off</div>';
+  if (na.kind === "unset") return '<div id="split" class="dim">no envelope (PI_ENVELOPE_FILE is unset), so no share is drawn and delegation is off</div>';
   if (na.kind === "problem") return `<div id="split"><div class="row"><span class="state over">envelope problem</span><span>${escapeHtml(na.problem)}</span></div></div>`;
   if (na.kind === "unreachable") return '<div id="split" class="dim">the split could not be read from the queue, so no number is shown (see the banner)</div>';
   const rows = [];

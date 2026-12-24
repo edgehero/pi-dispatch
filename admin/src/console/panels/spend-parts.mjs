@@ -51,7 +51,7 @@ export const facts = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).
 export const fold = (title, body, { sub = null, open = false, id = null } = {}) => html`<details class="wf-fold"${id === null ? null : html` id="${id}"`}${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
 /** `heads` are words, or `[words, "num"]` for a column of numbers. */
 export const table = (label, heads, rows) => html`<div class="wt-wrap" role="region" aria-label="${label}" tabindex="0"><table class="wt"><thead><tr>${heads.map((h) => { const [words, cls] = Array.isArray(h) ? h : [h, null]; return html`<th scope="col"${cls ? html` class="${cls}"` : null}>${words}</th>`; })}</tr></thead><tbody>${rows.map((cells) => html`<tr>${cells.map((cell, i) => html`<td${Array.isArray(heads[i]) ? html` class="num"` : null}>${cell}</td>`)}</tr>`)}</tbody></table></div>`;
-export const key = (...items) => html`<p class="keyrow">${items.filter(Boolean).map(([cls, words]) => html`<span><i class="${cls}"></i>${words}</span>`)}</p>`;
+export const key = (...items) => html`<p class="keyrow">${items.filter(Boolean).map(([cls, words]) => (cls === null ? html`<span class="sp-nw">${words}</span>` : html`<span><i class="${cls}"></i>${words}</span>`))}</p>`;
 export const acts = (...items) => html`<div class="tk__acts">${items}</div>`;
 export const stateTiles = (items) => html`<div class="stts">${items.map(([kind, title, text, more = null]) => html`<article class="stt">${ui.mark(kind)}<div><b>${title}</b><p>${text}</p>${more === null ? null : acts(more)}</div></article>`)}</div>`;
 export const card = (title, body, { sub = null, end = null } = {}) => wfCard({ title, sub, end, body });
@@ -119,13 +119,15 @@ export const runsWord = (n) => (whole(n) === null ? "runs not known" : plural(n,
  * What was paid each day: a bar, dashed on top of today's what running jobs hold, the day cap across, and what was merged under each
  * day. A day nobody could read is a "?", never an empty bar.
  */
+/** Past this many days a bar has no room for its own numbers. */
+const DENSE_DAYS = 10;
 export function daysChart(days, { capMicros = null, held = true, label = "Paid by day" } = {}) {
   const topOf = (d) => (d.paidMicros ?? 0) + (held && d.today ? d.heldMicros ?? 0 : 0);
   const top = Math.max(1, capMicros ?? 0, ...days.map(topOf));
   const n = Math.max(1, days.length);
   const tall = (m) => Math.round((m / top) * 150);
   const every = Math.ceil(n / 8);
-  const dense = n > 10;
+  const dense = n > DENSE_DAYS;
   const at = (x) => `${Math.round(x * 100) / 100}%`;
   const merged = days.some((d) => d.merged !== null);
   const capY = 178 - tall(capMicros ?? 0);
@@ -140,6 +142,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** "17 Dec", a UTC day: the counters' own day. */
 export const dayName = (date) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
 export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.mergedNotFollowed ? ["merges not followed yet"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
+/** On a phone the numbers under the bars have no room for their word, so the key says it there (`.sp-nw`); null where none is drawn. */
+export const mergedKey = (days) => (days.length <= DENSE_DAYS && days.some((d) => d.merged !== null) ? [null, "Under each day: how many were merged"] : null);
 const mergedOf = (d) => `${d.mergedAtLeast ? "≥" : ""}${d.merged}`;
 /** Since when what runs delivered is followed, where that is inside the range; a day before it has no count of merges. */
 export const followedNote = (d) => (d?.state === "ready" && d.followedFromMs !== null ? note(`What runs delivered is followed since ${dayName(new Date(d.followedFromMs).toISOString().slice(0, 10))}, so what was merged before that is not known.`) : null);

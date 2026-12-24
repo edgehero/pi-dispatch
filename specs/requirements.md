@@ -4937,16 +4937,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
       be missing has no amount and no empty bar. Each table's paid column (by automation, repository, model, skill, project
       and day) shall add up to the range's own amount. **Merged changes**: the pull requests merged in the range by the day
       of their merge (`INT-RUN-OUTCOME`), and what one cost: all that was billed for the runs on it, the mean over the merged
-      ones with a known cost, beside how many have none; "≥" only where runs of the range are missing, since a change of
-      unknown cost may have cost less than the mean. One whose outcome was not read is said apart, never counted as merged nor
+      ones with a known cost, beside how many have none, and "in part" where runs of the range are missing: never "≥", since a change of
+      unknown cost, or one nobody read, may have cost less than the mean. One whose outcome was not read is said apart, never counted as merged nor
       as not merged. A day that began before the outcomes do has no number of merges ("not followed yet"), never 0, and one
       seen merged on it is "≥". Spend and Breakdown draw both, and the deployment's daily cap over days of every project.
       **A counter Valkey lost**: Caps says for every role which of the deployment's dollar counters holds less than the
       machines' runs settled in it, and gives an operator `dollar-counter-restore` (`REQ-OPERATOR-CONSOLE-ACTIONS`), which
-      raises only; a card at the top says it too. **By project** stands right under the first chart. **Budget split's rows** say, as the last portfolio snapshot gave them, what each project merged in 30 days
+      raises only, except where the triggers file has a resident with a day hold, paused or not: there it shall offer no button, name the
+      resident to an operator and say the way by hand; a card at the top says it too. **By project** stands right under the first chart. **Budget split's rows** say, as the last portfolio snapshot gave them, what each project merged in 30 days
       and what one merged change cost (a block that is not whole has "≥" on the count and "in part" on the cost), beside its lanes and its item cost (#1318).
       **Plans** are added, changed and removed on Breakdown and **the portfolio manager** set up, stopped and removed on
-      Budget split, each an operator's action with its preview. **For your dashboards** says where `/api/spend`,
+      Budget split, each an operator's action with its preview. **Remove the split** stands there while Valkey holds one, with a manager
+      or without, also where this machine names no envelope or one that does not load, and the page shall never say there is no split
+      while one is stored, nor where Valkey did not answer. **For your dashboards** says where `/api/spend`,
       `/api/zero-touch` (`INT-CONSOLE-STATE-API`) and the metrics file (`INT-METRICS-FILE`) are, whether that file is written
       here, what it holds (the metrics `metricsOf` prints, no more and no fewer), and holds its switch (`host-metrics-timer`). An automation's row opens its page. A viewer sees each of these
       without its buttons, a full path, a plan's reasons or an actor. Every address stays; an old panel's anchor lands on
@@ -6027,7 +6030,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - The sum counts each run once, in the counters it was really taken in: a job that started before a cap was set is in none of that
     cap's, and a run that waits for a person counts at what it settled, also after its worker restarted. What a try left in the counter whose
     worker died, or that failed and was tried again, is in the sum. A machine where a job takes or settles money at that moment or was cut
-    off while it did, where the window has runs of a release that did not write each try down, or where a resident may hold some, gives no sum.
+    off while it did, where the window has runs of a release that did not write each try down, or where a resident may hold some, gives no sum;
+    the last names the way by hand.
   - The Confirm asks everybody again and writes only where every figure is the preview's: a second click, a run that ended, a job that
     started and the end of the window each end in no write, the last also between the machines' answers and the write.
   - The preview shall name each machine with its amount, and say that the sum is the least that was spent and what is not in it. There is
@@ -15833,6 +15837,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: no button for a lost counter where a resident with a day hold could only make it refuse; Remove the split while one is stored; what one merged change cost is "in part" and never "≥" where runs are missing. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: that refusal names the way by hand. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-ACTIONS` CORRECTED**, the lost spend counter: the sum has what a crashed, a waiting and a retried try left, or the machine gives none, and the end of the window before the write ends in no write. |
 | 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |
 | 2026-12-24 (#1361, #1312, #1318, after a review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: what one merged change cost says how many had no known cost in place of "≥", a day before the outcomes begin has no number of merges, By project stands under the first chart, a lost counter is said at the top, Breakdown has the daily cap and the merges, and what the metrics file holds is held against what it prints. `REQ-CONSOLE-SECURITY` UNCHANGED, checked. |

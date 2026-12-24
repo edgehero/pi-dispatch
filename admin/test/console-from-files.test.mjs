@@ -162,7 +162,7 @@ test("the budget split draws no amount over an envelope nobody read, and says wh
     assert.ok(!/\$\d/.test(card) && card.includes(title) && !card.includes("the reader's words"), `${envelopeCase}: ${card}`);
     for (const never of ["not allowed", "none yet", "floors"]) assert.ok(!card.includes(never), `${envelopeCase}: ${never}`);
   }
-  const unset = drawn({ unset: true });
+  const unset = drawn({ unset: true, stored: false });
   assert.ok(unset.includes(SPLIT_UNSET_TEXT) && !/\$\d/.test(unset));
   assert.match(drawn(null), /could not be read/, "a payload with no split at all");
 });

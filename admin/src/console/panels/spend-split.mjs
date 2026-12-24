@@ -29,10 +29,12 @@ export const ENVELOPE_WORDS = Object.freeze({
 });
 export const SPLIT_UNREAD_TEXT = "Valkey did not answer, so whether a split is in force is not known.";
 export const SPLIT_UNSET_TEXT = "This deployment names no envelope (PI_ENVELOPE_FILE), so there is no split and nothing is allocated.";
+export const SPLIT_KEPT_TEXT = "This machine names no envelope (PI_ENVELOPE_FILE), but a split is still stored. A machine that names one holds its jobs to it.";
+export const SPLIT_KEPT_UNREAD_TEXT = "This machine names no envelope (PI_ENVELOPE_FILE). Valkey did not answer, so whether a split is still stored is not known.";
 /** Why no amount of the split is drawn, or null where they are. */
 export function splitNoAmountText(a) {
   if (a === null) return "The budget split could not be read.";
-  return a.kind === "problem" ? `${ENVELOPE_WORDS[a.fileCase].title}. ${ENVELOPE_WORDS[a.fileCase].body}` : a.kind === "unset" ? SPLIT_UNSET_TEXT : a.kind === "unreachable" ? SPLIT_UNREAD_TEXT : null;
+  return a.kind === "problem" ? `${ENVELOPE_WORDS[a.fileCase].title}. ${ENVELOPE_WORDS[a.fileCase].body}` : a.kind === "unset" ? (a.stored === null ? SPLIT_KEPT_UNREAD_TEXT : a.stored ? SPLIT_KEPT_TEXT : SPLIT_UNSET_TEXT) : a.kind === "unreachable" ? SPLIT_UNREAD_TEXT : null;
 }
 
 /** Why the last snapshot gave a project no number (portfolio-evidence.mjs), in words; the Roadmap's item page says these too. */
@@ -97,25 +99,33 @@ function envelopeFields(e, { enabled }) {
   const hidden = (name, value, type = null) => html`<input type="hidden" name="${name}" value="${value}"${type === null ? null : html` data-type="${type}"`}>`;
   return html`${hidden("window", e.window)}${hidden("totalUsd", e.totalUsd)}${Object.entries(e.floorsUsd).map(([id, usd_]) => html`${hidden(`floor:${id}`, usd_)}${hidden(`weight:${id}`, e.defaultWeights?.[id] ?? 0)}`)}${hidden("writers", (e.writers ?? []).join(", "), "list")}${["maxStepPct", "minIntervalHours", "maxPlanDays"].map((k) => hidden(k, e[k], "int"))}${enabled ? html`<input type="checkbox" name="enabled" checked hidden>` : null}`;
 }
+const setRow = ([title, small, act]) => html`<li class="setr"><span><b>${title}</b><small>${small}</small></span>${act}</li>`;
+/** Offered wherever Valkey holds a split, with a manager or without one, and with an envelope or without (issue #1361). */
+const removeSplit = (v) => {
+  const p = payload(v).allocation;
+  return splitChanges(v) && (p?.stored === true || p?.state != null || p?.stateProblem != null) ? ["Remove the split", "Only once no machine names an envelope. The preview says which one does.", ui.actForm({ action: "split-remove", hidden: [], label: "Remove" })] : null;
+};
 export function splitManager(v) {
   if (v.role !== "operator") return html``;
   const m = payload(v).manager ?? { state: "unread" };
   const a = allocationOf(v);
   const e = envelopeOf(payload(v).allocation);
   const about = say("A weekly job that reads what each project spent and delivered, and writes the split. You keep the envelope and the floors.");
-  if (m.state === "unread") return card("Portfolio manager", html`${about}${say("The triggers file could not be read, so whether one runs is not known.")}`);
+  const remove = removeSplit(v);
+  const loose = remove === null ? null : html`<ul class="setl">${setRow(remove)}</ul>`;
+  if (m.state === "unread") return card("Portfolio manager", html`${about}${say("The triggers file could not be read, so whether one runs is not known.")}${loose}`);
   if (m.state === "on") {
     const steps = !splitChanges(v) ? null : html`<ul class="setl">${[
       ["Stop the manager", "Deletes its schedule. The split it wrote stays until it ends.", ui.actForm({ action: "trigger-delete", hidden: [["index", m.index, "int"]], label: "Stop it" })],
       e === null ? null : e.enabled ? ["Stop every plan", "The default weights return. Yours are refused too.", html`<form class="act" data-action="envelope-set" data-structured="envelope" autocomplete="off">${envelopeFields(e, { enabled: false })}${ui.btn({ type: "submit", kind: "sm", label: "Stop plans" })}</form>`] : ["Stop every plan", "Plans are not allowed now, so the default weights hold.", null],
-      ["Remove the split", "Only once no machine names an envelope. The preview says which one does.", ui.actForm({ action: "split-remove", hidden: [], label: "Remove" })],
-    ].filter(Boolean).map(([t, s, act]) => html`<li class="setr"><span><b>${t}</b><small>${s}</small></span>${act}</li>`)}</ul>`;
+      remove,
+    ].filter(Boolean).map(setRow)}</ul>`;
     return card("Portfolio manager", html`${facts([["Automation", html`<a class="link" href="${hrefOf("trigger", { index: m.index })}">${m.id ?? MANAGER_NAME}</a>`], ["Runs", html`<span>${m.pattern === "0 6 * * 1" ? "Mondays 06:00" : html`<span class="code">${m.pattern}</span>`} ${m.tz ?? "UTC"}${m.off ? ", off" : ""}</span>`], ["In", html`<span class="code">${insightsFullPaths(v) ? m.folder : shownPath(m.folder)}</span>`], ["Paid from", m.project === null ? "no project" : ptag(v, m.project)]])}${steps}`, { sub: m.off ? "set up, and off" : "on" });
   }
   if (!splitChanges(v)) return card("Portfolio manager", html`${about}${canAct(v) ? note(noChangeText(v, "triggers file")) : null}`, { sub: "off" });
-  if (a.kind !== "live") return card("Portfolio manager", html`${about}${note("It needs an envelope that loads: what may be split, and each project's floor.")}`, { sub: "off" });
+  if (a.kind !== "live") return card("Portfolio manager", html`${about}${note("It needs an envelope that loads: what may be split, and each project's floor.")}${loose}`, { sub: "off" });
   const ids = Object.keys(e?.floorsUsd ?? {});
-  return card("Portfolio manager", html`${about}<form class="sp-form" data-action="portfolio-manager-setup" autocomplete="off">${field("Folder it runs in", box("folder", "", { required: true, maxlength: 1024, placeholder: "/srv/portfolio" }), { hint: "A git repository with a commit, on this computer" })}${field("Paid from the project", box("project", "", { maxlength: 32, placeholder: "ops" }), { hint: "A new one where there is none of that name" })}${field("Its floor, dollars", box("floorUsd", "5", { inputmode: "decimal", required: true }), { hint: "Keeps it running when a plan gives it nothing" })}${field("Model", box("model", "", { maxlength: 193, placeholder: "provider/model" }), { hint: "Empty takes the deployment's own" })}${field("What matters", html`<textarea class="textarea" name="priorities" rows="10" required>${linesOf(prioritiesStart(ids))}</textarea>`, { hint: "A section for each project. It follows this, and you change it here again later.", wide: true })}${field("Its report goes to", pick("channel", [["none", "Nowhere, only with its run"], ["github", "An issue on GitHub"], ["webhook", "A webhook"]], "none"))}${field("Repository of the issue", box("repo", "", { maxlength: 201, placeholder: "owner/name" }), { hint: "For an issue" })}${field("Issue number", box("issue", "", { inputmode: "numeric", maxlength: 9 }), { hint: "For an issue" })}${field("Where the token is kept", box("secret", "", { maxlength: 512, placeholder: "op://ops/report/token", autocomplete: "off" }), { hint: "The reference your secret resolver reads, never the token" })}${send("Preview the setup")}</form>`, { sub: "off" });
+  return card("Portfolio manager", html`${about}<form class="sp-form" data-action="portfolio-manager-setup" autocomplete="off">${field("Folder it runs in", box("folder", "", { required: true, maxlength: 1024, placeholder: "/srv/portfolio" }), { hint: "A git repository with a commit, on this computer" })}${field("Paid from the project", box("project", "", { maxlength: 32, placeholder: "ops" }), { hint: "A new one where there is none of that name" })}${field("Its floor, dollars", box("floorUsd", "5", { inputmode: "decimal", required: true }), { hint: "Keeps it running when a plan gives it nothing" })}${field("Model", box("model", "", { maxlength: 193, placeholder: "provider/model" }), { hint: "Empty takes the deployment's own" })}${field("What matters", html`<textarea class="textarea" name="priorities" rows="10" required>${linesOf(prioritiesStart(ids))}</textarea>`, { hint: "A section for each project. It follows this, and you change it here again later.", wide: true })}${field("Its report goes to", pick("channel", [["none", "Nowhere, only with its run"], ["github", "An issue on GitHub"], ["webhook", "A webhook"]], "none"))}${field("Repository of the issue", box("repo", "", { maxlength: 201, placeholder: "owner/name" }), { hint: "For an issue" })}${field("Issue number", box("issue", "", { inputmode: "numeric", maxlength: 9 }), { hint: "For an issue" })}${field("Where the token is kept", box("secret", "", { maxlength: 512, placeholder: "op://ops/report/token", autocomplete: "off" }), { hint: "The reference your secret resolver reads, never the token" })}${send("Preview the setup")}</form>${loose}`, { sub: "off" });
 }
 
 // ---- the plans that were written ------------------------------------------------------------------------------------------------------------
@@ -137,7 +147,8 @@ export function splitHistory(v) {
   const rows = p?.log ?? [];
   const body = (inner) => card("History", inner);
   if (allocationOf(v)?.kind === "unreachable") return body(say(SPLIT_UNREAD_TEXT));
-  if (rows.length === 0) return body(say("No plan was written yet."));
+  // Without an envelope that loads nobody read the log, so what it holds is not known here (issue #1361).
+  if (rows.length === 0) return body(say(Array.isArray(p?.log) ? "No plan was written yet." : "The plans written before are shown on a machine with an envelope that loads."));
   const now = rowInForce(rows, p.state);
   const hosts = new Set(rows.map((r) => r.host).filter(Boolean)).size > 1;
   const change = splitChanges(v);

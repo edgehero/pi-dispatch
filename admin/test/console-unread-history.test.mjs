@@ -269,7 +269,7 @@ test("Budget split: one whose read did not answer says so, and one that names no
   const withSplit = (allocation) => { const p = spendFixture(); return drawSpend("insights-budget-split", { role: "viewer", payload: { ...p, allocation: allocation === null ? p.allocation : allocation } }); };
   const unread = wordsOf(await withSplit({ unreachable: "unavailable" }));
   assert.ok(unread.includes(SPLIT_UNREAD_TEXT) && !unread.includes(SPLIT_UNSET_TEXT));
-  const unset = wordsOf(await withSplit({ unset: true }));
+  const unset = wordsOf(await withSplit({ unset: true, stored: false }));
   assert.ok(unset.includes(SPLIT_UNSET_TEXT) && !unset.includes(SPLIT_UNREAD_TEXT));
   const live = wordsOf(await withSplit(null));
   assert.ok(!live.includes(SPLIT_UNREAD_TEXT) && !live.includes(SPLIT_UNSET_TEXT) && live.includes("$35.00"), "a live split draws its shares");

@@ -11,6 +11,7 @@
  * (`envFn`): the extension reads it through the deployment pointer, which is its own process state.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { restoreHolders } from "./counter-restore.mjs";
 import { deliveredIn, lostCounters, paidByDay, paidTables } from "./spend-data.mjs";
 import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
@@ -352,20 +353,28 @@ const SPLIT_HISTORY_ROWS = 20;
  * with the clock the spend is read at). Exported for its tests, as `splitCounts` is: the rest of the insights assembly
  * dials the real queue. `envFn` is the deployment's environment (`processEnv`).
  * `timeoutMs` (issue #988) is the Valkey read's bound where a caller names one, `readAllocations`' own otherwise.
+ * `askStored` (issue #1361) is Budget split's alone: without an envelope that loads, `stored` says whether Valkey still holds a split
+ * (true, false, or null where it did not answer), which the page removes and must never call none.
  */
-export async function assembleAllocationView(paths, counts, { fullPaths = false, envFn = processEnv, consoleView = false, role = "viewer", nowMs, timeoutMs } = {}) {
-  if (!paths.envelopeFile) return { unset: true };
+export async function assembleAllocationView(paths, counts, { fullPaths = false, envFn = processEnv, consoleView = false, role = "viewer", nowMs, timeoutMs, askStored = false } = {}) {
+  const bound = timeoutMs === undefined ? {} : { timeoutMs };
+  const storedWithout = async () => {
+    if (!askStored) return {};
+    const got = await readAllocations({ url: paths.valkeyUrl, limit: 1, ...bound, ...allocRedis() });
+    return { stored: got?.unreachable ? null : splitStored(got) };
+  };
+  if (!paths.envelopeFile) return { unset: true, ...(await storedWithout()) };
   const read = readEnvelope({ envelopeFile: paths.envelopeFile, projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, maxCostMicros: envelopeJobCap({ settingsFile: paths.settingsFile, env: envFn() }) });
   if (!read.envelope) {
     const file = String(paths.envelopeFile);
     const invalid = read.invalid !== undefined && !fullPaths ? String(read.invalid).split(file).join(basename(file)) : read.invalid;
     // `envelopeCase` (issue #988): which case the file is in, for a page that says it in one word (`file-case.mjs`).
-    return { problem: envelopeProblem({ ...read, invalid }), envelopeCase: read.missing ? "absent" : read.unreadable ? "unreadable" : "refused" };
+    return { problem: envelopeProblem({ ...read, invalid }), envelopeCase: read.missing ? "absent" : read.unreadable ? "unreadable" : "refused", ...(await storedWithout()) };
   }
   const e = read.envelope;
   const head = { window: e.window, totalMicros: e.totalMicros, floors: { ...e.floors }, delegation: e.delegation?.enabled === true, ...(consoleView ? { envelope: e, digest: read.digest, file: fullPaths && role === "operator" ? paths.envelopeFile : basename(paths.envelopeFile) } : {}) };
   const at = nowMs === undefined ? allocNow() : new Date(nowMs);
-  const alloc = await readAllocations({ url: paths.valkeyUrl, envelope: e, projects: read.projects, now: at, withReasons: consoleView && role === "operator", limit: SPLIT_HISTORY_ROWS, ...(timeoutMs === undefined ? {} : { timeoutMs }), ...allocRedis() });
+  const alloc = await readAllocations({ url: paths.valkeyUrl, envelope: e, projects: read.projects, now: at, withReasons: consoleView && role === "operator", limit: SPLIT_HISTORY_ROWS, ...bound, ...allocRedis() });
   if (alloc?.unreachable) return { ...head, unreachable: String(alloc.unreachable) };
   const st = alloc.state ?? null;
   return {
@@ -375,6 +384,7 @@ export async function assembleAllocationView(paths, counts, { fullPaths = false,
     totalMicros: splitTotalMicros(st, e.totalMicros),
     fileTotalMicros: e.totalMicros,
     stateProblem: alloc.stateProblem ?? null,
+    stored: splitStored(alloc),
     state: st && { ...(consoleView ? { weights: { ...(st.weights ?? {}) }, jobId: st.jobId ?? null, triggerId: st.triggerId ?? null, ...(role === "operator" ? { reasons: { ...(st.reasons ?? {}) } } : {}) } : {}), planId: st.planId ?? null, writer: st.writer ?? null, appliedAt: st.appliedAt ?? null, validUntil: st.validUntil ?? null, clamped: st.clamped === true, allocations: { ...(st.allocations ?? {}) }, unallocated: st.unallocated ?? null },
     mismatch: st !== null && st.envelopeDigest !== read.digest,
     outsideEdit: outsideEdit(alloc.log, st?.envelopeDigest),
@@ -390,6 +400,9 @@ export async function assembleAllocationView(paths, counts, { fullPaths = false,
     counts,
   };
 }
+
+/** Whether Valkey holds a split, one this console cannot read and the expected envelope's own key too: what `removeRawSplit` takes away. */
+const splitStored = (alloc) => alloc?.state != null || alloc?.stateProblem != null || alloc?.expected != null;
 
 /**
  * The insights page's job sizes (issue #596, phase 3): each live host's budget and what its jobs hold now (the registry
@@ -629,7 +642,7 @@ export function managerOf(view, { projects = null, operator = false } = {}) {
  */
 export async function assembleInsightsView(paths, window, { view = "spend", project = null, role = "viewer", fullPaths = false, pricing, nowMs = Date.now(), envFn = processEnv, reads = {}, within } = {}) {
   needPricing(pricing);
-  const io = { costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, triggers: readTriggers, ...reads };
+  const io = { holders: restoreHolders, costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, triggers: readTriggers, ...reads };
   const opts = { pricing, project, nowMs, envFn, fullPaths: role === "operator" && fullPaths };
   const out = { window, view, project, nowMs };
   const bound = (ownMs) => (typeof within === "function" ? { timeoutMs: within(ownMs) } : {});
@@ -666,9 +679,9 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     return out;
   }
   if (view === "budget-split") {
-    const [allocation, hosts] = await Promise.all([io.allocation(paths, null, { consoleView: true, role, fullPaths: role === "operator" && fullPaths, envFn, nowMs, ...bound(INSIGHTS_READ_MS) }), registryRead()]);
+    const [allocation, hosts] = await Promise.all([io.allocation(paths, null, { consoleView: true, role, fullPaths: role === "operator" && fullPaths, envFn, nowMs, askStored: true, ...bound(INSIGHTS_READ_MS) }), registryRead()]);
     out.allocation = allocation;
-    if (allocation?.unreachable) unread();
+    if (allocation?.unreachable || allocation?.stored === null) unread();
     hostsUnread(hosts);
     out.hosts = Array.isArray(hosts?.hosts) ? hosts.hosts : [];
     if (hosts?.unreachable) out.hostsUnreadable = true;
@@ -792,6 +805,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   // Every machine's runs beside the counters: one that holds less lost what it had (issue #1361). Never by a project: it is the deployment's.
   if (given !== null) out.lostCounters = lostCounters({ records: given, windows: budget?.dollars?.windows, valkey: valkeyEndpointTag(paths.valkeyUrl), nowMs });
   if (budget?.unreachable || budget?.scopedUnreachable || budget?.dollars?.countersUnreachable || budget?.dollars?.recordsUnreachable) unread();
+  // An always-on automation with a day hold refuses that button on every machine's behalf, so the page offers none (issue #1361).
+  if (role === "operator") out.restoreHeldBy = io.holders({ triggersPath: paths.triggersPath });
   hostsUnread(hosts);
   out.hosts = Array.isArray(hosts?.hosts) ? hosts.hosts : [];
   if (hosts?.unreachable) out.hostsUnreadable = true;

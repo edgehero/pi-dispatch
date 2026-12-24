@@ -19437,7 +19437,7 @@ together are kept 30 seconds, and dropped by every change confirmed in this cons
 and `estimated` that a part of it is; null is a number nobody knows. A day of `days` that began before `delivered.followedFromMs`,
 where the outcomes begin (null where they reach over the whole range), has `merged` null and `mergedNotFollowed` true, or the ones
 seen and `mergedAtLeast` true. `delivered.costPerMergedMicros` is the mean over `priced` of the `merged`; `costUnknown` are the
-others, and `costAtLeast` is true only where runs of the range are missing.
+others, and `costInPart` is true where runs of the range are missing: a mean over a part is no lower bound of the whole.
 For every role alike an automation is its row and its kind and never its label, and a folder its last part. Zero touch's is the
 role's own view: a viewer's has no `groups` and no `ungroupedRunIds` key, an operator's groups carry no name. No actor, plan
 reason, question text or path is in either. Acceptance: `admin/test/console-server.test.mjs`, `admin/test/spend-view.test.mjs`.

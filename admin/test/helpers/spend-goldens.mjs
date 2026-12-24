@@ -112,8 +112,8 @@ function recordsUnread() {
   return { ...p, fold: null, recent24h: null, paid: undefined, paidDays: undefined, paid24h: undefined, spend: { ...p.spend, daily: null }, records: { fromMs: NOW, partial: true, others: true, short: true } };
 }
 /** A week's counter that holds less than the machines' own runs, as after a restore (issue #1361). */
-function lostCounterState() {
-  return fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ledger: "deployment", name: "Deployment", window: "day", counterMicros: 11_040_000, capMicros: 25_000_000 }, { ledger: "deployment", name: "Deployment", window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }] } }) });
+function lostCounterState(over = {}) {
+  return fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ledger: "deployment", name: "Deployment", window: "day", counterMicros: 11_040_000, capMicros: 25_000_000 }, { ledger: "deployment", name: "Deployment", window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }] } }), ...over });
 }
 /** Names as long as they may be, and one that is markup. */
 function longNames() {
@@ -136,6 +136,8 @@ const states = {
   "spend-nothing.operator": () => drawSpend("insights", { metrics: fleetMetrics({ on: false, state: "off", writtenMs: null }), plans: { state: "ready", partial: false, connections: [] }, payload: fleetPayload("spend", { records: [], delivered: { state: "not-started" }, budget: { tokens: {}, dollars: { windows: [] } }, over: { projects: () => ({ projects: [] }), allocation: async () => ({ unset: true }) } }) }),
   "spend-long-names.operator": () => drawSpend("insights", { payload: fleetPayload("spend", { records: longNames() }) }),
   "spend-lost-counter.operator": () => drawSpend("insights", { payload: lostCounterState() }),
+  // One always-on automation pays from the counter: no button that could only refuse, and the way by hand.
+  "spend-lost-counter-by-hand.operator": () => drawSpend("insights", { payload: lostCounterState({ over: { holders: () => [{ name: "vera", worker: "mini1" }] } }) }),
   "spend-lost-counter.viewer": () => drawSpend("insights", { role: "viewer", payload: lostCounterState() }),
   "spend-metrics-late.operator": () => drawSpend("insights", { metrics: fleetMetrics({ state: "late", writtenMs: NOW - 2 * HOUR }), plans: null, payload: fleetPayload() }),
   // Issue #962: the Spend view whose payload could not be assembled. One card says so; no card draws a zero over nothing.
@@ -149,7 +151,9 @@ const states = {
   "spend-split-manager-on.operator": () => drawSpend("insights-budget-split", { query: "", payload: fleetPayload("budget-split", { manager: true }) }),
   "spend-split-read-only.operator": () => drawSpend("insights-budget-split", { query: "", readOnly: true, payload: fleetPayload("budget-split", { manager: true }) }),
   "spend-split.viewer": () => drawSpend("insights-budget-split", { role: "viewer" }),
-  "spend-split-no-envelope.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ unset: true }) }),
+  "spend-split-no-envelope.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ unset: true, stored: false }) }),
+  // Every machine's envelope is gone and the split is still in Valkey, with no manager on: said, and removed from here.
+  "spend-split-kept.operator": () => drawSpend("insights-budget-split", { payload: { ...spendFixture(), allocation: { unset: true, stored: true }, manager: { state: "off" } } }),
   "spend-split-invalid.operator": () => drawSpend("insights-budget-split", { payload: allocationState({ problem: "invalid envelope fields" }) }),
   "spend-split-no-plan.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ state: null }) }),
   // Issue #1318: no portfolio snapshot has kept its numbers yet (none ran, or every worker is older), and one a newer worker kept.

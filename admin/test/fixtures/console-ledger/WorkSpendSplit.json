@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendSplit",
   "pr": 1361,
-  "words": "0b6ccac77ec0ef8adc79bdf8c2ee64a696f96fcdc8a55907137b1c08f1f7c69d",
+  "words": "47d5923e7b4c9a55f0530e86b9477569f27c2e6f9a7bfba700d7f854694c4e0d",
   "elements": [
     {"el":"p-wsv-split","kind":"panel","status":"new","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split.operator","panels/spend-split-fleet.operator"],"shows":"A plan moves no other cap."},
     {"el":"p-wsv-manager","kind":"panel","status":"new","source":"admin/src/console/panels/spend-split.mjs#splitManager","golden":["panels/spend-split-fleet.operator"],"shows":["Portfolio manager","Folder it runs in"]},
@@ -23,6 +23,7 @@
     {"el":"split manager on","kind":"state","status":"new","panel":"p-wsv-manager","source":"admin/src/console/panels/spend-split.mjs#splitManager","golden":["panels/spend-split-manager-on.operator"],"shows":"Stop every plan"},
     {"el":"split read only","kind":"state","status":"new","panel":"p-wsv-manager","source":"admin/src/console/panels/spend-split.mjs#splitManager","golden":["panels/spend-split-read-only.operator"],"shows":"Portfolio manager"},
     {"el":"split, for a viewer","kind":"state","status":"new","panel":"p-wsv-split","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split.viewer"],"shows":["2 now, 4 next","under 5 items closed"]},
+    {"el":"split no envelope, a split still stored","kind":"state","status":"new","panel":"p-wsv-manager","source":"admin/src/console/panels/spend-split.mjs#splitManager","golden":["panels/spend-split-kept.operator"],"shows":["Remove the split","Remove"]},
     {"el":"split no envelope, for a viewer","kind":"state","status":"new","panel":"p-wsv-split","source":"admin/src/console/panels/spend-split.mjs#SPLIT_UNSET_TEXT","golden":["panels/spend-split-no-envelope.viewer"],"shows":"so there is no split and nothing is allocated"},
     {"el":"split invalid","kind":"state","status":"new","panel":"p-split-states","source":"admin/src/console/panels/spend-split.mjs#ENVELOPE_WORDS","golden":["panels/spend-split-invalid.operator"],"shows":"The envelope does not load"},
     {"el":"split no plan, for a viewer","kind":"state","status":"new","panel":"p-wsv-split","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split-no-plan.viewer"],"shows":"the default weights hold"},

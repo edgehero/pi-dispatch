@@ -1019,7 +1019,7 @@ test("the split's counts say not counted when the spend scan was unread, never 0
 
 test("the split's other three shapes: unset is one line, a problem its text, unreachable a banner and no number (#507)", () => {
   const unset = splitPage({ unset: true });
-  assert.ok(unset.includes('<section><h2>budget split</h2><div id="split" class="dim">no envelope (PI_ENVELOPE_FILE is unset), so there is no split and delegation is off</div></section>'));
+  assert.ok(unset.includes('<section><h2>budget split</h2><div id="split" class="dim">no envelope (PI_ENVELOPE_FILE is unset), so no share is drawn and delegation is off</div></section>'));
   const problem = splitPage({ problem: "the envelope file does not load: envelope file: window must be one of day, week, month: envelope.json <b>" });
   assert.ok(problem.includes('<div id="split"><div class="row"><span class="state over">envelope problem</span><span>the envelope file does not load: envelope file: window must be one of day, week, month: envelope.json &lt;b&gt;</span></div></div>'));
   const down = splitPage({ window: "week", totalMicros: 100 * SM, unreachable: "connect ECONNREFUSED 127.0.0.1:6379" });

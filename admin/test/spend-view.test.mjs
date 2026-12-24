@@ -83,10 +83,10 @@ test("a day before the outcomes begin has no number of merges, never 0, on both 
 
 test("what one merged change cost is at least so much only where runs are missing, not where another's cost is not known", async () => {
   const whole = spendApi(await fleetPayload("spend"));
-  assert.deepEqual([whole.delivered.merged, whole.delivered.priced, whole.delivered.costUnknown, whole.delivered.costAtLeast], [5, 4, 1, false]);
+  assert.deepEqual([whole.delivered.merged, whole.delivered.priced, whole.delivered.costUnknown, whole.delivered.costInPart], [5, 4, 1, false]);
   const pulls = fleetDelivered(fleetRecords()).pulls.filter((p) => p.mergedAt !== null && p.billedMicros !== null);
   assert.equal(whole.delivered.costPerMergedMicros, Math.round(pulls.reduce((sum, p) => sum + p.billedMicros, 0) / pulls.length));
-  assert.equal(spendApi(await fleetPayload("spend", { short: true })).delivered.costAtLeast, true, "a run nobody read may have worked on one of them");
+  assert.equal(spendApi(await fleetPayload("spend", { short: true })).delivered.costInPart, true, "a run nobody read may have worked on one of them");
 });
 
 test("a run on a plan the plans file names is that plan's, also where the record says a subscription carried it", async () => {

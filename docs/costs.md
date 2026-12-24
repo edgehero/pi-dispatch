@@ -674,8 +674,10 @@ So there are four ways out for the rest of the window:
   - A run that ends or a job that starts before the counter is written changes the sum, so nothing is written and you
     look again. That holds for the moment of the write itself: a run that settles just then, Valkey losing its keys
     again and a second console doing the same each end in no write.
-  - It refuses while an always-on automation may hold money in the window: it writes no run record, so nothing says how
-    much. Use one of the ways below, or wait until that window ends.
+  - **A deployment that always has an always-on automation with a day hold (`dayHoldUsd`) can never use this button**,
+    also while it is paused: it pays from the same counters and writes no run record, so nothing says how much of
+    them is its. Spend then offers no button and says which automation it is. Use one of the ways below. After its
+    entry is gone the button still refuses in the windows it held money in.
   - The sum is the least that was spent. It has no run of a machine that nothing names any more (a flush takes the
     list of machines and the shared history too, so start every machine first) and nothing an always-on automation spent. A job that
     ran again counts with every try, and so does one whose worker stopped in the middle or that waits for an answer.

@@ -369,6 +369,25 @@ test("with an envelope set, the split is read through readAllocations, without h
     ia._setAllocationSeamsForTests({});
   }
   assert.equal(dials, 0, "no queue read for an unset or a broken envelope");
+
+  // Budget split alone asks whether a split is still stored (issue #1361): any key of it, a text this build cannot read too.
+  const kept = fakeAllocRedis();
+  const stored = async (at) => (await ia.assembleAllocationView(at, null, { askStored: true })).stored;
+  ia._setAllocationSeamsForTests({ redisFn: () => kept, prefix: "t507" });
+  try {
+    for (const at of [{ ...paths, envelopeFile: null }, paths]) {
+      assert.equal(await stored(at), false);
+      for (const [key, value] of [["t507:envelope:expected", "abc"], ["t507:plan", JSON.stringify({ v: 1, planId: null })], ["t507:plan", "not json"]]) {
+        kept.store.set(key, value);
+        assert.equal(await stored(at), true, `${key} ${value}`);
+        kept.store.clear();
+      }
+    }
+    ia._setAllocationSeamsForTests({ redisFn: () => { throw new Error("down"); }, prefix: "t507" });
+    assert.equal(await stored({ ...paths, envelopeFile: null }), null, "not known, never none");
+  } finally {
+    ia._setAllocationSeamsForTests({});
+  }
 });
 
 test("during an envelope mismatch every total shown is the applied split's, and the mismatch line says this host's file differs, on the text twin, the assembler and the insights page (#507)", async () => {

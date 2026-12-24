@@ -9,7 +9,7 @@ import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { capitalised } from "../../words.mjs";
-import { WINDOW_WORDS } from "../../counter-restore.mjs";
+import { BY_HAND, WINDOW_WORDS } from "../../counter-restore.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html, trustedRenderer as raw } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -19,7 +19,7 @@ import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
 import * as split from "./spend-split.mjs";
 import {
-  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, followedNote, key, link, listText, marked, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
+  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, followedNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
   rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
 } from "./spend-parts.mjs";
 
@@ -42,11 +42,11 @@ export const BILLED_ONLY_TEXT = "Limits count what is billed. A run on a plan is
 
 // ---- the numbers at the top ---------------------------------------------------------------------------------------------------
 
-/** What one merged change cost, in words: the mean over those with a known cost, and how many have none. Never "≥" for those: one that is not known may have cost less than the mean. */
+/** What one merged change cost, in words: the mean over those with a known cost, and how many have none. Never "≥" for those, nor where runs of the range are missing: what is not known may have cost less than the mean. */
 export function perMergedText(d) {
   if (d === null || d.state !== "ready") return NOT_KNOWN;
   if (d.costPerMergedMicros === null) return d.merged === 0 ? "nothing merged" : "cost not known";
-  return `${marked(d.costPerMergedMicros, { atLeast: d.costAtLeast })} each${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
+  return `${usd(d.costPerMergedMicros)} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
 }
 const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here (PI_OUTCOMES=0)", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
 const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
@@ -79,7 +79,7 @@ export function spendDays(v) {
   if (n.days === null) return card(title, say("The run records could not be read, so no day is drawn."));
   const own = n.project === null || n.today?.ofProject === true;
   const none = n.days.every((d) => d.paidMicros === 0 && d.planListMicros === 0 && !(d.heldMicros > 0) && !(d.merged > 0));
-  return card(title, html`${daysChart(n.days, { capMicros: own && n.today?.capMicros > 0 ? n.today.capMicros : null, label: "Paid and merged by day" })}${key(["sp-k", "Paid"], ["sp-k sp-k--held", "Held for jobs that run now"])}${none ? note(`Nothing was paid in ${rangeSaid(v)}.`) : null}${fold("Each day in numbers", facts([...n.days].reverse().map((d) => [dayName(d.date), dayWords(d)])))}${note("Dollars billed, by UTC day. A run on a plan bills nothing and is not in a bar.")}${note(`≥ means at least this much, ~ means estimated.${rangeOf(v) === "mtd" ? "" : " The first day counts from the hour the range begins."}`)}`);
+  return card(title, html`${daysChart(n.days, { capMicros: own && n.today?.capMicros > 0 ? n.today.capMicros : null, label: "Paid and merged by day" })}${key(["sp-k", "Paid"], ["sp-k sp-k--held", "Held for jobs that run now"], mergedKey(n.days))}${none ? note(`Nothing was paid in ${rangeSaid(v)}.`) : null}${fold("Each day in numbers", facts([...n.days].reverse().map((d) => [dayName(d.date), dayWords(d)])))}${note("Dollars billed, by UTC day. A run on a plan bills nothing and is not in a bar.")}${note(`≥ means at least this much, ~ means estimated.${rangeOf(v) === "mtd" ? "" : " The first day counts from the hour the range begins."}`)}`);
 }
 
 // ---- every cap ----------------------------------------------------------------------------------------------------------------
@@ -114,6 +114,13 @@ function scopeName(v, name) {
 }
 const restoreForm = (window, label, kind = "primary") => ui.actForm({ action: "dollar-counter-restore", hidden: [["window", window]], label, kind: [kind], icon: "rerun" });
 
+/** Why this page cannot put a lost counter back, or null: an always-on automation pays from the same counters and writes no run record. */
+export function noRestoreText(holders) {
+  if (!Array.isArray(holders) || holders.length === 0) return null;
+  const [first] = holders;
+  const more = holders.length - 1;
+  return `This page cannot put it back: ${first.name} on ${first.worker}${more > 0 ? ` and ${more} more` : ""} ${more > 0 ? "are" : "is"} always on and ${more > 0 ? "pay" : "pays"} from the same counter, and no run record says how much. ${BY_HAND}.`;
+}
 export function spendCaps(v) {
   const b = payload(v).budget;
   if (!b) return card("Caps", say("The settings or the counters could not be read, so nothing is said of any cap."));
@@ -129,8 +136,9 @@ export function spendCaps(v) {
     ...(b.tokens?.cap ? [capRow({ name: "Tokens today", small: null, used: b.tokens.spent, cap: b.tokens.cap, money: false })] : []),
     ...(b.scoped ?? []).flatMap((r) => ["day", "week", "month"].flatMap((w) => (r[w]?.cap ? [capRow({ name: scopeName(v, r.scope), small: `its own jobs, ${WHEN_WORDS[w]}`, used: r[w].used, cap: r[w].cap, money: false })] : []))),
   ];
+  const never = noRestoreText(payload(v).restoreHeldBy);
   const again = own.filter((w) => !lost.some((l) => l.window === w));
-  return card("Caps", html`${lost.map((l) => ui.banner({ status: "failed", icon: "attention", sm: true, title: `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, body: `Valkey holds ${usd(l.holdsMicros)}. The machines' own runs come to at least ${usd(l.atLeastMicros)}, so the ${WINDOW_WORDS[l.window].cap} cap lets too much start.`, actions: operator ? restoreForm(l.window, "Put it back") : null }))}${trouble === null ? null : note(trouble)}${rows.length === 0 ? say(trouble === null ? "No cap is set, so nothing holds a job back." : "No cap can be drawn.") : rows}${rows.length === 0 ? null : note("Money held for running jobs counts. At full another job waits; nothing that runs is stopped.")}${windows.length > 0 && numbersOf(v).paid?.planRuns > 0 ? note(BILLED_ONLY_TEXT) : null}${operator && again.length > 0 ? fold("If Valkey lost its history", html`${say("After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine's worker adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.")}${acts(again.map((w) => restoreForm(w, `Check ${WINDOW_WORDS[w].its} counter`, "sm")))}`, { id: "caps-lost" }) : null}`, { end: v.role === "operator" ? html`<a class="link" href="${hrefOf("config")}#cf-settings">Edit caps</a>` : null });
+  return card("Caps", html`${lost.map((l) => ui.banner({ status: "failed", icon: "attention", sm: true, title: `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, body: `Valkey holds ${usd(l.holdsMicros)}. The machines' own runs come to at least ${usd(l.atLeastMicros)}, so the ${WINDOW_WORDS[l.window].cap} cap lets too much start.${operator && never !== null ? ` ${never}` : ""}`, actions: operator && never === null ? restoreForm(l.window, "Put it back") : null }))}${trouble === null ? null : note(trouble)}${rows.length === 0 ? say(trouble === null ? "No cap is set, so nothing holds a job back." : "No cap can be drawn.") : rows}${rows.length === 0 ? null : note("Money held for running jobs counts. At full another job waits; nothing that runs is stopped.")}${windows.length > 0 && numbersOf(v).paid?.planRuns > 0 ? note(BILLED_ONLY_TEXT) : null}${operator && again.length > 0 ? fold("If Valkey lost its history", html`${never === null ? html`${say("After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine's worker adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.")}${acts(again.map((w) => restoreForm(w, `Check ${WINDOW_WORDS[w].its} counter`, "sm")))}` : say(`After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. ${never}`)}`, { id: "caps-lost" }) : null}`, { end: v.role === "operator" ? html`<a class="link" href="${hrefOf("config")}#cf-settings">Edit caps</a>` : null });
 }
 
 // ---- plans, and what a dashboard reads -----------------------------------------------------------------------------------------

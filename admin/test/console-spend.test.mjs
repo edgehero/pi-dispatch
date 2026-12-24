@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { pageOfPath, parsePageQuery, pageQueryString, PAGES, loadPageData, renderPage } from "../src/console/pages.mjs";
 import { assembleInsightsView, spendSummaryOf, spendChartsOf } from "../src/insights-assembly.mjs";
 import { BILLED_ONLY_TEXT, HELD_PART_TEXT, METRICS_HELD, RANGE_WORDS, SPEND_LAYOUTS, SPEND_PANELS, SPEND_VIEWS, SPLIT_EVIDENCE_WHY_WORDS, perMergedText, spendTabs } from "../src/console/panels/spend.mjs";
-import { ENVELOPE_WORDS, HISTORY_ROWS, SPLIT_OUTCOME_WORDS, SPLIT_UNSET_TEXT, SPLIT_WRITER_WORDS, planLeft, planTotals } from "../src/console/panels/spend-split.mjs";
+import { ENVELOPE_WORDS, HISTORY_ROWS, SPLIT_KEPT_TEXT, SPLIT_KEPT_UNREAD_TEXT, SPLIT_OUTCOME_WORDS, SPLIT_UNSET_TEXT, SPLIT_WRITER_WORDS, planLeft, planTotals } from "../src/console/panels/spend-split.mjs";
 import { capacityCoverage, capacityHosts, capacityKey } from "../src/console/panels/capacity-pulse.mjs";
 import { verdictText } from "../src/console/panels/spend-breakdown.mjs";
 import { AUDIT_OUTCOMES, STATE_WRITERS } from "@edgehero/pi-dispatch/allocation";
@@ -188,7 +188,7 @@ test("the envelope file's trouble is said in the word of its case, on its card a
       assert.ok(!text.includes("a reader's own words"));
     }
   }
-  assert.ok((await draw({ unset: true }))[0].includes(SPLIT_UNSET_TEXT));
+  assert.ok((await draw({ unset: true, stored: false }))[0].includes(SPLIT_UNSET_TEXT));
   assert.ok((await draw({ problem: "x" }))[0].includes(ENVELOPE_WORDS.refused.title), "a payload that names no case was refused by its reader");
 });
 
@@ -369,10 +369,10 @@ test("issue #1318: a project's row says its lanes, an item's cost and what one m
 });
 
 test("what one merged change cost says how many had no known cost, and is no floor of theirs", () => {
-  const d = { state: "ready", merged: 5, priced: 4, costUnknown: 1, costPerMergedMicros: 1_300_000, costAtLeast: false };
+  const d = { state: "ready", merged: 5, priced: 4, costUnknown: 1, costPerMergedMicros: 1_300_000, costInPart: false };
   assert.equal(perMergedText(d), "$1.30 each, 1 of 5 with no known cost");
   assert.equal(perMergedText({ ...d, priced: 5, costUnknown: 0 }), "$1.30 each");
-  assert.equal(perMergedText({ ...d, costAtLeast: true }), "≥$1.30 each, 1 of 5 with no known cost", "runs of the range are missing");
+  assert.equal(perMergedText({ ...d, costInPart: true }), "$1.30 each, in part, 1 of 5 with no known cost", "runs of the range are missing");
   assert.equal(perMergedText({ ...d, priced: 0, costUnknown: 5, costPerMergedMicros: null }), "cost not known");
   const block = { merged: 5, costPerMergedMicros: 1_300_000, complete: true };
   assert.equal(evidenceCells({ outcomes30d: block }).each, "$1.30");
@@ -447,6 +447,42 @@ test("the button that puts a lost counter back is an operator's, names its windo
   assert.ok(!readOnly.includes("dollar-counter-restore"));
   const whole = markup(await drawSpend("insights", { payload: fleetPayload() }), "p-caps");
   assert.ok(cardText(whole).includes("If Valkey lost its history") && !cardText(whole).includes("counter was lost"));
+});
+
+test("no button that could only refuse: with an always-on automation's day hold the page says why and names the way by hand", async () => {
+  const lost = (holders) => fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ...day(), window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }, day()] } }), over: { holders: () => holders } });
+  const caps = async (holders, over = {}) => markup(await drawSpend("insights", { ...over, payload: lost(holders) }), "p-caps");
+  const one = await caps([{ name: "vera", worker: "mini1" }]);
+  assert.ok(!one.includes("dollar-counter-restore"), "neither beside the lost counter nor under the fold");
+  const why = "This page cannot put it back: vera on mini1 is always on and pays from the same counter, and no run record says how much. Do it by hand, as docs/costs.md says under When a counter resets.";
+  assert.equal(cardText(one).split(why).length - 1, 2, "beside the lost counter and under the fold");
+  assert.ok(cardText(await caps([{ name: "vera", worker: "mini1" }, { name: "otto", worker: "build3" }])).includes("vera on mini1 and 1 more are always on and pay from the same counter"));
+  // None, and a triggers file that did not read: the button is there, and its own preview judges.
+  for (const holders of [[], null]) assert.match(await caps(holders), /data-action="dollar-counter-restore"/);
+  assert.ok(!cardText(await caps([{ name: "vera", worker: "mini1" }], { role: "viewer" })).includes("vera"), "a viewer has no button and no automation's name");
+  assert.equal((await fleetPayload("spend", { role: "viewer", over: { holders: () => [{ name: "vera", worker: "mini1" }] } })).restoreHeldBy, undefined, "nor does its data hold one");
+});
+
+test("a split that is stored can be removed whatever else is true, and is never said not to be there", async () => {
+  const live = spendFixture().allocation;
+  const draw = async (allocation, { state = "off", ...over } = {}) => {
+    const page = await drawSpend("insights-budget-split", { ...over, payload: { ...spendFixture(), allocation, manager: { ...(state === "on" ? { index: 2, id: "portfolio-manager", pattern: "0 6 * * 1", tz: "UTC" } : {}), state } } });
+    return { said: words(page, "p-wsv-split"), remove: markup(page, "p-wsv-manager").includes('data-action="split-remove"') };
+  };
+  for (const state of ["on", "off", "unread"]) for (const allocation of [live, { unset: true, stored: true }, { problem: "x", envelopeCase: "absent", stored: true }, { ...live, state: null, stateProblem: "newer" }, { ...live, state: null, stored: true }]) {
+    const got = await draw(allocation, { state });
+    assert.equal(got.remove, true, `manager ${state}: ${JSON.stringify(allocation).slice(0, 60)}`);
+    assert.ok(!got.said.includes("there is no split"), got.said);
+  }
+  assert.ok((await draw({ unset: true, stored: true })).said.includes(SPLIT_KEPT_TEXT));
+  const history = async (allocation) => words(await drawSpend("insights-budget-split", { payload: { ...spendFixture(), allocation } }), "p-split-history");
+  assert.ok((await history({ ...live, log: [] })).includes("No plan was written yet."));
+  assert.ok(!(await history({ unset: true, stored: true })).includes("No plan was written"), "a log nobody read is not an empty one");
+  // None stored: nothing to remove. Not read: not known, and no button.
+  assert.deepEqual([(await draw({ unset: true, stored: false })).remove, (await draw({ ...live, state: null, stored: false }, { state: "on" })).remove], [false, false]);
+  const unread = await draw({ unset: true, stored: null });
+  assert.ok(unread.said.includes(SPLIT_KEPT_UNREAD_TEXT) && !unread.remove);
+  assert.equal((await draw(live, { role: "viewer" })).remove, false);
 });
 
 const seen = (payload, over = {}) => ({ role: "viewer", query: {}, now: payload.nowMs, data: { insights: payload }, ...over });

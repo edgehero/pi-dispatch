@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { deploymentWindowsAt } from "@edgehero/pi-dispatch/dollar-budget";
-import { makeCounterRestore } from "../src/counter-restore.mjs";
+import { makeCounterRestore, restoreHolders } from "../src/counter-restore.mjs";
 import { SPEND_ACTIONS, SPEND_ACTION_NAMES } from "../src/console/spend-actions.mjs";
 import { PAGE_ASKABLE_ACTIONS } from "../src/console/actions.mjs";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361: the button that raises a lost spend counter. It adds up every machine's own runs, never lowers, and refuses by name
 // where one is missing or could not read some of its runs.
@@ -143,6 +146,7 @@ test("a machine that is on and cannot say it all refuses with its reason", async
   assert.match(await refused({ answer: { state: "unknown", reason: "host-did-not-answer" } }), /bob's worker did not answer/);
   assert.match(await refused({ short: ["runs-removed"] }), /bob removes its run records sooner than today began \(PI_LOG_RETENTION_DAYS\)/);
   assert.match(await refused({ short: ["runs-unread"] }), /bob has run records it could not read/);
+  assert.match(await refused({ short: ["residents"] }), /bob has an always-on automation that may hold money in this counter, and no run record says how much\. Do it by hand, as docs\/costs\.md says under When a counter resets/);
   assert.match(await refused({ short: ["holds-unknown"] }), /a job on bob is taking or settling money right now, or what one left in this counter is not known/);
   assert.match(await refused({ hostsMore: 2 }), /holds runs of more machines than it can name/);
   // A machine that goes off between the preview and the Confirm: not a smaller sum.
@@ -183,4 +187,16 @@ test("raising a counter is a person's: an agent, a viewer and a page a job wrote
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name));
     assert.equal(actionAgentPolicy(name).mode, "person");
   }
+});
+
+test("which always-on automations keep the button away: any with a day hold, off the triggers file, and not known where it does not read", () => {
+  const dir = tempDir("restore-holders-");
+  const triggersPath = join(dir, "triggers.json");
+  assert.deepEqual(restoreHolders({ triggersPath }), [], "no file is no automation");
+  const entry = { purpose: "Sort", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage --watch", folder: "/srv/residents/triage", worker: "mini2", venue: "local", egress: ["openrouter.ai"] };
+  const spends = { ...entry, models: ["openrouter/qwen3-coder"], secrets: { OPENROUTER_API_KEY: "op://ci/openrouter/key" }, dayHoldUsd: "4.00" };
+  writeFileSync(triggersPath, JSON.stringify({ version: 15, triggers: [], residents: { quiet: entry, triage: spends } }));
+  assert.deepEqual(restoreHolders({ triggersPath }), [{ name: "triage", worker: "mini2" }]);
+  writeFileSync(triggersPath, "{ not json");
+  assert.equal(restoreHolders({ triggersPath }), null);
 });

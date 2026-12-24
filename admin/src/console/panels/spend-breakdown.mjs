@@ -10,7 +10,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
-import { NOT_KNOWN, acts, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, followedNote, key, link, listText, marked, modelParts, note, numbersOf, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, runsWord, say, send, stateTiles, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, acts, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, followedNote, key, link, listText, marked, mergedKey, modelParts, note, numbersOf, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, runsWord, say, send, stateTiles, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
 
 const RECORDS_UNREAD = "The run records could not be read, so no money is drawn.";
 export const foldOf = (v) => normFold(payload(v).fold);
@@ -57,7 +57,7 @@ function sumLine(days) {
 export function breakdownDaily(v) {
   const { days, delivered } = numbersOf(v);
   if (days === null) return card("Paid by day", say(RECORDS_UNREAD));
-  return card("Paid by day", html`${daysChart(days, { capMicros: payload(v).dayCapMicros ?? null, held: false })}${sumLine(days)}${key(["sp-k", "Paid that day"], ["sp-k sp-k--line", "Added up"])}${followedNote(delivered)}${payload(v).dayCapUnread ? note("The daily cap could not be read, so it is not drawn.") : null}${fold("Each day in numbers", facts([...days].reverse().map((d) => [dayName(d.date), dayWords(d, { held: false })])))}`);
+  return card("Paid by day", html`${daysChart(days, { capMicros: payload(v).dayCapMicros ?? null, held: false })}${sumLine(days)}${key(["sp-k", "Paid that day"], ["sp-k sp-k--line", "Added up"], mergedKey(days))}${followedNote(delivered)}${payload(v).dayCapUnread ? note("The daily cap could not be read, so it is not drawn.") : null}${fold("Each day in numbers", facts([...days].reverse().map((d) => [dayName(d.date), dayWords(d, { held: false })])))}`);
 }
 const SKILLS_DRAWN = 4;
 export function breakdownBySkill(v) {
