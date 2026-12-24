@@ -13,8 +13,31 @@ const JOB_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 const ENTRY_RE = /^[A-Za-z0-9_-]{1,128}$/;
 export { FORK_THINKING_LEVELS };
 
+/** Issue #1360: how long the page reuses that a run's saved files are there: a list of points is read again on every load, and git is asked. */
+const BASE_KEPT_MS = 30_000;
+const baseKept = new Map();
+/**
+ * What stands between a run's saved session and any fork of it, by the first point a person could pick: the files it started from,
+ * which every point needs and the list alone does not tell. A refusal's code, or null.
+ */
+async function forkBaseRefusal(store, { jobId, source, dir, now }) {
+  const entry = source.entries.find((e) => e.positions?.length);
+  if (!entry || typeof store.readPoint !== "function") return null;
+  const key = `${dir}\0${jobId}\0${source.sourceDigest}`;
+  const hit = dir === null ? undefined : baseKept.get(key);
+  if (hit && now() - hit.at < BASE_KEPT_MS && now() >= hit.at) return hit.refusal;
+  const got = await store.readPoint({ runId: jobId, entryId: entry.id, position: entry.positions[0], sourceDigest: source.sourceDigest });
+  const refusal = got.ok ? null : got.refused ?? "fork-source-unavailable";
+  if (dir !== null && (got.ok || got.refused)) {
+    if (baseKept.size >= 64) baseKept.delete(baseKept.keys().next().value);
+    baseKept.set(key, { at: now(), refusal });
+  }
+  return refusal;
+}
+
 export async function readForkPoints({ jobId, env = {}, now = Date.now, store = null, entry, position, sourceDigest } = {}) {
   if (typeof jobId !== "string" || !JOB_RE.test(jobId)) return { refusal: "fork-source-invalid-run" };
+  const dir = store ? null : env.PI_SESSIONS_DIR;
   if (!store) {
     if (!env.PI_SESSIONS_DIR) return { refusal: "fork-source-store-unset" };
     const { createForkStore } = await import("@edgehero/pi-dispatch/fork-store");
@@ -23,7 +46,25 @@ export async function readForkPoints({ jobId, env = {}, now = Date.now, store = 
   const got = await store[entry ? "readPoint" : "read"]({ runId: jobId, ...(entry ? { entryId: entry, position } : {}), ...(sourceDigest ? { sourceDigest } : {}) });
   if (!got.ok) return { refusal: got.refused ?? "fork-source-unavailable" };
   if (got.manifest.venue === "openshell") return { refusal: "openshell-fork-unsupported" };
-  return got;
+  const missing = entry ? null : await forkBaseRefusal(store, { jobId, source: got, dir, now });
+  return missing === null ? got : { refusal: missing };
+}
+
+/**
+ * Whether what a re-run would start (`judgeRerun`'s answer, or a re-run plan) can be forked, before anybody chose a point, a
+ * model or a message (issue #1360): `planRunFork`'s judgement, which the run page asks too before it offers the form. Its
+ * saved session is the other half (`readForkPoints`). `{ refusal }`, or `{ digest, provider, model, models }`: the policy it
+ * would run under, the model it has where nobody picks one, and the list a pick must be on (null for none).
+ */
+export async function judgeFork({ kind, forge, job, neverStarted }, { triggersPath, fs, overlay, env, policyDigestFn } = {}) {
+  if (neverStarted === true) return { refusal: "fork-never-started" };
+  if (kind !== "forge" || job?.target?.type !== "issue") return { refusal: "fork-target-unsupported" };
+  if (job.replica !== undefined || job.replicas !== undefined) return { refusal: "fork-replicas-unsupported" };
+  if (job.awaitInput === true) return { refusal: "fork-await-input-unsupported" };
+  const checkPolicy = policyDigestFn ?? (await import("@edgehero/pi-dispatch/fork-policy")).forkPolicyDigest;
+  const policy = await checkPolicy({ triggersPath, job: { ...job, kind: forge }, fs });
+  if (!policy.ok) return { refusal: policy.refused ?? "fork-policy-unavailable" };
+  return { digest: policy.digest, provider: job.provider || overlay?.provider || env?.PI_PROVIDER || DEFAULT_PROVIDER, model: job.model || overlay?.model || env?.PI_MODEL || DEFAULT_MODEL, models: job.models ?? (env?.PI_ALLOWED_MODELS ? env.PI_ALLOWED_MODELS.split(",") : null) };
 }
 
 /** Preview and pickup validate separately: a ticket must not freeze privileges the trigger has since withdrawn. */
@@ -39,15 +80,14 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   const got = await (deps.planRerunFn ?? planRerun)({ ...deps, jobId });
   if (!got.plan) return got;
   const p = got.plan;
-  if (p.kind !== "forge" || p.job?.target?.type !== "issue") return { refusal: "fork-target-unsupported" };
-  if (p.job.replica !== undefined || p.job.replicas !== undefined) return { refusal: "fork-replicas-unsupported" };
-  if (p.job.awaitInput === true) return { refusal: "fork-await-input-unsupported" };
+  const judged = await judgeFork(p, deps);
+  if (judged.refusal) return judged;
   const id = forkId ?? (deps.random ?? randomBytes)(16).toString("hex");
   if (!/^[0-9a-f]{32}$/.test(id)) return { refusal: "fork-id-invalid" };
   // The paid preview names one model. Freeze it in both queue data and the confirmation request so a later
   // settings change cannot substitute another model between the preview, confirm and worker pickup.
-  const effectiveProvider = provider || p.job.provider || deps.overlay?.provider || deps.env?.PI_PROVIDER || DEFAULT_PROVIDER;
-  const effectiveModel = model || p.job.model || deps.overlay?.model || deps.env?.PI_MODEL || DEFAULT_MODEL;
+  const effectiveProvider = provider || judged.provider;
+  const effectiveModel = model || judged.model;
   // Issue #1409: the trigger's `run.thinkingLevel` rides the re-run plan, and a fork does not take it. A fork's level is the
   // one a person picks here, checked strictly against its one frozen model (`INT-MANAGED-FORK-CONTRACT`); with none picked
   // it continues at the level its source transcript holds, which is the trigger's level as pi clamped it for the source's
@@ -55,12 +95,8 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   const { thinkingLevel: _triggerLevel, ...base } = p.job;
   const { thinkingLevel: _triggerShown, ...shown } = p.runFields ?? {};
   const job = { ...base, provider: effectiveProvider, model: effectiveModel, ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(thinking ? { thinkingLevel: thinking } : {}), fork: { id, fromJob: jobId, fromEntry: entry, position, sourceDigest: source.manifest.sourceDigest, rootKey: source.manifest.sessionKey, ...(message ? { message } : {}) } };
-  const checkPolicy = deps.policyDigestFn ?? (await import("@edgehero/pi-dispatch/fork-policy")).forkPolicyDigest;
-  const policy = await checkPolicy({ triggersPath: deps.triggersPath, job: { ...job, kind: p.forge }, fs: deps.fs });
-  if (!policy.ok) return { refusal: policy.refused ?? "fork-policy-unavailable" };
-  job.forkPolicy = policy.digest;
-  const allowed = job.models ?? (deps.env?.PI_ALLOWED_MODELS ? deps.env.PI_ALLOWED_MODELS.split(",") : null);
-  if (!modelOnList(allowed, effectiveProvider, effectiveModel)) return { refusal: "model-not-allowed" };
+  job.forkPolicy = judged.digest;
+  if (!modelOnList(judged.models, effectiveProvider, effectiveModel)) return { refusal: "model-not-allowed" };
   const reserve = estimateReserve(job, deps);
   if (reserve.invalid) return { refusal: reserve.invalid };
   job.forkReserveMicros = reserve.dollarsMicros;

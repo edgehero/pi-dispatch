@@ -269,6 +269,9 @@ export function endedBeforeContainer(record, loaded = loadedOf(record)) {
   return !isCancel(record) || refusedBeforeSpend(record);
 }
 
+/** Whether a record says no container of its run ever started, whoever ended it (issue #1360): it left nothing to fork, to message or to open. */
+export const neverInContainer = (record) => endedBeforeContainer(record) || record?.reason === "container-never-started";
+
 /** The sentences `outcomeNote` can say: fixed words and a count, no name. Exported so a model's read can hold them by value. */
 export const OUTCOME_NOTE_RE = /^Completed, (?:without its flow(?: and with (?:a failed extension|[1-9]\d{0,5} failed extensions))?|with (?:a failed extension|[1-9]\d{0,5} failed extensions))$/;
 export const isOutcomeNote = (value) => typeof value === "string" && OUTCOME_NOTE_RE.test(value);

@@ -1418,7 +1418,8 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { judgeFork } from "./run-fork.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -5736,6 +5737,8 @@ export function createFleetReader(
     // imported by modules held to a small graph (insights-assembly, write-plans). Null: `sandboxCheck` cannot tell, so
     // the run page keeps the command. The console passes the real one.
     sandboxRetentionFn = null,
+    // Issue #1360: git over the folder of a run that could run again, `judgeRerun`'s two questions, a seam for a test.
+    rerunFolderDeps = { localRepoProblemFn: localRepoProblem, gitDirtyFn: gitDirty },
     readSandboxInventoriesFn = readSandboxInventories,
     readSandboxSessionsFn = readSandboxSessions,
     requestSandboxEndFn = requestSandboxEnd,
@@ -5820,6 +5823,17 @@ export function createFleetReader(
   const requestTextsKept = new Map();
   // Issue #1357: what `answerBackCheck` read, by job id.
   const answerBackKept = new Map();
+  // Issue #1360: what git said of a folder a run could run in again, by the question and the folder, for a live page's ticks.
+  const folderKept = new Map();
+  const folderSaid = (name, folder, ask, live) => {
+    const key = `${name}\0${folder}`;
+    const hit = folderKept.get(key);
+    if (live && hit && nowFn() - hit.at < FOLDER_SAID_KEEP_MS) return hit.got;
+    const got = ask();
+    if (!hit && folderKept.size >= 64) folderKept.delete(folderKept.keys().next().value);
+    folderKept.set(key, { at: nowFn(), got });
+    return got;
+  };
   // The audit row of each answer this console queued, by its job, for the page that says the answer (`answerRecorded`).
   const answerRows = new Map();
   const watch = { ...watchStore,
@@ -8277,18 +8291,31 @@ export function createFleetReader(
         return { unreachable: true };
       }
     },
-    // Whether run `jobId` (its record `record`) can be offered a re-run (issue #710): the planner's own cheap refusals
-    // (`rerunRefusalOf`, which `planRerun` asks first) over the record and the job's retained data, so the run page hides
-    // the form exactly where the planner refuses on those alone. `{ refusal }` (a sentence), `{ ok: true }` or
-    // `{ unreachable: true }`. `lookup` is the question's, as `parkedAnswerCheck`'s. The job's `.data` never leaves this
-    // method. Never throws.
+    // Whether run `jobId` (its record `record`) can be run again and forked now (issue #710, whole since #1360): the planners'
+    // own judgements (`judgeRerun`, `judgeFork`) over the record, the job's retained data, the triggers file and, for a run in
+    // a folder, git, so the page offers exactly what they take. `{ refusal }`, `{ unreachable: true }`, or `{ ok: true, kind,
+    // model, pool, limitMicros?, fork }`: what it would run as, by names and an amount, and `fork` `{ refusal }` or `{ model,
+    // models }`. The saved session a fork needs is `readForkPoints`'. `lookup` is the question's, as `parkedAnswerCheck`'s.
+    // The job's `.data` never leaves this method. Never throws.
     async rerunCheck(jobId, record, lookup = {}) {
       if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { refusal: RERUN_BAD_ID };
       try {
         const job = await retainedJob(jobId, lookup);
         if (job === undefined) return { unreachable: true };
-        const refusal = rerunRefusalOf({ ...(record ?? {}), jobId }, nowFn(), job?.data ?? null);
-        return refusal !== null ? { refusal } : { ok: true };
+        const env = dollarEnvFn() ?? {};
+        const triggersPath = paths.triggersPath ?? null;
+        // A live tick reuses what git said of a folder: a folder that is dirty stays so for minutes, and git is a process.
+        const folderDeps = Object.fromEntries(Object.entries(rerunFolderDeps).map(([name, ask]) => [name, (folder) => folderSaid(name, folder, () => ask(folder), lookup.live === true)]));
+        const judged = await judgeRerun({ record: { ...(record ?? {}), jobId }, data: job?.data ?? null, triggersPath, env, fs, now: nowFn, ...folderDeps });
+        if (judged.refusal) return { refusal: judged.refusal };
+        const settings = typeof paths.settingsFile === "string" && paths.settingsFile !== "" ? readSettingsView({ settingsFile: paths.settingsFile, fs }) : null;
+        const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env });
+        const { model, modelSelection } = judged.runFields ?? {};
+        return {
+          ok: true, kind: judged.kind, model: model ?? null, pool: modelSelection?.strategy === "random" ? modelSelection.candidates.length : null,
+          ...answerLimitsOf(judged.job, false, { settingsFile: paths.settingsFile, env }),
+          fork: fork.refusal ? { refusal: fork.refusal } : { model: `${fork.provider}/${fork.model}`, models: fork.models },
+        };
       } catch {
         return { unreachable: true };
       }
@@ -10618,6 +10645,8 @@ export const OPEN_QUESTIONS_MAX = 200;
  */
 export const REQUEST_TEXTS_MAX = 40;
 
+/** Issue #1360: how long a live page reuses what git said of a folder a run could run in again. */
+const FOLDER_SAID_KEEP_MS = 30_000;
 /** Issue #1357: how long `answerBackCheck` keeps what it read of one answer's job. */
 export const ANSWER_BACK_KEEP_MS = 3_000;
 
