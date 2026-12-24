@@ -1978,6 +1978,7 @@ input.cst-n { width: 76px; }
 #p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
 #p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 /* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
+#p-wo-by th { white-space: normal; }
 #p-wo-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
 #p-wo-list td:nth-child(3) { min-width: 92px; }
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
