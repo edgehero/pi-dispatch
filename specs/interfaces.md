@@ -23244,7 +23244,7 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
 - **Bounds**: each source once in 24 hours, 300 a lane, the longest not looked at first; a read that failed again after 6 hours by that host. Only sources of a project
   the answer names. The forge token goes to git on stdin and never on a command line.
 - **Lanes and asks run side by side**: a forge that hangs costs its own repositories the time of a read each and no other lane anything, and the next sweep leaves a
-  lane that is still going. An ask is answered for a preview by a row with its id and no `why`: a host that tried and could not leaves its id too.
+  lane that is still going, before this host asks its disk for that lane's folders again. An ask is answered for a preview by a row with its id and no `why`: a host that tried and could not leaves its id too.
 - **How a source stands** (`freshnessOf`): `unowned` where none of the answer's projects has its repository or folder; else (`sourceState`) `same`, `changed`, `gone` or `unread`, from looks made after the answer was agreed to; `unreadSince` where the last
   good look is over 2 days old. A folder's look counts while it is within 3 days of the newest. `stale` is null, not false, where the projects or the looks could not be
   read and the answer has a source: only `false` is told to anything.
@@ -23265,7 +23265,7 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
   (`job-image-notes-unsupported` before anything is reserved). It offers `note_propose({ title, text, sources? })`, at most 3 a run.
 - **Out, `/outbox/notes.json`** (at most 64 KiB, a regular file, `readOutboxFile`), read on the completed branch only: `{ version: 1, notes: [{ title, text, sources? }] }`, that shape
   exactly, at most 3 notes, a title of one line and 160 bytes, a text of 2000 bytes, `sources` 0 to 4 different paths. A note with a character nobody sees in its title, text, paths or folder is
-  dropped as `hidden`, judged before the redactor, and the others are kept. The runner judges the same rule by its own copy (image/runner/src/unseen.mjs), held equal by a test.
+  dropped as `hidden`, one with a gap that puts words out of sight (more than 8 spaces or two empty lines in a row) as `gap`, judged before the redactor, and the others are kept. The runner judges the same rule by its own copy (image/runner/src/unseen.mjs), held equal by a test.
   A forge job of such a trigger is given an `/outbox`, which it had none of; nothing else of a forge job's outbox is read.
 - **A source** is a path of the job's own repository or folder, held to the plain files of the commit the job started from, listed before the container.
 - **Redaction**: the run's credential redactor is run over the title and the text, which are then held to their bytes again.
@@ -23275,16 +23275,17 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
   - **Judged** by the lease holder beside each pages pass and never inside it, one file at a time, once for each content (sha256 of the file), by `judgeNote`, a run's own
     rule, with the redactor of what its container holds. Its sources are looked up then: the default branch's tip over git, or the folder's `HEAD` on that host. `runId` in the
     kept note is `resident:<name>`, which no run's id can be, and `noteFrom` says it to a person.
-  - **`resident:notes:<name>`**, JSON, 40 days: `{ day, kept, looks, project, digest, results, retryAt }`. `kept` is at most 3 and `looks` at most 20 a UTC day, each written before
-    what it counts. A note that is `limited` is judged again after midnight UTC, one that is `unread` after an hour, and the others of its file are not. Taking the file away
-    clears the digest and never the counts.
+  - **`resident:notes:<name>`**, JSON, 40 days: `{ day, kept, looks, project, digest, results, retryAt, tries }`. `kept` is at most 3 and `looks` at most 20 a UTC day, each written before
+    what it counts; a file none of whose notes has sources to look up takes no look. A note that is `limited` is judged again after midnight UTC, one that is `unread` after an
+    hour, and the others of its file are not. `tries` is `{ <digest of the note>: { n, at } }` for the notes that stand in the file: the third try that could not read its sources
+    settles it as `unreadable`, whatever the file, the worker or the day. Taking the file away clears the digest and the tries and never the counts.
   - **Answered** in `/inbox/notes.json`, read-only there: `{ version: 1, at, about: [members], today: { kept, most }, digest?, settled?, results?: [{ kept: true } | { why }] }`, or
-    `{ version: 1, at, refused }` for a file of another shape. `why` is one of `hidden`, `invalid`, `no-source`, `no-member`, `not-here`, `unread`, `limited`, `known`, `full`.
-    `settled` false says a note of that file waits still, so the tool adds beside it, and starts a new file otherwise.
+    `{ version: 1, at, refused }` for a file of another shape. `why` is one of `hidden`, `gap`, `invalid`, `no-source`, `no-member`, `not-here`, `unread`, `unreadable`, `limited`, `known`, `full`.
+    `settled` false says a note of that file waits still (`unread` or `limited`), so the tool writes its next one beside those that do, and starts a new file otherwise.
   - The log holds `resident_notes_judged`, `resident_notes_unread` and `resident_notes_failed`: the resident's name, counts, a closed word or a code.
 - **Kept**: `knowledge:note:<project>:<id>`, 30 days; `knowledge:notes:<project>`, a sorted set of open ids, at most 100, a new one refused past that; `knowledge:seen:<project>`,
   the ids a person adopted or dismissed, 30 days. The id is a digest of the project, the place, the words and the paths, so the same note is one note.
-- **The record**: `notes: { proposed, kept, why? }`, `why` one of `too-large`, `not-a-file`, `invalid`, `hidden`, `no-source`, `no-commit`, `known`, `full`, `unchecked`, `store-unread`.
+- **The record**: `notes: { proposed, kept, why? }`, `why` one of `too-large`, `not-a-file`, `invalid`, `hidden`, `gap`, `no-source`, `no-commit`, `known`, `full`, `unchecked`, `store-unread`.
   No outcome of the file changes how the run ended.
 - **Exit**: `note-propose-shadowed` where another extension took the tool's name.
 
@@ -24838,3 +24839,4 @@ is said before a run draws it.
 | 2026-12-24 (#1328, a project's own views, after review) | **`INT-PROJECT-VIEW` AMENDED**: a view's money is the Spend page's for the same filter; one spend scan for every project, in slices; the names in a filter by reader; the rows this release cannot read; a proposal's automation and its 12 second wait; the jobs that never propose; a repository on a forge alone. No version moves: no release has written these keys yet. |
 | 2026-12-24 (#1328, a project's own views beside the Assistant) | **`INT-PROJECT-VIEW` AMENDED**, its bullet "Who": a proposal of the Assistant that waited for a person's Confirm is a proposal of the Assistant, not the person's own view. |
 | 2026-12-24 (#1328, a project's own views, after the recheck) | **`INT-PROJECT-VIEW` AMENDED**: a name in a filter is told where an automation that can start work for this project has it, no longer where any automation has. A title, a label and every other text a person signs also refuse a code point that is no character ever (U+FFFE, `unseen.mjs`). |
+| 2026-12-24 (#1317, what a project knows, after its recheck) | **`INT-KNOWLEDGE-NOTES` AMENDED**: a resident's note whose sources could not be read is settled as `unreadable` after three tries, counted by the note in `resident:notes:<name>`'s `tries`; a note without sources takes no look; `gap` says of a note what `hidden` said of its spaces and empty lines. **`INT-PROJECT-KNOWLEDGE` AMENDED**: a host asks its disk nothing for a lane it is still sweeping. |

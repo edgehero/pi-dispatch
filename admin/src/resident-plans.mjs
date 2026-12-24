@@ -261,7 +261,7 @@ export function residentWidenings(before = {}, after = {}) {
   if (!same(before.secretsProfile, after.secretsProfile) && after.secretsProfile !== undefined) say(`Credentials: its secrets are read by the resolver ${after.secretsProfile}.`);
   if (!same(before.forge, after.forge) && after.forge !== undefined) say("A forge: it gets a forge credential as its entry now names it.");
   if (!same(before.forgeRead, after.forgeRead) && after.forgeRead !== undefined) say("A forge read: its worker reads a forge for it as its entry now names it.");
-  if (after.proposeNotes === true && before.proposeNotes !== true) say("Notes: it may propose notes about its project, for a person to adopt.");
+  if (after.proposeNotes === true && before.proposeNotes !== true) say("Notes: it may propose notes about its project, for a person to adopt. It is told every repository and host folder of its project, and whether a path it names exists there, whatever its reads say.");
   if (!same(before.folder, after.folder)) say(`Its folder: ${after.folder ?? "none"}.`);
   if (!same(before.worker, after.worker)) say(`Its host: ${after.worker ?? "none"}.`);
   if (!same(before.venue, after.venue)) say(`Its venue: ${after.venue ?? "the default"}.`);

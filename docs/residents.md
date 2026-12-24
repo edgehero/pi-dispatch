@@ -836,8 +836,10 @@ another shape is answered with `refused` and one sentence. A note that was not k
 | `no-source` | A file it names is not there, or is no plain file |
 | `not-here` | This worker has no credential for that forge, or does not have that folder. A note without `sources` is kept |
 | `unread` | The files could not be read. Its worker tries again after an hour |
-| `limited` | Three notes were kept today, or 20 files of notes were looked at. Its worker looks again after midnight UTC |
+| `unreadable` | The files could not be read in three tries, so its worker tries no more. Its credential may not reach that repository. The note can be proposed without `sources` |
+| `limited` | Three notes were kept today, or notes were looked up in repositories or folders 20 times. Its worker looks again after midnight UTC. A note without `sources` needs no such look |
 | `hidden` | It has a character nobody sees |
+| `gap` | It has more than 8 spaces, or more than two empty lines, in a row, which puts what follows out of sight |
 | `known` | It waits already, or a person decided on it in the last 30 days |
 | `full` | The project has 100 notes nobody decided on |
 | `invalid` | Its words no longer fit once credentials were taken out |

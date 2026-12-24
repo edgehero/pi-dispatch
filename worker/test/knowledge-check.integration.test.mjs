@@ -197,8 +197,17 @@ test("a forge that hangs delays its own lane alone: the others are read, its cla
 	const disk = host("mini3", { over: { projects: () => [{ id: "web", members: ["github:acme/web", "/mnt/gone"] }], hasFolder: () => gone } });
 	await redis.del(knowledgeClaimKey("github"), KNOWLEDGE_LOOKS_KEY);
 	world.sources = [{ folder: "/mnt/gone", path: "x" }, WEB];
+	let asked = 0;
+	const dead = host("mini4", { over: { projects: () => [{ id: "web", members: ["github:acme/web", "/mnt/gone"] }], hasFolder: () => { asked += 1; return gone; } } });
 	void disk.sweep();
 	await until(async () => (await rowOf(WEB)) === 1);
+	// The disk is asked once, however many sweeps go by, and the lane beside it is read each day all the same.
+	for (let day = 1; day <= 6; day++) {
+		clock.now += DAY_MS;
+		void dead.sweep();
+		await until(async () => dead.reads.length === day);
+	}
+	assert.equal(asked, 1);
 });
 
 test("asks are read side by side: one repository that hangs keeps a person waiting for its own files alone (live Valkey)", opts, async (t) => {

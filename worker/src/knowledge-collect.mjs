@@ -7,7 +7,7 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { outOfSightIn } from "./knowledge.mjs";
+import { outOfSightWord } from "./knowledge.mjs";
 import { NOTES_FILE, NOTES_LIMITS, noteIdOf, noteOf, parseNotes } from "./knowledge-notes.mjs";
 import { readOutboxFile } from "./outbox-plan.mjs";
 
@@ -30,7 +30,8 @@ function within(text, bytes) {
  */
 export function judgeNote(raw, { project, runId, member, files, redact }) {
 	// Before the redactor: it looks for a credential whole, and one hidden character inside it is what would carry it past.
-	if (outOfSightIn({ title: raw.title, text: raw.text, sources: raw.sources, ...member }) !== null) return { why: "hidden" };
+	const unseen = outOfSightWord({ title: raw.title, text: raw.text, sources: raw.sources, ...member });
+	if (unseen !== null) return { why: unseen };
 	if (raw.sources.length > 0 && files === null) return { why: "no-commit" };
 	if (raw.sources.some((source) => !files.has(source))) return { why: "no-source" };
 	const said = { project, runId, ...member, title: within(redact(raw.title), NOTES_LIMITS.titleBytes).trim(), text: within(redact(raw.text), NOTES_LIMITS.textBytes), sources: raw.sources.map((source) => ({ ...member, path: source, sha: files.get(source) })) };

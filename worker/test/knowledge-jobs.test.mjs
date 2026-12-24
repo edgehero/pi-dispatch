@@ -123,6 +123,15 @@ test("the live trigger decides, never the queue, and no derived job or special r
 	}
 });
 
+test("a run of a folder's task is told nothing, even one that names a trigger whose jobs are", (t) => {
+	const cron = { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/web", flow: "build", task: "tidy", knowledge: true, proposeNotes: true } };
+	const job = { kind: "local", folder: "/srv/web", flow: "build", task: "tidy", provider: "anthropic", model: "m", trigger: { id: "nightly" } };
+	const on = runtimeOf(t, [cron]);
+	assert.deepEqual([on.switches(job).answers.length, on.switches(job).job.proposeNotes], [1, true], "the trigger's own run");
+	const got = on.switches({ ...job, folderTask: { item: localItemOf("web", 3), n: 1 } });
+	assert.deepEqual([got.answers, got.job.proposeNotes], [null, undefined]);
+});
+
 test("a triggers file nobody could read tells a job nothing and says so, and a host without one says nothing", (t) => {
 	const path = join(tempDir("knowledge-jobs-"), "triggers.json");
 	writeFileSync(path, "{");
@@ -226,7 +235,8 @@ test("a note a person could not read whole is not kept, whichever character hide
 			assert.deepEqual(await collect(outboxOf(t, doc([{ ...NOTE, ...over }])), { store, files: new Map([["package.json", A], [over.sources?.[0], A]]) }), { proposed: 1, kept: 0, why: "hidden" }, `${what} in ${Object.keys(over)}`);
 		}
 	}
-	assert.equal(await collect(outboxOf(t, doc([{ ...NOTE, text: `npm test${"\n".repeat(9)}then this` }])), { store }).then((got) => got.why), "hidden", "words put out of sight");
+	assert.equal(await collect(outboxOf(t, doc([{ ...NOTE, text: `npm test${"\n".repeat(9)}then this` }])), { store }).then((got) => got.why), "gap", "words put out of sight, by nothing hidden");
+	assert.deepEqual(recordedNotes(await collect(outboxOf(t, doc([{ ...NOTE, text: `npm test${" ".repeat(9)}then this` }])), { store })), { proposed: 1, kept: 0, why: "gap" }, "and on the record");
 	assert.equal(await collect(outboxOf(t, doc([NOTE])), { store, member: { folder: `/srv/web${UNSEEN["tag characters"]}` } }).then((got) => got.why), "hidden");
 	assert.equal(store.kept.length, 0);
 	// A key split by a character that draws nothing would pass the redactor; the note never reaches it.

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DAY_MS } from "../src/knowledge.mjs";
 import { noteFrom, noteOf, NOTES_LIMITS } from "../src/knowledge-notes.mjs";
-import { makeResidentNotes, RESIDENT_NOTE_LOOKS_A_DAY, RESIDENT_NOTES_A_DAY, RESIDENT_NOTES_RETRY_MS, residentNotesKey } from "../src/resident-notes.mjs";
+import { makeResidentNotes, RESIDENT_NOTE_LOOKS_A_DAY, RESIDENT_NOTE_TRIES, RESIDENT_NOTES_A_DAY, RESIDENT_NOTES_RETRY_MS, residentNotesKey } from "../src/resident-notes.mjs";
 import { readResidentNotesFile, RESIDENT_NOTES_REFUSED } from "../src/resident-notes-file.mjs";
 import { makeResidentPagesRuntime } from "../src/resident-pages.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -54,7 +54,7 @@ test("a resident's note waits for a person as a run's does: with whose it is, an
 
 test("it is held to what a run's note is: nothing hidden, no file that is not there, no credential of its own, and the closed shape", async () => {
 	const w = world();
-	for (const [over, why] of [[{ text: "npm test\u200b" }, "hidden"], [{ sources: ["package\u{e0041}.json"] }, "hidden"], [{ sources: ["gone.md"] }, "no-source"]]) {
+	for (const [over, why] of [[{ text: "npm test\u200b" }, "hidden"], [{ text: `npm test${" ".repeat(9)}and more` }, "gap"], [{ text: `npm test${"\n".repeat(4)}and\u200b more` }, "hidden"], [{ sources: ["package\u{e0041}.json"] }, "hidden"], [{ sources: ["gone.md"] }, "no-source"]]) {
 		w.write([{ ...NOTE, ...over }]);
 		assert.deepEqual((await w.pass()).results, [{ why }], JSON.stringify(over));
 	}
@@ -105,6 +105,56 @@ test("a host that cannot read a note's files says so and guesses nothing: a note
 	flaky.clock.now += 2;
 	assert.deepEqual((await flaky.pass()).results, [{ kept: true }, { kept: true }], "the one that was open, and the other as it was");
 	assert.deepEqual([flaky.kept.length, flaky.kept[1].sources[0].sha, flaky.said().settled], [2, B, true]);
+});
+
+test("a repository that stays unread settles its note after three tries an hour apart: over a restart, another worker, a read cut short and a note written beside it", async () => {
+	let w = world({ tips: {} });
+	const other = { title: "Who deploys?", text: "The owner.", sources: [] };
+	w.write([NOTE]);
+	assert.deepEqual((await w.pass()).results, [{ why: "unread" }]);
+	// A note beside it makes the file another one: the first is not tried sooner for it, and the second, which rests on no file, is kept.
+	w.write([NOTE, other]);
+	assert.deepEqual([(await w.pass()).results, w.reads.length], [[{ why: "unread" }, { kept: true }], 1]);
+	w.clock.now += RESIDENT_NOTES_RETRY_MS;
+	w.judge = w.make();
+	w.slow = async () => { w.held = false; };
+	assert.deepEqual(await w.pass(), { skipped: true });
+	assert.equal(w.reads.length, 2);
+	// The next worker has only what Valkey holds: the read the first one could not end was no try.
+	w = Object.assign(world({ tips: {}, valkey: w.valkey, kept: w.kept, clock: w.clock }), { reads: [] });
+	w.write([NOTE, other]);
+	assert.deepEqual((await w.pass()).results[0], { why: "unread" });
+	assert.equal(w.said().settled, false);
+	w.clock.now += RESIDENT_NOTES_RETRY_MS;
+	w.judge = w.make();
+	assert.deepEqual((await w.pass()).results[0], { why: "unreadable" }, "the third");
+	assert.deepEqual([w.said().settled, w.reads.length, RESIDENT_NOTE_TRIES], [true, 2, 3]);
+	// Settled is settled: no later pass, and no other note beside it, asks for it again.
+	w.clock.now += DAY_MS;
+	await w.pass();
+	w.write([NOTE, other, { ...other, title: "Where?" }]);
+	assert.deepEqual((await w.pass()).results, [{ why: "unreadable" }, { why: "known" }, { kept: true }]);
+	assert.equal(w.reads.length, 2);
+	assert.doesNotMatch(JSON.stringify([...w.valkey]), /npm test|How are|package\.json/, "its tries hold no word of it");
+	// Another note about the same repository has tries of its own.
+	w.write([{ ...NOTE, title: "Another?" }]);
+	assert.deepEqual((await w.pass()).results, [{ why: "unread" }]);
+});
+
+test("a note without sources asks nobody, so it takes no look and is not held back once the day's looks are gone", async () => {
+	const w = world();
+	for (let i = 0; i < RESIDENT_NOTE_LOOKS_A_DAY + 5; i++) {
+		w.write([{ title: "a gap", text: `${i}${" ".repeat(9)}x` }]);
+		await w.pass();
+	}
+	assert.equal(JSON.parse(w.valkey.get(residentNotesKey("desk"))).looks, 0);
+	for (let i = 0; i < RESIDENT_NOTE_LOOKS_A_DAY; i++) {
+		w.write([{ ...NOTE, title: `${i}?`, sources: ["gone.md"] }]);
+		await w.pass();
+	}
+	w.write([NOTE, { title: "Who deploys?", text: "The owner." }]);
+	assert.deepEqual((await w.pass()).results, [{ why: "limited" }, { kept: true }]);
+	assert.equal(w.reads.length, RESIDENT_NOTE_LOOKS_A_DAY);
 });
 
 test("at most three notes a UTC day, whatever the resident writes: not with a new file, a restart, another worker or the file taken away", async () => {
@@ -194,6 +244,13 @@ test("a worker that lost the resident keeps nothing and says nothing, and a cras
 	w.during = undefined;
 	assert.deepEqual((await w.pass()).results, [{ kept: true }], "and the file is judged again");
 	assert.equal(w.said().today.kept, 2);
+	// What was tried before the crash was tried: the next pass reads nothing sooner for it.
+	const far = world({ tips: {} });
+	far.write([NOTE, { title: "Who deploys?", text: "The owner." }]);
+	far.during = () => { throw new Error("gone"); };
+	assert.deepEqual(await far.pass(), { failed: "error" });
+	far.during = undefined;
+	assert.deepEqual([(await far.pass()).results, far.reads.length], [[{ why: "unread" }, { kept: true }], 1]);
 });
 
 test("a slow forge holds one judgment of a resident, no pass waits for it, and a worker that stops lets it go", async () => {

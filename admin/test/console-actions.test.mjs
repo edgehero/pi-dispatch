@@ -12334,7 +12334,7 @@ test("issue #1293: a resident's entry changed on its page says each widening on 
   // Issue #1317: so does the switch for its notes, in a file stamped as its loader asks. An entry that has it already is not widened by it.
   const noted = await residents.preview("resident-edit", { name: "triage", project: "web", pages: {}, proposeNotes: true, expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
   assert.equal(noted.refusal, undefined, noted.refusal);
-  assert.ok(noted.summary.includes("This widens what it may do. Notes: it may propose notes about its project, for a person to adopt."), noted.summary.join("\n"));
+  assert.ok(noted.summary.includes("This widens what it may do. Notes: it may propose notes about its project, for a person to adopt. It is told every repository and host folder of its project, and whether a path it names exists there, whatever its reads say."), noted.summary.join("\n"));
   assert.equal(JSON.parse(triggersFileText([], { residents: { triage: noted.payload.entry } })).version, 24);
   assert.equal(residentWidenings({ proposeNotes: true }, { proposeNotes: true }).length, 0);
   // A narrowing says none.

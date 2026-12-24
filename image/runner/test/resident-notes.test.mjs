@@ -17,7 +17,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const NOW = Date.parse("2026-12-24T10:00:00Z");
 const NOTE = { title: "How are the tests run?", text: "npm test", sources: ["package.json"] };
 
-function resident({ members = ["github:acme/web"] } = {}) {
+function resident({ members = ["github:acme/web"], unread = false } = {}) {
 	const root = tempDir("resident-notes-");
 	const [pagesDir, inboxDir] = ["pages", "inbox"].map((name) => join(root, name));
 	for (const dir of [pagesDir, inboxDir]) mkdirSync(dir);
@@ -28,7 +28,7 @@ function resident({ members = ["github:acme/web"] } = {}) {
 	const clock = { now: NOW };
 	const worker = makeResidentNotes({
 		redis: { get: async (key) => valkey.get(key) ?? null, set: async (key, value) => void valkey.set(key, value) }, store: { keep: async (note) => (kept.some((one) => one.id === note.id) ? "known" : (kept.push(note), "kept")) },
-		projects: () => [{ id: "web", members }], serves: () => true, readRepository: async ({ paths }) => ({ state: "read", files: new Map(paths.map((path) => [path, "a".repeat(40)])) }), now: () => clock.now,
+		projects: () => [{ id: "web", members }], serves: () => true, readRepository: async ({ paths }) => (unread ? { state: "unread", why: "refused" } : { state: "read", files: new Map(paths.map((path) => [path, "a".repeat(40)])) }), now: () => clock.now,
 	});
 	return { root, pagesDir, inboxDir, seen, kept, clock, call: async (args) => { const got = await seen.tools[0].execute("id", args); return { error: got.isError === true, text: got.content[0].text }; }, pass: () => worker.sync({ name: "desk", project: "web", file: readResidentNotesFile(pagesDir), inbox: inboxDir }), file: () => JSON.parse(readFileSync(join(pagesDir, "notes.json"), "utf8")).notes };
 }
@@ -67,6 +67,21 @@ test("a session that never ends uses its file again: notes stand beside the ones
 	assert.equal(r.kept.length, 6, "the three that waited, a day later");
 });
 
+test("a note its worker cannot read the files of holds its place for three tries and no longer, and one that has its answer holds none", async () => {
+	const r = resident({ unread: true });
+	for (const title of ["One?", "Two?", "Three?"]) await r.call({ ...NOTE, title });
+	await r.pass();
+	assert.match((await r.call({ title: "Good?", text: "x" })).text, /3 notes wait for your worker already/);
+	for (let i = 0; i < 2; i++) { r.clock.now += 3_600_000; await r.pass(); }
+	assert.match((await r.call({})).text, /could not be read in three tries.*without sources/);
+	assert.equal((await r.call({ title: "Good?", text: "x" })).error, false);
+	await r.call({ ...NOTE, title: "Four?" });
+	await r.pass();
+	assert.deepEqual([r.kept.map((n) => n.title), r.file().length], [["Good?"], 2]);
+	await r.call({ title: "Fine?", text: "x" });
+	assert.deepEqual(r.file().map((n) => n.title), ["Four?", "Fine?"], "the kept one gave its place up, though the other waits still");
+});
+
 test("what its worker would refuse is refused here with a word, and what its worker said is said again", async () => {
 	const r = resident({ members: ["github:acme/web", "github:acme/api"] });
 	for (const [args, word] of [[{ ...NOTE, text: "a\u200bb" }, /U\+200B/], [{ ...NOTE, about: "" }, /about must be/], [{ ...NOTE, about: 3 }, /about must be/], [{ ...NOTE, id: "x" }, /a note is/], [{ title: "x" }, /text must be/], [null, /a note is/]]) {
@@ -85,7 +100,7 @@ test("what its worker would refuse is refused here with a word, and what its wor
 	fs.rmSync(join(r.inboxDir, "notes.json"));
 	writeFileSync(join(r.inboxDir, "notes.json"), JSON.stringify({ version: 1, at: "x", refused: "no" }));
 	assert.match((await r.call({})).text, /refused your last notes\.json: no/);
-	for (const why of ["hidden", "no-member", "no-source", "not-here", "unread", "limited", "known", "full", "invalid"]) assert.ok(NOTE_WHY_WORDS[why], why);
+	for (const why of ["hidden", "gap", "no-member", "no-source", "not-here", "unread", "unreadable", "limited", "known", "full", "invalid"]) assert.ok(NOTE_WHY_WORDS[why], why);
 	assert.match(notesAnswerWords({ about: [], today: null, results: [{ why: "constructor" }] }), /not kept: refused/);
 });
 

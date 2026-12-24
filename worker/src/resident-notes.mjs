@@ -18,13 +18,20 @@
  * `RESIDENT_NOTE_LOOKS_A_DAY` files judged, so a resident that writes a new file every minute costs its forge no more than that. Both are
  * counted in Valkey by the resident's name, before what they count, so neither a restart, a new container nor another worker starts them again.
  *
+ * A note without sources asks no forge and no folder, so it takes none of the looks and none of them holds it back.
+ *
  * READ ONCE. The digest of the file's text is kept with what became of each note, so the same file asks nothing again. A note the day had no
  * room for, or whose files could not be read, stays open and is judged again, alone: after midnight UTC, or an hour later. Removing the
  * file forgets it, and never the day's counts.
  *
+ * NOT TRIED FOR EVER. `serves` asks about a forge, and its credential may not reach the one repository: files that could not be read
+ * `RESIDENT_NOTE_TRIES` times, an hour apart, settle their note as `unreadable`, which frees its place. The tries are the note's own and
+ * stand in the record by its digest, so a restart, another worker or a note written beside it neither starts them again nor brings one forward.
+ *
  * NOT IN THE SUPERVISOR'S TICK: a forge may take minutes, so the pass that finds the file does not wait. One judgment at a time for a
  * resident, and nothing is kept or answered once this worker lost its lease (`held`). Never throws.
  */
+import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { judgeNote } from "./knowledge-collect.mjs";
@@ -39,6 +46,8 @@ export const RESIDENT_NOTES_VERSION = 1;
 export const RESIDENT_NOTES_A_DAY = NOTES_LIMITS.notes;
 export const RESIDENT_NOTE_LOOKS_A_DAY = 20;
 export const RESIDENT_NOTES_RETRY_MS = 60 * 60_000;
+/** How often a note's files are tried before it is settled as `unreadable`. */
+export const RESIDENT_NOTE_TRIES = 3;
 /** The answers a note is judged again after: the day's room, and files nobody could read. */
 export const RESIDENT_NOTES_OPEN = Object.freeze(["limited", "unread"]);
 
@@ -54,6 +63,10 @@ function memberOfNote(about, members) {
 	if (about === undefined) return members.length === 1 ? members[0] : null;
 	return members.find((member) => memberKey(member) === memberKey(about)) ?? null;
 }
+/** One note of one project, about one member: what its tries are counted by. A digest, so none of its words stand in Valkey here. */
+const noteDigest = (project, member, note) => createHash("sha256").update(JSON.stringify([project, member, note.title, note.text, note.sources])).digest("hex").slice(0, 32);
+/** `{ [digest]: { n, at } }` as it was kept, and nothing of another shape. */
+const triesOf = (kept) => new Map(Object.entries(kept !== null && typeof kept === "object" ? kept : {}).filter(([, t]) => Number.isSafeInteger(t?.n) && t.n > 0 && Number.isSafeInteger(t.at)));
 const fieldsOf = (member) => (isAbsolute(member) ? { folder: member } : { repo: member });
 
 /**
@@ -91,26 +104,44 @@ export function makeResidentNotes({ redis, store, projects, serves, readReposito
 	}
 
 	async function judge({ name, project, members, file, redact, state, held }) {
-		const again = state.digest === file.digest && state.project === project && Array.isArray(state.results) && state.results.length === file.notes.length;
-		if (again && (state.retryAt === null || state.retryAt > now())) return state;
-		const results = file.notes.map((_, i) => (again && !RESIDENT_NOTES_OPEN.includes(state.results[i].why) ? state.results[i] : null));
-		const next = { ...state, project, digest: file.digest, results };
+		const same = state.digest === file.digest && state.project === project && Array.isArray(state.results) && state.results.length === file.notes.length;
+		if (same && (state.retryAt === null || state.retryAt > now())) return state;
+		const results = file.notes.map((_, i) => (same && !RESIDENT_NOTES_OPEN.includes(state.results[i].why) ? state.results[i] : null));
 		const midnight = Date.parse(`${state.day}T00:00:00Z`) + DAY_MS;
-		if (state.looks >= RESIDENT_NOTE_LOOKS_A_DAY) return { ...next, results: results.map((r) => r ?? { why: "limited" }), retryAt: midnight };
-		next.looks += 1;
-		await write(name, { ...next, digest: null, results: null, retryAt: null });
-
 		const about = file.notes.map((note) => memberOfNote(note.about, members));
+		const own = file.notes.map((note, i) => noteDigest(project, about[i], note));
+		// What was tried of the notes that stand in the file now, and of no others.
+		const tries = new Map([...triesOf(state.tries)].filter(([key]) => own.includes(key)));
+		const before = new Map(tries);
+		const next = { ...state, project, digest: file.digest, results };
+		const save = () => { next.tries = Object.fromEntries(tries); return write(name, { ...next, digest: null, results: null, retryAt: null }); };
+		/** The notes whose files are to be read now. */
+		const asks = [];
+		for (const [i, note] of file.notes.entries()) {
+			if (results[i] !== null || about[i] === null || note.sources.length === 0) continue;
+			const { n = 0, at = 0 } = before.get(own[i]) ?? {};
+			if (n >= RESIDENT_NOTE_TRIES) results[i] = { why: "unreadable" };
+			else if (n > 0 && at <= now() && now() - at < RESIDENT_NOTES_RETRY_MS) results[i] = { why: "unread" };
+			else if (state.looks >= RESIDENT_NOTE_LOOKS_A_DAY) results[i] = { why: "limited" };
+			else asks.push(i);
+		}
 		const read = new Map();
-		for (const member of new Set(about)) {
-			const paths = [...new Set(file.notes.flatMap((note, i) => (results[i] === null && about[i] === member ? note.sources : [])))];
-			if (member !== null && paths.length > 0) read.set(member, await filesOf(member, paths));
+		if (asks.length > 0) {
+			next.looks += 1;
+			await save();
+			for (const member of new Set(asks.map((i) => about[i]))) read.set(member, await filesOf(member, [...new Set(asks.filter((i) => about[i] === member).flatMap((i) => file.notes[i].sources))]));
 		}
 		for (const [i, note] of file.notes.entries()) {
 			if (results[i] !== null) continue;
 			const member = about[i];
 			if (member === null) { results[i] = { why: "no-member" }; continue; }
 			const at = note.sources.length > 0 ? read.get(member) : { files: null };
+			if (at.why === "unread") {
+				const n = (before.get(own[i])?.n ?? 0) + 1;
+				tries.set(own[i], { n, at: now() });
+				results[i] = { why: n < RESIDENT_NOTE_TRIES ? "unread" : "unreadable" };
+				continue;
+			}
 			if (at.why !== undefined) { results[i] = { why: at.why }; continue; }
 			const judged = judgeNote(note, { project, runId: residentOrigin(name), member: fieldsOf(member), files: at.files, redact });
 			if (judged.why !== undefined) { results[i] = { why: judged.why }; continue; }
@@ -119,13 +150,14 @@ export function makeResidentNotes({ redis, store, projects, serves, readReposito
 			if (!held() || stopped.signal.aborted) return null;
 			// Counted before it is kept: a worker that stops between the two gives the resident one note less, never one more.
 			next.kept += 1;
-			await write(name, { ...next, digest: null, results: null, retryAt: null });
+			await save();
 			const got = await store.keep(judged.note);
 			if (got === "kept") results[i] = { kept: true };
 			else { next.kept -= 1; results[i] = { why: got }; }
 		}
-		const whys = results.map((r) => r.why);
-		next.retryAt = whys.includes("unread") ? now() + RESIDENT_NOTES_RETRY_MS : whys.includes("limited") ? midnight : null;
+		next.tries = Object.fromEntries(tries);
+		const again = results.flatMap((r, i) => (r.why === "unread" ? [tries.get(own[i]).at + RESIDENT_NOTES_RETRY_MS] : r.why === "limited" ? [midnight] : []));
+		next.retryAt = again.length > 0 ? Math.min(...again) : null;
 		return next;
 	}
 
@@ -155,12 +187,12 @@ export function makeResidentNotes({ redis, store, projects, serves, readReposito
 				let state = await stateOf(name);
 				if (file.absent) {
 					if (typeof state.digest === "string" && held()) {
-						state = { ...state, digest: null, results: null, retryAt: null };
+						state = { ...state, digest: null, results: null, retryAt: null, tries: {} };
 						await write(name, state);
 					}
 				} else {
 					const next = await judge({ name, project, members, file, redact: makeRedactor({ values: secretValues }), state, held });
-					// Stopped, or no longer this worker's: what was read says nothing.
+					// Stopped, or no longer this worker's: what was read says nothing, and a read cut short was no try.
 					if (next === null || stopped.signal.aborted || !held()) return { skipped: true };
 					if (next !== state) {
 						await write(name, next);

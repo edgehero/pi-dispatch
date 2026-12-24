@@ -51,14 +51,18 @@ export const unreadableIn = (text) => outOfSight(asSeen(text));
 /** On one line, and all of it in sight. */
 const inSight = (line) => !/[\r\n\t]/.test(line) && outOfSight(line) === null;
 
+/** The words of an answer or a note that a person reads, each with what it is. */
+const wordsOf = ({ title, text, folder, sources = [] }) => [["The title", title], ["The text", text], ["The folder's name", folder], ...sources.map((s, i) => [`The path of source ${i + 1}`, typeof s === "string" ? s : s?.path])].filter(([, words]) => typeof words === "string");
 /** Why an answer, or a note, is not one a person can have read whole, in words that name the field, or null. For what is WRITTEN: what is stored already is held back by its hidden characters alone (`freshnessOf`). */
-export function outOfSightIn({ title, text, folder, sources = [] }) {
-	for (const [what, words] of [["The title", title], ["The text", text], ["The folder's name", folder], ...sources.map((s, i) => [`The path of source ${i + 1}`, typeof s === "string" ? s : s?.path])]) {
-		const why = typeof words === "string" ? unreadableIn(words) : null;
+export function outOfSightIn(answer) {
+	for (const [what, words] of wordsOf(answer)) {
+		const why = unreadableIn(words);
 		if (why !== null) return `${what} has ${why}.`;
 	}
 	return null;
 }
+/** The same as a closed word, for a record: `hidden` for a character nobody sees, `gap` for the spaces or empty lines that put words out of sight, or null. */
+export const outOfSightWord = (answer) => (outOfSightIn(answer) === null ? null : wordsOf(answer).some(([, words]) => hiddenIn(words) !== null) ? "hidden" : "gap");
 
 /** A path as git names one, whatever it is spelled with: what `isSourcePath` holds to the rule of what nobody sees as well. */
 export function isPathShape(path) {

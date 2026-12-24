@@ -123,7 +123,7 @@ to four files it rests on.
 - **A note reaches no job.** It waits for a person, who adopts it, changes and adopts it, or dismisses it.
 - **Nothing the agent wrote is believed.** The worker reads the notes after a completed run, checks their size and shape, takes out
   credentials it knows, and looks up each file in the commit the run started from. A note about a file that is not in that commit
-  is dropped, and so is one with a character nobody sees (`hidden` on the run's record). A bad file of notes never fails the run.
+  is dropped, and so is one with a character nobody sees (`hidden` on the run's record), or with more than 8 spaces or two empty lines in a row (`gap`). A bad file of notes never fails the run.
 - **It runs out.** A project holds 100 open notes for 30 days each. When it is full, new notes are dropped and the old ones stay. The same note is not
   proposed again for 30 days after you adopted or dismissed it.
 - **If a file changed since the run read it**, the preview of Adopt says so. You then agree to the answer with the file as it is now.

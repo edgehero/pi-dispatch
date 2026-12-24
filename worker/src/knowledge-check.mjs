@@ -45,7 +45,9 @@ const lastGood = (rows) => rows.reduce((at, row) => Math.max(at, row.at ?? -1), 
 export function makeKnowledgeCheck({ looks, host, answers, projects, serves, readRepository, hasFolder = folderIsHere, readFolder = readFolderFiles, renewMs = KNOWLEDGE_CLAIM_MS / 4, now = Date.now, log = () => {} }) {
 	const stopped = new AbortController();
 	const timers = [];
-	/** The repositories and folders an ask is being read of. A lane that is being swept needs no such word: its claim is held. */
+	/** The lanes this host is sweeping. A claim says so to the others; this one asks its disk before it claims, and a mount that is gone never answers. */
+	const sweeping = new Set();
+	/** The repositories and folders an ask is being read of. */
 	const asking = new Set();
 	/** Whether a tick waits for Valkey's word of the asks: the next would only wait beside it. */
 	let listing = false;
@@ -120,6 +122,12 @@ export function makeKnowledgeCheck({ looks, host, answers, projects, serves, rea
 	}
 
 	async function sweepLane(lane, named) {
+		if (sweeping.has(lane)) return 0;
+		sweeping.add(lane);
+		try { return await sweepOnce(lane, named); } finally { sweeping.delete(lane); }
+	}
+
+	async function sweepOnce(lane, named) {
 		const sources = await hereOf(named);
 		if (dueOf(sources, await looks.read(), now()).length === 0) return 0;
 		const claim = await looks.claim(lane);

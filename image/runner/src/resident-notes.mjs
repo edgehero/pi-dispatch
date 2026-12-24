@@ -16,10 +16,12 @@ export const NOTE_ABOUT_BYTES = 1024;
 /** The worker's closed words of why a note was not kept (resident-notes.mjs there), as a model reads them. */
 export const NOTE_WHY_WORDS = Object.freeze({
 	hidden: "it has a character nobody sees",
+	gap: "it has more than 8 spaces or more than two empty lines in a row, which puts what follows out of sight; take them out",
 	"no-member": "say in `about` which repository or folder of the project it is about",
 	"no-source": "one of its sources is no plain file there",
 	"not-here": "its worker cannot read the files of that repository or folder; propose it without sources",
 	unread: "its files could not be read; your worker tries again in an hour",
+	unreadable: "its files could not be read in three tries, an hour apart, and your worker tries no more; propose it without sources, or again another day",
 	limited: "the day has no room for more; your worker looks at it again after midnight UTC",
 	known: "a person has it already, or decided on it",
 	full: "the project has 100 notes nobody decided on yet",
@@ -67,15 +69,19 @@ export function notesAnswerWords(answer) {
 	return lines.join(" ");
 }
 
-/** What `notes.json` holds now that its worker has not settled, for the next note to stand beside. */
+/** What a note still waits for: the day's room, or files that could not be read yet. */
+const OPEN = new Set(["limited", "unread"]);
+
+/** What `notes.json` holds now that its worker has not settled, for the next note to stand beside. One that has its answer gives its place up. */
 function waiting(pagesDir, answer, fs) {
 	let text;
 	try { text = fs.readFileSync(join(pagesDir, NOTES_FILE), "utf8"); } catch { return []; }
-	if (answer?.settled === true && answer.digest === createHash("sha256").update(text).digest("hex")) return [];
+	const judged = typeof answer?.digest === "string" && answer.digest === createHash("sha256").update(text).digest("hex");
+	if (judged && answer.settled) return [];
 	try {
 		const raw = JSON.parse(text);
 		// A file the worker refuses is replaced: nothing in it waits for anything.
-		return raw?.version === 1 && Array.isArray(raw.notes) && raw.notes.length <= NOTES_MAX && raw.notes.every((note) => residentNoteProblem(note) === null) ? raw.notes : [];
+		return raw?.version === 1 && Array.isArray(raw.notes) && raw.notes.length <= NOTES_MAX && raw.notes.every((note) => residentNoteProblem(note) === null) ? raw.notes.filter((_, i) => !judged || answer.results.length !== raw.notes.length || OPEN.has(answer.results[i].why)) : [];
 	} catch {
 		return [];
 	}
