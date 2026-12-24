@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1b4720bd0fe239bcbeb2439243e8b4b7eac0cc84ee62ed1dfdaf7d2eda25b7d4";
+export const PULSE_CSS_SHA256 = "5a159bea06fe9a9caa3cfd7c3a2a39202711dea6ec5c400fb906dd422ca79fbd";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -980,7 +980,7 @@ a.chip { text-decoration: none; }
 
 /* a story with whole times, and tables */
 .wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); overflow-wrap: anywhere; }
-.wt-wrap { margin: 0 -6px -4px; padding: 0 6px 4px; overflow-x: auto; }  /* room around its rows for the ring of one whose preview is open */
+.wt-wrap { position: relative; margin: 0 -6px -4px; padding: 0 6px 4px; overflow-x: auto; }  /* its place holds a cell's words for a screen reader (.sr), which else stand past the page's edge */  /* room around its rows for the ring of one whose preview is open */
 tr.tk--asked { outline-offset: 2px; }
 .wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
 .wt th { padding: 6px 10px; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-align: left; text-transform: uppercase; white-space: nowrap; }
@@ -1750,6 +1750,7 @@ input.cst-n { width: 76px; }
 .wl2 > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
 .wl2 > span:nth-child(2) .wf-ptag { justify-self: start; }
 .wl2 small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.wl2 .code, .vn-p .code { white-space: normal; overflow-wrap: anywhere; }  /* a long job id and a command wrap in their row */
 .vn-w { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .vn-w .ic { width: 13px; height: 13px; }
 .vn-w--enforced { background: var(--ok-tint); color: var(--ok-ink); }
