@@ -230,7 +230,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.keys(OLD_RUN_PANELS)].sort(), "and those of #1360, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -247,6 +247,9 @@ const OLD_PANELS_1360 = Object.freeze({
   sandboxes: { "p-sb-run": "p-wsb-kept", "p-sb-new": "p-wsb-fresh", "p-sb-open": "p-wsb-open", "p-sb-kept": "p-wsb-kept", "p-sb-browser": "p-wsb-how" },
   "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
 });
+
+/** The panels a run's page still has and leaves empty while the run is in line, where each drew a line of its own before issue #1360. */
+const IN_LINE_PANELS = Object.freeze(["p-chat", "p-transcript", "p-workspace"]);
 
 /** The panels a run's page drew before issue #1360, each with what took its part on an ended run's page, and on that of one at work (null: nothing it draws). */
 const OLD_RUN_PANELS = Object.freeze({
@@ -270,6 +273,11 @@ test("issue #1360: a run's old panel anchors land on what took their part on the
   }
   // Why a run was refused, and its host, were two cards and are one.
   for (const id of ["p-outcome", "p-why", "p-host"]) assert.equal(lands(refused, id), "#p-wrl-refused", id);
+  // In line, what it says of its chat, its transcript and its workspace is one line, for both; what a person answers has the terminal's way beside it.
+  for (const role of ["operator", "viewer"]) for (const id of IN_LINE_PANELS) assert.equal(lands(page(`panels/run-live-lock.${role}`), id), "#p-wrl-state", `${id}, in line, for the ${role}`);
+  for (const id of ["p-transcript", "p-workspace"]) assert.equal(lands(live, id), `#${id}`, `${id}: at work, its own`);
+  assert.equal(lands(page("panels/run-asks.operator"), "p-terminal"), "#p-chat");
+  assert.equal(lands(page("panels/run-live-refused.operator"), "p-workspace"), "#p-wrl-refused");
   // The links other surfaces wrote: a kept file's comment on the forge, the workspace, and the form that runs it again.
   for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });
