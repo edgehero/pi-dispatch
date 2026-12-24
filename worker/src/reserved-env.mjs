@@ -204,3 +204,11 @@ export const CONTAINER_ENV_NAMES = new Set([
  * buildContainerEnv after both loops as the backstop.
  */
 export const RUNNER_ENV_NAMES = new Set(["PI_DISPATCH_CHILD_LEDGER", "PI_DISPATCH_PRICE_TABLE", "PI_DISPATCH_RUNNER_PID"]);
+
+/** The names `PI_FORWARD_ENV` lists: split on commas, trimmed, none empty. What a list may hold is `forwardEnvList`'s to judge (config.mjs). */
+export function forwardedEnvNames(raw) {
+	return String(raw ?? "")
+		.split(",")
+		.map((name) => name.trim())
+		.filter((name) => name !== "");
+}

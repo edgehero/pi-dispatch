@@ -3,11 +3,13 @@
  * while its question waits, for how long pi keeps its place, and what an answer does. The worker that holds the sandbox says it
  * (`question-pause-store.mjs`), in closed words and times, so every role reads the same line; Keep a day longer and Free it now are an
  * operator's. A question no worker says anything of has none: its run ended, as every run did before.
+ *
+ * Issue #1360: the same line, in the same words, on the page of the run that waits and in Sandboxes' list of every one that does.
  */
 import { PAUSE_ASKS_MAX, PAUSE_TOTAL_MAX_MS, SHARED_LOCK_WAIT_MS } from "@edgehero/pi-dispatch/question-pause";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { ageText, plural } from "./panels/common.mjs";
+import { ageText, canAct, plural } from "./panels/common.mjs";
 
 /** The line's fixed words, for the ledger and the tests. */
 export const PAUSE_WORDS = Object.freeze({
@@ -19,13 +21,16 @@ export const PAUSE_WORDS = Object.freeze({
   restart: "Its worker is about to restart, which closes the sandbox. The answer then starts a new run.",
   asleep: "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.",
   keys: "A paused container runs nothing, so nothing can use the keys in it. They do stay there while it waits.",
+  sent: "The answer was sent, and its worker has not taken it yet. pi wakes when it does.",
+  ending: "Nobody answers it any more, so its sandbox closes in a moment.",
+  unread: "Whether its sandbox waits for an answer could not be read. The next refresh tries again.",
 });
 
 /** Why a sandbox closed, or why a question's run never waited in one, by the worker's own word for it. */
 export const PAUSE_WHY_WORDS = Object.freeze({
   time: "",
   freed: "A person freed it.",
-  stopped: "Its worker stopped or restarted, which closes every paused sandbox.",
+  stopped: "Its run was cancelled, or its worker stopped or restarted. Either closes a paused sandbox.",
   memory: "A job needed the memory it held.",
   disk: "The disk of its machine is all but full.",
   changed: "Its automation was changed, turned off or taken away while it waited.",
@@ -59,6 +64,34 @@ export const waitsPaused = (p, view) => pauseAt(p, view)?.live === true;
 /** What has to be over on its task before question `p` can be answered (issue #1571, approval-first.mjs), or null: not where its sandbox still waits for the answer. */
 export const comesFirst = (p, view) => (p?.first === undefined || p.reason === "awaiting-approval" || waitsPaused(p, view) ? null : p.first);
 
+/**
+ * The wait of the run a page is of (issue #1360), from that page's data, `{ pause, own }`, or null for none: `questionPauses.of` is the
+ * page's run and `byRun` what the worker says of it. `own` is false where a recovery of it waits, whose own page this is not. A run
+ * whose job ended waits for nothing, whatever a word of up to a minute ago says.
+ */
+export function runPauseOf(data) {
+  const of = data?.questionPauses?.of;
+  const pause = typeof of === "string" ? data.questionPauses.byRun?.[of] ?? null : null;
+  if (pause === null || pause.live !== true) return null;
+  const record = data.run?.record ?? null, job = data.chat?.jobState ?? null;
+  if (record === null ? !["completed", "failed"].includes(job) : job === "active") return { pause, own: true };
+  return record?.reason === "recovery-enqueued" ? { pause, own: false } : null;
+}
+
+/** Whether a question of `state` was closed with no answer (withdrawn, closed, too old, or another took its place), which its worker sees within a second. */
+export const askEnded = (state) => typeof state === "string" && !["open", "answered", "claimed"].includes(state);
+
+/**
+ * How a live wait stands, one word for the line, the page's title and its badge: the worker's own state, but `line` for one that holds
+ * for no other job, `sent` for an answer its worker has not looked at, `ending` for a question closed with none, and `waking` once pi
+ * goes on. `answered`, `held` and `ended` as `pauseLineHtml`'s.
+ */
+export function pauseStandsAs(pause, { answered = false, held = false, ended = false } = {}) {
+  if (ended && pause.live === true && pause.state !== "waking") return "ending";
+  if (pause.state === "paused" && answered) return held ? "line" : "sent";
+  return pause.state === "turn" && (pause.hold === "fleet" || pause.hold === "restart") ? "line" : pause.state;
+}
+
 /** What is left of a wait, as the card says it: "12 minutes", "19h", "23h 34m". */
 const leftText = (ms) => (ms < 60_000 ? "less than a minute" : ms < 3_600_000 ? plural(Math.floor(ms / 60_000), "minute") : ageText(ms).replace(/ 0[mh]$/, ""));
 
@@ -69,8 +102,9 @@ const line = (tag, tone, title, text, act = null) => html`<ul class="wq-lines"><
  * one question was asked, `you` whether the reader may answer (else it speaks of whoever does), `acts` whether its buttons are drawn,
  * `working` that the run that waited is running, the one place where what became of an answered wait is said, `answered` that an
  * answer is in line for it already, and `held` that pi-dispatch is paused, so that no worker takes that answer before it is resumed.
+ * `alone` where nothing else says that an answer was sent: the line then does. `ended` that the question was closed with no answer (`askEnded`).
  */
-export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false } = {}) {
+export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false, alone = false, ended = false } = {}) {
   if (pause === null || pause === undefined) return null;
   const s = several ? "s" : "";
   const answer = you ? "Your answer" : "An answer";
@@ -84,8 +118,9 @@ export function pauseLineHtml(pause, { id = null, now, several = false, you = tr
     const moved = Number.isSafeInteger(pause.moved) && pause.moved > 0 ? `The default branch got ${plural(pause.moved, "commit")} while it waited. pi reads ${pause.moved === 1 ? "that" : "those"} first.` : "In the same conversation, from where it stopped.";
     return line("Working", "running", `pi goes on with ${you ? "your answer" : "the answer"}${s}`, moved);
   }
+  if (pauseStandsAs(pause, { ended }) === "ending") return line("Closing", "idle", "Its question is closed", PAUSE_WORDS.ending);
   // Sent, and its worker has not looked yet: what it does next is said where the answer stands.
-  if (answered && pause.state === "paused" && !held) return null;
+  if (pauseStandsAs(pause, { answered, held }) === "sent") return alone ? line("Answered", "idle", `pi goes on with ${you ? "your answer" : "the answer"}${s}`, PAUSE_WORDS.sent) : null;
   // It waits for no other job: nothing starts while the fleet is paused, and nothing goes on in a worker about to restart.
   const hold = pause.state === "paused" ? (answered && held ? "fleet" : null) : pause.state === "turn" ? pause.hold : null;
   if (hold === "fleet" || hold === "restart") return line("In line", "parked", place, `${PAUSE_WORDS[hold]}${last}`, both);
@@ -103,4 +138,13 @@ export function pauseLineHtml(pause, { id = null, now, several = false, you = tr
   if (pause.state === "none") return why === null ? null : line("Not paused", "idle", "Its run ended as it asked", `${why} ${starts}`);
   const title = several ? `${you ? "Your" : "Its"} questions stay open` : `${you ? "Your" : "Its"} question stays open`;
   return line(pause.why === "time" ? "Time is over" : "Closed", "attention", title, `The sandbox is closed. ${why ? `${why} ` : ""}${starts}`);
+}
+
+/**
+ * The line for `pause` with, under it, what holds the keys while it waits: what a task's page, its run's page and Sandboxes draw. `view`
+ * is the reader's (its role, its clock, whether it acts), and `over` the rest of `pauseLineHtml`'s, `held` first of all: the page's own read.
+ */
+export function pauseHtml(pause, view, over = {}) {
+  const line = pauseLineHtml(pause, { now: view.now, you: view.role === "operator", acts: canAct(view), ...over });
+  return line === null ? null : html`${line}${pause.live && !["asleep", "waking"].includes(pause.state) ? html`<p class="wf-sys__l">${PAUSE_WORDS.keys}</p>` : null}`;
 }

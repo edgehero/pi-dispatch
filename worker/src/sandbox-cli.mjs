@@ -33,6 +33,8 @@ export async function runSandbox(argv = [], { env = process.env, deps = {} } = {
 		resolveJobUser,
 		// Issue #452, gate round 2: the keeper check an egress-armed podman open asks first. Seamed like `resolveJobUser`.
 		keeperCheck,
+		// Issue #1360: whether a host port to publish is taken. Seamed, so no test listens on a real port.
+		portInUse,
 		now = () => Date.now(),
 	} = deps;
 
@@ -177,6 +179,7 @@ export async function runSandbox(argv = [], { env = process.env, deps = {} } = {
 		spawnNetwork,
 		...(resolveJobUser ? { resolveJobUser } : {}),
 		...(keeperCheck ? { keeperCheck } : {}),
+		...(portInUse ? { portInUse } : {}),
 		// Issue #918: a sandbox opened outside the deployment folder cannot clear a private endpoint grant a gone network left.
 		onGrantsUnchecked: (dir) => err(`warning: ${dir} is not here, so whether a private endpoint grant left by a job network that is gone sits in this sandbox's subnet could not be checked; open it from the deployment folder (or with --deployment) to have it cleared first\n`),
 		// Issue #452, gate round 4: a teardown the detach gate refused leaves the session's network, said here with its reason.

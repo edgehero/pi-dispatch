@@ -173,11 +173,11 @@ def facts(pairs, cols=2):
 def cmd(text, label="Copy"):
     return f'<div class="cmd"><code>{E(text)}</code><button class="btn btn--sm" type="button">{label}</button></div>'
 
-def meterrow(label, sub, pct, value, cap, tone=None):
+def meterrow(label, sub, pct, value, cap, tone=None, hold=80):
     tone = tone or ("ok" if pct < .8 else ("attention" if pct < 1 else "failed"))
     bar = (f'<svg class="pbar tone-{tone}" height="10" role="meter" aria-valuenow="{int(pct*100+.5)}" aria-valuemax="100" aria-label="{E(label)} {E(sub)}: {value} of {cap}">'
            f'<rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="{max(min(pct,1)*100,2):.1f}%" height="10" rx="5"/>'
-           f'<line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg>')
+           + (f'<line class="pbar__hold" x1="{hold}%" x2="{hold}%" y1="-3" y2="13"/>' if hold is not None else "") + '</svg>')
     return f'<div class="meterrow"><span class="meterrow__l">{E(label)}{f"<small>{E(sub)}</small>" if sub else ""}</span>{bar}<span class="meterrow__v">{value} <span>/ {cap}</span></span></div>'
 
 def capsule(lab, per, p, H=150):
@@ -234,19 +234,17 @@ def outcome(kind, word, title, nxt, actions):
   <div class="outcome__act">{actions}</div>
 </section>"""
 
-def tx(kind, time, body, tone="", label="", trunc=False, fork=False, forkpoint=False, extra_cls="", line="", outcome=""):
+def tx(kind, time, body, tone="", label="", trunc=False, extra_cls="", line="", outcome=""):
     icons = {"user": "parked", "assistant": "spend", "call": "terminal", "result": "done", "error": "failed", "compaction": "queue",
              "note": "doctor", "restart": "rerun", "skipped": "hourglass", "end": "cancel", "steer": "steer", "skill": "skill"}
     names = {"user": "user", "assistant": "assistant", "call": "tool call", "result": "tool result", "error": "tool result",
              "compaction": "compaction", "note": "note", "restart": "restart", "skipped": "skipped", "end": "end", "steer": "steer", "skill": "skill"}
     cls = {"user": "user", "assistant": "assistant", "error": "error"}.get(kind, kind)
     t = f'<span class="tx__trunc">truncated</span>' if trunc else ""
-    f = f'<a class="btn btn--sm btn--ghost tx__fork" href="#">{ic("git", "ic ic--sm")}Fork from here</a>' if fork else ""
-    extra_cls = (extra_cls + " tx__e--fork").strip() if fork and not forkpoint else extra_cls
-    return f"""<li class="tx__e tx__e--{cls}{' tx__e--forkpoint' if forkpoint else ''}{(' ' + extra_cls) if extra_cls else ''}{(' tone-' + tone) if tone else ''}">
+    return f"""<li class="tx__e tx__e--{cls}{(' ' + extra_cls) if extra_cls else ''}{(' tone-' + tone) if tone else ''}">
   <span class="tx__k">{ic(icons.get(kind, 'doctor'), 'ic ic--sm')}{names.get(kind, kind)}{(' <span class="code">' + label + '</span>') if label else ''}</span>
   <div class="tx__b">{('<p class="tx__line">' + line + '</p>') if line else ''}{('<p class="tx__outcome">' + outcome + '</p>') if outcome else ''}{body}{t}</div>
-  <span class="tx__t">{time}</span>{f}
+  <span class="tx__t">{time}</span>
 </li>"""
 
 HOURLY = [0, 0, 0, 0, 0, 0, 0, 0, .10, .73, .46, .16, .95, .47, 1.57, .79]

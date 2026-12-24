@@ -26,7 +26,7 @@ import { waitSentence } from "../wait-words.mjs";
 import { wfCard } from "./automation-page.mjs";
 import {
   HOSTS_AS_LAST_READ, HOSTS_UNREAD, HOSTS_UNREAD_TEXT, NO_BEAT_READ, RUN_ID_RE, SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, ageText, canAct, clockHtml,
-  everyHostHolds, exactTimeHtml, hostQueuesUnasked, hostsAsLastRead, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, pausesNotRead, plural, progressText, registryPartText,
+  NO_MACHINE_STARTS, everyHostHolds, exactTimeHtml, hostQueuesUnasked, hostsAsLastRead, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, pausesNotRead, plural, progressText, registryPartText,
   registryReadInPart, retryAsideText, schedulesCount, schedulesShort, timeHtml, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline,
 } from "./common.mjs";
 import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
@@ -317,7 +317,7 @@ export function pauseState(s) {
     : partial ? `Part paused: ${paused.length} of ${total} queues are paused${errored.length > 0 ? `, ${errored.length} not read` : ""}`
       : all ? (short ? `Every queue that was read is paused: ${notRead}` : "Everything is paused")
         : notRead !== "" ? `No queue that was read is paused: ${notRead}`
-          : everyHostHolds(s) ? "No machine starts a new job: their disks are nearly full" : "Running: nothing is paused";
+          : everyHostHolds(s) ? NO_MACHINE_STARTS : "Running: nothing is paused";
   return { title, off: queues.length === 0 || partial || all || errored.length > 0 || short || everyHostHolds(s), paused, partial, all, unknown, pause: !all || unknown, resume: partial || all || unknown };
 }
 /** Pause everything and Resume everything as they apply, or null for a reader who changes nothing. */

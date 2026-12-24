@@ -16,7 +16,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { answeredWith, consumersPublished, discoveryRedis, emptyRedis, noAnswer, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { fleetState } from "../src/console/panels/fleet.mjs";
 import { fleetHead, jobsHead, jobsPause } from "../src/console/panels/jobs.mjs";
-import { overviewHosts } from "../src/console/panels/overview.mjs";
+import { systemPause } from "../src/console/panels/system.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
 import { killSwitchUnreadForms, pausedStateUnknown } from "../src/console/panels/common.mjs";
 import { KILL_SWITCH_UNREAD_TEXT, queueErrorsLine, queueErrorsOf } from "../src/words.mjs";
@@ -2267,7 +2267,7 @@ const panelView = (snapshot, over = {}) => ({ role: "operator", readOnly: false,
 
 // Issue #1035: the bar read `queueCounts` alone, where an errored queue has no row, so over every READ queue paused it
 // said "The fleet is paused" and offered Resume with no Pause; and with no read queue paused, Pause with no Resume.
-test("the Fleet bar and the overview's Hosts head over the five paused states of a fleet with a queue Valkey answered with an error: never the fleet paused over a queue nobody read, the queue named, and both switches whenever a state is not known (#1035)", async () => {
+test("the Fleet bar and System's kill switch over the five paused states of a fleet with a queue Valkey answered with an error: never the fleet paused over a queue nobody read, the queue named, and both switches whenever a state is not known (#1035)", async () => {
   const redis = { on() {}, async get() { return null; }, async mget(...keys) { return keys.map(() => null); }, async smembers() { return []; }, async hgetall() { return {}; }, async zrevrangebyscore() { return []; }, async exists() { return 0; }, disconnect() {} };
   const logsDir = tempDir("pd-1035-bar-");
   // A run on record, so the overview draws its cards and not the first run's checklist.
@@ -2278,10 +2278,10 @@ test("the Fleet bar and the overview's Hosts head over the five paused states of
     Object.assign(state, next);
     const s = await reader.snapshot();
     const bar = String(fleetBar(panelView(s)));
-    const hosts = String(overviewHosts(panelView(s)));
-    assert.ok(hosts.includes("<h2>Machines</h2>"), "the Hosts card is drawn");
+    const hosts = String(systemPause(panelView(s)));
+    assert.match(hosts, /<h2>(?:Pause|Resume) everything<\/h2>/, "the card is drawn");
     // No write control for a viewer, an agent's session or a read-only console, whatever the state.
-    for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.deepEqual([switchForms(fleetBar(panelView(s, over))), switchForms(overviewHosts(panelView(s, over)))], [[], []], JSON.stringify(over));
+    for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.deepEqual([switchForms(fleetBar(panelView(s, over))), switchForms(systemPause(panelView(s, over)))], [[], []], JSON.stringify(over));
     // The queues that start nothing are named only where one does, and Machines offers what Jobs offers.
     assert.ok(!bar.includes("Starts nothing new: ."), bar);
     assert.deepEqual(machinesForms(panelView(s)), switchForms(bar));
@@ -2317,13 +2317,13 @@ test("the Fleet bar and the overview's Hosts head over the five paused states of
 
 // Issue #1035: a console that could not read the deployment drew no Pause on any page, since both pages that draw the
 // kill switch draw it from a snapshot; and over a registry not read whole the bar offered one switch of the two.
-test("without a snapshot Fleet and the overview's Hosts card offer Pause and Resume under their unread sentence to an operator alone, and over a registry read in part or not at all both switches stay (#1035)", async () => {
+test("without a snapshot Fleet and System's Pause everything offer Pause and Resume under their unread sentence to an operator alone, and over a registry read in part or not at all both switches stay (#1035)", async () => {
   // No snapshot: the read failed, or the console started on a Valkey that does not answer.
   for (const snapshot of [null, undefined]) {
     const bar = String(fleetBar(panelView(snapshot)));
-    const hosts = String(overviewHosts(panelView(snapshot)));
+    const hosts = String(systemPause(panelView(snapshot)));
     assert.ok(bar.includes("The deployment&#39;s Valkey could not be read. The next refresh tries again.") && machinesForms(panelView(snapshot)).length === 2, bar);
-    assert.ok(hosts.includes("<h2>Machines</h2>") && hosts.includes(KILL_SWITCH_UNREAD_TEXT), hosts);
+    assert.ok(hosts.includes("<h2>Pause everything</h2>") && hosts.includes(KILL_SWITCH_UNREAD_TEXT), hosts);
     for (const out of [bar, hosts]) {
       assert.deepEqual(switchForms(out), ["fleet-pause", "fleet-resume"], out);
       assert.ok(out.includes(`<p class="banner__t">${KILL_SWITCH_UNREAD_TEXT}</p>`), out);
@@ -2335,9 +2335,9 @@ test("without a snapshot Fleet and the overview's Hosts card offer Pause and Res
     // Gated on who may act, and on nothing else: a viewer, an agent's session and a read-only console get the sentence alone.
     for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }, { role: "unknown" }]) {
       const unreadBar = String(fleetBar(panelView(snapshot, over)));
-      const unreadHosts = String(overviewHosts(panelView(snapshot, over)));
+      const unreadHosts = String(systemPause(panelView(snapshot, over)));
       assert.deepEqual([switchForms(unreadBar), switchForms(unreadHosts), unreadBar.includes(KILL_SWITCH_UNREAD_TEXT), unreadHosts.includes(KILL_SWITCH_UNREAD_TEXT), killSwitchUnreadForms(panelView(snapshot, over))], [[], [], false, false, null], JSON.stringify(over));
-      assert.ok(unreadBar.includes("could not be read") && unreadHosts.includes("<h2>Machines</h2>"));
+      assert.ok(unreadBar.includes("could not be read") && unreadHosts.includes("<h2>Pause everything</h2>"));
     }
     // The one exception: no other card of the overview offers a change with nothing read.
     assert.deepEqual(switchForms(homeYou(panelView(snapshot))), []);
@@ -2354,8 +2354,8 @@ test("without a snapshot Fleet and the overview's Hosts card offer Pause and Res
   const forms = async (next) => {
     how = next;
     const s = await reader.snapshot();
-    for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.deepEqual([switchForms(fleetBar(panelView(s, over))), switchForms(overviewHosts(panelView(s, over)))], [[], []]);
-    return [Boolean(s.queue.fleetDegraded), s.queue.registryReadInPart === true, pausedTitle(panelView(s)), switchForms(fleetBar(panelView(s))), switchForms(overviewHosts(panelView(s)))];
+    for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.deepEqual([switchForms(fleetBar(panelView(s, over))), switchForms(systemPause(panelView(s, over)))], [[], []]);
+    return [Boolean(s.queue.fleetDegraded), s.queue.registryReadInPart === true, pausedTitle(panelView(s)), switchForms(fleetBar(panelView(s))), switchForms(systemPause(panelView(s)))];
   };
   try {
     assert.deepEqual(await forms({}), [false, false, "Running: nothing is paused", ["fleet-pause"], ["fleet-pause"]], "the control: a whole read of a running fleet offers Pause alone");
@@ -2426,11 +2426,11 @@ test("a fleet whose every read queue is paused beside one Valkey answered with a
   };
   try {
     assert.deepEqual([(await reader.snapshot()).queue.pausedState, (await reader.snapshot()).queue.pausedPartial], [false, true]);
-    assert.deepEqual(await offered("system", "p-hosts"), ["fleet-pause", "fleet-resume"], "the System page's Hosts card (the overview's until #1356): resume what is paused, and pause the queue nobody read");
+    assert.deepEqual(await offered("system", "p-ws-pause"), ["fleet-pause", "fleet-resume"], "the System page's kill switch: resume what is paused, and pause the queue nobody read");
     assert.deepEqual([await offered("jobs", "p-wj-head"), await offered("fleet", "p-wf-head")], [["fleet-pause", "fleet-resume"], ["fleet-pause", "fleet-resume"]], "Fleet's two heads");
     // The control: read whole and all paused, Resume alone, as before.
     state["pi-jobs@hostb"] = true;
-    assert.deepEqual(await offered("system", "p-hosts"), ["fleet-resume"]);
+    assert.deepEqual(await offered("system", "p-ws-pause"), ["fleet-resume"]);
     assert.deepEqual([await offered("jobs", "p-wj-head"), await offered("fleet", "p-wf-head")], [["fleet-resume"], ["fleet-resume"]]);
   } finally {
     await reader.dispose();
@@ -2596,7 +2596,7 @@ test("a job waiting on a host queue the registry no longer names keeps its run p
     const got = await renderPage("run", { query: { id: "gh-wait" }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null });
     assert.ok(String(got.html).includes('<body data-page="run"'));
     assert.ok(!String(got.html).includes("No run with this id"), "a stopped host's queue holds it");
-    assert.match(String(got.html), /This job is queued and has not started yet/);
+    assert.match(String(got.html), /<h2>In line<\/h2>[\s\S]*It has not started yet\./);
     // And an id no place holds, with every place read, is the run-not-found page.
     const none = await loadPageData("run", { id: "gh-none" }, { fleet: reader }, { role: "operator" });
     assert.match(String((await renderPage("run", { query: { id: "gh-none" }, session: { name: "ops", role: "operator" }, data: none, readOnly: false, theme: null })).html), /No run with this id/);
@@ -2623,7 +2623,8 @@ test("createFleetReader: a page's planner checks share one queue discovery and o
 
 test("a job on a queue made after the kept discovery is found, never called absent: a miss is asked again over a scan started after the question (#737)", async () => {
   const { loadPageData, renderPage } = await import("../src/console/pages.mjs");
-  const { runDocument } = await import("../src/console/run-api.mjs");
+  const { chatFactsOf, runDocument } = await import("../src/console/run-api.mjs");
+  const { waitsForMachine } = await import("../src/console/panels/common.mjs");
   const clock = { now: AT };
   const counts = {};
   const held = { "pi-jobs": {} };
@@ -2650,7 +2651,7 @@ test("a job on a queue made after the kept discovery is found, never called abse
     assert.equal(counts.scan, 2);
     const got = await page("gh-local-1");
     assert.equal(got.status, 200, "a queued job's page");
-    assert.match(String(got.html), /This job is queued and has not started yet/);
+    assert.match(String(got.html), /<h2>In line<\/h2>[\s\S]*It has not started yet\./);
     assert.equal((await runDocument(reader, "gh-local-1")).doc?.state, "queued", "and /api/run");
     const check = await reader.parkedAnswerCheck("gh-local-1");
     assert.ok(!check.unreachable && !/no longer holds/.test(check.refusal ?? ""), JSON.stringify(check));
@@ -2671,7 +2672,12 @@ test("a job on a queue made after the kept discovery is found, never called abse
     // A caller that does not need an absence is answered not whole, and nothing is scanned for it.
     const quiet = counts.scan;
     assert.equal((await reader.jobStatus("gh-n1", { tellAbsent: false })).found, null);
+    assert.equal((await chatFactsOf(reader, "gh-n1", { jobId: "gh-n1", outcome: "failed" }, { searchNewer: "none" })).found, null);
     assert.equal(counts.scan, quiet);
+    // Issue #1360: a record that says its run waits for its machine is one of before once the job is gone, which takes the absence.
+    const lost = { jobId: "gh-n1", outcome: "failed", reason: "container-detached", hostWait: "disk-full" };
+    const chat = await chatFactsOf(reader, "gh-n1", lost, { searchNewer: "none" });
+    assert.deepEqual([chat.found, waitsForMachine({ run: { record: lost }, chat })], [false, false]);
   } finally {
     await reader.dispose();
   }

@@ -3,6 +3,7 @@ import * as nodeFs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, resolve, win32 } from "node:path";
 import { sandboxOpenFields } from "./opener-protocol.mjs";
+import { publishPorts } from "./sandbox-publish.mjs";
 import { trustedChain } from "./service-env.mjs";
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -86,15 +87,18 @@ export function quoteSandboxArg(value) {
 export function quotePowerShellArg(value) { return `'${String(value).replaceAll("'", "''")}'`; }
 export function sandboxCommand(input, fields) {
 	const config = validateSandboxHosts(input);
-	const { verb, id, host } = sandboxOpenFields(fields);
+	const { verb, id, host, publish } = sandboxOpenFields(fields);
 	const mapping = Object.hasOwn(config.hosts, host) ? config.hosts[host] : null;
 	if (!mapping) throw new Error("the opener host is unknown; import the approved Fleet host configuration first");
-	const command = [mapping.nodePath, mapping.cliPath, "sandbox", id, ...(verb === "attach" ? ["--attach"] : []), "--deployment", mapping.deployment, "--expected-host", host];
+	const command = [mapping.nodePath, mapping.cliPath, "sandbox", id, ...(verb === "attach" ? ["--attach"] : []), ...(publish === undefined ? [] : ["--publish", publish]), "--deployment", mapping.deployment, "--expected-host", host];
 	const remoteScript = mapping.shell === "powershell" ? `& ${command.map(quotePowerShellArg).join(" ")}; exit $LASTEXITCODE` : command.map(quoteSandboxArg).join(" ");
 	// EncodedCommand keeps one fixed script intact through either cmd.exe or PowerShell as the Windows SSH
 	// login shell. Its expanded text is shown beside the exact wire command before Enter, never hidden by encoding.
 	const remoteCommand = mapping.shell === "powershell" ? `powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(remoteScript, "utf16le").toString("base64")}` : remoteScript;
 	const argv = mapping.target === null ? command : ["ssh", "-t", "--", mapping.target, remoteCommand];
 	const display = mapping.target === null && mapping.shell === "powershell" ? `& ${argv.map(quotePowerShellArg).join(" ")}` : argv.map(quoteSandboxArg).join(" ");
-	return { argv, display: mapping.target !== null && mapping.shell === "powershell" ? `${display}\nRemote PowerShell command: ${remoteScript}` : display, local: mapping.target === null, remoteScript: mapping.target !== null ? remoteScript : null };
+	// Said beside the command before Enter: a link from any page can carry a port, so the person reads what it opens (#1360).
+	const ports = publish === undefined ? null : publishPorts(publish);
+	const note = ports === null ? null : `This also publishes port ${ports.container} of the shell on 127.0.0.1:${ports.host} of ${host}${mapping.target === null ? ", which is this computer" : ", not of this computer"}.`;
+	return { argv, note, display: mapping.target !== null && mapping.shell === "powershell" ? `${display}\nRemote PowerShell command: ${remoteScript}` : display, local: mapping.target === null, remoteScript: mapping.target !== null ? remoteScript : null };
 }

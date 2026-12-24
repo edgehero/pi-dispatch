@@ -279,7 +279,7 @@ export async function deferredStartGate(ctx) {
 		}
 		if (claim.replaced) {
 			// The holder of the old date ends when it wakes and finds the lease taken; waking it now ends it now, rather
-			// than leaving a row on the Waitlists until a date nobody asked for any more.
+			// than leaving a row in the console's In line until a date nobody asked for any more.
 			await promoteHeldDated([{ jobId: claim.replaced, queueName: claim.queueName }], { deps, waitState });
 			deps?.log?.("deferred_start_moved", { jobId: job.id, from: claim.replaced });
 		}

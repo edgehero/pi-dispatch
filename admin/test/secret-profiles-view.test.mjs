@@ -177,14 +177,14 @@ const ctxOf = (role, data) => ({ query: { id: "gh-1" }, session: { name: role, r
 test("the console's run page: the sandbox policy, the rule hosts and the secrets profile, escaped; nothing for a run without them", async () => {
   const page = async (extra) => (await pagePanels("run", ctxOf("operator", { run: { record: { jobId: "gh-1", kind: "github", target: "acme/web#1", backend: "openshell", ...extra }, source: "local" } }))).map((p) => p.html).join("");
   const got = await page({ openshell: OPENSHELL, secretsProfile: "prod" });
-  assert.match(got, /<dt>Sandbox policy<\/dt><dd>copy mode, 1 credential provider, 3 placeholders<\/dd>/);
-  const hostFacts = parseDocument(`<html><body>${got}</body></html>`).querySelectorAll(".fact");
+  assert.match(got, /<dt>Sandbox policy<\/dt><dd><span[^>]*>copy mode, 1 credential provider, 3 placeholders<\/span><\/dd>/);
+  const hostFacts = parseDocument(`<html><body>${got}</body></html>`).querySelectorAll("dl > div");
   const ruleHosts = [...hostFacts].find((f) => f.querySelector("dt")?.textContent === "Rule hosts");
   assert.ok(ruleHosts.querySelector("dd").textContent.startsWith("2 rule hosts:"));
   assert.deepEqual([...ruleHosts.querySelectorAll(".chip")].map((e) => e.textContent), OPENSHELL.ruleHosts, "each validated host is a chip, in record order");
-  assert.match(got, /<dt>Secrets profile<\/dt><dd>prod<\/dd>/);
+  assert.match(got, /<b>Its automation&#39;s secrets<\/b><small>resolved through the profile <span class="code">prod<\/span>/);
   const none = await page({});
-  assert.ok(!none.includes("Sandbox policy") && !none.includes("Secrets profile"));
+  assert.ok(!none.includes("Sandbox policy") && !none.includes("resolved through the profile"));
   for (const hostile of [{ openshell: { ...OPENSHELL, mode: "<b>HOSTILE-MODE</b>" } }, { secretsProfile: "<script>" }, { openshell: { ...OPENSHELL, ruleHosts: ["<img src=x>"], ruleHostCount: 0 } }]) {
     const html = await page(hostile);
     assert.ok(!html.includes("<img") && !html.includes("<script>") && !html.includes("HOSTILE-MODE"), JSON.stringify(hostile));

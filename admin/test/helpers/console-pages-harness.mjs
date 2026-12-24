@@ -3,7 +3,8 @@ import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
 import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
-import { zeroTouchFixture } from "./zero-touch-goldens.mjs";
+import { KEPT_WHOLE } from "./kept-goldens.mjs";
+import { ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { DEVICES_FIXTURE } from "./devices-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -80,6 +81,8 @@ export const SHOTS = Object.freeze([
   // Issue #737: the runs that did not complete, and a search by a job id (the parked run's), its row found by its id.
   ["runs-problems", "runs", "problems=1"],
   ["runs-search", "runs", "q=gh-2f6a"],
+  // Issue #1271: every page and file the hosts kept, over a canned answer of three (`KEPT_SHOT`).
+  ["kept-pages", "kept-pages", ""],
   ["run", "run", "id=gh-2f6a"],
   // Issue #644: a running job's detail (no record yet), with a progress snapshot that declared phases and left a note.
   ["run-live", "run", "id=gh-b3d7"],
@@ -707,6 +710,7 @@ async function renderInChild() {
       }),
       pricedModels: () => ["acme/model-1", "acme/model-2"],
       zeroTouch: async () => zeroTouchFixture(NOW),
+      projects: () => ZERO_TOUCH_PROJECTS,
       // The audit page as serve wires it (`cli.mjs` `pageDeps`, issue #737): the reader asked for each row's place, and
       // the chain's walk asked for its last good row, stamped with when it ran (serve caches it for 30 s, so the page
       // says how old it is). The fixture's four rows and the damaged line after them are what both read.
@@ -735,6 +739,8 @@ async function renderInChild() {
       fleet: { ...deps.fleet, artifacts: async () => ({ state: "kept", counts: { kept: 1, bytes: 11_571, dropped: {} }, files: [{ name: "report.html", size: 11_571, type: "text/plain", sha256: "c".repeat(64), scrubbed: true }], dropped: {}, keepUntil: new Date(NOW + 14 * 24 * 3_600_000).toISOString() }) },
       artifactSettings: () => ({ renderHtml: true, scripts: true }),
     };
+    // Issue #1271: nor does it run a worker that lists its store, so the list is what three hosts would have answered.
+    const KEPT_SHOT = { ...deps, fleet: { ...deps.fleet, keptFiles: async () => KEPT_WHOLE } };
     // Issue #1191: the fixture deployment runs no fleet chat, so its page's shot reads a canned chat service for the
     // operator (the viewer's page is refused before any read).
     const CHAT_SHOT = { ...deps, fleetChat: chatService() };
@@ -760,7 +766,7 @@ async function renderInChild() {
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.
@@ -966,14 +972,14 @@ export function assertClean(key, html) {
 /**
  * Each panel `pagePanels` returns is exactly the inner HTML of its element in the page: a screen's `<section>`, or one
  * of the frame's panels (`SHELL_PANEL_IDS`, issue #737), a `<span>`: the Parked count in the navigation, the headline
- * under the title; or a title bar's own (issue #1357: a task's Open on its forge and Message pi), a `<div>`.
+ * under the title; or a title bar's own (issue #1357: a task's Open on its forge and Message pi; issue #1360: a run's crumbs, title and buttons), a `<div>`.
  */
 export function assertPanelsMatch(key, page) {
   assert.ok(page.panels.length > 0, `${key} has panels`);
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

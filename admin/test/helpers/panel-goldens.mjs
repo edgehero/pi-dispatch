@@ -9,7 +9,11 @@ import { WORKSPACE_DRAW } from "./workspace-goldens.mjs";
 import { RUN_NO_LIMIT_DRAW, LOADED_DRAW } from "./loaded-goldens.mjs";
 import { GETS_CHANGES, GETS_ENTRY, GETS_EXTENSION_OFF, GETS_HOST_ENV, GETS_MCP_JSON, GETS_TOOL_OFF, TRIGGER_GETS_DRAW, asChanged, getsFile, getsHostLoads, triggerGetsPage } from "./trigger-gets-goldens.mjs";
 import { LOADED_SAMPLES } from "./loaded-samples.mjs";
-import { ZERO_TOUCH_DRAW } from "./zero-touch-goldens.mjs";
+import { KEPT_DRAW } from "./kept-goldens.mjs";
+import { RUN_ENDED_DRAW } from "./run-ended-goldens.mjs";
+import { RUN_ACTIONS_DRAW } from "./run-actions-goldens.mjs";
+import { RUN_LIVE_DRAW } from "./run-live-goldens.mjs";
+import { ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import { EVENT_CHECK_DRAW } from "./event-check-goldens.mjs";
@@ -622,6 +626,14 @@ const RUNS_PAGE_RUNS = Object.freeze([
   record({ jobId: "gh-4a7e", target: "acme/billing#290", project: "billing", host: "build3", outcome: "policy", reason: "operator-cancel", endedAt: new Date(NOW - 27 * HOUR).toISOString(), startedAt: new Date(NOW - 27 * HOUR - 20 * MIN).toISOString() }),
 ]);
 
+/** Issue #1360: rows with all a row may hold: a named automation's run, one short of its flow, a set of questions, long names. */
+const RUNS_FULL = Object.freeze([
+  record({ jobId: "gh-9575", target: "acme/web#490", triggerIndex: 0, triggerType: "label", eventType: "label" }),
+  record({ jobId: "gh-9576", target: "acme/web#491", note: "Completed, without its flow" }),
+  record({ jobId: `gh-${"1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6"}-r2`, target: `acme/${"repository-with-a-long-name-".repeat(3)}x#1234`, project: "project-with-a-long-name", host: "a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok", flow: "a-flow-with-a-long-name-of-its-own", model: "claude-sonnet-5-5-with-a-long-snapshot-name-20261008" }),
+  record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", outcome: "completed", reason: "awaiting-input", request: { priority: "high", blocks: 0, choices: 2, details: 0, links: 0, questions: 3 } }),
+]);
+
 /** The last 24 hours as the fleet reader's `runsWindow` answers them for `RUNS_PAGE_RUNS`. */
 const RUNS_WINDOW = Object.freeze({
   at: NOW, floor: false, partial: false,
@@ -636,7 +648,7 @@ const RUNS_WINDOW = Object.freeze({
 });
 
 /** The runs page with the stream open, over a fleet whose runs reads answer `page` and `window`. */
-async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "" } = {}) {
+async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false } = {}) {
   const parsed = parsePageQuery("runs", query);
   assert.ok(parsed.query, parsed.refusal);
   const fleet = {
@@ -645,10 +657,18 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
       return page;
     },
     runsWindow: async () => window,
+    runTriggerNames: () => triggers,
     parkedCount: async () => 1,
   };
-  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW });
-  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
+  // Issue #1360: Zero touch's groups beside the runs, `asks` changing the report's fixture, or null where it threw.
+  const zeroTouch = async () => {
+    if (asks === null) throw new Error("ECONNREFUSED");
+    const report = zeroTouchFixture(NOW);
+    asks(report);
+    return { ...report, windowDays: 7 };
+  };
+  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
+  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("runs", ctx);
   assert.equal(out.status, 200);
   for (const { id, html: inner } of await pagePanels("runs", ctx)) assert.ok(String(out.html).includes(`id="${id}" data-panel>${inner}</`), `runs: panel ${id}`);
@@ -968,19 +988,37 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview" } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
   const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
-  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
+  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
   for (const { id, html: inner } of await pagePanels(name, ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${inner}</`), `${name}: panel ${id}`);
   return markLive(String(page.html), "on");
 }
 
-/** Issue #1356: the System page, where the overview's machinery is held (In line, Running, Caps, Waitlists, Hosts). */
-const systemLive = (snapshot, opts = {}) => overviewLive(snapshot, { ...opts, page: "system" });
+/** Issue #1360: what the System page reads beside the overview: the pause windows, and the limits of single scopes with their counters. */
+const SYSTEM_FILES = Object.freeze({
+  pauseWindows: { windows: [
+    { scope: "github:acme/api", from: "18:00", to: "20:00", tz: "UTC", days: null, fromMin: 1080, toMin: 1200 },
+    { scope: "*", from: "02:00", to: "06:00", tz: "Europe/Amsterdam", days: null, fromMin: 120, toMin: 360 },
+  ] },
+  scopedLimits: { limits: [{ scope: "github:acme/api", day: 10, week: 40 }, { scope: "/srv/clients/acme-site", day: 4 }] },
+  scopedBudget: { rows: [{ scope: "github:acme/api", day: 10, week: 22 }, { scope: "/srv/clients/acme-site", day: 1 }] },
+});
+
+/** A pause window as `parsePauseWindows` gives it. */
+const pauseWindow = (scope, from, to, fromMin, toMin) => ({ scope, from, to, tz: "UTC", days: null, fromMin, toMin });
+/** Everything paused through two windows that meet at 16:00, four scopes paused beside it, and one that starts tonight. */
+const PAUSES_ON = Object.freeze({ windows: [
+  pauseWindow("github:acme/api", "15:00", "20:00", 900, 1200), pauseWindow("github:acme/web", "15:00", "19:00", 900, 1140), pauseWindow("github:acme/billing", "15:00", "18:00", 900, 1080),
+  pauseWindow("/srv/clients/acme-site", "15:00", "17:30", 900, 1050), pauseWindow("*", "15:00", "16:00", 900, 960), pauseWindow("*", "16:00", "17:00", 960, 1020), pauseWindow("github:acme/docs", "22:00", "23:00", 1320, 1380),
+] });
+
+/** The System page (issue #1360, the WorkSystem card; #1356 held the overview's machinery there until then). */
+const systemLive = (snapshot, opts = {}) => overviewLive(snapshot === null ? null : { ...SYSTEM_FILES, ...snapshot }, { ...opts, page: "system" });
 
 /**
  * Issue #1356: Needs you with what an operator's load reads of its requests (the WorkNeedsYou card's api#131 and
@@ -1034,6 +1072,13 @@ const NY_FLEET = (snapshot) => ({
   requestTexts: async () => ({ texts: NY_TEXTS }),
 });
 const nySnapshot = () => overviewSnapshot({ parked: NY_PARKED });
+
+/** Every read behind the System page that can fail alone, failed. */
+const SYSTEM_UNREAD = Object.freeze({
+  waiting: { unreachable: true }, active: [], activeUnreachable: true, doctor: { unreachable: "timeout" }, dollars: { rows: [], unreachable: "timeout" }, budget: null, softHoldToday: null,
+  settings: { path: "/srv/pi/settings.json", invalid: "settings file unreadable (EACCES)" }, spendByHour: null,
+  pauseWindows: { windows: [], unreadable: true }, scopedLimits: { limits: [], unreadable: true }, scopedBudget: { rows: [] },
+});
 
 /** The overview's problem state with only bucket `bucket`'s jobs in line. */
 const waitlist = (bucket) => systemLive(overviewSnapshot({
@@ -1730,7 +1775,7 @@ const RUN_CARD_STATES = {
     const stands = { afterNo: { requests: 10, agreed: 8, falls: true } };
     const world = actionWorld({ projects: [{ id: "api", members: ["github:acme/api"], council: { ...COUNCIL_FIXTURE, mode: "decide" } }], rm: { planCancelQueued: async ({ jobId }) => ({ plan: { ...QUEUED_PLAN(jobId), queue: "pi-jobs", target: "acme/api#118" } }) }, fleet: { councils: { ofRun: async () => LET_GO }, councilSwitch: { standing: async () => stands } } });
     const answer = await world.preview("cancel-queued", { jobId: WENT_ON, queue: "pi-jobs" });
-    return openSlotAfter(await letGoOnQueued(), "p-outcome", { inner: answerHtml(answer, 200, "cancel-queued") });
+    return openSlotAfter(await letGoOnQueued(), "p-viewer", { inner: answerHtml(answer, 200, "cancel-queued") });
   },
   "run-steer-confirm.operator": async () => {
     const planSteer = async ({ jobId, text, mode }) => ({ plan: { jobId, id: "e5f6a7b8", mode, text, bytes: Buffer.byteLength(text), digest: "c".repeat(64) } });
@@ -1848,6 +1893,10 @@ const DRAW = {
   ...FLEET_DRAW,
   ...RESIDENTS_DRAW,
   ...ARTIFACT_DRAW,
+  ...KEPT_DRAW,
+  ...RUN_ENDED_DRAW,
+  ...RUN_ACTIONS_DRAW,
+  ...RUN_LIVE_DRAW,
   // Issue #1192: a kept page's button asked for a change, and the console opened that action's own preview above the
   // frame, as the script places it (after the page's own ask box), naming the page first; and a viewer's page, whose box
   // says what the page asked for, filled as the script fills it, and that nothing was sent.
@@ -1858,7 +1907,7 @@ const DRAW = {
     const out = once(page, closed, "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
     const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "a page's ask")}</div>`;
-    return once(out, '<div class="ap-frame">', `${slot}<div class="ap-frame">`, "the frame, which the slot goes above");
+    return once(out, '<div class="kp__frame">', `${slot}<div class="kp__frame">`, "the frame, which the slot goes above");
   },
   "artifact-ask-viewer.viewer": async () => {
     const page = String(await ARTIFACT_DRAW["artifact.viewer"]());
@@ -2183,12 +2232,12 @@ const DRAW = {
   "confirm-preview-long-names.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host, LONG_NAMES.peer]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
   },
   "confirm-preview-long-queue.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("queue-pause", { queue: `pi-jobs@${LONG_NAMES.peer}` });
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "queue-pause, long name") });
+    return openSlotAfter(await systemLive(snap), "p-ws-machines", { lift: true, fold: "Health, queues and pauses", inner: answerHtml(answer, 200, "queue-pause, long name") });
   },
   // The kill switch reached one Valkey and not the other: the one refusal that never says nothing was changed.
   "confirm-refused-partial.operator": async () => {
@@ -2211,12 +2260,12 @@ const DRAW = {
   "confirm-preview-start-now.operator": async () => {
     const plan = { jobId: "gh-77c2", queue: "pi-jobs", why: "wait-hold", skip: "check", recordedAt: NOW, untilAt: NOW + 4 * MIN, target: "acme/web#88", profiles: ["ci-green"], afterAhead: false, waiting: WAITING_BY_BUCKET.check[1] };
     const answer = await actionWorld({ rm: { planStartNow: async () => ({ plan }) } }).preview("start-now", { jobId: "gh-77c2", queue: "pi-jobs" });
-    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "start-now") });
+    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "start-now") });
   },
   // Issue #1337: a model's cooldown cleared from Models: its end and the jobs that wait on it.
   "confirm-preview-cooldown-clear.operator": async () => {
     const answer = await actionWorld({ rm: { planCooldownClear: async ({ model }) => ({ plan: { model, kind: "rate-limited", until: NOW + 25 * MIN } }) }, fleet: { snapshot: async () => ({ waiting: waitingOf(WAITING_BY_BUCKET.check) }) } }).preview("cooldown-clear", { model: "anthropic/claude-sonnet-5-5" });
-    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "cooldown-clear") });
+    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "cooldown-clear") });
   },
   // The same cancel, confirmed after the job started: refused, nothing changed, and a way to look again.
   "confirm-refused-started.operator": async () => {
@@ -2311,6 +2360,19 @@ const DRAW = {
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
+  // Issue #1360: the System page with something wrong, for both roles and on a read-only console; paused; and with the reads
+  // behind it failed: each says so, and none draws a 0 or a calm line.
+  "system-problems.operator": async () => systemLive(overviewSnapshot()),
+  "system-problems.viewer": async () => systemLive(overviewSnapshot(), { session: VIEWER }),
+  "system-readonly.operator": async () => systemLive(overviewSnapshot(), { readOnly: true }),
+  "system-paused.operator": async () => systemLive(overviewSnapshot({ ...CALM, queue: { ...overviewSnapshot().queue, pausedState: true } })),
+  // Issue #1360, Scheduled next: everything paused with four scopes beside it, a schedule nobody ran; and nothing planned at all.
+  "system-pauses-on.operator": async () => systemLive(overviewSnapshot({ pauseWindows: PAUSES_ON, schedulers: [{ key: "hourly-sync", name: "local", pattern: "0 * * * *", next: NOW - 39 * MIN, overdueMs: 39 * MIN }, ...overviewSnapshot().schedulers] })),
+  "system-none-scheduled.viewer": async () => systemLive(overviewSnapshot({ ...CALM, waiting: waitingOf([]), schedulers: [], pauseWindows: { windows: [] } }), { session: VIEWER }),
+  // Issue #1422: every machine holds its new jobs for its own disk, so nothing is paused and nothing starts.
+  "system-disk-held.operator": async () => systemLive(overviewSnapshot({ ...CALM, hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, consumerHealth: { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } } })) })),
+  "system-unread.operator": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD)),
+  "system-unread.viewer": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD), { session: VIEWER }),
   "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),
   "system-all-clear.viewer": async () => systemLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #917: the owner decision a review asked, beside the parked run: purple in Needs you with its cue's words and its
@@ -2347,9 +2409,20 @@ const DRAW = {
   // Issue #1073: the same page where Valkey ANSWERED the snapshot's read with an error: its code and class, and no
   // "try again" over a cause that waiting does not end.
   "overview-snapshot-error.operator": async () => overviewLive(null, { fleet: noSnapshotFleet({ snapshot: async () => { throw Object.assign(new Error("WRONGTYPE Operation against a key holding the wrong kind of value"), { name: "ReplyError" }); } }, { pinned: false }) }),
-  // RunsScreen's footer, one state each: the fleet's run mirror off or partly read, the history read cut, the history
+  // The runs list's foot, one state each: the fleet's run mirror off or partly read, the history read cut, the history
   // not read at all, nothing matching, and a reason token this console has no words for.
   "runs-mirror-off.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "off", next: null } }),
+  // Issue #1360: the WorkRuns card with everything it may hold: an automation's name, a completed run without its flow, a run
+  // on a plan's subscription, a row's long names, and the groups with one more than is shown; then what the groups say where
+  // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
+  "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),
+  "runs-full.viewer": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: null }, session: VIEWER }),
+  "runs-readonly.operator": async () => runsLive({ readOnly: true }),
+  "runs-asks-none.operator": async () => runsLive({ page: { runs: [], mirror: "ok", next: null }, asks: (r) => { for (const g of r.groups) g.asked = { runs: 0, questions: 0, runIds: [] }; } }),
+  "runs-asks-not-started.operator": async () => runsLive({ asks: (r) => { r.state = "not-started"; } }),
+  "runs-asks-part.operator": async () => runsLive({ asks: (r) => { r.coverage.partial = true; r.groups.length = 1; } }),
+  "runs-asks-unread.operator": async () => runsLive({ asks: null }),
+  "runs-touched.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS.slice(2), mirror: "ok", next: null, touchTotal: 38, touchCoverage: { partial: true } }, query: "project=web&touched=1&days=30" }),
   "runs-mirror-degraded.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "degraded", next: null } }),
   "runs-truncated.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "ok", truncated: true, examined: 2000, next: Date.parse(RUNS_PAGE_RUNS[3].endedAt) } }),
   "runs-unreadable.viewer": async () => runsLive({ page: new Error("ECONNREFUSED"), window: null, session: VIEWER }),
@@ -2374,12 +2447,12 @@ const DRAW = {
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
   },
   "confirm-preview-many-queues.operator": async () => {
     const snap = manyPausedSnapshot(24);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
+    return openSlotAfter(await systemLive({ ...snap, pauseWindows: { missing: true } }), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
   },
   // SignIn: why the last session ended, each reason; each refusal, and one no notice names (the server's sentence, as
   // the script sets it); the console out of reach.

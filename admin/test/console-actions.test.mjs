@@ -48,7 +48,7 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { configTriggers, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { jobsActive, jobsFailed, jobsHeld, jobsQueues } from "../src/console/panels/jobs.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
@@ -954,7 +954,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: true } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage, which it may have read`],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: false } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage`],
-    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
+    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Home"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
@@ -3210,6 +3210,13 @@ test("managed forks use single-use paid confirmation, preserve point binding and
   assert.equal((await c.confirm("run-fork", ticket)).status, 409);
   assert.equal(applied, 1);
   assert.doesNotMatch(JSON.stringify(c.audit.rows), new RegExp(message));
+  // Issue #1360: Confirm hears whether the preview said that it could not read whether the run still goes on.
+  const heard = [];
+  for (const goesOnUnread of [true, undefined]) {
+    const plain = { ...rm, planRunFork: async (args) => ({ ...(await rm.planRunFork(args)), ...(goesOnUnread ? { goesOnUnread } : {}) }), enqueueRunFork: async (_plan, deps) => (heard.push(deps.goesOnUnread), { ok: true, jobId: "gh-fork", queue: "pi-jobs" }) };
+    assert.equal((await (await start({ paths, a: { rm: plain } })).both("run-fork", { jobId: "gh-source", point: "abc123:before", message })).confirm.status, 200);
+  }
+  assert.deepEqual(heard, [true, false]);
 });
 
 test("a re-run's Undo is decided at the confirm: the bar says the banner will offer it, and the banner's Undo is a cancel-queued form for the job it queued", async () => {
@@ -5344,7 +5351,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
 });
 
 test("the run's Actions say a cron run is fired again from its trigger for a scheduler's run only, never a hand-fired one", () => {
-  const context = (jobId) => ({ data: { run: { record: { jobId, startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
+  const context = (jobId) => ({ data: { run: { record: { jobId, kind: "local", startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
   const says = (jobId) => /A cron run is fired again with Fire now on its trigger's page/.test(String(runActionsPanel(context(jobId))));
   assert.equal(says("repeat:nightly:1760500000000"), true);
   for (const jobId of ["manual:nightly:1760500000000", "manual:nightly:1760500000001", "gh-1"]) assert.equal(says(jobId), false, jobId);
@@ -5385,6 +5392,13 @@ async function freshValkey() {
   return {
     redis,
     q,
+    /** A run that has ended is on no list of jobs to come (issue #1360: one still in line starts nothing new). */
+    async ended(jobId) {
+      for (const queue of opened) {
+        const took = await redis.lrem(`bull:${queue.name}:wait`, 0, jobId) + await redis.zrem(`bull:${queue.name}:prioritized`, jobId);
+        if (took > 0) await redis.multi().zadd(`bull:${queue.name}:completed`, Date.now(), jobId).hset(`bull:${queue.name}:${jobId}`, { finishedOn: Date.now(), returnvalue: JSON.stringify({ outcome: "completed" }) }).exec();
+      }
+    },
     async done() {
       for (const queue of opened) await queue.close().catch(() => {});
       await redis.flushdb().catch(() => {});
@@ -6044,6 +6058,7 @@ test("rerun on Valkey: the preview shows the reserve; the confirm queues the reb
     const original = { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", maxCostUsd: "9", trigger: { event: "issues", action: "labeled", deliveryId: "orig-1", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } } };
     const { jobId } = await enqueueForgeJob(shared, "github", original);
     writeRecord(paths.logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    await v.ended(jobId);
     const c = await start({ paths });
     const p = (await c.act("rerun", { jobId })).json();
     assert.equal(p.reserve.dollarsMicros, 1_250_000);
@@ -11612,7 +11627,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   const c = await start({ paths, a: { pins, fleet: PIN_FLEET, residents: PIN_RESIDENTS } });
   const { preview, confirm } = await c.both("artifact-pin", { id: "gh-9575", name: "report.html" });
   assert.equal(preview.agent.mode, "unattended");
-  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Overview", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
+  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Home", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
   assert.equal(confirm.status, 200, confirm.text);
   const pin = pins.pins.get("run|mini1|gh-9575|report.html");
   assert.deepEqual([pin.type, pin.by, typeof pin.at], ["text/plain", { role: "operator", who: "alice" }, "number"]);
@@ -11623,7 +11638,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   assert.equal(page.summary[2], "It follows triage's latest copy of decisions.html");
   for (let i = 0; pins.pins.size < 8; i++) pins.pins.set(`run|mini1|gh-${i}|a.txt`, { id: `run|mini1|gh-${i}|a.txt`, kind: "run", host: "mini1", subject: `gh-${i}`, name: "a.txt", type: "text/plain", by: { role: "agent", who: "bot" }, at: T0 });
   const ninth = await c.act("artifact-pin", { id: "gh-9575", name: "after.png" });
-  assert.deepEqual([ninth.status, ninth.json().error], [409, "Overview holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
+  assert.deepEqual([ninth.status, ninth.json().error], [409, "Home holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", name: "gone.html" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-1", name: "a.txt" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", resident: "triage", name: "a.txt" })).status, 400);
@@ -11643,7 +11658,7 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   const id = "resident|mini2|triage|decisions.html";
   pins.pins.set(id, { id, kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: T0 });
   const { preview, confirm } = await c.both("artifact-unpin", { pin: id });
-  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Overview on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
+  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Home on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
   assert.equal(confirm.status, 200, confirm.text);
   assert.equal(pins.pins.has(id), false);
   const [[, holdUntil, at]] = pins.removed;
@@ -15200,12 +15215,22 @@ test("a re-run confirm whose re-plan went unanswered says Valkey could not be re
   assert.deepEqual(lastTwo(c), [["write", "ok", null], ["write", "failed", "Valkey could not be reached"]]);
   assert.equal(unread.queued(), 0);
   assert.deepEqual(unread.looks, [undefined, false], "the preview looks for a run like it; the confirm's re-plan does not");
+  // Issue #1360: whether the run still goes on was not read at the confirm. The preview did not warn of a second run beside it, so none starts;
+  // where the preview said so and the person confirmed it, that stands.
+  const blind = second({ plan, goesOnUnread: true });
+  const b = await (await start({ paths, a: { rm: blind.rm } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([b.confirm.status, b.confirm.json().error, blind.queued()], [503, VALKEY_UNREACHABLE, 0]);
+  const warned = second({ plan, goesOnUnread: true });
+  const w = await (await start({ paths, a: { rm: { ...warned.rm, planRerun: async () => ({ plan, goesOnUnread: true }) } } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([w.confirm.status, warned.queued()], [200, 1], w.confirm.text);
   // A read that answered, with another plan or with a refusal of its own: that is a change.
-  for (const answer of [{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, { refusal: "the queue no longer holds local-r's data" }]) {
+  // Issue #1360: a refusal is the planner's own sentence, the one a new preview would give.
+  const changed = "The re-run source or current trigger changed; preview the run again before enqueueing.";
+  for (const [answer, says] of [[{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, changed], [{ refusal: "the queue no longer holds local-r's data" }, "the queue no longer holds local-r's data"]]) {
     const moved = second(answer);
     const m = await (await start({ paths, a: { rm: moved.rm } })).both("rerun", { jobId: "local-r" });
     assert.equal(m.confirm.status, 409, m.confirm.text);
-    assert.equal(m.confirm.json().error, "The re-run source or current trigger changed; preview the run again before enqueueing.");
+    assert.equal(m.confirm.json().error, says);
     assert.equal(moved.queued(), 0);
   }
 });

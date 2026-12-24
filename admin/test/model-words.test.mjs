@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MODEL_WHY, PROVIDER_FAILURE_KINDS } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { modelChoiceSentence, providerFailureSentence, providerFailureWords } from "../src/model-words.mjs";
-import { runSummary } from "../src/console/panels/run.mjs";
+import { runEndedProps } from "../src/console/panels/run.mjs";
 import { html } from "../src/console/html.mjs";
 
 const base = { provider: "anthropic", model: "claude-sonnet-5-5", modelRole: "editor" };
@@ -46,7 +46,7 @@ test("provider failure words cover the source vocabulary and ignore response pro
 
 test("the actual Run record panel uses the shared model and provider sentences", () => {
   const record = { ...base, jobId: "canary-773", modelWhy: "fallback-window", providerFailure: { kind: "rate-limited", resetAt: 1_800_000_000_000 }, outcome: "failed" };
-  const rendered = String(runSummary({ role: "operator", data: { run: { record } }, query: { id: record.jobId }, env: {} }));
+  const rendered = String(runEndedProps({ role: "operator", data: { run: { record } }, query: { id: record.jobId }, env: {} }));
   assert.ok(rendered.includes(String(html`${modelChoiceSentence(record)}`)));
   assert.ok(rendered.includes(providerFailureSentence(record.providerFailure)));
   assert.ok(!rendered.includes(">fallback-window<"));

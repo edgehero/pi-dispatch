@@ -14,7 +14,10 @@ import { AUDIT_BULK_KINDS, AUDIT_OPERATORS_ONLY, AUDIT_OUTCOME_UNKNOWN_TEXT, AUD
 import { ACTIONS } from "../src/console/actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { secretsView } from "../src/secrets-view.mjs";
+import { html } from "../src/console/html.mjs";
 import { secretsProfiles, secretsProblems } from "../src/console/panels/secrets.mjs";
+import { runDid, runEnded } from "../src/console/panels/run.mjs";
+import { runLiveProgress, runState } from "../src/console/panels/run-live.mjs";
 
 // The console's panels (issue #641): the cost class per run, the formatting, the role rule and determinism, on small
 // hand-built data. The pages over a real seeded deployment are console-pages.test.mjs's.
@@ -150,14 +153,15 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   // Issue #1356: Home's nine beside them, and issue #1476's run summary, ten. Issue #1573: and what a goal waits for, which draws nothing then: the headline says what was not read.
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
   assert.equal(none.length, 14);
-  // Issue #1356: and the System page's five, the overview's machinery, and the Timeline page's chart, each says so too.
-  const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
+  // Issue #1360: and the System page's five that a snapshot draws, and the Timeline page's chart, each says so too; Go deeper
+  // reads nothing, and a viewer's Pause everything says who can.
+  const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id) && !["p-ws-deeper", "p-ws-pause"].includes(p.id)).map((p) => p.html);
   assert.equal(sysNone.length, 6);
   for (const h of sysNone) assert.match(h, /could not be read/);
   assert.equal(none.filter((h) => h === "").length, 7, "the three setup panels, what a goal waits for, the composer and pi suggests (an operator's), and the pins (issue #1192: none read here)");
   for (const h of none.filter((x) => x !== "")) assert.match(h, /could not be read/);
   const some = [...(await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))), ...(await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() })))].map((p) => p.html).join("");
-  assert.match(some, /Partly paused/);
+  assert.match(some, /Part paused: /);
   assert.match(some, /at least 7 failed/);
   assert.match(some, /fleet as it was last seen/);
   assert.ok(!some.includes("gh-<x>"), "a hostile job id is text");
@@ -214,11 +218,11 @@ test("a run id outside the run-id charset is shown as escaped text with no link 
   const data = { runsPage: { runs: [{ ...base, jobId: "gh-ok.1:2" }, { ...base, jobId: odd }, { ...base, jobId: "x".repeat(201) }], next: null, mirror: "ok" } };
   const q = parsePageQuery("runs", "").query;
   const out = (await pagePanels("runs", ctxOf("viewer", data, q))).map((p) => p.html).join("");
-  assert.match(out, /<td class="id"><span class="code"><a href="\/run\?id=gh-ok.1%3A2">gh-ok.1:2<\/a><\/span><\/td>/, "a well-formed id is linked, in the id face that never breaks");
+  assert.match(out, /<td class="wr-id"><a class="link code" href="\/run\?id=gh-ok.1%3A2">gh-ok.1:2<\/a><\/td>/, "a well-formed id is linked, in the id face");
   const links = [...out.matchAll(/href="\/run\?id=([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
   for (const id of links) assert.equal(parsePageQuery("run", new URLSearchParams({ id })).refusal, undefined, `every run link is one /run accepts: ${id}`);
   assert.deepEqual(links, ["gh-ok.1:2"]);
-  assert.match(out, /<td class="id"><span class="code">gh 1&lt;b&gt;&amp;x<\/span><\/td>/, "the odd id is plain escaped text");
+  assert.match(out, /<td class="wr-id"><span class="code">gh 1&lt;b&gt;&amp;x<\/span><\/td>/, "the odd id is plain escaped text");
   assert.ok(out.includes(`<span class="code">${"x".repeat(201)}</span>`), "an over-long id too");
 });
 
@@ -969,120 +973,121 @@ test("the audit panels: what a seq page and a search say when they stop, said on
   assert.ok(e.includes("<b>No rows here</b><span>Nothing older is in the log. Newest goes back to the top.</span>") && e.includes('<a class="btn btn--sm btn--ghost" aria-disabled="true">Older</a>'), e);
 });
 
+/** How far a run is, on whichever of its two pages it has (issue #1360): its state and Progress while it goes on, What pi did once it ended. */
+const howFar = (view) => (runEnded(view) ? runDid(view) : html`${runState(view)}${runLiveProgress(view)}`);
+
 test("the run page's Progress panel (issue #644): a finished run shows its record's progress by the worker's rule; the key's names only to an operator", async () => {
-  const { runProgress } = await import("../src/console/panels.mjs");
   const progress = { turns: 9, steps: 14, failed: 2, toolMs: 61_000, longestStepMs: 2_500, phasesDeclared: 3, lastPhaseIndex: 2, tools: { bash: 6, read: 8, "<script>x</script>": 4, other: 1 }, note: "RECORD-TEXT" };
   const record = { jobId: "gh-1", outcome: "completed", startedAt: new Date(NOW - 120_000).toISOString(), endedAt: new Date(NOW).toISOString(), progress };
   const key = { v: 1, turn: 9, steps: 14, failed: 2, interrupted: 0, running: [], recent: [], phase: { index: 2, done: null, total: null }, phases: ["plan", "build", "KEY-PHASE-NAME"], note: "KEY-NOTE", prior: null, startedAt: NOW - 60_000, updatedAt: NOW, ended: true, outcome: "completed" };
   const view = (role, data) => ({ page: "run", role, readOnly: false, query: { id: "gh-1" }, env: {}, now: NOW, data: { now: NOW, ...data } });
-  const op = String(runProgress(view("operator", { run: { record }, progress: key })));
+  const op = String(howFar(view("operator", { run: { record }, progress: key })));
   assert.match(op, /<dt>Turns<\/dt><dd>9<\/dd>/);
   assert.match(op, /<dt>Sum of step durations<\/dt><dd>1m<\/dd>(?:<\/div><div class="fact">)?<dt>Longest step<\/dt><dd>2\.5 s<\/dd>(?:<\/div><div class="fact">)?<dt>Phases declared<\/dt>/, "no interrupted step: no row for it");
   assert.match(op, /<dt>Last phase<\/dt><dd>3 of 3<\/dd>/);
   assert.match(op, /<td class="mono">bash<\/td><td class="num">6<\/td>/);
   assert.ok(!op.includes("script") && !op.includes("RECORD-TEXT"), "a key outside the closed set, and a free string, never leave the record");
   assert.match(op, /KEY-PHASE-NAME/, "an operator also gets the phase names while the key is kept");
-  const viewer = String(runProgress(view("viewer", { run: { record }, progress: key })));
+  const viewer = String(howFar(view("viewer", { run: { record }, progress: key })));
   assert.match(viewer, /<dt>Steps<\/dt><dd>14<\/dd>/);
   assert.ok(!viewer.includes("KEY-PHASE-NAME") && !viewer.includes("KEY-NOTE"), "a viewer never gets the key's words");
   // The worker's longest interrupted step, when the record has one.
-  const cut = String(runProgress(view("viewer", { run: { record: { ...record, progress: { ...progress, interrupted: 1, longestInterruptedMs: 95_000 } } }, progress: key })));
+  const cut = String(howFar(view("viewer", { run: { record: { ...record, progress: { ...progress, interrupted: 1, longestInterruptedMs: 95_000 } } }, progress: key })));
   assert.match(cut, /<dt>Longest interrupted step<\/dt><dd>1m<\/dd>/);
   // A key that has not ended is not this record's attempt's final word: no names beside the record.
-  assert.doesNotMatch(String(runProgress(view("operator", { run: { record }, progress: { ...key, ended: false, outcome: null } }))), /KEY-PHASE-NAME/);
+  assert.doesNotMatch(String(howFar(view("operator", { run: { record }, progress: { ...key, ended: false, outcome: null } }))), /KEY-PHASE-NAME/);
   // An older record without progress, and a running job's three absences, each say which.
-  assert.match(String(runProgress(view("operator", { run: { record: { jobId: "gh-1" } }, progress: { absent: true } }))), /record holds no progress/);
-  assert.match(String(runProgress(view("operator", { run: { missing: true }, progress: { unreachable: "x" } }))), /could not be read/);
-  assert.match(String(runProgress(view("operator", { run: { missing: true }, progress: { invalid: "x" } }))), /not one this console reads/);
-  assert.match(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true }, transcript: { exists: true } }))), /No live progress: not published \(run progress is off on its host\)/);
-  // Issue #710: no record and nothing running (a queued job, or no run at all): the outcome banner says it, this draws nothing.
-  assert.equal(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true } }))), "");
+  assert.match(String(howFar(view("operator", { run: { record: { jobId: "gh-1" } }, progress: { absent: true } }))), /record holds no progress/);
+  assert.match(String(howFar(view("operator", { run: { missing: true }, progress: { unreachable: "x" } }))), /this page could not read [^.]*the run&#39;s progress/);
+  assert.match(String(howFar(view("operator", { run: { missing: true }, chat: { jobState: "active" }, progress: { invalid: "x" } }))), /not one this console reads/);
+  assert.match(String(howFar(view("viewer", { run: { missing: true }, progress: { absent: true }, transcript: { exists: true } }))), /No live progress: not published \(run progress is off on its host\)/);
+  // Issue #710: no record and nothing running (a queued job, or no run at all): its state says it, and Progress draws nothing.
+  assert.equal(String(runLiveProgress(view("viewer", { run: { missing: true }, progress: { absent: true } }))), "");
 });
 
 test("the Progress panel of an attempt whose run continues as a recovery (issue #662): its own record's progress and a link, never the recovery's live key", async () => {
-  const { runProgress } = await import("../src/console/panels.mjs");
   const ended = NOW - 120_000;
   const record = { jobId: "gh-1", outcome: "failed", reason: "recovery-enqueued", startedAt: new Date(ended - 900_000).toISOString(), endedAt: new Date(ended).toISOString(), progress: { turns: 5, steps: 7 } };
   const recoveryKey = { v: 1, turn: 2, steps: 3, failed: 0, interrupted: 0, running: [{ tool: "bash", since: NOW - 20_000 }], recent: [], phase: null, phases: ["RECOVERY-PHASE"], note: null, prior: { turns: 5, steps: 7 }, startedAt: ended + 30_000, updatedAt: NOW - 1_000, ended: false, outcome: null };
   const view = (data) => ({ page: "run", role: "operator", readOnly: false, query: { id: "gh-1" }, env: {}, now: NOW, data: { now: NOW, ...data } });
-  const base = String(runProgress(view({ run: { record }, progress: recoveryKey, progressContinues: { as: "gh-1.r1" } })));
-  assert.match(base, /This run continues as <a class="mono" href="\/run\?id=gh-1\.r1"/);
+  const base = String(howFar(view({ run: { record }, progress: recoveryKey, progressContinues: { as: "gh-1.r1" } })));
+  assert.match(base, /The same run goes on from its last checkpoint under another id\./);
+  assert.match(base, /href="\/run\?id=gh-1\.r1"/);
   assert.match(base, /<dt>Turns<\/dt><dd>5<\/dd>/, "the attempt's own record");
-  assert.doesNotMatch(base, /RECOVERY-PHASE|An earlier attempt|running 20s/, "the recovery's live key is not this attempt's");
-  // The queue no longer holds the recovery job: still the record, with no link.
-  const gone = String(runProgress(view({ run: { record: { ...record, progress: undefined } }, progress: { absent: true }, progressContinues: { as: null } })));
-  assert.match(gone, /This run continues as a recovery job\./);
-  assert.match(gone, /This attempt's record holds no progress\./);
+  assert.doesNotMatch(base, /RECOVERY-PHASE|An earlier try|bash/, "the recovery's live key is not this attempt's");
+  // The queue no longer holds the recovery job, and nothing of it is at work: the ended run's page, with no link.
+  const gone = String(howFar(view({ run: { record: { ...record, progress: undefined } }, progress: { absent: true }, progressContinues: { as: null } })));
+  assert.match(gone, /record holds no progress/);
+  assert.doesNotMatch(gone, /<a /);
   // A hostile id is never linked.
   for (const as of ["x\"><script>", "", 7, { id: "gh-1.r1" }]) {
-    const out = String(runProgress(view({ run: { record }, progress: recoveryKey, progressContinues: { as } })));
-    assert.doesNotMatch(out, /<script>|href=/, JSON.stringify(as));
-    assert.match(out, /This run continues as a recovery job\./, JSON.stringify(as));
+    const out = String(howFar(view({ run: { record }, progress: recoveryKey, progressContinues: { as } })));
+    assert.doesNotMatch(out, /<script>|<a /, JSON.stringify(as));
+    assert.match(out, /<h2>Recovering<\/h2>.*Which run goes on with it is not known here\./, JSON.stringify(as));
   }
   // A recovery's own page (no record yet) shows its run's key live, as any running job.
-  const own = String(runProgress({ ...view({ run: { missing: true }, progress: recoveryKey }), query: { id: "gh-1.r1" } }));
-  assert.match(own, /<dt>Turn<\/dt><dd><span><b>2<\/b><\/span><\/dd>/);
+  const own = String(howFar({ ...view({ run: { missing: true }, progress: recoveryKey }), query: { id: "gh-1.r1" } }));
+  assert.match(own, /<dt>Turn<\/dt><dd><span>2<\/span><\/dd>/);
 });
 
 // An infra retry keeps the job id: attempt 1 writes its record, then attempt 2 rewrites the progress key. The key
 // belongs to a later attempt when it started after the record ended.
 test("the Progress panel of a retried job (issue #644): a key newer than the record is the running attempt's, shown live; an older one is never mixed in", async () => {
-  const { runProgress } = await import("../src/console/panels.mjs");
   const ended = NOW - 120_000;
   const record = { jobId: "gh-1", outcome: "failed", startedAt: new Date(ended - 900_000).toISOString(), endedAt: new Date(ended).toISOString(), progress: { turns: 5, steps: 7, phasesDeclared: 4, lastPhaseIndex: 3 } };
   const attempt2 = { v: 1, turn: 2, steps: 3, failed: 0, interrupted: 0, running: [{ tool: "bash", since: NOW - 20_000 }], recent: [], phase: { index: 0, done: null, total: null }, phases: ["ATTEMPT-2-PHASE"], note: null, prior: null, startedAt: ended + 30_000, updatedAt: NOW - 1_000, ended: false, outcome: null };
   const view = (role, data) => ({ page: "run", role, readOnly: false, query: { id: "gh-1" }, env: {}, now: NOW, data: { now: NOW, ...data } });
-  const op = String(runProgress(view("operator", { run: { record }, progress: attempt2 })));
-  assert.match(op, /An earlier attempt of this run ended \(failed\); this is the attempt after it\./);
-  assert.match(op, /<dt>Turn<\/dt><dd><span><b>2<\/b><\/span><\/dd>/, "attempt 2's live counters");
-  assert.match(op, /<span class="mono">bash<\/span> running 20s/);
+  const op = String(howFar(view("operator", { run: { record }, progress: attempt2 })));
+  assert.match(op, /An earlier try of this run ended, and this is the one after it\./);
+  assert.match(op, /<dt>Turn<\/dt><dd><span>2<\/span><\/dd>/, "attempt 2's live counters");
+  assert.match(op, /<span class="code">bash<\/span> 20s/);
   assert.match(op, /<span class="name">ATTEMPT-2-PHASE<\/span>/);
   assert.doesNotMatch(op, /Last phase/, "attempt 1's lastPhaseIndex is not set beside attempt 2's names");
   // The same key once attempt 2 has ended (its record not written yet) is still attempt 2's.
-  const done = String(runProgress(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "completed" } })));
-  assert.match(done, /An earlier attempt of this run ended \(failed\)/);
-  assert.match(done, /The run has ended \(completed\)\./);
+  const done = String(howFar(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "completed" } })));
+  assert.match(done, /<h2>Its last try ended<\/h2>.*An earlier try&#39;s record is here, and this last one&#39;s is not yet\./);
+  assert.match(done, /The run has ended \(completed\); its record is on its way\./);
   // In the console's words (#710 round 2): a refused run's progress never says the record's "policy".
-  const endedRefused = String(runProgress(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "policy" } })));
-  assert.match(endedRefused, /The run has ended \(refused\)\./);
+  const endedRefused = String(howFar(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "policy" } })));
+  assert.match(endedRefused, /The run has ended \(refused\); its record is on its way\./);
   assert.doesNotMatch(endedRefused, /\(policy\)/);
   // A key of the record's own attempt: ended, started before the record ended. Its names join the record.
-  const same = String(runProgress(view("operator", { run: { record }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
+  const same = String(howFar(view("operator", { run: { record }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
   assert.match(same, /<dt>Last phase<\/dt><dd>4 of 4<\/dd>/);
   assert.match(same, /ATTEMPT-2-PHASE/);
-  assert.doesNotMatch(same, /An earlier attempt/);
+  assert.doesNotMatch(same, /An earlier try/);
   // A key that started BEFORE the record's attempt did is an earlier attempt's (attempt 2 refused before its container
   // leaves attempt 1's ended key in place): its names never join this record, and an unreadable start pairs with none.
   const earlier = { ...attempt2, startedAt: ended - 1_200_000, updatedAt: ended - 1_000_000, running: [], ended: true, outcome: "failed" };
-  const refused = String(runProgress(view("operator", { run: { record }, progress: earlier })));
+  const refused = String(howFar(view("operator", { run: { record }, progress: earlier })));
   assert.match(refused, /<dt>Turns<\/dt><dd>5<\/dd>/);
-  assert.doesNotMatch(refused, /ATTEMPT-2-PHASE|An earlier attempt/);
+  assert.doesNotMatch(refused, /ATTEMPT-2-PHASE|An earlier try/);
   for (const startedAt of [undefined, "not a date"]) {
-    const noStart = String(runProgress(view("operator", { run: { record: { ...record, startedAt } }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
+    const noStart = String(howFar(view("operator", { run: { record: { ...record, startedAt } }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
     assert.doesNotMatch(noStart, /ATTEMPT-2-PHASE/, `startedAt ${startedAt}`);
   }
   // A record whose end cannot be read pairs with no key at all.
-  const odd = String(runProgress(view("operator", { run: { record: { ...record, endedAt: null } }, progress: { ...attempt2, startedAt: ended - 600_000, ended: true } })));
+  const odd = String(howFar(view("operator", { run: { record: { ...record, endedAt: null } }, progress: { ...attempt2, startedAt: ended - 600_000, ended: true } })));
   assert.match(odd, /<dt>Turns<\/dt><dd>5<\/dd>/);
-  assert.doesNotMatch(odd, /ATTEMPT-2-PHASE|An earlier attempt/);
+  assert.doesNotMatch(odd, /ATTEMPT-2-PHASE|An earlier try/);
 });
 
 test("stale progress (issue #644): no write past three minutes says the worker may be gone, and a running step gets no live age", async () => {
-  const { progressText, runProgress } = await import("../src/console/panels.mjs");
+  const { progressText } = await import("../src/console/panels.mjs");
   const g = { v: 1, turn: 4, steps: 6, failed: 1, interrupted: 0, running: [{ tool: "bash", since: NOW - 600_000 }], recent: [], phase: null, phases: [], note: null, prior: { turns: 3, steps: 8 }, startedAt: NOW - 900_000, updatedAt: NOW - 300_000, ended: false, outcome: null };
   const view = (data, now = NOW) => ({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-1" }, env: {}, now, data: { now, ...data } });
-  const stale = String(runProgress(view({ run: { missing: true }, progress: g })));
-  assert.match(stale, /<p class="warn">Stale: no update for 5 min; the worker may be gone\. <a href="\/fleet">Open Fleet<\/a>\.<\/p>/);
-  assert.match(stale, /<span class="mono">bash<\/span> open 5m at the last update/, "the age stops at the last write");
-  assert.doesNotMatch(stale, /running 10m/);
-  assert.match(stale, /<dt>Earlier runs of this session<\/dt><dd>3 turns, 8 steps before this run resumed the session<\/dd>/);
+  const stale = String(howFar(view({ run: { missing: true }, progress: g })));
+  assert.match(stale, /<h2>No sign of life<\/h2>.*No update for 5 min; the worker may be gone\..*href="\/fleet"/);
+  assert.match(stale, /<span class="code">bash<\/span> open 5m at the last update/, "the age stops at the last write");
+  assert.doesNotMatch(stale, /<\/span> 10m/);
+  assert.match(stale, /<dt>Earlier runs of this session<\/dt><dd><span>3 turns, 8 steps before this run resumed the session<\/span><\/dd>/);
   // Within the heartbeat's window (here exactly three minutes): live, with no warning.
-  const fresh = String(runProgress(view({ run: { missing: true }, progress: g }, g.updatedAt + 180_000)));
-  assert.doesNotMatch(fresh, /Stale/);
-  assert.match(fresh, /<span class="mono">bash<\/span> running 8m/);
-  // The run page's other panels, which have no record to show, say so too.
+  const fresh = String(howFar(view({ run: { missing: true }, progress: g }, g.updatedAt + 180_000)));
+  assert.doesNotMatch(fresh, /No sign of life|No update/);
+  assert.match(fresh, /<span class="code">bash<\/span> 8m/);
+  // The page says it once, in the card that leads it.
   const pages = (await pagePanels("run", ctxOf("viewer", { run: { missing: true }, progress: g }, { id: "gh-1" }))).map((p) => p.html).join("");
-  assert.match(pages, /This run has no record yet: a run&#39;s record is written when it ends\. Its progress has had no update for 5 min; the worker may be gone\./);
+  assert.match(pages, /<h2>No sign of life<\/h2>.*No update for 5 min; the worker may be gone\. Fleet shows whether its machine still beats\./);
   // The active tables' cell: the same words, and no running age.
   const row = { turn: 4, steps: 6, failed: 1, running: { tool: "bash", since: NOW - 600_000 }, phase: { index: 1, count: 3, done: null, total: null }, ended: false, updatedAt: NOW - 300_000 };
   assert.equal(progressText(row, NOW), "turn 4, 6 steps (1 failed), bash running, phase 2/3, no update for 5 min; the worker may be gone");
@@ -1102,17 +1107,17 @@ test("the run page's recovery rows (issue #645): where a durable run came from, 
     checkpoints: { written: 5, failed: 0, skipped: 1 },
   };
   const q = parsePageQuery("run", "id=gh-77.r1").query;
-  const page = async (role, r) => (await pagePanels("run", ctxOf(role, { run: { record: r, source: "local" } }, q))).find((p) => p.id === "p-run").html;
+  const page = async (role, r) => (await pagePanels("run", ctxOf(role, { run: { record: r, source: "local" } }, q))).find((p) => p.id === "p-wr-props").html;
   for (const role of ["viewer", "operator"]) {
     const html = String(await page(role, record));
-    assert.match(html, /<dt>Recovery of<\/dt><dd><a class="mono" href="\/run\?id=gh-77">gh-77<\/a><\/dd>/, `${role}: the base run, by the run-link helper`);
-    assert.match(html, /<dt>Recovery<\/dt><dd>recovered from a live checkpoint \(recovery 1, attempt 2, checkpoint 4\): 3 orphaned calls, 2 replayed, 1 interrupted<\/dd>/, role);
-    assert.match(html, /<dt>Checkpoints<\/dt><dd>5 written, 0 failed, 1 skipped<\/dd>/, role);
+    assert.match(html, /<dt>Recovery of<\/dt><dd><span><a class="mono" href="\/run\?id=gh-77">gh-77<\/a><\/span><\/dd>/, `${role}: the base run, by the run-link helper`);
+    assert.match(html, /<dt>Recovery<\/dt><dd><span>recovered from a live checkpoint \(recovery 1, attempt 2, checkpoint 4\): 3 orphaned calls, 2 replayed, 1 interrupted<\/span><\/dd>/, role);
+    assert.match(html, /<dt>Checkpoints<\/dt><dd><span>5 written, 0 failed, 1 skipped<\/span><\/dd>/, role);
   }
   const skipped = String(await page("viewer", { ...record, recoveryOf: undefined, recovered: undefined, checkpoints: undefined, recoverSkipped: "local" }));
-  assert.match(skipped, /<dt>Recovery<\/dt><dd>recovery skipped \(local\): A folder job is never recovered, so it ran as it would without run\.recover\.<\/dd>/, "the token and the catalog's sentence (issue #710)");
+  assert.match(skipped, /<dt>Recovery<\/dt><dd><span>recovery skipped \(local\): A folder job is never recovered, so it ran as it would without run\.recover\.<\/span><\/dd>/, "the token and the catalog's sentence (issue #710)");
   assert.doesNotMatch(skipped, /Recovery of|Checkpoints/);
-  assert.match(String(await page("viewer", { ...record, recovered: { from: "exit", n: 2, orphans: 0 } })), /<dd>recovered from an exit checkpoint \(recovery 2\): 0 orphaned calls<\/dd>/, "an attempt and a checkpoint the record lacks are left out");
+  assert.match(String(await page("viewer", { ...record, recovered: { from: "exit", n: 2, orphans: 0 } })), /<dd><span>recovered from an exit checkpoint \(recovery 2\): 0 orphaned calls<\/span><\/dd>/, "an attempt and a checkpoint the record lacks are left out");
   // A record of a job that never armed recovery, and one whose every recovery value is hostile, render the same bytes.
   const plain = { jobId: record.jobId, outcome: record.outcome, startedAt: record.startedAt, endedAt: record.endedAt };
   const hostile = {
@@ -1124,7 +1129,7 @@ test("the run page's recovery rows (issue #645): where a durable run came from, 
   };
   for (const role of ["viewer", "operator"]) assert.equal(String(await page(role, hostile)), String(await page(role, plain)), `${role}: every hostile value dropped`);
   const half = String(await page("operator", { ...plain, recovered: { from: "salvage", n: 3, fromAttempt: -1, checkpointSeq: 1.5, orphans: "x", replayed: 2 } }));
-  assert.match(half, /<dd>recovered from a salvage checkpoint \(recovery 3\): 2 replayed<\/dd>/, "a count that is not one is dropped on its own");
+  assert.match(half, /<dd><span>recovered from a salvage checkpoint \(recovery 3\): 2 replayed<\/span><\/dd>/, "a count that is not one is dropped on its own");
 });
 
 test("the run page's Inbox panel (issue #646): the list for both roles without text; the message forms and withdraw buttons for an operator alone, only while the run takes messages", async () => {
@@ -1142,21 +1147,20 @@ test("the run page's Inbox panel (issue #646): the list for both roles without t
   const view = (role, inbox, readOnly = false, id = "gh-1") => ({ page: "run", role, readOnly, query: { id }, env: {}, now: NOW, data: { now: NOW, inbox } });
   const op = String(runInbox(view("operator", box)));
   assert.match(op, /<h2>Inbox<\/h2>/);
-  assert.match(op, new RegExp(`<strong>steer</strong> <span class="muted">console, 18 bytes</span><br><span class="run-at"><time datetime="2026-10-08T15:38:38.000Z">2026-10-08 15:38 UTC</time></span> <span class="code">${q}</span>.*?<span class="chip"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg>queued</span>`));
-  assert.match(op, new RegExp(`<strong>follow-up</strong> <span class="muted">forge.*?${w}.*?<span class="chip"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg>written</span>`));
-  assert.match(op, /, 2,048 bytes/);
+  assert.match(op, new RegExp(`<b>Steer</b><br><small>console, 18 B, sent <time datetime="2026-10-08T15:38:38.000Z"[^>]*>[^<]*</time><br><span class="code" title="${q}">01234567</span></small></td><td>queued</td>`));
+  assert.match(op, new RegExp(`<b>Follow up</b><br><small>forge, 2 KB, sent <time[^>]*>[^<]*</time><br><span class="code" title="${w}">fedcba98</span></small></td><td>written</td>`));
   assert.equal((op.match(/data-action="steer-withdraw"/g) ?? []).length, 2, "a withdraw for the queued and the written message only, never the delivered one or an id outside the charset");
   assert.match(op, new RegExp(`name="id" value="${q}"`));
   assert.ok(!op.includes(`value="${d}"`));
-  assert.equal((op.match(/data-action="steer"/g) ?? []).length, 2, "a steer form and a follow-up form");
-  assert.match(op, /name="mode" value="steer"/);
-  assert.match(op, /name="mode" value="followUp"/);
+  assert.equal((op.match(/data-action="steer"/g) ?? []).length, 1, "one form, whose kind a person picks");
+  assert.match(op, /<input type="radio" name="steer-kind" value="steer" data-key="mode" checked>Steer/);
+  assert.match(op, /<input type="radio" name="steer-kind" value="followUp" data-key="mode">Follow up/);
   assert.match(op, /name="jobId" value="gh-1"/);
-  assert.match(op, /spends from the run&#39;s existing reservation/);
+  assert.match(op, /Both spend from this run's reservation/);
   assert.ok(!op.includes("<script>") && op.includes("&lt;script&gt;"), "escaped");
   for (const role of ["operator", "viewer"]) for (const html of [String(runInbox(view(role, box))), String(runInbox(view(role, box, true)))]) assert.ok(!html.includes("INBOX-TEXT-CANARY"), `${role}: no text anywhere in the list`);
   const viewer = String(runInbox(view("viewer", box)));
-  assert.match(viewer, new RegExp(`<span class="code">${q}</span>`), "a viewer sees the list");
+  assert.match(viewer, new RegExp(`title="${q}"`), "a viewer sees the list");
   assert.ok(!viewer.includes("data-action") && !viewer.includes("<textarea"), "and no control");
   assert.ok(!String(runInbox(view("operator", box, true))).includes("data-action"), "none on a read-only console");
   // Active but not open: the list and the withdraw buttons, no message form, and the sentence naming every cause.
@@ -1181,10 +1185,10 @@ test("the Inbox panel's edges (issue #646, review round 1): no form without a ru
   const base = { found: true, steer: true, state: "active", open: true, entries, closed: false };
   const view = (role, inbox, id2 = "gh-1") => ({ page: "run", role, readOnly: false, query: { id: id2 }, env: {}, now: NOW, data: { now: NOW, inbox } });
   const op = String(runInbox(view("operator", base)));
-  assert.match(op, new RegExp(`<strong>steer</strong> <span class="muted">console.*?<span class="run-at">-</span> <span class="code">${id}</span>.*?<span class="chip"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg>queued</span>`), "a missing time is -");
+  assert.match(op, new RegExp(`<b>Steer</b><br><small>console, 1 B, sent at a time not kept<br><span class="code" title="${id}">`), "a missing time is said");
   assert.equal((op.match(/>Withdraw<\/button>/g) ?? []).length, 1, "the Withdraw label, once: only the well-formed id; a 33-character or non-hex id gets none");
-  assert.equal((op.match(/maxlength="8192"/g) ?? []).length, 2, "each textarea is bounded at the inbox's 8 KiB");
-  assert.match(op, /class="rows"/, "a row per message, since seven columns cannot fit the side column");
+  assert.equal((op.match(/maxlength="8192"/g) ?? []).length, 1, "the textarea is bounded at the inbox's 8 KiB");
+  assert.match(op, /<thead><tr><th>Message<\/th><th>State<\/th><th><span class="sr">Actions<\/span><\/th><\/tr><\/thead>/, "three columns, since more cannot fit the side column");
   assert.doesNotMatch(String(runInbox(view("viewer", base))), /Withdraw/, "no Withdraw for a viewer");
   // Not active with open true (the open key outlives a job by its hold), and active with the open key unread: no form.
   const done = String(runInbox(view("operator", { ...base, state: "completed", open: true })));
@@ -1212,7 +1216,7 @@ test("the run page reads the inbox end to end (issue #646): loadPageData asks th
   assert.deepEqual(asked, ["gh-7"]);
   assert.deepEqual(data.inbox, box);
   const page = await renderPage("run", { query: { id: "gh-7" }, session: { name: "ops", role: "operator" }, data });
-  assert.match(String(page.html), /<section id="p-inbox" data-panel><div class="card"><div class="card__head"><h2>Inbox<\/h2>/);
+  assert.match(String(page.html), /<section id="p-inbox" data-panel><div class="wf-card" id="p-wra-inbox"><div class="wf-card__h"><h2>Inbox<\/h2>/);
   const panels = await pagePanels("run", { query: { id: "gh-7" }, session: { name: "v", role: "viewer" }, data });
   assert.ok(panels.some((p) => p.id === "p-inbox" && p.html.includes("written") && !p.html.includes("data-action")));
   const broken = await loadPageData("run", { id: "gh-7" }, { fleet: { ...fleet, inbox: async () => { throw new Error("down"); } }, now: NOW });
@@ -1668,7 +1672,7 @@ test("the spend screen makes zero external requests: every reference is this con
 
 // ---- one vocabulary, reasons as sentences (issue #710, PR 2) -----------------------------------------------------------
 
-test("the runs table: the outcome as the panel's word on a badge, quiet when completed, and the reason as a short sentence linked to its runs (#710, #737)", async () => {
+test("the runs table: the outcome as the panel's word under its task, and the reason as a short sentence linked to its runs (#710, #737, #1360)", async () => {
   const { REASONS } = await import("@edgehero/pi-dispatch/reason-catalog");
   const { NO_EXPLANATION, shortSentence } = await import("../src/words.mjs");
   const { NO_REASON_SHORT } = await import("../src/console/panels/common.mjs");
@@ -1691,25 +1695,25 @@ test("the runs table: the outcome as the panel's word on a badge, quiet when com
     { ...base, jobId: "gh-f2v", outcome: "policy", reason: "model-not-allowed", why: "fallback-unlisted" },
   ];
   const out = (await pagePanels("runs", ctxOf("viewer", { runsPage: { runs, next: null, mirror: "ok" } }, parsePageQuery("runs", "").query))).map((p) => p.html).join("");
-  const rowOf = (id) => out.match(new RegExp(`<tr><td class="mkc"[^>]*>(?:(?!</tr>).)*?<a href="/run\\?id=${id}">.*?</tr>`))?.[0] ?? "";
-  const cellOf = (id) => (rowOf(id).match(/<td class="wide">(.*?)<\/td>/)?.[1] ?? "").replace(/<svg class="ic" aria-hidden="true"><use href="#i-[a-z-]+"><\/use><\/svg>/g, "");
-  const badge = (tone, word) => `<span class="badge tone-${tone}">${word}</span>`;
-  // Completed is quiet: the idle tone, nothing more. A word that says why stands alone.
-  assert.equal(cellOf("gh-c"), badge("idle", "Completed"));
-  assert.equal(cellOf("gh-a"), badge("parked", "Awaiting input"), "the word says it all: no reason part");
-  assert.equal(cellOf("gh-x"), badge("idle", "Cancelled"));
+  const rowOf = (id) => out.match(new RegExp(`<tr><td>(?:(?!</tr>).)*?href="/run\\?id=${id}">.*?</tr>`))?.[0] ?? "";
+  // What stands under the target in the task's cell: how the run ended.
+  const cellOf = (id) => rowOf(id).match(/<td class="wr-task">.*?<small>(.*?)<\/small>/)?.[1] ?? "";
+  // Completed says nothing more. A word that says why stands alone.
+  assert.equal(cellOf("gh-c"), "Completed");
+  assert.equal(cellOf("gh-a"), "Awaiting input", "the word says it all: no reason part");
+  assert.equal(cellOf("gh-x"), "Cancelled");
   const scope = shortSentence(REASONS["scope-cap"].sentence);
-  assert.equal(cellOf("gh-r"), `${badge("refused", "Refused")}<span class="reason"><a href="/runs?outcome=refused&amp;reason=scope-cap" title="scope-cap">${scope.replace(/'/g, "&#39;")}</a></span>`);
-  assert.match(cellOf("gh-f"), /^<span class="badge tone-failed">Failed<\/span><span class="reason"><a href="\/runs\?outcome=failed&amp;reason=container-never-started" title="container-never-started">/);
+  assert.equal(cellOf("gh-r"), `Refused: <a href="/runs?outcome=refused&amp;reason=scope-cap" title="scope-cap">${scope.replace(/'/g, "&#39;")}</a>`);
+  assert.match(cellOf("gh-f"), /^Failed: <a href="\/runs\?outcome=failed&amp;reason=container-never-started" title="container-never-started">/);
   // A recovery end the worker records as policy reads failed, its link by the word, its sentence kept.
-  assert.equal(cellOf("gh-k"), `${badge("failed", "Failed")}<span class="reason"><a href="/runs?outcome=failed&amp;reason=recovery-cap" title="recovery-cap">${shortSentence(REASONS["recovery-cap"].sentence).replace(/'/g, "&#39;")}</a></span>`);
+  assert.equal(cellOf("gh-k"), `Failed: <a href="/runs?outcome=failed&amp;reason=recovery-cap" title="recovery-cap">${shortSentence(REASONS["recovery-cap"].sentence).replace(/'/g, "&#39;")}</a>`);
   // REQ-CONSOLE-SECURITY (l): a job's free text never reaches a list row, only the closed enum.
   assert.ok(!out.includes("FREE-TEXT"), "no failedReason in a list row");
   // An unknown token: shown in the code face, with no explanation, still linked.
-  assert.equal(cellOf("gh-n"), `${badge("refused", "Refused")}<span class="reason"><a href="/runs?outcome=refused&amp;reason=brand-new-reason" title="brand-new-reason"><span class="code">brand-new-reason</span>, ${NO_EXPLANATION}</a></span>`);
+  assert.equal(cellOf("gh-n"), `Refused: <a href="/runs?outcome=refused&amp;reason=brand-new-reason" title="brand-new-reason"><span class="code">brand-new-reason</span>, ${NO_EXPLANATION}</a>`);
   // A reason that is no token is shown to nobody (issue #737): markup, an over-long string, an older worker's error text.
-  for (const id of ["gh-h", "gh-l"]) assert.equal(cellOf(id), `${badge("refused", "Refused")}<span class="reason">${NO_REASON_SHORT}</span>`, id);
-  assert.equal(cellOf("gh-i"), `${badge("failed", "Failed")}<span class="reason">${NO_REASON_SHORT}</span>`);
+  for (const id of ["gh-h", "gh-l"]) assert.equal(cellOf(id), `Refused: ${NO_REASON_SHORT}`, id);
+  assert.equal(cellOf("gh-i"), `Failed: ${NO_REASON_SHORT}`);
   for (const bad of ["img src", "LONGzz", "infra failure"]) assert.ok(!out.includes(bad), bad);
   // The why variant changes the row's sentence, as the catalog's variant does.
   const { explainReason } = await import("@edgehero/pi-dispatch/reason-catalog");
@@ -1720,20 +1724,20 @@ test("the runs table: the outcome as the panel's word on a badge, quiet when com
     assert.ok(cellOf(plainId).includes(`>${shortOf(null)}</a>`), cellOf(plainId));
   }
   // An outcome this release does not know: shown as itself, as a failure.
-  assert.equal(cellOf("gh-u"), `${badge("failed", "vapour")}<span class="reason">${NO_REASON_SHORT}</span>`);
+  assert.equal(cellOf("gh-u"), `vapour: ${NO_REASON_SHORT}`);
   // Every link in the column is one the runs filter accepts.
   for (const m of out.matchAll(/href="\/runs\?([^"]*)"/g)) assert.equal(parsePageQuery("runs", new URLSearchParams(m[1].replace(/&amp;/g, "&"))).refusal, undefined, m[1]);
   assert.ok(!/style=/.test(out), "no inline style (the CSP forbids it)");
-  assert.match(out, /<th scope="col" class="hide-phone">Venue<\/th>/);
+  assert.match(out, /<th scope="col">Host<\/th>/);
 });
 
 test("the run summary and the chain say the panel's words; the nav, the spend page and the held panel use its titles", async () => {
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "policy", reason: "operator-cancel", backend: "local", startedAt: "2026-10-08T14:00:00Z", endedAt: "2026-10-08T15:00:00Z" };
   const data = { run: { record, source: "local" }, children: [{ jobId: "gh-2", outcome: "completed", reason: "awaiting-input" }], childrenSearched: 1 };
   const run = (await pagePanels("run", ctxOf("operator", data, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /<dt>Outcome<\/dt><dd>cancelled<\/dd>(?:<\/div><div class="fact">)?<dt>Reason<\/dt><dd>operator-cancel<\/dd>/, "the word, then the token");
-  assert.match(run, /<dt>Venue<\/dt><dd>local<\/dd>/);
-  assert.match(run, /<a class="mono" href="\/run\?id=gh-2">gh-2<\/a> awaiting input<\/li>/);
+  assert.match(run, /<dt>Outcome<\/dt><dd><span>cancelled<\/span><\/dd><\/div><div><dt>Reason<\/dt><dd><span>operator-cancel<\/span><\/dd>/, "the word, then the token");
+  assert.match(run, /<dt>Venue<\/dt><dd><span>local<\/span><\/dd>/);
+  assert.match(run, /<a class="mono" href="\/run\?id=gh-2">gh-2<\/a> awaiting input <\/span>/);
   assert.equal(PAGES.insights.nav, "Spend");
   assert.equal(PAGES.insights.title, "Spend");
   const jobs = (await pagePanels("jobs", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.html).join("");
@@ -1755,10 +1759,10 @@ test("the chain's children carry their reason through loadPageData, so a waiting
   const data = await loadPageData("run", { id: "gh-1" }, { fleet, now: NOW });
   assert.deepEqual(data.children.map((c) => c.reason), ["awaiting-input", "operator-cancel", "scope-cap", null], "the reason is kept, a non-string one is null");
   const run = (await pagePanels("run", ctxOf("operator", data, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /href="\/run\?id=gh-2">gh-2<\/a> awaiting input<\/li>/);
-  assert.match(run, /href="\/run\?id=gh-3">gh-3<\/a> cancelled<\/li>/);
-  assert.match(run, /href="\/run\?id=gh-4">gh-4<\/a> refused<\/li>/);
-  assert.match(run, /href="\/run\?id=gh-5">gh-5<\/a> failed<\/li>/);
+  assert.match(run, /href="\/run\?id=gh-2">gh-2<\/a> awaiting input /);
+  assert.match(run, /href="\/run\?id=gh-3">gh-3<\/a> cancelled /);
+  assert.match(run, /href="\/run\?id=gh-4">gh-4<\/a> refused /);
+  assert.match(run, /href="\/run\?id=gh-5">gh-5<\/a> failed /);
 });
 
 // ---- issue #710, PR 4: a truthful overview and readable numbers (the overview's Pulse panels since issue #737) ----
@@ -1767,15 +1771,15 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 // timeline the overview drew until then.
 const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("timeline", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
-test("Home: the first run's three, then the WorkHome card's panels in its order; the timeline, caps, waitlists and hosts on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
+test("Home: the first run's three, then the WorkHome card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
   const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
   assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-setup", "p-setup-pi", "p-setup-empty", "p-wh-flow", "p-wh-runs", "p-wh-new", "p-wh-goal", "p-wh-you", "p-wh-work", "p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]);
   // Issue #1356: the timeline, on a page of its own.
   assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrt-chart"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");
-  // Issue #1356: what waits, what runs, the caps, the waitlists and the hosts, on the System page, in the order they stood.
+  // Issue #1360: the machinery, on the System page, the WorkSystem card's panels in its order.
   const system = (await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
-  assert.deepEqual(system.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]);
+  assert.deepEqual(system.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]);
 });
 
 test("the day's failed and refused runs are Needs you's foot line, linked, a floor said once, cancels not counted (#710, #737)", async () => {
@@ -1791,29 +1795,32 @@ test("the day's failed and refused runs are Needs you's foot line, linked, a flo
   assert.ok(!lost.includes("Last 24 hours"));
 });
 
-test("no worker online: the hosts panel warns first, by the hosts' beats, and the fleet page says the same (#710, #737)", async () => {
-  const hostsOf = async (over) => new Map(await overviewOf({ ...snapshot(), ...over })).get("p-hosts");
+/** The sentence as Needs a look titles it, without its full stop. */
+const NO_WORKER = NO_WORKER_TEXT.replace(/\.$/, "");
+
+test("no worker online: System says it first, by the hosts' beats, and the fleet page says the same (#710, #737)", async () => {
+  const hostsOf = async (over) => { const got = new Map(await overviewOf({ ...snapshot(), ...over })); return ["p-ws-state", "p-ws-problems", "p-ws-machines"].map((id) => got.get(id)).join(""); };
   const queue = { pausedState: false, pausedPartial: false, counts: { waiting: 4 }, workers: 2, queues: 1 };
   const host = (name, staleMs) => ({ name, concurrency: "2", jobs: [], staleMs });
   // Every row's last beat older than a minute and no worker BullMQ can see: nothing drains the queue.
   const stale = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", BEAT_FRESH_MS + 1), host("h2", null)] });
-  assert.ok(stale.includes(NO_WORKER_TEXT) && stale.indexOf(NO_WORKER_TEXT) < stale.indexOf("hostrow"), stale);
+  assert.ok(stale.includes(NO_WORKER) && stale.indexOf("no worker is online") < stale.indexOf(NO_WORKER) && stale.indexOf(NO_WORKER) < stale.indexOf("wf-mach"), stale);
   assert.ok(!stale.includes(STALE_BEATS_TEXT));
-  assert.match(stale, /<span class="card__sub">2 registered, 0 beating<\/span>/);
+  assert.match(stale, /<span class="wf-card__sub">2 registered, 0 beating · /);
   const fleetQueuesHtml = new Map((await pagePanels("jobs", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: "unknown" }, queueCounts: [{ queue: "pi-jobs", paused: false, counts: { waiting: 4 } }], hostBudgets: [host("h1", BEAT_FRESH_MS + 1)] } }))).map((p) => [p.id, p.html])).get("p-wj-pause");
   assert.ok(fleetQueuesHtml.includes(NO_WORKER_TEXT), "Fleet's Jobs says the same");
   // No registry row and no BullMQ worker either.
   const empty = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [] });
-  assert.ok(empty.includes(NO_WORKER_TEXT));
+  assert.ok(empty.includes(NO_WORKER));
   // A paused fleet with no worker still warns, and says it is paused.
   const paused = await hostsOf({ queue: { ...queue, workers: "unknown", pausedState: true }, hostBudgets: [host("h1", 5 * 60_000)] });
-  assert.ok(paused.includes(NO_WORKER_TEXT) && paused.includes(">Paused</span>"));
+  assert.ok(paused.includes(NO_WORKER) && paused.includes("<b>Paused: no worker is online"));
   // One fresh beat: no warning; a fleet whose registry is unreadable is judged by nobody.
   const live = await hostsOf({ queue, hostBudgets: [host("h1", BEAT_FRESH_MS), host("h2", BEAT_FRESH_MS + 1)] });
-  assert.ok(!live.includes(NO_WORKER_TEXT));
-  assert.match(live, /<span class="card__sub">2 registered, 1 beating, 2 connected<\/span>/);
+  assert.ok(!live.includes(NO_WORKER));
+  assert.match(live, /<span class="wf-card__sub">2 registered, 1 beating, 2 connected · /);
   const blind = await hostsOf({ queue: { ...queue, fleetDegraded: "registry unreadable" }, hostBudgets: [host("h1", 10 * 60_000)] });
-  assert.ok(!blind.includes(NO_WORKER_TEXT), "an unreadable registry is not an empty one");
+  assert.ok(!blind.includes(NO_WORKER), "an unreadable registry is not an empty one");
   assert.match(blind, /fleet as it was last seen/);
   // A registry with no row: BullMQ's own count is the fallback (it cannot see beats).
   assert.deepEqual(workersOnline({ queue: { workers: 3 }, hostBudgets: [] }), { count: 3, online: 3, connected: 3, staleBeats: false, none: false });
@@ -1827,27 +1834,27 @@ test("no worker online: the hosts panel warns first, by the hosts' beats, and th
 });
 
 test("clock skew: a host whose beats look stale while BullMQ sees its worker is not \"no worker online\" (#710, #737)", async () => {
-  const hostsOf = async (over) => new Map(await overviewOf({ ...snapshot(), ...over })).get("p-hosts");
+  const hostsOf = async (over) => { const got = new Map(await overviewOf({ ...snapshot(), ...over })); return ["p-ws-state", "p-ws-problems", "p-ws-machines"].map((id) => got.get(id)).join(""); };
   const queue = { pausedState: false, pausedPartial: false, counts: { waiting: 4 }, queues: 1 };
   const host = (name, staleMs) => ({ name, concurrency: "2", jobs: [], staleMs });
   // The repro: a worker 50 s behind with a 15 s beat reads 61 s stale for part of every minute; BullMQ, clock-free, sees it.
   const skew = workersOnline({ queue: { workers: 1 }, hostBudgets: [{ staleMs: 61_000 }] });
   assert.deepEqual(skew, { count: 1, online: 0, connected: 1, staleBeats: true, none: false });
   const page = await hostsOf({ queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] });
-  assert.ok(!page.includes(NO_WORKER_TEXT), page);
+  assert.ok(!page.includes(NO_WORKER), page);
   assert.ok(page.includes(STALE_BEATS_TEXT), "the softer note, not the warning");
   const fleet = new Map((await pagePanels("jobs", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] } }))).map((p) => [p.id, p.html])).get("p-wj-pause");
   assert.ok(fleet.includes(STALE_BEATS_TEXT) && !fleet.includes(NO_WORKER_TEXT), "Fleet's Jobs agrees");
   // A fresh registry with BullMQ blind (no CLIENT SETNAME): online, no note, no warning.
   const blind = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", 1000)] });
-  assert.ok(!blind.includes(NO_WORKER_TEXT) && !blind.includes(STALE_BEATS_TEXT));
+  assert.ok(!blind.includes(NO_WORKER) && !blind.includes(STALE_BEATS_TEXT));
   assert.deepEqual(workersOnline({ queue: { workers: "unknown" }, hostBudgets: [host("h1", 1000)] }), { count: 1, online: 1, connected: 0, staleBeats: false, none: false });
   // Both say nobody: the warning.
   const both = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", 61_000)] });
-  assert.ok(both.includes(NO_WORKER_TEXT));
+  assert.ok(both.includes(NO_WORKER));
   // One fresh beat of two, BullMQ seeing the one: a host is down, not a clock; no note.
   const one = await hostsOf({ queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 1000), host("h2", 5 * 60_000)] });
-  assert.ok(!one.includes(STALE_BEATS_TEXT) && !one.includes(NO_WORKER_TEXT));
+  assert.ok(!one.includes(STALE_BEATS_TEXT) && !one.includes(NO_WORKER));
   assert.equal(BEAT_FRESH_MS, 60_000);
 });
 
@@ -1865,17 +1872,17 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   assert.match(panels.get("p-wh-flow"), /<span title="\$1\.234567">\$1\.23<\/span> of <span title="\$50\.00">\$50\.00<\/span> today/);
   const today = (await pagePanels("overview", ctxOf("viewer", { snapshot: snap }, { week: "today" }))).find((x) => x.id === "p-wh-week").html;
   assert.match(today, /<span><b><span title="\$1\.234567">\$1\.23<\/span><\/b> of <span title="\$50\.00">\$50\.00<\/span><\/span>/);
-  // Caps: jobs started against their caps, a capsule per window with a cap; the windows are UTC, and say so.
-  const caps = panels.get("p-caps");
-  assert.match(caps, /title="Jobs today: 30%"/, "3 started of 10");
-  assert.ok(!caps.includes("Jobs week"), "no cap, no capsule");
-  assert.match(caps, /title="Deploy \$ month: 99%"/, "a window short of its cap never reads as the cap");
+  // Caps: jobs started against their caps, a bar per window with a cap; the windows are UTC, and say so.
+  const caps = panels.get("p-ws-limits");
+  assert.match(caps, /aria-valuenow="30" aria-valuemin="0" aria-valuemax="100" aria-label="Jobs today, the deployment"/, "3 started of 10");
+  assert.ok(!caps.includes("Jobs this week"), "no cap, no row");
+  assert.match(caps, /aria-valuenow="99" [^>]*aria-label="Paid this month, the deployment"[^]*?width="99\.0%"[^]*?title="\$99\.999">\$99\.99 <span>\/ \$100\.00<\/span>/, "a window short of its cap never reads as the cap");
   assert.ok(caps.includes(COUNT_WINDOWS_UTC_TEXT), "the windows are UTC, and say so");
   assert.match(COUNT_WINDOWS_UTC_TEXT, /UTC/);
-  // The runs list's Job cap column.
+  // The runs list's job cap, under what a run paid.
   const runs = [{ jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", endedAt: "2026-10-08T15:00:00Z", dollars: { reservedMicros: 2_500_001 } }];
   const list = (await pagePanels("runs", ctxOf("viewer", { runsPage: { runs, next: null, mirror: "ok" } }, parsePageQuery("runs", "").query))).map((p) => p.html).join("");
-  assert.match(list, /<td class="num hide-phone" data-l="Job cap"><span title="\$2\.500001">\$2\.50<\/span><\/td><\/tr>/);
+  assert.match(list, /<td class="num wr-paid">(?:(?!<\/td>).)*cap <span title="\$2\.500001">\$2\.50<\/span>(?:(?!<\/td>).)*<\/td>/);
   // Fleet hosts: hundredths as cores; off and unknown as before; a value that is not hundredths shown as it is.
   const hosts = [
     { name: "h1", concurrency: "2", jobs: [], staleMs: 1000, budgetMemMiB: "8192", usedMemMiB: "2048", budgetCpuCenti: "800", usedCpuCenti: "150" },
@@ -1892,7 +1899,7 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   // The run page's Resources: the size in cores.
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", size: { memMiB: 4096, cpuCenti: 250, source: "trigger" } };
   const run = (await pagePanels("run", ctxOf("operator", { run: { record, source: "local" } }, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /<dt>Size given<\/dt><dd>4,096 MiB, 2\.5 cores \(trigger\)<\/dd>/);
+  assert.match(run, /<dt>Size given<\/dt><dd><span>4,096 MiB, 2\.5 cores \(trigger\)<\/span><\/dd>/);
 });
 
 test("failed jobs: each id links to its run, with its record's reason and short sentence inline, and BullMQ's text stays the operator's (#710)", async () => {
@@ -1927,7 +1934,7 @@ test("#739 run panels: running without stream, expired parked stream, cancelled 
   const cases = [
     { name: "running with no stream", data: { run: { missing: true }, chat: { state: "active", mode: "live", jobState: "active" }, transcript: { exists: false } }, expected: /Waiting for the run/, absent: /Reload to check again/ },
     { name: "parked with expired stream", data: { run: { record: { ...base, reason: "awaiting-input" } }, chat: { state: "parked", mode: "reply" }, transcript: { exists: false } }, expected: /Read the question on the forge: <a [^>]*href="https:\/\/github\.com\/acme\/web\/issues\/739"/, absent: /question[^<]*below/ },
-    { name: "cancelled before start", data: { run: { record: { ...base, outcome: "policy", reason: "operator-cancel", budgetReserved: false, tokens: null, dollars: null, exitCode: null } } }, expected: /Nothing ran/, absent: /data-action="parked-answer"/ },
+    { name: "cancelled before start", data: { run: { record: { ...base, outcome: "policy", reason: "operator-cancel", budgetReserved: false, tokens: null, dollars: null, exitCode: null } } }, expected: /It never started, so there is no workspace to open\./, absent: /data-action="parked-answer"/ },
     { name: "completed with saved session", data: { run: { record: { ...base, session: { resumed: false, reason: "absent", bytes: 4096 } } }, chat: { state: "finished", mode: "fork" } }, expected: /<span>pi-dispatch<\/span> <span>chat<\/span> <span>gh-739<\/span>/, absent: /no transcript to fork/ },
   ];
   for (const c of cases) {
@@ -1945,17 +1952,17 @@ test("configuration shows the reviewed fallback list in order and escapes its te
 });
 
 test("the run summary shows selected model and closed provider failure facts (#716)", async () => {
-  const { runSummary } = await import("../src/console/panels/run.mjs");
+  const { runEndedProps } = await import("../src/console/panels/run.mjs");
   const record = { jobId: "gh-model", kind: "github", target: "a/b#1", outcome: "failed", reason: "error", provider: "openai", model: "fallback", modelWhy: "fallback-cooldown", providerFailure: { kind: "quota-exhausted", resetAt: NOW + 60_000, message: "PRIVATE-ERROR-TEXT" } };
   const view = { role: "viewer", now: NOW, data: { run: { record } }, env: {} };
-  const out = String(runSummary(view));
+  const out = String(runEndedProps(view));
   for (const fact of ["openai / fallback", "Model choice", "This run used fallback openai/fallback because the primary model was cooling down.", "Provider failure", "quota was exhausted.", "Provider reset"]) assert.ok(out.includes(fact), fact);
   assert.equal(out.includes(">fallback-cooldown<"), false);
   assert.equal(out.includes(">quota-exhausted<"), false);
   assert.equal(out.includes("PRIVATE-ERROR-TEXT"), false);
   record.modelWhy = "PRIVATE-ERROR-TEXT";
   record.providerFailure = { kind: "PRIVATE-ERROR-TEXT" };
-  const bad = String(runSummary(view));
+  const bad = String(runEndedProps(view));
   assert.equal(bad.includes("PRIVATE-ERROR-TEXT"), false);
   assert.equal(bad.includes("Model choice"), false);
   assert.equal(bad.includes("Provider failure"), false);

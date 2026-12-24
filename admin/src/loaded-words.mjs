@@ -106,8 +106,8 @@ export const LOADED_WORDS = Object.freeze({
 
 /**
  * The states `loadedVerdict` returns, each drawn by a golden of its name (`LOADED_STATE_GOLDENS`, loaded-goldens.mjs, which a test
- * holds to this list). The LoadedStates card draws the ones a person acts on; `stopped`, `no-agent`, `absent`, `invalid` and `cut`
- * are one quiet line each and have a golden and no row there. There is no state for a server turned off: see `loadedOf`.
+ * holds to this list). A person acts on most of them; `stopped`, `no-agent`, `absent`, `invalid` and `cut` are one quiet
+ * line each. There is no state for a server turned off: see `loadedOf`.
  */
 export const LOADED_STATES = Object.freeze(["everything", "left-out", "host-differs", "no-flow", "extension-failed", "mcp-stopped", "mcp-failed", "stopped", "no-agent", "running", "not-recorded", "refused", "absent", "invalid", "cut"]);
 
@@ -264,10 +264,13 @@ const hasNoExit = (record) => record?.exitCode === null || record?.exitCode === 
  * not it kept its count slot, as `over-budget` does. A cancel is said only of a run that spent nothing (`refusedBeforeSpend`):
  * one that holds its reservation may have been anywhere, and the banner beside it says "if it had started".
  */
-function endedBeforeContainer(record, loaded) {
+export function endedBeforeContainer(record, loaded = loadedOf(record)) {
   if (record?.outcome !== "policy" || !hasNoExit(record) || typeof loaded?.baseSha === "string") return false;
   return !isCancel(record) || refusedBeforeSpend(record);
 }
+
+/** Whether a record says no container of its run ever started, whoever ended it (issue #1360): it left nothing to fork, to message or to open. */
+export const neverInContainer = (record) => endedBeforeContainer(record) || record?.reason === "container-never-started";
 
 /** The sentences `outcomeNote` can say: fixed words and a count, no name. Exported so a model's read can hold them by value. */
 export const OUTCOME_NOTE_RE = /^Completed, (?:without its flow(?: and with (?:a failed extension|[1-9]\d{0,5} failed extensions))?|with (?:a failed extension|[1-9]\d{0,5} failed extensions))$/;

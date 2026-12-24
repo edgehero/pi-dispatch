@@ -50,6 +50,7 @@ import { makeAnswererService } from "../answerer-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
+import { readRunLog, runLogRedactor, runLogSecrets, runLogState } from "../run-log.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
@@ -1114,6 +1115,16 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+      // Issue #1360: a run's captured raw log on this machine: whether there is one, for its page, and its last lines, for the
+      // one route that serves them (run-log-api.mjs). What the redactor takes out is read from the deployment then: this console
+      // holds none of its provider keys.
+      runLog: {
+        state: (record) => runLogState({ logsDir: config.logsDir, record, self: m.readModel.doctorSelfName?.(side.env) ?? null, fs }),
+        read: (record) => {
+          const { values, known } = runLogSecrets({ dir: config.dir, env: { ...shellEnv, ...side.env }, fs });
+          return { ...readRunLog({ logsDir: config.logsDir, jobId: record?.jobId, redact: runLogRedactor(values), fs }), keysKnown: known };
+        },
+      },
       // Issue #1136: a resident's page's own reads: the triggers file's block, and on the resident's own host its feed copy
       // and audit rows (files alone; `readResidentLocal` says which host has them when this is not it).
       residentLocal: (name, { operator = false, now: at = now(), logs = false, logSegment = null, items = false } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), artifactsDir: side.paths.artifactsDir ?? null, selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, logs, logSegment, items, fs, now: at }),
@@ -1226,6 +1237,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
+      projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
       zeroTouchRuns: zeroTouch ? (query) => zeroTouch.runs(query) : undefined,
@@ -1413,6 +1425,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // read what each page reads for the person's role, never a read of their own.
     const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, plan: (action, body, { person, role, conv }) => m.consoleActions.planForCard({ actionDeps, config, now, fs, log, pageDeps, writePauseWindows: m.readModel.writePauseWindows }, action, body, { id: null, name: person, role }, { text: `fleet-chat:${conv}`, chat: conv }), heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
+    // Issue #1360: what a paid preview's reserve is judged against, so a run's page names the figure its preview will.
+    if (typeof m.consoleActions?.reserveInputsLive === "function") pageDeps.reserveInputs = () => m.consoleActions.reserveInputsLive({ a: actionDeps, fs, now });
     // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
     const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;
     pageDeps.browserLogin = () => (setupLogins ? { host: side.env?.PI_WORKER_NAME ?? null } : null);

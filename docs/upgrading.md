@@ -521,6 +521,97 @@ What it stores is [below](#next-release).
   `held-change`.
 - **A viewer reads less of a machine's trouble on Fleet**: that a check failed, not its text. The machine's page is as it was.
 
+### Pause windows hold dispatchers, and end on time when the clock changes
+
+- **A pause window for everything (`"scope": "*"`) now holds dispatchers** (#1586): their decisions and workflow steps wait
+  until it ends. They ran and spent during it, although it was meant to hold them. If you want a dispatcher to go on during
+  quiet hours, give your windows the repositories and folders they are for in place of `"*"`.
+- **On the night the clocks change a window now follows the clock** (#1587). It could end up to an hour early, so that jobs
+  started in it, or up to an hour late ([how it works](pause-windows.md#how-it-works)).
+
+Upgrade every worker, and the console with them. Decisions and steps wait in the line all workers share, so while one worker
+still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
+The files do not change.
+
+### System and Zero touch in the one layout
+
+**System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and
+why, every limit and Pause everything (#1360, [System](console.md#system)). New on it: every pause that is on, the next one and
+the next three schedules, and the limits of single projects, repositories and folders. **Zero touch** has its numbers, the questions, each
+project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). Both keep their address and every action they
+had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
+needs doing.
+
+### Runs and a kept page in the one layout, and a list of every kept page
+
+**Runs** has its filters, the last 24 hours and the list in the same layout, with the questions runs keep asking beside them for
+an operator (#1360, [Finding runs](console.md#finding-runs)). A **kept page** has its facts, Pin and the files kept with it
+beside the page, and says what a button on it may send
+([a kept file](console.md#a-kept-file-inside-the-console)). Every address, filter and link of both is as it was, and so are the
+frame a kept page runs in and what it may ask for.
+
+**Runs > Kept pages** is new (#1271): every page and file the hosts keep, newest first
+([every kept page and file](console.md#every-kept-page-and-file)). It needs the worker and the console of this release. A host
+that runs an earlier worker is named on the page as one that cannot list what it keeps; its files still open from their run's
+page. An earlier console never asks for the list. Nothing new is stored in Valkey or on disk.
+
+### Sandboxes in the one layout, and a port from the console
+
+**Runs > Sandboxes** has its workspaces in one list, and each opens on a card of its own with everything that can be done with
+it (#1360, [Opening a sandbox](console.md#opening-a-sandbox)). Its address and every action are as they were, and a link to one
+of the old cards by its anchor lands on what took its part.
+
+New on it is **Publish a port**. To use it, **install the opener again on each computer you open sandboxes from**
+(`pi-dispatch opener install --config sandbox-hosts.json` with this release): an opener of an earlier release refuses a link
+with a port and opens no terminal, and may show nothing. Links without a port open with either. The host must run with its
+egress policy off, as `--publish` always needed. A host of this release also refuses a port that something there already
+uses, before it starts anything; an earlier one leaves that to docker or podman.
+
+### A sandbox that waits, on Sandboxes and on its run's page
+
+[A sandbox that waits for an answer](questions.md#a-sandbox-that-waits) (#1567) is no longer on its task's page alone (#1360). It needs
+the console alone, and nothing new is stored:
+
+- **Runs > Sandboxes** lists every one, over all hosts, under **Waiting for an answer**: its task, the memory and the lock it
+  keeps, how long it waits yet, **Keep a day longer** and **Free it now**.
+- **Its run's page** says that it waits, where it said that pi was at work, and takes the answer. **Message pi** is not offered
+  while nothing in the sandbox can read one.
+- **System, Fleet and a host's own page** count such a job in no slot, as the worker does. A host's queue still counts it as running, and
+  its line says so.
+
+### A run's page in the one layout, and its raw log
+
+A run's page is drawn anew (#1360), at the one address it had from start to end: [while it goes
+on](console.md#the-page-of-a-run-that-still-goes-on) it opens with the state it is in and the one thing that moves it on, and
+[once it ended](console.md#the-page-of-an-ended-run) with how it ended and what to do. Everything the old page said is on it,
+most of it folded at its side, and a link to an old card by its anchor lands on what took its part. It needs the console
+alone, and nothing new is stored. What an operator may look for:
+
+- **Message pi**, **Inbox**, **Its question**, **Run again** and **Fork** are cards of their own. Every action, its preview and
+  its Confirm are as they were. Run again and Fork are offered only where the preview would take the run now; where it
+  would not, the reason stands there instead. **A run that ended before its container started can no longer be forked**.
+- **Two identical forks start one job.** Within 10 minutes, a second fork with the same run, point, message, provider, model
+  and thinking level is refused with the job that is there. Before, each press started its own. A console of an earlier
+  release beside this one keeps its own rules: a fork it starts is not held against a fork from this one.
+- **A run that is still at work or in line cannot be run again or forked**, nor can one that goes on as a recovery. Before,
+  the preview took it and a second run started beside the first.
+- **An answer is judged again at Confirm.** One whose question was withdrawn, answered or replaced since the preview queues
+  nothing.
+- **Why a run was refused** and its host are one card now, and a viewer reads it too: the rule, the machine, its queue and
+  its doctor result, which Fleet already shows a viewer. The command and Run again stay an operator's.
+- **A run at work** has its last steps under Progress and its transcript under Live. The card with the transcript's last
+  lines is gone, since the transcript stands beside it.
+- **The command `pi-dispatch chat`** stands under What pi did once a run ended. On a run that asks a person it is there only
+  where this console would take the answer.
+
+**Where a worker runs with `PI_CAPTURE_JOB_LOGS=1`, know that an operator of the console on that same machine can now read the
+end of a run's raw log in the browser**, also of runs from before the upgrade and on a read-only console. Until now it took a
+terminal there. No viewer and no agent token can, and the secrets the console finds in the deployment's `.env` and known token
+shapes are blanked out, but a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)).
+There is no switch for the page apart from the capture: a machine that captures none shows none.
+
+### MCP servers that need a sign-in
+
 **MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person
 signs in once from Connections, one machine keeps the sign-in, and a job gets a short-lived token. Nothing changes until an
 entry in `mcp.json` says `signIn`.

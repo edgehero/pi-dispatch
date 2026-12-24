@@ -114,9 +114,9 @@ test("on a healthy deployment, on a healthy empty one, with the run mirror alone
   }
 });
 
-test("the kill switch is not under the rule: neither Fleet, its Jobs nor the overview asks whether a change is offered", () => {
+test("the kill switch is not under the rule: neither Fleet, its Jobs nor System asks whether a change is offered", () => {
   const panels = new URL("../src/console/panels/", import.meta.url);
-  for (const file of ["jobs.mjs", "overview.mjs"]) {
+  for (const file of ["jobs.mjs", "system.mjs"]) {
     const source = readFileSync(new URL(file, panels), "utf8");
     assert.ok(/"fleet-pause"/.test(source) && /"fleet-resume"/.test(source), `${file} draws the kill switch`);
     assert.ok(!/changesOffered|deploymentUnread|noChangeText/.test(source), `${file}: Pause and Resume are offered whatever the page could read`);

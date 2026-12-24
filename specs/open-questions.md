@@ -2357,7 +2357,8 @@ adversarial passes did.
 
 - **Status**: **RESOLVED 2026-10-16 (issue #643): ship.** A running job's transcript is published, redacted and
   capped, to Valkey, and the console's run page and the `/dispatch` panel read it from there for a run on any host.
-  The raw log stays on its host, as before. Opened 2026-10-14 (issue #640); #641 checked it and showed no transcript.
+  The raw log stays on its host, as before; since #1360 the console of that very host reads its end to an operator who asks
+  (`INT-CONSOLE-RUN-LOG`), and a run of another host names the host. Opened 2026-10-14 (issue #640); #641 checked it and showed no transcript.
 - **Decision** (`DES-LIVE-TRANSCRIPT-STREAM`, `INT-LIVE-TRANSCRIPT-STREAM`, `REQ-LIVE-TRANSCRIPT`):
   - **What ships**: the transcript only (what the agent said, the tools it called with their arguments, and their
     results), never the raw `.log`, and never the model's thinking. The worker tails the job's pi session file and
@@ -3611,3 +3612,4 @@ adversarial passes did.
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: "never one in use" said a name could not be taken twice; what holds that and the three gaps that stay are written out, and what a writer gains with the mark of a machine that changes and with the fleet upgrade's record. |
 | 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can keep a machine that is being renamed from taking jobs. |
 | 2026-12-22 (#1241, a council that decides) | **`OQ-051` CLOSED for a project's council**, whose measured rate is its own shadow record against one bar, and still OPEN for an answer rule, whose drafts a person sends. `OQ-057` UNCHANGED, checked: a dispatcher gains nothing from the council's clause. `OQ-014` and `OQ-059` UNCHANGED, checked: who may answer on a forge is as it was. |
+| 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |

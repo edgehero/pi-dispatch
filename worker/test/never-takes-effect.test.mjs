@@ -143,25 +143,26 @@ function openMinutes(windows, days, step = 1) {
 	return days.flatMap(([from, length]) => Array.from({ length: Math.ceil((length * 24 * 60) / step) }, (_, i) => from + i * step * 60_000)).filter((at) => !pauseHolds(pauseHoldOf(parsed, DOCS, at, formatters), at));
 }
 
-test("the night a clock skips an hour is open where a window ends inside it", () => {
+test("the night a clock skips an hour is closed where windows meet inside it: the first ends and the next starts with the change (issue #1587)", () => {
 	const zoned = (from, to) => ({ scope: "acme/docs", from, to, tz: "Europe/Amsterdam" });
-	// 02:30 does not exist on 28 March 2027: the window to it counts as over half an hour early, and the next has not begun.
+	// 02:30 does not exist on 28 March 2027: the window to it is on until 03:00, when the clock is in the next.
 	const skipped = [zoned("02:30", "14:00"), zoned("14:00", "02:30")];
-	assert.equal(openMinutes(skipped, [[Date.UTC(2027, 2, 27), 2]]).length, 30);
-	assert.equal(openMinutes(skipped, [[NOW, 7]], 10).length, 0, "and every other night it is not");
-	assert.equal(opens(skipped), true);
+	assert.equal(openMinutes(skipped, [[Date.UTC(2027, 2, 27), 2]]).length, 0);
+	assert.equal(opens(skipped), false);
+	assert.equal(opens([zoned("02:30", "14:00"), zoned("14:00", "01:59")]), true, "a minute the clock does show is still open");
 	assert.equal(opens([zoned("03:00", "14:00"), zoned("14:00", "03:00")]), false);
 	assert.equal(opens([zoned("02:30", "14:00"), zoned("14:00", "04:00")]), false, "an overlap covers it");
 });
 
-test("and the night one repeats an hour, which no hold's own end shows", () => {
-	// New York repeats 01:00 to 02:00 on 7 November 2027. The window from 01:45 holds a job to 09:30 from its first minute, over
-	// the second 01:00 to 01:45, when none covers it. Following the holds alone would step over that gap.
+test("and the night one repeats an hour: the clock goes back out of one window and into the other (issue #1587)", () => {
+	// New York repeats 01:00 to 02:00 on 7 November 2027. The window from 01:45 holds to the change, the one to 01:45 holds the
+	// second 01:00 to 01:45, and the first holds again from there.
 	const zoned = (from, to) => ({ scope: "acme/docs", from, to, tz: "America/New_York" });
 	const repeated = [zoned("01:45", "09:30"), zoned("08:30", "01:45")];
-	assert.equal(openMinutes(repeated, [[Date.UTC(2027, 10, 7), 1]]).length, 45);
-	assert.equal(opens(repeated), true);
-	assert.equal(opens([repeated[0], zoned("08:30", "03:00")]), false, "an overlap covers it");
+	assert.equal(openMinutes(repeated, [[Date.UTC(2027, 10, 7), 1]]).length, 0);
+	assert.equal(opens(repeated), false);
+	// What no window covers is open both times the clock shows it.
+	assert.equal(openMinutes([repeated[0], zoned("08:30", "01:00")], [[Date.UTC(2027, 10, 7), 1]]).length, 90);
 });
 
 test("the proof agrees with the pickup's own test, over windows drawn at random", () => {

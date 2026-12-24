@@ -37,7 +37,7 @@ export const DATE_LABEL_MAX_LENGTH = 64;
 // `after`, in any case. Matched on the trimmed name, so a label Azure trimmed and one a person padded detect alike.
 const DATE_LABEL_DETECT = /^pi\s*[:_-]\s*after/i;
 
-// A label quoted back to a person (the Waitlists' source, a log line): only this charset, so a label carries no markup,
+// A label quoted back to a person (the console's In line, a log line): only this charset, so a label carries no markup,
 // mention, link or control byte into a panel. A date label outside it still holds; it is just not quoted.
 const QUOTABLE_LABEL = /^pi:after:[0-9A-Za-z:+.-]{1,40}$/;
 

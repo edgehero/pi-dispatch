@@ -125,12 +125,12 @@ test("a refused run's count is a floor over a window that ended inside the day, 
   const refused = { ...RUN, jobId: "gh-2", outcome: "policy", reason: "job-image-missing", tokens: null, exitCode: null, budgetReserved: false };
   const cut = await drawn("run", "id=gh-2", consoleOn({ redis: mirroring(day), records: [refused] }), "operator");
   assert.deepEqual([cut.data.runsWindow.floor, cut.data.runsWindow.partial], [true, false]);
-  assert.match(cut.words, /Same reason in the last 24 hours at least 1 Newest doctor result/);
+  assert.match(cut.words, /The same reason at least 1 in the last 24 hours Its machine/);
   assert.ok(!cut.words.includes("part of the run history could not be read"));
   // One run fewer and the window holds the whole day: the count is itself.
   const whole = await drawn("run", "id=gh-2", consoleOn({ redis: mirroring(day.slice(2)), records: [refused] }), "operator");
   assert.deepEqual([whole.data.runsWindow.floor, whole.data.runsWindow.partial], [false, false]);
-  assert.match(whole.words, /Same reason in the last 24 hours 1 Newest doctor result/);
+  assert.match(whole.words, /The same reason 1 in the last 24 hours Its machine/);
   // The open shells behind a run's Workspace row, by what the two reads say of themselves. A gateway view that says
   // it is partial and gives no reason (no `unread`, `more` or `unreadable`) is taken as unread: nothing says it was read.
   const gateways = (over) => ({ browserGateways: { enabledHosts: ["build3"], sessions: [], partial: true, ...over } });

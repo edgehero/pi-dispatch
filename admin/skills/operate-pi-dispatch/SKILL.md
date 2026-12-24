@@ -85,7 +85,7 @@ answer rules, phase names/notes and raw failure messages stay outside model tool
 - `dispatch_resident_pause`: pause one resident by its `name`; its worker stops it and it spends nothing until a person
   resumes it. A resident's entry is never a tool's to write: a person changes it, in `triggers.json` or with a
   confirmed console action, and the Assistant can only propose such a change for the person to confirm.
-- `dispatch_artifact_pin`: pin a kept file to the console's Overview, by a run's `id` or a resident's `resident`, and
+- `dispatch_artifact_pin`: pin a kept file to the console's Home, by a run's `id` or a resident's `resident`, and
   its `name`; every console shows it until someone unpins it. At most 8 pins in all, shared by people, agents and
   residents: `full` means unpin one first, never one a person pinned without asking. `dispatch_artifact_unpin` takes
   the `pin` id, `run|<host>|<run id>|<name>` or `resident|<host>|<resident>|<name>`, the host the one that keeps the

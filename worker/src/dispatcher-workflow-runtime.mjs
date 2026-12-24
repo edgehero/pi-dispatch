@@ -33,6 +33,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { projectWatchDecisionState } from "./watch-decision.mjs";
 import { WORKFLOW_PENDING_MAX, WORKFLOW_STEPS_KEPT, workflowIdOf } from "./dispatcher-workflow-store.mjs";
 import { findingOf } from "./dispatcher-store.mjs";
+import { pauseHolds } from "./pause-windows.mjs";
 
 const policy = (reason) => ({ outcome: "policy", reason, budgetReserved: false });
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -104,7 +105,7 @@ export const WORKFLOW_PAUSED_RECHECK_MS = 5 * 60_000;
  * set, an event starts no workflow and a queued step waits, re-read every five minutes; a workflow already waiting keeps
  * its record, and its wakes queue steps that wait the same way.
  */
-export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, pauseUntil = () => null, isPaused = async () => false, now = Date.now, fs = nodeFs, log = () => {} } = {}) {
+export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, pauseHold = () => null, isPaused = async () => false, now = Date.now, fs = nodeFs, log = () => {} } = {}) {
 	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
 	const workflowsOf = (doc) => Object.values(doc?.dispatchers ?? {}).filter((d) => d.mode === "workflow");
 
@@ -186,7 +187,7 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			return { woken };
 		},
 
-		/** Pickup: `{ data }`, `{ result }` or `{ deferUntil }` (with `why: "dispatcher-paused"` and its id for the dispatcher's own pause). */
+		/** Pickup: `{ data }`, `{ result }` or `{ deferUntil }` (with the pause `window` that holds it, or `why: "dispatcher-paused"` and its id for the dispatcher's own pause). */
 		async resolve(data, runId) {
 			const ref = data?.workflowStep;
 			if (ref === null || typeof ref !== "object" || Object.keys(ref).sort().join() !== "attempt,dispatcherId,step,wfId" || !Number.isSafeInteger(ref.attempt) || ref.attempt < 0 || !ID_RE.test(ref.dispatcherId ?? "") || !WF_RE.test(ref.wfId ?? "") || !Number.isSafeInteger(ref.step) || ref.step < 1) return { result: policy("workflow-reference-invalid") };
@@ -209,8 +210,9 @@ export function makeWorkflowRuntime({ store, triggersPath, readFile = nodeFs.rea
 			if (now() - (record.startedAt ?? now()) > L.maxAgeHours * HOUR) return stop("expired", "workflow-expired");
 			if (ref.step > L.maxSteps) return stop("review", "workflow-steps-spent");
 			if ((record.wakes ?? []).filter((t) => now() - t < HOUR).length > L.maxWakesPerHour) return stop("review", "workflow-wakes-bound");
-			const until = pauseUntil({ kind: "local" }, now());
-			if (Number.isFinite(until) && until > now()) return { deferUntil: until };
+			// A step runs on no repository or folder: the windows over everything hold it (issue #1586), and the wait names the one that does.
+			const held = pauseHold(now());
+			if (pauseHolds(held, now())) return { deferUntil: held.until, window: held.window };
 			// Issue #1298: the dispatcher's own pause says so, with its id, where a pause window above says nothing more.
 			if (await isPaused(ref.dispatcherId)) return { deferUntil: now() + WORKFLOW_PAUSED_RECHECK_MS, why: "dispatcher-paused", dispatcher: ref.dispatcherId };
 			const checkpoint = await store.readCheckpoint(ref.dispatcherId, ref.wfId).catch(() => null);

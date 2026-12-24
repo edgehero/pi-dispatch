@@ -517,7 +517,7 @@ test("dispatch_page refuses a page the role does not open before the page's own 
   d.pages = { ...d.pages, loadPageData: (...args) => (loads += 1, loadPageData(...args)) };
   assert.match((await pageForChat({ path: "/settings/audit" }, d, { role: "viewer" })).refusal, /operator's page/);
   assert.match((await pageForChat({ path: "/runs/sandboxes" }, d, { role: "agent" })).refusal, /operator's page/);
-  assert.match((await pageForChat({ path: "/settings/access" }, d, { role: "agent" })).refusal, /person's page/);
+  for (const path of ["/settings/access", "/chat", "/runs/kept-pages"]) assert.match((await pageForChat({ path }, d, { role: "agent" })).refusal, /person's page/, path);
   assert.equal(loads, 0, "no page read for a page the role does not open");
   await pageForChat({ path: "/parked" }, d, { role: "viewer" });
   assert.equal(loads, 1);

@@ -2131,23 +2131,22 @@ stateTest(T.link, async () => {
   }
 });
 
-// ---- the runs page: the search field and the filter bar (RunsScreen, RunsPhone, Shell's Search) -----------------------
+// ---- the runs page: the search field and the filter bar (WorkRuns, Shell's Search) -----------------------
 
 /**
- * The runs page's filter bar as the kit draws its parts (`panels/runs.mjs` `runsFilters` builds the real one): the
- * search pill, the Filters toggle, a row of project pills, a closed list in a field and Apply, in a GET form marked
- * `data-collapsible`.
+ * A filter bar as the runs page and the audit log draw theirs, in little: the search pill, a list in a field and Apply, in a GET
+ * form. `runsFind` (`panels/runs.mjs`) builds the runs page's own, which the fold's test below draws.
  */
 function filterBar({ q = null, outcome = "" } = {}) {
   const list = ui.field({ label: "Outcome", id: "f-outcome", control: ui.select({ id: "f-outcome", name: "outcome", value: outcome, options: [{ value: "", label: "Any" }, { value: "failed", label: "failed" }] }) });
-  return html`<form class="filterbar" method="get" action="/runs" data-collapsible>${ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: q })}${ui.filterToggle({ count: outcome === "" ? 0 : 1 })}${ui.chipRow([ui.fpill({ label: "All", count: 3, href: "/runs", on: true })], { label: "Project" })}${list}${ui.btn({ label: "Apply", type: "submit" })}</form>`;
+  return html`<form class="filterbar" method="get" action="/runs">${ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: q })}${list}${ui.btn({ label: "Apply", type: "submit" })}</form>`;
 }
 
 /** The runs page in the shell, its filters a live panel above the table's, for `role`, on a read-only console or not. */
 function runsPage({ role = "operator", readOnly = false, bar = filterBar() } = {}) {
   const session = role === "operator" ? OPERATOR : { name: "watcher", role: "viewer" };
   const ctx = { session, readOnly, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, maxStreams: 4 };
-  const inner = html`<section id="p-filters" data-panel>${bar}</section><section id="p-runs" data-panel><p>runs</p></section>`;
+  const inner = html`<section id="p-wrs-find" data-panel>${bar}</section><section id="p-runs" data-panel><p>runs</p></section>`;
   return String(page({ title: "pi-dispatch console: Runs", name: "runs", body: shellHtml("runs", ctx, inner), live: "runs", query: "" }));
 }
 
@@ -2170,37 +2169,31 @@ stateTest("the runs page puts the focus in its search field when it opens at #q 
   assert.ok(e.document.getElementById("q") && e.document.activeElement !== e.document.getElementById("q"), "the 404's field is not the runs page's to focus");
 });
 
-stateTest("a filter bar folds on a phone behind its toggle, which the script shows and which opens and closes it; without the script every filter shows", async () => {
-  // As the server draws it, which is what a browser without the script shows: nothing folded, the toggle hidden.
-  const drawn = parseDocument(runsPage());
-  assert.ok(!drawn.querySelector(".filterbar").classList.contains("filterbar--collapsible"), "no fold without the script");
-  assert.ok(!shown(drawn.querySelector("[data-filter-toggle]")), "and no button that would do nothing");
-  const w = boot(runsPage());
-  const bar = w.document.querySelector(".filterbar");
-  const toggle = w.document.querySelector("[data-filter-toggle]");
-  assert.ok(bar.classList.contains("filterbar--collapsible") && shown(toggle), "folded, its toggle shown");
-  assert.equal(toggle.getAttribute("aria-expanded"), "false");
-  toggle.click();
-  assert.ok(!bar.classList.contains("filterbar--collapsible") && toggle.getAttribute("aria-expanded") === "true", "opened");
-  toggle.click();
-  assert.ok(bar.classList.contains("filterbar--collapsible") && toggle.getAttribute("aria-expanded") === "false", "closed again");
-  // A live update swaps the panel (its counts changed): the new bar is as the person left it, open, and the toggle that
-  // had the focus has it again.
-  toggle.click();
-  toggle.focus();
-  w.streams[0].emit("panel", { id: "p-filters", html: String(filterBar({ outcome: "failed" })) });
-  const bar2 = w.document.querySelector(".filterbar");
-  const toggle2 = w.document.querySelector("[data-filter-toggle]");
-  assert.ok(bar2 !== bar && toggle2 !== toggle, "the panel was swapped");
-  assert.ok(!bar2.classList.contains("filterbar--collapsible") && toggle2.getAttribute("aria-expanded") === "true" && shown(toggle2), "still open");
-  assert.ok(w.document.activeElement === toggle2, "the focus on the new toggle");
-  toggle2.click();
-  w.document.body.focus();
-  w.streams[0].emit("panel", { id: "p-filters", html: String(filterBar()) });
-  assert.ok(w.document.querySelector(".filterbar").classList.contains("filterbar--collapsible"), "closed, it stays closed");
-  // A bar that is not marked foldable is left as drawn, and its toggle, if it had one, hidden.
-  const plain = boot(runsPage({ bar: html`<form class="filterbar" method="get" action="/runs">${ui.searchPill({ id: ui.SEARCH_ID, name: "q" })}${ui.filterToggle()}</form>` }));
-  assert.ok(!plain.document.querySelector(".filterbar").classList.contains("filterbar--collapsible") && !shown(plain.document.querySelector("[data-filter-toggle]")));
+stateTest("the runs page's More filters fold opens with no script, stays as the person left it when a live update swaps the panel, and holds the panel while one of its fields is changed (issue #1360)", async () => {
+  const { runsFind } = await import("../src/console/panels/runs.mjs");
+  const find = (over = {}, filter = {}) => runsFind({ page: "runs", role: "viewer", readOnly: false, query: { filter, before: null }, env: {}, now: NOW, data: { subscriptions: [], runsWindow: { byOutcome: { completed: 3 }, byProject: [], values: { host: ["mini1", "mini2"] }, ...over } } });
+  // A details element of the server's own: no script opens it, and none is needed.
+  const drawn = parseDocument(runsPage({ bar: find() })).querySelector("details.wr-more");
+  assert.ok(drawn && !drawn.hasAttribute("open"), "closed as it is drawn");
+  const w = boot(runsPage({ bar: find() }));
+  const fold = () => w.document.querySelector("details.wr-more");
+  assert.equal(fold().hasAttribute("open"), false, "the script opens nothing by itself");
+  fold().setAttribute("open", "");
+  const before = fold();
+  w.streams[0].emit("panel", { id: "p-wrs-find", html: String(find({ byOutcome: { completed: 4 } })) });
+  assert.ok(fold() !== before, "swapped: its counts changed");
+  assert.ok(fold().hasAttribute("open"), "still open");
+  // A list chosen inside the fold and not applied is the reader's: the update waits.
+  const options = w.document.getElementById("rf-host").querySelectorAll("option");
+  options[0].liveSelected = false;
+  options[1].liveSelected = true;
+  const held = fold();
+  w.streams[0].emit("panel", { id: "p-wrs-find", html: String(find({ byOutcome: { completed: 5 } })) });
+  assert.ok(fold() === held && w.document.getElementById("rf-host").value === "mini1", "not swapped under a chosen host");
+  // Closed again, it stays closed.
+  const c = boot(runsPage({ bar: find() }));
+  c.streams[0].emit("panel", { id: "p-wrs-find", html: String(find({ byOutcome: { completed: 4 } })) });
+  assert.ok(!c.document.querySelector("details.wr-more").hasAttribute("open"));
 });
 
 stateTest("a filter bar in use keeps its live panel still and says so, a viewer's and a read-only console's too: a field focused, a search half typed, a list chosen and not applied", async () => {
@@ -2210,9 +2203,9 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
     const f = boot(runsPage({ role, readOnly }));
     const q = f.document.getElementById("q");
     q.focus();
-    f.streams[0].emit("panel", { id: "p-filters", html: fresh });
+    f.streams[0].emit("panel", { id: "p-wrs-find", html: fresh });
     assert.ok(f.document.getElementById("q") === q, `${role}: not swapped under the focused field`);
-    const note = f.document.getElementById("p-filters").firstElementChild;
+    const note = f.document.getElementById("p-wrs-find").firstElementChild;
     assert.equal(note.className, "held", `${role} ${readOnly}: the kept-still note, first in the panel`);
     assert.equal(text(note), String(heldNoteHtml()).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(), `${role} ${readOnly}: the server's own note`);
     q.blur();
@@ -2221,7 +2214,7 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
     // Typed into: the half typed search is the reader's, after the focus leaves too.
     const t = boot(runsPage({ role, readOnly }));
     t.type(t.document.getElementById("q"), "gh-2f");
-    t.streams[0].emit("panel", { id: "p-filters", html: fresh });
+    t.streams[0].emit("panel", { id: "p-wrs-find", html: fresh });
     t.document.getElementById("q").blur();
     t.tick(0);
     assert.equal(t.document.getElementById("q").value, "gh-2f", `${role}: the typed search kept`);
@@ -2230,11 +2223,11 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
     const options = s.document.getElementById("f-outcome").querySelectorAll("option");
     options[0].liveSelected = false;
     options[1].liveSelected = true;
-    s.streams[0].emit("panel", { id: "p-filters", html: String(filterBar()) });
+    s.streams[0].emit("panel", { id: "p-wrs-find", html: String(filterBar()) });
     assert.equal(s.document.getElementById("f-outcome").value, "failed", `${role}: the chosen list kept`);
     // Nothing in use: the update lands at once.
     const n = boot(runsPage({ role, readOnly }));
-    n.streams[0].emit("panel", { id: "p-filters", html: fresh });
+    n.streams[0].emit("panel", { id: "p-wrs-find", html: fresh });
     assert.equal(n.document.getElementById("f-outcome").value, "failed", `${role}: swapped`);
   }
   // A list whose markup marks no option chosen shows the browser's first: choosing another is a change, and holds.
@@ -2243,11 +2236,11 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
   const kinds = b.document.getElementById("f-kind").querySelectorAll("option");
   kinds[0].liveSelected = false;
   kinds[1].liveSelected = true;
-  b.streams[0].emit("panel", { id: "p-filters", html: String(bare()) });
+  b.streams[0].emit("panel", { id: "p-wrs-find", html: String(bare()) });
   assert.equal(b.document.getElementById("f-kind").value, "github", "the chosen list kept");
   // Left at the browser's first option, it is not in use, and the update lands.
   const a = boot(runsPage({ bar: bare() }));
-  a.streams[0].emit("panel", { id: "p-filters", html: String(bare("on")) });
+  a.streams[0].emit("panel", { id: "p-wrs-find", html: String(bare("on")) });
   assert.equal(a.document.getElementById("f-kind").value, "github", "swapped: the server's new choice");
 });
 
@@ -2262,9 +2255,9 @@ stateTest("an explicitly held native GET picker keeps focused text, dirty text a
       const options = w.document.getElementById("draft-host").querySelectorAll("option");
       options[0].liveSelected = false; options[1].liveSelected = true;
     }
-    w.streams[0].emit("panel", { id: "p-filters", html: String(pickers(true)) });
+    w.streams[0].emit("panel", { id: "p-wrs-find", html: String(pickers(true)) });
     assert.ok(w.document.getElementById("draft-ref") === ref, `${type}: original form survives the update`);
-    assert.match(text(w.document.getElementById("p-filters")), /old host publication/);
+    assert.match(text(w.document.getElementById("p-wrs-find")), /old host publication/);
     if (type === "text") assert.equal(ref.value, "feature/draft");
     if (type === "textarea") assert.equal(w.document.getElementById("draft-note").value, "unfinished");
     if (type === "select") assert.equal(w.document.getElementById("draft-host").value, "build3");
@@ -2273,7 +2266,7 @@ stateTest("an explicitly held native GET picker keeps focused text, dirty text a
     options[0].liveSelected = true; options[1].liveSelected = false;
     ref.focus(); ref.blur(); w.tick(0);
     assert.ok(w.document.getElementById("draft-ref") !== ref, `${type}: reverted and unfocused form releases the newest update`);
-    assert.match(text(w.document.getElementById("p-filters")), /new host publication/);
+    assert.match(text(w.document.getElementById("p-wrs-find")), /new host publication/);
   }
 });
 

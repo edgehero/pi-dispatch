@@ -27,6 +27,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { dispatchersOfRule } from "./dispatcher-contract.mjs";
 import { dispatcherEventId } from "./dispatcher-store.mjs";
 import { projectWatchDecisionState, readDecisionAnswer } from "./watch-decision.mjs";
+import { pauseHolds } from "./pause-windows.mjs";
 import { decisionCallFacts } from "./watch-trace.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
@@ -47,7 +48,7 @@ export const DISPATCHER_REASONS = Object.freeze(["dispatcher-config-changed", "d
 /** A dispatcher's decision policy as the job binds to it: a pickup after an edit of the policy refuses. */
 export const dispatcherConfigDigest = (dispatcher) => digest({ inputs: dispatcher.inputs, decide: dispatcher.decide, mode: dispatcher.mode });
 
-export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {} } = {}) {
+export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, getSettings = () => ({}), pauseHold = () => null, now = Date.now, fs = nodeFs, log = () => {} } = {}) {
 	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
 	return {
 		/**
@@ -69,7 +70,7 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 				}
 			}
 		},
-		/** Pickup: `{ data }`, `{ result }`, `{ deferUntil }` or `{ newer }`, as the watch runtime answers. */
+		/** Pickup: `{ data }`, `{ result }`, `{ deferUntil }` (with its pause `window`) or `{ newer }`, as the watch runtime answers. */
 		async resolve(data, runId) {
 			// The reference alone selects the work, whatever else the queued data says: a deferral that persisted a resolved
 			// job's data (kind local) is resolved again from it, never run from those bytes.
@@ -86,9 +87,10 @@ export function makeDispatcherRuntime({ store, triggersPath, readFile = nodeFs.r
 			if (!event) return { result: policy("dispatcher-replay") };
 			if (event.phase !== "admitted") return { result: policy("dispatcher-replay") };
 			if (!dispatcher || dispatcher.mode !== "shadow" || !dispatcher.inputs.some((input) => input.watchRule === event.ruleId)) return { result: await close(ref, "refused", "dispatcher-config-changed") };
-			// A decision is local work with no target of its own; the deployment's pause windows hold it like any local job.
-			const until = pauseUntil({ kind: "local" }, now());
-			if (Number.isFinite(until) && until > now()) return { deferUntil: until };
+			// A decision is work with no repository or folder of its own: the windows over everything hold it (issue #1586), and the
+			// wait names the one that does.
+			const held = pauseHold(now());
+			if (pauseHolds(held, now())) return { deferUntil: held.until, window: held.window };
 			const settings = getSettings();
 			if (settings?.invalid && settings.newer === true) return { newer: "the settings file" };
 			if (settings?.invalid || typeof settings?.provider !== "string" || typeof settings?.model !== "string") return { result: await close(ref, "refused", "dispatcher-unavailable") };

@@ -9,7 +9,7 @@ import { describe, test } from "node:test";
 import { ISOLATION_FLAGS, PODMAN_PINNED_FLAGS, buildDockerRunArgs, buildPodmanRunArgs } from "../src/docker-run.mjs";
 import { WORKER_ONLY_SECRET_VARS } from "../src/config.mjs";
 import { MINTED_TOKEN_VARS } from "../src/forges.mjs";
-import { SANDBOX_LAUNCHERS, SANDBOX_LAUNCH_WATCH_MS, SANDBOX_LAUNCH_WATCH_TRIES, SANDBOX_NAME_PREFIX, SANDBOX_NETWORK_SHAPE, SANDBOX_OPEN_GRACE_MS, buildSandboxRunArgs, combineSandboxNetworkSweepers, decideSandboxJobUser, launchSandbox, listRunningSandboxes, makeSandboxNetworkSweeper, makeSandboxRuntimeWatch, openSandbox, sandboxKeeperCheck, boundedRuntime, parsePublish, resolveSandbox, sandboxContainerName, sandboxEgress, stopSandbox, sandboxLauncher, sandboxVenuePolicy, sandboxVenueRefusal, sandboxVenues, sandboxSizeOf } from "../src/sandbox.mjs";
+import { SANDBOX_LAUNCHERS, SANDBOX_LAUNCH_WATCH_MS, SANDBOX_LAUNCH_WATCH_TRIES, SANDBOX_NAME_PREFIX, SANDBOX_NETWORK_SHAPE, SANDBOX_OPEN_GRACE_MS, buildSandboxRunArgs, combineSandboxNetworkSweepers, decideSandboxJobUser, launchSandbox, listRunningSandboxes, makeSandboxNetworkSweeper, makeSandboxRuntimeWatch, openSandbox, sandboxKeeperCheck, boundedRuntime, hostPortInUse, parsePublish, resolveSandbox, sandboxContainerName, sandboxEgress, stopSandbox, sandboxLauncher, sandboxVenuePolicy, sandboxVenueRefusal, sandboxVenues, sandboxSizeOf } from "../src/sandbox.mjs";
 import { DEFAULT_JOB_SIZE, jobSizeEnv } from "../src/job-size.mjs";
 import { networkNameFor } from "../src/egress.mjs";
 import { makeSandboxReaper as realMakeSandboxReaper, pinSandbox } from "../src/sandbox-store.mjs";
@@ -167,6 +167,7 @@ test("openSandbox allows a published port with the policy off (#362)", async () 
 		running: async () => [],
 		launch: async (a) => ((args = a.args), { code: 0 }),
 		resolveJobUser: async () => ({ user: null, home: null }),
+		portInUse: async () => false,
 		...openable(),
 	});
 	assert.equal(r.refused, undefined);
@@ -189,11 +190,68 @@ test("--publish is always bound to loopback, and an explicit bind address is ref
 	assert.deepEqual(parsePublish(["3000"]), ["-p", "127.0.0.1:3000:3000"]);
 	assert.deepEqual(parsePublish(["8080:3000"]), ["-p", "127.0.0.1:8080:3000"]);
 	assert.deepEqual(parsePublish(["3000", "9229"]), ["-p", "127.0.0.1:3000:3000", "-p", "127.0.0.1:9229:9229"]);
-	for (const bad of ["0.0.0.0:3000:3000", "3000:3000:3000", "0", "70000", "3000/tcp", "", "abc", "-1"]) {
+	for (const bad of ["0.0.0.0:3000:3000", "3000:3000:3000", "0", "70000", "3000/tcp", "", "abc", "-1", "0.0.0.0:3000", "3000 --privileged", "3000:0", "1:70000"]) {
 		assert.throws(() => parsePublish([bad]), /invalid --publish/, `must refuse ${JSON.stringify(bad)}`);
 	}
 	// Refusing is a config error, so the CLI's entry maps it to the policy exit code rather than retrying.
 	assert.throws(() => parsePublish(["0.0.0.0:3000:3000"]), (e) => e.piDispatchConfig === true);
+});
+
+test("a host port something else listens on is said, and nothing is created for it (#1360)", async () => {
+	const calls = [];
+	const open = (portInUse, publish = ["8080:3000", "9229"]) => openSandbox({
+		jobId: "gh-1",
+		sandboxDir: "/sbx",
+		retentionHours: 24,
+		publish: parsePublish(publish),
+		egress: { armed: false, proxy: "pi-dispatch-egress-proxy" },
+		running: async () => [],
+		launch: async () => (calls.push("launch"), { code: 0 }),
+		spawnNetwork: () => (calls.push("network"), null),
+		beforeLaunch: () => calls.push("beforeLaunch"),
+		resolveJobUser: async () => (calls.push("jobUser"), { user: null, home: null }),
+		portInUse,
+		...openable(),
+	});
+	const asked = [];
+	const taken = await open(async (port) => (asked.push(port), port === 9229));
+	assert.deepEqual(asked, [8080, 9229], "the HOST side of each, never the shell's own port");
+	assert.equal(taken.refused, "publish-port-in-use");
+	assert.match(taken.message, /^port 9229 is already in use on 127\.0\.0\.1 of this host, so nothing was opened\./);
+	assert.deepEqual(calls, [], "no banner, no network, no container");
+	// A look that could not be made is not a yes: the runtime still refuses a port that is taken.
+	assert.equal((await open(async () => { throw new Error("no"); })).refused, undefined);
+	calls.length = 0;
+	assert.equal((await open(async () => assert.fail("nothing to ask"), [])).refused, undefined, "no port, no look");
+});
+
+test("the look for a taken port listens on 127.0.0.1 alone, and only a port in use is a yes (#1360)", async () => {
+	const seen = [];
+	const server = (error) => () => ({
+		on: {},
+		once(event, fn) { this.on[event] = fn; return this; },
+		listen(options, ready) { seen.push(options); if (error) this.on.error(Object.assign(new Error("x"), { code: error })); else ready(); },
+		close(done) { done(); },
+	});
+	assert.equal(await hostPortInUse(3000, { createServer: server("EADDRINUSE") }), true);
+	assert.equal(await hostPortInUse(80, { createServer: server("EACCES") }), false, "a port this account may not bind is the runtime's to judge");
+	assert.equal(await hostPortInUse(3000, { createServer: server(null) }), false);
+	assert.ok(seen.every((options) => options.host === "127.0.0.1"));
+});
+
+test("a refused port names what would let it through: a prepared workspace keeps its own policy (#1360)", async () => {
+	const run = async (manifest) => openSandbox({
+		jobId: "gh-1", sandboxDir: "/sbx", retentionHours: 24, publish: parsePublish(["3000"]),
+		egress: { armed: manifest === undefined, proxy: "pi-dispatch-egress-proxy" },
+		running: async () => assert.fail("refused before any runtime call"), launch: async () => assert.fail("never"),
+		...openable(manifest),
+	});
+	const kept = await run(undefined);
+	assert.match(kept.message, /with `--deployment`, which the console's link uses, only that folder's \.env is read/);
+	const prepared = await run({ origin: "prepared", sandboxEgress: { armed: true, proxy: "pi-dispatch-egress-proxy" } });
+	assert.equal(prepared.refused, "publish-needs-egress-off", "the policy it was prepared under, though the host's is off now");
+	assert.match(prepared.message, /prepared under that policy and opens with it: prepare it again/);
+	assert.doesNotMatch(prepared.message, /in the environment you run this from/);
 });
 
 test("a published port lands in the argv ahead of the image", () => {
@@ -2374,6 +2432,11 @@ describe("an open racing the sweep (#446)", () => {
 		const r = await openSandbox(opener(root, { publish: ["-p", "127.0.0.1:3000:3000"], egress: { armed: true, proxy: "p" }, pin: () => (pinned.push(1), { pinned: true }) }));
 		assert.equal(r.refused, "publish-needs-egress-off");
 		assert.deepEqual(pinned, []);
+		// A port something listens on is asked after it (#1360): only the shell is refused, and the pin asked for stays.
+		const order = [];
+		const taken = await openSandbox(opener(root, { publish: ["-p", "127.0.0.1:3000:3000"], egress: { armed: false, proxy: "p" }, pin: () => (order.push("pin"), { pinned: true }), portInUse: async () => (order.push("port"), true), spawnNetwork: () => (order.push("network"), null), launch: async () => (order.push("launch"), { code: 0 }) }));
+		assert.equal(taken.refused, "publish-port-in-use");
+		assert.deepEqual(order, ["pin", "port"]);
 	});
 
 	test("the post-launch look: a run gone once the container is listed has its container removed and is reported (#446)", async () => {

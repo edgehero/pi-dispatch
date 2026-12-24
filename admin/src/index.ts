@@ -796,7 +796,7 @@ function registerTools(pi: ExtensionAPI): void {
     name: "dispatch_artifact_pin",
     label: "pi-dispatch artifact pin",
     description:
-      "Pins one kept file of a run (id) or one page a resident keeps (resident), by its name, to the console's Overview, where every console shows it to every person until someone unpins it. At most 8 pins in all, shared by people, agents and residents; a ninth is refused. A resident's page follows its latest copy. Spends nothing. Reversible via dispatch_artifact_unpin.",
+      "Pins one kept file of a run (id) or one page a resident keeps (resident), by its name, to the console's Home, where every console shows it to every person until someone unpins it. At most 8 pins in all, shared by people, agents and residents; a ninth is refused. A resident's page follows its latest copy. Spends nothing. Reversible via dispatch_artifact_unpin.",
     executionMode: "sequential",
     parameters: Type.Object({ id: Type.Optional(Type.String()), resident: Type.Optional(Type.String()), name: Type.String(), host: Type.Optional(Type.String()) }),
   });
@@ -805,7 +805,7 @@ function registerTools(pi: ExtensionAPI): void {
     name: "dispatch_artifact_unpin",
     label: "pi-dispatch artifact unpin",
     description:
-      "Takes one pin off the console's Overview, by the pin's id as the console names it (kind|host|run or resident|name). The file itself is not touched.",
+      "Takes one pin off the console's Home, by the pin's id as the console names it (kind|host|run or resident|name). The file itself is not touched.",
     executionMode: "sequential",
     parameters: Type.Object({ pin: Type.String() }),
   });
@@ -2163,16 +2163,22 @@ export function chatIo(paths: any, ctx: any, notify: Notify, seams: any = {}): a
     hostEnv = process.env,
   } = seams;
   const env = envFn();
+  // Issue #1360: how each answer was planned, so its write plans it again and a question that closed meanwhile queues nothing.
+  const planned = new WeakMap<object, () => any>();
   return {
     ui: ctx?.ui,
     env,
     openReader: () => readerFn(paths, { dollarEnvFn: envFn, readOnly: true }),
     openDashboard: ({ initialTail }: { initialTail: string }) => dashboardFn(paths, ctx, notify, { initialTail }),
-    planAnswer: ({ jobId, text }: { jobId: string; text: string }) =>
-      planFn({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, from: "panel", triggersPath: paths.triggersPath ?? null, overlay: readSettingsView({ settingsFile: paths.settingsFile })?.overlay ?? {}, env }),
+    planAnswer: async ({ jobId, text }: { jobId: string; text: string }) => {
+      const plan = () => planFn({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, from: "panel", triggersPath: paths.triggersPath ?? null, overlay: readSettingsView({ settingsFile: paths.settingsFile })?.overlay ?? {}, env });
+      const got = await plan();
+      if (got?.plan !== null && typeof got?.plan === "object") planned.set(got.plan, plan);
+      return got;
+    },
     // The one write `/dispatch chat` makes: the parked answer, its kind spelled here so the audit table's scan sees it.
     write: (opts: any, fn: () => any) => panelWrite(auditDir(), { ...opts, kind: "parked-answer" }, fn),
-    enqueueAnswer: (plan: any) => enqueueFn(plan, { url: paths.valkeyUrl }),
+    enqueueAnswer: (plan: any) => enqueueFn(plan, { url: paths.valkeyUrl, ...(planned.has(plan) ? { again: planned.get(plan) } : {}) }),
     forkIo: {
       hostEnv,
       cwd: ctx?.cwd ?? process.cwd(),

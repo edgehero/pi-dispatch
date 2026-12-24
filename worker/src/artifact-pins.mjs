@@ -1,5 +1,5 @@
 /**
- * Pins (issue #1192, `INT-ARTIFACT-PINS-KEY`): the kept files and pages Overview shows first, the same on every console.
+ * Pins (issue #1192, `INT-ARTIFACT-PINS-KEY`): the kept files and pages Home shows first, the same on every console.
  * A person (an operator, from the console), an agent (its `dispatch_artifact_pin` tool, through the same console
  * action) and a resident (its `pin_page` tool, for its own pages, through its worker) pin; 8 in all, shared.
  *
@@ -24,7 +24,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 export const ARTIFACT_PINS_KEY = "artifact:pins";
 export const ARTIFACT_PINS_HELD_KEY = "artifact:pins:held";
-/** The most pins Overview shows, shared by people, agents and residents (the owner's decision, #1192). */
+/** The most pins Home shows, shared by people, agents and residents (the owner's decision, #1192). */
 export const ARTIFACT_PINS_MAX = 8;
 /** How long a person's unpin of a resident's page keeps its resident from pinning it again. */
 export const ARTIFACT_PIN_HOLD_MS = 7 * 24 * 60 * 60 * 1000;

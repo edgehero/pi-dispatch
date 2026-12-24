@@ -77,7 +77,7 @@ Successful doctor hash labels are not retained in the ordinary published check r
 
 The table above says what can load. A run's record says what did: the job's runner reports it on its signed exit line,
 the worker checks it against what it knows, and the record keeps it as `loaded` (`INT-RUN-HISTORY-FILE-CONTRACT`). Read it
-on the run's page, in the **Loaded** card. [console.md](console.md#what-a-run-loaded) says what each line means and what
+on the run's page, under **What it loaded**. [console.md](console.md#what-a-run-loaded) says what each line means and what
 to do about it. The record holds, by tier:
 
 - **Staged packages:** each by name and version, from what the worker handed the job, with its counts of extensions,

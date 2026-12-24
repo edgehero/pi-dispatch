@@ -1,5 +1,5 @@
 /**
- * A kept page's ask (issue #1192, the ArtifactButtonPreview card): a page in the console's sealed frame posts a message,
+ * A kept page's ask (issue #1192, the WorkKeptPage card): a page in the console's sealed frame posts a message,
  * and the console's own script opens that action's preview for the signed-in person, saying which page asked. The page
  * reaches the server only through that script, which names the page in one request header, `x-pi-dispatch-asked-by`,
  * as `/api/artifact`'s own query (`id=<run>&name=<file>[&host=]` or `resident=<name>&name=<file>[&host=]`), held here to
