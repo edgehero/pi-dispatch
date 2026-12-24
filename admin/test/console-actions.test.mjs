@@ -9276,6 +9276,7 @@ test("model-pool-check over its route: a person's paid preview names each call, 
   const haiku = Math.ceil((8192 + 2048) * 1.25 + 16 * 5);
   const dollars = (micros) => `$${formatMicros(micros)}`;
   assert.equal(preview.summary[0], `Check row 1's pool: 2 calls, one to each of anthropic/claude-opus-5-5 (at most ${dollars(opus)}), anthropic/claude-haiku-4-5 (at most ${dollars(haiku)})`);
+  assert.equal(preview.summary[1], `Together they cost at most ${dollars(opus + haiku)}, and hold $0.14 until they settle`);
   assert.ok(preview.summary.includes("openrouter/deepseek/deepseek-chat is left out: its free key read already says: Cannot run: the workspace budget is spent, $50.00 of $50.00"), preview.summary.join("\n"));
   assert.ok(preview.summary.includes("google/not-in-catalog is left out: its price or output limit is not known here, so no capped call can be bounded"));
   assert.ok(preview.summary.some((line) => line.startsWith("Each runs on whichever host picks it up, as a job of row 1 would be")));
@@ -10293,6 +10294,11 @@ test("Run canary over its routes: paid, its reserve the cap across its replays, 
   assert.equal(stale.status, 409);
   assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\./);
   assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-canary", "failed"]);
+  // Two people at once: the second is refused at the write, and reads that a canary is going, not a doctor run (#1361).
+  const busy = await start({ paths, a: { hostRequests: pr6cFake({ answer: { "canary:apply": { state: "refused", reason: "running" } } }) } });
+  const second = await busy.confirm("host-canary", (await busy.act("host-canary", { ...CANARY_BODY })).json().ticket);
+  assert.equal(second.status, 409);
+  assert.match(second.json().error, /^A canary is already going on mini1; .* Nothing was started\.$/);
 });
 
 test("Update pi and Run canary are a person's: an agent token, a viewer and a read-only console are refused; no tool and no kept page reaches them (#1293 PR 6c)", async () => {

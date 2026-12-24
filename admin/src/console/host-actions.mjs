@@ -517,6 +517,8 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
       return { invalid: done, ...(got.state === "partial" ? { partial: true } : {}) };
     }
     if (got?.state === "applied") return { ok: true, state: "applied", host: p.host, op: p.op };
+    // Another one, confirmed since the preview, is said as what it is, as a preview says it.
+    if (got?.reason === "running" && RUNNING_WORDS[name]) return { invalid: `${RUNNING_WORDS[name](p.host)} Nothing was started.` };
     const words = hostReasonWords(got?.reason ?? "unavailable", { host: p.host, version: got?.version ?? null, op: p.op });
     if (got?.state === "partial" || got?.state === "unknown") return { invalid: got.reason === "host-did-not-answer" ? `${p.host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.` : words, partial: true };
     return { invalid: words };
