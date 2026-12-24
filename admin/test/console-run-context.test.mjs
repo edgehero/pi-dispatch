@@ -6,6 +6,8 @@ import { runRecovery, runRefused } from "../src/console/panels/run-live.mjs";
 import { runChat, runResources, runModels, runSecrets, runActionsPanel } from "../src/console/panels/run.mjs";
 import { runHeadline, runLiveProgress } from "../src/console/panels/run-live.mjs";
 import { runSaid } from "./helpers/run-said.mjs";
+import { runInbox } from "../src/console/panels/run-actions.mjs";
+import { MESSAGES, inboxOf } from "./helpers/run-actions-goldens.mjs";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { REPLICAS_MAX } from "@edgehero/pi-dispatch/triggers";
 
@@ -112,6 +114,16 @@ test("a finished saved session warns about later turns; failed saves use the cat
   assert.match(fork, /session holds a later run/); assert.match(fork, /gh-later/); assert.match(fork, /acme\/api#747/);
   const failed = String(runChat(view({ ...data, run: { record: { ...own, session: { reason: "promote-failed" } } } })));
   assert.match(failed, /no saved transcript to fork/); assert.doesNotMatch(failed, /no run.resume|data-copy/);
+});
+
+// Issue #1360: the sentence stood on the old RunChatStates card and in no stored page.
+test("an ended run's inbox says it takes no message, how long it is kept, and offers no Withdraw and no form", () => {
+  const inbox = (state, entries) => String(runInbox({ role: "operator", session: { role: "operator" }, query: { id: "gh-4c2e" }, data: { inbox: inboxOf(entries, state) } }));
+  const ended = inbox({ state: "completed", open: false, closed: true }, MESSAGES.slice(2));
+  assert.match(ended, /The job is completed, not running, so it takes no message; its inbox is kept for an hour after its run\./);
+  assert.match(ended, /Late: the run ended before the message arrived, so the agent never saw it\./);
+  assert.doesNotMatch(ended, /data-action=/);
+  assert.doesNotMatch(inbox({}, MESSAGES), /kept for an hour/);
 });
 
 test("resources include physical host CPU count alongside its admission CPU budget", () => {

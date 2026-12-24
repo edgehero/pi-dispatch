@@ -45,7 +45,7 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
   ModelsScreen: 780,
-  RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800,
+  ProjectLoads: 800,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
@@ -57,7 +57,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
   // ledgers below account for every part of them.
   // Issue #1360: a run's old cards went with their page; WorkRun's ledger accounts for the ended ones and WorkRunLive's for the rest.
-  RunChatStates: 5, Transcript: 5, FactsAndLevels: 5,
+  Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1357: Tasks as a board and a list, with one task open beside it, its Needs you, and a task's own page with the answer rules.
@@ -132,11 +132,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   SetupScreen: 784,
   TimelineAndWaitlists: 3,
   DataTable: 4,
-});
-
-/** The cards outside #737, with the issues that build them (decided 2026-10-23): no ledger here. */
-const ISSUE_OWNED_CARDS = Object.freeze({
-  ForkRun: Object.freeze([648]),
 });
 
 /**
@@ -259,14 +254,6 @@ test("a ledger for every in-scope card, and none for a card outside the list", (
   for (const [name, { file }] of LEDGERS) {
     expect(Object.hasOwn(IN_SCOPE_CARDS, name), `${file}: a ledger for a card in scope (IN_SCOPE_CARDS), or a stray file`);
     expect(file === `${name}.json`, `${file}: a ledger file is <Card>.json`);
-  }
-}));
-
-test("cards outside the console redesign are their issues' (by number) and carry no redesign ledger", () => collect((expect) => {
-  for (const [name, issues] of Object.entries(ISSUE_OWNED_CARDS)) {
-    expect(Array.isArray(issues) && issues.length > 0 && issues.every((n) => Number.isSafeInteger(n) && n > 0), `${name}: built with its issue, named by number`);
-    expect(!Object.hasOwn(IN_SCOPE_CARDS, name), `${name} belongs to its own issue, not the console redesign`);
-    expect(!LEDGERS.has(name), `${name}: no redesign ledger for a screen owned by its own issue`);
   }
 }));
 

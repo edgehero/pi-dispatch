@@ -44,7 +44,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "43fffb0aba26b4c457c2e7542685a0c7c26633caed112e2b211eb54842134c1c", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "4a3763076c6e8fc0b406980a59a1e9f2fe4ddadb7eaa832326403b3f473e4872", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -859,12 +859,10 @@ test("the Runs, Kept pages and kept page rules (issue #1360): the search pill's 
   assert.deepEqual(bundleRule(".tbl.tbl--stack tr.tbl-group", { phone: true }), { display: "block", padding: "0" });
 });
 
-test("the Question card's rules, the run page's: the question on the parked tint, its form a grid, and nothing else moves with the width", () => {
+test("the Question card's rules, the run page's: its form a grid, and nothing moves with the width", () => {
   pageRulesHold("QCARD_CSS", QCARD_CSS, "run");
   const Q = rulesOf(QCARD_CSS);
   assert.deepEqual(Object.keys(Q.media), [], "the card's rules hold at every width");
-  assert.equal(Q.top[".qcard__body"].background, "var(--parked-tint)");
-  assert.equal(Q.top[".qcard__body"]["overflow-wrap"], "anywhere");
   assert.equal(Q.top[".qform"].display, "grid");
   // bundle.css's two columns, the side one --side-w, and one column on a phone.
   assert.match(PULSE_CSS, /\n\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--side-w\);/);

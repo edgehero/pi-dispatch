@@ -25,7 +25,9 @@ REPLACED_BY = {
     "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
     "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
     # Runs. #1360 built System, Zero touch, Runs, Kept pages, Sandboxes and an ended run's page, and deleted RunsScreen,
-    # RunEnded, RunSandboxed, SandboxesScreen, the Artifact and the ZeroTouch cards; where each went stays said here
+    # RunEnded, RunSandboxed, SandboxesScreen, the Artifact and the ZeroTouch cards. It then built a run that has not ended
+    # and what a person does to one, and deleted the other Run cards, ForkRun, LoadedStates and JourneyFailure. Where each
+    # went stays said here
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the whole page; its actions on WorkRunActions"), "RunRefused": ("WorkRunLive", "could not start"),
     "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRun", "what the agent could read, its sandbox and secrets; its lineage in the facts"),
     "RunChatStates": ("WorkRunActions", "Message pi, Inbox, when not offered"), "RunViewer": ("WorkRunLive", "as a viewer"), "ForkRun": ("WorkRunActions", "Fork"),

@@ -2968,7 +2968,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   to be that try's, the machine a try works on is the live facts' and never an earlier record's, and a later try that ended without its record
   yet does not leave the earlier one standing as the run's end. A VIEWER READS states, steps, counts and times, and no word pi or a
   person wrote, on the page, in its live updates and in `/api/run`. The raw log is offered of an ended run alone. A recovery's attempts
-  each keep their own cost, and no sum is made. An old panel's anchor lands on what took its part in the state the run is in. The state
+  each keep their own cost, and no sum is made. An old panel's anchor lands on what took its part in the state the run is in, and one of a panel the state leaves empty lands on the banner that says why (`p-wrl-state`, `p-wrl-refused`). The state
   "paused" is in the table and drawn by nothing until #1567. Acceptance: `admin/test/console-run-states.test.mjs`,
   `console-run-live.test.mjs`, `console-run-ended.test.mjs` (the swap from every live state, for both roles),
   `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLive card's ledger.
@@ -4653,8 +4653,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     ("the Progress panel of an attempt whose run continues as a recovery (issue #662): its own record's progress and a
     link, never the recovery's live key"), `admin/test/read-model-progress.test.mjs` ("readRunProgress reads the key
     by the RUN id and says when the attempt's run continues as a recovery (#662)"), `admin/test/console-server.test.mjs`.
-    **The Loaded card** (issue #800, `p-loaded`, after `p-run` in the page's main column, for both roles; the RunLoaded and
-    LoadedStates cards). Given a run with a record, `runLoaded` draws `loadedVerdict`'s top line, one line per kind
+    **What it loaded** (issue #800, for both roles; its own card `p-loaded` until #1360, and since then a fold of `p-wr-props`,
+    the WorkRun card's About this attempt). Given a run with a record, `runLoaded` draws `loadedVerdict`'s top line, one line per kind
     (`loadedRows`: pi and its image, the model, extensions, skills, MCP and tools, plus prompt-addition source
     hashes when recorded) and, in a `<details>`, what no top line
     mentions (`loadedFold`: the image's id, each extension and where it came from, the failed and dropped rows, the skill
@@ -4682,14 +4682,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
     lacks a name this run loaded from its overlay or its staged packages, while its own host's publication still lists that name,
     the line says who lacks it, who published
     nothing and whose publication is old or could not be read, with a button for the host that has it and for up to 3 of the hosts that lack it, the sentence naming the rest, and a failed read adds no line. A past run's name every host has moved past is no difference. A cancel reads as before its container only where it spent nothing (`refusedBeforeSpend`) and names no base commit. `absent` is said with no cause. The Run card's MCP row, as
-    the triggers file says now, stays on a record whose `loaded.mcp` is no list, whatever else it holds, and on an agent's copy, which has no field, says only where its words come from. **The banner** (`p-outcome`): given a completed run
+    the triggers file says now, stays on a record whose `loaded.mcp` is no list, whatever else it holds, and on an agent's copy, which has no field, says only where its words come from. **The banner** (`p-wr-outcome` since #1360): given a completed run
     that lacked its flow or an extension, its title is `outcomeNote` in the attention status, its body `outcomeBanner`'s
     sentences and its first actions the same ways to where it is fixed; the record's outcome stays `completed`. An agent's page
     draws no card, since its copy of the record has no field to read. The goldens
-    are one per row of the LoadedStates card (`run-loaded.operator`, `run-loaded-left-out.operator`, `run-loaded-left-out-overlay.operator`, `run-loaded-no-flow.operator`,
+    are one per row the LoadedStates card had (`run-loaded.operator`, `run-loaded-left-out.operator`, `run-loaded-left-out-overlay.operator`, `run-loaded-no-flow.operator`,
     `run-loaded-extension-failed.operator`, `run-loaded-extension-thrown.operator`, `run-loaded-dropped.operator`, `run-loaded-mcp-connected.operator`, `run-loaded-mcp-failed.operator`, `run-loaded-mcp-stopped.operator`, `run-loaded-host-differs.operator`, `run-loaded-running.operator`,
     `run-loaded-not-recorded.operator`, `run-loaded-refused.operator` and `run-loaded-cut.operator`, with `run-loaded.viewer` and `run-loaded-no-flow.viewer`
-    beside them), one per state the card has no row for (`run-loaded-stopped.operator`, `run-loaded-stopped-after-loading.operator`, `run-loaded-no-agent.operator`, `run-loaded-absent.operator`, `run-loaded-invalid.operator`, `run-loaded-no-room.operator`, held to `LOADED_STATES`
+    beside them), one per state that card had no row for (`run-loaded-stopped.operator`, `run-loaded-stopped-after-loading.operator`, `run-loaded-no-agent.operator`, `run-loaded-absent.operator`, `run-loaded-invalid.operator`, `run-loaded-no-room.operator`, held to `LOADED_STATES`
     by `LOADED_STATE_GOLDENS`), `run-loaded-two-tiers.operator`, `run-loaded-both.operator`, the width check's `run-loaded-long-names.operator`, and `runs-loaded-both.operator` and `runs-loaded-problems.operator` (all of them, here and in this entry's other lists, held to `LOADED_PANEL_STATES` by a test), drawn by `admin/test/helpers/loaded-goldens.mjs`. Tests:
     `admin/test/loaded-words.test.mjs`, `admin/test/console-loaded.test.mjs`, `admin/test/dashboard.test.mjs` (the panel's
     row says the same word).
@@ -5933,7 +5933,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the way back, with nothing read; given a write method, 405. Signed out, a short link goes to sign-in with it as `next`
   and lands on the run it opens. `/run?id=` and every id it takes are unchanged. No Copy button: the page offers one
   for commands only. A forge comment carries no console link. Tests: `admin/test/console-run-path.test.mjs`,
-  `admin/test/console-ledger.test.mjs` (RunLive, RunEnded and ErrorPage), the panel goldens
+  `admin/test/console-ledger.test.mjs` (WorkRun, WorkRunLive and ErrorPage), the panel goldens
   `run-path-not-found.operator` and `run-path-unknown.operator`, the page goldens `run.operator` and `run.viewer`, and
   `.github/scripts/console-width-check.mjs --require`.
 
@@ -12402,7 +12402,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
   precedence over historical completion. Show kept deadline and open-shell identity; fold command copy and
   confirmed End. Browser/Watch needs a current eligible tracked shell and enrollment. Distinguish native opener
   from authenticated browser driver. Viewer gets no row; read-only retains safe command copy. A completed
-  run's outcome banner links to the row, as #793 and the RunWorkspace card say. Stale/unreadable/truncated inventory never proves a workspace swept. Findings reuse current
+  run's outcome banner links to the row, as #793 says. Stale/unreadable/truncated inventory never proves a workspace swept. Findings reuse current
   instruction-edit and exact-point fork/message Preview/Confirm/refusal gates. An index alone cannot prove the
   original trigger after reordering: unproven attribution requires explicit current-trigger choice. Preparation
   fills trustworthy repository/ref facts then revalidates current trigger and eligible-host policy. No created-PR
@@ -16155,3 +16155,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, an ended run's page, after its recheck) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: what started a run names the person, drive, follow-up, answer or recovery before the automation, a viewer's banner says that the tokens and how the cost is made up are held back and never the cost, and the MCP servers of the record are named. `REQ-CONSOLE-SECURITY` is UNCHANGED, checked. |
 | 2026-12-24 (#1360, the close-out of System, Runs and their pages) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, its #1360 paragraph: each project's causes in words, as the old card had them. **`REQ-CONSOLE-SECURITY` CORRECTED**, clause (n): the page a 404 offers is Home. The eleven old cards of Runs, a kept page, Sandboxes, Zero touch and an ended run left `design/legacy`; the Work cards' ledgers hold what was on them. **UNCHANGED, checked**: every address, query and anchor of 5.8.1 for these pages, over a running console in both roles. |
 | 2026-12-24 (#1360, what a person can do to a run) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the six parts of the WorkRunActions card in the four panels a run's page had, and what is not stated because nothing records it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the re-run bullet: a re-run, a fork, a message and a Withdraw are offered exactly where their planners take them, by one judgement; `fork-never-started` is new. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (a message's text is never listed, one form while the run takes messages), `REQ-TERMINAL-CHAT` (which chat a run can have), `REQ-CONSOLE-SECURITY` (clause (l): a viewer has no form and no command), `CONST-BUDGET-BEFORE-TOKENS`. |
+| 2026-12-24 (#1360, the close-out of a run's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**: what a run loaded is a fold of About this attempt and its banner is `p-wr-outcome`, where the entry still named the old panels, and three places cited cards that are gone. **AMENDED**: the page of a run in line sends an old link to its chat, transcript or workspace to the line that says when each comes, and a refused run's to its banner. The fourteen old cards of a run's page left `design/legacy`; the ledgers of WorkRun, WorkRunLive, WorkRunActions and WorkSandboxes hold what was on them. |

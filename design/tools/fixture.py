@@ -100,9 +100,9 @@ OTHER_RUNS = {
     "gh-6e1d": ("15:35", "acme/web#512", "fix", "mini2", "local", "awaiting"),   # an old card, gone with #1357
     "gh-5a02": ("14:31", "acme/web#498", "fix", None, None, "completed"),        # an old card, gone with #1357
     "sb-3c1f": ("open", "acme/web", None, "mini1", "local", "sandbox"),          # WorkSandboxes
-    "gh-d40e": ("09:12", "acme/web#484", "fix", "mini1", "local", "failed"),     # RunWorkspaceStates, out of memory
-    "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # proposed: LoadedStates, linear did not answer, retried
-    "gh-6b0d": ("14:21", "acme/api#133", "triage", "mini1", "local", "refused"), # proposed: LoadedStates, linear could not be used, not retried
+    "gh-d40e": ("09:12", "acme/web#484", "fix", "mini1", "local", "failed"),     # an old card, gone with #1360: out of memory
+    "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # an old card, gone with #1360: linear did not answer, retried
+    "gh-6b0d": ("14:21", "acme/api#133", "triage", "mini1", "local", "refused"), # an old card, gone with #1360: linear could not be used, not retried
     "gh-6f0d": (None, "acme/api#152", "fix", "mini2", "local", "awaiting"),   # planned: WorkTask, the answer rule drafted an answer
     "gh-a41c": (None, "acme/api#152", "draft-answer", "mini2", "local", "completed"),   # planned: WorkTask, the draft job
     "gh-5e02": (None, "acme/api#118", "triage", None, None, "awaiting"),         # planned: WorkTask, a question that cannot be answered here
@@ -120,16 +120,16 @@ OTHER_RUNS = {
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
     "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # WorkBoard, WorkJobs, WorkHost, Home and its run timeline (#1476)
-    "gh-3e71": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
+    "gh-3e71": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1360; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
     "gh-55d2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
-    "gh-5d10-r1": (None, None, None, None, None, None),  # first drawn on RunRecovered; fill in when a second card draws it
-    "gh-5d10-r2": (None, None, None, None, None, None),  # first drawn on RunRecovered; fill in when a second card draws it
+    "gh-5d10-r1": (None, None, None, None, None, None),  # first drawn on an old card, gone with #1360; fill in when a second card draws it
+    "gh-5d10-r2": (None, None, None, None, None, None),  # first drawn on an old card, gone with #1360; fill in when a second card draws it
     "gh-71aa": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-71b2": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
-    "gh-77e0": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
+    "gh-77e0": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1360; fill in when a second card draws it
     "gh-7b21": ("15:27", "acme/web#415", "frontend-fix", "mini2", "local", "awaiting"),  # Home: Needs you, and its run timeline (#1476)
-    "gh-81b2": (None, None, None, None, None, None),     # first drawn on RunChatStates; fill in when a second card draws it
+    "gh-81b2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1360; fill in when a second card draws it
     "gh-91d2": (None, None, None, None, None, None),     # first drawn on HostDetail; fill in when a second card draws it
     "gh-91d4": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-9d14": (None, None, None, None, None, None),     # first drawn on ConfirmStates; fill in when a second card draws it

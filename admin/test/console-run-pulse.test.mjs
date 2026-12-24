@@ -125,6 +125,14 @@ test("run outcome actions get a full wrapping row so a refused re-run explanatio
   assert.match(RUN_CSS, /\.banner__act \.card__sub \{ flex-basis: 100%; overflow-wrap: anywhere; \}/);
 });
 
+test("the table of a run's tool calls has its lines and its room in the card it stands in", async () => {
+  const { RUN_CSS } = await import("../src/console/run-css.mjs");
+  const progress = { turns: 2, steps: 3, failed: 0, interrupted: 0, toolMs: 9_000, longestStepMs: 4_000, phasesDeclared: 0, tools: { bash: 2, read: 1 } };
+  const page = String((await renderPage("run", { query: { id: "gh-pulse" }, session: { name: "ops", role: "operator" }, data: { now: AT, run: { record: record({ progress }) } } })).html);
+  assert.match(page, /<div class="wf-card run-did"><section id="p-wr-did"(?:(?!class="card")[^])*?<table class="grid"/, "the table stands in a card of the one layout");
+  assert.match(RUN_CSS, /\n:is\(\.card, \.wf-card\) \.grid :is\(th, td\) \{ padding: 8px; border-bottom: 1px solid var\(--line\);/);
+});
+
 test("the parked question leads the main column while live steering stands after the transcript", async () => {
   const ctx = (mode) => ({ session: { role: "operator" }, query: { id: "gh-pulse" }, data: { now: AT, run: { record: record({ reason: mode === "reply" ? "awaiting-input" : null }) }, chat: { state: mode === "reply" ? "parked" : "active", mode, jobState: mode === "reply" ? "completed" : "active" }, transcript: { exists: true } } });
   const parked = String((await renderPage("run", ctx("reply"))).html);

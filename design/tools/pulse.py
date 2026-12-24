@@ -234,19 +234,17 @@ def outcome(kind, word, title, nxt, actions):
   <div class="outcome__act">{actions}</div>
 </section>"""
 
-def tx(kind, time, body, tone="", label="", trunc=False, fork=False, forkpoint=False, extra_cls="", line="", outcome=""):
+def tx(kind, time, body, tone="", label="", trunc=False, extra_cls="", line="", outcome=""):
     icons = {"user": "parked", "assistant": "spend", "call": "terminal", "result": "done", "error": "failed", "compaction": "queue",
              "note": "doctor", "restart": "rerun", "skipped": "hourglass", "end": "cancel", "steer": "steer", "skill": "skill"}
     names = {"user": "user", "assistant": "assistant", "call": "tool call", "result": "tool result", "error": "tool result",
              "compaction": "compaction", "note": "note", "restart": "restart", "skipped": "skipped", "end": "end", "steer": "steer", "skill": "skill"}
     cls = {"user": "user", "assistant": "assistant", "error": "error"}.get(kind, kind)
     t = f'<span class="tx__trunc">truncated</span>' if trunc else ""
-    f = f'<a class="btn btn--sm btn--ghost tx__fork" href="#">{ic("git", "ic ic--sm")}Fork from here</a>' if fork else ""
-    extra_cls = (extra_cls + " tx__e--fork").strip() if fork and not forkpoint else extra_cls
-    return f"""<li class="tx__e tx__e--{cls}{' tx__e--forkpoint' if forkpoint else ''}{(' ' + extra_cls) if extra_cls else ''}{(' tone-' + tone) if tone else ''}">
+    return f"""<li class="tx__e tx__e--{cls}{(' ' + extra_cls) if extra_cls else ''}{(' tone-' + tone) if tone else ''}">
   <span class="tx__k">{ic(icons.get(kind, 'doctor'), 'ic ic--sm')}{names.get(kind, kind)}{(' <span class="code">' + label + '</span>') if label else ''}</span>
   <div class="tx__b">{('<p class="tx__line">' + line + '</p>') if line else ''}{('<p class="tx__outcome">' + outcome + '</p>') if outcome else ''}{body}{t}</div>
-  <span class="tx__t">{time}</span>{f}
+  <span class="tx__t">{time}</span>
 </li>"""
 
 HOURLY = [0, 0, 0, 0, 0, 0, 0, 0, .10, .73, .46, .16, .95, .47, 1.57, .79]

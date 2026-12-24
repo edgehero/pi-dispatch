@@ -461,38 +461,30 @@ with a port and opens no terminal, and may show nothing. Links without a port op
 egress policy off, as `--publish` always needed. A host of this release also refuses a port that something there already
 uses, before it starts anything; an earlier one leaves that to docker or podman.
 
-### An ended run's page in the one layout, and its raw log
+### A run's page in the one layout, and its raw log
 
-The page of a run that has ended is drawn anew (#1360, [the page of an ended run](console.md#the-page-of-an-ended-run)), at the
-address it had. Everything it said is on it, most of it folded at its side, and a link to an old card by its anchor lands on
-what took its part. It needs the console alone, and nothing new is stored.
+A run's page is drawn anew (#1360), at the one address it had from start to end: [while it goes
+on](console.md#the-page-of-a-run-that-still-goes-on) it opens with the state it is in and the one thing that moves it on, and
+[once it ended](console.md#the-page-of-an-ended-run) with how it ended and what to do. Everything the old page said is on it,
+most of it folded at its side, and a link to an old card by its anchor lands on what took its part. It needs the console
+alone, and nothing new is stored. What an operator may look for:
+
+- **Message pi**, **Inbox**, **Its question**, **Run again** and **Fork** are cards of their own. Every action, its preview and
+  its Confirm are as they were. Run again and Fork are offered only where the preview would take the run now; where it
+  would not, the reason stands there instead. **A run that ended before its container started can no longer be forked**: it
+  left nothing to go on from.
+- **Why a run was refused** and its host are one card now, and a viewer reads it too: the rule, the machine, its queue and
+  its doctor result, which Fleet already shows a viewer. The command and Run again stay an operator's.
+- **A run at work** has its last steps under Progress and its transcript under Live. The card with the transcript's last
+  lines is gone, since the transcript stands beside it.
+- **The command `pi-dispatch chat`** stands under What pi did once a run ended. On a run that asks a person it is there only
+  where this console would take the answer.
 
 **Where a worker runs with `PI_CAPTURE_JOB_LOGS=1`, know that an operator of the console on that same machine can now read the
 end of a run's raw log in the browser**, also of runs from before the upgrade and on a read-only console. Until now it took a
-terminal there. No viewer and no agent token can, and the secrets the console finds in the deployment's `.env` and known token shapes are blanked out, but
-a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)). There is no switch for the page
-apart from the capture: a machine that captures none shows none.
-
-### What you can do to a run, on its page
-
-A run's page has **Message pi**, **Inbox**, **Its question**, **Run again** and **Fork** as cards of their own (#1360,
-[steering a running job](console.md#steering-a-running-job), [re-running a run](console.md#re-running-a-run)). Every action, its
-preview and its Confirm are as they were. Two things differ. A run is offered Run again or Fork only where the preview would take
-it now, so a button that used to lead to a refusal is replaced by its reason. And **a run that ended before its container started
-can no longer be forked**: it left nothing to go on from. It needs the console alone, and nothing new is stored.
-
-### The page of a run that still goes on
-
-The page of a run that is in line, at work, waiting for a person, recovering or refused before it started is drawn anew too (#1360,
-[the page of a run that still goes on](console.md#the-page-of-a-run-that-still-goes-on)), at the address it had. It opens with
-the state the run is in, in one sentence, and the one thing that moves it on. A link to an old card by its anchor lands on what
-took its part. It needs the console alone, and nothing new is stored. What an operator may look for:
-
-- **Why a run was refused** and its host are one card now, and a viewer reads it too: the rule, the machine, its queue and its
-  doctor result, which Fleet already shows a viewer. The command and Run again stay an operator's.
-- **A run at work** has its last steps under Progress and its transcript under Live. The card with the transcript's last lines is gone, since the
-  transcript stands beside it.
-- **An attempt whose later try goes on** says so, and offers no raw log until the run has ended.
+terminal there. No viewer and no agent token can, and the secrets the console finds in the deployment's `.env` and known token
+shapes are blanked out, but a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)).
+There is no switch for the page apart from the capture: a machine that captures none shows none.
 
 ### MCP servers that need a sign-in
 

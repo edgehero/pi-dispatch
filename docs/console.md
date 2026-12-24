@@ -935,7 +935,7 @@ opens the page it pointed at.
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
 | `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
-| `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([The overview](#the-overview)). Differing console and deployment Valkeys are disclosed on page load. |
+| `/fleet` | Pulse fleet state and queue switches, active and orphaned jobs, held conditions, failed jobs and bulk actions, all waiting jobs within the bounded read, schedules, hosts, doctor and a short venue comparison. Part paused names which queues still start jobs. The heading says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the host registry was not read whole", or "Every queue that was read is paused: ...", where it said "The fleet is running" or "The fleet is paused". Pause the fleet is offered unless the whole fleet is known paused, Resume the fleet once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the bar still offers an operator both ([System](#system)). Differing console and deployment Valkeys are disclosed on page load. |
 | `/automation/residents` | Always on, the always-on part of Automations opened whole, its own tab (issue #1359, the WorkResidentEdit card; [residents](residents.md#adding-one-in-the-console)), every always-on automation but the [fleet chat](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings): four numbers (how many and on which machines, how many run and how many are in a crash loop or paused, today's money settled against the day holds, what they reserve outside the job slots, the fleet chat's share said where it is in it); **All of them**, what needs a look first and the two of one exchange together, each with what it does now (its purpose an operator's alone, a pause and whose, a crash loop), its state, its machine, today's money of its day hold and its one action (Pause, or Resume over a stored pause); beside it **Needs a look** (a crash loop, a refusal, an exit 2, an egress grant that does not hold or is unconfirmed, a worker name two machines carry, questions it asks, a spent day, then one a person paused), with Resume for the first a person resumes and Open for the first answered on its page. Resume's preview opens under both. **New always-on automation** in its head, an operator's. A Valkey that did not answer every read draws each it could not read as Not known. Viewers see no purpose, reason code or button. The facts update live. |
 | `/automation/residents/new` | New always-on automation (issue #1359), operators only: from nothing, what it does, its model with its provider first, its name (never `new`, this page's own), its command, its day's money and whether its page may ask, beside what is filled in (this release's job image on the console's machine by its digest, that machine, venue `local`, a new folder beside the deployment, its models' hosts, 1 GiB and 0.5 cores), each of which `?fill=1` opens to change; Preview it shows what it reaches and reads and that its folder is made at the Confirm. `?from=starter` leads to Starters, where a desk is applied. |
 | `/automation/residents/<name>` | An always-on automation's Overview (issue #1359, the WorkResident card), under its views Overview, Messages, Edit (an operator's) and History: its status line (its state, how long, its machine, its beat and the day's money, then the sentence its state needs: a crash loop, a pause and whose, the fleet chat's for whom, a refusal and what to fix, a spent day, a grant that does not hold); **Needs you** while one of its questions waits, the very item Home and the board draw ([residents](residents.md#its-questions), a [To do](residents.md#a-to-do) among them, ticked, held until a day and reported here, its report free and in its inbox: its #1238 fields where it asked with them, a choice a button with its own preview, a question in words answered here, each word whole within the panel's share and past it cut with a link to `?question=<id>`, which draws that one whole), and what was answered today, by whom and whether it is in its inbox; **Its page** ([residents](residents.md#its-living-page)) in each state, its summary with its tone, its numbers, tables, lists and text, an item linked only for a repository it reads and a run only where it exists, a viewer its tone and time, an agent token its counts, with how its page works and what page.json may hold folded at its foot; beside them **What it did** (an operator's from its machine's audit, else its segments and questions), **Spend** (today against its day hold, this week since Monday, what its running segment holds), **Pages it keeps** ([residents](residents.md#its-pages)) and **What it gets**, folded: where it runs (its image and command for an operator, its machine, size, lease, beat and restarts), its models with their input rates, its Model login and keys by name (more than two under one line), what it reaches (a grant that does not hold said too), what it reads (its feed, its forge read and this hour's count, its messages, its exchange). Pause in its head needs no Confirm; Resume and Restart do; Message it leads to the box on Messages. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. A `?message=` drawn before the move answers 308 to Messages. |
@@ -2123,7 +2123,7 @@ When there is no draft, the page says why, what that cost and what you can do, a
 ### Pinned
 
 Home's Pinned, the kept files and pages someone pinned (issue #1192; "Nothing is pinned." where none is): at most 8, the same on
-every console, for every operator and viewer. An operator pins from a run's Artifacts card, a resident's Pages card or
+every console, for every operator and viewer. An operator pins from a run's Kept files, a resident's Pages card or
 a kept file's own page (Pin beside the file, Pinned once it is), an agent through `dispatch_artifact_pin`, and a
 resident its own pages through its `pin_page` tool ([residents](residents.md#its-pins)). Each pin says whose file it
 is, its host, who pinned it and when. A page or text is drawn in the sealed frame of
@@ -2751,7 +2751,7 @@ no record, so the console also looks in the queue: a park with a run queued or r
 is named under the list with that run, and gets no answer form. The console reads the queue for this at most every 15
 seconds while something is parked (a look that could not be read is made again after 5), up to 10,000 queued and running
 jobs in all (it reads each job's kind and issue, never its text). When that look cannot see everything, the row and its
-task say so and the park gets no answer form, as the run page's Chat panel draws none: a queue too deep to check says so
+task say so and the park gets no answer form, on its run's page neither: a queue too deep to check says so
 ("answer it on the forge, or wait until the queue is shorter"), because on such a queue an answer already sent can wait
 longer than the ten minutes in which a second one would be dropped as a duplicate. The open task says how often the
 session was resumed and, for a question asked again, how often it was asked. The count of resumes comes from the session
@@ -2786,15 +2786,20 @@ meanwhile turns into it by itself:
 
 - **The title** is the task's, with Tasks and the task in the line above it, for an operator; a viewer reads the task's
   short name. A run on no issue or pull request is titled with its id. **Open the task** and **Run again** stand beside it; the second leads to
-  Actions, where the preview says what it costs before anything starts.
+  the Run again card below, where the preview says what it costs before anything starts.
 - **Outcome**: why it ended and what to do where it did not complete, then the pull request, its checks at the head, its
   review and whether it is merged, from the task's [work record](work.md). Which files it changed and whether the first
   pass was enough are not recorded yet, and the two rows say so (#1308). **Merge** opens the pull request on its forge: a
   person merges it there.
 - **This work** and **The review**, as below.
 - **What pi did**: the steps its skill declares, or the phases pi named, then folded the calls and turns, the failed tool
-  calls kept after the transcript is gone, the `pi-dispatch chat` command that goes on with its session (or why there is
-  none) and the transcript.
+  calls kept after the transcript is gone, and the `pi-dispatch chat` command that goes on with its session (or why there is
+  none). **Transcript** stands under it, for as long as it is kept ([The live transcript](#the-live-transcript)).
+- **What happens next**, on a run that failed or was refused: what stopped it, the cause, putting it right and running it
+  again, with who moves each one on.
+- **Workspace**, an operator's: open what the run left in a terminal, before you merge ([the sandbox
+  commands](#opening-a-sandbox)). **Recovery** says whether the run was lost and continued ([durable
+  runs](durable-runs.md)), and **Merge gate** what the gate decided ([merge grants](merge-grant.md)).
 - **What the agent could read**, an operator's: where the model key came from, the variables of a secret bundle by name,
   each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle, and
   folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
@@ -2804,6 +2809,9 @@ meanwhile turns into it by itself:
   ([Sign-in to a server](mcp.md#sign-in-to-a-server)) is not recorded, and the page says so.
   A run refused before its container started could read nothing: it says so, and offers no workspace, shell or chat.
 - **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
+- **Run again** and **Fork**, an operator's: start new work from this run ([Re-running a run](#re-running-a-run),
+  [Forking](#forking-a-retained-completed-issue-run)). **When these are not offered** says why one is missing. **Inbox** lists the
+  messages it was sent, for an hour.
 - **About this attempt**, at the side: the task, the attempt, what started it (the person who made the task, a roadmap's drive, a follow-up and
   what it went back for, an answer or a decision, a recovery, another run, its schedule by name, the console, pi-dispatch itself, or its
   automation alone; the automation whose settings it ran with stands beside the others; "not recorded" where neither the record nor the run's id says), how long it took, turns, model and cost, and
@@ -2876,16 +2884,14 @@ updates by itself.
   page that puts the cause right: Secrets for a profile, Connections for a sign-in to an MCP server, Limits for a budget. It had
   no container, so there is no Progress, transcript or workspace, and nothing was spent.
 - **Cancelled before it started** says only that, and what ran: nothing.
-- **What happens next**, on a refused run's page: what stopped it, the cause, putting it right and running it again, with
-  who moves each one on.
+- **What happens next**, on a refused run's page, is as on [an ended one's](#the-page-of-an-ended-run).
 
 **About this attempt**, at the side, holds what is known while no record is written: its task, id, machine, model, when it
 started and how long it stood in line, and its limit. What nobody knows until it ends says that, such as what
 started it. The rest of an attempt's facts are written when it ends.
 
-**Workspace**, an operator's, says when a shell can be opened and who is in one
-([the sandbox commands](#opening-a-sandbox)). **Merge gate** shows what the gate decided about its pull request
-([merge grants](merge-grant.md)).
+**Workspace**, an operator's, says that a shell can be opened once the run ends or while it waits for you, and what to do
+until then.
 
 A viewer sees the states, the steps, the counts and the times, and no word pi or a person wrote: no transcript, chat, phase name, note, cost or
 command.
@@ -2955,7 +2961,7 @@ is what ran.
 
 **Where to read it:**
 
-- **A run's page**, folded as **What it loaded** at the side of an ended run, open where something needs a look, once it has a record. Its top line says whether everything the trigger asks for
+- **A run's page**, once the run ended: **What it loaded**, folded under About this attempt, and open where something needs a look. Its top line says whether everything the trigger asks for
   loaded, or names what did not, with a button to where that is fixed. Under it is one line per kind: pi and its image,
   the model, extensions, skills, MCP servers and tools, plus **Prompt additions** when their source hashes were
   recorded. A fold holds each item and where it came from, what was left out,
@@ -2974,11 +2980,11 @@ is what ran.
   with where it came from, the flow's marked. It says "none" when the job's runner said it read none, and "not known"
   for a job image of an earlier release (which says nothing of skills), a run with the live transcript off, or one past
   the record's lifetime. A repository's skill names are said here, as an operator reads them in the transcript; a
-  viewer's card keeps the counts. A project's What its runs load has the same line, counting the skills its runs of the
+  viewer reads the counts. A project's What its runs load has the same line, counting the skills its runs of the
   last 7 days used ([One project](#one-project)).
 
-A running job's card says it arrives when the run ends, because the record is written from the job's exit line. A run
-from an older release, or one that never reached its container, has no list, and the card says so rather than guess.
+The page of a running job has no such fold yet, because the record is written from the job's exit line. A run from an older
+release, or one that never reached its container, has no list, and the page says so rather than guess.
 
 **Prompt additions.** The row shows overlay and repository append-file SHA-256 values, with `none` for an
 absent or zero-length source. "SHA-256 of the append files loaded at session start. Role and provider prompts
@@ -3058,7 +3064,7 @@ keeps: the turns and steps, the "Sum of step durations" (steps the agent ran sid
 longer than the run), the longest step and the "Longest interrupted step" (a step still
 running when the run ended, such as a command that hung until the job timeout). A job that resumed a session shows
 what the earlier runs did as "Earlier runs of this session". A job with nothing yet says "No live progress: not published
-(PI_RUN_PROGRESS=0), expired, or no step has been recorded yet." The panel updates itself about every 2 seconds, so a
+(run progress is off on its host), expired, or no step has been recorded yet." The panel updates itself about every 2 seconds, so a
 run page is a live page: its panels and transcript share one connection and one of your token's live-page slots.
 
 - **The counts are automatic.** They need no trigger change and no new job image: the worker reads them from the
@@ -3248,7 +3254,7 @@ update, so an open page costs the other host one request; reload the page to ask
 | `elsewhere` | Another host keeps the files and could not be asked now, and why: it is not running; it did not answer in time, or runs an earlier version that cannot send files; or it is busy sending other files | Start that host, or upgrade it, then reload; for a busy or slow host, reload to ask again |
 | `unreadable` | The files could not be read here, or on the host it names | Check `PI_ARTIFACTS_DIR` on that host and its permissions |
 
-A run that kept and dropped nothing has no Artifacts card.
+A run that kept and dropped nothing has no Kept files card.
 
 ### The live transcript
 
@@ -3262,8 +3268,8 @@ live run has written nothing for 3 minutes, neither an entry nor its progress, a
 under the bar says "No update for 3 minutes: the worker may be gone. Fleet shows whether mini1 still beats." with Open
 Fleet; the next entry takes it away. A long tool call is not quiet: it writes nothing until it ends, and its own timer
 counts. A viewer sees "Transcripts are shown
-to operators only." A run with no transcript says "No live transcript: not published (PI_LIVE_TRANSCRIPTS=0), expired,
-or not started yet."
+to operators only." A run with no transcript says "No live transcript: not published (live transcripts are off on its host), expired, or not
+started yet."
 
 - **A call and its result are one entry.** A tool's result is drawn inside the call it answers, so a failed call opens
   with the arguments it was called with above its error, and says under its short line how long the tool ran
@@ -3381,7 +3387,7 @@ the page shows this host's runs and says so. Reading the pages never changes the
 
 ### A run's short link
 
-A run on an issue, a pull request or a merge request shows a short link beside its id at the top of its page:
+A run on an issue, a pull request or a merge request shows a short link under its id, in About this attempt:
 `/run/acme/web/12` for issue or pull request 12 of `acme/web`, and `/run/group/project/!7` for merge request 7 of a
 GitLab project. It is easier to read out, or to type on another device, than an id such as `gh-5f0c9a3e-...`. The
 repository is written as the forge writes it, with every GitLab subgroup, and an Azure DevOps project's space as
@@ -3406,9 +3412,10 @@ so `/run/group/project/7` and `/run/group/project/!7` are two different things. 
 An interactive shell reads `!7` as a history reference, so put the link in single quotes there
 (`'/run/group/project/!7'`).
 
-The short link is drawn as a link, with no Copy button; the page has Copy only beside its commands. The comments a
-job posts on the issue carry no console link at all: the console listens on this machine's loopback address unless
-you set it up otherwise, so a link to it would open nothing for the people reading the forge.
+The short link is drawn as a link, with no Copy button; the page has Copy only beside its commands. The comments
+pi-dispatch posts on the issue carry no short link: the console listens on this machine's loopback address unless you set
+it up otherwise, so a link to it would open nothing for the people reading the forge. Where `PI_CONSOLE_PUBLIC_URL` says at
+which address they can open it, the comment about kept files links to the run's page ([artifacts](artifacts.md)).
 
 ## Actions
 
@@ -3595,7 +3602,7 @@ run that is waiting on an issue. The page offers the answer
 box only where the console has checked, as it will before it queues anything, that it can build the answer (for the rows
 Needs you draws and the task you open, each check kept 15 seconds, one that refused or could not be read 5): a park it
 cannot answer from here (a pull request, expired data, a comment trigger that would not route a reply) says why under "This
-question cannot be answered here", and one whose check could not be read sends you to its run page, whose Chat panel
+question cannot be answered here", and one whose check could not be read sends you to its run page, whose card
 takes the answer too. A viewer, and a read-only console, see the request without a box. Without JavaScript the page reads
 and the box sends nothing. The console does not comment on
 the issue itself: it queues the same job a reply on the issue would have queued, through your comment trigger, with your
@@ -3623,7 +3630,7 @@ another run on the same issue is queued or running), a run for which that could 
 read, try again; or it holds more than 10,000 queued and running jobs, answer on the forge or wait), a run that parked
 on a pull request (answer it on the forge, with your trigger phrase),
 a run whose queue data has expired (31 days), a run whose job a newer pi-dispatch queued ("the reply cannot be built
-here; answer it from a console of that release", and the Chat panel shows that sentence in place of the form), a
+here; answer it from a console of that release", and its run's page shows that sentence in place of the form), a
 deployment whose comment trigger would not route a reply (none for
 that forge, a command, or no `run.resume`), and a run whose record could not be read (it says which, and that nothing
 was queued: try again). The audit log records the run and a hash of your answer, never the text.
@@ -3725,8 +3732,8 @@ After a re-run is queued, the banner's **Undo** offers to cancel the new run bef
 ### Cancelling a queued job
 
 The console can take a job out of its queue before it starts: waiting, delayed, waiting by priority or in a paused
-queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on a job in the System page's
-[In line](#in-line), which shows it only for a job this would take, and the Undo on a re-run's banner. It takes only
+queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on the job's page, on its task's
+and in the System page's [In line](#in-line), each only for a job this would take, and the Undo on a re-run's banner. It takes only
 a job that has never started, and refuses, with nothing changed:
 
 - a job that has made an attempt and waits to retry: a retry keeps its run's steer and held replies open for the next
@@ -3830,52 +3837,55 @@ names Models' Cooling down card.
 
 ### Steering a running job
 
-The page of a running job whose trigger has `steer` has an **Inbox** card: the messages sent to the run (steer or
-follow up, where it came from, size, when, the start of its id, state), never their text, for both roles. Meters show messages against 16 and bytes against 65,536, with withdrawn messages still counted. Late means the run ended before the agent received the message; ended inboxes are kept for an hour. An operator also gets one
-message form, **Steer** or **Follow up**, while the job is running and its run takes messages, and a **Withdraw** button on
-each message that is still queued or written. Where a run takes none, the form's place says why: it is not steer-armed,
-it has not started its loop, it has finished, its venue cannot deliver, or its inbox is full. The preview shows your message as the run will get it and says that it
-spends from the run's existing reservation; Confirm sends it, signed with your token's name. The console refuses,
-before sending, what `pi-dispatch steer` refuses (the job is not running, the run takes no messages, the text is empty
-or above 8 KiB), and a confirm after the run finished is refused with nothing sent. A withdraw is guaranteed for a
-queued message and best effort for a written one, and its preview says which. Once the agent read a written message, there is no undo. The audit log records the job, the
-message id and a hash of the message, never the text. In the `/dispatch` panel the same is `t` (steer) and `T` (follow-up) on the
-ACTIVE row, offered only while the run's inbox takes a message (a steer-armed run whose loop has not started, has
-ended, or whose venue or image cannot deliver says so instead). All of it is in [`steering.md`](steering.md#from-the-console-and-the-panel).
+An operator sends a message to a running job from the **Message pi** card on its page, once its automation has `steer`
+([steering.md](steering.md)):
+
+1. Choose **Steer**, which pi reads after its current tool calls, or **Follow up**, which it reads when it would otherwise
+   stop.
+2. Write the message and press **Preview the message**. The preview shows it as the run will get it, and says that it
+   spends from the run's own reservation: nothing new is reserved.
+3. Confirm sends it, signed with your token's name.
+
+The console refuses what `pi-dispatch steer` refuses: a job that is not running, a run that takes no messages, an empty
+text, one above 8 KiB, and a Confirm after the run finished. Nothing is sent then. Where a run takes no message, the card
+says why in the form's place: its automation takes none, it has not started its loop, its inbox has closed, its venue
+cannot deliver, or its inbox is full. Where the inbox could not be read, it says that it cannot tell.
+
+**Inbox**, under it, lists every message of the run for both roles: whether it is a steer or a follow-up, where it came
+from, its size, when it was sent, the start of its id and its state. It never shows a message's text. Two meters show how
+full the inbox is, 16 messages and 64 KB, and a withdrawn message still counts. **Late** means that the run ended before pi
+received the message. An ended run's inbox is kept for an hour.
+
+**Withdraw**, an operator's, stands beside each message that is still queued or written. It is certain for a queued one. A
+written one may have been read already, and its preview says so. Once pi received a message, there is no taking it back.
+
+The audit log records the job, the message's id and a hash of the message, never the text. In the `/dispatch` panel, `t`
+steers and `T` sends a follow-up ([steering.md](steering.md#from-the-console-and-the-panel)).
 
 ### The Chat panel
 
-A run's page has a **Chat** card, called **Message pi** while the run is running, that says what the run is (running, queued, parked,
-answered by a later run, being answered, finished or unknown) and offers the chat it can have now, by the same rule
-`pi-dispatch chat` uses ([`chat.md`](chat.md)):
+What a person can say to a run depends on where it stands. The console and `pi-dispatch chat` decide that by one rule
+([`chat.md`](chat.md)):
 
-- **A running run** (or one going on as a [recovery](durable-runs.md) job, which the panel links): a link to its live
-  transcript, and the message form (**Steer** or **Follow up**, then **Preview the message**) while the run takes
-  messages. The form then moves here from the Inbox card, so the page never holds two; the Inbox card keeps the list
-  and the Withdraw buttons.
-  A run that is not steer-armed, or whose inbox is closed, says so instead, and when the run's inbox could not be
-  read at all the panel warns that it cannot tell (rather than saying "not steer-armed").
-- **A parked run**: a **Needs you** card in the Chat panel's place, with the whole request in the order its
-  [task's page](#a-tasks-page) has it (issue #1239) and the same form, and **Open its task**. Where its words could not be
-  read, it says where they are: the last entry of the transcript while that is kept, then the forge thread. The form is
-  drawn only where the console would accept the answer: for a pull
-  request's park, job data that has expired, or a comment trigger that would not route a reply, the panel shows the
-  sentence the console would refuse with instead of the form (and no terminal command). When that check could not be
-  read, the form stays and the panel says the preview will check again.
-- **A finished run**: the command `pi-dispatch chat <job id>`, folded ("Or on the host") for you to copy and run on the
-  host that keeps the session store, which opens the run's stored conversation in your own pi as a fork. When the run's trigger kept no session,
-  or the run was a pull request (whose session the record cannot name), the panel says why instead. If a later run continued that target's session, the panel links it and warns that its turns are in the session too.
-- **A run whose question was answered**: **Its question** says how often it was asked, its state, and for a set of
-  questions each one with whether it stands in the answer. While the run that takes the answer waits in line, it says
-  who answered and offers **Withdraw**, as the task's page does. **Open its task** leads to where it is answered.
-- **Queued, unknown, answered or being answered**: no Chat panel. The card at the top of the page says why there is nothing
-  to chat with. A park being answered links the run taking the answer, and a run whose [recovery](durable-runs.md) job is
-  queued links that job.
+- **It runs.** **Message pi**, as above. A run that goes on as a [recovery](durable-runs.md) says so, and a message sent
+  from either page reaches the job at work.
+- **It asks a person.** **Needs you**: the whole request in the order its [task's page](#a-tasks-page) has it (issue #1239),
+  the same form, and **Open its task**. Where its words could not be read, the card says where they are. The form is there
+  only where the console would take the answer. Where it would not (a pull request's park, job data that has expired, a
+  comment automation that would not route a reply), the card gives the reason instead, and no terminal command. Where that
+  could not be checked, the form stays and says that the preview checks again.
+- **Its question was answered.** **Its question** says how often it was asked, its state, and for a set of questions
+  whether each one stands in the answer. While the run that takes the answer waits in line, it says who answered and offers
+  **Withdraw**.
+- **It ended.** **What pi did** has **Go on in your own terminal**: the command `pi-dispatch chat <job id>`, to run on the
+  host that keeps the sessions. It opens the run's conversation in your own pi, as a fork. Where no session was kept, or
+  the record cannot name it (a pull request's), it says why. Where a later run continued the session, it links that run and
+  warns that its turns are in the session too.
+- **It is in line, was refused, or cannot be found.** There is nothing to chat with, and the card at the top of the page
+  says where the run stands.
 
-The running and parked modes keep `pi-dispatch chat <job id>` too, folded below the page's own Chat in a Terminal chat
-card, which opens the same chat in a terminal. A viewer sees the run's
-state only, never a form or a command, and a read-only console draws no form for anyone. When the queue cannot be
-read the panel says so rather than guess.
+The same command stands folded (**Or on the host**) under Message pi, and under a request this console can answer. A
+viewer reads the run's state and never a form or a command. A read-only console draws no form for anyone.
 
 ### Updates
 

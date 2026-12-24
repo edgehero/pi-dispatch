@@ -1,6 +1,6 @@
 /**
- * The goldens for what a run loaded (issue #800): one per row of the LoadedStates card, one per `LOADED_STATES` member the card has
- * no row for, and each state of ProjectLoads, drawn with the cards' own sample runs by the real page, over records built the way
+ * The goldens for what a run loaded (issue #800): one per `LOADED_STATES` member, one per other row the old LoadedStates card
+ * had (#1360 deleted it), and each state of ProjectLoads, drawn with those cards' sample runs by the real page, over records built the way
  * the worker builds them. The long names' are for the width check, which can only see a name a golden holds.
  *
  * The shared fixture deployment (`launch/fixture-deployment.mjs`) sets `"packages": false` on every trigger and has no
