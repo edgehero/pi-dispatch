@@ -4,6 +4,10 @@ import { asWritten, isOff, parseTriggersDocument } from "./triggers.mjs";
 import { watchDurationMs } from "./watch-contract.mjs";
 
 export const WATCH_ISSUES_PER_SOURCE_MAX = 4096;
+/** How long after an attempt to create an issue another may be made, where a search of the forge found none (issue #1316). */
+export const WATCH_ISSUE_CREATE_AGAIN_MS = 3_600_000;
+/** How far before the first attempt that search starts: more than two clocks lie apart. */
+const SEARCH_MARGIN_MS = 86_400_000;
 export function issueIdentity(target, source, ruleId, fingerprint) {
 	if (!/^[A-Za-z0-9_-]{1,64}$/.test(source) || !/^[A-Za-z0-9_-]{1,64}$/.test(ruleId) || !/^[a-f0-9]{64}$/.test(fingerprint) || !["github", "gitlab", "forgejo"].includes(target?.kind) || typeof target.repo !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target.repo) || target.repo.split("/").some(x => [".", ".."].includes(x))) throw new Error("invalid watch issue identity");
 	// Quiet policy is mutable reviewed config, never part of the remote issue's permanent identity.
@@ -43,24 +47,28 @@ export async function readWatchIssue(redis, { target, source, ruleId, fingerprin
  * The quiet close of a health target's issue, put right by a measurement that met it (issue #1316): its spell as the rule has it
  * now, and its place among those to look at. A closed or a missing issue is left as it is. A finding does both for itself, and a
  * met target makes none, so a spell a person changed, or a source taken out of the file and put back, would wait for the next fault.
+ * `health` is the target, which an issue a signed source opened before does not name yet.
  */
 const KEEP_QUIET = `-- watch-issue-keep-quiet
 local raw=redis.call('GET',KEYS[1]); if not raw then return 0 end
 local m=cjson.decode(raw); if m.state~='mapped' then return 0 end
 local spell=tonumber(ARGV[1])
-if m.closeAfterMs~=spell then m.closeAfterMs=spell; redis.call('SET',KEYS[1],cjson.encode(m)) end
+if m.closeAfterMs~=spell or m.health~=ARGV[4] then m.closeAfterMs=spell; m.health=ARGV[4]; redis.call('SET',KEYS[1],cjson.encode(m)) end
 if not redis.call('ZSCORE',KEYS[2],ARGV[2]) then redis.call('ZADD',KEYS[2],ARGV[3],ARGV[2]) end
 return 1`;
-export async function keepWatchIssueQuiet(redis, { target, source, ruleId, fingerprint }, { prefix = "watch:issue", now = () => Date.now() } = {}) {
+export async function keepWatchIssueQuiet(redis, { target, source, ruleId, fingerprint, health }, { prefix = "watch:issue", now = () => Date.now() } = {}) {
 	if (target.closeAfter === undefined) return false;
 	const identity = issueIdentity(target, source, ruleId, fingerprint);
 	const spell = watchDurationMs(target.closeAfter);
-	return await redis.eval(KEEP_QUIET, 2, `${prefix}:${identity}`, `${prefix}:quiet`, spell, identity, now() + spell) === 1;
+	return await redis.eval(KEEP_QUIET, 2, `${prefix}:${identity}`, `${prefix}:quiet`, spell, identity, now() + spell, health) === 1;
 }
 const RESERVE = `-- watch-issue-reserve
 local existing=redis.call('GET',KEYS[1]); if existing then return cjson.encode({owner=false,mapping=cjson.decode(existing)}) end
 if redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[1]) then return cjson.encode({capped=true}) end
 redis.call('ZADD',KEYS[2],ARGV[2],ARGV[3]); redis.call('SET',KEYS[1],ARGV[4]); return cjson.encode({owner=true,mapping=cjson.decode(ARGV[4])})`;
+const AGAIN = `-- watch-issue-again
+if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end
+redis.call('SET',KEYS[1],ARGV[2]); return 1`;
 const CLAIM = `-- watch-issue-close-claim
 if redis.call('GET',KEYS[1])~=ARGV[1] then return 0 end
 if redis.call('GET',KEYS[2])~=ARGV[2] then return 0 end
@@ -96,14 +104,18 @@ export function makeWatchClosePolicy({ triggersPath, readFile = readFileSync }) 
 }
 
 /**
- * Forge adapters own transport. Pending writes reconcile by marker, never blind-create again. `resting()` the watch
+ * Forge adapters own transport. A create whose answer never came is looked for by its marker and never repeated blindly: only
+ * where that search was answered whole, found nothing, and `WATCH_ISSUE_CREATE_AGAIN_MS` have passed since the attempt is it made
+ * again, by the one publisher that still finds the mapping as it read it. A search that failed or stopped at its page limit says
+ * nothing, and the wait is for a forge whose list lags behind its writes: a late issue is better than two. `resting()` the watch
  * rules that are off: when each was last seen so is kept (`<prefix>:rested`), and a quiet spell counts from there at the earliest,
  * so an issue waits while its rule is off and its whole spell starts again once the rule is on.
  *
  * `health` (issue #1316) is what a health source's issue adds, null where nothing measures: `describe({ source, finding })` its
  * target and its words (`{ target, title, body }`, or null for a source that is no health source), and `quietFrom(mapping)`, the
- * moment its unbroken run of met measurements counts from. For such an issue no finding is not quiet: a forge nobody could read
- * makes none either, so it closes on what was measured and never on silence.
+ * moment its quiet time counts from by what was measured, 0 for a source that is no health source. It is asked of every issue,
+ * because the file says what the source is now and the mapping only what it was: no finding is not quiet where pi-dispatch
+ * measures, since a forge nobody could read makes none either.
  */
 export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue", now = () => Date.now(), maxPerSource = WATCH_ISSUES_PER_SOURCE_MAX, canClose = async () => false, resting = () => [], reportClose = async () => {}, health = null }) {
 	for (const method of ["findIssue", "createIssue", "updateIssue"]) if (typeof adapter?.[method] !== "function") throw new Error("watch issue adapter is incomplete");
@@ -117,7 +129,8 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 		if (closeAfterMs && typeof adapter.closeIssue !== "function") throw new Error("watch issue quiet closure unsupported");
 		const key = `${prefix}:${identity}`; const marker = `pi-dispatch-watch:${identity}`;
 		const described = health === null ? null : await health.describe({ source, finding });
-		const pending = { state: "pending", marker, source, ruleId, fingerprint, target: { kind: target.kind, repo: target.repo }, ...(closeAfterMs ? { closeAfterMs } : {}), ...(described !== null && { health: described.target }) };
+		const base = { state: "pending", marker, source, ruleId, fingerprint, target: { kind: target.kind, repo: target.repo }, ...(closeAfterMs ? { closeAfterMs } : {}), ...(described !== null && { health: described.target }) };
+		const pending = { ...base, askedAt: now(), firstAskedAt: now() };
 		const reserved = JSON.parse(await redis.eval(RESERVE, 2, key, `${prefix}:source:${source}`, maxPerSource, now(), identity, JSON.stringify(pending)));
 		if (reserved.capped) return { status: "capped", reason: "watch-issue-cap" };
 		await noteActivity({ source, ruleId, fingerprint, target });
@@ -127,22 +140,35 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 		const severity = ["debug", "info", "warning", "error", "critical"].includes(finding.severity) ? finding.severity : "unknown";
 		const said = described === null ? `Fingerprint: ${fingerprint}\nSeverity: ${severity}\nEvents: ${count}` : described.body;
 		const body = `<!-- ${marker} -->\nWatch rule: ${ruleId}\nSource: ${source}\n${said}\n\nA person with repository write access must apply the configured label before code work starts.`;
+		// Read again before the search, and judged by that text alone, so what another publisher wrote meanwhile is never written over.
+		const raw = !reserved.owner && mapping.state === "pending" ? await redis.get(key) : null;
+		if (raw !== null) mapping = JSON.parse(raw);
 		if (!reserved.owner && mapping.state === "pending") {
-			let found; try { found = await adapter.findIssue({ target, marker }); } catch { throw new Error("watch issue reconciliation unavailable"); }
-			if (!found) return { status: "uncertain", reason: "watch-issue-uncertain" };
-			mapping = { ...pending, state: "mapped", issueId: String(found.id) };
-			await redis.set(key, JSON.stringify(mapping));
+			let { askedAt, firstAskedAt } = mapping;
+			let found; try { found = await adapter.findIssue({ target, marker, ...(Number.isFinite(firstAskedAt) && { since: firstAskedAt - SEARCH_MARGIN_MS }) }); } catch { throw new Error("watch issue reconciliation unavailable"); }
+			if (found) {
+				mapping = { ...base, state: "mapped", issueId: String(found.id) };
+				await redis.set(key, JSON.stringify(mapping));
+			} else {
+				const at = now();
+				// No attempt's time, an earlier release's, or one of a clock ahead of this one: the wait starts here.
+				const timed = Number.isFinite(askedAt) && askedAt <= at;
+				if (timed && at - askedAt < WATCH_ISSUE_CREATE_AGAIN_MS) return { status: "uncertain", reason: "watch-issue-uncertain" };
+				askedAt = at;
+				const mine = await redis.eval(AGAIN, 1, key, raw, JSON.stringify({ ...base, askedAt, ...(Number.isFinite(firstAskedAt) && { firstAskedAt }) })) === 1;
+				if (!mine || !timed) return { status: "uncertain", reason: "watch-issue-uncertain" };
+			}
 		}
 		if (mapping.issueId !== undefined) {
 			try { await adapter.updateIssue({ target, id: mapping.issueId, title, body, state: "open" }); } catch { throw new Error("watch issue update unavailable"); }
-			mapping = { ...pending, state: "mapped", issueId: mapping.issueId };
+			mapping = { ...base, state: "mapped", issueId: mapping.issueId };
 			await redis.set(key, JSON.stringify(mapping)); await schedule(identity, mapping);
 			if (!closeAfterMs) await redis.zrem(`${prefix}:quiet`, identity);
 			return { status: "updated", issueId: mapping.issueId };
 		}
 		let issue; try { issue = await adapter.createIssue({ target, title, body, marker }); } catch { throw new Error("watch issue create outcome unknown"); }
 		if (!issue || issue.id === undefined) throw new Error("watch issue create outcome unknown");
-		mapping = { ...pending, state: "mapped", issueId: String(issue.id) };
+		mapping = { ...base, state: "mapped", issueId: String(issue.id) };
 		await redis.set(key, JSON.stringify(mapping)); await schedule(identity, mapping);
 		return { status: "created", issueId: mapping.issueId };
 	};
@@ -162,9 +188,9 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 			let mapping; let activity;
 			try { mapping = JSON.parse(raw); activity = JSON.parse(activityRaw); } catch { await report({ identity, status: "uncertain", reason: "watch-issue-close-uncertain" }, null); continue; }
 			if (!mapping?.closeAfterMs || mapping.state !== "mapped") { await redis.zrem(`${prefix}:quiet`, identity); continue; }
-			// A state that could not be read is no measurement: the whole spell from now.
-			let measured = 0;
-			if (mapping.health !== undefined) { try { measured = health === null ? now() : await health.quietFrom(mapping); } catch { measured = now(); } }
+			// A file or a state that could not be read is no measurement: the whole spell from now.
+			let measured = mapping.health === undefined ? 0 : now();
+			if (health !== null) { try { measured = await health.quietFrom(mapping); } catch { measured = now(); } }
 			const quietUntil = activity ? Math.max(activity.at, Number(await redis.hget(restedKey, mapping.ruleId)) || 0, measured) + mapping.closeAfterMs : null;
 			if (quietUntil === null || quietUntil > now()) { if (activity) await redis.zadd(`${prefix}:quiet`, quietUntil, identity); continue; }
 			let allowed = false; try { allowed = await canClose(mapping); } catch {}

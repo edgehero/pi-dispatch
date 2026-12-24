@@ -42,11 +42,17 @@ export function makeHealthIssues({ triggersPath, store, readFile = readFileSync,
 				].join("\n"),
 			};
 		},
-		/** The moment the unbroken run of met measurements counts from: now where the target is not met, or no longer measured. */
+		/**
+		 * The moment the quiet time of an issue counts from, by what the source is in the file now: 0 where it is no health source or
+		 * no longer has the target, which are the close policy's to judge, and now where the target is not met. An issue that names no
+		 * target, one a signed source opened before this was a health source, was measured by nobody yet: now, until a measurement names it.
+		 */
 		async quietFrom(mapping) {
 			const found = declaredOf(mapping.source, mapping.health);
-			if (found === null || found.target === null) return 0;
+			if (found === null) return 0;
 			const at = now();
+			if (mapping.health === undefined) return at;
+			if (found.target === null) return 0;
 			return at - coveredMs((await store.read(mapping.source)).get(mapping.health) ?? null, { now: at, intervalMinutes: found.declared.health.intervalMinutes });
 		},
 	};
