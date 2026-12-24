@@ -1706,6 +1706,68 @@ input.cst-n { width: 76px; }
 .wq-opts:has(:checked) + .wq-whys > .wq-none { display: none; }
 .wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 24px; }  /* without a script every question stands under the one before it */
 .wq .ny__acts { margin-top: 16px; }
+/* Spend's views (issue #1361): what was paid by day, the split's bars, the machines' hours. A chart is an svg as wide as its card, its
+   heights in pixels, so no page writes a style of its own. */
+.sp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.sp-controls .seg { flex-wrap: wrap; }
+.sp-chart { display: block; width: 100%; overflow: visible; }
+.sp-bar { fill: var(--running); }
+.sp-bar--estimated { fill-opacity: .55; }
+.sp-held { fill: var(--running-tint); stroke: var(--running); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.sp-cap { stroke: var(--failed); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.sp-base { stroke: var(--line); }
+.sp-line { stroke: var(--ink); stroke-width: 2; }
+.sp-dot { fill: var(--ink); }
+.sp-v { fill: var(--ink); font-size: 12px; font-weight: 750; }
+.sp-d, .sp-ll { fill: var(--ink-muted); font-size: 11px; font-weight: 600; }
+.sp-d--ok { fill: var(--ok-ink); }
+.sp-gap { fill: var(--ink-muted); font-size: 14px; font-weight: 700; }
+.sp-hbin { fill: var(--ink-muted); }
+.sp-k { display: inline-block; width: 14px; height: 10px; border-radius: 4px; background: var(--running); }
+.sp-k--held { background: var(--running-tint); box-shadow: inset 0 0 0 1.5px var(--running); }
+.sp-k--list { height: 0; border-top: 2px dashed var(--ink-muted); border-radius: 0; background: none; }
+.sp-k--line { height: 2px; border-radius: 0; background: var(--ink); }
+.sp-rows { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.sp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; font-size: 13.5px; line-height: 19px; }
+.sp-row > span { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.sp-row > span small { margin-left: 8px; color: var(--ink-muted); font-size: 12px; }
+.sp-row > b { text-align: right; white-space: nowrap; }
+.sp-row__bed { fill: var(--dot-off); }
+.sp-row__fill { fill: var(--running); }
+.sp-row__list { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.sp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; align-items: start; }
+.sp-form > .wide, .sp-form > .tk__acts { grid-column: 1 / -1; }
+.sp-form .textarea { min-height: 180px; }
+.sp-form .field__check, .sp-limit .field__check { display: flex; align-items: center; gap: 8px; min-height: 42px; padding-top: 22px; font-size: 14px; }  /* in line with the boxes beside it, whose labels stand above them */
+.sp-limits { display: grid; gap: 10px; }
+.sp-limit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 10px; align-items: start; padding: 12px; border-radius: var(--radius-md); background: var(--surface); }
+.al-bar { display: block; width: 100%; min-width: 120px; overflow: visible; }
+.al-bar__alloc { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1.5; }
+.al-bar__spent { fill: var(--running); }
+.al-bar__spent--over { fill: var(--failed); }
+.al-bar__floor { stroke: var(--attention); stroke-width: 3; stroke-linecap: round; }
+.al-k { display: inline-block; width: 18px; height: 10px; border-radius: 5px; }
+.al-k--alloc { background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.al-k--spent { background: var(--running); }
+.al-k--floor { width: 3px; height: 14px; border-radius: 2px; background: var(--attention); }
+.al-k--over { background: var(--failed); }
+.rs-l { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rs-l li { display: grid; gap: 6px; justify-items: start; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; }
+.cp-chart { display: block; width: 100%; overflow: visible; }
+.cp-bar { fill: var(--running); }
+.cp-peak { fill: var(--ink); }
+.cp-slots { stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.cp-base { stroke: var(--line-strong); }
+.cp-grid { stroke: var(--line); }
+.cp-now { stroke: var(--ink); stroke-width: 1.5; }
+.cp-d, .cp-ll { fill: var(--ink-muted); font-size: 11px; font-weight: 600; }
+.cp-ll--now { fill: var(--ink); }
+.cp-nd-bg { fill: var(--surface-2); }
+.cp-hatch { stroke: var(--line-strong); stroke-width: 1; }
+.cp-key { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 19px; }
+.cp-key li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: center; }
+@media (max-width: 760px) { .sp-v, .sp-d, .sp-ll, .cp-d, .cp-ll { font-size: 10px; } .sp-controls .seg { max-width: 100%; } }
+/* end of Spend's views */
 /* A goal's decisions (#1573): the list picks which one stands open beside it. Without :has a browser shows each of them, one under another. */
 .wdc-list { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
 .wdc-list > .wq-opts { flex: none; }

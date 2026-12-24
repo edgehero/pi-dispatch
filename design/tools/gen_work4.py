@@ -269,7 +269,7 @@ README4 = {
                          "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
                          ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
                          "The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.",
-                         "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", P4),
+                         "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", "**Built by #1361**, part of #1352, each view on its own address. WorkSpendSplit, WorkSpendCapacity and WorkSpendBreakdown draw the rest of each."),
     "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, a fresh one, shells open now and how one opens.",
                         "- **Kept workspaces**: attempt, task, machine, until when; Open in Terminal, Pin, End, each after a preview.\n- **A fresh one** without an attempt.\n- **Open now**: who drives, who watches.\n- **How it opens**: the opener in your own terminal, or the gateway in the browser after a fresh sign-in (#754).",
                         ["p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
