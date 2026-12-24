@@ -151,7 +151,8 @@ export async function loadModules() {
   const fleetUpgrade = await import("../fleet-upgrade.mjs");
   const machineRead = await import("./machine-read.mjs");
   const goneMachines = await import("../gone-machines.mjs");
-  return { machineRead, fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  const fleetChangesRead = await import("./fleet-changes-read.mjs");
+  return { machineRead, fleetChangesRead, fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -909,6 +910,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
 
     // The read side (issue #641): one fleet reader for every page, stream and /api/state, held for serve's life.
     const side = readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
+    // Issue #1361: the machines that are gone, for their page and their button: none without a Valkey client.
+    const makeGone = () => (redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null);
     if (side.notice) io.err(`pi-dispatch-console: ${side.notice}`);
     // Read-only (the console never writes through its reader) and at most CONSOLE_ACTIVE_LIMIT active rows per
     // snapshot: a browser is told "and N more", never handed the whole active list. The TUI keeps the defaults.
@@ -1112,8 +1115,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         redis, hostRequests, paths: { ...side.paths, jobsDir: side.env?.PI_JOBS_DIR || null }, dir: config.dir, version: ownVersion, startedAt: processStartedAt,
         self: () => m.readModel.doctorSelfName?.(side.env) ?? null, readEnv: readHostEnv, managed: consoleRestart.managed, hostSetup: () => setup?.granted?.() === true, finished: () => valkeyFinished,
       }) ?? null,
-      // For Fleet: the fleet's upgrade.
-      fleetUpgrade: async () => { try { return fleetUpgrade ? await fleetUpgrade.read() : null; } catch { return { unreachable: true }; } },
+      // Issue #1361: what the pages that change the fleet itself read: who leaves or is renamed, what is bound, the upgrade.
+      fleetChanges: m.fleetChangesRead?.makeFleetChangeReads({
+        redis, gone: makeGone(), upgrade: () => fleetUpgrade, self: () => m.readModel.doctorSelfName?.(side.env) ?? null, readEnv: readHostEnv, hostSetup: () => setup?.granted?.() === true, finished: () => valkeyFinished, now,
+      }) ?? null,
       // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
       elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],
       // PR 8: this console's release, the default target of a host's Upgrade.
@@ -1415,8 +1420,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const got = consoleConfig({ env: next, dir: config.dir, platform: io.platform ?? process.platform, tokensFilePath: m.tokens.tokensFilePath });
         return got?.refusal ? "with this console's other settings it would not start" : null;
       },
-      // Issue #1361: the machines that are gone, and the fleet upgrade with its driver: none without a Valkey client.
-      goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null,
+      // Issue #1361: the machines that are gone, and the fleet upgrade with its driver.
+      goneMachines: makeGone(),
       fleetUpgrade: fleetUpgrade = redis && hostRequests && m.fleetUpgrade ? m.fleetUpgrade.makeFleetUpgradeService({
         redis, fleet, hostRequests, paths: side.paths, dir: config.dir, version: ownVersion, consoleRestart, readOnly: Boolean(config.readOnly), fs, now, log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
         self: () => m.readModel.doctorSelfName?.(side.env) ?? null,

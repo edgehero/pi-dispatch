@@ -20,6 +20,7 @@ import * as ui from "../kit.mjs";
 import { machineReasonWords } from "../machine-actions.mjs";
 import { settingReasonWords } from "../host-settings.mjs";
 import { openerInstallFold } from "../sandbox-links.mjs";
+import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { ageText, canAct, doctorAskedLine, hostDescriptionOf, plural, restartNeededOf, timeHtml, upgradeAskedLine, upgradeFold, upgradeOfferOf } from "./common.mjs";
 import { labelsOf, machineProblems } from "./fleet.mjs";
@@ -75,11 +76,11 @@ export function settingsIdentity(view) {
   const own = labels.filter((l) => l.startsWith("arch:")), given = labels.filter((l) => !l.startsWith("arch:"));
   const description = hostDescriptionOf(view, name);
   const unnamed = machineProblems(view, h).find((p) => p.kind === "name") ?? null;
-  const rename = ask(view, "host-rename", "Preview the new name", { icon: "eye", fields: ui.field({ label: "New name", id: "whs-name", hint: "Letters, digits, dots, dashes and underscores. Its queue, its records and the automations that name it move with it.", control: ui.input({ id: "whs-name", name: "to", value: "", maxlength: 64, needed: true, autocomplete: "off", spellcheck: false }) }) });
+  const leave = acts([html`<a class="link" href="${hrefOf("host-retire", { name })}">Rename or retire it</a>`]);
   const forms = open(view) ? html`<div class="wf-cols wf-cols--even"><div>${setField(view, { id: "whs-description", action: "host-setting-set", key: "hostDescription", label: "Description", hint: `One line, up to ${HOST_DESCRIPTION_MAX} characters. Empty takes it away. Only people read it.`, value: description, empty: true, max: HOST_DESCRIPTION_MAX })}</div><div>${setField(view, { id: "whs-labels", action: "host-setting-set", key: "hostLabels", label: "Labels", hint: "Up to 8, with commas. Empty takes them away. An automation asks for them.", value: given.join(", "), empty: true, max: HOST_PERSON_TEXT_MAX })}</div></div>` : props([["Description", description ?? "none"], ["Labels", h.capsSeen === false ? "not published" : given.length > 0 ? given.join(", ") : "none"]]);
   return wfCard({
     title: "Identity",
-    body: html`${props([["Name", name]])}${unnamed === null ? null : html`${says("attention", ui.mark("fix"), html`<b>It has no name of its own.</b> It goes by its computer's, so no job is sent to it by name or by label.`)}${acts([unnamed.act()])}`}${rename === null ? null : fold("Rename it", null, rename)}${forms}${h.capsSeen === false && open(view) ? note("Its worker does not publish its labels, so what it has now is not known: what you send takes their place.") : null}${props([
+    body: html`${props([["Name", name]])}${unnamed === null ? null : html`${says("attention", ui.mark("fix"), html`<b>It has no name of its own.</b> It goes by its computer's, so no job is sent to it by name or by label.`)}${acts([unnamed.act()])}`}${leave}${forms}${h.capsSeen === false && open(view) ? note("Its worker does not publish its labels, so what it has now is not known: what you send takes their place.") : null}${props([
       ["Its own label", h.capsSeen === false ? "not published" : own.length === 0 ? "not known: its container engine did not say it" : html`${own.map((l) => html`<span class="lbl">${l}</span>`)}<span>its container engine says it</span>`],
       ["Time zone", h.tz ?? "not published"],
     ])}${blockedNote(view)}`,
@@ -353,15 +354,10 @@ export function settingsImages(view) {
 
 // ---- Valkey's address and this console, on its own machine alone -------------------------------------------------------------
 
-/** What a change of the address that was cut short ended as, by the word the setup child gives (`finish`). */
-const FINISHED = Object.freeze({
-  closed: "The change did not finish, so it was closed again: Valkey did not come back on the address. The other machines cannot reach it until you choose the address again.",
-  unguarded: "The change did not finish, so it was closed again: the password in .env is no good password. Run pi-dispatch up here, then choose the address again. Until then the other machines cannot reach it.",
-});
 export function settingsValkey(view) {
   const valkey = readOf(view).own?.valkey ?? null;
   if (valkey === null) return html``;
-  const closed = Object.hasOwn(FINISHED, valkey.finished ?? "") ? FINISHED[valkey.finished] : null;
+  const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, valkey.finished ?? "") ? VALKEY_FINISHED_WORDS[valkey.finished] : null;
   const form = canAct(view) ? ui.actForm({
     action: "valkey-listen", label: "Preview the change", kind: ["sm"], icon: "eye",
     fields: ui.field({ label: "Also listen on", id: "whs-listen", hint: "This machine's own address, for the other machines. Empty takes it away.", control: ui.input({ id: "whs-listen", name: "address", value: valkey.listen ?? "", maxlength: 64, sendsEmpty: true, autocomplete: "off", spellcheck: false }) }),

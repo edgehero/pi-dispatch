@@ -12,7 +12,7 @@ import { hrefOf } from "../addresses.mjs";
 import { AUTOMATION_TABS, PROJECT_TABS, sectionOf } from "../sections.mjs";
 
 /** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
-const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters", "answer-rules": "parked" });
+const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters", "answer-rules": "parked", "host-add": "fleet", upgrade: "fleet" });
 
 
 /** Section `id`'s tab row for `view`, with `current` (a tab's page, or null for none) the tab shown current. */
@@ -49,12 +49,12 @@ export function automationPageTabs(view) {
   return ui.tabs(AUTOMATION_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { index, ...because }), label: page === "trigger-edit" ? edit : label, icon, current: view.page === page })), { label: "Automation views" });
 }
 
-/** Issue #1361: one machine's two tabs, each at the machine the page's query names. Its Settings are an operator's. */
+/** Issue #1361: one machine's two tabs, each at the machine the page's query names. Its Settings are an operator's, and Retire stands under them. */
 export function machineTabs(view) {
   const name = view?.query?.name;
   if (typeof name !== "string" || name === "") return null;
   const tabs = [["host", "Overview", "home"], ...(view.role === "operator" ? [["host-settings", "Settings", "config"]] : [])];
-  return ui.tabs(tabs.map(([page, label, icon]) => ({ href: hrefOf(page, { name }), label, icon, current: view.page === page })), { label: "Machine views" });
+  return ui.tabs(tabs.map(([page, label, icon]) => ({ href: hrefOf(page, { name }), label, icon, current: (view.page === "host-retire" ? "host-settings" : view.page) === page })), { label: "Machine views" });
 }
 
 /** The panels that draw a row. */

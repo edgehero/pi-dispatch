@@ -4,6 +4,7 @@ import { DEFER_BUCKETS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { bound, fleetChanges, overRecord, retired, upgradeRead, upgradeRecord, valkeyAt } from "./fleet-change-fixture.mjs";
 import { DISK, FULL_DISK, IMAGES, LOG, NO_IMAGE_DISK, machineReads } from "./machine-fixture.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 
@@ -49,10 +50,10 @@ export const FLEET_CARD_SNAPSHOT = (over = {}) => snapshot({ waiting: waiting([w
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null } = {}) {
-  const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks"].includes(page) ? "" : { name })));
+async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null } = {}) {
+  const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks", "upgrade"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${q ?? name}`);
   return String(result.html);
@@ -126,6 +127,8 @@ export const asksReads = (words = PAUSE_WORDS()) => ({
 export const asksLocks = (over = {}) => ({ unread: false, unreachable: false, locks: [lock(), lock({ name: "web-test-stack", triggers: [{ index: 0, type: "label" }], holder: { host: "mini1", jobId: "gh-c41f" }, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-budget", madeAt: NOW - 40 * MIN, since: NOW - 4 * MIN }, { jobId: "gh-b3d7", madeAt: NOW - 12 * MIN, since: NOW - 2 * MIN }], ...over })] });
 export const drawAsks = (page, { over, words, ...opts } = {}) => draw(page, { snap: asksSnapshot(over), over: asksReads(words), ...(page === "locks" ? { locks: asksLocks() } : {}), ...opts });
 
+const LIVING = () => ({ state: "read", unreadable: null, rows: [{ name: "labeler", worker: "build3", host: "build3", state: "running" }] });
+const CHANGES = () => ({ changing: [{ host: "build3", op: "rename" }, { host: "mini2", op: "retire" }], ended: [retired(), retired({ host: "mini5", steps: retired().steps.map((s) => (s.step === "proxy" ? { ...s, state: "failed" } : s)) }), retired({ host: "mini1", done: false, steps: [], off: "machine-bound" }), retired({ host: "mini6", done: false })] });
 const states = {
   "jobs-asks.operator": () => drawAsks("jobs"),
   "jobs-asks.viewer": () => drawAsks("jobs", { role: "viewer" }),
@@ -261,6 +264,48 @@ const states = {
   "host-retired.operator": () => draw("host", { machine: { retired: { v: 1, host: "build3", at: NOW - 48 * HOUR, by: "ops", from: "machine", done: true, steps: [{ step: "worker", state: "done" }, { step: "proxy", state: "failed" }] } }, snap: snapshot({ hostBudgets: [], doctor: { hosts: [], more: 0 } }) }),
   "host-long.operator": () => draw("host", { name: LONG, snap: LONG_SNAPSHOT() }),
   "host-settings.operator": () => draw("host-settings", { machine: { self: "build3", log: LOG(), images: IMAGES() }, snap: snapshot({ doctorSelf: "build3", hostDescriptions: { build3: "Linux build box in the office" } }), setupGranted: true, sandboxHosts: { build3: { target: "ops@build3", deployment: "/srv/pi", nodePath: "/usr/bin/node", cliPath: "/srv/pi/cli.mjs", shell: "posix" } } }),
+  // Issue #1361: the pages that change the fleet itself.
+  "host-retire.operator": () => draw("host-retire", { changes: { leaving: bound() }, snap: snapshot({ residents: LIVING(), subscriptionAuth: { state: "ready", partial: false, connections: [{ id: "claude-one", ownerHost: "build3" }] }, hostBudgets: [host({ mcpSignIns: [] }), host({ name: "mini1" })] }) }),
+  "host-retire-free.operator": () => draw("host-retire", { name: "mini1", changes: { valkey: valkeyAt({ self: "build3" }) }, snap: snapshot({ residents: { state: "none", rows: [] }, subscriptionAuth: { state: "ready", partial: false, connections: [] }, hostBudgets: [host(), host({ name: "mini1", sandboxes: [], mcpSignIns: [] })] }) }),
+  "host-retire-valkey.operator": () => draw("host-retire", { name: "mini1", changes: {} }),
+  "host-retire-changing.operator": () => draw("host-retire", { changes: { leaving: bound({ changing: "retire" }) } }),
+  "host-retire-renaming.operator": () => draw("host-retire", { changes: { leaving: bound({ changing: "rename" }) } }),
+  "host-retire-upgrading.operator": () => draw("host-retire", { changes: { upgrade: upgradeRead(upgradeRecord()) } }),
+  "host-retire-called-off.operator": () => draw("host-retire", { changes: {}, machine: { retired: retired({ host: "build3", done: false, steps: [], off: "deadline" }) } }),
+  "host-retire-gone.operator": () => draw("host-retire", { name: "mini4", history: [{ id: "gh-last", endedAt: new Date(NOW - 27 * HOUR).toISOString() }], changes: { leaving: { live: false, bound: [{ what: "queued", count: 2, names: ["gh-a", "gh-b"] }, { what: "recovery", count: 1, names: ["gh-c"] }], cut: ["gh-d"], failed: 1, upgrading: false, changing: null } }, machine: { disk: null } }),
+  "host-retire-retired.operator": () => draw("host-retire", { name: "mini4", changes: { leaving: { unknown: true, changing: null } }, machine: { disk: null, retired: retired({ steps: retired().steps.map((s) => (s.step === "proxy" ? { ...s, state: "failed" } : s)) }) } }),
+  "host-retire-late.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ staleMs: 80_000, ttlAgeMs: 80_000 })] }) }),
+  "host-retire-no-name.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ routes: "false" })] }) }),
+  "host-retire-older.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ hostRequests: null })] }) }),
+  "host-retire-unread.operator": () => draw("host-retire", { machine: { down: true }, changes: { leaving: { unread: true }, upgrade: { unread: true } } }),
+  "host-retire-read-only.operator": () => draw("host-retire", { readOnly: true, changes: { leaving: bound() } }),
+  "host-retire-no-snapshot.operator": () => draw("host-retire", { fleet: noSnapshotFleet(), changes: { leaving: { unread: true }, upgrade: { unread: true } } }),
+  "host-retire-long.operator": () => draw("host-retire", { name: LONG, snap: LONG_SNAPSHOT(), changes: { leaving: bound({ bound: [{ what: "queued", count: 60, names: Array.from({ length: 5 }, (_, i) => `gh-an-id-that-is-as-long-as-a-delivery-id-can-be-0123456789-${i}`) }] }) } }),
+  "host-add.operator": () => draw("host-add", { q: {}, consoleVersion: "5.9.0", changes: {} }),
+  "host-add-step.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) } }),
+  "host-add-joined.operator": () => draw("host-add", { name: "build3", consoleVersion: "5.9.0", elsewhere: [], changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) }, snap: snapshot({ doctorSelf: "mini1", hostBudgets: [host({ fpCron: "d".repeat(16), tz: "UTC", credProviders: ["anthropic"], imageDigest: `sha256:${"b".repeat(64)}` }), host({ name: "mini1", credProviders: ["anthropic", "openai"] }), host({ name: "mini2", fpUsd: null, credProviders: null })] }) }),
+  "host-add-elsewhere.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ host: "valkey.lan", port: 6399, local: false, here: false }) } }),
+  "host-add-no-setup.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ hostSetup: false }) } }),
+  "host-add-closed.operator": () => draw("host-add", { q: {}, consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5", finished: "closed" }) } }),
+  "host-add-unread.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: { unread: true } }, snap: snapshot({ hostBudgets: [], queue: { ...snapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null }) }),
+  "host-add-read-only.operator": () => draw("host-add", { name: "build4", readOnly: true, consoleVersion: "5.9.0", changes: {} }),
+  "upgrade-none.operator": () => draw("upgrade", { changes: {} }),
+  "upgrade-running.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(upgradeRecord()) } }),
+  "upgrade-waiting.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(upgradeRecord({ phase: "wait", waits: { why: "jobs", about: ["pi-jobs@build3"], since: NOW - 6 * MIN } }, { mini2: { state: "waiting", step: "image" }, build3: { state: "waiting", step: "image" } })) } }),
+  "upgrade-stopped.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(upgradeRecord({ state: "stopped", reason: "doctor-failed" }, { build3: { step: "doctor", state: "going", found: ["The job <b>image</b> is missing"] } })) } }),
+  "upgrade-stranded.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(upgradeRecord(), { stranded: true }) } }),
+  "upgrade-back.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(upgradeRecord({}, { build3: { back: true, step: "image", state: "going" } })) } }),
+  "upgrade-done.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(overRecord({}, { mini2: ["image-custom"], build3: ["console-by-hand", "receiver-by-hand", "doctor-silent"] }), { left: { runs: ["gh-s1", "gh-s2", "gh-s3"], claimed: 1, short: false } }) } , snap: snapshot({ hostBudgets: ["build3", "mini1", "mini2"].map((name) => host({ name, version: "5.9.0" })) }) }),
+  "upgrade-ended.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(upgradeRecord({ state: "ended", resumedAt: NOW - HOUR, endedAt: NOW - HOUR }), { left: { unread: true } }) } }),
+  "upgrade-unread.operator": () => draw("upgrade", { changes: { upgrade: { unread: true }, changes: { unread: true } } }),
+  "upgrade-newer-console.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(null, { unreadable: true }) } }),
+  "upgrade-busy.operator": () => draw("upgrade", { changes: { changes: { changing: [{ host: "build3", op: "rename" }], ended: [] } } }),
+  "upgrade-read-only.operator": () => draw("upgrade", { readOnly: true, changes: { upgrade: upgradeRead(upgradeRecord({ state: "stopped", reason: "asked" })) } }),
+  "upgrade-terminal.operator": () => draw("upgrade", { changes: { upgrade: upgradeRead(null, { managed: false }) }, snap: snapshot({ hostBudgets: [host({ version: null }), host({ name: "mini1" }), host({ name: "mini2", version: "5.9.0" }), host({ name: "mini3", hostRequests: null })] }) }),
+  "upgrade-no-snapshot.operator": () => draw("upgrade", { fleet: noSnapshotFleet(), changes: { upgrade: { unread: true }, changes: { unread: true } } }),
+  "fleet-changing.operator": () => draw("fleet", { changes: { upgrade: upgradeRead(upgradeRecord({ state: "stopped", reason: "units-by-hand" }, { build3: { step: "units" } })), changes: CHANGES() } }),
+  "fleet-changing.viewer": () => draw("fleet", { role: "viewer", changes: { upgrade: upgradeRead(upgradeRecord({ state: "stopped", reason: "units-by-hand" }, { build3: { step: "units" } })), changes: CHANGES() } }),
+  "fleet-changes-unread.operator": () => draw("fleet", { changes: { upgrade: { unread: true }, changes: { unread: true } } }),
   "host-settings-other.operator": () => draw("host-settings", { name: "mini1" }),
   "host-settings-read-only.operator": () => draw("host-settings", { readOnly: true, machine: { self: "build3", images: IMAGES() }, snap: snapshot({ doctorSelf: "build3" }) }),
   "host-settings-no-requests.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, credProviders: undefined })] }) }),

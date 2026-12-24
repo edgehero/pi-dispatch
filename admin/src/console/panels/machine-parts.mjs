@@ -78,7 +78,7 @@ export function lastRunAt(view) {
 export const retiredOf = (view) => { const r = readOf(view).retired; return r && r.unread !== true ? r : null; };
 
 /** What a step of a retirement (`RETIRE_STEPS`) was to do, where it failed. */
-const STEP_WORDS = Object.freeze({
+export const RETIRE_STEP_WORDS = Object.freeze({
   pause: "pausing its queue", wait: "waiting for its jobs", jobs: "the jobs in its line", worker: "stopping its worker", proxy: "its network proxy", timer: "its metrics timer", queue: "its own queue", keys: "what it published",
 });
 /**
@@ -97,7 +97,7 @@ export function noRow(view) {
   if (part === "unnamed") return { kind: "unread", title: "It was not read", body: `${REGISTRY_PART_TEXT} Nothing here says whether ${name} is live, late or gone.` };
   const r = retiredOf(view);
   if (r !== null && r.done) {
-    const left = r.steps.filter((step) => step.state === "failed").map((step) => STEP_WORDS[step.step] ?? step.step);
+    const left = r.steps.filter((step) => step.state === "failed").map((step) => RETIRE_STEP_WORDS[step.step] ?? step.step);
     return { kind: "retired", title: "It retired", body: html`It left the fleet ${timeHtml(r.at, view.now)}${operatorOf(view) ? `, by ${r.by}` : ""}.${left.length > 0 ? ` Its worker could not take down ${left.join(", ")}, so that is left on the machine.` : ""}${seen}` };
   }
   const known = at !== null || doctorOf(s, name) !== null || r !== null;

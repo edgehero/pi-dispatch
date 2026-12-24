@@ -831,7 +831,7 @@ export function textarea({ id, name = null, value = "", placeholder = null, rows
 
 /**
  * A command in a copy box, with the line under it that says where it must run (`host`). `argv` is the command as an
- * argument list (`["pi-dispatch", "chat", id]`), written as a POSIX shell and zsh read it back (`shellWord`): a plain
+ * argument list (`["pi-dispatch", "chat", id]`), or a list of such lists for commands that run one after another, written as a POSIX shell and zsh read it back (`shellWord`): a plain
  * argument as it is, any other in single quotes, so a run id or a target holding `;`, `|`, `$(...)`, a backtick, a
  * quote, a space, a leading `=` or a `~` is pasted as the one argument it is (the kit test runs each line through a
  * real sh, bash and zsh). A whole command line as one string is refused: the kit cannot tell its words from its data.
@@ -847,7 +847,9 @@ export function textarea({ id, name = null, value = "", placeholder = null, rows
  */
 export function cmd(argv, { host = null } = {}) {
   if (!Array.isArray(argv) || argv.length === 0) throw new TypeError("kit.cmd: a command is a non-empty argument list");
-  const words = argv.map((a, i) => shellWord(a, i === 0, "cmd"));
+  // Several commands in one box, each run only where the one before it ended well.
+  const all = Array.isArray(argv[0]) ? argv : [argv];
+  const words = all.flatMap((one, n) => [...(n === 0 ? [] : ["&&"]), ...one.map((a, i) => shellWord(a, i === 0, "cmd"))]);
   const line = words.map((w, i) => html`${i === 0 ? null : " "}<span>${w}</span>`);
   const box = html`<div class="cmd"><code>${line}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>`;
   return given(host) ? html`${box}<p class="card__sub">${host}</p>` : box;

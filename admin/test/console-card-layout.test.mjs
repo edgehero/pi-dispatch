@@ -29,7 +29,7 @@ test("the same card layouts retain their facts and fixes for viewers without mut
 });
 
 test("a read-only console draws Fleet's pages for an operator with no form", async () => {
-  for (const key of ["fleet-read-only.operator", "jobs-read-only.operator", "host-read-only.operator", "host-settings-read-only.operator"]) assert.equal(cardDocument(await FLEET_DRAW[key]()).nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false, key);
+  for (const key of ["fleet-read-only.operator", "jobs-read-only.operator", "host-read-only.operator", "host-settings-read-only.operator", "host-retire-read-only.operator", "upgrade-read-only.operator"]) assert.equal(cardDocument(await FLEET_DRAW[key]()).nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false, key);
 });
 
 // Issue #1361: the four pages' panels in the order the cards draw them, one under the other, each head's tabs naming the page.
@@ -39,6 +39,9 @@ test("Fleet's pages draw their panels in the cards' order, under the tab of the 
     "jobs-part-paused.operator": ["Jobs", ["p-wj-state", "p-wj-active", "p-wj-queues", "p-wj-held", "p-wj-failed", "p-wj-pause", "p-wj-sched"]],
     "locks-one.operator": ["Locks", ["p-wlk-list", "p-wlk-line", "p-wlk-held", "p-wlk-how"]],
     "host-settings.operator": ["Settings", ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-terminal", "p-wdk-alone", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image", "p-whs-images", "p-whs-valkey", "p-whs-console"]],
+    "host-retire.operator": ["Settings", ["p-whr-bound", "p-whr-gone", "p-whr-steps", "p-whr-rename"]],
+    "host-add-joined.operator": ["Machines", ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks"]],
+    "upgrade-stopped.operator": ["Machines", ["p-wup-order", "p-wup-after", "p-wup-what", "p-wup-back"]],
     "venues.operator": ["Venues", ["p-wvn-list", "p-wvn-compare", "p-wvn-one", "p-wvn-serves", "p-wvn-floors", "p-wvn-gateway"]],
   };
   for (const [key, [tab, ids]] of Object.entries(orders)) {

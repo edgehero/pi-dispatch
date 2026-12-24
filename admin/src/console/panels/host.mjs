@@ -107,7 +107,7 @@ const HAND = Object.freeze({
 
 export function hostNow(view) {
   const h = machineOf(view);
-  if (h === null) { const why = noRow(view); return wfCard({ title: "Now", body: html`${says(why.kind === "unread" ? "attention" : null, why.kind === "unread" ? ui.mark("fix") : ui.mark(), html`<b>${why.title}.</b> ${why.body}`)}${acts([why.kind === "console" && operatorOf(view) ? html`<a class="link" href="${settingsHref(nameOf(view))}">Its settings</a>` : why.kind !== "unread" ? html`<a class="link" href="${hrefOf("fleet")}">Every machine</a>` : null])}` }); }
+  if (h === null) { const why = noRow(view); return wfCard({ title: "Now", body: html`${says(why.kind === "unread" ? "attention" : null, why.kind === "unread" ? ui.mark("fix") : ui.mark(), html`<b>${why.title}.</b> ${why.body}`)}${acts([why.kind === "console" && operatorOf(view) ? html`<a class="link" href="${settingsHref(nameOf(view))}">Its settings</a>` : why.kind === "gone" && operatorOf(view) ? html`<a class="link" href="${hrefOf("host-retire", { name: nameOf(view) })}">Retire it</a>` : why.kind !== "unread" ? html`<a class="link" href="${hrefOf("fleet")}">Every machine</a>` : null])}` }); }
   const s = view.data.snapshot;
   const last = rowLastSeen(s, h);
   const items = nowItems(view, h);

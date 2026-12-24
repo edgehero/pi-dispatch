@@ -1,0 +1,198 @@
+/**
+ * Retire or rename a machine (issue #1361, the WorkHostRetire card), an operator's page: what is still bound to it with what settles
+ * each, the steps of its retirement with their button, its rename, and what became of a machine that went away.
+ *
+ * WHAT IS BOUND is read three ways and said apart: Valkey and this console's own triggers file (`fleet-changes-read.mjs`), what the
+ * machine publishes of itself (its row), and what is in its own files alone, which its worker names in the preview. A part that was not
+ * read is never drawn as nothing.
+ *
+ * THE BUTTONS stand while something is bound, since what this page read is a few seconds old and the machine's worker judges it anew;
+ * a line beside them says that the preview is refused until then. They are gone where no preview could end otherwise: on the machine that
+ * holds Valkey, while an upgrade of the fleet is open, and while a rename or a retirement runs there.
+ */
+import { hrefOf } from "../addresses.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { BOUND_WORDS, RETIRE_OFF_WORDS } from "../machine-actions.mjs";
+import { listed } from "../../words.mjs";
+import { props, wfCard } from "./automation-page.mjs";
+import { BEAT_FRESH_MS, beatAgeOf, canAct, plural, rowLastSeen, timeHtml } from "./common.mjs";
+import { machineProblems } from "./fleet.mjs";
+import { upgradeIsOpen, upgradeOf } from "./fleet-upgrade.mjs";
+import { act, acts, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
+import { RETIRE_STEP_WORDS, ask, blockedNote, machineOf, nameOf, noRow, retiredOf, said, says } from "./machine-parts.mjs";
+import { residentsOf } from "./residents.mjs";
+
+export const RETIRE_DEADLINE_DEFAULT_MIN = 30;
+/** What this console read of the change itself (`fleet-changes-read.mjs`), or unread. */
+const leavingOf = (view) => view.data?.leaving ?? { unread: true };
+const valkeyOf = (view) => view.data?.valkeyAt ?? { unread: true };
+/** Whether the machine holds the Valkey this console reads, as far as is known here: of the console's own machine alone. */
+const holdsValkey = (view) => { const v = valkeyOf(view); return v.unread !== true && v.here === true && v.self === nameOf(view); };
+/** Whether the console may do this without the machine: it was read, whole, that nothing of it reports. */
+const isGone = (view) => leavingOf(view).live === false && machineOf(view) === null && noRow(view).kind !== "unread";
+
+const JOBS_HREF = Object.freeze({
+  running: ["Jobs", () => hrefOf("jobs")], queued: ["Jobs", () => hrefOf("jobs")], pinned: ["Jobs", () => hrefOf("jobs")], retrying: ["Jobs", () => hrefOf("jobs")],
+  resident: ["Always on", () => hrefOf("residents")], automation: ["Automations", () => hrefOf("automation")], sandbox: ["Sandboxes", () => hrefOf("sandboxes")],
+  approval: ["To do", () => hrefOf("parked")], question: ["To do", () => hrefOf("parked")], "folder-task": ["Tasks", () => hrefOf("tasks")], subscription: ["Connections", () => hrefOf("connections")], "mcp-sign-in": ["Connections", () => hrefOf("connections")],
+});
+
+/**
+ * What is bound, as far as this page can say: `{ rows: [{ what, count, names }], unknown }`, `unknown` what only the machine itself knows.
+ * Null where Valkey was not read.
+ */
+export function boundOf(view) {
+  const got = leavingOf(view);
+  if (got.unread === true) return null;
+  const h = machineOf(view);
+  const rows = [...list(got.bound)];
+  const add = (what, names, count = names.length) => { if (count > 0 && !rows.some((r) => r.what === what)) rows.push({ what, count, names }); };
+  add("automation", list(got.automations));
+  const unknown = [];
+  if (got.live === true) {
+    const residents = residentsOf(view);
+    if (residents === null || residents.unknown || !["read", "none"].includes(residents.state)) unknown.push("always-on automations");
+    else add("resident", list(residents.rows).filter((r) => (r.host ?? r.elsewhere?.host) === nameOf(view)).map((r) => r.name));
+    if (h === null || h.sandboxes === null || h.sandboxes === undefined) unknown.push("kept sandboxes");
+    else { const kept = list(h.sandboxes).map((b) => b.id); add("sandbox", kept, kept.length + Number(h.sandboxesMore ?? 0)); }
+    const plans = view.data?.snapshot?.subscriptionAuth;
+    if (!plans || plans.state === "unavailable") unknown.push("signed-in plans");
+    else add("subscription", list(plans.connections).filter((c) => c.ownerHost === nameOf(view)).map((c) => c.id));
+    if (h === null || h.mcpSignIns === null || h.mcpSignIns === undefined) unknown.push("MCP sign-ins");
+    else add("mcp-sign-in", list(h.mcpSignIns).map((s) => s.server).filter((n) => typeof n === "string"));
+    unknown.push("its own triggers file");
+  }
+  const order = Object.keys(BOUND_WORDS);
+  return { rows: rows.sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what)), unknown };
+}
+/** Of what is bound, what holds `op`: a retirement waits for running jobs and moves those in line; of a machine that is gone, its kept checkpoints are given up. */
+const holds = (rows, op) => rows.filter(({ what }) => !(op === "rename" ? [] : op === "gone" ? ["running", "queued", "recovery"] : ["running", "queued"]).includes(what));
+
+export function retireBound(view) {
+  const name = nameOf(view);
+  const title = `Still bound to ${name}`;
+  const got = leavingOf(view);
+  const bound = boundOf(view);
+  if (bound === null) return wfCard({ title, body: html`${says("attention", ui.mark("fix"), html`<b>It was not read.</b> What still belongs to ${name} could not be read, so nothing here says that it is free to go.`)}` });
+  if (got.unknown) return wfCard({ title, body: note(`Nothing in Valkey goes by the name ${name}.`) });
+  const cell = (what, names, count) => {
+    const shown = names.slice(0, 5);
+    const each = ["running", "queued", "pinned", "retrying", "recovery", "sandbox", "approval"].includes(what) ? shown.map((id) => runLink(id)) : shown.map((name) => (/^[a-f0-9]{64}$/.test(name) ? html`<span class="code">${name.slice(0, 12)}</span>` : name));
+    return html`${each.map((x, i) => html`${i > 0 ? ", " : null}${x}`)}${count > shown.length ? html`${shown.length > 0 ? " and " : null}${count - shown.length} more` : null}`;
+  };
+  const settle = (what, one) => {
+    const it = one ? "it" : "them";
+    if (what === "running") return got.live ? `a retirement waits for ${it}; a rename does not start` : `nothing there can end ${it}, so ${one ? "it is" : "they are"} given up`;
+    if (what === "queued") return `a retirement moves ${it}, where you say so`;
+    if (what === "recovery" && !got.live) return `${one ? "it" : "they"} cannot recover any more`;
+    const to = JOBS_HREF[what];
+    const words = BOUND_WORDS[what][2];
+    if (to === undefined) return words;
+    // The place is a link where the words name it, and stands behind them where they do not.
+    const link = html`<a class="link" href="${to[1]()}">${to[0]}</a>`;
+    return words.endsWith(` ${to[0]}`) ? html`${words.slice(0, -to[0].length)}${link}` : html`${words}. ${link}`;
+  };
+  const rows = bound.rows.map(({ what, count, names }) => [html`<b>${count} ${BOUND_WORDS[what][count === 1 ? 0 : 1]}</b>`, cell(what, names, count), settle(what, count === 1)]);
+  return wfCard({
+    title, sub: rows.length === 0 ? null : "each keeps it here until it is settled",
+    body: html`${rows.length === 0 ? says(null, ui.mark("ready"), html`<b>Nothing that this page can see.</b>`) : tableOf(title, ["What", "Which", "What settles it"], rows)}${Number(got.failed) > 0 ? note(`${plural(got.failed, "failed job")} on its own queue ${got.failed === 1 ? "goes" : "go"} with it when it retires. ${got.failed === 1 ? "Its run record stays" : "Their run records stay"}.`) : null}${bound.unknown.length > 0 ? note(`Not known here: ${listed(bound.unknown)}. The preview asks its worker, and names what it finds.`) : null}`,
+  });
+}
+
+// ---- why no button --------------------------------------------------------------------------------------------------------------
+
+/** Why neither may be asked now, in one sentence with its way out, or null. */
+function heldBack(view) {
+  const name = nameOf(view);
+  const got = leavingOf(view);
+  if (holdsValkey(view)) return html`<b>${name} holds the Valkey that every machine reads.</b> It is not renamed or retired from here.`;
+  if (got.changing === "rename") return html`<b>${name} is being renamed now.</b> Fleet shows it under its new name once its worker has started again.`;
+  if (got.changing === "retire") return html`<b>${name} is leaving the fleet now.</b> It finishes its jobs first. This page says how it ended.`;
+  if (got.upgrading || upgradeIsOpen(upgradeOf(view))) return html`<b>An upgrade of the fleet is open,</b> and it counts on every machine it has. <a class="link" href="${hrefOf("upgrade")}">Open the upgrade</a>`;
+  if (upgradeOf(view).unread === true) return html`<b>Whether an upgrade of the fleet is open could not be read.</b> Neither starts while one is.`;
+  return null;
+}
+const unnamedOf = (view) => { const h = machineOf(view); return h === null ? null : machineProblems(view, h).find((p) => p.kind === "name") ?? null; };
+const refusedWhile = (rows, op) => (rows.length === 0 ? null : note(`The preview is refused until what is bound above is settled${op === "rename" ? "" : op === "gone" ? ", but for its jobs in line and its kept checkpoints" : ", but for the jobs that run or stand in line"}.`));
+
+const jobsField = (id) => ui.field({ label: "Its jobs in line", id, hint: "A job that only this machine may run stays, and holds it.", control: ui.select({ id, name: "jobs", value: "none", options: [{ value: "none", label: "refuse while there are any" }, { value: "move", label: "move to machines that can run them" }] }) });
+
+// ---- retire --------------------------------------------------------------------------------------------------------------------
+
+export function retireSteps(view) {
+  const name = nameOf(view);
+  const title = `Retire ${name}`;
+  const got = leavingOf(view);
+  const bound = boundOf(view);
+  const r = retiredOf(view);
+  if (r !== null && r.done && machineOf(view) === null) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It retired ${timeHtml(r.at, view.now)}.</b>`)}${stepList(r)}` });
+  const blocked = heldBack(view);
+  const gone = isGone(view);
+  const running = list(got.bound).find((b) => b.what === "running")?.count ?? 0;
+  const steps = gone
+    ? html`<ul class="wf-next">${said(null, "Its jobs in line move", ["to machines that can run them, where you say so"])}${said(null, "Its queue and its keys go", ["what else in Valkey carries its name too"])}${said(null, "Its services stay", ["they are on the machine, with its folder and containers"])}</ul>`
+    : html`<ul class="wf-next">${said(ui.icon("pause", { size: "sm" }), "It takes no new job", ["its own queue pauses"])}${said(ui.icon("clock", { size: "sm" }), "It finishes the jobs it runs", [got.unread ? "how many run now is not known" : running > 0 ? `${plural(running, "job")} now` : "none runs now", "past your deadline it is called off, and it works on"])}${said(ui.icon("cancel", { size: "sm" }), "Its services stop and go", ["its worker, its network proxy and its metrics timer"])}${said(ui.icon("done", { size: "sm" }), "Its queue and its name go from Valkey", ["its folder, images, logs and run records stay on it"])}</ul>`;
+  let form = null;
+  if (blocked === null && !got.unread && !got.unknown && canAct(view)) {
+    if (gone) form = act(view, "host-retire-gone", `Retire ${name}`, [["host", name]], { kind: "danger", fields: jobsField("whr-gone-jobs") });
+    else if (unnamedOf(view) === null) form = ask(view, "host-retire", `Retire ${name}`, { kind: "danger", fields: html`${jobsField("whr-jobs")}${ui.field({ label: "Wait for its jobs at most, in minutes", id: "whr-deadline", hint: "1 to 240. A job is never ended for it.", control: ui.input({ id: "whr-deadline", name: "deadlineMin", value: String(RETIRE_DEADLINE_DEFAULT_MIN), maxlength: 3, needed: true, autocomplete: "off", spellcheck: false }) })}` });
+  }
+  const off = r !== null && r.off !== undefined && got.changing !== "retire" ? says("attention", ui.mark("fix"), html`<b>The last one ended ${timeHtml(r.at, view.now)}.</b> ${RETIRE_OFF_WORDS[r.off]}`) : null;
+  return wfCard({
+    title, body: html`${off}${blocked === null ? null : says("attention", ui.mark("fix"), blocked)}${steps}${form}${form === null ? why(view, gone) : refusedWhile(holds(bound?.rows ?? [], gone ? "gone" : "retire"), gone ? "gone" : "retire")}${note("It cannot be taken back. Its run records keep its name.")}`,
+  });
+}
+/** Why there is no button where nothing holds the machine back: no request can be sent, it has no name, or nothing goes by it. */
+function why(view, gone) {
+  if (!canAct(view)) return gone ? note("This console is read-only, so it changes nothing here.") : blockedNote(view);
+  if (heldBack(view) !== null) return null;
+  const unnamed = unnamedOf(view);
+  if (unnamed !== null) return html`${note("It has no name of its own yet, so other machines cannot tell it apart. Give it one first.")}${acts([unnamed.act()])}`;
+  if (machineOf(view)?.hostRequests === null) return html`${blockedNote(view)}${note("Upgrade its worker there first, then come back.")}`;
+  if (leavingOf(view).unread) return note("Nothing is offered until it can be read. This page looks again by itself.");
+  return blockedNote(view);
+}
+const STEP_STATES = Object.freeze({ done: "done", nothing: "nothing to do", failed: "not done" });
+const stepList = (r) => (r.steps.length === 0 ? null : html`<ul class="wf-next">${r.steps.map((s) => said(s.state === "failed" ? ui.mark("fix") : s.state === "done" ? ui.mark("ready") : null, sentence(RETIRE_STEP_WORDS[s.step] ?? s.step), [STEP_STATES[s.state]]))}</ul>`);
+const sentence = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
+
+// ---- rename --------------------------------------------------------------------------------------------------------------------
+
+export function retireRename(view) {
+  const name = nameOf(view);
+  const got = leavingOf(view);
+  if (machineOf(view) === null) return html``;
+  const bound = boundOf(view);
+  const free = heldBack(view) === null && got.unread !== true && unnamedOf(view) === null;
+  const form = free ? ask(view, "host-rename", "Preview the rename", { icon: "edit", fields: ui.field({ label: "New name", id: "whr-name", hint: "Letters, digits, dots, dashes and underscores.", control: ui.input({ id: "whr-name", name: "to", value: "", maxlength: 64, needed: true, autocomplete: "off", spellcheck: false }) }) }) : null;
+  return wfCard({
+    title: `Rename ${name}`,
+    body: html`${props([["Moves", "its own queue, and whether that is paused"], ["Keeps the old name", "run records from before, and an automation that names it until you change it"]])}${form}${form === null ? null : refusedWhile(holds(bound?.rows ?? [], "rename"), "rename")}${form === null ? note("Not offered now, for the reason that stands under Retire.") : note("Its worker starts again for it.")}`,
+  });
+}
+
+// ---- a machine that went away -------------------------------------------------------------------------------------------------
+
+export function retireGone(view) {
+  const s = view.data?.snapshot;
+  const name = nameOf(view);
+  const h = machineOf(view);
+  const title = "How it is now";
+  const jobs = html`<a class="link" href="${hrefOf("jobs")}">Its jobs in line</a>`;
+  if (h !== null) {
+    if (rowLastSeen(s, h)) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Its row was not read.</b> It is drawn as it was last seen, so whether it still beats is not known.`) });
+    const beat = beatAgeOf(h);
+    if (beat !== null && beat > BEAT_FRESH_MS) return wfCard({ title, body: html`${says("attention", ui.mark("fix"), html`<b>Its beat is late.</b> The last one came ${timeHtml(view.now - beat, view.now)}. After 90 seconds without one it counts as gone, and can be retired without it.`)}${acts([jobs])}` });
+    return wfCard({ title, body: says(null, ui.mark("ready"), html`<b>It is live.</b> Its own worker carries out what you ask on this page.`) });
+  }
+  const no = noRow(view);
+  const got = leavingOf(view);
+  if (no.kind === "unread") return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>${no.title}.</b> ${no.body}`) });
+  if (no.kind !== "gone") return wfCard({ title, body: says(null, ui.mark(no.kind === "retired" ? "ready" : undefined), html`<b>${no.title}.</b> ${no.body}`) });
+  const left = list(got.bound).map(({ what, count }) => `${count} ${BOUND_WORDS[what][count === 1 ? 0 : 1]}`);
+  return wfCard({
+    title,
+    body: html`${says("attention", ui.mark("fix"), html`<b>${no.title}.</b> ${no.body}${left.length > 0 ? ` What is left: ${listed(left)}.` : null}`)}${note(`If ${name} is only switched off, leave it: it comes back under its own name. If it was leaving the fleet itself and stopped half way, run this in its deployment folder instead.`)}${operatorOf(view) ? ui.cmd(["npx", "pi-dispatch", "machine", "finish"]) : null}${list(got.cut).length > 0 ? note(html`Begun there and never ended: ${list(got.cut).slice(0, 5).map((id, i) => html`${i > 0 ? ", " : null}${runLink(id)}`)}. Look at what they did before you start them again.`) : null}${acts([jobs])}`,
+  });
+}

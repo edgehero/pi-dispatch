@@ -20,6 +20,8 @@ export function makeGoneMachines({ redis, url, triggersPath = null, fs = nodeFs,
   };
   const deps = { open, questions: () => openQuestions(makeQuestionStore({ redis })), tasks: () => makeFolderTasks({ redis }).rows(), automations };
   return {
+    /** What reads the queues, the open questions and the folder tasks, for a page that says what is bound to a machine that runs. */
+    reads: { open: deps.open, questions: deps.questions, tasks: deps.tasks },
     /** The automations of this console's own triggers file that name `host`: a live machine that leaves cannot see that file. Throws where it does not read. */
     automations,
     /** What is left of it: `{ facts }`, `{ refused, facts }` where it may not be retired as asked, or `{ unknown }` where nothing goes by that name. */

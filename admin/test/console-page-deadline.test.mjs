@@ -381,7 +381,7 @@ const CASES = [
   // Issue #1358: the same board behind New task, with its form, and with what became of one.
   { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "automation-map" },
-  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "host-settings", qs: "name=build3" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" },
+  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "host-settings", qs: "name=build3" }, { page: "host-retire", qs: "name=build3" }, { page: "host-add", qs: "name=build4" }, { page: "upgrade" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
@@ -840,7 +840,7 @@ test("the Insights assembly is started as soon as the load has read its clock, b
     // The whole list, page by page: the question is a keyspace scan's worth, and it is the run page's and Parked's
     // alone. Asked on Sandboxes or the overview it would cost every load of theirs a scan nothing there reads; and a
     // load the live stream makes asks none, whatever its page.
-    const QUERIES = { run: { id: "gh-1" }, host: { name: "build3" }, "host-settings": { name: "build3" }, venue: { name: "local" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, project: { id: "web" } };
+    const QUERIES = { run: { id: "gh-1" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, project: { id: "web" } };
     const asks = async (page, who) => {
       const { deps } = probe(time, {});
       let asked = 0;

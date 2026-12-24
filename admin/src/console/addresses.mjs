@@ -48,6 +48,9 @@ export const PAGE_PATHS = Object.freeze({
   fleet: "/fleet",
   host: "/fleet/host",
   "host-settings": "/fleet/host/settings",
+  "host-retire": "/fleet/host/retire",
+  "host-add": "/fleet/add",
+  upgrade: "/fleet/upgrade",
   // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
   jobs: "/fleet/jobs",
   locks: "/fleet/locks",

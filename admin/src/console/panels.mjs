@@ -61,6 +61,9 @@ export {
 export {
   fleetState, fleetFilter, fleetMachines, fleetLine
 } from "./panels/fleet.mjs";
+export { addValkey, addInstall, addWait, addChecks } from "./panels/host-add.mjs";
+export { retireBound, retireGone, retireSteps, retireRename } from "./panels/host-retire.mjs";
+export { upgradeOrder, upgradeAfter, upgradeWhat, upgradeBack } from "./panels/fleet-upgrade.mjs";
 export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, fleetHead } from "./panels/jobs.mjs";
 export {
   configTriggers, configSettings, configPauseWindows, configScopedLimits, configProjects, configMcp, configPackages,

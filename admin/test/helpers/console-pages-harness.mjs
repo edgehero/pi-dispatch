@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { tempDir } from "./temp-dir.mjs";
+import { bound, fleetChanges, upgradeRead, upgradeRecord, valkeyAt } from "./fleet-change-fixture.mjs";
 import { chatService } from "./chat-goldens.mjs";
 import { starterGalleryView } from "../../src/starter-apply.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
@@ -107,6 +108,10 @@ export const SHOTS = Object.freeze([
   ["host", "host", "name=build3"],
   // Issue #1361: a machine's Settings, an operator's alone.
   ["host-settings", "host-settings", "name=build3"],
+  // Issue #1361: the pages that change the fleet itself, an operator's alone.
+  ["host-retire", "host-retire", "name=build3"],
+  ["host-add", "host-add", "name=build4"],
+  ["upgrade", "upgrade", ""],
   // Issue #1361: Fleet's Jobs and Venues tabs.
   ["jobs", "jobs", ""],
   ["venues", "venues", "name=podman"],
@@ -767,11 +772,13 @@ async function renderInChild() {
     };
     // Issue #1363: a roadmap item's page reads its work record too (`fleet.work`, as serve hands it), which no other shot here
     // is given, so theirs stay as they were drawn.
+    // Issue #1361: and what the pages that change the fleet read.
+    const CHANGE_SHOT = { ...MACHINE_SHOT, consoleVersion: "5.9.0", fleetChanges: fleetChanges({ leaving: bound(), upgrade: upgradeRead(upgradeRecord()), valkey: valkeyAt({ listen: "10.0.0.5" }) }) };
     const ITEM_SHOT = { ...deps, work: reader.work };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

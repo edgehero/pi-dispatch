@@ -351,7 +351,7 @@ export function fleetTrouble(v, s) {
 
 /** The two buttons in the page's head, Fleet's too; without a snapshot they stand in the pause card, with why. */
 const headOf = (slotTo) => (view) => (view.data?.snapshot ? pauseButtons(view, view.data.snapshot, slotTo) : null);
-export const fleetHead = headOf("p-wf-state");
+export const fleetHead = (view) => (operatorOf(view) ? html`<div class="tk__acts">${ui.btn({ icon: "plus", label: "Add a machine", href: hrefOf("host-add") })}${ui.btn({ icon: "rerun", label: "Upgrade", href: hrefOf("upgrade") })}${headOf("p-wf-state")(view)}</div>` : null);
 export const jobsHead = headOf("p-wj-state");
 
 /** The page's first line where anything is paused, or not known to run; nothing where all runs. */

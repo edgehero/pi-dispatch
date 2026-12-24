@@ -43,7 +43,7 @@ const proxiesText = (list) => list.map(venueText).join(" and ");
 const jobsText = (jobs, more) => `${jobs.map((j) => `${j.id} (${ageText(j.ageSec * 1000)})`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 
 /** What is still bound to a machine, in a person's words, with what settles each. */
-const BOUND = Object.freeze({
+export const BOUND_WORDS = Object.freeze({
   running: ["job runs", "jobs run", "let it finish, or cancel it"],
   queued: ["job is in line for it", "jobs are in line for it", "move or cancel them"],
   pinned: ["job in line may run on it alone", "jobs in line may run on it alone", "cancel it, or let it run there first"],
@@ -61,7 +61,7 @@ const BOUND = Object.freeze({
 });
 export function boundLines(bound) {
   return bound.map(({ what, count, names }) => {
-    const [one, many, then] = BOUND[what];
+    const [one, many, then] = BOUND_WORDS[what];
     return `${count} ${count === 1 ? one : many}: ${names.join(", ")}${count > names.length ? ` and ${count - names.length} more` : ""}. To settle it: ${then}.`;
   });
 }

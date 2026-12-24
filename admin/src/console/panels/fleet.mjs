@@ -3,8 +3,9 @@
  * their own beside it; one machine in full is its own page, and each card here leads there.
  *
  * THE PANELS, each `(view) -> SafeHtml`:
- *   - `p-wf-head`, in the page's head: Pause everything, Resume everything, as they apply;
- *   - `p-wf-state`: only where the fleet is paused, part paused, not read whole, or served by nobody;
+ *   - `p-wf-head`, in the page's head: Add a machine, Upgrade, and Pause everything, Resume everything, as they apply;
+ *   - `p-wf-state`: only where the fleet is paused, part paused, not read whole, or served by nobody, and where the fleet itself is
+ *     changing: its upgrade with where it is, a machine that is being renamed or retired, and how a retirement of the last day ended;
  *   - `p-wf-filter`: which machines are drawn, by label, venue, state and version, a plain form that works with no script;
  *   - `p-wf-machines`: a card a machine: its slots, memory, CPU, labels, version, doctor's counts and what waits for it, then the one
  *     problem that leads (`machineProblem`) with its one action; what else is wrong is named beside it, never hidden;
@@ -27,6 +28,9 @@ import {
 import { act, acts, doctorOf, fleetUnreadText, heldByWords, hostHref, itemOf, jobAct, list, note, operatorOf, runLink, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
 import { ptagHtml } from "./home.mjs";
 import { fleetTrouble, pauseState, twoValkeys } from "./jobs.mjs";
+import { upgradeLine } from "./fleet-upgrade.mjs";
+import { RETIRE_OFF_WORDS } from "../machine-actions.mjs";
+import { RETIRE_STEP_WORDS, said } from "./machine-parts.mjs";
 import { hostResidentsLine } from "./residents.mjs";
 
 /** A machines panel with no row: the registry as it was last read, and one read in part whose rows did not answer. */
@@ -272,8 +276,42 @@ export function fleetLine(view) {
 
 // ---- the head and the state line -----------------------------------------------------------------------------------------------
 
-/** Whether anything is off for the whole fleet, in one card; nothing where nothing is. */
+/**
+ * What changes the fleet itself (issue #1361), a line each: its upgrade, a machine that is being renamed or retired, and how each
+ * retirement of the last day ended. An unread answer is a line of its own where a person could act on it, never silence. A viewer reads
+ * that it happens and how it ended, never who asked.
+ */
+function changesOf(view) {
+  const operator = operatorOf(view);
+  const lines = [];
+  const upgrade = view.data?.fleetUpgrade ?? null;
+  const line = upgrade === null ? null : upgradeLine(view, upgrade);
+  const open = (page, label, query = {}) => (operator ? html` <a class="link" href="${hrefOf(page, query)}">${label}</a>` : null);
+  if (line !== null) lines.push(said(line.fix ? ui.mark("fix") : null, line.title, [html`${line.at}. ${line.text}${open("upgrade", "Each step")}`]));
+  if (operator && upgrade?.unreadable) lines.push(said(ui.mark("fix"), "A newer console upgrades this fleet", ["This one cannot read how far it is. Use that console."]));
+  const changes = view.data?.changes ?? null;
+  if (operator && (changes?.unread || upgrade?.unread)) lines.push(said(ui.mark("fix"), "Part of this was not read", [`Whether ${changes?.unread ? "a machine is being renamed or retired" : "an upgrade is open"} is not known just now.`]));
+  for (const { host, op } of list(changes?.changing)) lines.push(said(null, `${host} is ${op === "rename" ? "being renamed" : "leaving the fleet"}`, [html`${op === "rename" ? "It comes back under its new name once its worker has started again." : "It finishes its jobs first."}${open("host-retire", "How far it is", { name: host })}`]));
+  for (const r of list(changes?.ended)) {
+    const live = machinesOf(view).some((h) => h.name === r.host);
+    // One that is here again after it left was added again: its row says all.
+    if (live && r.off === undefined) continue;
+    const failed = r.steps.filter((s) => s.state === "failed").map((s) => RETIRE_STEP_WORDS[s.step] ?? s.step);
+    const [mark, title, text] = r.off !== undefined ? ["fix", `${r.host} did not retire`, RETIRE_OFF_WORDS[r.off]]
+      : r.done && failed.length === 0 ? ["ready", `${r.host} retired`, r.from === "console" ? "Its queue and its name are gone. Its services are still on that machine." : "Its worker, its queue and its name are gone from the fleet."]
+        : r.done ? ["fix", `${r.host} retired, and something is left on it`, `Not taken down: ${listed(failed)}.`] : ["fix", `${r.host} did not finish retiring`, r.from === "console" ? "Part of what carries its name is still in Valkey. Retire it again from its page." : "Something stopped it half way. Its page says how to end it."];
+    lines.push(said(ui.mark(mark), title, [html`${text}${open("host-retire", "Its page", { name: r.host })}`]));
+  }
+  return lines.length === 0 ? null : wfCard({ title: "Changes to the fleet", body: html`<ul class="wf-next">${lines}</ul>` });
+}
+
+/** Whether anything is off for the whole fleet, in one card, over what changes the fleet itself; nothing where neither is. */
 export function fleetState(view) {
+  const changes = changesOf(view);
+  const off = pausedState(view);
+  return changes === null ? off : off === null ? changes : html`<div class="wf-stack">${off}${changes}</div>`;
+}
+function pausedState(view) {
   const s = view.data?.snapshot;
   if (!s) return canAct(view) ? wfCard({ title: "The fleet could not be read", body: html`${note(fleetUnreadText(view))}${killSwitchUnreadForms(view)}` }) : null;
   const st = pauseState(s);
