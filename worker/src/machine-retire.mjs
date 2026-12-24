@@ -134,13 +134,21 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, b
 			await wait(OFF_AGAIN_MS);
 		}
 	};
+	// How a person had the queue is written down before each pause, whichever is the first to work: `callOff` puts that back.
+	const pauseOwn = async () => {
+		const queue = openOwn();
+		try {
+			if (journal.paused === undefined) {
+				const known = { ...journal, paused: await queue.isPaused() };
+				writeJournal(dir, known, { fs });
+				journal = known;
+			}
+			await queue.pause();
+		} finally { await queue.close().catch(() => {}); }
+	};
 	if (!journal.drained) {
 		try {
-			const queue = openOwn();
-			try {
-				if (journal.paused === undefined) writeJournal(dir, (journal = { ...journal, paused: await queue.isPaused() }), { fs });
-				await queue.pause();
-			} finally { await queue.close().catch(() => {}); }
+			await pauseOwn();
 		} catch { /* nothing is taken here either way, and the finish pauses it before it removes it */ }
 		const left = Math.max(0, journal.until - Number(now()));
 		const ended = await Promise.race([Promise.resolve().then(finished).then((all) => (all === false ? "stopping" : "done"), () => "stopping"), wait(left).then(() => "deadline")]);
@@ -149,8 +157,7 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, b
 		if (ended === "stopping") return "waits";
 		let rows;
 		try {
-			const queue = openOwn();
-			try { await queue.pause(); } finally { await queue.close().catch(() => {}); }
+			await pauseOwn();
 			rows = await bound();
 		} catch { return off("bound-unread"); }
 		if (holdsRetire(rows, journal.jobs)) { log("machine_retire_held", { host: journal.host, by: rows.map((r) => r.what) }); return off("machine-bound"); }

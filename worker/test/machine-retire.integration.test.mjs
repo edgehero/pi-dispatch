@@ -120,18 +120,29 @@ test("past the deadline, or with something bound to it since, the retirement is 
 	const lost = async () => [{ what: "retrying", count: 1, names: [] }];
 	const cases = [
 		[{ finished: () => new Promise(() => {}), wait: async () => {} }, false, "deadline"], [{ finished: () => new Promise(() => {}), wait: async () => {} }, true, "deadline"],
-		[{ bound: lost }, false, "machine-bound"], [{ bound: async () => { throw new Error("no"); } }, false, "bound-unread"],
+		[{ bound: lost }, false, "machine-bound"],
+		// Valkey, or the folder, did not take the first word: the queue is put back all the same, and a person's pause stays.
+		[{ bound: lost, first: "read" }, false, "machine-bound"], [{ bound: lost, first: "read" }, true, "machine-bound"], [{ bound: lost, first: "write" }, false, "machine-bound"],
+		[{ bound: async () => { throw new Error("no"); } }, false, "bound-unread"],
 		// A job came while it waited: the person said there was none, or it is one no other machine may run.
 		[{ came: { kind: "github" }, jobs: "none" }, false, "machine-bound"], [{ came: { kind: "github", worker: "x" }, jobs: "move" }, false, "machine-bound"],
 	];
-	for (const [{ came, jobs = "move", ...over }, wasPaused, why] of cases) {
+	for (const [{ came, first, jobs = "move", ...over }, wasPaused, why] of cases) {
 		const m = await machine();
 		if (came) over.finished = async () => { await m.own.add("job", came, { jobId: `${m.host}-came` }); };
 		if (wasPaused) await m.own.pause();
 		writeJournal(m.dir, journalOf(m, { jobs }));
 		const { did, run } = drainOf(m, over);
+		let bad = first !== undefined;
+		const once = (act) => (...a) => { if (bad) { bad = false; throw new Error("once"); } return act(...a); };
+		if (first === "read") over.openOwn = () => { const q = open(hostQueueName(m.host)); const real = q.isPaused.bind(q); q.isPaused = async () => once(real)(); return q; };
+		// Known on the disk, too, by the time the queue is paused: the next start may be the one that calls it off.
+		let onDisk = wasPaused;
+		if (first !== undefined) over.bound = async () => { onDisk = readJournal(m.dir).journal.paused; return lost(); };
+		if (first === "write") over.fs = { ...fs, renameSync: once(fs.renameSync) };
 		assert.equal(await run(), "off", why);
 		assert.deepEqual(did, ["stop", "give-up"]);
+		assert.deepEqual([bad, onDisk], [false, wasPaused]);
 		const kept = await readRetired(redis, m.host);
 		assert.deepEqual([kept.done, kept.off], [false, why]);
 		assert.equal(await m.own.isPaused(), wasPaused, "a person's own pause stays");
@@ -224,7 +235,8 @@ test("a job's duplicate window stays behind, so the shared queue's own never dro
 	assert.deepEqual((await moveJobs(redis, m.own, () => q)).moved, [id]);
 	assert.deepEqual((await q.getJob(id)).data, { n: 2 });
 	await m.own.add("job", { n: 3 }, { jobId: id, timestamp: 5 });
-	await assert.rejects(moveJobs(redis, m.own, () => q), { code: "JOB_ID_TAKEN" });
+	assert.equal(await redis.get(`bull:${shared}:de:${deduplication.id}`), `${m.host}-first`, "the window there is still the other's");
+	assert.deepEqual(await moveJobs(redis, m.own, () => q), { moved: [], stayed: [id], taken: [id] });
 	assert.deepEqual((await m.own.getJob(id)).data, { n: 3 }, "and it is still there");
 	await Promise.all([q.close(), m.own.close()]);
 });
@@ -245,6 +257,65 @@ test("a run a gone machine had begun is given up and said, and one whose lock st
 	await nothingLeft(m);
 	// A paid run is never started again by itself: the machine that takes it ends it as a run whose worker died.
 	const ran = [], failed = [];
+test("the same delivery sent again after a retirement starts nothing, whatever its first job came to; only its id went along", { skip }, async () => {
+	const { Worker } = await import("bullmq");
+	const m = await machine();
+	const idOf = (x) => `${m.host}-${x}`, windowOf = (x) => ({ id: idOf(`w${x}`), ttl: 60_000 });
+	const add = (q, x, over = {}) => q.add("github", { kind: "github", body: "x".repeat(50) }, { jobId: idOf(x), removeOnComplete: { age: 600 }, removeOnFail: { age: 600 }, ...over });
+	const w = new Worker(m.own.name, async (job) => { if (job.id === idOf("failed")) throw new Error("no"); return { outcome: "completed" }; }, { connection: parseConnection(url), drainDelay: 0.2 });
+	const over = new Promise((resolve) => { let left = 2; for (const e of ["completed", "failed"]) w.on(e, () => { if ((left -= 1) === 0) resolve(); }); });
+	await add(m.own, "done", { deduplication: windowOf(1) });
+	await add(m.own, "failed");
+	await over;
+	await w.close();
+	const ended = (await m.own.getJob(idOf("done"))).finishedOn;
+	await add(m.own, "waits", { deduplication: windowOf(2) });
+	const q = open(QUEUE);
+	await redis.del(hostKey(m.host));
+	const go = () => retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
+	assert.equal((await go()).state, "applied");
+	await nothingLeft(m);
+	const before = await q.getJobCounts("waiting", "delayed", "completed", "failed");
+	const known = await q.getJob(idOf("done"));
+	assert.deepEqual([known.data, known.finishedOn, await known.getState(), await (await q.getJob(idOf("failed"))).getState()], [{}, ended, "completed", "completed"]);
+	for (const x of ["done", "failed", "waits"]) await add(q, x);
+	assert.equal((await add(q, "second", { deduplication: windowOf(2) })).id, idOf("waits"), "another delivery about the same item joins the one that waits");
+	assert.deepEqual(await q.getJobCounts("waiting", "delayed", "completed", "failed"), before);
+	assert.ok(await redis.pttl(`bull:${shared}:de:${idOf("w2")}`) > 0, "its window ends when it would have");
+	// It waits on a third machine while the first has done it: dropped, never paid for twice.
+	const third = await machine();
+	await add(third.own, "x"); // an own job of the third, that does move
+	await third.own.add("github", { kind: "github" }, { jobId: idOf("done"), timestamp: 7 });
+	assert.deepEqual((await moveJobs(redis, third.own, () => q)).stayed, []);
+	assert.deepEqual([(await q.getJob(idOf("done"))).finishedOn, await jobsOn(third.own)], [ended, { waiting: [], active: [] }]);
+	// And a retirement that stopped, whose own failed job a person started again: that one goes, not its id alone.
+	const back = await machine();
+	await redis.hset(`bull:${shared}:${back.host}-a`, { name: "github", data: "{}", opts: "{}", timestamp: "5", finishedOn: "9" });
+	await redis.zadd(`bull:${shared}:completed`, 9, `${back.host}-a`);
+	await back.own.add("github", { kind: "github", n: 1 }, { jobId: `${back.host}-a`, timestamp: 5 });
+	assert.deepEqual((await moveJobs(redis, back.own, () => q)).moved, [`${back.host}-a`]);
+	assert.deepEqual([(await q.getJob(`${back.host}-a`)).data.n, await redis.zscore(`bull:${shared}:completed`, `${back.host}-a`)], [1, null]);
+	for (const x of [m, third, back]) await redis.del(hostRetiredKey(x.host), hostKey(x.host));
+	await Promise.all([q.close(), m.own.close(), third.own.close(), back.own.close()]);
+});
+
+test("the ids of many finished deliveries go along in steps, to the queue each would go to now", { skip }, async () => {
+	const m = await machine();
+	const [q, other] = [open(QUEUE), open(hostQueueName(`${m.host}-other`))];
+	const ids = Array.from({ length: 450 }, (_, i) => `${m.host}-n${i}`);
+	const put = redis.pipeline();
+	for (const [i, id] of [...ids, "repeat:nightly:1"].entries()) put.hset(`bull:${m.own.name}:${id}`, { name: "github", data: i === 0 ? "{" : JSON.stringify({ kind: "github", there: i % 2 }), timestamp: String(i + 1), finishedOn: String(i + 2) }).zadd(`bull:${m.own.name}:completed`, i + 2, id);
+	await put.exec();
+	const evals = [];
+	const seen = new Proxy(redis, { get: (t, k) => (k === "eval" ? (...a) => { evals.push(a.length); return t.eval(...a); } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+	await carryIds(seen, m.own, async ({ data }) => (data.there ? other : q));
+	assert.deepEqual([(await other.getCompletedCount()), ids.filter((_, i) => i % 2 === 0).length], [225, 225]);
+	assert.deepEqual([await redis.zscore(`bull:${other.name}:completed`, ids[1]), await redis.zscore(`bull:${shared}:completed`, ids[0]), await redis.exists(`bull:${shared}:repeat:nightly:1`)], ["3", "2", 0]);
+	assert.ok(evals.length >= 6 && Math.max(...evals) <= 205, JSON.stringify(evals));
+	await m.own.obliterate({ force: true });
+	await Promise.all([q.close(), other.close(), m.own.close()]);
+});
+
 	const next = new Worker(shared, async (j) => { ran.push(j.id); }, { connection: parseConnection(url), maxStalledCount: 0 });
 	next.on("failed", (j, err) => failed.push([j.id, err.message]));
 	for (let i = 0; i < 200 && failed.length === 0; i += 1) await new Promise((r) => setTimeout(r, 25));
