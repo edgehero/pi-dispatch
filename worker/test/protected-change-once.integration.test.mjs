@@ -79,12 +79,13 @@ test("a lease that is no longer its holder's writes nothing, and one whose holde
 	await assert.rejects(w.approve(requestId), /another worker writes/);
 	const tip = w.site.tip();
 	assert.deepEqual([await entries(w), await w.changes.carry(await w.request(requestId))], [[["applying", tip, undefined]], { step: "applying", busy: true }]);
-	const short = w.storeOf({ leaseMs: 40 });
+	// Renewed every 400 ms: a machine that stalls for a second does not lose it, and without the renewal it is gone before the look.
+	const short = w.storeOf({ leaseMs: 1600 });
 	assert.equal(await redis.get(key), "somebody else", "and it takes nobody's lease away as it stops");
 	await redis.del(key);
 	w.git = undefined;
 	const kept = await short.hold(w.at);
-	await new Promise((r) => setTimeout(r, 120));
+	await new Promise((r) => setTimeout(r, 2000));
 	assert.equal(await w.ledger.hold(w.at), null, "a holder that lives keeps it");
 	await kept.release();
 	assert.equal((await w.changes.carry(await w.request(requestId))).step, "applied");
