@@ -2608,7 +2608,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const machineRead = async () => {
     if (who?.role === "agent" || who?.chat === true || !deps.machine || !["host", "host-settings"].includes(name)) return;
     if (name === "host") data.machine = await askedOr(() => deps.machine.overview(q.name), { disk: { unread: true }, retired: { unread: true } });
-    else if (who?.role === "operator") data.machine = await askedOr(() => deps.machine.settings(q.name), { disk: { unread: true }, retired: { unread: true }, receiver: { unread: true }, requests: { unreachable: true } });
+    else if (who?.role === "operator") data.machine = await askedOr(() => deps.machine.settings(q.name), () => deps.machine.settingsUnread(q.name));
   };
   const hostCapacityRead = async () => {
     if (name === "host") {

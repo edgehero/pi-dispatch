@@ -140,7 +140,7 @@ test("the overview, System, Fleet, its Jobs, Parked and a host's page drawn for 
     jobs: ["The machines could not be read, so their own queues are not listed and what they hold is not counted.", "No queue that was read is paused: the machines were not read whole"],
     // Issue #1357: Tasks' Needs you, whose list is a floor over what was not read, and never "Nothing needs you".
     parked: ["Nothing that could be read waits for a person.", "The parked runs could not be read, so the questions are not counted.", "The questions and approvals could not be read, so what was checked is not known."],
-    host: ["Not known: the hosts could not be read, so nothing here says whether hosta is live."],
+    host: ["It was not read: nothing here says whether hosta is live."],
   };
   try {
     const raw = await reader.snapshot({ waiting: true });

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1cb8e0479ca847e68f0bb3f6e9f4cbb8f848cd7467a1478c9053c3ec59f3d86f";
+export const PULSE_CSS_SHA256 = "e5d77273ca314cb0701cd681cfccafec0ad45ebc5a5d77b6d70eafa0a8b2147c";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2191,4 +2191,14 @@ input.cst-n { width: 76px; }
 .wf-checks label > span { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
 .wf-checks .code { white-space: normal; overflow-wrap: anywhere; }
 .wf-checks small { color: var(--ink-muted); font-size: 12px; }
+/* a machine's jobs on a phone: what each is and how long on one line, then its attempt, its state and its buttons, so none stands past the edge */
+@media (max-width: 760px) {
+  .wt--at, .wt--at tbody { display: block; }
+  .wt--at thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .wt--at tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .wt--at td { display: block; padding: 0; border: 0; }
+  .wt--at td:nth-child(n + 3) { grid-column: 2 / -1; }
+  .wt--at td:nth-child(5) { grid-area: 1 / 3; }
+  .wt--at .wt__t { min-width: 0; }
+}
 `;

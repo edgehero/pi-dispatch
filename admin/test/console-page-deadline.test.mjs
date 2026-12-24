@@ -10,6 +10,7 @@ import { cachedPerWindow, HOST_CAPACITY_TIMEOUT_MS, SCHEDULE_ZONES_TIMEOUT_MS, U
 import { ANSWER_STORE_MS, makeAnswererService } from "../src/answerer-data.mjs";
 import { makeSandboxService } from "../src/sandbox-data.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
+import { makeMachineReads } from "../src/console/machine-read.mjs";
 import { makeZeroTouchService, ZERO_TOUCH_STORE_MS } from "../src/zero-touch-data.mjs";
 import { PUBLICATION_READ_MS, readConnections } from "../src/connections-view.mjs";
 import { MODELS_LIMITS, readModelsHistory, readModelsView } from "../src/models-view.mjs";
@@ -140,6 +141,9 @@ const READS = {
   scheduleZones: ["bound", () => ({})],
   "mergeGate.journal": ["valkey", () => ({ decisions: [], counts: { wouldMerge: 0, merged: 0, left: 0, waiting: 0, agreed: 0, disagreed: 0, pending: 0 }, total: 0 })],
   "mergeGate.stopOf": ["valkey", () => ({ row: null })],
+  // Issue #1361: a machine's disk and its retirement, and for its Settings what is kept of the requests to it.
+  "machine.overview": ["valkey", () => ({ disk: null, retired: null })],
+  "machine.settings": ["valkey", () => ({ disk: null, retired: null, receiver: null, requests: { rows: [] }, log: null, images: null, own: null, console: null })],
 };
 const kindOf = (name) => READS[name][0];
 
@@ -206,6 +210,7 @@ function outageAnswers() {
   const services = { redisFn: () => downRedis(), now: () => NOW, env: {}, paths };
   const zeroTouch = makeZeroTouchService(services);
   const answerer = makeAnswererService(services);
+  const machine = makeMachineReads({ redis: downRedis() });
   const sandboxes = makeSandboxService({ ...services, deploymentDir: dirname(paths.triggersPath), fleet: reader });
   const real = {
     hostLoads: () => readHostLoadsView(downRedis(), { now: () => NOW }),
@@ -217,6 +222,8 @@ function outageAnswers() {
     // Issue #1359: the merge gate's service catches its own reads, in these words (merge-gate-view.mjs).
     "mergeGate.journal": () => ({ unread: true }),
     "mergeGate.stopOf": () => ({ unreadable: "error" }),
+    "machine.overview": (name) => machine.overview(name),
+    "machine.settings": (name) => machine.settings(name),
   };
   return (name) => {
     if (Object.hasOwn(real, name)) return real[name];
@@ -274,6 +281,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     deadline: { clock: time.clock, timers: time.timers },
     log: (line) => logs.push(line),
     hostLoads: read("hostLoads"),
+    machine: { overview: read("machine.overview"), settings: read("machine.settings"), settingsUnread: (name) => makeMachineReads({ redis: null }).settingsUnread(name) },
     answerer: { read: read("answerer.read") },
     gatewayView: read("gatewayView"),
     sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), read: read("sandboxes.read"), workspace: read("sandboxes.workspace") },
@@ -373,7 +381,7 @@ const CASES = [
   // Issue #1358: the same board behind New task, with its form, and with what became of one.
   { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "automation-map" },
-  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" },
+  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "host-settings", qs: "name=build3" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
@@ -739,6 +747,7 @@ const STARTS = {
   "fleet.keptFiles": [0],
   // Issue #1394: the Locks tab's read, beside the snapshot.
   "fleet.locks": [0],
+  "machine.overview": [0], "machine.settings": [0],
   hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],
@@ -831,7 +840,7 @@ test("the Insights assembly is started as soon as the load has read its clock, b
     // The whole list, page by page: the question is a keyspace scan's worth, and it is the run page's and Parked's
     // alone. Asked on Sandboxes or the overview it would cost every load of theirs a scan nothing there reads; and a
     // load the live stream makes asks none, whatever its page.
-    const QUERIES = { run: { id: "gh-1" }, host: { name: "build3" }, venue: { name: "local" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, project: { id: "web" } };
+    const QUERIES = { run: { id: "gh-1" }, host: { name: "build3" }, "host-settings": { name: "build3" }, venue: { name: "local" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, project: { id: "web" } };
     const asks = async (page, who) => {
       const { deps } = probe(time, {});
       let asked = 0;

@@ -51,6 +51,17 @@ export function makeMachineReads({ redis = null, hostRequests = null, self = () 
       valkey: here ? { listen: typeof listen === "string" && listen !== "" ? listen : null, finished: finished() } : null,
     };
   }
+  /** What its Settings draw without Valkey: what this console keeps for ten minutes, and its own machine's. */
+  function local(host) {
+    let me = null;
+    try { me = self(); } catch { me = null; }
+    const isOwn = me !== null && me === host;
+    return {
+      metrics: metricsReady(), log: hostRequests?.serviceLog?.(host) ?? null, images: hostRequests?.images?.(host) ?? null,
+      own: isOwn ? own() : null,
+      console: isOwn ? { version, dir, startedAt, managed: managed() === true, hostSetup: hostSetup() === true } : null,
+    };
+  }
   return {
     disk, retired,
     /** For the Overview: `{ disk, retired }`. */
@@ -58,14 +69,9 @@ export function makeMachineReads({ redis = null, hostRequests = null, self = () 
     /** For the Settings, an operator's alone. `own` null where the page is another machine's. */
     async settings(host) {
       const [d, r, took, requests] = await Promise.all([disk(host), retired(host), receiver(host), Promise.resolve().then(() => hostRequests?.requests?.(host)).then((got) => got ?? { unreachable: true }, () => ({ unreachable: true }))]);
-      let me = null;
-      try { me = self(); } catch { me = null; }
-      const isOwn = me !== null && me === host;
-      return {
-        disk: d, retired: r, receiver: took, metrics: metricsReady(), requests, log: hostRequests?.serviceLog?.(host) ?? null, images: hostRequests?.images?.(host) ?? null,
-        own: isOwn ? own() : null,
-        console: isOwn ? { version, dir, startedAt, managed: managed() === true, hostSetup: hostSetup() === true } : null,
-      };
+      return { ...local(host), disk: d, retired: r, receiver: took, requests };
     },
+    /** The same where the page stopped waiting for Valkey. */
+    settingsUnread: (host) => ({ ...local(host), disk: { unread: true }, retired: { unread: true }, receiver: { unread: true }, requests: { unreachable: true } }),
   };
 }

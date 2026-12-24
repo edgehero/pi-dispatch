@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, machineName } from "@edgehero/pi-dispatch/setup-contract";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 import { pausedCloseOf } from "./paused-close.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");

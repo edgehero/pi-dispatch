@@ -41,7 +41,7 @@ import { BACKUP_ID_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
 import { backupLines, restoreLines } from "./backup-words.mjs";
 import { ageText } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 import { pausedCloseOf } from "./paused-close.mjs";
 
 export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade", "host-pi-update", "host-canary", "host-backup", "host-restore"]);

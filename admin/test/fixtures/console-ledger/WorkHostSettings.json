@@ -1,7 +1,7 @@
 {
   "card": "WorkHostSettings",
   "pr": 1361,
-  "words": "7ca8102a6c4cba5b8a374bc25ebd562348c075902b63c2ace0a6a1f4a5e64a5a",
+  "words": "bddd60e0453e166a014c0b7fe3fcca00085a4e9ba543f87c98f7416aa4cebb4f",
   "elements": [
     {
       "el": "p-whs-ident",
@@ -206,7 +206,7 @@
       ],
       "shows": [
         "Preview",
-        "then Restart once, under Services."
+        "then restart once, under Services."
       ]
     },
     {

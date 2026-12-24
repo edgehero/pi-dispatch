@@ -23,7 +23,7 @@ import { HOST_SET_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 
 export const HOST_SETTING_ACTION_NAMES = Object.freeze(["host-env-set", "host-env-unset", "host-setting-set", "host-setting-unset"]);
 export const CONSOLE_RESTART_ACTION = "console-restart";

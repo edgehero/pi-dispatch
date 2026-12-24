@@ -112,7 +112,7 @@ test("no row: each case says which it is, and nothing is asked of a machine no w
   assert.match((await now({})).text, /No machine of that name\. No worker published it, and no run names it\./);
   assert.match((await now({ doctorSelf: "build3" })).text, /No worker runs here\. This console does/);
   const retired = { v: 1, host: "build3", at: NOW - 48 * HOUR, by: "ops", from: "machine", done: true, steps: [{ step: "worker", state: "done" }, { step: "proxy", state: "failed" }] };
-  assert.match((await now({}, { machine: { retired } })).text, /It retired\. It left the fleet .*, by ops\. Still to do by hand: its network proxy\./);
+  assert.match((await now({}, { machine: { retired } })).text, /It retired\. It left the fleet .*, by ops\. Its worker could not take down its network proxy, so that is left on the machine\./);
   assert.doesNotMatch((await now({}, { machine: { retired }, role: "viewer" })).text, /by ops/);
   const unread = await now({ queue: { ...fleetSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null, doctor: { unreachable: "registry" } });
   assert.match(unread.text, /It was not read\./);

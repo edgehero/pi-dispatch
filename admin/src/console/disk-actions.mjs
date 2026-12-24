@@ -15,7 +15,7 @@ import { bytesWords, keptImageWords, unreadDiskWords } from "@edgehero/pi-dispat
 import { DISK_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { hostReasonWords } from "./host-actions.mjs";
 import { LOOK_AGAIN, askedBy } from "./machine-actions.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;

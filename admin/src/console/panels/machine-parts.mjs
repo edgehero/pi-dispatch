@@ -86,7 +86,7 @@ export function noRow(view) {
   const r = retiredOf(view);
   if (r !== null && r.done) {
     const left = r.steps.filter((step) => step.state === "failed").map((step) => STEP_WORDS[step.step] ?? step.step);
-    return { kind: "retired", title: "It retired", body: html`It left the fleet ${timeHtml(r.at, view.now)}${operatorOf(view) ? `, by ${r.by}` : ""}.${left.length > 0 ? ` Still to do by hand: ${left.join(", ")}.` : ""}${seen}` };
+    return { kind: "retired", title: "It retired", body: html`It left the fleet ${timeHtml(r.at, view.now)}${operatorOf(view) ? `, by ${r.by}` : ""}.${left.length > 0 ? ` Its worker could not take down ${left.join(", ")}, so that is left on the machine.` : ""}${seen}` };
   }
   const known = at !== null || doctorOf(s, name) !== null || r !== null;
   if (!known && s.doctorSelf === name) return { kind: "console", title: "No worker runs here", body: "This console does, and it reads the whole fleet from here." };

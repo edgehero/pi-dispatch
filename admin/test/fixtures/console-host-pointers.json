@@ -29,6 +29,8 @@
         "panels/dock-read-only",
         "panels/event-check-readonly",
         "panels/fleet-read-only",
+        "panels/host-read-only",
+        "panels/host-settings-read-only",
         "panels/jobs-read-only",
         "panels/kept-pages-readonly",
         "panels/lists-read-only",

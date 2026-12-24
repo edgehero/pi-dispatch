@@ -5,7 +5,7 @@
  * none. A row that was not read, or whose jobs do not read, is said as not known and never as none.
  */
 import { parseJobsMore, parseLiveJobs } from "@edgehero/pi-dispatch/live-jobs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 
 const closed = (n, more, where) => `${more ? "At least " : ""}${plural(n, "sandbox waits", "sandboxes wait")} ${where} for an answer. This closes ${n === 1 && !more ? "it. Its question stays open" : "them. Their questions stay open"}, and an answer then starts a new run.`;
 const notKnown = (where) => `Whether a sandbox waits ${where} for an answer could not be read. This closes one that does. Its question stays open, and an answer then starts a new run.`;

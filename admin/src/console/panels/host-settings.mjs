@@ -107,7 +107,7 @@ export function settingsRoom(view) {
       setRow(view, { words: "Jobs at once", now: h.concurrency ?? "not published", key: "concurrency", action: "host-setting-set", value: h.concurrency ?? "" }),
       setRow(view, { words: "Memory budget", now: budgetNowText(h, "memory"), key: "PI_HOST_MEMORY_BUDGET", value: budgetValue(h, "memory") }),
       setRow(view, { words: "CPU budget", now: budgetNowText(h, "cpu"), key: "PI_HOST_CPU_BUDGET", value: budgetValue(h, "cpu") }),
-    ])}${note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job; the budgets hold once the worker restarts. Change what you want, then Restart once, under Services.")}${blockedNote(view)}`,
+    ])}${note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job, the budgets once the worker restarts.")}${note("Change what you want, then restart once, under Services.")}${blockedNote(view)}`,
   });
 }
 
@@ -244,7 +244,7 @@ export function settingsRequests(view) {
   };
   return wfCard({
     title,
-    body: html`${rows.length === 0 ? note("No change was asked of it lately.") : html`<ul class="wf-next">${rows.slice(0, REQUESTS_FIRST).map(one)}</ul>`}${rows.length > REQUESTS_FIRST ? fold("Earlier ones", plural(rows.length - REQUESTS_FIRST, "request"), html`<ul class="wf-next">${rows.slice(REQUESTS_FIRST).map(one)}</ul>`) : null}${note("The console asks; the machine's own worker does it and says how it ended. The newest 50 of each kind are kept. A secret, a sign-in and a log leave no line here; the audit has them.")}`,
+    body: html`${rows.length === 0 ? note("No change was asked of it lately.") : html`<ul class="wf-next">${rows.slice(0, REQUESTS_FIRST).map(one)}</ul>`}${rows.length > REQUESTS_FIRST ? fold("Earlier ones", plural(rows.length - REQUESTS_FIRST, "request"), html`<ul class="wf-next">${rows.slice(REQUESTS_FIRST).map(one)}</ul>`) : null}${note("The console asks; the machine's own worker does it and says how it ended. The newest 50 of each kind are kept.")}${note("A secret, a sign-in and a log leave no line here; the audit has them.")}`,
   });
 }
 
