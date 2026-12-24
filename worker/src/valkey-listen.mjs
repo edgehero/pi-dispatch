@@ -232,7 +232,9 @@ export async function applyValkeyListen(plan, ctx) {
 	if (!["applied", "unchanged"].includes(wrote.state)) { dropJournal(dir, fs); return { ...wrote, effects: [] }; }
 	const end = await settle(j, password, ctx);
 	if (end === "applied") return { state: "applied", reason: "ready", effects: ["write-env", "restart-valkey"] };
-	return { state: end === "back" ? "refused" : "partial", reason: "valkey-not-back", effects: end === "back" ? [] : end === "closed" ? ["write-env", "restart-valkey"] : ["restart-valkey"] };
+	// Where that left it on 127.0.0.1 alone the answer says so, since no other machine reaches it then: its password may be the reason.
+	const alone = end === "closed" || (end === "back" && address === null);
+	return { state: end === "back" ? "refused" : "partial", reason: alone ? "valkey-closed" : "valkey-not-back", effects: end === "back" ? [] : end === "closed" ? ["write-env", "restart-valkey"] : ["restart-valkey"] };
 }
 
 /**

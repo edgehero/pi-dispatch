@@ -18312,7 +18312,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `up`, `service install`, the apply, its undo and the finish, on Docker and on Podman, it else comes up on 127.0.0.1 alone and the reason is said; the
   finish then answers `closed`, or `back` where that was the old state, and `setup-host --finish` prints `unguarded`. A Valkey that runs on an address already is held to the password in its own environment, and the Quadlet one to
   the file its unit reads. The addresses in the journal pass the rule of the action. Reasons `valkey-by-hand`, `valkey-no-password`,
-  `valkey-not-back`; effect `restart-valkey`.
+  `valkey-not-back`, and `valkey-closed` (AMENDED 2026-12-24) where Valkey was left on 127.0.0.1 alone; effect `restart-valkey`.
 - **Status**: **IMPLEMENTED** (issue #774), after prerequisite specs PR #783. This is a local setup
   protocol and private action-state contract, not an additional listener, shell API or public snapshot format.
 - **Authority**: the console process must be started with `serve --host-setup`, explicitly persisted only by
@@ -18622,7 +18622,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `taken`, `done`, `refused`, `no-answer`. No input and no plan is read back.
 - **AMENDED 2026-12-23 (#1422), `disk-clean` and `image-adopt`** (`worker/src/host-disk.mjs`). `disk-clean` takes no input. Its plan:
   `{ running, images: [{ id, tags, family, bytes, release }], more, sandboxes, kept: [{ reason, by, count }], unread, usage,
-  volumes, cacheHours }`, at most 64 images. The digest binds the images with their names and the sandboxes; the apply starts the
+  volumes, cacheHours }`, `volumes` in the shape of the disk record (`INT-HOST-DISK`), at most 64 images. The digest binds the images with their names and the sandboxes; the apply starts the
   cleaning and does not wait for it (`start-disk-clean`), and it removes only what is in both that plan and a new one.
   Refused or unchanged: `running`, `nothing-to-remove`, `plan-stale`. `image-adopt` takes `{ ids, adopted }`, at most 32 full image
   ids; its plan lists them and what else may be ticked; `image-gone`, `image-pulled` (pi-dispatch's own mark is not a person's to take
@@ -24490,3 +24490,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |
+| 2026-12-24 (#1361, asking a machine about its disk, and where Valkey ended) | **`INT-HOST-REQUESTS` AMENDED**, `disk-clean`: a volume of its plan carries `unmeasured` as the disk record does, so a machine whose Docker has no image left can be asked to clean up. **`INT-CONSOLE-SETUP-HOST` AMENDED**, `PI_VALKEY_LISTEN`: the reason `valkey-closed`, where Valkey was left on 127.0.0.1 alone. |

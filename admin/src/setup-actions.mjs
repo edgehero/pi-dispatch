@@ -47,6 +47,7 @@ export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS
   "valkey-by-hand": "No Valkey that pi-dispatch started runs on this machine, or its published ports were set by hand. Change where it listens where it was started, such as the compose file. Nothing was changed.",
   "valkey-no-password": "Valkey has no password of at least 16 characters here, so it is not opened to a network. Run pi-dispatch up, which gives it one. Nothing was changed.",
   "valkey-not-back": "Valkey did not come up on the new address, and the old one was put back where that was possible. Run pi-dispatch doctor on this machine, and pi-dispatch up if Valkey is away.",
+  "valkey-closed": "Valkey listens on 127.0.0.1 alone, so no other machine can reach it: it did not come up on the address, or VALKEY_PASSWORD in this machine's .env is not one an address is given to. Run pi-dispatch doctor here, then choose the address again.",
   "invalid-value": "That value cannot be used here. For Valkey's address: one IPv4 address this machine has, on a private network. Nothing was changed.",
 }[reason] ?? `Host setup reports ${reason}. Inspect the deployment with pi-dispatch doctor or use its terminal command.`])));
 const problem = (refusal, status = 409) => ({ refusal, status });
