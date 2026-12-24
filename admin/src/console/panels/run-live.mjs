@@ -165,7 +165,8 @@ export function chatSaidByState(view) {
   // Nothing of it has run, so there is no session to talk to, whatever its automation keeps.
   if (["queued", "refused", "cancelled"].includes(s.id)) return true;
   // The chat's facts judge a run that asked for an approval as any finished one (`chatModeOf`), and it is not over: whoever decides it.
-  if (s.id === "asks-approval") return chat.mode !== "reply";
+  // Who answered it through the fleet chat stands in the chat panel, so that one is drawn.
+  if (s.id === "asks-approval") return chat.mode !== "reply" && !view.data?.chatAnswered?.run;
   return chat.unreachable === true || (chat.mode === null && !view.data?.chatAnswered?.run);
 }
 
