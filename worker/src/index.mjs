@@ -3868,8 +3868,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			shuttingDown: () => shutdownRequested,
 			leaveSlot: (jobId) => slots.leave(jobId),
 			leftSlotWaits: (jobId, waits) => slots.waits(jobId, waits),
-			// Issue #1567: this process takes no job any more, since it restarts or stops, and an answer is no reason to begin one either.
-			wakesHeld: () => consumerSupervisor.stopping(),
+			// Issue #1567: this process takes no job any more, since it restarts, stops or is retired, and an answer is no reason to begin one either.
+			wakesHeld: () => consumerSupervisor.wakesHeld(),
 			// Issue #287: the name the cancel poll writes into its ack, so the operator's terminal can say
 			// WHICH host took the cancel. `name` is already the registry/client identity; "" for a
 			// deployment that never declared one, and the ack's reader prints it as such.

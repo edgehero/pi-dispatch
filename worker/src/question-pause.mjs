@@ -43,7 +43,8 @@ const PAUSE_REFRESH_MS = 15_000;
 /**
  * The sandboxes of one worker that wait and hold memory. `wanted({ memMiB, project })` is the host budget's word that a job was refused
  * for that much, which they hold (`project`: which those of that project hold, whose share is full): the ones that waited longest are put to sleep until it is there. One that keeps something shared
- * is closed instead, since it must not go on later into a stack another job has used. `closeAll(why)` closes every one, while this machine starts no job for a full disk (disk-guard.mjs).
+ * is closed instead, since it must not go on later into a stack another job has used. One that sleeps holds no memory and stays here, since its files
+ * and its answer still can start a container: `closeAll(why)` closes every one, asleep or not, while this machine starts no job for a full disk (disk-guard.mjs).
  */
 export function makePauseBoard({ log = () => {} } = {}) {
 	const waiting = new Map();
@@ -57,7 +58,7 @@ export function makePauseBoard({ log = () => {} } = {}) {
 		},
 		wanted({ memMiB, project }) {
 			let need = memMiB;
-			for (const [jobId, entry] of [...waiting].filter(([, entry]) => project === undefined || entry.project === project).sort(([, a], [, b]) => a.since - b.since)) {
+			for (const [jobId, entry] of [...waiting].filter(([, entry]) => !entry.asleep && (project === undefined || entry.project === project)).sort(([, a], [, b]) => a.since - b.since)) {
 				if (need <= 0) return;
 				need -= entry.memMiB;
 				if (entry.asked) continue;
@@ -254,7 +255,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 				if (told.value === "keep" && !sharing && until() < most) kept += PAUSE_KEEP_MS;
 				if (wish === "sleep" && asleep === null) {
 					if (sharing) return close("memory");
-					board.remove(jobId);
+					board.add(jobId, { since, memMiB: 0, project, asleep: true, yield() {}, close: want });
 					await box.kill({ asleep: true });
 					const result = await ended;
 					// One that may still stand holds its memory, and nothing goes on beside it.

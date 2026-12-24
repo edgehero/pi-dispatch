@@ -12,6 +12,7 @@ import { automationsOn, boundInValkey, clearNameKeys, giveJobsAway, jobsOn, remo
 import { finishRenameOnce } from "../src/machine-rename.mjs";
 import { finishRetire, goneFacts, retireGone } from "../src/machine-retire.mjs";
 import { makeEnqueueContinuation } from "../src/question-enqueue.mjs";
+import { makeQuestionPauseStore, pausedRunKey } from "../src/question-pause-store.mjs";
 import { makeQuestionStore, openQuestions } from "../src/question-record.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -82,6 +83,30 @@ test("a machine that leaves: each job goes to a machine that can run it, and one
 	assert.deepEqual([await ids(QUEUE), await ids(hostQueueName(gpu)), await ids(hostQueueName(host))], [[`${host}-any`], [`${host}-gpu`], [`${host}-local`, `${host}-named`]]);
 	assert.equal((await removeQueues(redis, host, { open })).ok, false, "its queue stays while a job is in it");
 	await own.close();
+});
+
+test("a job that waited paused when its machine died takes that word along, and one that did not go leaves none behind", opts, async () => {
+	const pauses = makeQuestionPauseStore({ redis });
+	const host = await beats(["l:only-here"]);
+	await beats([]);
+	const own = open(hostQueueName(host)), line = open(QUEUE);
+	const lost = async (id, data) => {
+		await own.add("job", { kind: "github", ...data }, { jobId: id });
+		await redis.lrem(`bull:${own.name}:wait`, 1, id);
+		await redis.lpush(`bull:${own.name}:active`, id);
+		await pauses.mark(own.name, id, { question: { id: "a".repeat(64), generation: 1 }, startedAt: "then" });
+	};
+	const [goes, taken] = [`${host}-goes`, `${host}-taken`];
+	await lost(goes, {});
+	await lost(taken, {});
+	await line.add("job", { kind: "github" }, { jobId: taken });
+	const got = await giveJobsAway(redis, host, { open });
+	assert.deepEqual([got.moved, got.stayed], [[goes], [taken]]);
+	assert.equal((await pauses.marked(line.name, goes))?.startedAt, "then", "it ends on its question there");
+	assert.ok(await redis.pttl(pausedRunKey(line.name, goes)) > 0, "and the word ends by itself");
+	assert.equal(await pauses.marked(line.name, taken), null, "the one in line there never waited");
+	for (const id of [goes, taken]) await redis.del(pausedRunKey(line.name, id), pausedRunKey(own.name, id));
+	await Promise.all([own.close(), line.close()]);
 });
 
 test("a move cut short, its job run and past its retention by then, runs it once, and its claims still follow", opts, async () => {

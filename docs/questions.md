@@ -90,7 +90,7 @@ taken again before the run goes on: `"whilePaused": "give-back"` on an entry of 
 
 **Memory.** A sandbox that waits still counts in the machine's memory. When a job does not fit the machine or its project's
 share of it, the one that has waited longest is put to sleep, for a share one of that project. An answer starts a new container on the same files and the same conversation. While a machine starts no job because one of its
-disks is nearly full ([sizing.md](sizing.md#a-machine-keeps-its-own-disk-free)), every waiting sandbox on it is closed. With `PI_DISK_CRITICAL_PERCENT=0` none is.
+disks is nearly full ([sizing.md](sizing.md#a-machine-keeps-its-own-disk-free)), every waiting sandbox on it is closed, asleep or not. With `PI_DISK_CRITICAL_PERCENT=0` none is.
 
 **A worker that stops, restarts, is upgraded or crashes closes every sandbox that waits on it**, and never waits for one: nor does
 `pi-dispatch service restart --drain`, which waits for a run that went on and says how many it closes. `backup --drain` and
