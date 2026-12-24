@@ -166,8 +166,8 @@ host rolled back) is never thrown away. The recovery waits for a worker that can
 ten minutes, without spending its one attempt: the console shows it waiting with "Queued or configured by a newer
 pi-dispatch: waits for this host's upgrade", nothing is commented or recorded, and the checkpoint, its pointer and the
 lost attempt's job folder all stay. Upgrade that host and the run carries on. The wait has the bound every recovery
-has: once seven days have passed since it was queued, it ends as `recovery-host-lost`, with that comment (which speaks
-of a worker that has not come back, not of a version) and `on_failure`. Each release reads checkpoints of two
+has: once seven days have passed since it was queued, it ends as `recovery-host-lost`, with that comment and
+`on_failure`. Each release reads checkpoints of two
 versions only, the newest it knows and the one before it, so when you upgrade across more than one release at a time,
 let durable runs finish first ([upgrading.md](upgrading.md#the-order)).
 
@@ -222,6 +222,7 @@ The reasons a durable run can end with:
 | Reason | Outcome | When |
 |---|---|---|
 | `recovery-enqueued` | failed | the attempt was lost and its recovery was queued; nothing is posted |
+| `subscription-limit-after-tools` | failed | its subscription's limit was reached after its tools ran, and it had no checkpoint to go on from (or recovery is not on); commented and paged |
 | `recovery-failed` | failed | a recovery's container was lost too and no further recovery could be queued; commented and paged |
 | `recovery-host-lost` | failed | the machine holding the checkpoint is gone (or seven days passed); commented and paged |
 | `recovery-unsafe-extensions` | policy | the recovery's repository has pi extensions; commented |

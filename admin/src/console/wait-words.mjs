@@ -130,6 +130,7 @@ const MODEL_LIMIT_WORDS = Object.freeze({
 	"subscription-reserve": "subscription at its reserve",
 	"subscription-auth": "sign-in renewing",
 	"subscription-owner": "its subscription's host is away",
+	"subscription-usage": "the worker could not read its plan's usage",
 	"other-class": "another billing kind, never moved to",
 	unavailable: "cannot run on this host",
 });
@@ -294,7 +295,7 @@ function blockerOf(row, ctx) {
 	// Issue #1340: a subscription wait names its subscription first, and its state, since #1304 writes the models it held
 	// on every such wait too: a sign-in only a person can renew must never read as one renewing itself. A pool's or a
 	// list's other models follow, where there are others.
-	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth") && typeof row.connection === "string") {
+	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth" || why === "subscription-usage") && typeof row.connection === "string") {
 		const c = connectionOf(row, ctx);
 		const signInByPerson = c?.state === "reauth-required" || c?.state === "refresh-uncertain";
 		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
@@ -399,6 +400,7 @@ export const WAIT_REASONS = Object.freeze({
 	"subscription-owner": { short: "waiting for their subscription's host", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
+	"subscription-usage": { short: "on a subscription whose usage the worker could not read", selfClears: true, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Read it now", `pi-dispatch auth usage ${row.connection}`)] : [])] },
 	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, cooldowns, ...editTrigger(row)] },
 	"model-window": { short: "on a model's full dollar window", selfClears: true, levers: (row) => [limits, models, ...editTrigger(row)] },
 	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },

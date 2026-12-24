@@ -11,7 +11,7 @@ const SAFE_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export async function publishSubscriptionStatus(redis, host, runtime) {
 	if (!SAFE_HOST.test(host)) throw new Error("invalid subscription owner host");
 	const status = await runtime.status();
-	const connections = status.connections.map(({ accountGroup, generation, quota, ...row }) => ({ ...row, ...(quota ? { quota: Object.fromEntries(Object.entries(quota).filter(([key]) => !["accountDigest", "generation", "bucket"].includes(key))) } : {}) }));
+	const connections = status.connections.map(({ accountGroup, generation, signInId, quota, ...row }) => ({ ...row, ...(quota ? { quota: Object.fromEntries(Object.entries(quota).filter(([key]) => !["accountDigest", "generation", "bucket"].includes(key))) } : {}) }));
 	const payload = JSON.stringify({ ...status, connections });
 	if (connections.length > SUBSCRIPTION_CONNECTION_LIMIT || Buffer.byteLength(payload) > SUBSCRIPTION_STATUS_BYTES) throw new Error("subscription status exceeds its bounds");
 	await redis.set(subscriptionStatusKey(host), payload, "PX", 90_000);

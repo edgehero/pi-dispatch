@@ -140,6 +140,49 @@ test("authoritative usage refreshed after a random attempt remains bound to its 
 	assert.equal((await f.quota.read(f.identity)).probeRequired, true);
 });
 
+test("issue #1592: a token renewed while the job ran is the same login, read and recorded as it is now", async () => {
+	for (const [weekly, expected, state] of [[30, undefined, "available"], [100, { quotaExhausted: true }, "exhausted"]]) {
+		const f = fixture();
+		await f.seed();
+		f.changeBinding({ generation: 3 });
+		f.setUsage(async () => ({ ...available(), seven_day: { utilization: weekly, resets_at: new Date(NOW + WEEK).toISOString() } }));
+		assert.deepEqual(await f.runtime.observe(job, throttled, [connection]), expected);
+		const status = await f.quota.read({ ...f.identity, generation: 3 });
+		assert.deepEqual([f.calls, status.state, status.generation, status.bindingValid, status.probeRequired], [["usage"], state, 3, true, false]);
+	}
+	// Another job already read the plan under the renewed token: the refusal still takes that reading's word away.
+	const f = fixture();
+	await f.seed();
+	const renewed = { ...f.identity, generation: 3 };
+	await f.quota.record(renewed, normalizeClaudeQuota({ ...available(), five_hour: { utilization: 100, resets_at: new Date(NOW + 3_600_000).toISOString() } }, { observedAt: NOW }));
+	f.changeBinding({ generation: 3 });
+	f.setUsage(async () => { throw new Error("no answer"); });
+	await assert.rejects(f.runtime.observe(job, throttled, [connection]));
+	assert.equal((await f.quota.read(renewed)).probeRequired, true);
+});
+
+test("issue #1592: the reading after a throttle counts for the job's own models, as admission counts it", async () => {
+	const FABLE = { limits: [{ kind: "weekly_scoped", group: "weekly", percent: 100, resets_at: new Date(NOW + WEEK).toISOString(), scope: { model: { id: null, display_name: "Fable" }, surface: null } }] };
+	const opus = { provider: "anthropic", model: "claude-opus-5-5", models: ["anthropic/claude-opus-5-5"] };
+	const fable = { provider: "anthropic", model: "claude-fable-5-2", models: ["anthropic/claude-fable-5-2"] };
+	const both = { ...opus, models: [...opus.models, ...fable.models] };
+	const spent = { five_hour: { utilization: 100, resets_at: new Date(NOW + 3_600_000).toISOString() } };
+	for (const [name, asked, usage, expected] of [
+		["only the Fable week is used up: a passing throttle for Opus 5.5", opus, FABLE, undefined],
+		["and the limit of a Fable job", fable, FABLE, { quotaExhausted: true }],
+		["the window every model shares is Opus 5.5's too", opus, { ...FABLE, ...spent }, { quotaExhausted: true }],
+		["a job that may call both: not ruled out, and not the root's own", both, FABLE, { limitStands: true }],
+		["the same with Fable as an auxiliary", { ...opus, auxiliaryModels: fable.models, maxCostMicros: 1 }, FABLE, { limitStands: true }],
+	]) {
+		const f = fixture();
+		await f.seed();
+		f.setUsage(async () => ({ ...available(), ...usage }));
+		assert.deepEqual(await f.runtime.observe(asked, throttled, [connection]), expected, name);
+		// Admission says the same of the same reading.
+		assert.equal((await f.runtime.check(asked)).ok, expected === undefined, name);
+	}
+});
+
 test("untrusted, aborted, mismatched and unattributed failures cannot invalidate a subscription", async () => {
 	const f = fixture();
 	await f.seed();
@@ -204,7 +247,7 @@ test("an unavailable usage read names its branch to the processor as a token, ne
 		await f.quota.invalidate(f.identity, { observedAt: NOW });
 		f.setUsage(() => fetch(f));
 		const result = await f.runtime.prepare(job, { deadlineAt: NOW + 60_000, attemptId: "names-its-branch" });
-		assert.deepEqual(result, { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, why });
+		assert.deepEqual(result, { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, connection: "claude", why });
 		assert.deepEqual(f.calls, ["usage"], "no access snapshot is prepared");
 	}
 });

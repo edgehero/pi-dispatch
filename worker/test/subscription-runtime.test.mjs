@@ -95,7 +95,45 @@ test("quota replay permission is returned only after an authoritative exhausted 
 		assert.equal(await runtime.observe(job, { ...result, providerFailure: { kind: "rate-limited", subscriptionProvider: "openai" } }, [snapshot]), undefined, "generic 429 is not subscription exhaustion");
 	}
 	const runtime = makeSubscriptionRuntime({ now: () => instant, auth: { check: async () => ({ ok: true, managed: true, ...snapshot, accountGroup: "another-account" }) }, quota: { record: async () => assert.fail("changed binding cannot record attempt evidence") } });
-	assert.equal(await runtime.observe(job, result, [snapshot]), undefined);
+	// Issue #1592: no replay permission, and no word either that the attempt's own limit is over.
+	assert.deepEqual(await runtime.observe(job, result, [snapshot]), { limitStands: true });
+});
+test("observe says what became of a limit: confirmed, not ruled out, or a passing throttle, and never of another provider's (issue #1592)", async () => {
+	const failure = (providerFailure) => ({ code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure });
+	const STANDS = { limitStands: true };
+	// A route with a usage read: the fresh reading decides, whatever word the refusal came with.
+	const read = (state, { bound = {}, answer = {} } = {}) => makeSubscriptionRuntime({
+		now: () => instant,
+		auth: {
+			check: async () => ({ ok: true, managed: true, ...connection, ...bound }),
+			status: async () => [{ ...connection, id: connection.connectionId, active: true }],
+			usage: async () => ({ kind: "observation", ...connection, payload: {}, observedAt: instant, ...answer }),
+		},
+		quota: { invalidate: async () => ({ ok: true }), read: async () => ({ version: 1 }), record: async () => ({ ok: true, status: { state, bindingValid: true } }) },
+	});
+	for (const kind of ["quota-exhausted", "rate-limited"]) {
+		const refusal = failure({ kind, subscriptionProvider: "anthropic" });
+		assert.deepEqual(await read("exhausted").observe(job, refusal, [connection]), { quotaExhausted: true }, kind);
+		assert.equal(await read("available").observe(job, refusal, [connection]), undefined, `${kind}: room, so a passing throttle`);
+		assert.deepEqual(await read("unknown").observe(job, refusal, [connection]), STANDS, `${kind}: a reading that names no state`);
+		for (const patch of [{ connectionId: "other" }, { accountGroup: "other" }, { ownerHost: "other" }, { adapter: "other" }, { bindingSignature: "other" }]) assert.deepEqual(await read("available", { bound: patch }).observe(job, refusal, [connection]), STANDS, `${kind}: another ${Object.keys(patch)[0]}`);
+		await assert.rejects(read("available", { answer: { kind: "unavailable", reason: "auth-usage-unavailable" } }).observe(job, refusal, [connection]), /usage unavailable/, `${kind}: a read that fails`);
+	}
+	// An auxiliary's confirmed limit stops a second start, and grants the root no other draw.
+	assert.deepEqual(await read("exhausted").observe({ provider: "openai", model: "gpt", models: ["openai/gpt", "anthropic/sonnet"], auxiliaryModels: ["anthropic/sonnet"] }, failure({ kind: "rate-limited", subscriptionProvider: "anthropic" }), [connection]), STANDS);
+	// A used-up quota that names no provider is the root's where the root runs on a connection of this attempt.
+	const none = makeSubscriptionRuntime({ now: () => instant, auth: { check: async () => assert.fail("no read") }, quota: {} });
+	assert.deepEqual(await none.observe(job, failure({ kind: "quota-exhausted" }), [connection]), STANDS);
+	assert.equal(await none.observe({ ...job, provider: "openrouter" }, failure({ kind: "quota-exhausted" }), [connection]), undefined, "an API key's quota is no subscription's");
+	assert.equal(await none.observe(job, failure({ kind: "quota-exhausted" }), []), undefined, "a job on no subscription");
+	assert.equal(await none.observe(job, failure({ kind: "rate-limited" }), [connection]), undefined, "a throttle that names no connection");
+	for (const kind of ["authentication", "unavailable", "context-overflow"]) assert.equal(await none.observe(job, failure({ kind }), [connection]), undefined, kind);
+	// ChatGPT has no usage read: its coded refusal is recorded, and one without a code this build knows is not ruled out.
+	const openai = { ...connection, provider: "openai", adapter: "openai-chatgpt" };
+	const chatgpt = makeSubscriptionRuntime({ now: () => instant, auth: { check: async () => ({ ok: true, managed: true, ...openai }) }, quota: { record: async () => ({ ok: true, status: { state: "exhausted", bindingValid: true } }) } });
+	const root = { provider: "openai", model: "gpt" };
+	assert.deepEqual(await chatgpt.observe(root, failure({ kind: "quota-exhausted", subscriptionProvider: "openai", subscriptionCode: "usage_limit_reached" }), [openai]), { quotaExhausted: true });
+	assert.deepEqual(await chatgpt.observe(root, failure({ kind: "quota-exhausted", subscriptionProvider: "openai" }), [openai]), STANDS);
 });
 test("candidate preview never refreshes or consumes an operator trial; selected preparation does", async () => {
 	const { runtime, calls } = fixture();

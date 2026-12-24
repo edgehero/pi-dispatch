@@ -173,7 +173,8 @@ test("BY SHAPE: below the pickup gate every record goes through the one bound re
 	// Nine: the failover candidate refusal joins the eight existing post-gate paths. The never-fits refusal
 	// remains above the wait gate and carries the pickup project and size by hand (pinned below).
 	// Twelve: issue #1394's two named lock ends (a refused lock list or changed trigger, and a lock wait past its limit).
-	assert.equal((code.match(/\brecordAfterGate\(\{/g) ?? []).length, 12, "exactly the 12 post-gate record paths (including a missing local workspace and the two named lock ends) use it; a new one must be counted here");
+	// Thirteen: issue #1593's end of a wait for a plan's usage.
+	assert.equal((code.match(/\brecordAfterGate\(\{/g) ?? []).length, 13, "exactly the 13 post-gate record paths (including a missing local workspace, the two named lock ends and an unread plan's usage) use it; a new one must be counted here");
 	const above = src.slice(src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"), at);
 	assert.deepEqual(above.match(/recordRun\(\{ job, result, startedAt: at, endedAt: new Date\(\)\.toISOString\(\), project, size, earlier \}\)/g)?.length, 1, "the never-fits refusal carries the pickup project and size, and the earlier attempts (#599)");
 });

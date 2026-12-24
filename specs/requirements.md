@@ -14645,6 +14645,30 @@ instead of drifting.
   reaches the container as its own staged folder alone, never the overlay or a package list. Acceptance: a fleet chat on
   a ChatGPT and on a Claude subscription starts with a lease, renews it, stops `credential-expired` when it cannot, waits
   on a quota, and leaves the dollar windows free on a notional connection.
+- **A limit after the tools ran never repeats the work (2026-12-24, #1592)**: a job that used its tools, or whose job
+  image does not prove that it did not, and then met a limit of a subscription it ran on is not started again from the
+  beginning while that limit is confirmed or cannot be ruled out. With `run.recover` and a checkpoint it goes on from
+  there (`REQ-RUN-RECOVERY`), and that recovery waits for the plan without spending its one attempt. Any other job ends
+  `failed` as `subscription-limit-after-tools`: its record keeps the cost and the usage, its item gets one comment, the
+  failure hook is called once, the model cools down, and a random pool draws no other model for it. A fresh reading
+  that shows room for the job's own models, under a token renewed during the run too, and a job that provably used no
+  tool, keep the retry they had. A connection signed in again during the run, to another account or to the same one, says
+  nothing of the limit that was met: a job that used its tools ends, and that sign-in keeps no trace of the refusal. A new
+  sign-in alone stops no job, no resident and no run that slept. A scheduled job that ended so is not run again after the queue lost its lock, and its
+  next occurrence runs. Acceptance: `worker/test/subscription-sign-in.test.mjs`, `worker/test/lost-lock.test.mjs`, `worker/test/subscription-usage.test.mjs` (the
+  models, the renewed token), `worker/test/subscription-limit.test.mjs` (the read confirms, fails, names no state, cannot be recorded; no proof of
+  the tools; ChatGPT's coded refusal; room; no tools; a recovery on a full plan), `worker/test/processor-durable.test.mjs`
+  (with a checkpoint and without), `worker/test/model-selection-index.test.mjs` (a random pool).
+- **A plan's usage that cannot be read costs no attempt (2026-12-24, #1593)**: when the reading a job needs before it
+  starts fails for a passing reason (the network, a timeout, a 429, a 5xx, an unreadable answer), the job waits, free, as
+  `subscription-usage`, and never starts without the reading. The console says so and names the connection; an agent
+  reads the kind. It looks again after a minute, slower as it lasts, at most every five minutes, and holds no slot, lock
+  or trial meanwhile. After six hours it ends `failed` as `subscription-usage-unread`, the wait itself free. Between two
+  looks at most ten minutes count, and only a usage that was read ends the count, so looks that come late still reach the
+  end and a worker that was off does not. A recovery does not end so: it waits, with its checkpoint, to its own deadline
+  (`REQ-RUN-RECOVERY`). The words are true too of a job whose earlier attempt ran a container. A refused or expired sign-in, an adapter with no usage read and a changed binding keep their result.
+  Acceptance: `worker/test/subscription-usage-hold.test.mjs` (each passing and each other answer, six hours, late looks, a
+  worker that was off, a recovery, a cancel, a stored reset, a trial), `admin/test/wait-words.test.mjs` (the words).
 - **Quota reserve (2026-11-22, #1008)**: one runaway job must not use the rest of an account's window and stop every
   job until it resets. An operator may set `PI_QUOTA_RESERVE_PERCENT` (an integer 1 to 99, env only, unset is off) on
   a host that owns a Claude connection. When a window admission counts for a job's Claude route stands at or above
@@ -16831,5 +16855,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
+| 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
+| 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
 | 2026-12-24 (#1608, #1611, a lost answer and the file mask) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's answer, a To do's change, a question's withdrawal and an approval request's end that were sent and not answered say they may or may not have been made. **`REQ-FOLDER-TASK` AMENDED**, its acceptance: what two Applies make at one moment has the mode the host's file mask gives. |
 | 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the two fields on the Edit form and in `PAGE_RUN_FIELDS`. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |
