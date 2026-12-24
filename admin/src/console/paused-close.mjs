@@ -1,6 +1,6 @@
 /**
  * What stopping a worker does to the sandboxes that wait on it for an answer (issue #1567, docs/questions.md), one line for the preview
- * of every action that stops one: a restart, a stop or a restart on Set up, an upgrade, a rename, a retirement, a backup, a restore, and a setting or a secret of its
+ * of every action that stops one: a restart, a stop or a restart on Set up, an upgrade, going on with the fleet's or putting a machine back, a rename, a retirement, a backup, a restore, and a setting or a secret of its
  * `.env` whose write restarts it. Counted off the machine's own
  * row, read at the preview (`w` beside a job, `INT-HOST-REGISTRY-CONTRACT`). A worker from before a sandbox could wait marks none and has
  * none. A row that was not read, or whose jobs do not read, is said as not known and never as none.

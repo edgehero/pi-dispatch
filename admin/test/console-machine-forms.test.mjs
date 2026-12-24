@@ -102,7 +102,7 @@ test("every form a machine's pages and those that change the fleet draw is sent 
   assert.deepEqual([...actions].sort(), [
     "cancel-active", "cancel-held", "cancel-queued", "console-restart", "egress-start", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-end", "fleet-upgrade-go-on", "fleet-upgrade-rerun", "fleet-upgrade-start", "fleet-upgrade-stop", "host-disk-clean", "host-doctor", "host-env-set", "host-image-adopt", "host-image-list", "host-image-pull", "host-leftover-remove", "host-log-read",
     "host-metrics-timer", "host-proxy-reload", "host-proxy-rules", "host-rename", "host-restart", "host-retire", "host-retire-gone", "host-setting-set", "host-upgrade", "host-venue-check", "queue-pause", "queue-resume", "receiver-restart", "sandbox-host-set",
-    "sandbox-pin", "triggers-copy", "valkey-listen",
+    "sandbox-pin", "start-now", "triggers-copy", "valkey-listen",
   ]);
 }));
 

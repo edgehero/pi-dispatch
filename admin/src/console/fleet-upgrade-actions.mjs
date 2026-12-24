@@ -181,6 +181,19 @@ export function onWords(record) {
   if (left[0]?.back) return [`It goes on putting ${left[0].name} back to ${left[0].from}, from this console. Nothing else is touched meanwhile.`];
   return [`It goes on to ${record.to} with ${left.map((m) => m.name).join(", ") || "resuming the queues"}, from this console.`, "At the end the queues run again, and jobs that waited start and spend."];
 }
+/**
+ * The machines whose worker this record still stops, as registry rows, null for one that was not read. A machine that runs the release
+ * it goes to is not stopped again, but for the late restart after an image it could only take on the new release.
+ */
+function stillStops(record, rows) {
+  const left = record.machines.filter((m) => m.state !== "done");
+  return (left[0]?.back ? left.slice(0, 1) : left).flatMap((m) => {
+    if (m.state !== "waiting" && !["image", "worker", "late-image", "late-restart"].includes(m.step)) return [];
+    const row = rows?.find((h) => h.name === m.name) ?? null;
+    const there = row !== null && row.version === (m.back ? m.from : record.to);
+    return there && !(m.lateImage && !m.back) ? [] : [{ name: m.name, row }];
+  });
+}
 const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   if (["done", "ended"].includes(r.state)) return { refusal: "It is over, so there is nothing to go on with. Start an upgrade again for the machines that are left. Nothing was changed." };
   if (r.state !== "stopped" && !got.stranded) return { refusal: "It does not stand still, so there is nothing to go on with. Nothing was changed." };
@@ -188,9 +201,10 @@ const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   const queues = pauses ? await ctx.a.fleetUpgrade.counts() : [];
   if (queues === null) return { refusal: "The queues could not be read just now, so nothing was changed. Try again.", status: 503 };
   const paused = queues.filter((q) => q.paused).map((q) => q.queue);
+  const stops = stillStops(r, await ctx.a.fleetUpgrade.rows().catch(() => null));
   return {
   next: (record) => (got.stranded ? record : goOn(record, pauses ? { paused } : {})), danger: false,
-  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r)],
+  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r), ...pausedCloseLines(stops.map((s) => s.row), `on ${stops.map((s) => s.name).join(", ")}`)],
   };
 });
 const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
@@ -229,6 +243,7 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
     summary: [
       `Put ${host} back to ${m.from}`,
       `It gets the job image of ${m.from}, then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,
+      ...(row.version === m.from ? [] : pausedCloseLines([row], "there")),
       ...(older.length > 0 ? [`${older.join(", ")} ${older.length === 1 ? "stays" : "stay"} on ${r.to}. A job queued there with something new waits until ${host} is upgraded again, or another machine takes it.`] : []),
       ...(m.own ? ["This console runs there and goes on with its newer code until you restart it. End this upgrade first: the older console does not know it."] : []),
       r.resumedAt === null ? "The queues stay paused, and the upgrade stands still again after it." : "Jobs on the other machines go on.",

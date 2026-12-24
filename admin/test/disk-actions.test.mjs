@@ -89,7 +89,7 @@ test("every action that stops a worker says how many sandboxes that wait it clos
     "worker-restart": { mode: "drained", deadlineMin: 30, exitCode: 75, manager: "systemd", jobs: [], jobsMore: 0 },
     rename: { to: "attic", bound: [], automations: 0, receiver: "none", console: false, manager: "systemd" },
     retire: { jobs: "none", deadlineMin: 30, bound: [], proxies: [], timer: false, receiver: false, console: false, manager: "systemd", failed: 0 },
-    upgrade: { packages: [{ name: "@edgehero/pi-dispatch", from: "5.8.1", to: "5.9.0" }], pi: null, undo: false, jobs: 0, deadlineMin: 30, receiver: "none", console: false, latest: null, last: null, stores: null },
+    upgrade: { packages: [{ name: "@edgehero/pi-dispatch", from: "5.8.1", to: "5.9.0" }], pi: null, undo: false, jobs: 0, deadlineMin: 30, receiver: "none", console: false, latest: null, last: null, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } },
   };
   const BODIES = { "host-restart": { host: "mini1" }, "host-rename": { host: "mini1", to: "attic" }, "host-retire": { host: "mini1" }, "host-upgrade": { host: "mini1", version: "5.9.0" } };
   const said = async (name, row) => {
@@ -132,6 +132,26 @@ test("every action that stops a worker says how many sandboxes that wait it clos
   const svc = { version: "5.9.0", self: () => null, consoleManaged: () => true, read: async () => ({ record: null }), rows: async () => rows, counts: async () => [], changing: async () => [], planWithStores: async () => ({ state: "planned", plan: PLANS.upgrade }), planImage: async () => null };
   const up = await act("fleet-upgrade-start").preview({ version: "5.9.0" }, { session: { name: "ann" }, a: { fleetUpgrade: svc } });
   assert.ok(up.summary.includes("2 sandboxes wait on them for an answer. This closes them. Their questions stay open, and an answer then starts a new run."), up.refusal ?? up.summary.join("\n"));
+  // Go on says it of the machines it still restarts, and Put back of the one it takes: never of one that runs that release already.
+  const machine = (name, over) => ({ name, from: "5.8.1", own: false, podman: false, reads: null, stores: null, failing: [], state: "waiting", step: "image", asked: null, back: false, lateImage: false, passed: [], notes: [], ...over });
+  const upgradeSaid = async (name, machines, { live = rows, ...body } = {}) => {
+    const record = { v: 1, id: "f".repeat(32), to: "5.9.0", by: "ann", at: 1, rev: 1, state: "stopped", phase: "machines", reason: "asked", tries: 0, pausedBefore: [], waits: null, resumedAt: null, endedAt: null, machines };
+    const out = await act(name).preview(body, { now: () => 5, session: { name: "ann" }, a: { fleetUpgrade: { ...svc, rows: async () => live, read: async () => ({ record }) } } });
+    assert.ok(out.summary, out.refusal);
+    return out.summary.join("\n");
+  };
+  const at = (name, version) => ({ name, version, jobs: [job(name, true)] });
+  const goOn = (machines, live) => upgradeSaid("fleet-upgrade-go-on", machines, { live });
+  assert.match(await goOn([machine("a"), machine("b", { state: "going", step: "worker" })], rows), /\n2 sandboxes wait on a, b for an answer\. This closes them\. Their questions stay open/);
+  assert.match(await goOn([machine("a", { state: "done", step: "doctor" }), machine("b", { state: "going", step: "worker" })], rows), /\n1 sandbox waits on b for an answer\. This closes it/, "a machine that is done is not restarted");
+  assert.match(await goOn([machine("a", { state: "going", back: true }), machine("b")], [at("a", "5.9.0"), at("b", "5.8.1")]), /\n1 sandbox waits on a for an answer/, "a machine that goes back is finished alone");
+  assert.match(await goOn([machine("a", { state: "going", step: "late-image", lateImage: true })], [at("a", "5.9.0")]), /\n1 sandbox waits on a for an answer/, "the late image restarts it once more");
+  for (const step of ["worker", "units", "console", "doctor"]) assert.doesNotMatch(await goOn([machine("a", { state: "going", step })], [at("a", "5.9.0")]), /for an answer/, `${step}: it runs the release already`);
+  for (const step of ["units", "console", "doctor"]) assert.doesNotMatch(await goOn([machine("a", { state: "going", step })], null), /for an answer/, `${step}: past its restart, read or not`);
+  for (const live of [null, []]) assert.match(await goOn([machine("a")], live), /\nWhether a sandbox waits on a for an answer could not be read/, "a machine that was not read is never none");
+  const back = (live) => upgradeSaid("fleet-upgrade-back", [machine("a", { state: "done", step: "doctor", stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } })], { live, host: "a" });
+  assert.match(await back([at("a", "5.9.0")]), /\n1 sandbox waits there for an answer\. This closes it\. Its question stays open/);
+  assert.doesNotMatch(await back([at("a", "5.8.1")]), /for an answer/, "it runs its old release already, so only its image goes back");
 });
 
 test("the images of a machine are kept ten minutes as it named them, a tick that landed is on them, and a row is read or said as not read", async () => {
