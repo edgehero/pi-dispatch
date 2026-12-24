@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyRoadmap } from "@edgehero/pi-dispatch/roadmap-plan";
 import { personsNow, placerOf } from "@edgehero/pi-dispatch/roadmap-store";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES, moveAsked } from "../src/console/roadmap-actions.mjs";
 import { asksHtml, roadmapChangedTab, whyWaits } from "../src/console/panels/roadmap-tab.mjs";
 import { makeRoadmapService } from "../src/roadmap-view.mjs";
@@ -45,7 +46,8 @@ function fakeRedis() {
       kv.set(keys[1], argv[2]);
       lists.set(keys[2], [argv[3], ...(lists.get(keys[2]) ?? [])].slice(0, Number(argv[4])));
       hashes.set(keys[3], new Map());
-      for (let i = 5; i < argv.length; i += 2) hashes.get(keys[3]).set(argv[i], argv[i + 1]);
+      for (let i = 6; i < argv.length; i += 2) hashes.get(keys[3]).set(argv[i], argv[i + 1]);
+      for (const ref of JSON.parse(argv[5])) h(keys[4]).delete(ref);
       return 1;
     },
   };
@@ -104,9 +106,19 @@ test("attack, several taken out at once and put back; a reorder in Now and its U
   await w.act(out.undo.action, out.undo.body);
   assert.deepEqual(await w.counts(), []);
   const moved = await w.act("roadmap-move", { project: "web", ref: A(2), lane: "now", position: 1 });
-  assert.deepEqual(await w.counts(), [A(2)], "a person who orders an item in Now says so");
+  assert.deepEqual(await w.counts(), [], "an order inside Now is no word for the item");
+  const says = /^Drive still leaves it: nobody but the flow is known to have put it in Now, and ordering it there changes none of that\. Pin it, or move it into Now from another lane, to let drive start it$/;
+  assert.equal(moved.summary.filter((line) => says.test(line)).length, 1, "and the preview says so");
   await w.act(moved.undo.action, moved.undo.body);
-  assert.deepEqual(await w.counts(), [], "and taking that back takes their word back too");
+  assert.deepEqual(await w.counts(), []);
+  // An agent's token's order says no more; a move from another lane is the mover's, and then the preview has nothing to add.
+  const agent = { ...w.ctx, session: { role: "agent", name: "bot" } };
+  assert.equal((await w.act("roadmap-move", { project: "web", ref: A(2), lane: "now", position: 1 }, agent)).summary.filter((line) => says.test(line)).length, 1);
+  assert.deepEqual(await w.counts(), []);
+  await w.act("roadmap-move", { project: "web", ref: A(3), lane: "now" });
+  const own = await w.act("roadmap-move", { project: "web", ref: A(3), lane: "now", position: 1 });
+  assert.deepEqual([await w.counts(), own.summary.some((line) => says.test(line))], [[A(3)], false]);
+  assert.equal((await w.act("roadmap-move", { project: "web", ref: A(1), lane: "next" })).summary.some((line) => says.test(line)), false, "nor of an item that leaves Now");
 });
 
 test("a person's own item, taken out by the flow and put back by What changed's Undo, is that person's again", async (t) => {
@@ -155,6 +167,8 @@ test("why a request waits: each kind by its own words, and what the switches all
   const drop = { kind: "drop", from: "later", to: "notPlanned" };
   assert.notEqual(whyWaits(into, three), whyWaits(into, wide));
   assert.equal(whyWaits({ ...into, because: "now-full" }, wide), "Now is at its limit, so this one waits for you");
+  assert.equal(whyWaits({ ...drop, because: "in-work" }, wide), "a job is queued or running for it, or a question on it is open, so the flow may not take it away");
+  assert.equal(whyWaits({ ...drop, because: "work-unread" }, wide), "what is being worked could not be read, so the flow left it where it is");
   assert.equal(whyWaits(drop, wide), "it was asked before the flow could make it alone");
   assert.equal(whyWaits({ ...drop, from: "now" }, { alone: [...three.alone, "drop"] }), "it stands in Now, which the flow may not move an item out of alone", "a drop out of Now needs both switches");
   for (const settings of [three, wide, {}, null]) for (const request of [into, drop, { kind: "out-of-now", from: "now", to: "next" }, { kind: "goals" }]) assert.doesNotMatch(whyWaits(request, settings), /never/, JSON.stringify([settings, request]));
@@ -165,4 +179,12 @@ test("an item of Now nobody wrote down who placed: a person's as before while th
   const REF = "github:acme/web#1";
   for (const placed of [undefined, { [REF]: "unrecorded" }]) assert.deepEqual([draw(placed, ["reorder"]), draw(placed, ["into-now", "out-of-now"])], ["person", "unrecorded"], JSON.stringify(placed));
   for (const alone of [["reorder"], ["into-now", "out-of-now"]]) assert.deepEqual([draw({ [REF]: "roadmap-job" }, alone), draw({ [REF]: "person" }, alone), draw({ [REF]: "made-up" }, alone)], ["roadmap-job", "person", "unknown"]);
+});
+
+test("an agent's copy of a request says why it waits in the closed words, and no other word of it", () => {
+  const request = (because) => ({ kind: "drop", ref: A(1), from: "now", to: "notPlanned", why: "a stranger's text", ...(because && { because }) });
+  const because = ["now-full", "in-work", "work-unread", "a stranger's text", undefined];
+  const copy = agentReadProjection({ roadmap: { current: null, proposal: { basis: null, at: null, requests: because.map(request) } } });
+  assert.deepEqual(copy.roadmap.proposal.requests.map((r) => r.because), ["now-full", "in-work", "work-unread", undefined, undefined]);
+  assert.doesNotMatch(JSON.stringify(copy), /stranger/);
 });

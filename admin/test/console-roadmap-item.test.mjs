@@ -296,3 +296,18 @@ test("its project's measured cost is read from alloc:snapshot alone, through the
   assert.equal(await readPortfolioEvidence({ redis: { get: async () => null } }), null);
   assert.deepEqual(await readPortfolioEvidence({ redis: { get: async () => JSON.stringify({ v: 9 }) } }), { newer: true });
 });
+
+test("when an item starts is said from what the flow may do alone and from who put it in Now (#1363)", async () => {
+  const with_ = (d, roadmap, over = {}) => { Object.assign(d.snapshot.projects.projects[0].roadmap, roadmap); Object.assign(d.roadmap.current, over); return d; };
+  const starts = async (item, d) => text(panel((await page(item, d)).html, "p-wri-item"));
+  const wide = { alone: ["reorder", "into-now", "out-of-now"] };
+  assert.match(await starts(R(3), data()), /once it is in Now: a person moves it there, and the flow only asks to/);
+  assert.match(await starts(R(3), with_(data(), wide)), /once it is in Now: a person or the flow's own update moves it there, and drive starts none the flow put there/);
+  // In Now: drive is named only for one it may start.
+  const may = /not started yet: a person, its automation or drive starts it/;
+  const leaves = /not started yet: a person or its automation starts it; drive leaves it until it is pinned to Now, or moved into it from another lane/;
+  for (const [placer, words] of [["person", may], ["agent", may], ["job", may], ["resident", may], ["roadmap-job", leaves], ["unknown", leaves]]) assert.match(await starts(R(1), with_(data(), wide, { placed: { [R(1)]: placer } })), words, placer);
+  assert.match(await starts(R(1), with_(data({ pins: { [R(1)]: "now" } }), wide, { placed: { [R(1)]: "roadmap-job" } })), may, "a pin says it");
+  assert.match(await starts(R(1), data()), may, "an old roadmap, the switch off");
+  assert.match(await starts(R(1), with_(data(), wide)), leaves, "and on");
+});

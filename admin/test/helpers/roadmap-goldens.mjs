@@ -77,7 +77,7 @@ const working = () => {
 };
 
 /** Issue #1363: a goal of its own with a day, and a roadmap whose Now and Next are all forecast, #15 behind #9 on the forge. */
-const GOAL = (date = "2026-10-26") => ({ name: "Billing launch", date });
+const GOAL = (date = "2026-10-25") => ({ name: "Billing launch", date });
 const dated = () => {
   const roadmap = { ...ROADMAP, forecast: { [R(12)]: { start: "2026-10-08", days: 3 }, [R(9)]: { start: "2026-10-11", days: 2 }, [R(15)]: { start: "2026-10-13", days: 6 } } };
   return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts: { ...FACTS, items: FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)) } });

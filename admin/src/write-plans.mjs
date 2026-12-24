@@ -1369,7 +1369,9 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   if (widened.length > 0) lines.push(`the flow may now do alone: ${aloneWords(widened)}`);
   if (narrowed.length > 0) lines.push(`now waits for you: ${aloneWords(narrowed)}`);
   // Issue #1363: what a person should know before pi fills Now by itself, and before drive stops counting on an old record.
-  if (widened.includes("into-now")) lines.push(`Now still holds at most ${after.nowLimit}, a pinned item stays, and drive starts nothing the flow put there: only what you, an agent, a job or a resident put in Now, or what is pinned there`);
+  if (widened.includes("into-now")) lines.push(`Now still holds at most ${after.nowLimit}, a pinned item stays, and drive starts nothing the flow put there: only what you, an agent, a job or a resident put in Now, or what is pinned there; ordering an item inside Now does not count`);
+  if (widened.includes("drop")) lines.push("it may drop an item you placed too, unless you pinned it");
+  if (widened.includes("into-now") || widened.includes("drop")) lines.push("an item with a job queued or running, or a question open, is not dropped or taken out of Now this way: the flow asks");
   // Issue #1363: a change that only narrows what the flow may do applies at once, as a council's does (DES-COUNCIL-NARROWS-ALONE):
   // a mode no higher, limits no higher, nothing more it may do alone, the goals and the hour as they were. Anything else, a goal
   // changed included, waits for a person's Confirm. A roadmap that had no block is no narrowing: its first block may start it.

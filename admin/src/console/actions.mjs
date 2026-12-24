@@ -4677,9 +4677,10 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // the Apply that writes in a person's own folder.
 // Issue #1568: nor an answer taken off a task, nor what the task is done by: a page a job wrote never asks to be allowed to ask again,
 // nor to be judged by less.
-// Issue #1363: nor a project's goal: the date is what its own work is measured against.
+// Issue #1363: nor a project's goal: the date is what its own work is measured against. Nor its roadmap's settings, whose switches
+// let the flow fill Now and drop an item by itself: a page a job wrote never asks for more of its own say.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

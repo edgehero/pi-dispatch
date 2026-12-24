@@ -23,6 +23,7 @@
 import { ROADMAP_LANE_NAMES, ROADMAP_PERSON_REFS_MAX, personItems, planPersonMove, planPersonPlaces, planProposalApply, planRequestApply, withoutRequest } from "@edgehero/pi-dispatch/roadmap-person";
 import { ROADMAP_LANES, ROADMAP_REF_RE, positionsOf } from "@edgehero/pi-dispatch/roadmap-plan";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
+import { personsNow } from "@edgehero/pi-dispatch/roadmap-store";
 import { ROADMAP_ITEMS_MAX, memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { ITEM_MAKE_AZURE_UNTESTED, ROADMAP_ASKS_MAX, itemsNamed, makeFieldsOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { html } from "./html.mjs";
@@ -317,6 +318,8 @@ export const ROADMAP_ACTIONS = [
         summary: [
           head,
           ...(one && placed && one.to !== null ? [`It then stands ${at(one)}`] : []),
+          // Issue #1363: ordering an item in Now says what comes first, not that drive may start it, and the preview says so where it matters.
+          ...(one && one.from === "now" && one.to === "now" && !personsNow(read.current, read.pins ?? {}, settings?.alone ?? null).has(one.ref) ? ["Drive still leaves it: nobody but the flow is known to have put it in Now, and ordering it there changes none of that. Pin it, or move it into Now from another lane, to let drive start it"] : []),
           ...(one ? [] : changes.slice(0, 12).map((c) => `${c.ref}: ${laneName(c.from)} to ${laneName(c.to)}${c.toAt !== null ? `, at ${c.toAt}` : ""}`)),
           ...(changes.length > 12 ? [`and ${changes.length - 12} more`] : []),
           ...planned.pinMoves.map((m) => (one ? (m.to === null ? "Its pin comes off with it" : `Its pin goes with it: pinned to ${laneName(m.to)}`) : m.to === null ? `${m.ref}'s pin comes off with it` : `${m.ref}'s pin goes with it, to ${laneName(m.to)}`)),

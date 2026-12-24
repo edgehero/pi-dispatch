@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { DRIVE_REASONS } from "@edgehero/pi-dispatch/roadmap-drive";
-import { DRIVE_WORDS, GOALS_FIELD_ID, ROADMAP_NEVER } from "../src/console/panels/roadmap-tab.mjs";
+import { DRIVE_WORDS, GOAL_FORM_ID, GOALS_FIELD_ID, ROADMAP_NEVER } from "../src/console/panels/roadmap-tab.mjs";
 import { ROADMAP_ALONE_DEFAULT } from "@edgehero/pi-dispatch/projects";
 
 // Issue #1363: How this roadmap is kept (`p-wrm-keep`, the WorkRoadmap card's), its settings as controls (the old RoadmapSettings
@@ -48,8 +48,8 @@ test("an operator's settings as controls: the mode, the limits and what the flow
   assert.match(form, /<b>Move items between Next and Later<\/b><small>up to 3 an update<\/small><\/span><label class="wf-sw"><input type="checkbox" name="alone-next-later" aria-label="Move items between Next and Later" checked><\/label>/);
   assert.match(form, /<b>Add new items to Later<\/b><\/span><label class="wf-sw"><input type="checkbox" name="alone-add-later" aria-label="Add new items to Later"><\/label>/, "unticked where the settings leave it out");
   // Issue #1363: into Now and out of it are one switch, and a drop another, both off until a person switches them on.
-  assert.match(form, /<b>Move items into or out of Now<\/b><small>Now holds at most 2, and drive starts none it put there itself<\/small><\/span><label class="wf-sw"><input type="checkbox" name="alone-now" aria-label="Move items into or out of Now"><\/label>/);
-  assert.match(form, /<b>Drop an item to Not planned<\/b><small>with its reason; you can move it back<\/small><\/span><label class="wf-sw"><input type="checkbox" name="alone-drop" aria-label="Drop an item to Not planned"><\/label>/);
+  assert.match(form, /<b>Move items into or out of Now<\/b><small>Now holds at most 2; one being worked stays, and drive starts none the flow put there<\/small><\/span><label class="wf-sw"><input type="checkbox" name="alone-now" aria-label="Move items into or out of Now"><\/label>/);
+  assert.match(form, /<b>Drop an item to Not planned<\/b><small>with its reason, also one you placed; a pinned one and one being worked stay, and you can move it back<\/small><\/span><label class="wf-sw"><input type="checkbox" name="alone-drop" aria-label="Drop an item to Not planned"><\/label>/);
   assert.match(form, /<b>Change the goals<\/b><small>[^<]+<\/small><\/span><span class="wf-sys__l">never alone<\/span>/);
   assert.equal(form.split("never alone").length, 2, "the goals alone are never the flow's");
   const wide = (await keep(data({ alone: ["reorder", "into-now", "out-of-now", "drop"] }))).panel;
@@ -63,8 +63,11 @@ test("an operator's settings as controls: the mode, the limits and what the flow
   assert.match(panel, /<dt>Runs<\/dt><dd><span>by <a class="link" href="\/automation\/triggers\/4">[^<]+<\/a> \(<span class="code">0 6 \* \* \*<\/span>\); every day at 06:00 UTC, and 15 minutes after a failed or parked run of it, or an item on its lanes closed on the forge<\/span>/);
   assert.match(panel, /<dt>Flow<\/dt><dd><span><span class="code">roadmap-keeper<\/span> in <span class="code">\/srv\/roadmaps\/web<\/span>, on <span class="code">openrouter\/anthropic\/claude-haiku-5-5<\/span><\/span>/);
   assert.match(panel, /<dt>Pinned issue<\/dt>/);
-  // The goals: a form of their own in a fold, which Edit goals opens by its id; saved with a Confirm, never at once, or cleared.
-  assert.match(html, new RegExp(`<a class="link" href="#${GOALS_FIELD_ID}">Edit goals</a>`));
+  // The words the flow steers by: a form of their own in a fold, which the link under them opens by its id; saved with a Confirm,
+  // never at once, or cleared. Edit goals, beside the goal's heading, opens the goal's own form.
+  assert.match(html, new RegExp(`<a class="link" href="#${GOALS_FIELD_ID}">Change these words</a>`));
+  assert.match(html, new RegExp(`<a class="link" href="#${GOAL_FORM_ID}">Edit goals</a>`));
+  assert.match(html, new RegExp(`<details class="wf-fold" id="${GOAL_FORM_ID}">`));
   assert.match(panel, new RegExp(`<details class="wf-fold" id="${GOALS_FIELD_ID}"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"></use></svg><b>Your goals</b><span>set: the flow steers by them</span></summary>`), "folded, the side column no longer than the lanes");
   const goals = /<form class="act wf-cardform" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><div class="field"><label for="wrm-goals-box">Your goals<\/label>[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
   assert.ok(goals.includes("Stable exports for the billing launch on 15 Jan.") && goals.includes("Save goals"), "the goals in their box, saved with a Confirm");

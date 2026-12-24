@@ -97,7 +97,7 @@ const long = () => ({
 // Goals (issue #1363): the billing launch, one goal api and billing share, a week after the last forecast on its path; and web's own.
 const goals = () => {
   const on = (project, goal, roadmap) => ({ project, goal, roadmap });
-  const rows = [on("api", { name: "Billing launch", date: "2026-11-02" }, api()), on("web", { name: "New checkout", date: "2026-10-23" }, web()), on("billing", { name: "Billing launch", date: "2026-11-02" }, billing()), on("docs", null, docs())];
+  const rows = [on("api", { name: "Billing launch", date: "2026-11-01" }, api()), on("web", { name: "New checkout", date: "2026-10-23" }, web()), on("billing", { name: "Billing launch", date: "2026-11-01" }, billing()), on("docs", null, docs())];
   const forecast = { [API(131)]: { start: "2026-10-08", days: 2 }, [API(140)]: { start: "2026-10-10", days: 4 }, [API(163)]: { start: "2026-10-13", days: 1 }, [BILL(270)]: { start: "2026-10-14", days: 12 } };
   for (const { roadmap } of rows) for (const lane of ["now", "next"]) for (const r of roadmap.current.roadmap.lanes[lane]) if (forecast[r]) roadmap.current.roadmap.forecast[r] = forecast[r];
   return {

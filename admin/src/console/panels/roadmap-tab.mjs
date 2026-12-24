@@ -48,6 +48,7 @@ export const ROADMAP_TAB_WORDS = Object.freeze({
   goalViewer: "The flow steers by goals a person wrote; they are shown to operators.",
   goalNone: "No goals are written for the flow: it keeps the roadmap from the items alone.",
   goalsHead: "What the flow steers by",
+  goalsChange: "Change these words",
   editGoals: "Edit goals",
   lanesTitle: "Now, Next, Later",
   marks: "the issue's title in bold; the flow's reason; pi-dispatch's facts",
@@ -179,19 +180,20 @@ export function roadmapGoal(view) {
   if (m.project === null) return card({ title: W.goalTitle, body: say(`No project ${m.id}.`, html`projects.json names no project ${m.id}. <a class="link" href="${hrefOf("projects")}">See every project</a>.`) });
   const states = statesHtml(view, m);
   const goals = typeof m.settings?.goals === "string" && m.settings.goals !== "" ? m.settings.goals : null;
-  const words = goals === null ? note(W.goalNone) : m.operator ? html`<h3 class="wf-h4">${W.goalsHead}</h3>${goals.split("\n").filter((l) => l.trim() !== "").map((l) => html`<p class="gps__goal">${l}</p>`)}` : note(W.goalViewer);
+  const words = goals === null ? note(W.goalNone) : m.operator ? html`<h3 class="wf-h4">${W.goalsHead}</h3>${goals.split("\n").filter((l) => l.trim() !== "").map((l) => html`<p class="gps__goal">${l}</p>`)}${m.act ? note(html`<a class="link" href="${`#${GOALS_FIELD_ID}`}">${W.goalsChange}</a>`) : null}` : note(W.goalViewer);
   const own = goalOf(view);
   // Its heading as the card's, "Goal: the billing launch, 15 Jan"; its name is a person's words, which a viewer's page leaves out.
   const title = own === null ? W.goalTitle : `${W.goalTitle}${m.operator && own.goal.name !== null ? `: ${own.goal.name}` : ""}, ${goalDays(own.goal, m.now)}`;
   const shared = own === null || own.goal.projects.length < 2 ? null : note(`Shared with ${own.goal.projects.filter((id) => id !== m.id).join(", ")}: one goal, by its name.`);
   const lines = own === null ? note(m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, operator: m.operator, parts: ROADMAP_PARTS })}${shared}`;
-  const form = m.act ? fold(own === null ? GOAL_DATE_WORDS.set : GOAL_DATE_WORDS.change, "its name and its day", projectGoalForm({ id: m.id, goal: m.project.goal ?? null, prefix: "wrm" })) : null;
+  const form = m.act ? fold(own === null ? GOAL_DATE_WORDS.set : GOAL_DATE_WORDS.change, "its name and its day", projectGoalForm({ id: m.id, goal: m.project.goal ?? null, prefix: "wrm" }), { attrs: html` id="${GOAL_FORM_ID}"` }) : null;
   // How far it is: what closed in the last 14 days against that and what is open on Now, Next and Later, under the filter.
   const open = ["now", "next", "later"].reduce((a, lane) => a + m.lanes[lane].filter((i) => !i.closed).length, 0);
   const done = m.done.length + m.closed.length;
   const of = done + open;
-  const prog = m.roadmap === null || of === 0 ? null : html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${`${done} of ${of} done`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((done / of) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${done} of ${of} done</small></div>${note(`${done} closed in the last ${ROADMAP_DONE_DAYS} days, ${open} open on Now, Next and Later${m.repo === null ? "" : ` of ${m.short(m.repo)}`}.`)}`;
-  const edit = m.act && m.settings !== null ? html`<a class="link" href="${`#${GOALS_FIELD_ID}`}">${W.editGoals}</a>` : null;
+  const prog = m.roadmap === null || of === 0 ? null : html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${`${done} of ${of} on the roadmap closed`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((done / of) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${done} of ${of} closed</small></div>${note(`The roadmap: ${done} closed in the last ${ROADMAP_DONE_DAYS} days, ${open} open on Now, Next and Later${m.repo === null ? "" : ` of ${m.short(m.repo)}`}.`)}`;
+  // Beside the goal's heading it opens the goal's own form; the words the flow steers by have their link under them.
+  const edit = m.act ? html`<a class="link" href="${`#${GOAL_FORM_ID}`}">${W.editGoals}</a>` : null;
   return card({ title, end: edit, body: html`${states}${prog}${lines}${form}${m.settings === null || m.unreadable ? null : words}` });
 }
 
@@ -546,6 +548,8 @@ export const WHY_WAITS = Object.freeze({
 /** Why this request waits, on a roadmap whose flow may do `settings.alone` by itself (issue #1363). */
 export function whyWaits(request, settings) {
   if (request.because === "now-full") return "Now is at its limit, so this one waits for you";
+  if (request.because === "in-work") return "a job is queued or running for it, or a question on it is open, so the flow may not take it away";
+  if (request.because === "work-unread") return "what is being worked could not be read, so the flow left it where it is";
   const alone = Array.isArray(settings?.alone) ? settings.alone : [];
   if (request.kind === "drop" && request.from === "now" && alone.includes("drop") && !alone.includes("out-of-now")) return "it stands in Now, which the flow may not move an item out of alone";
   if (alone.includes(request.kind)) return "it was asked before the flow could make it alone";
@@ -722,8 +726,8 @@ const ALONE_ROWS = Object.freeze([
   ["add-later", "Add new items to Later", null],
   // Issue #1363: off until a person switches them on. Into Now and out of it are one switch: an update that could only fill Now, or
   // only empty it, would leave it at its limit or bare.
-  ["now", "Move items into or out of Now", (r) => `Now holds at most ${r.nowLimit}, and drive starts none it put there itself`, ROADMAP_ALONE_NOW],
-  ["drop", "Drop an item to Not planned", () => "with its reason; you can move it back"],
+  ["now", "Move items into or out of Now", (r) => `Now holds at most ${r.nowLimit}; one being worked stays, and drive starts none the flow put there`, ROADMAP_ALONE_NOW],
+  ["drop", "Drop an item to Not planned", () => "with its reason, also one you placed; a pinned one and one being worked stay, and you can move it back"],
 ]);
 /** Whether `alone` holds everything a row's switch stands for. */
 const rowOn = ([key, , , kinds = [key]], alone) => kinds.every((kind) => alone.includes(kind));
@@ -736,7 +740,7 @@ export const ROADMAP_NEVER = Object.freeze([
   "Close, edit or label an issue, or set a milestone: a label is a forge event that can start runs",
   "Merge or approve anything (CONST-MERGE-NEVER-AUTOMATIC)",
   "Move an item a person pinned",
-  "Start an item it put in Now itself: drive leaves it until you pin it to Now or move it there",
+  "Start an item it put in Now itself: drive leaves it until you pin it to Now, or move it into Now from another lane; ordering it inside Now is neither",
   "Start a run outside drive, or past the Now limit",
 ]);
 /** Drive's words after the last update: what it would start, or why nothing (`roadmap-drive.mjs`'s closed reasons). */
@@ -745,7 +749,7 @@ export const DRIVE_WORDS = Object.freeze({
   "now-empty": "nothing: Now is empty",
   "now-full": "nothing: Now already holds as many items being worked as its limit",
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
-  "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
+  "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now, or moved into it from another lane",
   "waits-for-blockers": "nothing yet: the first item in Now it could start waits for what blocks it to close",
   "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
@@ -763,13 +767,15 @@ const DRIVE_START_WORDS = Object.freeze({
   blocked: "not started: what blocks it is not closed",
   busy: "not started: it is being worked",
   "now-full": "not started: Now already holds as many items being worked as its limit",
-  claimed: "not started: it was started once since it entered Now",
+  claimed: "not started: drive started it once already since somebody last moved it into Now",
   unrecorded: "not started: the audit file could not be written",
   unread: "not started: the forge or Valkey could not be read",
   refused: "not started",
 });
 
-/** The goals' fold, which Edit goals on the goal panel opens, and the box in it. */
+/** The goal's form on the goal panel, which Edit goals beside its heading opens. */
+export const GOAL_FORM_ID = "wrm-goal-form";
+/** The fold of the words the flow steers by, which the link under them on the goal panel opens, and the box in it. */
 export const GOALS_FIELD_ID = "wrm-goals";
 const GOALS_BOX_ID = "wrm-goals-box";
 /** The limits as a row each: the setting, its words, what it bounds, and the projects file's bounds. */
@@ -851,7 +857,7 @@ function driveHtml(m) {
   const toGo = bar.met ? "met: real starts may be switched on" : `real starts open at ${DRIVE_BAR.same} of the last ${DRIVE_BAR.compared} the same${left > 0 ? `; ${left} more start${left === 1 ? "" : "s"} to compare` : `; ${DRIVE_BAR.same - same} more the same to go`}`;
   // Issue #1363: the bar, its two facts and the switches stand open; the record behind them is folded, so the side column
   // stays about as long as the lanes beside it.
-  const record = html`${props([lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${rows}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin.")}`;
+  const record = html`${props([lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${rows}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin, or for somebody to move it into Now from another lane.")}`;
   return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would]])}${note("Anyone of the project, an agent included, may switch real starts on at the bar, or off.")}${acts}${fold("Drive's record", `${same} of the last ${compared.length} the same`, record)}`;
 }
 
@@ -891,7 +897,7 @@ export function roadmapKeep(view) {
   const limits = html`<ul class="setl">${LIMIT_ROWS.map(([name, words, sub, min, max]) => html`<li class="setr"><span><b>${words}</b><small>${sub}</small></span>${box(name, r[name], words, min, max)}</li>`)}</ul>`;
   const settings = html`<form class="act wf-cardform" data-action="roadmap-settings" data-at-once autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${modes}${note(`${mode.word}: ${mode.what}.`)}<h3 class="wf-h4">Limits</h3>${limits}${fold(W.aloneTitle, `${ALONE_ROWS.filter((row) => rowOn(row, alone)).length} of ${ALONE_ROWS.length} switched on`, html`${rows}${note("Anything it may not change alone waits for you under Waiting for you, or for the project's council when roadmap is in its mandate.")}`)}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], label: "Preview changes", icon: "eye" })}</div>${note("Narrowing (a lower mode or limit, a box unticked) applies at once, with its Undo; widening waits for your Confirm.")}</form>${fold(W.runsTitle, runsSub(m), props(runs))}`;
   const goalsForm = html`<form class="act wf-cardform" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Your goals", id: GOALS_BOX_ID, control: ui.textarea({ id: GOALS_BOX_ID, name: "goals", value: typeof r.goals === "string" ? r.goals : "", rows: 4, maxlength: 600 }), hint: "Up to 600 characters, in a few lines. The flow steers by them and may only propose a change." })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Save goals", icon: "done" })}${view.chatDeclared === true ? ui.btn({ kind: ["ghost", "sm"], label: "Draft them with the fleet chat", href: "/chat", icon: "comment", say: `Draft the goals of ${m.id}'s roadmap. Ask me first what it should reach, by when, and what comes first.` }) : null}</div></form>${typeof r.goals === "string" && r.goals !== "" ? ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["clearGoals", "true", "json"]], label: "Clear the goals", kind: ["sm", "ghost"] }) : null}`;
-  // Folded, as the drive's record is: Edit goals on the goal panel opens it by its id (the console script's openNamedFold).
+  // Folded, as the drive's record is: the link under the words on the goal panel opens it by its id (the console script's openNamedFold).
   const goals = fold("Your goals", typeof r.goals === "string" && r.goals !== "" ? "set: the flow steers by them" : "none yet", goalsForm, { attrs: html` id="${GOALS_FIELD_ID}"` });
   return card({ title: W.keepTitle, end, body: html`${settings}${goals}${driving}${chat}${never}` });
 }

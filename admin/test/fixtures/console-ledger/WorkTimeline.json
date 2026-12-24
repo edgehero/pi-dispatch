@@ -1,7 +1,7 @@
 {
   "card": "WorkTimeline",
   "pr": 1363,
-  "words": "7788bab300d48d3b924e01e93a18b24fb377e768285cf7598008b7e86a7daf4e",
+  "words": "92f9e4786eb96bb4429a0d55f49cf2851e2b55e8f3613f0748e3bc29e091159c",
   "elements": [
     {"el":"p-wtl-chart","kind":"panel","status":"new","source":"admin/src/console/panels/projects-timeline.mjs#timelineChart","golden":["projects-timeline.operator","projects-timeline.viewer","panels/projects-timeline-working.operator","panels/projects-timeline-working.viewer","panels/projects-timeline-goals.operator"],"shows":["Every project","<svg class=\"gt\" id=\"wtl-gt\""],"reason":"The chart's title is Every project, and its range To the goal only where a project has one, else To the end. Over it the project filter and Only what is blocked or parked, each a link; under it the legend, the card's one line led by whatever the drawing leaves out (a bar cut at the edge of the weeks drawn, an item outside them, the rows past its bounds), and, folded, how the bars are drawn and the same facts as two tables. It draws at most 16 weeks, 12 items a band and 96 in all."},
     {"el":"p-wtl-path","kind":"panel","status":"new","source":"admin/src/console/panels/projects-timeline.mjs#timelinePath","golden":["panels/projects-timeline-goal.operator","panels/projects-timeline-goals.operator","panels/projects-timeline-goals.viewer"],"shows":["7 days of slack.","api#131"],"reason":"One goal has the card's title and lines; several share the panel, the earliest day first, each with its lines. Where no project has a goal the panel says how one is set."},

@@ -21,6 +21,7 @@ import { hrefOf } from "../addresses.mjs";
 import { WORK_FORGE_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { ITEM_COST_DAYS } from "@edgehero/pi-dispatch/portfolio-evidence";
+import { personsNow } from "@edgehero/pi-dispatch/roadmap-store";
 import { workSpentTail } from "../../work-view.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
@@ -230,10 +231,14 @@ function startsWords(x) {
   if (x.lane === "notPlanned") return "not while it is Not planned";
   if (x.lane === "now") {
     if (it?.status?.running?.length > 0) return `being worked now${drive}`;
-    return `${it?.blockers.length > 0 ? "once what blocks it closes" : "not started yet: a person, its automation or drive starts it"}${drive}`;
+    // Issue #1363: one only the flow put there is not drive's to start, so the page never says that it is.
+    const counts = personsNow(m.read?.current ?? null, m.read?.pins ?? {}, m.settings?.alone ?? null).has(x.ref);
+    const starts = counts ? "not started yet: a person, its automation or drive starts it" : "not started yet: a person or its automation starts it; drive leaves it until it is pinned to Now, or moved into it from another lane";
+    return `${it?.blockers.length > 0 ? "once what blocks it closes" : starts}${drive}`;
   }
   const forecast = it?.forecast ? `from ${it.forecast.start}, ${it.forecast.days} day${it.forecast.days === 1 ? "" : "s"}, the flow's forecast; ` : "";
-  return `${forecast}once it is in Now: a person moves it there, and the flow only asks to`;
+  const flows = Array.isArray(m.settings?.alone) && m.settings.alone.includes("into-now");
+  return `${forecast}once it is in Now: ${flows ? "a person or the flow's own update moves it there, and drive starts none the flow put there" : "a person moves it there, and the flow only asks to"}`;
 }
 
 /** A request on the item that waits for a person, with what the project's council made of it; null where none does. */

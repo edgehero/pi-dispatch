@@ -77,6 +77,7 @@ export function slackWords({ got }) {
   if (got === null) return null;
   switch (got.state) {
     case "reached": return "nothing left to do";
+    case "idle": return "nothing in Now or Next";
     case "slack": return got.days === 0 ? "no slack left" : `${plural(got.days, "day")} of slack`;
     case "late": case "past": return `${plural(got.days, "day")} late`;
     case "dates": return "no one day";
@@ -98,6 +99,7 @@ export function missingWords({ got }, short) {
     links.length > 0 ? `What blocks ${refs(links)} was not read whole.` : null,
     blockers.length > 0 ? `${refs(blockers)} ${blockers.length === 1 ? "waits" : "wait"} for ${named([...new Set(blockers.flatMap((row) => row.on))].map(short))}, which no read of the goal's projects holds.` : null,
     project("none").length > 0 ? `${named(project("none"))} ${project("none").length === 1 ? "keeps" : "keep"} no roadmap, so what the goal needs there is not known.` : null,
+    project("items-unread").length > 0 ? `The open items of ${named(project("items-unread"))} were not read whole, so what is left there is not known.` : null,
     project("unread").length > 0 ? `The roadmap of ${named(project("unread"))} could not be read.` : null,
   ].filter(Boolean);
 }
@@ -108,6 +110,7 @@ function slackSentence(g, { now }) {
   const words = slackWords(g);
   const bold = `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
   if (got.state === "unknown") return ["The slack is not known.", null];
+  if (got.state === "idle") return [bold, `${plural(got.open, "item")} ${got.open === 1 ? "is" : "are"} open elsewhere in its projects; the goal counts one once it stands in Now or Next.`];
   if (got.state === "dates") return ["No one day.", `${g.projects.length === 2 ? "Its two projects" : "Its projects"} say ${goalDays(g, now)}, so no slack is counted until they say the same.`];
   if (got.state === "late") return [bold, `The last forecast on its path ends after ${goalDays(g, now)}.`];
   if (got.state === "past") return [bold, `${goalDays(g, now)} went by with ${plural(got.path.length, "item")} still open.`];
@@ -140,11 +143,11 @@ export function goalLines(g, { now, short, waits, operator, then = false, parts 
   const table = g.got.path.length === 0 ? null : fold(W.whole, plural(g.got.path.length, "item"), ui.tbl({
     label: "The path to the goal",
     stack: true,
-    heads: ["Item", "Project", "Its forecast ends", "Waits for"],
+    heads: ["Item", "Project", "Its last day", "Waits for"],
     rows: g.got.path.map((row) => [
       html`<span class="code">${row.ref}</span>`,
       html`<a class="link" href="${hrefOf("project-roadmap", { id: row.project })}">${row.project}</a>`,
-      row.end === null ? "no forecast" : `${dayText(dayMs(row.end), now)}${g.got.missing.some((m) => m.ref === row.ref && m.why === "forecast-passed") ? ", gone by" : ""}`,
+      row.end === null ? "no forecast" : `${dayText(dayMs(row.end - 1), now)}${g.got.missing.some((m) => m.ref === row.ref && m.why === "forecast-passed") ? ", gone by" : ""}`,
       row.after.length === 0 ? "-" : html`${row.after.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${short(ref)}</span>`)}`,
     ]),
   }));

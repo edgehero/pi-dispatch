@@ -7909,10 +7909,17 @@ test("issue #1363: the two switches of a roadmap's settings, off until a person 
   const held = () => JSON.parse(read(paths.projectsFile));
   const boxes = { project: "web", aloneSet: "1", "alone-reorder": true, "alone-next-later": true, "alone-add-later": true };
   for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("roadmap-settings", { ...boxes, "alone-now": true }, await c.cookieFor(token))).status, 403);
+  // Nor may a page a job wrote ask for them: refused on the server, and off the browser's list.
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const ask = await c.post("/api/act/roadmap-settings/preview", { ...boxes, "alone-now": true }, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+  assert.deepEqual([ask.status, PAGE_ASKABLE_ACTIONS.includes("roadmap-settings")], [403, false], ask.text);
+  assert.match(ask.json().error, /a kept page cannot ask for this action/);
   const wide = await c.both("roadmap-settings", { ...boxes, "alone-now": true, "alone-drop": true });
   assert.deepEqual([wide.preview.atOnce === true, wide.confirm.status], [false, 200], "widening waits for a Confirm");
   assert.match(JSON.stringify(wide.preview.summary), /move into and out of Now, drop to Not planned/);
   assert.match(JSON.stringify(wide.preview.summary), /drive starts nothing the flow put there/);
+  for (const said of [/ordering an item inside Now does not count/, /it may drop an item you placed too, unless you pinned it/, /a job queued or running, or a question open, is not dropped or taken out of Now this way: the flow asks/]) assert.match(JSON.stringify(wide.preview.summary), said);
   assert.deepEqual([held().version, held().projects[0].roadmap.alone], [5, ["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]]);
   const back = wide.confirm.json().change.inverse;
   const less = await c.act("roadmap-settings", boxes);
