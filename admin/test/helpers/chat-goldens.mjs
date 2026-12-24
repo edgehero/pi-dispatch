@@ -17,7 +17,7 @@ const VIEWER = Object.freeze({ id: "s-chat-goldens-viewer", name: "watcher", rol
 const MIN = 60_000;
 
 const ENTRY = Object.freeze({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" });
-const RUNNING = Object.freeze({ running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 420_000, holdMicros: 3_000_000 }, entry: ENTRY });
+const RUNNING = Object.freeze({ running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 3_000_000, heldMicros: 2_580_000, holdMicros: 3_000_000 }, entry: ENTRY });
 
 /** A proposal as `runTool` answers it: the change, why it waits, and its card's own rows (issue #1364). */
 const proposed = (action, body, why = "this action needs the person's confirm") => ({ kind: "proposal", action, body, why, card: cardFor(action, body, null) });
