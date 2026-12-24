@@ -562,7 +562,7 @@ test("the real runner to admission: a model outside the plan cools that one mode
 	const failure = parseExitProviderFailure(job.exitText);
 	assert.deepEqual(failure, { kind: "quota-exhausted" }, "no code, no provider and no reset: the model alone");
 	const world = workerQuotaWorld(() => at);
-	assert.equal(await world.runtime.observe(PLAN_JOB, { code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure: failure }, [{ ...ULTRA }]), undefined);
+	assert.deepEqual(await world.runtime.observe(PLAN_JOB, { code: 1, exitLineCode: 1, exitAuth: "verified", providerFailure: failure }, [{ ...ULTRA }]), { limitStands: true }, "a limit that names no connection is not ruled out, so a job that used its tools is not started again (issue #1592)");
 	assert.equal(world.redis.rows.size, 0, "nothing recorded for the connection");
 	assert.equal((await world.runtime.check(PLAN_JOB)).ok, true, "the connection stays admitted for the plan's other models");
 	const written = [];

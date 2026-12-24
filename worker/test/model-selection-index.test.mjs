@@ -90,7 +90,7 @@ test("signed safe quota can reselect only after successful observation and the e
 });
 
 test("unsafe tools, missing signed proof and generic throttles never grant a replacement", async () => {
-	for (const [patch, observation] of [[{ toolsStarted: true }, { quotaExhausted: true }], [{ replaySafe: undefined }, { quotaExhausted: true }], [{ exitAuth: "unverified" }, { quotaExhausted: true }], [{}, undefined]]) {
+	for (const [patch, observation] of [[{ replaySafe: undefined }, { quotaExhausted: true }], [{ exitAuth: "unverified" }, { quotaExhausted: true }], [{}, undefined]]) {
 		const f = fixture({ container: async () => ({ ...signedQuota, ...patch }), runtime: runtime({ observe: async () => observation }) });
 		await assert.rejects(f.run, { name: "InfraRetry" });
 		assert.equal((await readModelSelection(f.redis, f.id)).phase, "execution-possible");
@@ -98,6 +98,38 @@ test("unsafe tools, missing signed proof and generic throttles never grant a rep
 		try { await f.run(); } catch (error) { assert.ok(["DelayedError", "InfraRetry"].includes(error.name)); }
 		assert.ok(f.seen.filter((value) => value?.model).every((value) => value.model === "a"));
 	}
+});
+
+// Issue #1592: the case of the test above that moved. Its job used its tools and its limit is confirmed, so it ends on its
+// first attempt, where it used to be thrown for a second start.
+test("a limit after tools ends a random draw's job: no throw, no replacement, and the draw is finished as any ended run's", async () => {
+	const f = fixture({ container: async () => ({ ...signedQuota, toolsStarted: true, replaySafe: false }), runtime: runtime({ observe: async () => ({ quotaExhausted: true }) }) });
+	const result = await f.run();
+	assert.deepEqual([result.outcome, result.reason, result.model], ["failed", "subscription-limit-after-tools", "a"]);
+	const state = await readModelSelection(f.redis, f.id);
+	assert.equal(state.phase, "execution-possible", "no redraw is allowed");
+	assert.deepEqual(f.queued[MODEL_SELECTION_FINISH], { attempt: state.attempt, revision: state.revision });
+	assert.equal(await finishModelSelection(f.redis, f.id, { attempt: state.attempt, expectedRevision: state.revision }), true);
+	assert.equal(f.seen.filter((value) => value?.model).length, 1);
+});
+
+for (const [name, observe] of [
+	["the usage read fails", async () => { throw new Error("subscription usage unavailable after throttling"); }],
+	["the usage read confirms the limit", async () => ({ quotaExhausted: true })],
+]) test(`a limit after tools ran does not start the job again: ${name} (issue #1592)`, async () => {
+	let starts = 0, clock = NOW;
+	const f = fixture({
+		options: { now: () => clock },
+		container: async () => (++starts === 1 ? { ...signedQuota, toolsStarted: true, replaySafe: false } : { code: 0, aborted: false }),
+		runtime: runtime({ observe }),
+	});
+	let threw = false;
+	await f.run().catch(() => { threw = true; });
+	f.queued.attemptsMade = 1;
+	clock += 7 * 86_400_000; // past any wait for the limit
+	// The queue runs a job again only when its attempt threw: a returned result is its end.
+	if (threw) await f.run().catch(() => {});
+	assert.equal(starts, 1);
 });
 
 test("a crash stays pinned and a positive never-started runtime verdict restores selected phase", async () => {

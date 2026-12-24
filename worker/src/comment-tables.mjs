@@ -441,6 +441,12 @@ export const OPENSHELL_REFUSALS = Object.freeze({
  */
 export const PODMAN_RESTART_HOLD_EXPIRED = "podman-service-restart-hold-expired";
 
+/**
+ * The reason a job ends with when its subscription's limit was reached after it had used its tools, and it could not go on
+ * from a checkpoint (issue #1592). RETURNED by the processor, which posts the sentence itself.
+ */
+export const SUBSCRIPTION_LIMIT_AFTER_TOOLS = "subscription-limit-after-tools";
+
 // The infra-terminal sentence (issue #288). FIXED, never err.message: the message classes that reach
 // a failedReason carry host paths and library words (the #310 record), and for a local job this text
 // lands verbatim in the service log through the adapter's stdout fallthrough. The worker log already
@@ -465,6 +471,7 @@ export const FAILED_COMMENT_BY_REASON = Object.freeze({
 	[NETNS_KEEPER_CRASH_LOOP]: "Failed before it started: this worker's rootless network keeper (pi-dispatch-netns-keeper), which its Podman egress proxy needs, kept restarting while the job waited for it, so the job was retried and never run. Nothing was spent. Ask the operator to run `pi-dispatch doctor` on the worker and read the keeper's log (`journalctl --user -u pi-dispatch-netns-keeper.service`).",
 	// Issue #448 (gate round 2 of PR #473): the hold's own ending, so the comment names the cause and the fix.
 	[PODMAN_RESTART_HOLD_EXPIRED]: "Failed before it started: rootful Podman's service on this worker kept running with a containers.conf older than its files (or a file's change time stayed ahead of the host's clock) for an hour, so the job was held and never run. Nothing was spent. Ask the operator to restart it while no local job runs (`sudo systemctl restart podman.service`), then run the job again.",
+	[SUBSCRIPTION_LIMIT_AFTER_TOOLS]: "Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then run the job again when the limit has reset.",
 });
 
 /**

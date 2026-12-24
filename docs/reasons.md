@@ -1196,6 +1196,23 @@ the job again if every attempt was used. For a used-up quota, wait for the limit
 (for OpenRouter, the workspace budget or the key's limit), or list a fallback model for the trigger
 ([subscription-auth.md](subscription-auth.md)). See [durable-runs.md](durable-runs.md).
 
+### subscription-limit-after-tools
+
+The subscription the job's AI model runs on refused it for a limit, after the job had begun to work with its tools. Starting
+it again would do from the beginning what it may have done already: a second push, a second comment, a second deployment.
+So it ends here, and its record keeps what it cost. It ends like this when a fresh reading of the plan confirms the limit,
+and when nothing rules it out: the plan's usage could not be read, say, or the job image is too old to say whether a tool
+ran. When the reading shows room, the job is tried again as before. The issue is told:
+
+> Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not
+> started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then
+> run the job again when the limit has reset.
+
+What to do: look at what the job left (its branch, its pull request, its comments), then run it again when the limit has
+reset; the Models page shows the reset when the provider gave one. Set `run.recover` on the trigger, and such a job goes
+on from its last checkpoint by itself once the plan has room ([durable-runs.md](durable-runs.md)). See
+[subscription-auth.md](subscription-auth.md#a-limit-while-a-job-runs).
+
 ### container-exit-unknown
 
 The job's container ended with an exit code the runner never uses, so the worker could not tell what happened. A

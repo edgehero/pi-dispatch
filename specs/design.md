@@ -15302,6 +15302,13 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   `container-infra-exit`. **Code evidence**: worker/src/comment-tables.mjs -> FAILED_COMMENT_BY_PROVIDER_FAILURE;
   worker/src/start.mjs -> failedComment; worker/test/start-wiring.test.mjs, worker/test/reason-catalog.test.mjs.
 
+- **A returned failure that ends the job (2026-12-24, #1592)**: `subscription-limit-after-tools` is returned, so it
+  reaches the completed listener, as `recovery-failed` does. It pages once (`RETURNED_FAILURES`, also when the job lost
+  its lock after returning), its fixed sentence is its row of `FAILED_COMMENT_BY_REASON`, posted by the processor before
+  it returns, and a label job gets the ended receipt as `failed`. `recovery-failed` gets none, since the binding refuses
+  a recovery. **Code evidence**: worker/src/start.mjs -> pagesAsReturnedFailure; worker/src/terminal-receipt.mjs ->
+  endedDetails; worker/test/start-wiring.test.mjs, worker/test/terminal-receipt.test.mjs.
+
 - **Completed label-job receipts (#920 follow-up)**: the existing BullMQ `completed` listener posts
   `INT-FORGE-TERMINAL-RECEIPT` through the existing forge comment adapter. The pure eligibility/renderer checks the
   original poll delivery, route, target and actual queue job identity; it reads no model prose or artifact names.
@@ -25247,6 +25254,51 @@ read the row as invalid).
   which can name a host, a path or a credential, and no code that is not such a token. The longest token still fits
   the 120 characters `job_failed` keeps. **Code evidence**: worker/src/index.mjs -> `preparedCodeNote`;
   worker/test/model-failover.test.mjs.
+- **A limit after the tools ran (2026-12-24, #1592)**: `observe` answered `quotaExhausted` or nothing, a usage read
+  that failed threw, and index.mjs turned both into a retry from the beginning. `observe` now has a third answer,
+  `limitStands`: a limit of a connection of the attempt that is confirmed on an auxiliary route, or that nothing rules
+  out (the binding is another one by now, the fresh reading names no state, the refusal could not be recorded, a used-up
+  quota with no code or no provider named). It grants no random draw another candidate, which stays `quotaExhausted`
+  alone. A reading of `available` is the only one that answers nothing for a limit on a route with a usage read. It is
+  judged as admission judges it, for each model the attempt could call (`statusForModel`): a used-up Fable week is no
+  limit of an Opus 5.5 job, and only the root's own model confirms the root's limit. A throttle that names no connection
+  stays no evidence, and so does one on a route with no usage read: there only a used-up quota counts as a limit.
+  Another binding is another connection, sign-in, account group, owner, adapter or policy row (`sameBinding`): its plan
+  says nothing of the one that refused, so the limit is not ruled out, nothing is recorded, and the job ends. A token
+  renewed during the run is none of these, so the reading, the refusal and a trial's settlement go under the sign-in as
+  it is now. (`settleTrial` compared the generation, which left the trial of a renewed token used, and the plan shut
+  until its next retest.) The generation cannot tell the two apart, since a sign-in and a renewal both raise it, and
+  neither can the account group, which a sign-in keeps for the quota stored under it. So `login` writes a random id of
+  the sign-in beside the credential, and a renewal keeps it (`signInIdOf`). The same account signed in again has another
+  id too: nothing tells it from another account, so that job ends as well, which is the safe side. A credential of an
+  older release has no id: none on both sides is the same sign-in, one on one side alone is not. The id counts only at
+  the generation it was written with, because an older release copies the field when it signs in or renews and raises
+  the generation: its sign-in then reads as one with no id, never as the one before it. Who compares it: `observe` and
+  `settleTrial`, through `sameBinding`, against the sign-in its container was started under. Who does not: `extend` and
+  `current`, so a running job, a resident and a run that slept go on after a new sign-in, which is the remedy where a
+  renewal was refused; `validate`, which compares the generation itself right before the container, and that is
+  stricter; `releaseUnstartedTrial`, which only undoes the attempt's own claim. So after a sign-in to another account a
+  job that runs may go on under that account, as before this change. Its next limit is then neither recorded nor ruled
+  out, so a job that used its tools ends. The id stays in the worker: no published status, record, log line, job data,
+  container or drop holds it. Rejected: a new account group per sign-in, which would lose the stored quota of the
+  account that signs in again; asking the vendor which account it is, which the store never keeps. `limitMayRepeatTools`
+  (`subscription-limit.mjs`) says whether another start could repeat work: `toolsStarted` must be `false` to say no,
+  except for the three jobs whose container runs no agent session (a council, a draft of a task, a model pool check).
+  Where it could, index.mjs takes each of its steps (the model attempt, the reading, the redraw, the cooldown) whatever
+  the one before did, so a failed one cannot throw the result away, and logs the first fault as
+  `provider_failure_unrecorded` with a fixed word. The processor is told by a closure set after the dependencies'
+  spread, never by a field of the container's answer. It RETURNS the end, for the reason a recovery returns
+  `recovery-failed`: a throw is what the queue retries. So what the failed listener does for a throw is done elsewhere:
+  the processor posts the comment and closes the approval the job ran on, and start.mjs pages and posts the ended
+  receipt (`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`). A scheduled job whose completion the queue then refused is handed
+  back to run again: the lost-lock gate takes this one `failed` record as the attempt's end (`failedEnds`), for a record
+  this build reads. Rejected: `UnrecoverableError`, which would skip the settled result and its record's usage; the same
+  in `recordVerdict`, which the failed listener shares and which would then page nobody. **Code evidence**:
+  worker/src/subscription-limit.mjs; worker/src/run-history.mjs -> makeSettledRecord; worker/src/auth-connections.mjs ->
+  signInIdOf, login; worker/src/subscription-runtime.mjs -> observe, sameBinding; worker/src/index.mjs (the verified
+  exit 1); worker/src/processor.mjs -> notQueued; worker/test/subscription-limit.test.mjs,
+  worker/test/subscription-runtime.test.mjs, worker/test/subscription-usage.test.mjs,
+  worker/test/subscription-retest.test.mjs, worker/test/subscription-sign-in.test.mjs, worker/test/lost-lock.test.mjs.
 - **Quota reserve (2026-11-22, #1008)**: `check()` judges `PI_QUOTA_RESERVE_PERCENT` right after `quota.admit`
   succeeds, on Claude routes, against the status admission returned (already narrowed to the route's windows by
   `statusForModel`), through one exported rule, `quotaReserveBlock`, which doctor's lines use too. After admission, so
@@ -28916,3 +28968,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
+| 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A limit after the tools ran": the third answer of `observe`, who may repeat work, why the end is returned, what another binding is, a sign-in's own id and who compares it, and how a scheduled job that stalled after it stays ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**, NEW bullet "A returned failure that ends the job". **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a safe retry still needs proof that no tool ran, so no switch and no redraw is lost. |

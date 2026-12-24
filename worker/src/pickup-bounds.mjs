@@ -191,6 +191,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"local-event-unavailable": "a command a forge event starts",
 		"local-event-wrong-worker": "a command a forge event starts",
 		...Object.fromEntries(["council", "dispatcher-workflow", "model-pool-check", "package-canary", "question-grouping", "task-draft", "watch", "merge-review"].map((what) => [`job-image-${what}-unsupported`, "the deployment's own jobs, on an image from before them"])),
+		"subscription-limit-after-tools": "a job that ran, and met its subscription's limit after its tools did (issue #1592)",
 		// A dated request that another event, or its own item, changed after it was asked.
 		...Object.fromEntries(["duplicate", "replaced", "label-removed", "cancelled", "item-gone", "unreadable", "joined", "trigger-gone"].map((what) => [`deferred-start-${what}`, "a dated request that changed while it waited"])),
 		// A rule's own MCP servers, judged from the rule, the repository and the machine together: its page lists them.

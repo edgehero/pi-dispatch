@@ -5,7 +5,8 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { auxiliaryModelsProblem, subscriptionRoutes } from "./model-ref.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
-import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTION_QUOTA_NORMALIZERS } from "./subscription-quota.mjs";
+import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTION_QUOTA_NORMALIZERS, statusForModel } from "./subscription-quota.mjs";
+import { SUBSCRIPTION_LIMIT_KINDS } from "./subscription-limit.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
@@ -218,6 +219,10 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		}
 		return { ok: true, snapshots };
 	}
+	/**
+	 * Whether each snapshot is still the stored credential, right before the container. The sign-in is not compared: the
+	 * check compares the generation itself, which every sign-in raises (`validateSnapshot`), and that is stricter.
+	 */
 	async function validate(snapshots) {
 		for (const snapshot of snapshots) {
 			if (!(await auth.validateSnapshot(snapshot))) return false;
@@ -228,28 +233,53 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		}
 		return true;
 	}
+	/**
+	 * Records what a verified refusal says of a connection the attempt ran on, and answers what became of its limit:
+	 * - `{ quotaExhausted: true }`: the root's limit is confirmed, which may also grant a random draw another candidate;
+	 * - `{ limitStands: true }` (issue #1592): a limit of a connection of this attempt that is confirmed on an auxiliary, or
+	 *   that nothing here rules out (another binding by now, a reading that names no state, a refusal that could not be
+	 *   recorded). It never grants a draw: it only says that the job must not be started again after its tools ran;
+	 * - nothing: no such limit, or a fresh reading that shows room, which makes the refusal a passing throttle.
+	 * The reading is judged for the models the attempt could call, as admission judges it (`statusForModel`): a week that
+	 * counts for another model alone is no limit of this job. The root's own model alone confirms the root's limit.
+	 * A read or a write that fails throws, and the caller reads that as not ruled out.
+	 */
 	async function observe(job, result, snapshots) {
 		if (result?.exitAuth !== "verified" || result?.code !== 1 || result?.exitLineCode !== result?.code || result?.aborted === true) return;
+		const limited = SUBSCRIPTION_LIMIT_KINDS.includes(result.providerFailure?.kind);
+		const stands = limited ? { limitStands: true } : undefined;
 		const snapshot = snapshots.find((row) => row.provider === result.providerFailure?.subscriptionProvider);
-		if (!snapshot) return;
+		if (!snapshot) {
+			// A used-up quota the runner read from the provider's words, or from a refusal with no code it knows, names no
+			// connection. The root's own last call met it, so it is the root's connection's where the root runs on one.
+			return result.providerFailure?.kind === "quota-exhausted" && result.providerFailure.subscriptionProvider === undefined && snapshots.some((row) => row.provider === job.provider) ? stands : undefined;
+		}
 		const route = job.auxiliaryModels === undefined ? { provider: snapshot.provider, id: job.model } : subscriptionRoutes(job).find((ref) => ref.provider === snapshot.provider);
-		if (!route) return;
+		if (!route) return stands;
 		const model = lookup(route.provider, route.id);
 		const bound = await auth.check(snapshot.provider, { model: route.id, api: model?.api, baseUrl: model?.baseUrl });
-		if (!bound.ok || !bound.managed || !sameBinding(bound, snapshot)) return;
+		// Another connection, sign-in, account, owner, adapter or policy row: its plan says nothing of the one that refused. A
+		// token renewed while the job ran is the same sign-in, so everything below reads and writes under it as it is now.
+		if (!bound.ok || !bound.managed || !sameBinding(bound, snapshot)) return stands;
 		// A route whose quota is its usage read reads it again after a throttle; another records the refusal's code below.
-		if (subscriptionRoute(snapshot.provider).quota.usage && ["quota-exhausted", "rate-limited"].includes(result.providerFailure?.kind)) {
-			await quota.invalidate(subscriptionIdentity(snapshot), { observedAt: now() });
+		if (subscriptionRoute(snapshot.provider).quota.usage && limited) {
+			await quota.invalidate(subscriptionIdentity(bound), { observedAt: now() });
 			const refreshed = await usage(snapshot.connectionId, { signal: AbortSignal.timeout(15_000), expectedBinding: snapshot });
 			if (refreshed.kind !== "observation") throw new Error("subscription usage unavailable after throttling");
-			return refreshed.quota?.state === "exhausted" && refreshed.quota?.bindingValid !== false && (job.auxiliaryModels === undefined || snapshot.provider === job.provider) ? { quotaExhausted: true } : undefined;
+			if (!refreshed.quota || refreshed.quota.bindingValid === false) return stands;
+			const stateFor = (ref) => statusForModel(refreshed.quota, `${ref.provider}/${ref.id}`).state;
+			if (snapshot.provider === job.provider && stateFor({ provider: job.provider, id: job.model }) === "exhausted") return { quotaExhausted: true };
+			return subscriptionRoutes(job).filter((ref) => ref.provider === snapshot.provider).every((ref) => stateFor(ref) === "available") ? undefined : stands;
 		}
-		if (!snapshot || result.providerFailure?.kind !== "quota-exhausted" || !result.providerFailure.subscriptionCode) return;
+		// A generic throttle on a route with no usage read is no limit: such a route's limits all arrive as a used-up quota.
+		if (result.providerFailure?.kind !== "quota-exhausted") return;
+		if (!result.providerFailure.subscriptionCode) return stands;
 		const observation = normalizeSubscriptionQuotaError({ provider: snapshot.provider, code: result.providerFailure.subscriptionCode, status: 429, resetAt: result.providerFailure.resetAt }, { observedAt: now() });
 		if (observation) {
-			const written = await quota.record(subscriptionIdentity(snapshot), observation);
+			const written = await quota.record(subscriptionIdentity(bound), observation);
 			if (written.ok && written.status?.state === "exhausted" && written.status?.bindingValid !== false && (job.auxiliaryModels === undefined || snapshot.provider === job.provider)) return { quotaExhausted: true };
 		}
+		return stands;
 	}
 	/**
 	 * Issue #960: settles a connection's trial after a verified exit line whose code matches the container's (0, 1 or 2)
@@ -267,11 +297,14 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	 *   never `other/other`.
 	 * The usage ledger names calls by provider, not by session, and every call to that provider in the job used this
 	 * connection: a provider is either the job's subscription or not (`auth-mixed-billing`). Only a snapshot whose binding
-	 * still holds is settled, as `observe` records only for one. Each connection apart; a refused settlement is no error.
+	 * still holds is settled, as `observe` records only for one, and under the sign-in as it is now: a token renewed during
+	 * the run left the trial used, so a plan that had just answered stayed shut until its next retest (issue #1592). After
+	 * another sign-in nothing is settled: that account answered nothing. Each connection apart; a refused settlement is no
+	 * error.
 	 */
 	async function settleTrial(job, result, snapshots, { attemptId } = {}) {
 		if (result?.exitAuth !== "verified" || ![0, 1, 2].includes(result?.code) || result?.exitLineCode !== result?.code || result?.aborted === true || typeof attemptId !== "string") return [];
-		if (["quota-exhausted", "rate-limited"].includes(result.providerFailure?.kind) || result.tokens?.metered !== true) return [];
+		if (SUBSCRIPTION_LIMIT_KINDS.includes(result.providerFailure?.kind) || result.tokens?.metered !== true) return [];
 		const models = Array.isArray(result.usage?.models) ? result.usage.models : null;
 		const settled = [];
 		for (const snapshot of snapshots) {
@@ -284,7 +317,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			const model = lookup(route.provider, route.id);
 			const bound = await auth.check(snapshot.provider, { model: route.id, api: model?.api, baseUrl: model?.baseUrl });
 			if (!bound.ok || !bound.managed || !sameBinding(bound, snapshot)) continue;
-			const identity = subscriptionIdentity(snapshot);
+			const identity = subscriptionIdentity(bound);
 			const written = answered ? await quota.clearTrialEvidence(identity, { attemptId, observedAt: now() }) : await quota.releaseTrial(identity, { attemptId });
 			if (written.ok) settled.push({ provider: snapshot.provider, trial: answered ? "cleared" : "released" });
 		}
@@ -301,7 +334,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	 * no connection to release. `releaseTrial` is guarded by the holder (subscription-quota.mjs `heldTrialRefusal`), so a
 	 * trial another attempt holds, or none, is a refused no-op and calling this twice is harmless. No binding is compared
 	 * as `settleTrial` does: that one records what a run said about the limit, under the account that ran it, while this
-	 * only undoes the attempt's own claim, which names its connection's current identity. Each connection apart; a refused
+	 * only undoes the attempt's own claim, which names its connection's current identity, also after another sign-in. Each connection apart; a refused
 	 * release is no error.
 	 */
 	async function releaseUnstartedTrial(job, { attemptId } = {}) {
@@ -319,8 +352,13 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		}
 		return released;
 	}
+	/**
+	 * Whether what is said of this connection now is said of the login its container was started under: the same sign-in (issue
+	 * #1592, auth-connections.mjs `signInIdOf`) of the same connection. No id on either side is a credential of an older
+	 * release, taken as the same; an id on one side alone is not. Never the generation, which a renewal raises too.
+	 */
 	function sameBinding(row, snapshot) {
-		return (row.connectionId ?? row.id) === snapshot.connectionId && row.provider === snapshot.provider && row.ownerHost === snapshot.ownerHost && row.accountGroup === snapshot.accountGroup && row.generation === snapshot.generation && row.adapter === snapshot.adapter && (row.bindingSignature === undefined || row.bindingSignature === snapshot.bindingSignature);
+		return (row.signInId ?? null) === (snapshot.signInId ?? null) && (row.connectionId ?? row.id) === snapshot.connectionId && row.provider === snapshot.provider && row.ownerHost === snapshot.ownerHost && row.accountGroup === snapshot.accountGroup && row.adapter === snapshot.adapter && (row.bindingSignature === undefined || row.bindingSignature === snapshot.bindingSignature);
 	}
 	async function usage(id, { expectedBinding = null, ...options } = {}) {
 		const before = (await auth.status()).find((entry) => entry.id === id && entry.active);
@@ -352,10 +390,14 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		return { state: "ready", partial: false, connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}) }))) };
 	}
 	/**
-	 * Issue #888, part 3: a running job's snapshot renewed, its deadline moved to `deadlineAt` (the credential refreshed
-	 * first when eligible, or a renewable lease clipped to expiry), an eligibility wait, or null. ONLY the same connection under the same
-	 * binding as the snapshot the job started with: a binding changed since (another account, another adapter) is never
-	 * handed to a job that started under the old one. No quota admission and no trial: the job was admitted at its pickup.
+	 * Issue #888, part 3: a running job's snapshot renewed, its deadline moved to `deadlineAt` (the credential
+	 * refreshed first when eligible, or a renewable lease clipped to expiry), an eligibility wait, or null. ONLY the
+	 * same connection under the same binding as the snapshot the job started with: a binding changed since (another
+	 * account, another adapter) is never handed to a job that started under the old one. A new sign-in on the same
+	 * connection is handed on, by `current` too: it is the remedy where a renewal was refused, and a resident always
+	 * runs. It may be another account's, which nothing here can tell, so `observe` and `settleTrial` compare the
+	 * sign-in its container was started under (issue #1592). No quota admission and no trial: the job was admitted at
+	 * its pickup.
 	 */
 	async function extend(snapshot, { deadlineAt, signal } = {}) {
 		if (!snapshot || typeof snapshot.provider !== "string") return null;

@@ -48,6 +48,7 @@ import {
 	RECOVERY_HOST_LOST_COMMENT,
 	REFUSAL_COMMENTS,
 	SIZE_REFUSAL_COMMENTS,
+	SUBSCRIPTION_LIMIT_AFTER_TOOLS,
 	TERMINAL_COMMENTS,
 	modelUnknownComment,
 } from "./comment-tables.mjs";
@@ -361,6 +362,7 @@ const ROWS = [
 	["container-never-started", "Failed: the container runtime never handed control to the job (it could not create or start the container, or a check before it could not run), so nothing was spent. The job was retried and did not start.", "Run `pi-dispatch doctor` on the worker and check the container runtime, then run the job again."],
 	["container-detached", "Failed: the job's container outlived the command that started it (a lost connection to the runtime), so the worker could not see how it ended. The job was retried.", "Check the worker's connection to its container runtime, and stop any job container left running."],
 	["container-infra-exit", "Failed: the job's container ended with the runner's infrastructure exit (an AI provider error or rate limit, a lost network, or a crash inside the container), so the worker counted it as an infrastructure fault and retried it while attempts were left. Partial work may exist.", "Read the `exit` line in the job log for what the runner met, then run the job again if every attempt was used."],
+	[SUBSCRIPTION_LIMIT_AFTER_TOOLS, FAILED_COMMENT_BY_REASON[SUBSCRIPTION_LIMIT_AFTER_TOOLS], "Look at what the job left (its branch, its pull request, its comments), then run it again when the subscription's limit has reset. With `run.recover` on its trigger, such a job goes on from its last checkpoint instead."],
 	["container-exit-unknown", "Failed: the job's container ended with an exit code the runner never uses (for example a container stopped from outside the worker), so the worker could not tell what happened and retried it while attempts were left. Partial work may exist.", "Read the job log for how the container ended: a job image older or newer than the worker, or a container stopped from outside the worker, can cause this."],
 	["worker-error", "Failed: the worker met an error it has no reason for (a forge or Valkey call that failed, or a fault in the worker itself). The record keeps none of the error's own words, which can name an API path or a repository.", "Read the worker log's `job_failed` line for this job, then run the job again."],
 	["config-refused", REFUSAL_COMMENTS["config-refused"], "Run `pi-dispatch doctor` on the worker: it names the setting or file to fix."],

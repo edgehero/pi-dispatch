@@ -363,10 +363,24 @@ test("a retest that meets the limit again re-latches through observe, and settli
 
 test("a settlement needs the snapshot's binding to still hold", async () => {
 	const world = await retesting();
-	world.binding = { ...world.row, generation: 2 };
+	world.binding = { ...world.row, accountGroup: "87654321-4321-4321-4321-cba987654321" };
 	assert.deepEqual(await world.runtime.settleTrial(JOB, exit(0, [OPENAI(1, 5)]), world.prepared.snapshots, { attemptId: "a:1:0" }), []);
 	assert.deepEqual(await world.runtime.settleTrial(JOB, exit(2, []), world.prepared.snapshots, { attemptId: "a:1:0" }), []);
 	assert.equal((await world.status()).trialClaimedAt, NOW + 6 * HOUR);
+});
+
+test("issue #1592: a token renewed during the retest settles its trial, whichever way it ended", async () => {
+	for (const [result, trial] of [[exit(0, [OPENAI(1, 5)]), "cleared"], [exit(2, []), "released"]]) {
+		const world = await retesting();
+		world.binding = { ...world.row, generation: 2 };
+		assert.deepEqual(await world.runtime.settleTrial(JOB, result, world.prepared.snapshots, { attemptId: "a:1:0" }), [{ provider: "openai", trial }]);
+		assert.equal((await world.status()).generation, 2, "written under the login as it is now");
+	}
+	// And a coded refusal under a renewed token is recorded under it.
+	const world = await retesting();
+	world.binding = { ...world.row, generation: 2 };
+	assert.deepEqual(await world.runtime.observe(JOB, REFUSED, world.prepared.snapshots), { quotaExhausted: true });
+	assert.equal((await world.status()).generation, 2);
 });
 
 test("issue #1340: exhaustedSince is when the unknown-reset exhaustion began, kept across a retest that met the limit again; a cleared refusal ends it, and a state with no or a bad since reads its row's observation", async () => {

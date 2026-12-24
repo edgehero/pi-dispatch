@@ -610,6 +610,23 @@ and gets it only when that attempt gave it back unasked. A known reset,
 newer evidence or stale state prevents the corresponding stale trial grant. The trial bypasses no model,
 credential, replay, recovery, count, token or dollar check.
 
+## A limit while a job runs
+
+A plan can run out while a job works. What happens then depends on what the job did and on what the plan says when the
+worker asks it once more:
+
+- **The job used no tool yet**: it is tried again, and waits for the plan if that is full.
+- **The plan has room for the job's model**: it was a passing throttle, and the job is tried again.
+- **The job used its tools, and the limit is confirmed or the plan could not be read**: the job is not started again from
+  the beginning, since that could push, comment or deploy twice. With `run.recover` on its trigger it goes on from its
+  last checkpoint, and waits for the plan at no cost ([durable runs](durable-runs.md)). Without it the job ends as
+  [`subscription-limit-after-tools`](reasons.md#subscription-limit-after-tools), and its record keeps what it cost.
+- **Someone signed in to the connection again meanwhile**: the worker cannot tell whether that is the same account, so the
+  new sign-in says nothing of the limit the job met. A job that used its tools ends as above.
+
+Signing in again stops nothing by itself: a job or a resident that runs goes on with the new sign-in. If that is another
+account, the rest of its work counts on that account's plan.
+
 ## Quota reserve
 
 One long job can use the rest of an account's seven-day window and stop every job until it resets. A quota reserve
