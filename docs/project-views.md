@@ -8,8 +8,8 @@ A view is a small file of names. It picks one of five drawings, one of the place
 fields that place has. The console draws it. There is no query in it, no formula and no markup, so a view can never show
 more than the page it reads from shows you.
 
-The pages where you make, open and adopt views are built after this. What this page describes is what they stand on, and
-what an agent, a job and an always-on automation can already do.
+A project's [Overview](console.md#a-projects-overview) is where you open, adopt and choose views: each adopted view is a tab
+of the project. The form that makes one yourself is not built yet (#1363); until then ask pi to propose one.
 
 ## A view
 
@@ -49,6 +49,7 @@ project keeps at most 12.
 | `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
 | `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
 | `spend` | Spend | `table`, `matrix`, `counts` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
+| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
 | `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
 <!-- /sources -->
 
@@ -56,6 +57,10 @@ Each source is read by the reader its own page uses. Runs and spend look 30 days
 the project are read; when there are more, the view says its numbers are "at least". Spend is what the Spend page counts on
 this machine. The tasks' lanes and checks are explained in [the console's guide](console.md#a-tasks-page), the roadmap in
 [roadmaps](roadmaps.md).
+
+`outcomes` has a row for each run that ended in the last 30 days, with what became of its work: whether it changed anything,
+whether its pull request is merged, open or closed, whether it was merged as first pushed, and whether it held afterwards or was
+reverted. It is the report the Overview's Delivered panel counts. Where it was read in part the view says so.
 
 A row whose grouping field is not known stands in a group called "not known". A row the filter cannot judge, because the field
 it filters by is not known, is left out and counted under the view. What could not be read is said, and never drawn as an empty
@@ -71,6 +76,9 @@ them, so the runs of those groups can come to more than the whole.
 The work board is built in. Nobody can change or delete it. A person, or an agent with an operator's token, can choose
 another view that stands to open the project with; if that one later goes, the project opens with the work board again and
 says so.
+
+On the Overview **Views** lists them. **Open with it**, there or on the view's own tab, chooses the one the Overview draws. A
+proposal opens on a page of its own, drawn with the project's real rows, with **Adopt** and **Dismiss**.
 
 Every view says who made it and when. One that an agent, a job or an always-on automation made says "Made by an agent" for
 as long as it exists, also after a person adopted it.

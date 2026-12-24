@@ -817,7 +817,7 @@ export function askHref(view, p, over = {}) {
 }
 
 /** The task a request is on: the card that names its run, or (issue #1470) that waits in line for its day; else the item its run names. */
-function askItemOf(view, p) {
+export function askItemOf(view, p) {
   const cards = view?.data?.snapshot?.work?.cards;
   const on = (lane, names) => (Array.isArray(cards?.[lane]) ? cards[lane] : []).find((c) => typeof p?.jobId === "string" && names(c));
   const card = on("you", (c) => Array.isArray(c?.asks) && c.asks.includes(p.jobId)) ?? on("line", (c) => Array.isArray(c?.holds) && c.holds.some((h) => h.jobId === p.jobId)) ?? null;

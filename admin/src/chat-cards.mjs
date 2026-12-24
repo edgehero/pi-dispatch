@@ -92,9 +92,19 @@ const jobRow = (out, b) => ["Jobs", jobsOf(out).length > 0 ? listed(jobsOf(out).
 
 /** Issue #1328: a view as the model wrote it, every field of its spec that is set; what each may be is the validator's, which the action's preview runs. */
 const oneOrMore = (v) => (Array.isArray(v) ? v : [v]).map((x) => clip(x, 120)).join(" or ");
+/** A view's filter in as many rows as it takes: a row is cut at 600 characters, and a field cut away would not be on the card a person confirms. */
+const filterRows = (filter) => {
+  const rows = [];
+  for (const [k, v] of Object.entries(isObject(filter) ? filter : {})) {
+    const part = `${k} ${oneOrMore(v)}`;
+    if (rows.length > 0 && rows.at(-1).length + part.length < 598) rows[rows.length - 1] += `, ${part}`;
+    else rows.push(part);
+  }
+  return rows.map((words, i) => [i === 0 ? "Only" : "And only", words]);
+};
 const viewRows = (s) => [
   ["View", [s.id, s.title].filter((v) => v !== undefined).map((v) => clip(v, 120)).join(": ")], ["Shows", `${clip(s.source ?? "")} as ${clip(s.layout ?? "")}`],
-  ["Only", Object.entries(isObject(s.filter) ? s.filter : {}).map(([k, v]) => `${k} ${oneOrMore(v)}`).join(", ")],
+  ...filterRows(s.filter),
   ["Fields", (Array.isArray(s.columns) ? s.columns : []).map((c) => (isObject(c) ? `${clip(c.field, 40)} as ${clip(c.label ?? c.field, 80)}` : clip(c, 40))).join(", ")],
   ...[["Grouped by", s.groupBy], ["Rows", s.rows], ["Columns", s.cols], ["Sorted by", s.sort], ["At most", s.limit]].filter(([, v]) => v !== undefined).map(([k, v]) => [k, clip(v)]),
 ];

@@ -80,9 +80,11 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRunActions: 1360,
   // Issue #1360: the page of a run that has not ended, in each of its states, the WorkRunLive card.
   WorkRunLive: 1360,
-  // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
+  // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
-  WorkProjectSettings: 1309, WorkProject: 1309,
+  WorkProjectSettings: 1309,
+  // Issue #1363: the Projects list and a project's Overview, the WorkProjects and WorkProject cards.
+  WorkProjects: 1363, WorkProject: 1363,
   // Issue #1359 (row 5): New automation and an automation's Edit tab, the WorkAutomationEdit card, built whole but for the watch
   // and learning forms; its Follow-ups (#1309) and When it asks (#1242) are parts of it.
   WorkAutomationEdit: 1359,

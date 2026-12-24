@@ -41,6 +41,17 @@ export function triggerMembers(trigger, members) {
   });
 }
 
+/**
+ * Which automations start work in project `id`, by index, and the one that keeps its roadmap: `{ here, roadmap }`, or null where the
+ * triggers file or the project was not read. An agent's copy of a trigger holds neither its forge nor whose roadmap it keeps, so the load says it.
+ */
+export function projectStartsOf(snapshot, id) {
+  const list = snapshot?.triggers;
+  const project = (Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects : []).find((p) => p?.id === id) ?? null;
+  if (project === null || !Array.isArray(list?.triggers) || list.invalid || list.unreadable) return null;
+  return { here: list.triggers.filter((t) => triggerMembers(t, project.members ?? []).length > 0).map((t) => t.index), roadmap: list.triggers.find((t) => t.roadmap === id)?.index ?? null };
+}
+
 /** Where a repository's read stands, for the page: its own answer, or what became of the ask. */
 function repositoryPlace(member, kept, now) {
   const { kind, repo } = askedRepository(member);

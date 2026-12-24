@@ -44,6 +44,7 @@ import { councilStanding } from "../../src/council-view.mjs";
 import { councilDrawn } from "../../src/council-words.mjs";
 import { parseCouncilSettings } from "@edgehero/pi-dispatch/council-settings";
 import { PROJECT_VIEW_DRAW } from "./project-view-goldens.mjs";
+import { PROJECT_PAGE_DRAW } from "./project-page-goldens.mjs";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
@@ -1968,6 +1969,7 @@ const DRAW = {
   // Issue #1357: the Tasks board's states.
   // Issue #1328: a project's own views, every layout of every source, before the page that will hold them.
   ...PROJECT_VIEW_DRAW,
+  ...PROJECT_PAGE_DRAW,
   ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.

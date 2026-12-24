@@ -211,6 +211,6 @@ test("the fleet's timeline: a bar per project for an item two projects hold, an 
   assert.ok(rows[0] > bands[0][1] && rows[0] < bands[1][1] && rows[1] > bands[1][1], "each in its own project's band");
   assert.match(html, /c: the roadmap could not be read/);
   assert.match(html, /2 more projects with a roadmap are not drawn/);
-  assert.match(html, /aria-label="[^"]*"[^>]*>[\s\S]{0,400}All projects[\s\S]{0,300}Timeline/, "the Projects section's tabs");
+  assert.match(html, /aria-label="[^"]*"[^>]*>[\s\S]{0,400}Cards[\s\S]{0,300}Timeline/, "the Projects section's tabs");
   assert.match(await page({ unreadable: "snapshot" }, null), /The roadmaps could not be read/);
 });

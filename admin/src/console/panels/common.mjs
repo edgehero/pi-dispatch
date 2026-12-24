@@ -653,6 +653,15 @@ const decisionsUnread = (d) => Boolean(d.snapshot?.goalDecisions?.unreadable) ||
  */
 const subscriptionsUnread = (s) => s !== null && typeof s === "object" && !subscriptionsReadFor(s, waitingOf(s));
 
+/** Issue #1363: whether what a project's view is drawn from was not read: its source's own read, or the lanes a view of tasks is drawn from. */
+function viewReadsUnread(d) {
+  const r = d.viewReads;
+  if (r === null || typeof r !== "object") return false;
+  return (r.lanes === true && lanesUnread(d.snapshot)) || r.runs?.state === "unread" || r.outcomes?.state === "unread" || Boolean(r.roadmap?.unreadable) || [...(r.spend ?? []), ...(r.residents ?? [])].some((one) => one.state === "unread");
+}
+/** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
+const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread";
+
 /** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
 
@@ -707,6 +716,9 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  * says.
  */
 const PAGE_UNREAD = Object.freeze({
+  // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed.
+  projects: (d) => projectPartsUnread(d) || Boolean(d.roadmaps?.unreadable) || d.projectSplit?.state === "unread" || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (d.roadmaps?.rows ?? []).some((r) => Boolean(r?.read?.unreadable)),
+  "project-home": (d, operator) => d.projectViews?.unread === true || viewReadsUnread(d) || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (operator && d.workTitles?.unreachable === true) || ((d.projectView !== undefined || d.healthByProject !== undefined) && (projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmap?.unreadable) || d.projectView?.state !== "ready" || (d.projectKnowledge !== undefined && d.projectKnowledge.state !== "read"))),
   council: (d) => d.councils?.unreachable === true || Boolean(d.snapshot?.projects?.unreadable) || (Boolean(d.snapshot?.parkedUnreachable) && d.councils?.council?.person === null),
   "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),
   // The other marks of a snapshot that answered (issues #1037, #1064, #986), each said by a card of these two pages:

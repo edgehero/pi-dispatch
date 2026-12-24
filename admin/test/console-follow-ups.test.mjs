@@ -763,28 +763,27 @@ test("a project's Overview draws the five lanes and Done, an empty one at 0, its
   assert.deepEqual(Object.keys(board.lanes), ["line", "work", "you", "review", "merge", "done"]);
   assert.deepEqual([board.lanes.merge.total, board.lanes.done.total > 0, board.flight], [0, true, 5], "Done is not in flight");
   for (const lane of Object.values(board.lanes)) for (const card of lane.cards) assert.equal(card.project, "api");
-  const operator = panel(await overviewPage(), "p-project-board");
+  const operator = panel(await overviewPage(), "p-wp-board");
   for (const lane of ["In line", "Working", "Needs you", "In review", "Ready to merge", "Done"]) assert.ok(operator.includes(`>${lane}</a>`), lane);
   assert.match(textOf(operator), /Ready to merge 0/);
   assert.match(operator, /Retry exports on HTTP 429/);
-  const viewer = panel(await overviewPage({ role: "viewer" }), "p-project-board");
+  const viewer = panel(await overviewPage({ role: "viewer" }), "p-wp-board");
   assert.doesNotMatch(viewer, /Retry exports/);
   assert.match(textOf(viewer), /api#163/);
-  const unread = panel(await overviewPage({ over: { work: { read: "unreadable", lanes: null, items: [] } } }), "p-project-board");
-  assert.match(textOf(unread), /The tasks could not be read, so where each one stands is not known\. Reload to read them again\./);
+  const unread = panel(await overviewPage({ over: { work: { read: "unreadable", lanes: null, items: [] } } }), "p-wp-board");
+  assert.match(textOf(unread), /The tasks could not be read, so where each one stands is not known\. The next refresh tries again\./);
   assert.doesNotMatch(unread, /class="mini/);
-  // The page is drawn once, as its head says, so the board promises no refresh; a projects file that does not load makes no task any
+  // A projects file that does not load makes no task any
   // project's, which is not six zeros.
   assert.match(textOf(operator), /Board 5 in flight Open the board/);
   for (const over of [{ projects: { invalid: "x" } }, { projects: { unreadable: "EACCES" } }]) {
-    const lost = panel(await overviewPage({ over }), "p-project-board");
+    const lost = panel(await overviewPage({ over }), "p-wp-board");
     assert.match(textOf(lost), /The projects file could not be read, or does not load, so which tasks are this project's is not known/);
     assert.doesNotMatch(lost, /class="mini/);
   }
-  for (const id of ["p-project-board"]) for (const page of [await overviewPage(), await overviewPage({ over: { work: { ...(await tasksSnapshot()).work, read: "partial" } } })]) assert.doesNotMatch(panel(page, id), /next refresh/);
   // Beside a board that counts failed checks too, the questions' card says what it counts.
   const quiet = textOf(await overviewPage({ over: { parked: [] } }));
-  assert.match(quiet, /What waits for you No question or approval of api waits\./);
+  assert.match(quiet, /What waits for you Needs you Nothing here waits for a person\./);
   assert.doesNotMatch(quiet, /Nothing of api waits|0 parked/);
 });
 

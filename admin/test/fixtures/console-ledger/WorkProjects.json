@@ -1,0 +1,196 @@
+{
+  "card": "WorkProjects",
+  "pr": 1363,
+  "words": "b38c2aef07998da20439ae2f7aa7be5f819d3e905ed1e78dbf8b0e1a1eec81fd",
+  "elements": [
+    {
+      "el": "p-wps-grid",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
+      "golden": [
+        "projects.operator",
+        "projects.viewer",
+        "panels/projects-cards.operator",
+        "panels/projects-cards.viewer",
+        "panels/projects-many.operator",
+        "panels/projects-unread.operator"
+      ],
+      "shows": "New project",
+      "reason": "the last card is New project on a console that takes changes for this reader, and names who may add one otherwise"
+    },
+    {
+      "el": "p-wps-across",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/projects.mjs#projectsAcross",
+      "golden": [
+        "projects.operator",
+        "projects.viewer",
+        "panels/projects-cards.operator",
+        "panels/projects-cards.viewer"
+      ],
+      "shows": "Across projects"
+    },
+    {
+      "el": "p-wps-new",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/projects.mjs#projectsNew",
+      "golden": [
+        "projects.operator",
+        "panels/projects-cards.operator",
+        "panels/projects-none.operator"
+      ],
+      "shows": [
+        "New project",
+        "Preview the project"
+      ],
+      "reason": "an operator's on a console that takes changes; it posts today's project-add with its preview"
+    },
+    {
+      "el": "Each project's card: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar; what it merged in 30 days and what each merged change cost; what it paid against its share; its health targets, its council's mode, and how its roadmap is kept with how many of its items are blocked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
+      "golden": [
+        "panels/projects-cards.operator"
+      ],
+      "shows": [
+        "Asks you",
+        "acme/api-docs",
+        "13 days of slack",
+        "1 in line",
+        "Merged, 30 days",
+        "Per merged change",
+        "$11.40 / $40.00",
+        "CI of acme/api is red for 6h",
+        "council in shadow",
+        "its roadmap is kept, 1 blocked"
+      ]
+    },
+    {
+      "el": "Its name opens the project",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/project-list-parts.mjs#projectTag",
+      "golden": [
+        "panels/projects-cards.operator",
+        "panels/projects-cards.viewer"
+      ],
+      "shows": "href=\"/projects/api\""
+    },
+    {
+      "el": "Across projects: how many requests wait for a person and how many roadmap items they hold up, each goal with a day and its slack, and the work that belongs to no project",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-across",
+      "source": "admin/src/console/panels/projects.mjs#projectsAcross",
+      "golden": [
+        "panels/projects-cards.operator"
+      ],
+      "shows": [
+        "4 requests wait for you, and hold up 1 item",
+        "api and web: 13 days of slack",
+        "1 request belongs to no project"
+      ]
+    },
+    {
+      "el": "New project: its id, a name and its members, with a preview before anything is written. The button above opens the form",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-new",
+      "source": "admin/src/console/panels/projects.mjs#projectsNew",
+      "golden": [
+        "panels/projects-cards.operator"
+      ],
+      "shows": [
+        "data-action=\"project-add\"",
+        "name=\"id\"",
+        "name=\"members\"",
+        "Nothing is written before you confirm."
+      ]
+    },
+    {
+      "el": "Views: Cards, Timeline (the Gantt), Lists",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/sections.mjs#SECTIONS",
+      "golden": [
+        "projects.operator",
+        "projects.viewer"
+      ],
+      "shows": [
+        "href=\"/projects\" aria-current=\"page\"",
+        "href=\"/projects/timeline\"",
+        "href=\"/projects/lists\""
+      ]
+    },
+    {
+      "el": "A viewer reads the same cards without a goal's name and without the form",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
+      "golden": [
+        "panels/projects-cards.viewer"
+      ],
+      "shows": [
+        "Its goal, 25 Oct",
+        "1 needs a person"
+      ]
+    },
+    {
+      "el": "Not known is said where it is: one read that failed leaves its own line without a number, and the other lines stand",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#PROJECTS_WORDS",
+      "golden": [
+        "panels/projects-unread.operator"
+      ],
+      "shows": [
+        "not known"
+      ]
+    },
+    {
+      "el": "No project yet is one sentence with the form beside it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#PROJECTS_WORDS",
+      "golden": [
+        "panels/projects-none.operator"
+      ],
+      "shows": "No project yet"
+    },
+    {
+      "el": "One change in two repositories",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "waits for #1319: the page draws a tile that names the issue, and no number"
+    },
+    {
+      "el": "Projects and their members; #1309's lane counts; #1308's merged counts and cost per merged change; the week's allocation (#1318); health targets (#1316); the council's mode (#1242); each roadmap in force",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/project-pages-load.mjs#loadProjectsList",
+      "golden": [
+        "panels/projects-cards.operator"
+      ],
+      "shows": [
+        "Merged, 30 days",
+        "No health targets"
+      ]
+    },
+    {
+      "el": "api, web, billing, docs and ops with the December story's titles, times and amounts",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data; the goldens draw the same projects"
+    }
+  ]
+}

@@ -174,7 +174,8 @@ export function makeProjectSpendReader({ paths, pricing, now = () => Date.now(),
       const own = projects.get(id);
       if (fromNewerRelease(record)) { own.newer += 1; continue; }
       const part = runSpendOf(record, { subscriptions, pricing });
-      if (part !== null) own.parts.push(part);
+      // `paid` is what a project's own page counts the run for (`recordSpendOf`), so the Projects list and that page say one amount.
+      if (part !== null) own.parts.push({ ...part, paid: recordSpendOf(record, { subscriptions, pricing }) });
     }
     return projects;
   }

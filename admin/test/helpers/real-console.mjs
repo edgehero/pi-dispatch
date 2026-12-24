@@ -159,6 +159,7 @@ export const NOT_THE_PILLS = [
   [/\bunreadable, line \d+\b|\b[\w-]+: steps unreadable\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault, or the skill whose card says the line: the page read what the run recorded of it, or what a machine read of the file"],
   [/The question groups could not be read on this load\b/g, "Zero touch's groups beside the runs (issue #1360), read once when the page is drawn and never by the stream, as its words say"],
   [/Part of the history or of the groups could not be read, so each count is at least the number shown\./g, "the same groups, read once when the page is drawn: the runs list has its own sentence for the history it could not read"],
+  [/The last try, [^.]{1,60}, failed: the forge did not answer\./g, "a worker's own read of a repository's views (issue #1363), which it tries again by itself"],
   [/\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\b|\bon a subscription whose usage the worker could not read\b/g, "why a job waits (issue #1593): its worker asked the plan's provider and got no usable answer, not a read of the console's"],
 ];
 /** Whether a page's words say a read could not be made: any of `UNREAD_WORDS`, but for the sentences above. */

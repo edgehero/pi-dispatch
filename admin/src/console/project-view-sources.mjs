@@ -4,7 +4,7 @@
  *
  * NO SECOND READER. Each source is what its own page reads: the lanes' cards (`allCards`), a project's runs (`fleet.runsPage` under
  * the Runs filter), its roadmap (`roadmap.read`, drawn from by `roadmapModel`), the Spend page's records and fold
- * (`makeProjectSpendReader`), an always-on automation's living page (`residentPageView`). What those pages keep from a role is kept
+ * (`makeProjectSpendReader`), what became of its runs (`readProjectOutcomes`), an always-on automation's living page (`residentPageView`). What those pages keep from a role is kept
  * here because it is never asked for: a title is read for an operator's own load alone, a living page's words are cut by the page's
  * own projection, and an agent's copy is each source's own (`agentViewReads` in agent-read.mjs).
  *
@@ -33,6 +33,7 @@ import { addCosts, combineRunSpend, modelsOfSpend, recordInRepo, repoKeyOf } fro
 import { inSlices } from "../in-slices.mjs";
 import { mirrorUnread } from "../mirror-words.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
+import { OUTCOME_AFTER_WORDS, OUTCOME_CHANGE_WORDS, OUTCOME_DELIVERY_WORDS, outcomeRowsOf } from "../project-outcomes.mjs";
 import { residentPageView } from "../residents-view.mjs";
 import { runMatches, runVenueOf, triggerFilterValueOf } from "../run-filter.mjs";
 import { FORGE_LABELS, OUTCOME_KEYS, OUTCOME_KEY_WORDS, outcomeKey, shortRef, wholeRef } from "../words.mjs";
@@ -181,7 +182,7 @@ function spendMatches(record, field, values, triggers) {
 const automationKeys = (value, row) => [value, row?.id, row?.name].filter((v) => typeof v === "string" && v !== "");
 
 /**
- * What a page reads for `specs`, the views it draws of `project`: `{ runs?, spend?, roadmap?, roadmapTitles?, residents?, titles?, names }`,
+ * What a page reads for `specs`, the views it draws of `project`: `{ lanes?, runs?, spend?, outcomes?, roadmap?, roadmapTitles?, residents?, titles?, names }`,
  * each only where a spec needs it. `names` (`namesOf`) is of `named`, every view the page tells anything of. The lanes are the page's own snapshot (`fleet.snapshot({ waiting: true, work: "cards" })`), and
  * so is the roadmap where the page holds it (`roadmap`). `who` is the load's reader as a page's load has it: titles and a living page's
  * words are asked for an operator's load and a live tick's, which draws for each role itself, and never where the fleet chat reads
@@ -190,7 +191,8 @@ const automationKeys = (value, row) => [value, row?.id, row?.name].filter((v) =>
 export async function readProjectViews(deps, { project, specs, named = specs, who = {}, now, snapshot = null, roadmap = undefined, ask = async (fn, otherwise) => { try { return await fn(); } catch { return otherwise; } }, bound = {} }) {
   const words = who.chat !== true && (who.role === "operator" || (who.live === true && who.role === undefined));
   const of = (source) => specs.filter((s) => s.source === source);
-  const out = {};
+  // A view of tasks is drawn from the page's own lanes: the pill then says so where they were not read (`dataUnread`).
+  const out = of("work").length > 0 ? { lanes: true } : {};
   const jobs = [];
   if (of("runs").length > 0) {
     jobs.push(async () => {
@@ -204,6 +206,9 @@ export async function readProjectViews(deps, { project, specs, named = specs, wh
       out.spend = [];
       for (const [key, spec] of new Map(of("spend").map((s) => [spendKey(s), s]))) out.spend.push(Array.isArray(read?.parts) ? { key, state: read.newer > 0 ? "partial" : "read", newer: read.newer, ...await spendOf(read, spec, triggers) } : { key, state: "unread", newer: 0, rows: [], total: null, unnamed: 0, refused: 0 });
     });
+  }
+  if (of("outcomes").length > 0) {
+    jobs.push(async () => { out.outcomes = outcomeRowsOf(typeof deps.projectOutcomes !== "function" ? null : await ask(() => deps.projectOutcomes(), null), project); });
   }
   if (of("roadmap").length > 0) {
     jobs.push(async () => {
@@ -465,6 +470,40 @@ const roadmap = {
   doneRows: (got) => (got.m ? roadmapDoneRows(got.m) : []),
 };
 
+/** What became of the project's runs (issue #1308), by the report the Overview's Delivered counts: a run each, its pull request judged by every run on it. */
+const outcomes = {
+  read(spec, view) {
+    const got = view.data?.viewReads?.outcomes ?? null;
+    if (got === null || got.state === "unread") return { state: "unread", items: [], said: "What became of the project's runs could not be read, so this view has nothing to show. The next refresh tries again." };
+    if (got.state === "off") return { state: "read", items: [], said: "This deployment's workers follow no run's work (PI_OUTCOMES), so nothing is known of it." };
+    if (got.state === "not-started") return { state: "read", items: [], said: "No worker has followed a run's work yet." };
+    return { state: got.state, items: got.rows, said: got.state === "partial" ? "Not everything that became of these runs is known, so a number here may be short." : null };
+  },
+  context: (view) => ({ marks: pageMarks(view) }),
+  key: (r) => r.runId,
+  worst: (rows) => worstOf([["fix", "reverted or failing after its merge", "reverted or failing after their merge"]], rows, (row) => ["reverted", "checks-failed"].includes(row.of("after").key)),
+  mark: (r, view, _s, c) => slotOf(view, runMark({ jobId: r.runId }, c.marks)),
+  href: (r, view) => (typeof r.runId === "string" && /^[A-Za-z0-9._:-]{1,200}$/.test(r.runId) ? hrefTo(view, "run", { id: r.runId }) : null),
+  more: (view) => ["Its runs, on Runs", hrefTo(view, "runs", { project: view.query?.id })],
+  fields: {
+    run: (r) => said(String(r.runId), String(r.runId), { code: true }),
+    item: (r) => (typeof r.target === "string" && r.target !== "" ? said(r.target, shortRef(r.target), { title: wholeRef(r.target) }) : NOT_KNOWN),
+    change: (r) => (r.change === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.change, OUTCOME_CHANGE_WORDS[r.change])),
+    pull: (r) => (r.pull === null ? none("none") : said(`${r.pull.repo}#${r.pull.number}`, `${r.pull.repo.slice(r.pull.repo.indexOf(":") + 1)}#${r.pull.number}`)),
+    delivery: (r) => (r.delivery === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.delivery, OUTCOME_DELIVERY_WORDS[r.delivery], { tone: { merged: "ok", open: "running" }[r.delivery] ?? "idle" })),
+    // Only a merged pull request has a first pass to speak of, or anything after its merge.
+    firstPass: (r) => (r.delivery !== "merged" ? none("not merged") : r.firstPass === null ? NOT_KNOWN : yesNo(r.firstPass, "Merged as first pushed", "Changed before its merge")),
+    after: (r) => (r.delivery !== "merged" ? none("not merged") : r.after === null || r.after === "unknown" ? { ...NOT_KNOWN, matches: ["unknown"] } : said(r.after, OUTCOME_AFTER_WORDS[r.after], { tone: { stable: "ok", reverted: "failed", "checks-failed": "failed" }[r.after] ?? "idle" })),
+    repository: (r) => repository(r.repository),
+    flow: (r) => (typeof r.flow === "string" && r.flow !== "" ? said(r.flow, r.flow) : NOT_KNOWN),
+    trigger: (r, view) => (r.trigger === null ? NOT_KNOWN : r.trigger.startsWith("cron:") ? automation(view, r.trigger.slice(5), null) : automation(view, null, Number(r.trigger.slice(5)))),
+    model: (r) => (typeof r.model === "string" ? said(r.model, r.model, { matches: [r.model, r.model.slice(r.model.indexOf("/") + 1)] }) : NOT_KNOWN),
+    ended: (r, view) => when(r.endedAt, view.now),
+    merged: (r, view) => (r.delivery !== "merged" ? none("not merged") : when(r.mergedAt, view.now)),
+    day: (r) => (Number.isFinite(r.endedAt) ? said(new Date(r.endedAt).toISOString().slice(0, 10), `${new Date(r.endedAt).toISOString().slice(0, 10)} UTC`) : NOT_KNOWN),
+  },
+};
+
 /** A value of one dimension of spend, in the words the other sources use for the same field. */
 function spendValue(dim, [key, index = null], view) {
   if (dim === "trigger") return automation(view, key, index);
@@ -521,7 +560,7 @@ export const spendSum = (rows) => (rows.length === 1 ? { runs: rows[0].item.runs
 
 const cap = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** One reader per source of the spec's own table (a test holds the two together). */
-export const PROJECT_VIEW_READERS = Object.freeze({ work, runs, roadmap, spend, resident });
+export const PROJECT_VIEW_READERS = Object.freeze({ work, runs, roadmap, spend, outcomes, resident });
 
 /** What each source is drawn of, for the line under a view: what it counts and over which time. */
 export const SOURCE_SAID = Object.freeze({
@@ -529,6 +568,7 @@ export const SOURCE_SAID = Object.freeze({
   runs: `Runs that ended in the last ${VIEW_DAYS} days`,
   roadmap: "The project's roadmap and its last read of the forge",
   spend: `Spend of the runs of the last ${VIEW_DAYS} days, from this machine's records as Spend reads them`,
+  outcomes: `What became of the runs that ended in the last ${VIEW_DAYS} days, as pi-dispatch followed their pull requests`,
   resident: "An always-on automation's page, as it wrote it",
 });
 

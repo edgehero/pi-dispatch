@@ -28,6 +28,8 @@ import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/qu
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { GRAPH_FLAGS } from "./graph-model.mjs";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
+import { councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "./project-facts.mjs";
+import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_DELIVERIES } from "@edgehero/pi-dispatch/outcome-record";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -321,9 +323,26 @@ export function agentViewReads(reads) {
   const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
   return {
     ...(reads.names !== undefined && { names: viewNames(reads.names) }),
+    ...(reads.lanes === true && { lanes: true }),
     ...(reads.runs && { runs: { records: agentReadProjection(reads.runs.records, "records") ?? [], state: state(reads.runs.state), cut: reads.runs.cut === true } }),
     ...(reads.roadmap !== undefined && { roadmap: agentRoadmap(reads.roadmap) ?? null }),
+    ...(reads.outcomes && { outcomes: agentOutcomeRows(reads.outcomes) }),
     ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.shownKey ?? null, shownKey: s.shownKey ?? null, state: state(s.state), newer: count(s.newer) ?? 0, rows: s.rows.map(row), total: s.total ? figure(s.total) : null, unnamed: count(s.unnamed) ?? 0, refused: count(s.refused) ?? 0, met: viewNames(s.met) })) }),
+  };
+}
+
+/** Issue #1308: what became of a project's runs, rebuilt from ids, references, closed words and times; who merged is not among them (`outcomeRowsOf`). */
+function agentOutcomeRows(value) {
+  const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
+  const of = (words, v) => (words.includes(v) ? v : "unknown");
+  const at = (v) => (Number.isSafeInteger(v) ? v : null);
+  return {
+    state: ["read", "partial", "unread", "off", "not-started"].includes(value.state) ? value.state : "unread",
+    rows: (Array.isArray(value.rows) ? value.rows : []).slice(0, 5000).map((r) => ({
+      runId: id(r?.runId), target: id(r?.target), repository: id(r?.repository), flow: id(r?.flow), trigger: id(r?.trigger), model: id(r?.model),
+      change: of(OUTCOME_CHANGES, r?.change), delivery: of(OUTCOME_DELIVERIES, r?.delivery), after: r?.after === null ? null : of(OUTCOME_AFTERS, r?.after), firstPass: typeof r?.firstPass === "boolean" ? r.firstPass : null,
+      pull: id(r?.pull?.repo) !== null && at(r.pull.number) !== null ? { repo: r.pull.repo, number: r.pull.number } : null, endedAt: at(r?.endedAt), mergedAt: at(r?.mergedAt),
+    })).filter((r) => r.runId !== null),
   };
 }
 
@@ -423,6 +442,14 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1328: a project's own views and what they are drawn from.
   if (key === "projectViews") return agentProjectViews(value);
   if (key === "viewReads") return agentViewReads(value);
+  // Issue #1363: what the Projects list and a project's Overview read beside the snapshot, each rebuilt by the function that made it, so an
+  // agent's copy has the numbers, the ids and the closed words, and of what waits to be adopted into a project's knowledge how many.
+  if (key === "projectsDelivered") return deliveredFacts(value);
+  if (key === "projectSplit") return splitFacts(value);
+  if (key === "healthByProject") return healthFacts(value);
+  if (key === "projectKnowledge") return knowledgeFacts(value);
+  if (key === "councilTallies") return councilFacts(value);
+  if (key === "projectStarts") return value === null || typeof value !== "object" ? null : { here: (Array.isArray(value.here) ? value.here : []).filter(Number.isSafeInteger), roadmap: Number.isSafeInteger(value.roadmap) ? value.roadmap : null };
   // Issue #1242: what the council made of each request a roadmap waits with, in their order, each as an agent reads a council.
   if (key === "roadmapCouncils") return value?.unreachable === true ? { unreachable: true } : { rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).map((record) => agentCouncil(record) ?? null) };
   // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed

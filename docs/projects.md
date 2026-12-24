@@ -109,6 +109,13 @@ never moved into a project.
 Only a run is grouped. A webhook trigger fires for whichever repo delivers, so the trigger itself belongs to no
 project.
 
+## See how a project is going
+
+The console's [Projects](console.md#the-projects-list) lists every project with its goal, its open tasks, what it merged, its
+health and this week's money. A project's own page, its [Overview](console.md#a-projects-overview), has its goal and board,
+what starts work in it, what it delivered, its [views](project-views.md), what waits for a person, its health, what it knows,
+its council and its recent runs. **New project** on the list writes the entry into the projects file for you, after a preview.
+
 ## See the spend
 
 The console's `/projects/<id>/settings` page brings the project's spend/share, held amount, members, run outcomes,

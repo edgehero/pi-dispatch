@@ -239,7 +239,7 @@ const DRAWN_UNREAD = new Map([
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
 const formsOf = (whole) => [...new Set([...[...whole.matchAll(/<form\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1] ?? tag.match(/\b(data-[a-z-]+)\b/)?.[1] ?? tag), ...[...whole.matchAll(/data-action="([a-z-]+)"/g)].map(([, action]) => action)])];
-const QUERIES = { run: "id=gh-1", host: "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
+const QUERIES = { run: "id=gh-1", host: "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web", "project-home": "id=web" };
 
 test("no page of the console draws a form that changes something over a deployment it could not read: every page of the page table, in every state", { timeout: 240_000 }, async () => {
   const found = new Map(), offered = new Set();

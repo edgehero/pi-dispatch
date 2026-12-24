@@ -510,8 +510,8 @@ in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadma
 
 ### Elsewhere in the console, and in the Assistant
 
-- A project's Overview shows its Now and its goals, with the way to its roadmap; Home and Projects show each project's
-  Now.
+- A project's Overview shows its goal with the day, slack and path, how many decisions it waits for, Now and Next, with the way
+  to its roadmap; Home and Projects show each project's Now, and Projects how its roadmap is kept and how many of its items are blocked.
 - The Assistant reads a roadmap and says what is next (`dispatch_roadmap`); with no project named it reads every
   roadmap and every central list at once, so "what is next across the fleet" needs no project id. It edits the roadmap as you do, at once:
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,

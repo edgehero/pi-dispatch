@@ -21,6 +21,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { FORGE_KINDS, RUN_KINDS } from "./forges.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
+import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_DELIVERIES } from "./outcome-record.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { outOfSight } from "./unseen.mjs";
 import { WORK_LANES } from "./work-lanes.mjs";
@@ -79,7 +80,7 @@ const source = (row) => Object.freeze({ ...row, layouts: Object.freeze(row.layou
  * THE SOURCES, one row each: what it is called, the layouts it can be drawn in, the fields it may be filtered by with each
  * one's rule, its columns with the console's own word for each, what it may be sorted and grouped by, and its defaults. The
  * console has one reader per row (`project-view-sources.mjs`) and nothing else names a source, so a source is added by a row
- * here and its reader there. `outcomes` (issue #1308) has no row until that page has a reader.
+ * here and its reader there.
  */
 export const PROJECT_VIEW_SOURCES = Object.freeze({
 	work: source({
@@ -118,6 +119,16 @@ export const PROJECT_VIEW_SOURCES = Object.freeze({
 		sort: ["spent", "runs", "group"],
 		groupBy: ["day", "repository", "trigger", "flow", "model"],
 		defaults: { columns: ["group", "runs", "spent"], sort: "-spent", groupBy: "flow" },
+	}),
+	// What became of each run's work (issue #1308): a row is a run that was followed, and its pull request is judged by every run on it.
+	outcomes: source({
+		label: "Outcomes",
+		layouts: ["board", "table", "matrix", "counts"],
+		filter: { delivery: oneOf(OUTCOME_DELIVERIES), after: oneOf(OUTCOME_AFTERS), firstPass: YES_NO, change: oneOf(OUTCOME_CHANGES), repository: REPOSITORY, trigger: TRIGGER, flow: FLOW, model: MODEL },
+		columns: { run: "Run", item: "Task", change: "Change", pull: "Pull request", delivery: "What became of it", firstPass: "First pass", after: "After the merge", repository: "Repository", flow: "Skill", trigger: "Automation", model: "Model", ended: "Ended", merged: "Merged" },
+		sort: ["ended", "merged", "delivery", "flow", "repository"],
+		groupBy: ["delivery", "after", "firstPass", "change", "repository", "flow", "trigger", "model", "day"],
+		defaults: { columns: ["run", "item", "pull", "delivery", "firstPass", "after"], sort: "-ended", groupBy: "delivery" },
 	}),
 	// Drawn as its automation wrote it, inside a frame that says so: nothing to sort, group or choose, and no filter but whose page it is.
 	resident: source({

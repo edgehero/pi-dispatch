@@ -10,7 +10,8 @@ import * as ui from "../src/console/kit.mjs";
 import { NEED_KINDS, markOfItem } from "../src/console/needs-you.mjs";
 import { countNeeds } from "../src/console/pages.mjs";
 import { fleetDelayed, fleetFailed, fleetHeld } from "../src/console/panels/fleet.mjs";
-import { projectWaiting, projectsList } from "../src/console/panels/projects.mjs";
+import { overviewYou } from "../src/console/panels/project-overview.mjs";
+import { projectsGrid } from "../src/console/panels/projects.mjs";
 import { automationsList } from "../src/console/panels/automation.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { shellHtml } from "../src/console/shell.mjs";
@@ -77,7 +78,7 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
     assert.deepEqual(marksBefore(fleetDelayed(view), ["p-gh-slot", "p-gh-unread", "p-gh-once"]), { "p-gh-slot": null, "p-gh-unread": "fix", "p-gh-once": null }, role);
     assert.deepEqual(marksBefore(fleetHeld(view), ["held-unread", "held-timed"]), { "held-unread": "fix", "held-timed": null }, `${role}: a held job is marked as its row in line is`);
     assert.deepEqual(marksBefore(fleetFailed(view), [">gh-old<", ">gh-redone<"]), { ">gh-old<": "fix", ">gh-redone<": null }, `${role}: one a later run has done asks nothing`);
-    assert.deepEqual(marksBefore(projectsList(view), ["/projects/api", "/projects/web", "/projects/billing", "/projects/ops"]), { "/projects/api": "ask", "/projects/web": "decide", "/projects/billing": "fix", "/projects/ops": null }, role);
+    assert.deepEqual(marksBefore(projectsGrid(view), ["/projects/api", "/projects/web", "/projects/billing", "/projects/ops"]), { "/projects/api": "ask", "/projects/web": "decide", "/projects/billing": "fix", "/projects/ops": null }, role);
     const rule = (index, over = {}) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: null, nextFire: null, chips: [], unknown: [], ...over });
     const last = (jobId) => ({ lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() } });
     const rows = [rule(0, last("gh-ask")), rule(1, last("gh-raise")), rule(2, last("gh-done")), rule(3, { nextFire: { at: NOW + 1, health: "on-time", problem: "Two hosts disagree." } }), rule(4, { nextFire: { at: NOW + 1, health: "stalled", problem: null } }), rule(5, { nextFire: { at: NOW + 1, health: "on-time", problem: null } })];
@@ -91,7 +92,7 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
 test("where the marks could not be read a list draws every slot empty, and never one from its page's own smaller read", () => {
   for (const parkedCount of [null, undefined, 3, { count: 3, atLeast: false }]) {
     const view = { role: "operator", now: NOW, page: "projects", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount } };
-    assert.deepEqual(marksBefore(projectsList(view), ["/projects/api", "/projects/web"]), { "/projects/api": null, "/projects/web": null }, JSON.stringify(parkedCount));
+    assert.deepEqual(marksBefore(projectsGrid(view), ["/projects/api", "/projects/web"]), { "/projects/api": null, "/projects/web": null }, JSON.stringify(parkedCount));
     assert.deepEqual(marksBefore(fleetFailed(view), [">gh-old<"]), { ">gh-old<": null });
   }
 });
@@ -116,12 +117,12 @@ test("a project's mark is of its most urgent thing, whichever was read first, an
   const kinds = countNeeds(s, NEEDS_NOW).projects;
   assert.ok(Object.keys(kinds).length >= 2, "more than one project needs a person there");
   for (const [id, kind] of Object.entries(kinds)) for (const role of ["operator", "viewer"]) {
-    const drawn = String(projectWaiting({ role, now: NEEDS_NOW, page: "project-home", query: { id }, env: {}, data: { snapshot: s, now: NEEDS_NOW } }));
-    assert.match(drawn, new RegExp(`^<div class="card"><div class="card__head"><span class="mk mk--${kind}"`), `${id}, ${role}`);
-    assert.match(drawn, /<li class="rowpill"><span class="muted">[^<]+<\/span><a class="link"/, `${id}, ${role}: what it is, and the way to it`);
+    const drawn = String(overviewYou({ role, now: NEEDS_NOW, page: "project-home", query: { id }, env: {}, data: { snapshot: s, now: NEEDS_NOW } }));
+    assert.match(drawn, new RegExp(`<ul class="htl"><li><span class="mk mk--${kind}"`), `${id}, ${role}: the first of them is the project's own mark`);
+    assert.match(drawn, /<span><b>[^<]+<\/b><small><a class="link"/, `${id}, ${role}: what it is, and the way to it`);
   }
-  const quiet = String(projectWaiting({ role: "operator", now: NOW, page: "project-home", query: { id: "ops" }, env: {}, data: { snapshot: WHOLE, now: NOW } }));
-  assert.ok(quiet.includes('<span class="mk" aria-hidden="true">') && !quiet.includes("rowpill"));
+  const quiet = String(overviewYou({ role: "operator", now: NOW, page: "project-home", query: { id: "ops" }, env: {}, data: { snapshot: WHOLE, now: NOW } }));
+  assert.ok(quiet.includes("Nothing here waits for a person.") && !quiet.includes('class="mk'));
 });
 
 test("a To do has the mark of what only a person can do, wherever it stands, and one held until a day has none before it (#1470)", () => {
@@ -139,7 +140,7 @@ test("a To do has the mark of what only a person can do, wherever it stands, and
 });
 
 test("a mark names its reader only to one who can act on it: a viewer and an agent read a person (#1325)", () => {
-  const said = (role) => [...String(projectsList({ role, now: NOW, page: "projects", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount: KEPT } })).matchAll(/class="mk mk--[^>]*aria-label="([^"]+)" title="([^"]+)"/g)].flatMap((m) => [m[1], m[2]]);
+  const said = (role) => [...String(projectsGrid({ role, now: NOW, page: "projects", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount: KEPT } })).matchAll(/class="mk mk--[^>]*aria-label="([^"]+)" title="([^"]+)"/g)].flatMap((m) => [m[1], m[2]]);
   assert.deepEqual(said("operator"), ["Asks you", "Asks you", "Yours to decide", "Yours to decide", "Needs a fix", "Needs a fix"]);
   for (const role of ["viewer", "agent"]) assert.deepEqual(said(role), ["Asks a person", "Asks a person", "A person's to decide", "A person's to decide", "Needs a fix", "Needs a fix"].map((w) => w.replace(/'/g, "&#39;")), role);
   // Over every page drawn for a viewer.

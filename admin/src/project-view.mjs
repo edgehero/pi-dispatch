@@ -149,7 +149,7 @@ function projectRefusal(result, id, operation, words = {}) {
 function runView(r, subscriptions, pricing) {
   const reason = recordReason(r);
   const cost = recordSpendOf(r, { subscriptions, pricing });
-  return { jobId: r.jobId ?? null, target: r.kind === "local" ? memberLabel(r.target ?? "local folder") : r.target ?? null, kind: r.kind ?? null, at: Number.isFinite(instant(r)) ? instant(r) : null, outcome: outcomeKey(r.outcome, reason) ?? "unknown", reason, reasonSentence: reason ? reasonWords(reason).sentence ?? reason : null, host: r.host ?? null, micros: cost.micros, costFloor: cost.floor, note: outcomeNote(r) };
+  return { jobId: r.jobId ?? null, target: r.kind === "local" ? memberLabel(r.target ?? "local folder") : r.target ?? null, kind: r.kind ?? null, at: Number.isFinite(instant(r)) ? instant(r) : null, outcome: outcomeKey(r.outcome, reason) ?? "unknown", reason, reasonSentence: reason ? reasonWords(reason).sentence ?? reason : null, host: r.host ?? null, micros: cost.micros, costFloor: cost.floor, note: outcomeNote(r), what: r.purpose === "council" ? "council" : r.roadmapUpdate !== null && typeof r.roadmapUpdate === "object" ? "roadmap" : null };
 }
 
 /**

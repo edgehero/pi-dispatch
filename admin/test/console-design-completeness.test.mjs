@@ -49,7 +49,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkProjects: "Planned by #1363, part of #1352: Projects as cards; its ledger arrives when it is built.",
   WorkFleet: "Planned by #1361, part of #1352: Fleet in the new shell; its ledger arrives when it is built.",
   WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
   WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",

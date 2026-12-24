@@ -105,16 +105,6 @@ export function decisionsNote(view) {
 /** How many decisions one project's goal waits for, for every role; 0 where none is, or where that was not read. */
 export const decisionsOpenOf = (view, project) => howMany((Array.isArray(view?.data?.snapshot?.goalDecisions?.rows) ? view.data.snapshot.goalDecisions.rows : []).find((r) => r?.project === project) ?? null);
 
-/** What a project's Overview says of them beside its goals (the WorkProject card), or null where none is open. */
-export function decisionsLine(view, project) {
-  const got = view?.data?.snapshot?.goalDecisions ?? null;
-  if (got === null) return null;
-  const row = (Array.isArray(got.rows) ? got.rows : []).find((r) => r?.project === project) ?? null;
-  if (got.unreadable || row?.unread === true) return html`<p class="muted">Whether its goal waits for a decision could not be read.</p>`;
-  const n = howMany(row);
-  return n === 0 ? null : html`<p><a class="link" href="${roadmapHref(project)}">Its goal waits for ${plural(n, "decision")}</a></p>`;
-}
-
 const suggestedOf = (d) => (Array.isArray(d.choices) ? d.choices : []).find((c) => c.label === d.suggested) ?? null;
 
 /** One of the list: its id, its question and what the roadmap suggests. It picks which stands open, and decides nothing. */

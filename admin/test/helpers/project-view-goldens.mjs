@@ -32,6 +32,16 @@ export const RUNS = Object.freeze([
 ]);
 
 const ITEM = (n) => gh("web", n);
+const after = (n, over) => ({ key: `github:acme/web#${n}`, repo: "github:acme/web", number: n, delivery: "merged", after: "stable", firstPass: true, mergedAt: VIEWS_NOW - 2 * DAY, mergedBy: "canaryperson", ...over });
+/** What became of `runs`, as the report of issue #1308 hands it: a merge that held, one reverted, one pull request open, one closed, and a run that changed nothing. */
+export const outcomesOf = (runs, pulls = [after(501), after(503, { firstPass: false, after: "reverted" }), after(504, { delivery: "open", after: null, firstPass: null, mergedAt: null }), after(505, { delivery: "closed", after: null, firstPass: null, mergedAt: null })]) => ({
+  state: "ready", coverage: { partial: false, reasons: [] }, groups: { project: [] }, pulls,
+  rows: runs.map((r, i) => {
+    const pull = pulls[i] ?? null;
+    return { runId: r.jobId, project: r.project, endedAt: Date.parse(r.endedAt), target: r.target, repository: "github:acme/web", flow: r.flow, trigger: r.triggerType === "cron" ? "cron:nightly-tidy" : "rule:1", model: r.model, change: pull === null ? "none" : "pushed", delivery: pull === null ? "none" : pull.delivery, pull: pull?.key ?? null };
+  }),
+});
+export const OUTCOMES = outcomesOf(RUNS);
 export const VIEW_ROADMAP = Object.freeze({
   current: { id: "3f9a0c1d2e4b5a67", at: iso(2 * HOUR), roadmap: { version: 1, project: "web", lanes: { now: [ITEM(520), ITEM(9)], next: [ITEM(15)], later: [ITEM(21)], notPlanned: [{ ref: ITEM(4), why: "No one asked for it since June." }] }, why: { [ITEM(15)]: "Exports come before the launch." }, forecast: { [ITEM(520)]: { start: "2026-10-08", days: 3 }, [ITEM(15)]: { start: "2026-10-13", days: 4 } }, dependsOn: { [ITEM(15)]: [ITEM(520)] } } },
   proposal: null, pins: { [ITEM(9)]: "now" }, last: null, log: [],
@@ -47,7 +57,7 @@ const PAGE = Object.freeze({
 });
 
 /** A deployment as a load of a project's views reads it; each part of it may be replaced or left unread. */
-export async function viewDeps({ snapshot = {}, runs = RUNS, roadmap = VIEW_ROADMAP, page = PAGE, titles, spend = RUNS, list, empty = false } = {}) {
+export async function viewDeps({ snapshot = {}, runs = RUNS, roadmap = VIEW_ROADMAP, page = PAGE, titles, spend = RUNS, outcomes = OUTCOMES, list, empty = false } = {}) {
   const s = { ...(await tasksSnapshot(empty ? { list: [], running: [], waiting: [], parked: [] } : list === undefined ? {} : { list })), residents: { state: "ok", rows: [{ name: "triage", entry: { project: "web" } }, { name: "elsewhere", entry: { project: "api" } }] }, ...snapshot };
   const own = Object.freeze({ ...MANY_TITLES, [ITEM(15)]: "Clear error for expired keys", [ITEM(9)]: "Rate limit docs page" });
   const fleet = tasksFleet(s, titles === undefined ? {} : { titles });
@@ -61,6 +71,7 @@ export async function viewDeps({ snapshot = {}, runs = RUNS, roadmap = VIEW_ROAD
       residentLivingPage: async () => ({ read: page === null ? { unreadable: "timeout" } : page === "none" ? { absent: true } : { page, sha: "a", readAt: iso(MIN) }, questions: null }),
     },
     roadmap: { read: async () => (roadmap === null ? { unreadable: "timeout" } : roadmap) },
+    projectOutcomes: async () => outcomes,
     projectSpend: async () => (spend === null ? { unreachable: true } : { parts: spend.map((record) => runSpendOf(record, { subscriptions: [], pricing })), newer: 0 }),
   };
 }
@@ -95,6 +106,7 @@ export const VIEW_SPECS = Object.freeze({
     entry("plan-time", { layout: "timeline", source: "roadmap", groupBy: "lane" }), entry("plan-matrix", { layout: "matrix", source: "roadmap", rows: "lane", cols: "state" }), entry("plan-counts", { layout: "counts", source: "roadmap", groupBy: "state" }),
   ],
   spend: [entry("spend-table", { layout: "table", source: "spend", groupBy: "trigger" }), entry("spend-matrix", { layout: "matrix", source: "spend", rows: "flow", cols: "model" }), entry("spend-counts", { layout: "counts", source: "spend", groupBy: "repository" })],
+  outcomes: [entry("came-of-it", { layout: "board", source: "outcomes" }), entry("outcome-table", { layout: "table", source: "outcomes", columns: ["run", "item", "change", "pull", "delivery", "firstPass", "after", "merged"] }), entry("outcomes-by-skill", { layout: "matrix", source: "outcomes", rows: "flow", cols: "delivery" }), entry("outcome-counts", { layout: "counts", source: "outcomes" })],
   resident: [entry("its-page", { layout: "table", source: "resident", filter: { resident: "triage" } }, { by: { kind: "resident", name: "triage" }, adoptedBy: { kind: "person", name: "sam" } }), entry("its-numbers", { layout: "counts", source: "resident", filter: { resident: "triage" } })],
 });
 
@@ -121,8 +133,8 @@ export const VIEW_STATE = Object.freeze({
   ],
 });
 const stateSpecs = [...VIEW_STATE.proposals, ...VIEW_STATE.views].map((v) => v.spec);
-const down = async () => ({ ...(await viewDeps({ runs: null, roadmap: null, page: null, spend: null, snapshot: { work: { read: "unreadable", lanes: null, items: [], cards: null } } })) });
-const quiet = async () => viewDeps({ empty: true, runs: [], roadmap: { current: null }, spend: [], page: "none" });
+const down = async () => ({ ...(await viewDeps({ runs: null, roadmap: null, page: null, spend: null, outcomes: null, snapshot: { work: { read: "unreadable", lanes: null, items: [], cards: null } } })) });
+const quiet = async () => viewDeps({ empty: true, runs: [], roadmap: { current: null }, spend: [], outcomes: outcomesOf([]), page: "none" });
 const oneOf = Object.values(VIEW_SPECS).map((list) => list[0]);
 
 export const PROJECT_VIEW_DRAW = Object.freeze({
@@ -130,6 +142,6 @@ export const PROJECT_VIEW_DRAW = Object.freeze({
   ...both("views-default", (role) => page(role, [DEFAULT_VIEW_ENTRY.spec], (view) => [projectViewCard(DEFAULT_VIEW_ENTRY, view, { id: "v1" })])),
   ...both("views-proposed", (role) => page(role, stateSpecs, (view) => [projectViewProposals(VIEW_STATE, view), projectViewFilesHtml(VIEW_STATE, view), html`<div class="wf-card"><div class="wf-card__h"><h2>Shape</h2></div>${viewShapeHtml(VIEW_STATE.proposals[1].spec, view)}</div>`], { state: VIEW_STATE })),
   "views-empty.operator": async () => page("operator", oneOf.map((e) => e.spec), (view) => [...oneOf.map((e, i) => projectViewCard(e, view, { id: `v${i + 1}` })), projectViewProposals({ ...VIEW_STATE, proposals: [] }, view)], { deps: await quiet() }),
-  "views-unread.operator": async () => page("operator", oneOf.map((e) => e.spec), (view) => [projectViewsSaid({ unread: true }), ...oneOf.map((e, i) => projectViewCard(e, view, { id: `v${i + 1}` })), projectViewProposals({ unread: true }, view)], { deps: await down() }),
+  "views-unread.operator": async () => page("operator", oneOf.map((e) => e.spec), (view) => [projectViewsSaid({ unread: true }), ...oneOf.map((e, i) => projectViewCard(e, view, { id: `v${i + 1}` })), projectViewProposals({ unread: true }, view)], { state: { unread: true }, deps: await down() }),
 });
 export const PROJECT_VIEW_PANEL_STATES = Object.freeze(Object.keys(PROJECT_VIEW_DRAW));

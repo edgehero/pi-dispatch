@@ -527,7 +527,7 @@ test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its 
     const [fg, bg] = pair.split(" on ");
     for (const theme of THEMES) assert.ok(contrast(colorOf(fg, theme), colorOf(bg, theme)) >= 4.5, `${pair}, ${theme}`);
   }
-  // Every tone a roadmap chip is drawn in (markChips, statusChips, the Done fold's chips), as the bundle's tone classes paint it.
+  // Every tone a roadmap chip is drawn in (statusChips, the lanes' tags, the Done fold's chips), as the bundle's tone classes paint it.
   for (const status of ["ok", "attention", "idle", "running", "parked"]) {
     const { ink, tint } = TONE_RULES_PINNED[status];
     assert.ok(PAIRS.includes(`${ink} on ${tint} 4.5`), status);

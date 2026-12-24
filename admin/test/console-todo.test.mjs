@@ -15,7 +15,8 @@ import { PAGES, countNeeds } from "../src/console/pages.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
 import { needsOf, overviewHeadline } from "../src/console/panels/overview.mjs";
 import { expiryFromText } from "../src/console/panels/parked.mjs";
-import { projectWaiting, projectsList } from "../src/console/panels/projects.mjs";
+import { overviewYou } from "../src/console/panels/project-overview.mjs";
+import { countsOf } from "../src/console/panels/projects.mjs";
 import { runChat, runQuestion } from "../src/console/panels/run.mjs";
 import { itemStatuses } from "../src/console/roadmap-status.mjs";
 import { getRun, resolveRunChat } from "../src/console/run-api.mjs";
@@ -301,11 +302,11 @@ test("every other reader counts a held one in line and calls a due one a To do: 
   assert.deepEqual([kinds([due], [ran]), kinds([held], [ran]), kinds([held], []), kinds([due], [])], [[1, 0], [0, 1], [0, 0], [1, 0]]);
   assert.match(String(timelineHtml(timelineModel({ now: TASKS_NOW, zoom: "3h", runs: [ran], parked: [held] }), { label: "x" })), /asked for a To do at [^<"]*, held until 2026-10-20/);
   // The projects: what waits for a person, and what is in line.
-  const cells = async (parked) => /ops - 1 member (\d+) (\d+)/.exec(plain(projectsList(view({ ...(await snap(parked)), waiting: { rows: [] } }))))?.slice(1, 3);
-  assert.deepEqual([await cells([due]), await cells([held])], [["1", "0"], ["0", "1"]]);
-  const waits = async (parked) => plain(projectWaiting(view(await snap(parked), { query: { id: "ops" } })));
-  assert.match(await waits([due]), /1 asked.*gh-ups1 asks for something only a person can do/);
-  assert.match(await waits([held]), /No question or approval of ops waits\..*1 To do is held until a day, in line\./);
+  const cells = async (parked) => countsOf({ ...(await snap(parked)), waiting: { rows: [] } }, TASKS_NOW).by.get("ops");
+  assert.deepEqual([await cells([due]), await cells([held])], [{ parked: 1, waiting: 0 }, { parked: 0, waiting: 1 }]);
+  const waits = async (parked) => plain(overviewYou(view(await snap(parked), { query: { id: "ops" } })));
+  assert.match(await waits([due]), /What waits for you 1 .*to do.*in gh-ups1/i);
+  assert.match(await waits([held]), /Nothing here waits for a person\..*1 To do is held until a day, in line\./);
   assert.equal(itemStatuses(await snap([due]), [], null, null, TASKS_NOW).get(OPS16).parked[0].todo, true);
   assert.equal(itemStatuses(await snap([q()]), [], null, null, TASKS_NOW).get(OPS16).parked[0].todo, undefined);
 });

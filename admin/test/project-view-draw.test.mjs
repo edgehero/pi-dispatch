@@ -146,7 +146,7 @@ test("what is past a limit is counted and leads to the source's own list: the vi
 });
 
 test("a source that was not read says so and draws no zero; one read in part says at least; a rows' field nobody knows is not known", async () => {
-  const deps = await viewDeps({ runs: null, roadmap: null, page: null, spend: null, snapshot: { work: { read: "unreadable", lanes: null, items: [], cards: null } } });
+  const deps = await viewDeps({ runs: null, roadmap: null, page: null, spend: null, outcomes: null, snapshot: { work: { read: "unreadable", lanes: null, items: [], cards: null } } });
   for (const role of ["operator", "viewer", "agent"]) {
     const view = await viewOf(role, specs, { deps });
     for (const s of specs) { const d = text(projectViewBody(s, view)); assert.match(d, /could not be read|operator's to read|not in an agent/, `${s.id} as ${role}`); assert.doesNotMatch(d, /Nothing to show|\b0\b/, `${s.id} as ${role}`); }

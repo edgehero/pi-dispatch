@@ -32,7 +32,7 @@ test("every layout a source has is taken with its defaults, and every one it has
 	}
 	const { id: _id, ...builtIn } = PROJECT_VIEW_DEFAULT;
 	assert.deepEqual(taken({ id: "x", ...builtIn }), { id: "x", ...builtIn }, "the built-in one is a spec like any other");
-	assert.deepEqual(Object.keys(PROJECT_VIEW_SOURCES), ["work", "runs", "roadmap", "spend", "resident"], "outcomes waits for its page");
+	assert.deepEqual(Object.keys(PROJECT_VIEW_SOURCES), ["work", "runs", "roadmap", "spend", "outcomes", "resident"]);
 });
 
 test("a field its source does not declare is refused by its name, wherever it stands", () => {

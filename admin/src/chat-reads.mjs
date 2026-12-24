@@ -499,7 +499,13 @@ export async function projectsForChat(_input, d, who) {
   const parkedRead = Array.isArray(s.parked) && !s.parkedUnreachable;
   const waitingRead = Array.isArray(s.waiting?.rows) && !s.waiting.unreachable;
   const parked = list(s.parked).filter((p) => p?.answered !== true);
-  const nowRows = Array.isArray(data.roadmapNow?.rows) ? data.roadmapNow.rows : null;
+  // Issue #1363: each project's Now, from the roadmaps the page itself draws; one that was not read is not known, never empty.
+  const nowRows = Array.isArray(data.roadmaps?.rows) ? data.roadmaps.rows : null;
+  const nowOf = (pid) => {
+    const row = nowRows?.find((r) => r?.project === pid);
+    if (nowRows === null || Boolean(row?.read?.unreadable)) return null;
+    return list(row?.read?.current?.roadmap?.lanes?.now).map(id).filter(Boolean);
+  };
   const shown = file.projects.slice(0, CHAT_PROJECTS_MAX).filter((p) => project(p?.id));
   // Each project's own page's read (`projectView`), through its model-facing copy: the window's amounts, never a name of
   // a secret. All at once, sharing one read of the run history (this host's scan and the fleet's pages), the allocation
@@ -532,7 +538,7 @@ export async function projectsForChat(_input, d, who) {
       roadmap: word(["off", "advise", "keep", "drive"], p.roadmap?.mode) ?? "off",
       // Issue #1242: its council, never the notes nor what a member looks for (`agentCouncilSettings`).
       council: agentCouncilSettings(p.council ?? null) ?? null,
-      now: nowRows === null ? null : list(nowRows.find((r) => r.project === p.id)?.now).map(id).filter(Boolean),
+      now: nowOf(p.id),
       spend,
       page: `/projects/${encodeURIComponent(p.id)}`,
     });

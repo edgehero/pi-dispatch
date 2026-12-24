@@ -10,6 +10,7 @@
  */
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { viewName } from "../project-view-draw.mjs";
 import { AUTOMATION_TABS, PROJECT_TABS, sectionOf } from "../sections.mjs";
 
 /** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
@@ -27,13 +28,27 @@ export function sectionTabs(view, id, current = COUNTS_AS[view?.page] ?? view?.p
   return ui.tabs(items, { label: `${section.label} views` });
 }
 
-/** A project's tab row: its Overview, its roadmap (issue #1254), its runs, its skills (issue #1355) and its settings, for the project the page's query names. */
+/** How many of a project's own views have a tab. */
+export const VIEW_TABS_MAX = 6;
+/** A view's title on its tab: the start of a long one, whose whole is on the view itself. */
+const tabName = (name) => ([...name].length > 32 ? `${[...name].slice(0, 31).join("").trimEnd()}…` : name);
+/** A project's tab row: its Overview, its board and its roadmap (issue #1254) as lanes and in time, its own views (#1328), its runs, its skills (issue #1355) and its settings, for the project the page's query names. */
 export function projectTabs(view) {
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return null;
   // Issue #1363: a roadmap item's page stands under the Roadmap tab, which stays marked there.
   const at = view.page === "project-roadmap-item" ? "project-roadmap" : view.page;
-  return ui.tabs(PROJECT_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { id }), label, icon, current: at === page })), { label: "Project views" });
+  const asked = view.query.view ?? null;
+  const row = PROJECT_TABS.map(([page, label, icon, query = {}]) => ({ href: hrefOf(page, { id, ...query }), label, icon, current: at === page && typeof view.query.proposal !== "string" && (query.view ?? null) === asked }));
+  // Issue #1363: and each view the project has adopted, after the built-in ones, by its title to an operator; one with no room is on its Overview.
+  const state = view.data?.projectViews ?? null;
+  const kept = Array.isArray(state?.views) ? state.views : [];
+  const own = kept.slice(0, VIEW_TABS_MAX).map((v) => ({ href: hrefOf("project-home", { id, view: v.id }), label: tabName(viewName(v, view)), current: at === "project-home" && asked === v.id }));
+  const more = kept.length > VIEW_TABS_MAX ? [{ href: `${hrefOf("project-home", { id })}#p-wp-views`, label: `${kept.length - VIEW_TABS_MAX} more`, current: at === "project-home" && kept.slice(VIEW_TABS_MAX).some((v) => v.id === asked) }] : [];
+  // What it knows has no page of its own yet (issue #1317): the answers of every project are on Answer rules, an operator's page.
+  const knows = view?.role === "operator" ? [{ href: hrefOf("answer-rules"), label: "Knowledge", icon: "info", current: false }] : [];
+  const at4 = PROJECT_TABS.findIndex(([page]) => page === "project-runs");
+  return ui.tabs([...row.slice(0, at4), ...own, ...more, ...knows, ...row.slice(at4)], { label: "Project views" });
 }
 
 /**

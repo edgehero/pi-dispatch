@@ -7,41 +7,57 @@
       "el": "p-projects-list",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/projects.mjs#projectsList",
+      "as": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
       "golden": [
         "projects.operator",
         "projects.viewer"
       ],
-      "shows": "Every project"
+      "shows": "Merged, 30 days",
+      "reason": "#1363 drew this page again from the WorkProjects card; the old card goes with the redesign's last part. Its members, parked and in line, spend and goal date are each card's; the first says no number where one was not read."
     },
     {
       "el": "p-projects-stuck",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/projects.mjs#projectsStuck",
+      "as": "p-wps-across",
+      "source": "admin/src/console/panels/projects.mjs#projectsAcross",
       "golden": [
         "projects.operator",
         "projects.viewer"
       ],
-      "shows": "Across projects"
+      "shows": "Across projects",
+      "reason": "#1363 drew this page again from the WorkProjects card; the old card goes with the redesign's last part. Parked is the requests that wait with how many items they hold up, In line the jobs in line, Parked with no project the requests that belong to none."
     },
     {
       "el": "p-projects-path",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "the path to each goal date comes with the roadmap's timeline (#1254)"
+      "status": "new",
+      "as": "p-wps-across",
+      "source": "admin/src/console/panels/projects.mjs#projectsAcross",
+      "golden": [
+        "panels/projects-cards.operator"
+      ],
+      "shows": "13 days of slack",
+      "reason": "each goal with its day and slack; its path is on Timeline, one link away"
     },
     {
       "el": "Each project's items in Now, what is blocked, its roadmap and council modes and its next goal date",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-now",
-      "source": "admin/src/console/panels/roadmap.mjs#nowByProject",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/projects.mjs#projectsGrid",
       "golden": [
-        "projects.operator"
+        "panels/projects-cards.operator"
       ],
-      "shows": "Now, by project",
-      "reason": "each project's Now and its roadmap; what is blocked and the council come with later parts (#1254, #1242)"
+      "shows": [
+        "api#131",
+        "1 blocked",
+        "its roadmap is kept",
+        "council in shadow",
+        "25 Oct"
+      ],
+      "reason": "on the project's own card, where Now, by project was a panel of its own"
     }
   ]
 }

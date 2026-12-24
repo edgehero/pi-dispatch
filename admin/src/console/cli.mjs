@@ -153,7 +153,9 @@ export async function loadModules() {
   const goneMachines = await import("../gone-machines.mjs");
   // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
   const projectViewPages = await import("./project-view-page.mjs");
-  return { fleetUpgrade, goneMachines, projectViewPages, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1363: what the Projects list and a project's Overview read of every project at once.
+  const [projectOutcomes, projectOverviewReads] = await Promise.all([import("../project-outcomes.mjs"), import("../project-overview-reads.mjs")]);
+  return { fleetUpgrade, goneMachines, projectViewPages, projectOutcomes, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1088,6 +1090,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       builtinModel: m.modelCatalog?.builtinModel, builtinChatModels: m.modelCatalog?.builtinChatModels,
     });
     const draftTerms = () => draftTermsOf({ env: side.env ?? {}, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {} });
+    const overviewReads = m.projectOverviewReads?.makeOverviewReads({ now }) ?? null; // Issue #1363.
     const pageDeps = {
       fleet,
       sandboxes,
@@ -1221,6 +1224,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
       projectViews: fleet.projectViews,
       projectSpend: m.insights.makeProjectSpendReader?.({ paths: side.paths, pricing, now }),
+      // Issue #1363: what every project's work delivered, one report kept for them all; the budget's split as its own counters
+      // have it; and a project's Overview, over one scan of the runs that every Overview shares.
+      ...(m.projectOutcomes ? { projectOutcomes: m.projectOutcomes.makeProjectOutcomes({ now, read: () => m.projectOutcomes.readProjectOutcomes({ url: side.paths.valkeyUrl, env: side.env, now, fs }) }) } : {}),
+      projectSplit: ({ timeoutMs } = {}) => m.insights.assembleAllocationView(side.paths, null, { consoleView: true, role: "viewer", nowMs: now(), envFn: () => side.env, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
+      ...(overviewReads ? { projectOverview: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, reads: overviewReads }) } : {}),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
       // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.
       portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),

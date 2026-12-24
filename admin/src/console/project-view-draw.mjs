@@ -37,7 +37,7 @@ export const VIEW_LANE_CARDS = 40;
 export const VIEW_PREVIEW_LIMIT = 5;
 
 export const LAYOUT_WORDS = Object.freeze({ board: "Board", table: "Table", timeline: "Timeline", matrix: "Matrix", counts: "Counts" });
-const NOUNS = Object.freeze({ work: ["task", "tasks"], runs: ["run", "runs"], roadmap: ["item", "items"], spend: ["group", "groups"], resident: ["block", "blocks"] });
+const NOUNS = Object.freeze({ work: ["task", "tasks"], runs: ["run", "runs"], roadmap: ["item", "items"], spend: ["group", "groups"], outcomes: ["run", "runs"], resident: ["block", "blocks"] });
 const nounOf = (source, n) => `${count(n)} ${NOUNS[source][n === 1 ? 0 : 1]}`;
 /** A grouping field in the source's own word; the ones that are no column say themselves. */
 export const fieldWords = (source, field) => PROJECT_VIEW_SOURCES[source].columns[field] ?? { day: "Day", repository: "Repository", trigger: "Automation", flow: "Skill", model: "Model", repo: "Repository", kind: "Forge", reason: "Reason", problems: "Only problems", resident: "Automation" }[field] ?? field;
@@ -46,19 +46,19 @@ export const fieldWords = (source, field) => PROJECT_VIEW_SOURCES[source].column
 const valueHtml = (v) => (v.key === null && v.html === undefined ? html`<span class="muted">${v.words}</span>` : v.html ?? (v.out ? ui.outLink({ href: v.out, label: v.words }) : v.code ? html`<span class="code">${v.words}</span>` : v.cell ?? v.words));
 /** A row's reference, which opens its own page. */
 const linkHtml = (row, v) => { const href = row.href(); return href === null ? valueHtml(v) : html`<a class="${v.code ? "link code" : "link"}" href="${href}"${v.title ? html` title="${v.title}"` : null}>${v.words}</a>`; };
-const REF_FIELD = Object.freeze({ work: "item", runs: "run", roadmap: "item", spend: "group" });
+const REF_FIELD = Object.freeze({ work: "item", runs: "run", roadmap: "item", spend: "group", outcomes: "run" });
 
 // ---- the five layouts -------------------------------------------------------------------------------------------------------
 
 /** What a row's card on a board says under its reference: the two or three facts its own page's card has. */
-const CARD_FACTS = Object.freeze({ work: ["checks", "review", "spent", "since"], runs: ["outcome", "flow", "spent", "ended"], roadmap: ["state", "blocked", "start"] });
+const CARD_FACTS = Object.freeze({ work: ["checks", "review", "spent", "since"], runs: ["outcome", "flow", "spent", "ended"], roadmap: ["state", "blocked", "start"], outcomes: ["pull", "delivery", "firstPass", "after"] });
 
 function rowCard(row, m, view) {
-  const title = m.source === "runs" ? null : row.of("title");
+  const title = ["runs", "outcomes"].includes(m.source) ? null : row.of("title");
   const ref = row.of(REF_FIELD[m.source]);
   const href = row.href();
   const facts = CARD_FACTS[m.source].filter((f) => f !== m.spec.groupBy).map((f) => row.of(f)).filter((v) => v.key !== "none" && v.key !== NOTHING && !(v.key === null && v.html === undefined));
-  return html`<article class="tk"><div class="tk__top">${row.mark()}${href === null ? html`<span class="tk__ref">${ref.words}</span>` : html`<a class="tk__ref" href="${href}" title="${ref.title ?? ref.words}">${ref.words}</a>`}</div>${m.source === "runs" ? html`<b class="tk__t">${row.of("item").words}</b>` : title !== null && title.key !== null && operatorOf(view) ? html`<b class="tk__t">${title.words}</b>` : null}<div class="tk__meta">${facts.map((v) => html`<span>${valueHtml(v)}</span>`)}</div></article>`;
+  return html`<article class="tk"><div class="tk__top">${row.mark()}${href === null ? html`<span class="tk__ref">${ref.words}</span>` : html`<a class="tk__ref" href="${href}" title="${ref.title ?? ref.words}">${ref.words}</a>`}</div>${["runs", "outcomes"].includes(m.source) ? html`<b class="tk__t">${row.of("item").words}</b>` : title !== null && title.key !== null && operatorOf(view) ? html`<b class="tk__t">${title.words}</b>` : null}<div class="tk__meta">${facts.map((v) => html`<span>${valueHtml(v)}</span>`)}</div></article>`;
 }
 
 /** The lanes of a view that groups by lane as the board's, and any other field's values the most rows first. */

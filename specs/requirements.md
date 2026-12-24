@@ -3046,6 +3046,33 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-24 (#1363), the Projects list and a project's Overview from their cards.** `/projects` shall be drawn as the
+  WorkProjects card and `/projects/<id>` as the WorkProject card draws it, each in the one shell and LIVE (read at most every 5 s,
+  `LIVE_DEFAULTS.pageMinMs`; until then neither was live). A panel shall be read on its own: a read that failed says so in its panel,
+  costs no other panel, and is never a zero, an empty list or good health; a count of a list read in part is "at least", and one that
+  would be "at least 0" is "not known". No panel shall scan every run for itself: what was delivered is one report for every project
+  (`makeProjectOutcomes`, kept a minute), what was paid the split's counters or the one spend scan every view shares.
+  - **The list** (`p-wps-grid`, `p-wps-across`, `p-wps-new`): a card a project in the file's order: the status slot's mark, its goal with
+    day, slack and the decisions it waits for, its open tasks by lane, what it merged in 30 days and what each cost, the window's money
+    against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects: the requests
+    that wait and the roadmap items they hold up, each goal with a day, the jobs in line and the work of no project. New project is
+    `project-add` as it was, with its preview, Confirm and audit row.
+  - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
+    (`p-wp-board`), what starts work here (`p-wp-chains`), what it delivered (`p-wp-delivered`), its views (`p-wp-views`); beside them
+    what waits for a person (`p-wp-you`), health (`p-wp-health`), what it knows (`p-wp-knowledge`), its council (`p-wp-council`), recent
+    runs (`p-wp-runs`), spend (`p-wp-spend`) and its settings in short (`p-wp-settings`). Each panel of a project with nothing shall say
+    what it is and, for an operator, have the one way that starts it.
+  - **Views**: each adopted view is a tab of the project (`?view=<id>`, `p-wp-view`, `p-wp-files`), and a proposal opens alone
+    (`?proposal=`). A page draws ONE view, since drawing several held the event loop. Adopt, dismiss and the default are the
+    `project-view-*` actions.
+  - **Who reads what**: a viewer reads references, counts, days and closed words; the goal's name, titles, a note a model proposed and a
+    view's own words are an operator's. An agent's token reads its own copy, a read-only console draws no form.
+  - **What is not built is said**: the sentence on what a week was for names #1572, a view pi draws itself #1329, one change in two
+    repositories #1319.
+  - Every address of both pages still answers, `/projects/<id>/overview` among them, and a link to an old panel by its anchor lands on
+    what took its part (`OLD_PANEL_ANCHORS`).
+  - Acceptance: `admin/test/console-project-pages.test.mjs`, `console-addresses.test.mjs`, `console-live.test.mjs`,
+    `project-view-draw.test.mjs`, the goldens of `helpers/project-page-goldens.mjs`, and the WorkProjects and WorkProject ledgers.
 - **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
   panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
   (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
@@ -3606,7 +3633,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   an operator, Zero touch), Automation (All, Triggers, Watch, Dispatchers, Residents, Starters), Fleet (Hosts, Venues),
   Spend (its views and Models) and Settings (Secrets, Connections, Access, the audit log for an operator, Updates),
   and a project's pages shall carry its own tabs (Overview, Runs, Settings; Roadmap joins them second, AMENDED
-  2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live)
+  2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, as its Overview is)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
   (`/projects/<id>`, viewer, not live) shall show what of it waits for a person, its recent runs, its spend and its
   settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automations (`/automation`,
@@ -15936,7 +15963,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   per update or Now limit; an advise-mode roadmap applies none; a project takes at most 30 edits an hour; the Roadmap
   tab marks an item a job or a resident put into Now and names the job or resident in what changed; and drive starts
   none of those until a person pins it to Now.
-- **Acceptance (the roadmap elsewhere)**: a project's Overview shows its Now and its goals (an operator's to read) and
+- **Acceptance (the roadmap elsewhere)**: a project's Overview shows its Now and Next, its goal with day and slack (AMENDED
+  2026-12-24, #1363) and what the roadmap steers by (an operator's to read) and
   links its roadmap, for a project whose roadmap is on; Home and Projects show each project's Now by reference; the
   fleet chat reads a roadmap by reference (no flow reason, no goals, no item text) and proposes a move, a pin or taking
   one off as a card the person confirms, never applied by the chat alone, since an item in Now is what drive may
@@ -16962,3 +16990,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1328, a project's own views beside the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, its #1364 bullet: `dispatch_view_propose` and `dispatch_view_default` each answer with a card, so the Assistant has 77 tools. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
+| 2026-12-24 (#1363, the Projects list and a project's Overview) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Projects list and a project's Overview from their cards": both pages live, a panel a read, one view a page, what each role reads, what is not built. Its #1259 bullet points there. **`REQ-ROADMAPS` AMENDED**, "the roadmap elsewhere": Next and the goal's day and slack on the Overview. |

@@ -1,0 +1,97 @@
+/**
+ * What the Projects list and a project's Overview both draw (issue #1363, the WorkProjects and WorkProject cards): a project's tag and its
+ * members in short, what it paid against its share, and a health target in words. One module, so a number reads the same on both.
+ *
+ * NOT KNOWN IS SAID. A number nobody could read is "not known", and one that may be short "at least"; neither is ever 0.
+ */
+import { count, plural } from "./common.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { usd2 } from "../../panel.mjs";
+import { projectSlot } from "./overview.mjs";
+
+export const operatorOf = (view) => view?.role === "operator";
+/** Who a wait is for, in its reader's words. */
+export const youOf = (view) => (operatorOf(view) ? "you" : "a person");
+export const line = (words) => html`<p class="wf-sys__l">${words}</p>`;
+export const card = ({ title, sub = null, end = null, mark = null, body }) => html`<div class="wf-card"><div class="wf-card__h">${mark}<h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+export const NEXT_TRY = "The next refresh tries again.";
+
+/** A project's own tag, in its colour (`projectSlot`); a link where `href` is given. */
+export function projectTag(id, s, href = null) {
+  const slot = projectSlot(id, s);
+  const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;
+  return href === null ? html`<span class="${cls}">${id}</span>` : html`<a class="${cls}" href="${href}">${id}</a>`;
+}
+
+const FORGE_MEMBER = /^(?:github|gitlab|forgejo|azure):(.+)$/;
+/** A project's members in short: its repositories by path, and how many folders, whose paths are places on a machine. */
+export function membersShort(members, max = 3) {
+  const list = (Array.isArray(members) ? members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string");
+  const repos = list.flatMap((m) => FORGE_MEMBER.exec(m)?.[1] ?? []);
+  const folders = list.length - repos.length;
+  const shown = repos.slice(0, max);
+  const parts = [...shown, ...(repos.length > shown.length ? [`${repos.length - shown.length} more`] : []), ...(folders === 0 ? [] : [folders === 1 ? "a folder" : `${folders} folders`])];
+  return parts.length === 0 ? "no repository or folder" : parts.join(", ");
+}
+
+const WINDOW_WORDS = Object.freeze({ day: "Today", week: "This week", month: "This month" });
+export const windowWords = (window) => WINDOW_WORDS[window] ?? WINDOW_WORDS.week;
+
+/** What a project paid in the budget's window, against its share where it has one. `row` is `{ used, share }` in micros, null for what is not known. */
+export function spendRow({ label, row, atLeast = false }) {
+  const used = row?.used ?? null;
+  const share = row?.share ?? null;
+  const paid = used === null ? "not known" : `${atLeast ? "at least " : ""}${usd2(used)}`;
+  const bar = used !== null && share !== null && share > 0 ? ui.meter({ value: used, max: share, label: `${label}: ${paid} of ${usd2(share)}` }) : html`<span></span>`;
+  return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
+}
+
+// ---- health -----------------------------------------------------------------------------------------------------------------
+
+/** Why a target's state is not known, in words; the reasons are the worker's closed list (docs/watch.md). */
+const UNKNOWN_WORDS = Object.freeze({
+  "forge-unreadable": "the forge did not answer, or the token may not read it",
+  "probe-timeout": "its probe did not end in time",
+  "probe-invalid": "its probe printed no number",
+  "probe-unknown": "no machine that measures has its probe",
+  "no-label": "the repository has no such label",
+  "label-unread": "whether the label exists could not be found out",
+  "count-cut": "there are more open items than one look reads",
+  "checks-pending": "the newest commit's checks still run",
+  "no-checks": "the newest commit has no checks",
+  "not-in-project": "its repository is not the project's",
+  "not-measured": "nothing measured it in its time",
+});
+const repoShort = (repo) => (typeof repo === "string" ? repo.slice(repo.indexOf(":") + 1) : "its repository");
+const hours = (v) => (v < 1 ? "under an hour" : `${Math.floor(v)}h`);
+export const healthAmount = (t, v) => (t.measure === "ci-red-hours" ? `${v}h` : t.measure === "oldest-open-days" ? plural(v, "day") : count(v));
+const least = (t) => (t.atLeast ? "at least " : "");
+const labelled = (t) => (t.label === null ? "open items" : `open items labelled ${t.label}`);
+
+/** What a target says now, a sentence without its period: its last value where one is known, else what it measures. */
+export function healthTitle(t) {
+  const where = repoShort(t.repo);
+  const v = t.value;
+  if (t.measure === "ci-red-hours") return v === null ? `CI of ${where}` : v === 0 ? `CI of ${where} is green` : `CI of ${where} ${t.state === "unknown" ? "was" : "is"} red for ${least(t)}${hours(v)}`;
+  if (t.measure === "open-items") return v === null ? `The ${labelled(t)} in ${where}` : v === 0 ? `No ${labelled(t)} in ${where}` : `${least(t)}${count(v)} ${v === 1 ? labelled(t).replace("items", "item") : labelled(t)} in ${where}`;
+  if (t.measure === "oldest-open-days") return v === null ? `The oldest of the ${labelled(t)} in ${where}` : `Oldest of the ${labelled(t)} in ${where}: ${least(t)}${plural(Math.floor(v), "day")}`;
+  return v === null ? `${t.probe ?? t.id ?? "its probe"}` : `${t.probe ?? t.id ?? "its probe"}: ${least(t)}${String(v)}`;
+}
+/** A target's bound: "at most 4h". */
+export const healthBound = (t) => (t.max !== null ? (t.max === 0 ? "0" : `at most ${healthAmount(t, t.max)}`) : t.min !== null ? `at least ${healthAmount(t, t.min)}` : "not known");
+export const healthUnknownWords = (t) => UNKNOWN_WORDS[t.unknown?.reason] ?? "why is not known";
+/** The one line a project's card has for its health: `{ tone, words }`, an off target before an unknown one, and one that is not known never counted as met. */
+export function healthShort(health, id) {
+  if (health === null || health === undefined || health.state !== "read") return { tone: null, words: "Its health could not be read" };
+  const targets = health.projects[id]?.targets ?? [];
+  if (targets.length === 0) return { tone: null, words: "No health targets" };
+  const off = targets.filter((t) => t.state === "off");
+  const unknown = targets.filter((t) => t.state === "unknown");
+  const more = off.length > 1 ? `, and ${off.length - 1} more off` : "";
+  if (off.length > 0) return { tone: "attention", words: `${healthTitle(off[0])}, its target is ${healthBound(off[0])}${more}` };
+  if (unknown.length > 0) return { tone: "idle", words: `${count(unknown.length)} of ${plural(targets.length, "health target")} not known` };
+  return { tone: "ok", words: `${plural(targets.length, "health target")} met` };
+}
+/** A roadmap's mode as a project's card says it. */
+export const ROADMAP_MODE_WORDS = Object.freeze({ advise: "its roadmap is advised", keep: "its roadmap is kept", drive: "its roadmap drives" });

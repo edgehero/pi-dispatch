@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "2bc3de45f630ab980b45cc86b1cde22fb23d23fdedbcdbe639c2763d76c20e6f";
+export const PULSE_CSS_SHA256 = "6ef84a28b01eb68d68a091eeec87556afadb04825fdf055d83989fafe8f20a02";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -609,7 +609,8 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-sub { margin-top: 4px; color: var(--ink-muted); font-size: 15px; line-height: 22px; }
 .wf-head__end { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 .wf-views { display: flex; gap: 22px; border-bottom: 1px solid var(--line); }
-.wf-views a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; }
+.wf-views a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+@media (min-width: 761px) { .wf-views { flex-wrap: wrap; gap: 0 22px; } }  /* a project has a tab for each of its own views: a row too long for the page goes on under itself */
 .wf-views a[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
 .wf-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .wf-tools__f { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -939,6 +940,7 @@ a.chip { text-decoration: none; }
 .wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; }
 .wf-act__t, .wf-act__t time { white-space: normal; }  /* but in this narrow column "yesterday 17:39" takes two lines (#1325) */
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
+.wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }
 .wf-sys { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
@@ -2105,9 +2107,9 @@ input.cst-n { width: 76px; }
 .pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
 .pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
 .pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
-.pc__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pc__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
-.pc__r { color: var(--ink-muted); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.pc__r { flex: 1 1 150px; color: var(--ink-muted); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
 .pc__goal { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
 .pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
 .pc__goal--none { color: var(--ink-faint); }
@@ -2119,9 +2121,9 @@ input.cst-n { width: 76px; }
 .pc__h { margin: 0; display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
 .pc__h .dot, .htl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
 .pc__h--none { color: var(--ink-faint); font-weight: 500; }
-.pc__c { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-muted); }
+.pc__c { display: inline-flex; gap: 5px; align-items: center; min-width: 0; overflow-wrap: anywhere; color: var(--ink-muted); }
 .pc > * { min-width: 0; }
-.pc .meterrow { margin: 0; }
+.pc .meterrow { grid-template-columns: minmax(64px, .8fr) minmax(40px, 1fr) auto; margin: 0; }  /* a card is narrow: the bar keeps a length to read */
 .lb { display: grid; gap: 6px; }
 .lb__bar { display: flex; gap: 3px; height: 8px; }
 .lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
@@ -2133,12 +2135,13 @@ input.cst-n { width: 76px; }
 .htl li .dot { margin-top: 6px; }
 .htl li > span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
 .htl small { color: var(--ink-muted); font-size: 12.5px; }
+.htl .code { white-space: normal; overflow-wrap: anywhere; }  /* a schedule's run has an id as long as its name: it wraps in the card */
 .kn { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
 .kn__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .kn__h small, .kn__s { color: var(--ink-faint); font-size: 12px; }
 .vw { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
-.vw li > span:not(.mk) { flex: 1 1 auto; display: grid; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.vw li > span:not(.mk) { flex: 1 1 140px; display: grid; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
 .vw small { color: var(--ink-muted); font-size: 12px; }
 .vw li > .btn, .vw li > form { flex: none; margin: 0; }
 .cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

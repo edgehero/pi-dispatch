@@ -204,14 +204,12 @@ test("every project's timeline draws each reference by the server's one rule, a 
 
 test("the same tones and references on a project's Overview, Home and the fleet's timeline", async () => {
   const home = await page("project-home", "id=web", { ...data(), waiting: null });
-  const now = home.slice(home.indexOf('id="p-project-now"'), home.indexOf("</section>", home.indexOf('id="p-project-now"')));
-  assert.match(now, /<span class="code" title="github:acme\/web#1">web#1<\/span>/);
-  assert.match(now, /<span class="chip tone-ok" title="github:acme\/web!9"><svg class="ic" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>pull request web!9 open<\/span>/);
-  assert.doesNotMatch(now, /class="muted">(pinned|blocked|closed)/, "no mark as muted text");
+  const goal = (h) => h.slice(h.indexOf('id="p-wp-goal"'), h.indexOf("</section>", h.indexOf('id="p-wp-goal"')));
+  assert.match(goal(home), /<span class="code" title="github:acme\/web#1">web#1<\/span> \(its pull request is open\)/);
   const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(2), R(5)] } };
-  const blocked = await page("project-home", "id=web", { ...data({ roadmap }), waiting: null });
-  assert.match(blocked, /<span class="chip tone-attention" title="github:acme\/web#1"><svg class="ic" aria-hidden="true"><use href="#i-chain"><\/use><\/svg>blocked by web#1<\/span>/);
-  assert.match(blocked, /<span class="chip tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-flag"><\/use><\/svg>pinned by you<\/span>/);
+  const blocked = goal(await page("project-home", "id=web", { ...data({ roadmap }), waiting: null }));
+  assert.match(blocked, /web#2<\/span> \(blocked by web#1/);
+  assert.match(blocked, /pinned by you\)/);
   // Home: each project's Now short by its own members, read from the snapshot the page holds.
   const overview = await page("overview", "", { snapshot: data().snapshot, waiting: null, roadmapNow: { rows: [{ project: "web", now: [R(1), "github:other/x#2"] }] } });
   assert.match(overview, /<span class="code" title="github:acme\/web#1">web#1<\/span>, <span class="code">github:other\/x#2<\/span>/);
