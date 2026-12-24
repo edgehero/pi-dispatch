@@ -276,6 +276,7 @@
     "./sandbox-gateway-protocol": "./src/sandbox-gateway-protocol.mjs",
     "./opener-protocol": "./src/opener-protocol.mjs",
     "./sandbox-hosts": "./src/sandbox-hosts.mjs",
+    "./sandbox-publish": "./src/sandbox-publish.mjs",
     "./sandbox-prepare": "./src/sandbox-prepare.mjs",
     "./sandbox-prepare-requests": "./src/sandbox-prepare-requests.mjs",
     "./host-requests": "./src/host-requests.mjs",

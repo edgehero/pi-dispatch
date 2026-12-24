@@ -339,14 +339,12 @@ const LONG_SUBS = [
   // Issue #1359: where what its jobs get is switched, on an automation's Edit tab, each machine's last doctor run by name and time.
   [/^What each host’s last doctor run published: /, "each machine's last doctor run, by name and its time, which the switches below are read from"],
   [/^\S+(?: and \S+)* (?:has|have) published none, so (?:it reads|they read) unknown, never the same\./, "which machines said nothing of what its jobs get, and why each reads unknown, beside the switches"],
-  [/^Not offered for a re-run: /, "a refusal's sentence"],
   [/^Optional, each: a priority, what it blocks, an effect for each choice, /, "a question's own fields in the fold of how an always-on automation's page works, the WorkResident card's words"],
   [/^Valkey answered this page's read with [A-Z]+, /, "a failed read's sentence: what it was and what ends it"],
   [/^Agent writes today on .* The read is partial /, "a read that is short says so beside its count"],
   [/^What is not committed in the folder (?:could not be listed|is more than a copy takes)/, "a refusal's sentence: what cannot go along, and what to do"],
   [/^(?:assets\/generated\/a-rather-long-name-of-a-file-\d+\.json(?:, | and )?)+/, "the names of a person's own files"],
   [/^\S+ copied \d+ files? \(.*\) before the Apply that did not go in\./, "where a person's own files are kept"],
-  [/^Scheduled: /, "the schedules themselves, by name and next run"],
   [/^The triggers file does not load\. pi-dispatch doctor on this host \(/, "doctor's own named check of the file, quoted whole on a row's No such row card, which History now draws where it drew Before you change it (#1359 row 4)"],
   [/^Put them back makes the folder what it was before the Apply, /, "what a press does to a person's own files, beside that press"],
   [/^Without the first, pi starts from the folder's last commit\./, "what each of two boxes does to a person's own files, beside them"],
@@ -367,6 +365,9 @@ const LONG_SUBS = [
   [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
   // Issue #1310: the WorkRun card's own line under The review.
   [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRun card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
+  // Issue #1360: the WorkRunActions card's parts.
+  [/^The run is not accepting messages: /, "a refusal's sentence"],
+  [/^One of openrouter\/a-model-with-a-long-name-/, "the names of the models a fork may take, as long as a deployment may give them"],
 ];
 
 test("over every golden: no row of a list shows three chips, no card's line is longer than 160 characters but the listed ones, and a ? is shut as drawn, in its head", () => {

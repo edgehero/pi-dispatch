@@ -26,7 +26,10 @@
  *   - A file a request of the run named (issue #1405: an image in its details) is an OPERATOR'S: anyone else is refused, here
  *     and in the frame, this host's and another's, before a byte of it is read or asked for. The redactor reads text and
  *     not pixels, so what such a picture shows was cleaned by nobody. The mark is the manifest's and the rule the reader's
- *     (`artifactFile`, `hostArtifactFile`), which answer `{ operators: true }` unless told that an operator asks.
+ *     (`artifactFile`, `hostArtifactFile`), which answer `{ operators: true }` unless told that an operator asks. The run's
+ *     record has a say beside the mark (issue #1271: `requestAsks`, asked for anyone but an operator): a run that ran on two
+ *     hosts keeps files on both, and where the record says its request shows images and the manifest served from does not
+ *     account for them, or the record is there and cannot be read, every file of that manifest is an operator's.
  *   - A read is not audited, as a transcript's is not (`INT-CONSOLE-AUDIT-LOG` names writes, sign-ins and refusals).
  *
  * `GET /api/artifact/frame` (issue #1192, `INT-ARTIFACTS-STORE-CONTRACT` "Inside the console"): the same file, by the same
@@ -50,8 +53,10 @@
  * A load the framed page started itself (`Sec-Fetch-Site: cross-site`, its origin being opaque) is refused, so a page
  * cannot put another kept file in its own place.
  *
- * ANOTHER HOST'S FILE (issue #942, `INT-ARTIFACTS-CHANNEL`): asked for only where this host's store does not hold the run
- * or the file and `host` names a live host other than this one (`hostArtifactFile`, read-model.mjs). Every rule above
+ * ANOTHER HOST'S FILE (issue #942, `INT-ARTIFACTS-CHANNEL`): asked for where `host` names a host other than this one, and
+ * then of that host alone (issue #1271): two hosts can keep a file of one run under one name, each its own, so this host's is
+ * never sent for a link that names another. Without `host`, this host's store is the only one read
+ * (`hostArtifactFile`, read-model.mjs, asks a live host). Every rule above
  * holds, and one more: the bytes are the manifest's. The entry (name, type, size, sha256) is the one in the manifest
  * this console asked that host for and validated, looked up by the request's name, so nothing a chunk's reply says
  * sets a header. The headers go once the first chunk has arrived, the bytes a chunk at a time as they arrive, each held
@@ -194,6 +199,13 @@ export const ARTIFACT_AGENT_REFUSAL = "an agent token cannot open a run's or a r
 export const ARTIFACT_REQUEST_REFUSAL = "this file is part of a request, so only an operator opens it";
 /** The same where every file of the run is an operator's, since the request it made could not be read. */
 export const ARTIFACT_UNREAD_REFUSAL = "this run's request could not be read, so only an operator opens the files it kept";
+/** The same where the run's record leaves open which files its request named, by the reader's `requestDoubt` (issue #1271). */
+export const ARTIFACT_DOUBT_REFUSALS = Object.freeze({
+  images: "this run's request shows images, and nothing says which of the files kept with this one they are, so only an operator opens them",
+  record: "this run's record could not be read, so whether its request named this file is not known, and only an operator opens it; reload to ask again",
+});
+/** What anyone but an operator is told, by the reader's `{ operators: true, ... }`. */
+const operatorsRefusal = (got) => ARTIFACT_DOUBT_REFUSALS[got.requestDoubt] ?? (got.requestUnread === true ? ARTIFACT_UNREAD_REFUSAL : ARTIFACT_REQUEST_REFUSAL);
 
 export async function getArtifact(ctx) {
   return serveArtifact(ctx, false);
@@ -234,10 +246,12 @@ async function serveArtifact(ctx, frame) {
     return frame ? artifactFrameHeaders({ type, name, length, html, scripts }) : artifactHeaders({ type, name, length, html });
   };
   const operator = ctx.session?.role === "operator";
+  // What the run's record says of its request, for anyone but an operator, before a byte is read or asked for.
+  const asks = operator || resident || typeof fleet?.requestAsks !== "function" ? null : await fleet.requestAsks(params.get("id"), host);
+  if (host !== null && host !== (typeof fleet?.selfHost === "function" ? fleet.selfHost() : null)) return sendHostArtifact(ctx, fleet, host, { resident, operator, asks, headersOf, refuse });
   const local = resident ? fleet?.residentPageFile : fleet?.artifactFile;
-  const got = typeof local === "function" ? local.call(fleet, params.get(subject), params.get("name"), { operator }) : { unreadable: true };
-  if (got?.operators === true) return refuse(403, got.requestUnread === true ? ARTIFACT_UNREAD_REFUSAL : ARTIFACT_REQUEST_REFUSAL);
-  if (got?.missing && host !== null) return sendHostArtifact(ctx, fleet, host, { resident, operator, headersOf, refuse });
+  const got = typeof local === "function" ? local.call(fleet, params.get(subject), params.get("name"), { operator, asks }) : { unreadable: true };
+  if (got?.operators === true) return refuse(403, operatorsRefusal(got));
   if (got?.missing) return refuse(404, resident ? "this host keeps no such page for that resident" : "this host keeps no such file for that run");
   if (!Buffer.isBuffer(got?.bytes)) return refuse(503, "the file could not be read here");
   const headers = headersOf({ type: got.type, name: got.name, length: got.bytes.length, bytes: got.bytes });
@@ -283,7 +297,7 @@ function drained(res) {
  * Another host's file (see the header). The transfer is closed on every path, once the answer is sent or the browser
  * has gone, which also stops the requests: a closed transfer asks the host for nothing more.
  */
-async function sendHostArtifact(ctx, fleet, host, { resident = false, operator = false, headersOf, refuse: say }) {
+async function sendHostArtifact(ctx, fleet, host, { resident = false, operator = false, asks = null, headersOf, refuse: say }) {
   const { res, searchParams: params } = ctx;
   let remote = null;
   let gone = res.destroyed === true;
@@ -294,9 +308,9 @@ async function sendHostArtifact(ctx, fleet, host, { resident = false, operator =
   res.once("close", left);
   try {
     const ask = resident ? fleet?.hostResidentPageFile : fleet?.hostArtifactFile;
-    remote = typeof ask === "function" ? await ask.call(fleet, params.get(resident ? "resident" : "id"), params.get("name"), host, { operator }) : { unreadable: true };
+    remote = typeof ask === "function" ? await ask.call(fleet, params.get(resident ? "resident" : "id"), params.get("name"), host, { operator, asks }) : { unreadable: true };
     if (gone) return;
-    if (remote?.operators === true) return say(403, remote.requestUnread === true ? ARTIFACT_UNREAD_REFUSAL : ARTIFACT_REQUEST_REFUSAL);
+    if (remote?.operators === true) return say(403, operatorsRefusal(remote));
     const refuse = (got) => {
       const [status, sentence] = HOST_ARTIFACT_REFUSALS[hostRefusalOf(got)];
       return say(status, sentence);

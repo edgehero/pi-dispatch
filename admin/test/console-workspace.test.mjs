@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { runWorkspace, runWorkspaceState, runOutcome, runActionsPanel } from "../src/console/panels/run.mjs";
+import { runActionsPanel } from "../src/console/panels/run.mjs";
+import { runSaid } from "./helpers/run-said.mjs";
+import { runWorkspace, runWorkspaceState } from "../src/console/panels/run-live.mjs";
 import { gatewayRunFacts } from "../src/console/gateway-run-facts.mjs";
-import { WORKSPACE_CSS, WORKSPACE_CSS_SHA256 } from "../src/console/workspace-css.mjs";
 import { WORKSPACE_DRAW, workspaceFixture } from "./helpers/workspace-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { parsePageQuery, pageQueryString, dataQueryOf, loadPageData, pagePanels } from "../src/console/pages.mjs";
@@ -35,10 +34,10 @@ test("native opener, authenticated driver and watcher are distinct, with exact l
   assert.match(markup, /pi-dispatch-open:\/\/attach\/gh-9575\?host=mini1/);
   assert.match(markup, /name="nonce" value="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"/);
   assert.match(markup, /name="containerId" value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"/);
-  assert.match(markup, /<details class="ws-more">/);
+  assert.match(markup, /<details class="wf-fold">/);
   assert.match(markup, /<aside data-sandbox-command>[\s\S]*?data-copy[ >]/, "the folded command retains the native opener's shared browser contract");
   const completed = workspaceFixture({ state: "open" });
-  assert.match(String(runOutcome(completed)), /href="#p-workspace"/);
+  assert.match(String(runSaid(completed)), /href="#p-workspace"/);
   assert.doesNotMatch(String(runActionsPanel(completed)), /sandbox\/gateway\/launch|pi-dispatch-open:/, "the workspace action is not duplicated in Actions");
 });
 
@@ -69,13 +68,13 @@ test("a read-only console offers neither Steer nor Prepare; a writable one offer
   }
 });
 
-test("complete run layout keeps Workspace, run facts and Actions in the main column with cost and resources beside them", async () => {
+test("complete run layout keeps Workspace and Actions in the main column with the attempt's facts beside them", async () => {
   const document = parseDocument(await WORKSPACE_DRAW["run-workspace-open.operator"]());
   const main = document.querySelector(".run-main"), side = document.querySelector(".run-side");
-  assert.ok(main.querySelector("#p-workspace")); assert.ok(main.querySelector("#p-run")); assert.ok(main.querySelector("#p-actions"));
-  assert.equal(side.querySelector("#p-run"), null); assert.ok(side.querySelector("#p-cost")); assert.ok(side.querySelector("#p-resources"));
+  assert.ok(main.querySelector("#p-workspace")); assert.ok(main.querySelector("#p-actions"));
+  assert.equal(main.querySelector("#p-wr-props"), null); assert.ok(side.querySelector("#p-wr-props")); assert.ok(side.querySelector("#p-wrl-facts"));
   const panels = main.querySelectorAll("[data-panel]").map((panel) => panel.id);
-  assert.ok(panels.indexOf("p-workspace") < panels.indexOf("p-run")); assert.ok(panels.indexOf("p-run") < panels.indexOf("p-actions"));
+  assert.ok(panels.indexOf("p-workspace") < panels.indexOf("p-actions"));
   const parked = parseDocument(await WORKSPACE_DRAW["run-workspace-awaiting.operator"]());
   assert.equal(parked.querySelector(".run-main").querySelectorAll("[data-panel]")[0].id, "p-chat", "the parked answer still leads its main column");
 });
@@ -87,7 +86,7 @@ test("the finding links use the current trigger chooser and the actual retained 
   const markup = String(runWorkspace(f)), actions = String(runActionsPanel(f));
   assert.match(markup, /href="\/automation"/); assert.doesNotMatch(markup, /trigger\?index=42/);
   assert.match(markup, /href="#run-fork"/); assert.match(actions, /id="run-fork"/); assert.match(actions, /name="message"/);
-  assert.match(text("kept"), /Fork unavailable: no saved session is available for this run/);
+  assert.match(text("kept"), /Fork unavailable: No saved session of this run is on this host/);
 });
 
 test("selector and preparation query state roundtrip canonically without sharing their SSE data keys", () => {
@@ -105,7 +104,7 @@ test("real live-panel rendering keeps selector links scoped through cache sharin
   let at = fixture.now;
   const shell = report.sessions[0];
   report.sessions.push({ ...shell, id: "other-host-shell", host: "build3", nonce: "d".repeat(32), containerId: "e".repeat(64) });
-  const deps = { now: () => at, fleet: { parkedCount: async () => 0 }, sandboxes: { hosts: () => ({}), read: async () => structuredClone(report) }, gatewayView: async () => ({ enabledHosts: ["mini1", "build3"], sessions: structuredClone(report.sessions) }) };
+  const deps = { now: () => at, fleet: { parkedCount: async () => 0 }, sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), read: async () => structuredClone(report) }, gatewayView: async () => ({ enabledHosts: ["mini1", "build3"], sessions: structuredClone(report.sessions) }) };
   const hub = makeLiveHub({ now: () => at, timers: { setInterval: () => 1, clearInterval() {} }, queryKeyOf: pageQueryString, dataQueryOf, readTokens: () => ({ file: { tokens: [] } }), peekSession: () => ({ name: "ops", role: "operator" }), loadPageData: async (page, query, who) => { loaded.push(pageQueryString(page, query)); return loadPageData(page, query, deps, who); }, pagePanels });
   const response = () => ({ chunks: [], writableLength: 0, write(value) { this.chunks.push(value); return true; }, end() {}, destroy() {}, text() { return this.chunks.join(""); } });
   const normal = response(), selected = response(), same = response();
@@ -113,7 +112,7 @@ test("real live-panel rendering keeps selector links scoped through cache sharin
   const subscribe = (res, q) => hub.subscribe({ res, sessionId: "session", session: { name: "ops", role: "operator" }, page: "sandboxes", query: q });
   subscribe(normal, parsePageQuery("sandboxes", "host=mini1").query); subscribe(selected, query); const close = subscribe(same, parsePageQuery("sandboxes", "host=mini1&gatewaySelect=1").query);
   await hub.tick(); await new Promise((resolve) => setImmediate(resolve));
-  const open = (res) => [...res.text().matchAll(/event: panel\ndata: (.+)\n/g)].map((m) => JSON.parse(m[1])).filter((p) => p.id === "p-sb-open").at(-1)?.html;
+  const open = (res) => [...res.text().matchAll(/event: panel\ndata: (.+)\n/g)].map((m) => JSON.parse(m[1])).filter((p) => p.id === "p-wsb-open").at(-1)?.html;
   assert.ok(open(normal), normal.text());
   assert.match(open(normal), /other-host-shell/); assert.match(open(normal), /target="_blank"/);
   assert.doesNotMatch(open(selected), /other-host-shell/); assert.match(open(selected), /target="_self"/);
@@ -151,7 +150,7 @@ test("only exact normalized historical record facts cross to a gateway", () => {
 test("viewer-only live page loads never read private workspace inventory", async () => {
   let reads = 0;
   const fixture = workspaceFixture(), record = fixture.data.run.record;
-  const deps = { now: () => fixture.now, fleet: { parkedCount: async () => 0, runById: async () => ({ record }) }, sandboxes: { hosts: () => ({}), workspace: async () => { reads++; return { retained: true, shell: fixture.data.workspace.shell }; } } };
+  const deps = { now: () => fixture.now, fleet: { parkedCount: async () => 0, runById: async () => ({ record }) }, sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), workspace: async () => { reads++; return { retained: true, shell: fixture.data.workspace.shell }; } } };
   await loadPageData("run", { id: record.jobId }, deps, { role: "viewer", live: true });
   assert.equal(reads, 0);
   await loadPageData("run", { id: record.jobId }, deps, { role: "operator" });
@@ -161,10 +160,6 @@ test("viewer-only live page loads never read private workspace inventory", async
   assert.equal(reads, 2); assert.equal(refreshed.workspace?.retained, true);
 });
 
-test("workspace scoped CSS is the exact published generator source and all state pages obey console structure", async () => {
-  const generator = readFileSync(new URL("../../design/tools/gen_workspace.py", import.meta.url), "utf8");
-  const css = /\nCSS = """([\s\S]*?)"""/.exec(generator)?.[1];
-  assert.equal(WORKSPACE_CSS, css);
-  assert.equal(WORKSPACE_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
+test("all workspace state pages obey console structure", async () => {
   for (const [name, draw] of Object.entries(WORKSPACE_DRAW)) assertClean(name, await draw());
 });

@@ -403,7 +403,7 @@ answers that the host runs an earlier version.
 
 ## Its pins
 
-A resident can pin its own pages to the console's Overview (issue #1192), where every console shows them until someone
+A resident can pin its own pages to the console's Home (issue #1192), where every console shows them until someone
 unpins them ([the console](console.md#pinned)). It needs no console login: its runner gives it two tools, `pin_page`
 and `unpin_page`, which keep a list in its `/pages` folder, `pins.json`:
 
@@ -413,7 +413,7 @@ and `unpin_page`, which keep a list in its `/pages` folder, `pins.json`:
 
 Its own code may write that file too (by a rename, as every page): at most 8 distinct names of its own pages, at most
 2 KiB. Its worker reads it on each pages pass, about once a minute, pins what it lists and unpins what it no longer
-lists, and writes what happened into its read-only `/inbox` as `pins.json`: each name `pinned`, `full` (Overview holds 8
+lists, and writes what happened into its read-only `/inbox` as `pins.json`: each name `pinned`, `full` (Home holds 8
 already, shared by people, agents and residents), `held` (a person unpinned it, with until when: 7 days) or
 `not-a-page` (its folder keeps no page of that name). A file that is not one is refused whole and said there. A pin a
 person or an agent made is theirs: a resident's list never removes it. `/inbox` is mounted for every entry with
@@ -1035,7 +1035,7 @@ line, its money or its Needs a look, not Home's Always on chips and not Automati
 helper, reached from the chat button, so its state is in the chat's header and on one line under Settings, which links
 its own page here (`/automation/residents/<name>`, which says it is the Assistant). Where it runs on a host that
 publishes what its residents reserve, the summary line says the Assistant's share is in that number, and the host's
-page names it. A need of its own, such as a crash loop or a refusal, is still in Overview's Needs you, as the
+page names it. A need of its own, such as a crash loop or a refusal, is still in Home's Needs you, as the
 Assistant's.
 
 <picture>
@@ -1165,7 +1165,7 @@ state's sentence and the count, never the page's words.
 `/api/state`. A viewer reads it nowhere (its page's title line says what a resident is instead), and an agent token
 never.
 
-Overview's Needs you counts the same residents to fix, each need its own row, with Open
+Home's Needs you counts the same residents to fix, each need its own row, with Open
 to the resident's page (Resume, for an operator on a console that takes changes, over a crash loop's or an exit 2's
 stored pause); a resident's question counts among its questions instead, and a spent hold, which only Needs a look
 names, is not counted. An egress fact comes from the resident's status, so neither list names one from a status that is

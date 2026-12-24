@@ -44,8 +44,6 @@ const MINUTE = 60_000;
 const DAY = 86_400_000;
 /** How far ahead the pause windows are followed: a year and a week, so every change of every zone's clock is in it. */
 export const NEVER_OPEN_HORIZON_MS = 372 * DAY;
-/** How long before and after a zone's clock change each minute is looked at: longer than any change moves a clock. */
-const CLOCK_CHANGE_LOOK_MS = 3 * 60 * MINUTE;
 /** The most label sets one rule's proof looks at. Past it nothing is said. */
 export const EARLIER_RULE_STEPS_MAX = 20_000;
 
@@ -223,34 +221,13 @@ function capNote(entry, index, { settings, allowedModels, limits, projects, plan
 
 // ── No open hour ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What a zone's clock is ahead of UTC at an instant, in ms, through the caller's own formatters (`windowEndAt`'s cache). */
-function offsetAt(tz, ms, formatters) {
-	const part = Object.fromEntries(formatters.get(tz).formatToParts(new Date(ms)).map((p) => [p.type, Number(p.value)]));
-	return Date.UTC(part.year, part.month - 1, part.day, part.hour % 24, part.minute) - Math.floor(ms / MINUTE) * MINUTE;
-}
-
-/** The minute a zone's clock changes in `(from, to]`, or null. One hold is at most a day, and no zone changes twice in one. */
-function clockChangeIn(tz, from, to, formatters) {
-	const before = offsetAt(tz, from, formatters);
-	if (offsetAt(tz, to, formatters) === before) return null;
-	let low = from;
-	let high = to;
-	while (high - low > MINUTE) {
-		const middle = Math.floor((low + high) / 2 / MINUTE) * MINUTE;
-		if (middle <= low) break;
-		if (offsetAt(tz, middle, formatters) === before) low = middle;
-		else high = middle;
-	}
-	return high;
-}
-
 /** The windows over `job`'s scope that name no date, so each comes back every week. */
 const undatedOver = (windows, job) => (Array.isArray(windows) ? windows : []).filter((w) => w.dateFrom === undefined && w.dateTo === undefined && pauseWindowApplies(w, job));
 
 /**
  * Whether `windows` leave a job of `job`'s scope no open minute in the coming year, as the pickup asks it: held until the
  * last window that covers now ends, then asked again there. Each hold is one window's own stretch, so every minute in it is
- * covered, but where a clock changes inside it: those minutes are asked one by one.
+ * covered, on the night a clock changes too (`windowEndAt`, issue #1587).
  *
  * Read in minutes, as the windows are written. Where one window ends the minute the next begins, the pickup lets a job
  * through in that last second (`pauseHolds`), which this does not count as open.
@@ -259,7 +236,6 @@ export function neverOpens(windows, job, now, formatters = new Map()) {
 	const undated = undatedOver(windows, job);
 	if (undated.length < 2) return false;
 	const start = Math.floor(now / MINUTE) * MINUTE;
-	const zones = [...new Set(undated.map((w) => w.tz))];
 	const holdAt = (at) => {
 		const held = pauseHoldOf(undated, job, at, formatters);
 		return pauseHolds(held, at) ? held.until : null;
@@ -268,11 +244,6 @@ export function neverOpens(windows, job, now, formatters = new Map()) {
 		const until = holdAt(at);
 		// A hold always ends later than it was asked; one that did not would be followed for ever.
 		if (until === null || until <= at) return false;
-		for (const tz of zones) {
-			const change = clockChangeIn(tz, at, until, formatters);
-			if (change === null) continue;
-			for (let minute = Math.max(at, change - CLOCK_CHANGE_LOOK_MS); minute < Math.min(until, change + CLOCK_CHANGE_LOOK_MS); minute += MINUTE) if (holdAt(minute) === null) return false;
-		}
 		at = until;
 	}
 	return true;

@@ -162,14 +162,17 @@ def runactions_page():
     msg = wcard("Message pi", f"""<div class="seg" role="group" aria-label="Kind"><button aria-pressed="true">Steer</button><button aria-pressed="false">Follow up</button></div>
   <p class="wf-hint">Steer is read after pi&#39;s current tool calls. Follow up is read once pi would otherwise stop. Both spend from this run&#39;s reservation.</p>
   <div class="wf-box rta-box">Use the KeyExpired error in src/auth/errors.ts, not a new one.</div>
-  {acts(btn("Preview the steer", "primary", "steer"))}{cmd("pi-dispatch chat gh-5e7a", "Or reply from your own pi")}""", id_="p-wra-chat")
+  {acts(btn("Preview the message", "primary", "steer"))}{cmd("pi-dispatch chat gh-5e7a", "Or reply from your own pi")}""", id_="p-wra-chat")
     inbox = wcard("Inbox", wt([("", False), ("Message", False), ("From", False), ("Size", True), ("State", False), ("", False)], [
         [mark(None), "Use the KeyExpired error in src/auth/errors.ts, not a new one.", "ops", "62 B", "queued", btn("Withdraw", "ghost")],
         [mark(None), "Keep status 401 for an expired key", "sam", "34 B", "written", btn("Withdraw", "ghost")],
         [mark(None), "Run the auth tests before you push", "ops", "34 B", "read 15:38", ""]]) +
         meterrow("Messages", "of 16", 3 / 16, "3", "16") + meterrow("Size", "of 64 KiB", 0.002, "130 B", "64 KiB") +
         note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. A message over 8 KiB is refused with its size."), id_="p-wra-inbox")
-    question = wcard("Its question", props([("Asked", "&#34;Name the key&#39;s last 4 characters in the error?&#34;, twice, at 15:37 and 15:38"), ("State", "answered by sam: yes, the last 4; run re-queued as gh-5e7a-r1")]) +
+    question = wcard("Its question", props([("Asked", "2 questions, twice, at 15:37 and 15:38"), ("State", "answered by sam; run re-queued as gh-5e7a-r1")]) +
+                     wt([("Question", False), ("State", False)], [
+                         ["<b>Key</b><br>Name the key&#39;s last 4 characters in the error?", "in the answer"],
+                         ["<b>Renewal</b><br>Say in the error how to renew the key?", "in the answer"]]) +
                      acts(btn("Withdraw", "ghost", "cancel")) + note("Withdraw, until gh-5e7a-r1 starts: sam&#39;s answer is taken back, and the request waits for you again. Once it has started there is no undo."), id_="p-wra-question")
     rerun = wcard("Run again", props([("Starts", "a new attempt on api#165 with the automation as it reads now"), ("Run after", '<span class="wf-box wf-box--sm">now</span>'),
                                       ("Model", "drawn again from strong when it starts; the last attempt drew gemini-4-neon on Google AI Ultra"),
@@ -182,9 +185,10 @@ def runactions_page():
     states = wcard("When these are not offered", tile_row(
         state_tile(None, "Not steer-armed", "Its automation takes no messages: watch it instead.", ""),
         state_tile(None, "No session to fork", "Its automation keeps no session, so there is nothing to fork.", ""),
-        state_tile(None, "Session expired", "Saved sessions are kept 14 days.", ""),
-        state_tile(None, "Fork not on this venue", "openshell keeps no session store.", ""),
-        state_tile(None, "Not offered for a re-run", "trigger-skew: the automation changed since this run started.", ""),
+        state_tile(None, "Session expired", "A run can be forked for 7 days after it saved its session.", ""),
+        state_tile(None, "Fork not on this venue", "A run on openshell cannot be forked.", ""),
+        state_tile(None, "Not offered for a re-run", "Its automation runs another flow now: start it again from the forge.", ""),
+        state_tile(None, "Run again and Fork", "gh-5e7a goes on as gh-5e7a.r1, which is at work, so nothing new starts from it now.", ""),
         state_tile(None, "Read-only or a viewer", "The console takes no changes, or the run is shown without chat.", "")), id_="p-wra-states")
     inner = (head("Clear error for expired keys", f'{mark(None)} Attempt gh-5e7a on mini2 · round 1 of 3 · working 3m · turn 4 of 30', end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols"><div class="wf-stack"><h3 class="wf-h3">While it runs</h3>{msg}{inbox}{question}</div><div class="wf-stack"><h3 class="wf-h3">After it ends</h3>{rerun}{fork}</div></div>' + states)
@@ -309,10 +313,11 @@ README6 = {
                           "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
                           "It keeps the Overview's run timeline whole, opened from Home.", P6),
     "WorkRunActions": rd("A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.",
-                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom; Withdraw until its run starts, which takes the answer back so the request waits for you again.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason.",
+                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom, and each question of a set with whether it stands in the answer (#1566); Open its task leads to where it is answered; Withdraw until its run starts, which takes the answer back so the request waits for you again.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason, in the words of the check that refuses it; a run that still goes on has one for Run again and Fork together.",
                          ["p-wra-chat", "p-wra-inbox", "p-wra-question", "p-wra-rerun", "p-wra-fork", "p-wra-states"],
                          "The run's session and inbox, its question record, the planner's re-run check, saved fork points.",
-                         "It keeps RunChatStates and ForkRun whole on a run's page.", P6),
+                         "It keeps RunChatStates and ForkRun whole on a run's page. A thing is offered exactly where its action would take it, and its reason stands in its place where it would not.",
+                         "**Built by #1360, part of #1352**, on a run's own page, at work or ended, each part where that page has room for it. As built, the Inbox lists no message's words and no sender's name, since a message's text is never listed, and no time pi read it, which nothing records; Reserves says what the run holds in each dollar window and not what today has left, which the worker judges when it takes the job; and the fork's provider has a field of its own, as its action has."),
     "WorkSettingsEdit": rd("Settings > General as editors: every setting with its source and Change, a change with its diff, pause windows and scoped limits as rows, and Undo.",
                            "- **Every setting**: its value and where it comes from; Change or Set. maxTurns takes No limit too, once #1456 lands; always-on automations, reviews and follow-ups then use 30 turns, and the page says so.\n- **A change**: now and new, what it applies to, the diff, Confirm; a key outside the list is refused by name.\n- **Pause windows** and **scoped limits**: Add, Change, Delete.\n- **Not set**, and where settings live.\n- **After a change**: the audit row and Undo.",
                            ["p-wse2-settings", "p-wse2-windows", "p-wse2-limits", "p-wse2-change", "p-wse2-done", "p-wse2-unset"],

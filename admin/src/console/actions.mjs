@@ -68,7 +68,7 @@ import { createHash } from "node:crypto";
 import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { NO_LIMIT_CONFIRM, NO_LIMIT_WORDS, isNoLimit, noLimitConfirmLines, noLimitFacts, turnsText } from "../no-limit-words.mjs";
+import { NO_LIMIT_WORDS, isNoLimit, noLimitConfirmLines, noLimitFacts, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
@@ -141,6 +141,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
+import { reserveText } from "./reserve-words.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
@@ -418,29 +419,7 @@ function readNow(fs, path) {
 
 // ---- the reserve -------------------------------------------------------------------------------------------------------
 
-/** What a paid action will hold, in words (CONST-BUDGET-BEFORE-TOKENS: the worker reserves at pickup; this says what). */
-export function reserveText(r) {
-  if (!r) return null;
-  // Issue #1293 (PR 6c): a model canary's replays, one at a time, each its share; the cap is what they hold together.
-  if (r.canary) return `It runs ${plural(r.runs, "replay")}, one at a time, each holding 1 job slot and at most $${formatMicros(r.shareMicros)} in each dollar window that applies; together at most $${formatMicros(r.dollarsMicros)}.`;
-  if (r.bulk) {
-    const known = r.slots - r.unknown;
-    const dollars = r.dollarsMicros > 0 ? ` and $${formatMicros(r.dollarsMicros)}${r.unknown > 0 ? ` for the ${plural(known, "job whose reserve is", "jobs whose reserve is")} known` : ""} in each dollar window that applies` : "";
-    // A list of one is "It holds", as a single act's sentence reads; "Together they" is for two or more.
-    return `${r.slots === 1 ? "It holds" : "Together they hold"} ${plural(r.slots, "job slot")}${dollars}${r.unknown > 0 ? `; the reserve of ${plural(r.unknown, "job")} is unknown (${r.unknown === 1 ? "its" : "their"} data could not be read), so the total is at least this` : ""}.`;
-  }
-  if (r.unknown) return "Reserve unknown: the job's data could not be read, so what the worker will hold for it cannot be said.";
-  if (r.invalid) return `The deployment's dollar setting does not parse (${r.invalid}), so the worker refuses every job until it is fixed.`;
-  if (r.pool) return poolReserveText(r);
-  if (r.drawn) return drawnReserveText(r);
-  if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
-  if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
-  // Issue #1456 (the WorkConfirm card's No limit): its automation lifted its own dollar cap, and what still stops it is said.
-  if (r.noLimit && !Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot. ${NO_LIMIT_CONFIRM.noCap}`;
-  if (r.noLimit) return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (this deployment's cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. ${NO_LIMIT_CONFIRM.lifts} What can still stop it: that $${formatMicros(r.dollarsMicros)}, ${NO_LIMIT_CONFIRM.rest}`;
-  if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.";
-  return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (the per-job cap) in each dollar window that applies, until it settles.`;
-}
+export { reserveText };
 
 /**
  * The reserve of each listed failed job (issue #642: a retry is paid, the worker reserves again at pickup): the
@@ -470,7 +449,7 @@ async function retryReserves(ctx, jobs) {
  * and package canary previews use it; a re-run's confirm reads it again, so a figure that moved asks for a new preview. A
  * fork (its reserve is part of what the worker checks) and a trigger add keep `reserveInputs`, so their figure is the cap.
  */
-async function reserveInputsLive(ctx) {
+export async function reserveInputsLive(ctx) {
   const inputs = reserveInputs(ctx);
   const read = ctx.a.readSubscriptionStatus;
   if (typeof read !== "function") return inputs;
@@ -764,7 +743,10 @@ function switchSnapshotOf(ctx, timeoutMs = SNAPSHOT_TIMEOUT_MS) {
  * The line a paid preview adds when a run like its own is already queued or running, or could not be looked for
  * (issue #961, the read model's `alreadyQueuedLine`): a warning in the preview's own text, never a refusal.
  */
-const alreadyLine = (ctx, what, already, counts = false) => (typeof ctx.a.rm?.alreadyQueuedLine === "function" ? ctx.a.rm.alreadyQueuedLine(what, already, { counts }) : null);
+const alreadyLine = (ctx, what, already, counts = false, fork = false) => (typeof ctx.a.rm?.alreadyQueuedLine === "function" ? ctx.a.rm.alreadyQueuedLine(what, already, { counts, ...(fork ? { fork } : {}) }) : null);
+
+/** The line a re-run's or a fork's preview adds where whether the run still goes on was not read (issue #1360), or none. */
+const goesOnUnread = (ctx, jobId, read) => (read?.goesOnUnread === true && typeof ctx.a.rm?.goesOnUnreadLine === "function" ? [ctx.a.rm.goesOnUnreadLine(jobId)] : []);
 
 /** What a paid start that queued nothing adds once its count against the hour was made: nothing is given back. */
 export const START_USED = "One start of this hour's dispatch_run allowance was used.";
@@ -2475,16 +2457,20 @@ const jobActions = [
       const point = typeof selectedPoint === "string" ? /^([A-Za-z0-9_-]{1,128}):(before|at)$/.exec(selectedPoint) : null;
       if (selectedPoint !== undefined && (!point || entry !== undefined || position !== undefined)) return { refusal: "fork-point-invalid" };
       const request = { jobId, entry: point ? point[1] : entry, position: point ? point[2] : position ?? "before", provider, model, thinking, message };
-      const got = planned(await rm.planRunFork({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now }));
+      const read = await rm.planRunFork({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const got = planned(read);
       if (!got.plan) return got;
       const p = got.plan;
-      return { target: jobId, payload: { plan: p }, reserve: p.reserve ?? null,
+      const already = alreadyLine(ctx, `a run of flow ${String(p.job.flow)} on this item`, read.already, false, true);
+      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null,
         afterDigest: sha256(JSON.stringify(request)),
-        summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now")] };
+        summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
+        // What was typed, to the person who typed it alone: the audit row holds the request's digest (`afterDigest`).
+        ...(p.job.fork.message ? { diff: textHtml(p.job.fork.message) } : {}) };
     },
     async apply(entry, ctx) {
       const { rm, paths } = ctx.a;
-      const res = await rm.enqueueRunFork(entry.payload.plan, { url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const res = await rm.enqueueRunFork(entry.payload.plan, { goesOnUnread: entry.payload.goesOnUnread === true, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
       return funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
     },
   },
@@ -2572,10 +2558,10 @@ const jobActions = [
       return {
         target: jobId,
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
-        payload: { plan: p },
+        payload: { plan: p, ...(read?.goesOnUnread === true ? { goesOnUnread: true } : {}) },
         reserve: p.reserve ?? null,
         ...(read?.already ? { already: true } : {}),
-        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
+        summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
       };
     },
     async apply(entry, ctx) {
@@ -2593,6 +2579,10 @@ const jobActions = [
       const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false, ...(Number.isSafeInteger(datedAt) ? { after: datedAt } : {}) });
       // A re-plan whose reads went unanswered (issue #961) showed no change: nothing was sent, and Valkey is why.
       if (fresh?.unread === true) return { unreachable: true };
+      // Whether it still goes on was read at the preview and is not now: the person was not told that this may be a second run beside it.
+      if (fresh?.goesOnUnread === true && entry.payload.goesOnUnread !== true) return { unreachable: true };
+      // Issue #1360: what the planner refuses now it refuses in its own words, a run that is at work again among them.
+      if (typeof fresh?.refusal === "string") return { invalid: fresh.refusal };
       if (!fresh?.plan || rerunAuthorityDigest(fresh.plan) !== entry.expect?.rerunAuthority) return { invalid: "The re-run source or current trigger changed; preview the run again before enqueueing." };
       let counted = false;
       if (ctx.session?.role === "agent" || ctx.surface === "tool") {
@@ -2631,7 +2621,8 @@ const jobActions = [
       const keep = str(body, "keep", { max: 64 }) ?? null;
       const { rm, paths } = ctx.a;
       // `by` is the session's token name, never anything the body says: the trail comment names who answered.
-      const got = planned(await rm.planParkedAnswer({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: paths.triggersPath ?? null, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}), ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
+      const request = { jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}) };
+      const got = planned(await rm.planParkedAnswer({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const kept = await keepAsked(keep, got.settles, ctx);
@@ -2641,7 +2632,7 @@ const jobActions = [
       const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
       return {
         target: jobId,
-        payload: { plan: p, says: said, keep: kept.keep },
+        payload: { plan: p, says: said, keep: kept.keep, request },
         about: said.about,
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
@@ -2662,7 +2653,10 @@ const jobActions = [
         }
         if (!current || current.digest !== source.draftDigest || current.meta?.draftRunId !== source.draftRunId) return { invalid: "The draft changed or expired; reload the run and preview the answer again." };
       }
-      const res = await ctx.a.rm.enqueueParkedAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl });
+      const { rm, paths } = ctx.a;
+      // Issue #1360: planned again over the same words, so a question that closed since the preview queues nothing.
+      const again = () => rm.planParkedAnswer({ ...entry.payload.request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const res = await rm.enqueueParkedAnswer(entry.payload.plan, { url: paths.valkeyUrl, again });
       const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
       const p = entry.payload.plan;
       if (out.ok && p.job?.console?.draftRunId) {
@@ -2702,7 +2696,8 @@ const jobActions = [
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const keep = str(body, "keep", { max: 64 }) ?? null;
       const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
-      const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name };
+      const got = planned(await ctx.a.rm.planQuestionAnswer({ ...request, url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       const kept = await keepAsked(keep, got.settles, ctx);
@@ -2713,7 +2708,7 @@ const jobActions = [
         const verb = p.choice ? `Choose "${p.choice.label}" (${p.choice.key}) for` : p.decision === "approved" ? "Approve" : p.decision === "declined" ? "Decline" : "Answer";
         return {
           target: p.id,
-          payload: { plan: p },
+          payload: { plan: p, request },
           about: got.ask ? `${p.resident} asked${got.item ? ` on ${got.item}` : ""}: “${got.ask}”` : null,
           reserve: null,
           free: true,
@@ -2725,7 +2720,7 @@ const jobActions = [
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       return {
         target: p.id,
-        payload: { plan: p, keep: kept.keep },
+        payload: { plan: p, keep: kept.keep, request },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
@@ -2734,7 +2729,9 @@ const jobActions = [
       };
     },
     async apply(entry, ctx) {
-      const res = await ctx.a.rm.enqueueQuestionAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
+      const { rm, paths } = ctx.a;
+      const again = () => rm.planQuestionAnswer({ ...entry.payload.request, url: paths.valkeyUrl, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), now: ctx.now });
+      const res = await rm.enqueueQuestionAnswer(entry.payload.plan, { url: paths.valkeyUrl, now: ctx.now, again });
       const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
       const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
       if (unkept !== null) out.note = unkept;
@@ -5318,10 +5315,10 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   }
   if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
   if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
-  // Issue #1292: an answer card's confirm. Nothing written (its row refused, or the write refused before anything was
-  // sent): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
+  // Issue #1292: an answer card's confirm. Nothing written (its row refused, the write refused before anything was
+  // sent, or Valkey not answering before it, issue #1360): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
   // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
-  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || (typeof result?.invalid === "string" && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
+  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || ((typeof result?.invalid === "string" || result?.unreachable !== undefined) && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
   // Issue #1357: before any refusal below, since a cancel nobody answered in time may still land.
   if (action.movesTask === true) forgetKept(deps, "forgetLanes");

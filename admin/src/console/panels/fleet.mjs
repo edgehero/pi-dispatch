@@ -28,7 +28,7 @@ import {
   RUN_ID_RE, retryAsideText,
   beatAgeOf,
   progressText,
-  workersOnline, everyHostHolds, plural,
+  workersOnline, everyHostHolds, NO_MACHINE_STARTS, plural,
   hostsUnread, HOSTS_UNREAD, HOSTS_UNREAD_TEXT, hostsAsLastRead, NEXT_REFRESH_TEXT, unreadText, HOSTS_AS_LAST_READ, NO_HOST_AS_LAST_READ,
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
@@ -212,7 +212,7 @@ export const fleetBar = (v) => {
         : notRead !== ""
           ? `No queue that was read is paused: ${notRead}`
           : everyHostHolds(s)
-            ? "No machine starts a new job: their disks are nearly full"
+            ? NO_MACHINE_STARTS
             : "The fleet is running";
   const resume = () => act(v, "fleet-resume", "Resume the fleet", [], { small: false });
   const pause = () => act(v, "fleet-pause", "Pause the fleet", [], { small: false });
@@ -549,7 +549,8 @@ export const fleetHosts = wrap(
     const unread = hostsUnread(s);
     return html`${unread ? html`<p class="note">${HOSTS_UNREAD_TEXT}</p>` : s.queue?.fleetDegraded ? html`<p class="note">${registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT}</p>` : null}<ul class="hosts">${hosts.map(
       (h) => {
-        const jobs = list(h.jobs);
+        // Issue #1567: a job whose sandbox waits for an answer gave its slot back (`slotsOf`).
+        const jobs = list(h.jobs).filter((j) => j.w !== true);
         const orphans = jobs.filter((j) => j.o).length;
         const known = completeHostJobs(h, s);
         const age = beatAgeOf(h);
@@ -573,7 +574,7 @@ export const fleetHosts = wrap(
       if (!s) return null;
       if (hostsUnread(s)) return HOSTS_UNREAD;
       const hosts = list(s.hostBudgets);
-      const busy = hosts.reduce((n, h) => n + list(h.jobs).length, 0);
+      const busy = hosts.reduce((n, h) => n + list(h.jobs).filter((j) => j.w !== true).length, 0);
       const complete =
         !s.queue?.fleetDegraded &&
         hosts.every(

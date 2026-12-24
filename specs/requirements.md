@@ -486,6 +486,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   new key, and two deliveries of one date join (`202 deduplicated`, naming the surviving job). An undated job's key is
   byte-identical to before, and `semanticItemOfId` reads the item off either. The delivery-GUID layer is UNCHANGED,
   checked; a wake notice (`<delivery job id>-wake`) has no window at all, so two removals a second apart each wake.
+  **A managed fork's key carries what it asks for** (AMENDED 2026-12-24, #1360): `:fork:` and 32 hex digits of the SHA-256 of
+  its source run, entry, position, message, provider, model and thinking level (`forkAskOf`), where it carried the fork's own
+  random id, which no second fork ever met. So the same fork twice within the window is one job, and one that differs in any of
+  them is another. The message itself is in no key and no log.
   **A person's no to what a council settled has no window** (AMENDED 2026-12-23, #1241, `REQ-PROJECT-COUNCIL`): a bare `/approve`,
   `/decline` or `/choose <key>` from a forge account, on an item where a council settled a request that takes that word and nothing waits for
   a person (`councilHears`), is queued with no `deduplication` option, as a late message is. It starts no run, so joined to a request
@@ -921,6 +925,21 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   store shall keep recording such a file as `text/plain`, so an older console reads the same store, and with the
   setting off nothing shall change. Tests: `admin/test/console-artifacts.test.mjs`,
   `.github/scripts/console-html-artifact-browser.mjs` (a real browser).
+- **AMENDED 2026-12-23 (#1271), a list of what every host keeps**: any console of the deployment shall list the files every
+  running host keeps, a run's and an always-on automation's, newest first, a page at a time, by reading its own host's store and
+  asking each other host the registry names (`INT-ARTIFACTS-CHANNEL`, "The list"), at most `KEPT_FILES_HOSTS_MAX` (32) of them.
+  A file's host is the host that answered, whatever its answer says. The list shall name each host it is short of: one that did
+  not answer, was busy, runs a release from before the list, could not read its store or was not asked, one not running whose
+  late runs kept files, and that the registry itself was not read. Nothing of it is stored. A file a run's request named (#1405)
+  is asked for and listed for an operator alone, a host that sends one unasked not being believed. A list made without such
+  files, a viewer's or an operator's fleet chat's, says so in one fixed sentence and never that nothing is kept, in the same
+  words whether there are any or not. Where a host stopped at a bound the list says which files can be missing: the oldest, or
+  any where it did not look at every folder. A host whose disk is slow shall answer in time with what it read, and one whose
+  disk never answers shall not be left without a list until its worker restarts for one folder that hangs. A file whose time is still to come shall
+  not stand above one whose time is real, and its time shall be said not to be trusted and not be drawn. A file it lists opens as the file
+  of the host its row names, whether or not its run's record is still kept, and by the mark in that host's manifest and the record both: where it cannot be
+  told whether a request shows the file, an operator alone opens it. No digest and no path is in it.
+  Acceptance: `worker/test/artifacts-list.test.mjs`, `admin/test/console-kept-pages.test.mjs`, `admin/test/console-kept-hosts.test.mjs`.
 - **AMENDED 2026-12-03 (#1192), a kept page inside the console**: a run's text file and a resident's page shall open
   inside the console (`/runs/kept`), the console's header around a frame the console never draws into, filled from
   `/api/artifact/frame`; an image shall be drawn whole there and any other file shall stay a download. Where the
@@ -2001,7 +2020,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   spends **within** the cap (`reserveBudget`, consumer-side), it does not widen it (`CONST-BUDGET-BEFORE-TOKENS`). The
   injected-`dispatch_run` residual is bounded by structure, not undo — folder allowlist, committed
   per-flow opt-in, dirty refusal, no spend knobs, per-hour rate limit, and the daily cap
-  (`DES-ADMIN-VIA-PI-EXTENSION`). Raw `.log` output is overlay-only, so untrusted container text never
+  (`DES-ADMIN-VIA-PI-EXTENSION`). Raw `.log` output is shown in the overlay and, since #1360, to an operator on the console
+  (`INT-CONSOLE-RUN-LOG`), never by a tool, so untrusted container text never
   enters model context (`CONST-ISSUE-TEXT-IS-DATA`, one layer down).
 - **Traces to**: `DES-ADMIN-VIA-PI-EXTENSION`, `DES-AI-TRIGGER-FLOW-GATE`, `DES-JOB-OUTBOX-CHAINING`,
   `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `REQ-DURABLE-RUN-HISTORY`,
@@ -2151,6 +2171,20 @@ and edit/delete refusal facts. Resolver declarations remain person-only via OPER
 writes retain their existing interactive confirmation. This adds no unattended policy from #766.
 
 ## REQ-CONSOLE-SECURITY
+
+- **AMENDED 2026-12-24 (#1360), a run's raw log.** Raw container output (`PI_CAPTURE_JOB_LOGS`) shall reach a signed-in
+  operator who asked for it, on the console of the machine that captured it, and nobody and nothing else: `GET /api/run-log`
+  (`INT-CONSOLE-RUN-LOG`), an operator's route that a viewer and an agent token are refused with 403. No page, page's data, state
+  document, event stream, tool, fleet chat, audit row or line of this server's own output shall hold a line of it, nor its size;
+  an operator's page holds only whether this machine has it. A read-only console shall serve it, since read-only
+  bars changes and this changes nothing, as `/dispatch logs` reads the same file with no switch that narrows it. It
+  is not audited, as a transcript and a kept file are not. What is read is bounded and one regular file, never a link; the
+  deployment's own secrets, the known token shapes and private keys are blanked out before a line is cut, and where the deployment's `.env`
+  is there and cannot be read no log is shown. The deployment's own secrets include every value it hands its jobs (`PI_FORWARD_ENV`),
+  whatever its name. Where no `.env` is there the log is shown and says, with it, that the deployment's keys are not known; and what
+  was blanked out is said, so no such answer is called all of the log. No text shall make the redaction hold up the console. A secret that only the job held and that has no known shape is NOT caught, and
+  the page says so where it is asked for. Acceptance: `admin/test/console-run-log.test.mjs` and, over the real program and
+  real HTTP, `admin/test/console-run-log.integration.test.mjs`.
 
 - **AMENDED 2026-12-23 (#1416)**: a host the egress proxy refused is text a job chose. It is shown to an operator alone, after
   the worker took the job's secrets out of it; `/api/state` and every other role carry `refusedHosts`, numbers and closed words rebuilt
@@ -2305,7 +2339,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   which run kept its files, for an operator too, since `dispatch_page` hands the page's text to a model. It is never offered for a pin, and a pin of one is refused to a person and
   an agent alike. Viewers, `/api/state` (a parked row's `request`, the run record's counts), agent reads and the forge's
   comment carry at most how many; the comment not even that. What anyone else can tell is that a file of a name they ask
-  for is one: the route answers `403` for it and `404` for a name the run did not keep, and a name is no secret the way a
+  for is one: the route answers `403` for it and `404` for a name the run did not keep (AMENDED 2026-12-23, #1271: also `403`
+  where the run's record shows images and nothing says which file is one, or could not be read), and a name is no secret the way a
   picture is (one that holds a secret is never kept). Where every file of a run is an operator's since its request could
   not be read, each of these says that, never that the file is part of a request. The mark is in the store's manifest from its first write
   (`INT-ARTIFACTS-STORE-CONTRACT`) in a version an earlier console or host refuses whole. Tests:
@@ -2372,8 +2407,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   every answer), and one more: the headers, type and length shall come only from the manifest the console asked that
   host for and validated, and the bytes shall be held to that manifest's size and sha256 before the answer completes,
   so a browser never receives a whole file that is not the manifest's. `host` in the request shall be one worker name,
-  live in the registry and not this host's, and a host shall be asked only where this host's store does not hold the
-  run or the file. Each refusal before the headers shall be a fixed sentence naming nothing from the request; a read
+  live in the registry and not this host's, and the host asked shall be the one named, whether or not this host's store holds the
+  run or the file (AMENDED 2026-12-23, #1271: two hosts can each keep an attempt's files of one run). Each refusal before the headers shall be a fixed sentence naming nothing from the request; a read
   shall stay unaudited; nothing shall be kept on the console's disk. Tests: `admin/test/console-artifacts.test.mjs`.
 - **AMENDED 2026-12-01 (#1162), an HTML page and a resident's pages**: the one answer of `/api/artifact` shown in the
   browser beyond the four image types and plain text shall be an HTML page, and only where the console's host sets
@@ -2951,7 +2986,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     every response ((e); the dispatcher sets them first), every value through the one escaping template, one
     `<section data-panel>`, the console's one script by URL and no inline script or style, and says only its kind's
     fixed sentences (`ERROR_KINDS` and `ERROR_SENTENCES`, `admin/src/console/error-pages.mjs`): a 404 `no-page` (Go to
-    Runs and Go to Overview; the path is never named), a 405 `method` (its `Allow` kept), a 400 `bad-query` (the page
+    Runs and Go to Home; the path is never named), a 405 `method` (its `Allow` kept), a 400 `bad-query` (the page
     parser's refusal, which names the parameter and its rule and never the value, and a link to the refusing page
     without its query, Runs for the run page), a 403 `operators-only` (a viewer's `/settings/audit`, the same card
     `renderPage`'s belt draws, `forbiddenContent`), a 421 `host`, a 503 `unavailable` (the tokens file, (i), with
@@ -3007,6 +3042,107 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
+  panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
+  (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
+  these are not offered (`p-wra-states`). Each is an action the console had, with its one preview, ticket and budget check. A
+  part shall offer an action exactly where that action's planner takes it, and say the planner's reason where it does not
+  (`REQ-OPERATOR-CONSOLE-ACTIONS`). A run's question shall name each question of a set with whether it stands in the answer, an
+  answer that waits in line with who sent it and its Withdraw, and the way to the task where it is answered. A part whose read
+  failed says so and hides nothing that would work. The Inbox lists neither a message's text nor its sender's name, nor when pi
+  read it, which nothing records, and Reserves says what the preview says, in its words (`reserveText`), and not what today's
+  limits have left. A run that waits for a person is not said to have ended. Acceptance:
+  `admin/test/console-run-actions.integration.test.mjs`, the goldens `run-actions-*` and the WorkRunActions card's ledger.
+- **AMENDED 2026-12-24 (#1360), the page of a run that still goes on, from its card.** At a run's one address, a run that has not
+  ended (`runEnded`) shall be drawn as the WorkRunLive card draws it. IT OPENS WITH ITS STATE: one title, one sentence and the one
+  thing that moves it on (`p-wrl-state`), from ONE TABLE (`run-states.mjs`) that holds every state the page can be in, every
+  reason a job waits for in the worker's list, and every family of refusal, each with its sentence and its action; a test
+  fails when the worker, the queue or the catalog gains one the table does not have. A run at work leads with Progress
+  (`p-wrl-progress`), one that asks with its request, one refused before it started with why (`p-wrl-refused`: the reason, the
+  rule, how often it refused in a day, its machine, queue, doctor and venue floor, for every role) and with who moves each step on
+  (`p-wrl-journey`). About this attempt is `p-wrl-facts` while no record is written, and the ended page's own once an earlier try left one. No state
+  shall show two solid buttons. NOTHING IS SAID THAT IS NOT HELD: what is only written at an end says so, an earlier try's facts are said
+  to be that try's, the machine a try works on is the live facts' and never an earlier record's, and a later try that ended without its record
+  yet does not leave the earlier one standing as the run's end. A VIEWER READS states, steps, counts and times, and no word pi or a
+  person wrote, on the page, in its live updates and in `/api/run`. The raw log is offered of an ended run alone. A recovery's attempts
+  each keep their own cost, and no sum is made. An old panel's anchor lands on what took its part in the state the run is in, and one of a panel the state leaves empty lands on the banner that says why (`p-wrl-state`, `p-wrl-refused`). **A run whose sandbox waits for an answer (AMENDED 2026-12-24, #1567)** has no record and an active job, so its worker's word
+  (`run:question:pause:*`) alone tells it from one at work. The page shall say which of the ways it waits is so (paused, gave its turn, in
+  line, holds a lock, asleep, answered and not taken yet, or going on with the answer) in the words of its task's page, with Keep a day
+  longer and Free it now; draw the request itself, answered there with the page's one solid button, or one way to its task where the
+  request is not to be had; offer no message, and Cancel with what it leaves; and never say that it works, is live or is silent, nor count
+  the wait as work. A wait of an earlier ask, of another run or of a job that ended is not this run's. Whether it waits not read is said
+  and marked, never taken for at work. A viewer reads the state and its time, and no word of the question and no button. A run that
+  ended asking says under its request why the sandbox closed, or why it never waited in one. A question closed with no answer is said to
+  be closed, never answered. **A run that waits for its machine (AMENDED 2026-12-24, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`)** has not ended: the page
+  says so with what stopped it, offers its Cancel and neither Run again nor Fork, until it ran again, a person cancelled it or it gave up. What a
+  run asked of its host (`needs`), and which label the host that refused it did not hold, stand with its facts. Acceptance: `admin/test/console-run-states.test.mjs`,
+  `console-run-paused.test.mjs` (each of those, by the page's own load),
+  `console-run-live.test.mjs`, `console-run-ended.test.mjs` (the swap from every live state, for both roles),
+  `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLive card's ledger.
+
+- **AMENDED 2026-12-24 (#1360), an ended run's page from its card.** At a run's one address, a run that has ended and of whose
+  job nothing goes on shall be drawn as the WorkRun card draws it: Outcome (`p-wr-outcome`), The review and This work, What pi did
+  (`p-wr-did`) with the failed tool calls, the terminal's chat command and the transcript folded, for an operator What the agent could read (`p-wr-could`) with its
+  sandbox folded, Kept files (`p-artifacts`), and About this attempt (`p-wr-props`) with tokens and dollars, the limits it ran
+  under, memory and size, related runs, Under the hood and what it loaded folded. A run at work, one that asked a person, one
+  refused before it started, one whose job is in line again under its id and one a recovery goes on from keep the page they had;
+  every part of a page asks one rule (`runEnded`). The page shall state no fact its record does not hold: what is not there reads "not
+  recorded", what started a run comes from its record or its id, the person, drive, follow-up, answer or recovery before the automation whose
+  settings it ran with, and a run that ended before its container offers no workspace, shell or
+  chat. A viewer's banner shall name what is held back: this attempt's tokens and how its cost is made up among it, and never its cost itself, since This work shows a viewer what each run of the task cost, this one too. What the agent could read shall name the MCP servers the record holds and say that whether the job held an access token for one is not recorded. A page open while its run ends shall become the ended page by its live update,
+  and be then what a reload draws. Every fact, sentence, action and address the page had shall stay, and a link to an old panel
+  by its anchor shall land on what took its part. A part that could not be read says so, and the pill is then Not live. What no
+  record holds yet names its issue: the change and the first pass (#1308), what the forge token could reach and an automation's
+  own secrets by name (#1311). Acceptance: `admin/test/console-run-ended.test.mjs`, `console-run-pulse.test.mjs`,
+  `console-run-outcome.test.mjs`, `console-loaded.test.mjs`, `console-addresses.test.mjs`, `console-page-deadline.test.mjs`,
+  the goldens `run-ended*` and the WorkRun card's ledger.
+
+- **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
+  what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
+  live where the terminal targets' own read failed or the browser terminals' did not answer, by a mark of the read and never by its words.
+
+- **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as the
+  WorkRuns card draws it, live, in four panels: the filters (`p-wrs-find`), every attempt (`p-wrs-list`), what was delivered
+  (`p-wrs-delivered`: a tile naming #1308 and no number) and the questions runs keep asking (`p-wrs-asks`). Every filter, query
+  key, paging link, count and source sentence it had shall stay (clause (b)). `p-wrs-asks` draws, for an operator alone, the
+  groups of `REQ-ZERO-TOUCH-RATE` whose runs in the last 7 days asked the most questions, three of them and how many more, each
+  with its runs and its questions, every question of one set counted (#1566); it says grouping that is off, history that has not
+  started, counts held back until actions are settled, a read in part ("at least") and one that failed apart from each other,
+  and never as no question. It is read when the page is opened and kept by a live update. A viewer reads that it is for
+  operators, with a link to Zero touch for the rates, and holds nothing of a group.
+  **Runs > Kept pages** (`/runs/kept-pages`, the WorkKeptPages card, `p-wkl-list` and `p-wkl-hosts`) shall list every file the
+  hosts keep (`REQ-FORGE-JOB-ARTIFACTS`), newest first and 50 to a page: whose it is, its host, its size, when it was kept, until
+  when, and Open. Each host that was to be read is named with what came of it, and "nothing is kept" is said only where every
+  host was read whole and every file asked for, so never to a viewer. An operator and a viewer read it; an
+  agent token is refused the page, by the page, its read and
+  `dispatch_page`. **A kept page** (`/runs/kept`, the WorkKeptPage card) has four panels: the page (`p-wkp-page`), what a button
+  on it may send (`p-wkp-ask`), its facts with Pin or Unpin, Download, what is kept with it and, folded, the two settings and the
+  frame (`p-wkp-side`), and every state around it (`p-wkp-states`). The frame, its policies and the ask's shapes are unchanged. A
+  file a run's request named (#1405) is in the list, and beside another file of its run, for an operator alone; a viewer's page
+  holds neither its name, its digest nor how many there are. A link to an old panel by its anchor shall land on what took its part.
+  Acceptance: `admin/test/console-runs.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`,
+  `console-page-deadline.test.mjs`, `console-addresses.test.mjs`, the goldens and the three cards' ledgers.
+- **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as the WorkSystem card draws it, live, in the
+  one shell and the card's order: the state in a sentence (`p-ws-state`: running, paused or which part is, a pause window over
+  everything with its end and what it holds, the problems counted, the jobs that run and wait, the day's spend; never Running
+  while such a window is on or where the windows were not read); Needs a look (`p-ws-problems`: the problems Home's health line counts,
+  from one list, each with what it stops and its way out, and by name what was not read); the machines (`p-ws-machines`: each
+  one's slots and what is wrong with its row, and folded its beat, doctor result, own queue and that queue's Pause or Resume);
+  In line (`p-ws-line`: a fold a reason with its count and first five jobs, each with why it waits and its one action; Scheduled
+  next: every pause that is on with its end, a pause of everything first and never the one left to a fold, the pause that starts
+  next within a week also while one is on, the next three schedules and how many are overdue, each absence said only of what was
+  looked for; and what each queue holds); Limits
+  (`p-ws-limits`: every cap the console reads with what is used of it, the soft hold's line on the deployment's job counts and
+  how many it refused today, the plans); the pages under this one (`p-ws-deeper`); and the kill switch (`p-ws-pause`). Every
+  action the holding page had (the fleet's and a host's pause and resume, Start now, Clear cooldown, Cancel) shall stand
+  there with the preview it had, and the kill switch where nothing could be read too (#1035). A count is whole, an empty
+  sentence or a green state is drawn, and the pill is Live, only over reads made whole: the page's own additions to that are
+  the residents' status, the pause windows, the scoped limits, the dollar counters and what the soft hold refused. A viewer
+  reads every count, reason and limit and no form, and never a wait check's profiles; a read-only console draws no form and
+  says so. An open fold shall not hold its panel's updates back, and shall stay open through them. A link to one of the
+  five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
+  `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
+  `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the WorkSystem ledger.
 - **AMENDED 2026-12-21 (#1363, its roadmap pages' last part), the roadmap pages done.** A project's Roadmap tab, one item's
   page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
   (WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
@@ -3532,7 +3668,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-12 (#1356), the System holding page**: the overview's machinery, In line (`p-waiting`), Running
   (`p-active`), the caps (`p-caps`), Waitlists (`p-waitlists`) and the hosts with the kill switch (`p-hosts`), shall
   be drawn on a live page of its own, `/system`, viewer-readable, with the same renderers, ids, actions and banners it
-  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it as the WorkSystem card.
+  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it as the WorkSystem card
+  (built 2026-12-23: this requirement's first bullet).
   The sidebar's System heading opens it, and on a phone the System tab. The overview keeps Needs you, Spend today,
   Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
   `admin/test/console-shell.test.mjs`, `admin/test/console-pages.test.mjs` (the page's goldens).
@@ -3987,7 +4124,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/src/loaded-words.mjs` (`DES-OPERATOR-CONSOLE`) and from the record's `loaded` (`INT-RUN-HISTORY-FILE-CONTRACT`),
   never from today's triggers file, because a host's overlay, its staged packages and the repository each change on their
   own: the run page's Loaded card and outcome banner ((c)), the Runs list and Only problems ((b1), (b5)), a project's
-  What its runs load ((g7)) and, here, Sandboxes' What opens. **What opens** gains a row, pi and what it loads, a sentence
+  What its runs load ((g7)) and, here, Sandboxes' What opens (What is in the shell since #1360). **What opens** gains a row, pi and what it loads, a sentence
   in one column. It says first that a shell has no overlay: `worker/src/sandbox.mjs` mounts no `/opt/pi-global`, so pi
   started there loads only the workspace's own `.pi/`, and a line that led with what the run loaded would promise tools
   the shell does not have. Then what the run itself loaded, linked to it, from its record (`sandboxRunLine`), or that
@@ -4477,14 +4614,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
     is Valkey's measure where the reader had it, the host's own beat time only where not"),
     `worker/test/host-registry.test.mjs` ("a member or a row name no worker can have is no host: ..."),
     `admin/test/console-client-states.test.mjs` ("a bar's times are shown as the page's are: ...").
-  - (b) **Runs** (`/runs`). **REWRITTEN 2026-10-26 (#737 PR 4a): the runs page in the Pulse markup** (the RunsScreen,
-    RunsPhone and DataTable cards). It replaces the clauses #641, #668, #673, #710 and #712 wrote for the old filter
-    form and table (the revision history keeps what each said) and keeps every fact they pinned, in the panel that holds
-    it now. The page draws three panels in this order, the same for both roles, since the runs list holds no free text
-    and no action (`PAGE_PANELS.runs`, `admin/src/console/panels/runs.mjs`): the filters (`p-filters`), the last 24
-    hours (`p-summary`) and the runs (`p-runs`). Each panel is a pure model (`runsFiltersModel`, `runsSummaryModel`,
-    `runsTableModel`) that its renderer draws through the kit, so a test reads what a panel shows without parsing its
-    markup.
+  - (b) **Runs** (`/runs`). **REWRITTEN 2026-12-23 (#1360): the runs page from the WorkRuns card** (the RunsScreen and
+    RunsPhone cards of #737 PR 4a before it; the revision history keeps what each said). It keeps every fact they pinned, in
+    the panel that holds it now. The filters and the list are the same for both roles, since the runs list holds no free text
+    and no action (`PAGE_PANELS.runs`, `admin/src/console/panels/runs.mjs`). Each part is a pure model (`runsFiltersModel`,
+    `runsShowModel`, `runsSummaryModel`, `runsTableModel`, `runsAsksModel`) that its renderer draws through the kit, so a test
+    reads what a panel shows without parsing its markup. A project's own Runs tab (`p-runs`) draws the same table.
     - (b1) **The filter grammar** (`parseRunFilter` and `runMatches`, `admin/src/run-filter.mjs`). Given the filters
       `repo`, `kind`, `flow`, `trigger` (a triggers-file position, 0-based as the record holds it, or a cron trigger's
       scheduler id), `project`, `host`, `backend` (a venue name, a newer worker's included; a record naming none is a
@@ -4535,42 +4670,26 @@ writes retain their existing interactive confirmation. This adds no unattended p
       given the mirror unreachable, the page shows this host's runs and says so; given a mirror read, nothing in Valkey
       is written (no prune). Tests: `admin/test/read-model-pages.test.mjs` (the `readRunsPage` tests),
       `worker/test/run-mirror.test.mjs`, `worker/test/run-mirror.integration.test.mjs`.
-    - (b3) **The filters** (`p-filters`, `runsFilters`), the first panel under the title bar, whose markup is static
-      (`DES-OPERATOR-CONSOLE`): a plain GET form to `/runs` (`form.filterbar`, `role="search"`), so a filtered view is a
-      link and needs no script. In order: the one search pill (`ui.searchPill`, the field `#q` named `q`, "Search runs",
-      holding the query's `q`); the Filters toggle (`ui.filterToggle`, drawn `hidden` with `data-reveal`); the project
-      chips (`ui.fpill` links: All with the window's total, then each project the last 24 hours count, the most runs
-      first, at most `RUNS_WINDOW_PROJECTS_MAX` (24), then the query's own project where the window does not name it,
-      the one in force marked `fpill--on` and `aria-current="page"`, each keeping the rest of the filter); a closed list
-      (`ui.select` in a `ui.field`) each for outcome ("Any" and the five words), forge (`RUN_KINDS`), reason, flow,
-      trigger (each labelled by its row number, "row 2", its value the 0-based index), host, venue and model, each
-      offering the values the last 24 hours' runs carry (`runsWindow`'s `values`, each held to its field's filter rule
-      by the reader, so a select never offers a value whose link the page would refuse and no other host's text reaches
-      one) and the query's own value where they do not hold it, shown as chosen; the repository as text; the project and
-      Only problems carried as hidden fields, since they are links and not controls; then Apply, as tall as the controls
-      (`--control-h`), each part of the row standing on its bottom edge. With the script, a filter bar's GET carries
-      only the fields in use (`/runs?outcome=failed`): each empty field, a list left at "Any" included, is disabled
-      while the browser reads the form and enabled again a tick later, so a page brought back by Back works as it was
-      left; without it the empty fields are sent, and the page reads an empty field as no filter. Under the form, the
-      applied filters as chips (`ui.fchip`: the field's name, its value in the code face, an outcome by its word and a
-      trigger by its row number, and a remove link, "Remove <field>", to the query without that field and without a page
-      cursor) and Clear filters, a link to `/runs`; with none applied, no chip and no Clear. With the script, every
-      `.filterbar[data-collapsible]` folds on a phone behind its toggle (the script adds `filterbar--collapsible` and
-      shows the toggle, whose `aria-expanded` says which; a bar the person opened stays open across a live swap, kept by
-      its panel's id); without it every filter shows and the toggle stays hidden. The filter bar is a form in use to the
-      live script ((j)). Tests: `admin/test/console-runs.test.mjs` ("the filters: the search pill, the project chips
-      with their counts, a closed list per field and the repository, in the card's order", "the filters keep the query's
-      values: each select shows its value chosen, one the window does not offer added, and the search keeps its text",
-      "the applied filters are chips, each linking to the query without that field (and no page cursor); with none set
-      there is no chip to clear"), `admin/test/console-kit.test.mjs` ("searchPill and filterToggle: the RunsScreen
-      card's search pill and the RunsPhone card's Filters button", "fpill, fchip and chipRow: the RunsScreen card's
-      project chips and applied filters, as links a page opens without the script"),
-      `admin/test/console-client-states.test.mjs` ("a filter bar folds on a phone behind its toggle, which the script
-      shows and which opens and closes it; without the script every filter shows", "a filter bar's GET carries only the
-      fields in use: its empty fields are left out as the form is sent, and enabled again a tick later"),
-      `admin/test/console-stylesheet.test.mjs` ("the runs page's rules: the filter bar's pills, a chip row that scrolls
-      inside itself on a phone, the summary strip, the day rows, the RunsPhone card's stacked rows").
-    - (b4) **The last 24 hours** (`p-summary`, `runsSummary`): the fleet reader's `runsWindow()`
+    - (b3) **The filters** (`p-wrs-find`, `runsFind`), the first panel: a plain GET form to `/runs` (`form.filterbar`,
+      `role="search"`), so a filtered view is a link and needs no script. In order: the search pill (`ui.searchPill`, the field
+      `#q` named `q`, "Search runs"); the project chips (links: All with the window's total, then each project the last 24 hours
+      count, the most runs first, at most `RUNS_WINDOW_PROJECTS_MAX` (24), then the query's own project where the window does
+      not name it, the one in force `aria-current="page"`, each keeping the rest of the filter); the outcome; Apply; and under
+      More filters, a `<details>` that says how many of its fields are in use and is open or shut as the person left it through a
+      live update (`data-live-fold`), a closed list each for forge (`RUN_KINDS`), reason, flow, trigger (labelled by its name
+      in today's triggers file where that is the very trigger, and its row number), host, venue and model, and the repository as
+      text. A list offers the values the last 24 hours' runs carry (`runsWindow`'s `values`, each held to its field's filter rule
+      by the reader, so a select never offers a value whose link the page would refuse and no other host's text reaches one) and
+      the query's own value where they do not hold it, shown as chosen. The project and Only problems are carried as hidden
+      fields, since they are links and not controls. With the script, a filter bar's GET carries only the fields in use
+      (`/runs?outcome=failed`): each empty field is disabled while the browser reads the form and enabled again a tick later;
+      without it the empty fields are sent, and the page reads an empty field as no filter. Under the form, the applied filters
+      as chips (the field's name, its value, and a remove link to the query without that field and without a page cursor) and
+      Clear filters, a link to `/runs`; with none applied, no chip and no Clear. The filter bar is a form in use to the live
+      script ((j)). Tests: `admin/test/console-runs.test.mjs` ("the filters: ...", "the filters keep the query's values: ...",
+      "the applied filters are chips: ...", "the filter form: ..."), `admin/test/console-kit.test.mjs` ("searchPill: ...",
+      "fpill and fchip: ..."), `admin/test/console-client-states.test.mjs`, `admin/test/console-stylesheet.test.mjs`.
+    - (b4) **The last 24 hours** (over the list in `p-wrs-list`, `runsSummaryModel`): the fleet reader's `runsWindow()`
       (`INT-CONSOLE-STATE-API` is unchanged by it; `admin/src/read-model.mjs`), a fold of the same cached wide window
       `parkedCount` and the snapshot's `failures24h` read (`DOLLAR_RECORDS_TTL_MS`, 15 s), so it costs no read of its
       own, over the records whose `endedAt` (else `startedAt`) is in the 24 hours up to the reader's clock: a count per
@@ -4580,56 +4699,41 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `RUNS_WINDOW_VALUES_MAX`, 50, the most frequent), the Reason list's among them (`values.reason`, each the reason
       `recordReason` shows), so that list is bounded like every other; and the dollars the worker settled the runs at
       (`dollars.settledMicros`) with the count of runs that settled none. It never throws and is null when the window
-      cannot be read. The panel draws the five counts as a summary strip (`ui.sumStrip`, each count its status's icon
-      and word, a link to those runs with the chosen project kept; the completed count left off a phone's strip, which
-      shows the four that need a look), "at least" before every count where the window ended inside the day or a side of
-      it was not read (`floor`, `partial`, `RUNS_WINDOW_PARTIAL`), the runs of an unknown outcome counted, unlinked, as
-      "outcome not known"; then the settled spend and how many runs settled no amount, All outcomes and Only problems
-      (`problems=1`), and `RUNS_WINDOW_TEXT` ("Counts are of the runs that ended in the last 24 hours."). With a project
+      cannot be read. The list's card draws a count for
+      each word a run can end with as a tile, each a link to those runs with the chosen project kept, "at least" before every
+      count where the window ended inside the day or a side of it was not read (`floor`, `partial`, `RUNS_WINDOW_PARTIAL`), the
+      runs of an unknown outcome counted, unlinked, as "outcome not known"; then the settled spend and how many runs settled no
+      amount, and `RUNS_WINDOW_TEXT` ("Counts are of the runs that ended in the last 24 hours."). With a project
       chosen it counts and sums that project's runs, none where the window names every project that ran and not that
       one, and every project's, saying so (`RUNS_WINDOW_EVERY_PROJECT`), where more projects ran than it counts one by
       one. A window that cannot be read says `RUNS_WINDOW_UNREAD`, never zeros. The list below still pages through the
       whole history. Tests: `admin/test/console-runs.test.mjs` ("the summary: the five outcome counts of the window,
-      each a link to those runs, the settled spend, Only problems, and what it counts", "the summary keeps the chosen
+      each a link to those runs, the settled spend, and what it counts", "the summary keeps the chosen
       project in its links and counts that project's runs; a floor and a partial window say at least"),
       `admin/test/read-model-pages.test.mjs` ("createFleetReader: runsWindow counts the last 24 hours by outcome key,
       project and reason, lists each field's values, and sums the settled spend (#737)", "createFleetReader: runsWindow
       runs on the reader's clock: the window moves with it, and a record leaves it at 24 hours (#737)",
       "createFleetReader: runsWindow is a floor when the wide window ends inside the day, partial when a side was not
       read, and null when it cannot be read (#737)", "createFleetReader: runsWindow names at most 24 projects and 50
-      values per list, the most runs first, and counts the projects left out (#737)"), `admin/test/console-kit.test.mjs`
-      ("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs, a lower bound said in words, an item
-      off a phone").
-    - (b5) **The runs** (`p-runs`, `runsTable`): a flush card titled Runs, newest first, 50 a page, through `ui.tbl`
-      with `stack` (on a phone each run is a stacked block as the RunsPhone card stacks it: the job id and, at its
-      right, the end time, the outcome, the target, then the host and the cost, only the host and the cost labelled,
-      since a column whose phone label is "" writes no `data-l`), a group row before each UTC day's first run
-      ("2026-10-08 UTC", `<tr class="tbl-group">` with `scope="rowgroup"`, each group a `<tbody>` of its own;
-      `RUNS_DAY_UNKNOWN` for runs whose record names no instant the page can draw, a year past 9999 or before 1970
-      included). The columns: the status slot (NEW 2026-12-15,
-      #1325, first in a phone's block too: what Needs you counts the run or its task as, else a check for one that completed,
-      else empty, and empty on every row where what waits could not be read); Ended (AMENDED 2026-12-15, #1325: when it ended as
-      every page says it, "26m ago", `endedHtml`, (a12)); Job (the id, a link to its run
-      page where `/run?id=` takes it, else text; on a desktop a box as wide as the id and at most `RUNS_TABLE.idMaxCh`
-      (22) characters of the code face, inside which a longer id breaks, at a hyphen first, so one scheduler's
-      `repeat:<trigger>:<slot>` no longer widens the column for every row, and a forge delivery's id (`gh-` and a GUID,
-      39 to 42 characters) stands in two lines, where a box of the card's 12 characters broke it into four or five,
-      rows of about 103 px for 66); Target (linked out to its forge where the deployment's own instance URL builds the
-      link, else text, then the record's project as its tag); Flow; Host; Venue; Outcome; Model; Tokens; Cost
-      (classified as the cost fold classifies it); and Job cap (the dollar cap the job was held to). On a desktop every
-      cell but the outcome's and the target's stays on one line, so a model or a flow never breaks at its hyphens, and
-      a host, a flow or a model is a box of its own (`.val`) up to `RUNS_TABLE.valueMaxCh` (20) characters, inside which
-      a longer one breaks, so a 64-character host grows its own row and never widens the table; at 1,440 px the
-      fixture's runs stand in one-line rows but a few (45 of a page's 50), a median of 47 px. Flow, Venue, Model, Tokens
-      and Job cap (`hidePhone`, which the kit writes on each column's head as on its cells) are left off a phone, where
-      the run page shows them, and off a desktop narrower than the RunsScreen card's own width (`RUNS_TABLE.allMin`,
-      1,440 px), where the table with every column scrolled sideways inside its box. The Outcome cell is `outcomeCell`
-      (`panels/common.mjs`): the outcome's badge in the console's words (`REQ-ADMIN-VIA-PI-EXTENSION`: completed,
-      refused, failed, awaiting input, cancelled), its icon and its tone a class, never a `style=`; a completed run
-      quiet (the idle badge with its check, and nothing more), unless it lacked its flow or an extension (AMENDED
-      2026-11-03, #800), when its badge is `outcomeNote` in the attention tone ("Completed, without its flow",
-      "Completed, with a failed extension", and the forms that count them or say both), so a clean exit does not read as
-      fine; a word that says why (awaiting input, cancelled:
+      values per list, the most runs first, and counts the projects left out (#737)") and the bundle's rules
+      (`admin/test/console-stylesheet.test.mjs`).
+    - (b5) **The runs** (in `p-wrs-list`, and `p-runs` on a project's Runs tab): Every attempt, newest first, 50 a page, with
+      All, Awaiting input, Failed and Only problems (`problems=1`) in its head, each keeping the rest of the filter and
+      starting at the newest runs. A group row before each UTC day's first run ("2026-10-08 UTC", `scope="rowgroup"`;
+      `RUNS_DAY_UNKNOWN` for runs whose record names no instant the page can draw, a year past 9999 or before 1970 included).
+      The columns: the status slot (#1325: what Needs you counts the run or its task as, else a check for one that completed,
+      else empty, and empty on every row where what waits could not be read); Run (the id, a link to its run page where
+      `/run?id=` takes it, else text, in a box of its own inside which a long one breaks); Task (the record's project as its
+      tag, the target, linked out to its forge where the deployment's own instance URL builds the link, else text, and under it
+      how the run ended); Started by (the trigger's name in today's triggers file where that is the very trigger, else the flow;
+      under it the flow and the model); Host, its venue under it; Took; Paid, or the plan (classified as the cost fold
+      classifies it, under it its tokens and the job cap); and When (`endedHtml`, (a12)). Every column stands at every width: a
+      window wide enough for the page never scrolls the table sideways, and a phone stacks a run as a block of its own. How a run
+      ended is `outcomeParts` (`panels/common.mjs`), which `outcomeCell` draws as a badge where a chain or an automation's
+      History shows it: the outcome in the console's words (`REQ-ADMIN-VIA-PI-EXTENSION`: completed, refused, failed, awaiting
+      input, awaiting approval, cancelled); a completed run says Completed and nothing more, unless it lacked its flow or an
+      extension (#800), when it is `outcomeNote` in the attention tone ("Completed, without its flow", "Completed, with a
+      failed extension", and the forms that count them or say both); a word that says why (awaiting input, cancelled:
       `outcomeWord(...).says`) alone; any other outcome followed by why, in one short sentence: the reason catalog's
       sentence cut by `shortSentence` (the leading verdict of at most four words and a colon dropped, the first sentence
       kept, backticks dropped; one over 72 characters loses its asides (every closed parenthetical and a `, which ...,`
@@ -4650,22 +4754,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `RUNS_NONE_WITHOUT_HOST` after `RUNS_HOST_UNREADABLE` and no sentence about the mirror, which the reader did not ask), then each of `RUNS_HOST_UNREADABLE`, `RUNS_MIRROR_OFF`, `RUNS_MIRROR_DEGRADED` and `runsTruncatedText`
       where its condition holds, and only then; with no history at all, `RUNS_UNREADABLE` or the page's refusal; then
       the pager, Newest and Older (`before`). Tests: `admin/test/console-runs.test.mjs` ("the runs page's sentences are
-      pinned, word for word", "outcomeCell: a completed run is quiet, a word that says why stands alone, any other
-      outcome carries its reason's short sentence, linked to its runs", "outcomeCell prints a reason only when it is a
-      token: free text, markup and an over-long reason read as no reason, in either outcome (REQ-CONSOLE-SECURITY (l))",
-      "the runs table: its columns, flow, venue, model, tokens and job cap off a phone, stacked rows naming only the
-      host and the cost", "the runs are grouped by the UTC day they ended, a group row before each day's first run,
-      whatever the clock", "a run dated past the year 9999 or before 1970 is grouped under the undated words, never a
-      garbled or negative day", "the table's foot says each sentence when its condition holds, and only then; the pager
-      goes newest and older", "the runs list is the same for both roles, and neither is shown a job's failure text or a
-      reason that is no token", "a run's target links out to its forge when the deployment can build the link, and is
-      text otherwise"), `admin/test/console-panels.test.mjs` ("the runs table: the outcome as the panel's word on a
-      badge, quiet when completed, and the reason as a short sentence linked to its runs (#710, #737)"),
-      `admin/test/console-kit.test.mjs` ("tbl: day rows, each the header of a body of its own, as the RunsScreen card
-      groups its runs", "tbl: a caption instead of a label, a marked row, a column hidden on a phone, head and cells,
-      and the empty case"), `admin/test/console-stylesheet.test.mjs` (the runs page's rules, above: the desktop's one
-      line, the id's and the values' boxes and the columns left out below 1,440 px),
-      `admin/test/words.test.mjs`.
+      pinned, word for word", "outcomeCell: ...", "outcomeParts: ...", "the list's head: ...", "the runs table: ...", "Started by
+      says the name today's triggers file gives that very trigger, ...", "the runs are grouped by the UTC day they ended, ...",
+      "a run dated past the year 9999 or before 1970 ...", "the table's foot says each sentence when its condition holds, and
+      only then; ...", "the runs list is the same for both roles, ...", "a run's target links out to its forge ..."),
+      `admin/test/console-panels.test.mjs`, `admin/test/console-stylesheet.test.mjs`, `admin/test/words.test.mjs`.
     - (b6) **The same words elsewhere** (#710): the live transcript's end, the Progress panel's "has ended" line, the
       browser's stream status and the topology's "last" tip say the record's outcome in the console's words, read from
       the outcome alone (`OUTCOME_WORD_OF`), so a `policy` end reads refused there whatever its reason; the run detail's
@@ -4691,8 +4784,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     ("the Progress panel of an attempt whose run continues as a recovery (issue #662): its own record's progress and a
     link, never the recovery's live key"), `admin/test/read-model-progress.test.mjs` ("readRunProgress reads the key
     by the RUN id and says when the attempt's run continues as a recovery (#662)"), `admin/test/console-server.test.mjs`.
-    **The Loaded card** (issue #800, `p-loaded`, after `p-run` in the page's main column, for both roles; the RunLoaded and
-    LoadedStates cards). Given a run with a record, `runLoaded` draws `loadedVerdict`'s top line, one line per kind
+    **What it loaded** (issue #800, for both roles; its own card `p-loaded` until #1360, and since then a fold of `p-wr-props`,
+    the WorkRun card's About this attempt). Given a run with a record, `runLoaded` draws `loadedVerdict`'s top line, one line per kind
     (`loadedRows`: pi and its image, the model, extensions, skills, MCP and tools, plus prompt-addition source
     hashes when recorded) and, in a `<details>`, what no top line
     mentions (`loadedFold`: the image's id, each extension and where it came from, the failed and dropped rows, the skill
@@ -4720,14 +4813,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
     lacks a name this run loaded from its overlay or its staged packages, while its own host's publication still lists that name,
     the line says who lacks it, who published
     nothing and whose publication is old or could not be read, with a button for the host that has it and for up to 3 of the hosts that lack it, the sentence naming the rest, and a failed read adds no line. A past run's name every host has moved past is no difference. A cancel reads as before its container only where it spent nothing (`refusedBeforeSpend`) and names no base commit. `absent` is said with no cause. The Run card's MCP row, as
-    the triggers file says now, stays on a record whose `loaded.mcp` is no list, whatever else it holds, and on an agent's copy, which has no field, says only where its words come from. **The banner** (`p-outcome`): given a completed run
+    the triggers file says now, stays on a record whose `loaded.mcp` is no list, whatever else it holds, and on an agent's copy, which has no field, says only where its words come from. **The banner** (`p-wr-outcome` since #1360): given a completed run
     that lacked its flow or an extension, its title is `outcomeNote` in the attention status, its body `outcomeBanner`'s
     sentences and its first actions the same ways to where it is fixed; the record's outcome stays `completed`. An agent's page
     draws no card, since its copy of the record has no field to read. The goldens
-    are one per row of the LoadedStates card (`run-loaded.operator`, `run-loaded-left-out.operator`, `run-loaded-left-out-overlay.operator`, `run-loaded-no-flow.operator`,
+    are one per row the LoadedStates card had (`run-loaded.operator`, `run-loaded-left-out.operator`, `run-loaded-left-out-overlay.operator`, `run-loaded-no-flow.operator`,
     `run-loaded-extension-failed.operator`, `run-loaded-extension-thrown.operator`, `run-loaded-dropped.operator`, `run-loaded-mcp-connected.operator`, `run-loaded-mcp-failed.operator`, `run-loaded-mcp-stopped.operator`, `run-loaded-host-differs.operator`, `run-loaded-running.operator`,
     `run-loaded-not-recorded.operator`, `run-loaded-refused.operator` and `run-loaded-cut.operator`, with `run-loaded.viewer` and `run-loaded-no-flow.viewer`
-    beside them), one per state the card has no row for (`run-loaded-stopped.operator`, `run-loaded-stopped-after-loading.operator`, `run-loaded-no-agent.operator`, `run-loaded-absent.operator`, `run-loaded-invalid.operator`, `run-loaded-no-room.operator`, held to `LOADED_STATES`
+    beside them), one per state that card had no row for (`run-loaded-stopped.operator`, `run-loaded-stopped-after-loading.operator`, `run-loaded-no-agent.operator`, `run-loaded-absent.operator`, `run-loaded-invalid.operator`, `run-loaded-no-room.operator`, held to `LOADED_STATES`
     by `LOADED_STATE_GOLDENS`), `run-loaded-two-tiers.operator`, `run-loaded-both.operator`, the width check's `run-loaded-long-names.operator`, and `runs-loaded-both.operator` and `runs-loaded-problems.operator` (all of them, here and in this entry's other lists, held to `LOADED_PANEL_STATES` by a test), drawn by `admin/test/helpers/loaded-goldens.mjs`. Tests:
     `admin/test/loaded-words.test.mjs`, `admin/test/console-loaded.test.mjs`, `admin/test/dashboard.test.mjs` (the panel's
     row says the same word).
@@ -4752,8 +4845,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `answering` refusal and links the job taking the answer; a run whose recovery job is queued links that job; a live
     run whose inbox could not be read says so in a warning instead of "not steer-armed". Tests:
     `admin/test/console-chat.test.mjs`, `admin/test/console-pages.test.mjs` (the run page fixtures).
-    **AMENDED 2026-10-22 (#710): the page leads with its outcome.** Its first panel is "Outcome" (`p-outcome`,
-    `runOutcome`), the same for both roles: the outcome in the panel's word and tone (`words.mjs`), the reason's
+    **AMENDED 2026-10-22 (#710): the page leads with its outcome.** Its first panel is "Outcome" (`p-outcome`; since #1360
+    the state's card, why it was refused, or an ended run's Outcome), the same for both roles: the outcome in the panel's word and tone (`words.mjs`), the reason's
     catalog sentence (`INT-REASON-CATALOG`; the record's `why` picks the catalog's variant where it has one), its next
     step, and a link to the reason's heading in `docs/reasons.md` on the repository's forge (`DOCS_ROOT`, held to the
     repository URL the packages publish), every string the catalog's fixed text escaped by the template; a token the
@@ -5756,7 +5849,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     its word kept for assistive technology ((p)); and no fragment the kit draws holds a Unicode symbol or an emoji.
     Tests: `admin/test/console-contrast.test.mjs`, `admin/test/console-kit.test.mjs`,
     `admin/test/console-stylesheet.test.mjs` (the phone marks' contrast). AMENDED 2026-10-26 (#737 PR 4a): the runs
-    and parked pages' own rules (`RUNS_CSS`, `PARKED_CSS`) draw colour only in pairs the test already derives, each
+    page's rules (in the bundle since #1360) and the question card's draw colour only in pairs the test already derives, each
     colour rule placed and its pair passing in both themes ("the runs page's and the question card's own colours are pinned
     pairs: each colour rule placed, each pair passing in both themes (a placement check)"; AMENDED 2026-12-13, #1357: Needs you
     has no rule of its own, and the question card is the run page's); the summary strip's every count
@@ -5971,7 +6064,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the way back, with nothing read; given a write method, 405. Signed out, a short link goes to sign-in with it as `next`
   and lands on the run it opens. `/run?id=` and every id it takes are unchanged. No Copy button: the page offers one
   for commands only. A forge comment carries no console link. Tests: `admin/test/console-run-path.test.mjs`,
-  `admin/test/console-ledger.test.mjs` (RunLive, RunEnded and ErrorPage), the panel goldens
+  `admin/test/console-ledger.test.mjs` (WorkRun, WorkRunLive and ErrorPage), the panel goldens
   `run-path-not-found.operator` and `run-path-unknown.operator`, the page goldens `run.operator` and `run.viewer`, and
   `.github/scripts/console-width-check.mjs --require`.
 
@@ -6906,7 +6999,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
     exist), so a host out of the registry still has its queue asked; when that list is degraded (the registry or the
     keyspace scan unread) a job no queue holds reads as unreadable, and the page judges from the record alone. Tests:
     `admin/test/job-actions.test.mjs` ("planRerun and rerunRefusalOf agree on every cheap refusal, both ways"),
-    `admin/test/console-run-outcome.test.mjs`. AMENDED 2026-10-26 (#737 PR 4a): the fleet reader asks its by-id lookup
+    `admin/test/console-run-outcome.test.mjs`. **AMENDED 2026-12-24 (#1360): offered exactly where it works.** `rerunCheck` asks the
+    planners' whole judgements and no longer the cheap refusals alone: `judgeRerun` (the record, the job's data, the triggers file
+    as it reads now and, for a run in a folder, git, whose answer a live page reuses for 30 seconds) and `judgeFork`, and the
+    page's message form and Withdraw buttons ask `steerNotTaken`, `steerWithdrawable` and `questionWithdrawRefusalOf`, which their
+    planners ask too. `rerunRefusalOf` alone still judges where that check could not be read. A run that ended before its
+    container started shall be refused a fork, `fork-never-started`. A RUN THAT STILL GOES ON shall be refused both, by the planners
+    (`goesOnRefusal`), at the preview and again at Confirm, and the page draws that sentence in place of both forms: its job at
+    work or in line again under its own id, one that waits for its machine and runs once more by itself (AMENDED 2026-12-24, until a person
+    cancelled that), or its recovery (`recovery-enqueued`) at work or in line; a council by its own
+    sentence. Where the queue could not be read, a later try its progress key shows (`laterTryWorks`) counts as at work; where
+    that says nothing either, nothing is refused and the page and the preview say that it could not be read. AN ANSWER shall be
+    planned again at its Confirm: a question withdrawn, answered, replaced or asked again since the preview is refused in the
+    words a new preview gives, and two Confirms at the same moment add one job. What only a preview can know stays the preview's: a choice
+    made in the form, a duplicate, a change since. Test: `admin/test/console-run-actions.integration.test.mjs`, which compares the
+    page with the preview over HTTP for every state. AMENDED 2026-10-26 (#737 PR 4a): the fleet reader asks its by-id lookup
     (`lookUp`: the registry's queues read now, never cut, then the queues its kept discovery names that the registry
     does not, in name order, as many as fit beside them in `WAITING_QUEUES_MAX`, the planners' set but for the
     discovery's age, read once for every check of a page load rather than a keyspace scan per check); on a request (a
@@ -7491,7 +7598,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **Scope**: the worker's live file and publisher (`DES-LIVE-TRANSCRIPT-STREAM`), the stream
   (`INT-LIVE-TRANSCRIPT-STREAM`), the read model's readers, the panel's LIVE_TAIL and the console's run page and
   transcript route (`DES-OPERATOR-CONSOLE`). Phase and step progress is #644's (`REQ-RUN-PROGRESS`), read off the same file. The raw log stays host-local as
-  before (`PI_CAPTURE_JOB_LOGS`). Reads of the transcript are not audited (considered in
+  before (`PI_CAPTURE_JOB_LOGS`; since #1360 its host's own console reads its end to an operator, `INT-CONSOLE-RUN-LOG`). Reads of the transcript are not audited (considered in
   `DES-LIVE-TRANSCRIPT-STREAM`).
 - **Why**: the console shows every run's record fleet-wide but nothing of what a run is doing; the raw log exists
   only when captured and only on its host, and before this only resume jobs wrote a transcript. Watching the agent
@@ -7783,8 +7890,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-ZERO-TOUCH-RATE
 
-- **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its cards are
-  `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone`.
+- **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its card is
+  `WorkZeroTouch`, which took the place of `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone` (#1360).
+- **AMENDED 2026-12-23 (#1360), the page from its card**: `/runs/zero-touch` shall draw five panels in the card's order: the
+  numbers (`p-wzt-numbers`: the window's choice, its cover, touches per 10 attempts with the change, the weekly line over the
+  5% goal and a word, attempts with no person, questions, approvals, the streak, the wait for a person, the drafts); the
+  questions runs keep asking (`p-wzt-asks`, an operator's: the groups, their name, Add to instructions, the paid grouping
+  job, a fixed group with "none since"); each project (`p-wzt-projects`: a meter with the goal's tick, the change, the days
+  since the last touch, its most common cause, its repositories, Open as runs); the fixes (`p-wzt-fixed`: each before and
+  after over equal spans, and its undo); and what counts as a touch (`p-wzt-rules`: the six causes on one scale, each with a
+  link to its fix, and by project in a fold, each project's counts in words under its bar). Under Goal is below 5%, High is from 30%. Why a window is covered in part shall be said in words, never
+  as the report's code. With nothing to count the numbers panel shall stand alone and say why once. What #1314 adds shall be a
+  tile that names it, never a number. The counting rules, the actions and what each role reads are UNCHANGED. Acceptance:
+  `admin/test/console-zero-touch.test.mjs`, the goldens and the WorkZeroTouch ledger.
 - **Statement**: Runs has a second, Zero touch tab over 7, 30 or 90 days, per project and repository or local folder.
   It shows the share of ended workload runs that needed a person, the weekly trend, zero-touch streaks, hours waiting
   for a person, causes, operator-only question groups and explicitly linked fixes.
@@ -9118,6 +9236,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   at enqueue). Distinct from the global `queue.pause()` (whole-queue, untimed) and additive to it.
   AMENDED 2026-12-16 (#1501): a job that only answers a question (a console answer, a person's report of a To do) is
   not deferred, since it starts nothing; the run its answer starts is deferred like any run.
+  AMENDED 2026-12-23 (#1586): work that runs on no repository and no folder has no scope, so no window is over it, but a
+  dispatcher's decision and a workflow's step, which a window with `"*"` shall defer to its end before anything is held or
+  spent, the wait naming the window. A council, a merge grant's review, a question grouping and a paid model check stay out.
+  AMENDED 2026-12-23 (#1587): a window is on while the clock of its `tz` shows a time from `from` up to `to`, also on the night
+  that clock changes. A time the clock skips is the moment of the change; an hour shown twice counts both times.
 - **Why**: "Pause runs for this repo/folder between certain times and resume after" is quiet-hours. Deferring
   (not dropping) is the point of "unpause after" — a github issue job paused at 22:00 runs after 06:00, not
   lost. Placing the gate before `reserveBudget` keeps it consistent with `CONST-BUDGET-BEFORE-TOKENS` (a
@@ -9133,7 +9256,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   a person; given an approved interactive confirm, it writes exactly the shown window. Given a window `github:acme/web`
   covering now (issue #498), then the GitHub job for `acme/web` is deferred and the Forgejo job for it is not;
   given a bare `acme/web` window, then both are deferred, as before; given `gitub:acme/web`, then the file is
-  refused naming the forge kinds.
+  refused naming the forge kinds. Given a window with `"*"` covering now (#1586), when a dispatcher's decision or a workflow's
+  step is picked, then it is delayed to the window's end with its event or workflow as it was; given a window of one repository
+  or folder, then it goes on. Given 00:30 to 01:30 in Amsterdam on 29 March 2026 (#1587), then a job is deferred in every
+  minute of it, to 01:30.
 
 ---
 
@@ -12738,13 +12864,55 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-SANDBOX-FROM-THE-CONSOLE
 
+- **AMENDED 2026-12-23 (#1360), Sandboxes from its card, and a port from the console.** `/runs/sandboxes` shall be drawn as the
+  WorkSandboxes card draws it, live and for operators alone, in six panels: the workspace that was opened (`p-wsb-one`),
+  every kept one (`p-wsb-kept`), a fresh one (`p-wsb-fresh`), the shells open now (`p-wsb-open`), the sandboxes that wait for an
+  answer (`p-wsb-paused`) and how one opens (`p-wsb-how`). Every action, address, query key, count and source sentence it had shall stay. A workspace is of an id AND a
+  host: an address that names only the id, where two hosts keep one, opens neither and names both. A workspace a shell stands
+  on is attached to, never opened a second time; one past its window offers Pin and no opener link. "None is kept" is said
+  only where every host's list was read whole.
+  - **Publish a port.** An operator shall be able to name one port, or two as `host:container`, on an opened workspace, see
+    what it would do, and only then follow a link that opens the shell with it published. The port is bound to `127.0.0.1` of
+    the workspace's own host and to nothing else, and no field takes an address. The preview says whose `127.0.0.1` that is, and
+    where the host is reached by SSH the command that brings the port to the person's computer. The preview is an address
+    (`publish`), so any page can link to it: it draws a link and does nothing.
+  - **Refused, with the reason and with no link or command that carries the port**: what is not a port
+    (`canonicalPublish`); a host whose last publication does not say its egress policy is off, which counts not known, old and
+    unreadable as on; and a workspace a shell is open on, since a port is published only when a shell starts.
+  - **Each side refuses by itself.** The opener's link may carry `publish`, on the open verb alone, in the one way it is
+    written; the opener reads it again and refuses anything else, and an opener from before it refuses the longer link and
+    opens no terminal. The host's CLI reads it again, asks its own egress policy again and refuses a port something already
+    listens on at its `127.0.0.1` before it creates a network or a container (`publish-port-in-use`); a `--pin` given with it
+    is written first and stays, and a link never pins.
+  - **What the preview shall also say**: that a server must listen on `0.0.0.0` inside the shell, the container's own address,
+    while the port stays on `127.0.0.1` of the host; and, where the open shells could not be read or their list is not whole, that
+    one may be open on the workspace already, which its host then refuses.
+  - **Not read is never "not set".** A terminal-targets file that cannot be used, in whatever words the reader answers, shall
+    be said where a target is needed and shall make the pill Not live; so shall the browser terminals' read, and an enrollment
+    that could not be read is not a gateway that is off. A run's record speaks for the host its attempt ran on: a workspace of the
+    same id on another host says its task and what its run loaded are not known.
+  - **The sandboxes that wait for an answer (AMENDED 2026-12-24, #1567)** shall have a panel of their own after Open now, since nobody can
+    open a shell in one: each over all hosts, the one that closes first on top, with its task (the way to where it is answered), its host,
+    the memory it keeps or that this is not known, the lock it holds, its state and time in its task's words, and Keep a day longer
+    and Free it now. One whose answer was sent stands in no list of questions and shall be found by its host's row. None is one quiet
+    line, said only where every source was read; what could not be read, or a bound left out (`PAUSES_READ_MAX`), is said, and only
+    the first makes the pill Not live. An agent and the fleet chat are told of none. A job whose sandbox waits shall be counted in no
+    slot and called no running job on System, Fleet and its host's page. Held by `admin/test/console-sandboxes-paused.test.mjs`.
+  - **Acceptance**: `admin/test/console-sandboxes.test.mjs` (what is a port; each refusal and that no link or command on the
+    page carries one; the preview's link and its command; an address of one id on one host; Pin and End naming the exact
+    object; every panel empty for a viewer and an agent), `worker/test/opener.test.mjs` (the link's one form, a smuggled
+    argument, a second port, a port on attach, and a released opener's own pattern refusing it), `worker/test/sandbox.test.mjs`
+    and `sandbox-cli.test.mjs` (the policy, a port in use, nothing created), and
+    `.github/scripts/console-sandboxes-browser.mjs` (typed, previewed and refused in a real browser, with nothing asked of a
+    host).
+
 - **IMPLEMENTED (2026-11-02, #793)**: Operator-only `p-workspace` precedes run
   facts: completed try, failed reproduce, parked inspect before answering, unreopenable/swept/expired prepare,
   running steer, and nothing for a container never started. Current running/recovery and parked facts take
   precedence over historical completion. Show kept deadline and open-shell identity; fold command copy and
   confirmed End. Browser/Watch needs a current eligible tracked shell and enrollment. Distinguish native opener
   from authenticated browser driver. Viewer gets no row; read-only retains safe command copy. A completed
-  run's outcome banner links to the row, as #793 and the RunWorkspace card say. Stale/unreadable/truncated inventory never proves a workspace swept. Findings reuse current
+  run's outcome banner links to the row, as #793 says. Stale/unreadable/truncated inventory never proves a workspace swept. Findings reuse current
   instruction-edit and exact-point fork/message Preview/Confirm/refusal gates. An index alone cannot prove the
   original trigger after reordering: unproven attribution requires explicit current-trigger choice. Preparation
   fills trustworthy repository/ref facts then revalidates current trigger and eligible-host policy. No created-PR
@@ -12755,7 +12923,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 - **Status**: **BUILT** (2026-10-30, issue #771). The CLI, worker control transport, opener and operator-only console
   implement the acceptance surface below. The design is `DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL`; the card is
-  `design/legacy/components/SandboxesScreen`.
+  `design/system/components/WorkSandboxes` since #1360 (the SandboxesScreen card before, deleted with its page).
 - **Statement**: An operator shall be able to open, from the console, a kept run's sandbox and a sandbox prepared for
   a repository with no run, **in their own terminal**. The console itself neither starts a container nor opens a
   shell. It hands the command to an opener on the operator's computer, which types the command into a terminal and
@@ -12771,7 +12939,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **The opener.** `pi-dispatch opener install` registers a `pi-dispatch-open://` handler for the current user on
   the operator's computer.
   - A link carries a verb from a closed list, an id in the run-id charset or the prepared sandbox's `sb-` charset,
-    and a host name. It never carries a secret, a path or a command string. The verbs are:
+    and a host name, and to open a shell at most one checked port (#1360, above). It never carries a secret, a path or a command string. The verbs are:
     - open a kept sandbox;
     - attach to an open one. This types the command today's refusal of a second open already names
       (`docker attach pi-sandbox-<id>`, or `podman attach` on the podman venue).
@@ -14214,7 +14382,9 @@ instead of drifting.
 - **Authority and admission**: Build from the trigger's current policy, bind the confirmation to immutable source
   identity and a current-policy fingerprint, and recheck at enqueue and pickup. Model selection must satisfy the
   existing effective allowed-model policy; thinking must be supported by that model. Free determinate refusals
-  precede token minting, clone, token-cap reads and reservations. Ordinary budget, scoped limits, cancellation,
+  precede token minting, clone, token-cap reads and reservations. The same fork is queued once in the semantic window
+  (`REQ-DEDUP-BY-DELIVERY-GUID`, AMENDED 2026-12-24, #1360), the second told which job holds it, and none is taken from a run
+  that is still at work or in line. Ordinary budget, scoped limits, cancellation,
   isolation and retry rules apply to every fork. Preview freezes the selected provider/model and effective positive
   cost ceiling; a widened paid reservation or zero-rated preview becoming paid is refused before minting.
   Source archiving is optional for the original job, and a failed archive or final point capture leaves a named,
@@ -16553,6 +16723,19 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
+| 2026-12-23 (#1360, System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "System from its card": the seven panels of `/system`, what each says and does, what keeps the pill from Live, and the old panels' anchors; the System holding page's bullet points to it. **`REQ-ZERO-TOUCH-RATE` AMENDED**, NEW bullet "the page from its card": its five panels, the goal's words, a cover's reasons in words, #1314 as a tile. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (every action of both pages with its preview, tier and audit row), `REQ-CONSOLE-SECURITY` (what a viewer reads), `REQ-SCOPED-PAUSE-WINDOWS` (what a window holds and when it ends; when the next one starts is read from the same file), `REQ-SCOPED-LIMITS`, `REQ-FLEET-CHAT` (its read of what waits). |
+| 2026-12-23 (#1360, the review of System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": Scheduled next names every pause that is on, a pause of everything first, and always the next start; it said one pause alone, so a longer one of a single repository hid a pause of everything. No pause and no start are said only of the week and the schedules looked at, and overdue schedules are counted. System has its card's line under its title. **`REQ-ZERO-TOUCH-RATE`: UNCHANGED, checked** (the rate says what it moved from again, and a project has its colour). |
+| 2026-12-23 (#1360, System's sentence under a pause window) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": a pause window over everything opens the state's sentence with its end and what it holds, after a person's own pause of the queues or no worker online where those hold; it said Running. Windows not read are said there, and Running is not. **UNCHANGED, checked**: `REQ-SCOPED-PAUSE-WINDOWS`. |
+| 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Runs, the kept pages and a kept page from their cards", and clause (b), its (b3), (b4) and (b5) rewritten: the panels are the cards', every column stands at every width, More filters is a fold that works without a script, and the counts gain awaiting approval. Every filter, query key, sentence and link is as it was. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, NEW bullet "a list of what every host keeps". **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the frame, its policies, the ask's shapes, what a viewer and an agent may open), `REQ-OPERATOR-CONSOLE-ACTIONS` (pin and unpin keep their previews), `REQ-ZERO-TOUCH-RATE` (the groups are its own, each question of a set counted). |
+| 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, its bullet "a list of what every host keeps": a list made without the files a request named never says that nothing is kept, a viewer's and an operator's fleet chat's alike; a host that stopped at a bound says which files can be missing; a listed file opens when its run's record is gone, by the mark in its own manifest. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a viewer's Runs page leads to Zero touch for the rates, which are not on it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (who may open which file: the manifest's mark, as the file's route has it). |
+| 2026-12-23 (#1360, #1271, the second review of Runs and the kept pages) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**: the host a link names is the one asked, a file the list names opens as that host's, doubt about a request's file falls to operators, a slow or silent disk, and a time still to come. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l)'s bullet: the `403` where the record shows images and nothing says which file is one, or could not be read. The frame, its policies, the ask's shapes and the agent's refusal are UNCHANGED. |
+| 2026-12-23 (#1586, #1587, pause windows) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, Scope and Acceptance: a window over everything defers a dispatcher's decision and a workflow's step, which asked as a job with no scope and so were under none; and a window is on while its zone's clock shows a time inside it, also on the night that clock changes, where its end was up to an hour out. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a deferred decision holds and spends nothing), `REQ-DISPATCHERS` (a decision's and a step's own checks come before and after it as they did). |
+| 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
+| 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
+| 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |
+| 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
+| 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |
+| 2026-12-24 (#1360, the page of a run that still goes on) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the WorkRunLive card's page for every state of a run that has not ended, one table of states held against the worker's, the queue's and the catalog's lists, what is never said because nothing holds it, and what a viewer reads. The bullet on an ended run said that the other states keep the page they had: they do not since this one. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a viewer gets no text of pi's or a person's, live or loaded), `REQ-LIVE-TRANSCRIPT`, `REQ-OPERATOR-CONSOLE-ACTIONS` (every form, its checks and its preview are as they were), `REQ-DELEGATED-MERGE` (the gate's words), `REQ-SANDBOX-FROM-THE-CONSOLE`. |
 | 2026-12-23 (#1321, machine labels) | **`REQ-MACHINE-LABELS` NEW**: a machine's labels and description, `run.requires`, where a job is placed that it is placed once and what becomes of it when its machine is gone, the refusal before spend, and what doctor and the automation's page say. **UNCHANGED, checked**: `REQ-NAMED-LOCKS` (a lock is judged after placement, as it was). |
 | 2026-12-23 (#1308, what became of a run's work) | **`REQ-RUN-OUTCOMES` NEW**: which runs are followed, what is kept, its bounds, what `stable` may be said of, and the numbers with what makes each partial. **UNCHANGED, checked**: `REQ-WORK-ITEMS` (its look reads four more facts of the same answer), `REQ-DELEGATED-MERGE` (the gate decides and merges as it did; its tip, merge and verdict are copied), `REQ-ZERO-TOUCH-RATE` (its touches are read), `REQ-CONSOLE-SECURITY` (closed words, counts, times and commits). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
@@ -16561,8 +16744,6 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`REQ-DISK-KEEPS-ITSELF-FREE` NEW** and **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` NEW**: what a machine measures, removes and never removes, the hold on new jobs and its end, and the one run a job gets back that its machine lost. **UNCHANGED, checked**: `REQ-CONSUMER-LIVENESS` (a held consumer reads `paused`, never dead). |
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED** by the owner's decision of 23 December: a machine cleans up below 15% or 30 GB free and holds new jobs below 5% or 10 GB, whichever is less, for each disk in bytes. This CHANGES the issue's own line 45 ("back above the low-water mark, jobs start again"): they start again a quarter above the hold's limit, at least 2 GB, never above the clean-up mark. Also NEW: one notice a day for a disk, 15 minutes of rest after a cleaning, only a full disk that holds the thing, missing is not empty, and another deployment's images. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: no second run without proof, the job has not ended while it waits, and a person may cancel it. |
 | 2026-12-23 (#1422, after the second look of both reviews) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED**: a missing triggers file is always not read; the hold's limit is always under the clean-up mark; a hold ends only on a reading that shows room or after a day without an answer; a second disk has its own notice. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: a signal counts only where the runtime does not answer at that moment, a waiting job counts as live for whatever would start its item again, and any worker ends one whose day is over. |
-| 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
-| 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: `fleet-upgrade-rerun`, what an upgrade says while it waits and at its end, what tells whether a machine can go back, and when the proxy's rules are left alone. |
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: a sign-in to an MCP server binds a machine too. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**, one line: the same delivery after its machine was retired. |
@@ -16591,4 +16772,12 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1364, the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, NEW first bullet "It is the Assistant": its name, where it opens, what an answer cost, a card for every change, a row that moved, when an answer's item marks the conversation, nine more changes that always wait, its rules on `/chat` for a viewer too. |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
+| 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: no fact the record does not hold, and what a viewer's banner names. **`REQ-CONSOLE-SECURITY` AMENDED**, its raw log bullet: the values a deployment hands its jobs are blanked out too, what was blanked out is said, and a console with no `.env` beside it says that it does not know the keys. Who may read a line is UNCHANGED, checked. |
+| 2026-12-24 (#1360, an ended run's page, after its recheck) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: what started a run names the person, drive, follow-up, answer or recovery before the automation, a viewer's banner says that the tokens and how the cost is made up are held back and never the cost, and the MCP servers of the record are named. `REQ-CONSOLE-SECURITY` is UNCHANGED, checked. |
+| 2026-12-24 (#1360, the close-out of System, Runs and their pages) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, its #1360 paragraph: each project's causes in words, as the old card had them. **`REQ-CONSOLE-SECURITY` CORRECTED**, clause (n): the page a 404 offers is Home. The eleven old cards of Runs, a kept page, Sandboxes, Zero touch and an ended run left `design/legacy`; the Work cards' ledgers hold what was on them. **UNCHANGED, checked**: every address, query and anchor of 5.8.1 for these pages, over a running console in both roles. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the six parts of the WorkRunActions card in the four panels a run's page had, and what is not stated because nothing records it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the re-run bullet: a re-run, a fork, a message and a Withdraw are offered exactly where their planners take them, by one judgement; `fork-never-started` is new. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (a message's text is never listed, one form while the run takes messages), `REQ-TERMINAL-CHAT` (which chat a run can have), `REQ-CONSOLE-SECURITY` (clause (l): a viewer has no form and no command), `CONST-BUDGET-BEFORE-TOKENS`. |
+| 2026-12-24 (#1360, the close-out of a run's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**: what a run loaded is a fold of About this attempt and its banner is `p-wr-outcome`, where the entry still named the old panels, and three places cited cards that are gone. **AMENDED**: the page of a run in line sends an old link to its chat, transcript or workspace to the line that says when each comes, and a refused run's to its banner. The fourteen old cards of a run's page left `design/legacy`; the ledgers of WorkRun, WorkRunLive, WorkRunActions and WorkSandboxes hold what was on them. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a managed fork's window key is a digest of what it asks for, so the same fork twice is one job. **`REQ-MANAGED-RUN-FORK` AMENDED** with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its #1360 paragraph: a run that still goes on is refused by the planners and not only left out by the page, an answer is planned again at its Confirm, and two Confirms add one job. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its bullet on what a person can do to a run: Reserves in the preview's words, and a run that waits for a person has not ended. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (the first answer counts, as before), `CONST-BUDGET-BEFORE-TOKENS` (the page's figure is `estimateReserve`'s, no second budget check). |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
+| 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |

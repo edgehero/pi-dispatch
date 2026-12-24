@@ -19,16 +19,23 @@ const valkeyUrl = process.env.VALKEY_TEST_URL;
 if (!valkeyUrl && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("steer-flow tests REQUIRE VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
 const live = valkeyUrl ? false : "VALKEY_TEST_URL not set; the flow needs a real Valkey";
 
-// Database 4: no other test file in the repository selects it.
+// Database 10, which run-checkpoint, console-run-log and panel-audit-wiring use at the same time: only this file's keys go, never the database whole.
 const clients = [];
 async function client() {
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const url = new URL(valkeyUrl);
-	url.pathname = "/4";
+	url.pathname = "/10";
 	const r = makeRedisClient(url.toString());
 	r.on("error", () => {});
 	clients.push(r);
-	await r.flushdb();
+	for (const pattern of ["run:inbox:*", "run:steer:*"]) {
+		let cursor = "0";
+		do {
+			const [next, keys] = await r.scan(cursor, "MATCH", pattern, "COUNT", 100);
+			cursor = next;
+			if (keys.length > 0) await r.del(...keys);
+		} while (cursor !== "0");
+	}
 	return r;
 }
 test.after(async () => {

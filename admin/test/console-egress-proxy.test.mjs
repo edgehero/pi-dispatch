@@ -12,8 +12,9 @@ const AT = Date.parse("2026-11-30T12:00:00Z");
 const ctxOf = (record) => ({ query: { id: "gh-1" }, session: { name: "operator", role: "operator" }, data: { now: AT, env: {}, run: { record: { jobId: "gh-1", kind: "github", target: "acme/web#1", backend: "local", outcome: "failed", ...record }, source: "local" } }, readOnly: false });
 async function row(record) {
   const page = (await pagePanels("run", ctxOf(record))).map((p) => p.html).join("");
-  const fact = [...parseDocument(`<html><body>${page}</body></html>`).querySelectorAll(".fact")].find((f) => f.querySelector("dt")?.textContent === "Egress proxy");
-  return fact ? fact.querySelector("dd").textContent : null;
+  const fact = [...parseDocument(`<html><body>${page}</body></html>`).querySelectorAll("dt")].filter((dt) => dt.textContent === "Egress proxy");
+  assert.ok(fact.length < 2, "said once");
+  return fact.length === 1 ? fact[0].nextElementSibling.textContent : null;
 }
 
 test("the run page: each fact said as far as it is known, and nothing for a run whose check did nothing", async () => {

@@ -2805,7 +2805,7 @@ refactor apart.
   `page-questions-too-many` for more than 50, three until 2026-12-05), the last good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
   the console's own components (#1167).
 - **Its pins (AMENDED 2026-12-03, #1192)**: `pins.json` in `/pages` (`RESIDENT_PINS_FILE`), never kept as a page,
-  lists the resident's own pages it asks Overview to show: `{ "version": 1, "pins": [<page name>, ...] }`, at most 8
+  lists the resident's own pages it asks Home to show: `{ "version": 1, "pins": [<page name>, ...] }`, at most 8
   distinct names in the pages rule, at most 2,048 bytes; anything else is refused whole and changes nothing. The runner
   gives a resident with `pages` two tools that keep it, `pin_page` and `unpin_page` (image/runner/src/resident-pins.mjs,
   written whole by a rename of a leading-dot name); its own code may write it too. On each pages pass the worker makes
@@ -5443,7 +5443,8 @@ sibling rather than an extension of the GitHub one for the same reason.
     through, so the last is refused, saying to restart the service), and one read that failed for a moment as
     `podman-conf-unread`. What the opener cannot read under root's own config home is not judged and not refused. Docker, rootless Podman and a remote
     endpoint read nothing and open exactly as before.
-  - **Adds exactly**: `-i -t --entrypoint bash`, and `-p 127.0.0.1:<host>:<container>` per `--publish`. When the
+  - **Adds exactly**: `-i -t --entrypoint bash`, and `-p 127.0.0.1:<host>:<container>` per `--publish` (since #1360 a host port something
+    already listens on at `127.0.0.1` refuses as `publish-port-in-use` before a network or a container, and after a `--pin`, which stays). When the
     run had a job user (issue #341) also `--user=<uid>:<gid>` and `-e HOME=/home/pi`: on `local` the uid comes from
     the manifest's `jobUser` stamp, because that uid owns the retained files (so `sudo pi-dispatch sandbox` reopens a
     `local` run as its own user; on `podman` the uid is always the opening account's, `sudo` is refused and a stamp
@@ -10151,6 +10152,22 @@ validator rather than a second copy of it.
   one under version 1. `artifactFilesOf` splits a manifest into `files` and `requestFiles` (with `requestUnread`), and the fleet reader answers the
   two apart, so what draws `files` for everybody never draws one. Tests: `worker/test/request-images.test.mjs`, with the
   5.6.3 release's reader and channel (`worker/test/fixtures/artifacts-5.6.3/`, copied from its tag).
+- **Two hosts, one run (AMENDED 2026-12-23, #1271)**: a later attempt can run on another host, so two stores can hold a folder
+  of one run, with one name in both, and so can two for a resident that moved. A link that names a host (`host`) is about
+  THAT host's file: its manifest is read, its file drawn, framed, downloaded and pinned, and a name it does not hold is not
+  kept, whatever this console's store holds. A link that names none finds the file as before: this console's store, then the
+  host its run's record, or its resident's entry, names. What is drawn says the host that answered, and the links on it name that host.
+  WHOSE THE FILE IS goes by that host's marks and by the run's record. Every attempt writes its own record on its own host, so
+  one of this console's host is held beside the mirror's and the later `attempt` counts; a mirror that gives none leaves
+  this host's. The record is of one attempt on one host, and says
+  only how many images its request shows. So where it shows any and its host is not the one that answered, or that host's
+  manifest marks no file, nothing says which file is one, and each is an operator's there (`requestDoubt: "images"`). Where a
+  record is kept and could not be read, or the host that may hold it did not say, the same (`"record"`). Asked for it are this
+  console's host, the mirror and the host the link names, and no other. Where none of them has
+  one any more the marks, written with the files, decide alone. The file route asks this before it reads a byte, for everyone but an operator
+  (`requestAsks`); a refusal is `403` in a fixed sentence that says which doubt it is, and such a file is offered for no pin. The list
+  above knows no record: a file it names to a viewer can be one that Open then refuses.
+  Tests: `admin/test/console-kept-hosts.test.mjs`.
 - **Not a store of record**: the run record's `artifacts` (`INT-RUN-HISTORY-FILE-CONTRACT`) says what a run kept even
   after its folder is gone. Agent output, so the backup guide names it as such (`docs/backup.md`).
 - **Acceptance**: `worker/test/artifacts.test.mjs` (types, cleaning, every drop reason, limits, the replace, the folder
@@ -19459,7 +19476,7 @@ resident's host, `readResidentLocal`'s `pages` (the store's manifest as `residen
 maxFiles, files, dropped, host }`, each file's name, size, type, `changedAt`, `leftAt` and `keepUntil` and no digest,
 `{ state: "none" }`, `{ state: "unreadable" }`, or `{ state: "off" }` for an entry without `pages`), read for an
 operator's and a viewer's load alike and never for an agent's; from another host, the fleet reader's `residentPages`
-(this host's store first, then the host its entry names over the artifacts channel, `elsewhere` with `not-running`,
+(the host a link names and no other, or, where it names none, this host's store first and then the host its entry names, over the artifacts channel, `elsewhere` with `not-running`,
 `no-answer`, `busy` or `earlier`, never asked on a live tick). `residentPagesView` is the card's pure read of either, null
 for an agent. A file opens at `/api/artifact?resident=<name>&name=<file>[&host=<host>]` (`REQ-CONSOLE-SECURITY`). AMENDED 2026-12-01 (#1164): an entry with `pages` asks `readResidents` for its living page's head (`pageFor`),
 and its row carries `page`, null without `pages`: `{ unknown: true }` where Valkey did not answer, `{ absent: true }`
@@ -19960,9 +19977,44 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
 - **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS` (k), `REQ-CONSOLE-SECURITY` (l), and for `/api/run`
   `REQ-TERMINAL-CHAT` (f) (`admin/test/console-run-api.test.mjs`).
 
+## INT-CONSOLE-RUN-LOG
+
+- **Contract** (issue #1360): `GET /api/run-log?id=<run id>` (HEAD answers the same without a body), an operator's session, not a
+  write. One `id` and no other parameter, held to the run id's charset (else 400), and only an id a run record holds as its
+  own `jobId`, by the record this host has or the fleet's mirror (else 404; 503 where neither could be read).
+- **200**: `text/plain; charset=utf-8`, the last 200 lines that are not blank, of the last 256 KB of `<logs>/<sanitized id>.log`,
+  the first, partial line of that window dropped; a line past 4,096 characters is cut and says how many characters are not shown.
+  `X-Run-Log: tail` where earlier lines were left out, `altered` where something was blanked out or a line was cut, else `whole`;
+  `X-Run-Log-Said`, the sentence a page shows beside it, which is "All of it." for `whole` alone; `Cache-Control: no-store`, `nosniff`, and
+  `Content-Security-Policy: sandbox; default-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`.
+- **Cleaned, in this order**: a private key; the values below; the header, address and token shapes of `makeRedactor`; then the cut; then control,
+  escape and text-direction characters become spaces.
+  - **A private key** with both its lines goes whole, up to 32 KB between them. Where one line is missing, only what reads as a key's lines
+    goes (runs of 40 or more base64 characters, and the shorter one beside them): after a BEGIN that nothing ends, and right before an END that nothing
+    began, in a read from the file's first byte too (`tail` of a key's file), up to the first line that holds none. The key's short last line goes with
+    the line above it, and alone in a read that began past the file's first byte. Any other text around such a line stays.
+  - **The values** are `deploymentSecretValues`' (worker/src/redact-secrets.mjs) over the deployment's `.env`, read at each request, and the
+    console's environment: every variable a `PI_FORWARD_ENV` there names, whatever it is called; every one under a name that holds KEY, TOKEN,
+    SECRET, PASS, PWD (never `PWD` or `OLDPWD` themselves), CREDENTIAL or AUTH or ends in _PAT; every URL with a password, and that password, a forge host's
+    too; nothing else of `NON_SECRET_ENV_KEYS`. It is held to what the live transcript's redactor takes of a job's env (`secretValuesOf`) by a test, so what a deployment hands
+    a job is in both lists. A value of several lines, quoted over lines or with `\n`, is looked for whole and line by line.
+  - **The floor**: a value, or a line of one, under 8 characters (`MIN_SECRET_LENGTH`) is not looked for and passes.
+  - NOT caught: a secret only the job held (a bundle's) or one pi keeps in its `auth.json`, with no known shape, and one that was transformed.
+- **No `.env`** where the console looks: the log is answered, and its first line, before a blank one, and `X-Run-Log-Said` say that this console does not know
+  the deployment's keys there and that they may stand in it.
+- **Bounded in time**: every rule takes time linear in the text. A test reads 256 KB of each worst case.
+- **Refusals** are JSON `{ error }`, a fixed sentence that names the machine at most: 404 for a run of another machine ("it ran on
+  <host>: ..."), for none captured, and for a link or anything else that is no regular file; 409 where such a thing took the file's place between
+  the look and the read; 503 for a folder or a `.env` that could not be read. The machine that holds the log is never asked for it.
+- **The page's data** holds `rawLog: { state, host?, elsewhere? }` for an operator, `state` one of `here`, `elsewhere`, `none` and `unread`.
+- **Code evidence**: admin/src/run-log.mjs (`runLogState`, `readRunLog`, `runLogSecrets`, `runLogRedactor`),
+  worker/src/redact-secrets.mjs (`deploymentSecretValues`, `makeRedactor`),
+  admin/src/console/run-log-api.mjs (`getRunLog`), admin/src/console/run-log-words.mjs (`runLogSaid`, `runLogExtent`), admin/src/console/cli.mjs (the one wiring).
+- **Traces to**: `REQ-CONSOLE-SECURITY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-OPERATOR-CONSOLE`, `OQ-044`
+
 ## INT-CONSOLE-EVENT-STREAM
 
-**Extension (#771).** The Sandboxes page and its five panels require the operator role before data is read or a stream is registered. Viewer events never contain shell leases, commands, opener links or preparation results. Stream admission, lifetime, limits and person/session binding are UNCHANGED, checked.
+**Extension (#771).** The Sandboxes page and its panels (six since #1360, with the sandboxes that wait for an answer) require the operator role before data is read or a stream is registered. Viewer events never contain shell leases, commands, opener links or preparation results. Stream admission, lifetime, limits and person/session binding are UNCHANGED, checked.
 
 An initial Sandboxes subscription without `Last-Event-ID` holds the panels its HTTP response rendered until a fresh
 bounded load succeeds. It never replays a previously cached empty view over newer cleanup warnings. Initial reads
@@ -20476,8 +20528,8 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
 
 ## INT-ARTIFACT-PINS-KEY
 
-**The console, an agent's tools and a resident's worker → Valkey → every console's Overview.** The kept files and pages
-pinned to Overview, the same on every console (issue #1192), and the holds a person's unpin puts on a resident's page.
+**The console, an agent's tools and a resident's worker → Valkey → every console's Home.** The kept files and pages
+pinned to Home, the same on every console (issue #1192), and the holds a person's unpin puts on a resident's page.
 The module is the worker's, `@edgehero/pi-dispatch/artifact-pins` (`ARTIFACT_PINS_KEY`, `ARTIFACT_PINS_HELD_KEY`,
 `ARTIFACT_PINS_MAX`, `ARTIFACT_PIN_HOLD_MS`, `artifactPinId`, `addArtifactPin`, `removeArtifactPin`, `readArtifactPins`,
 `readArtifactPinHolds`); the console's actions (`artifact-pin`, `artifact-unpin`, `REQ-OPERATOR-CONSOLE-ACTIONS`) and a
@@ -21486,6 +21538,13 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `entry`, `position`, optional `provider`, `model`, `thinking`, `message`; the browser form may send `point` as
   `<entry>:<position>` instead of the separate entry/position fields. The ordinary single-use confirmation ticket,
   audit-before-write, CSRF and write-role guards apply. Confirmation and pickup revalidate current policy and source.
+  AMENDED 2026-12-24 (#1360): the list read also asks for the first offered point's saved files, so it answers
+  `fork-source-base-missing` where they are gone, as the preview does; and a run that ended before its container started
+  is refused as `fork-never-started`, by the preview and on the run's page. The queue's window id of a fork ends in
+  `:fork:<32 hex>` of `forkAskOf` (`@edgehero/pi-dispatch/fork-job`: the SHA-256 of the JSON list of `fromJob`, `fromEntry`,
+  `position`, `message` or "", `provider`, `model` and `thinkingLevel` or ""), no longer `fork.id`; `fork.id` still names the
+  branch and the session. Job data is unchanged. A second one inside the window is answered 409 with the job that holds it. The
+  preview draws the message to the operator who typed it, and a run like it that is queued or running.
 - **Run record**: Optional `fork` contains only `id`, `fromJob`, `fromEntry`, `position` and effective `model` (or
   null), rebuilt through the closed lineage validator. `fromEntry` in a run record is restricted to pi's generated
   eight-character lowercase-hex ids; an arbitrary custom entry id causes the optional lineage record to be omitted.
@@ -22097,8 +22156,8 @@ project's council was asked about.
   `/artifacts` and a folder that could not be made among them), `svg`, `not-image`. An image whose name the redactor
   changes is left out whole and counted as `secret`. `held.images` counts them by that word, and `imagesHost`, the worker
   that kept the files, is there where any is shown. Whether a file is still there is asked when a page is drawn
-  (`requestImages`, `admin/src/read-model.mjs`): this host's store each time, another host once a minute at most, one that
-  did not answer too, by a page's load and never a live tick; the whole read, however many runs and whatever each step of
+  (`requestImages`, `admin/src/read-model.mjs`) of `imagesHost` alone (#1271), though this host may keep a file of that name:
+  this host's store each time, another host once a minute at most, one that did not answer too, by a page's load and never a live tick; the whole read, however many runs and whatever each step of
   asking takes, waits at most 1.5 seconds. Tests: `worker/test/request-contract.test.mjs`,
   `worker/test/request-fields.test.mjs`, `worker/test/request-images.test.mjs`, `image/runner/test/request-fields.test.mjs`,
   `admin/test/console-needs-you.test.mjs`, `admin/test/console-artifacts.test.mjs`.
@@ -22499,7 +22558,7 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
 
 ## INT-SANDBOX-OPENER-CONTRACT
 
-- `pi-dispatch-open://<open-or-attach>/<encoded-id>?host=<worker-name>` carries only the fixed verb, checked ID and host. Parsing decodes once and refuses noncanonical encodings, duplicate/extra fields, fragments, userinfo and unknown verbs/hosts before any terminal is opened.
+- `pi-dispatch-open://<open-or-attach>/<encoded-id>?host=<worker-name>` carries only the fixed verb, checked ID and host, and since #1360, on `open` alone, at most one `&publish=<port>` or `&publish=<host>%3A<container>`, each a number from 1 to 65535 as `canonicalPublish` writes it. An opener from before it refuses a link with that field and opens no terminal. The field reaches the host as `--publish <value>`, one argument, and `INT-SANDBOX-CONTRACT` binds it to `127.0.0.1`. Parsing decodes once and refuses noncanonical encodings, duplicate/extra fields, fragments, userinfo and unknown verbs/hosts before any terminal is opened.
 - `sandbox-hosts.json` is a versioned operator-only configuration mapping worker names to a trusted SSH target or explicit local mode, deployment directory and absolute Node/CLI paths. The console keeps it at `PI_SANDBOX_HOSTS_FILE`, or `sandbox-hosts.json`, resolved against the deployment folder, a blank value meaning unset: `sandboxHostsPath(env, dir)` of the `./sandbox-hosts` export is the file's only default, and the console's configuration and its sandbox service both take their path from it. The desktop opener keeps its own imported copy. Fleet edits have expected-file guards. An exported mapping is credential-free; it becomes opener authority only through an explicit local import. Links never update it.
 - Current-user registration is LaunchServices on macOS, an x-scheme-handler desktop entry on Linux and HKCU protocol registration followed by a shell association-change notification on Windows. Linux's measured URL dispatcher is GNOME/GIO, which implements standard desktop-entry quoting; xdg-utils 1.1.3's generic fallback does not. The terminal helper shows the full constructed command and requires Enter; Cancel/EOF performs no SSH or sandbox action. An unsupported terminal integration refuses with the copy route.
 - Deployment loading uses the shared descriptor/trusted-chain and loader-faithful environment reader. It rejects unreadable/untrusted settings and contradictory ambient capabilities. Only sandbox, validated runtime identity and host-control connection settings enter the re-executed host process; container environment remains its original credential-free allowlist. **CORRECTED (#863)**: for `--new` alone, the settings a sandbox's preparation reads enter it too (its triggers, projects and scoped-limits files, the job image and the default job size; `SANDBOX_PREPARATION_KEYS`), so `sandbox --new --deployment` plans as the deployment's worker does, with the plan digest the console previews. Before, it planned with no project, the default size and the default image. They get the same rule, named: a shell value the deployment does not set or sets otherwise, or a line its service's loader reads differently, refuses before preparing. Opening, attaching and `--list` neither load nor compare them. The re-executed process runs in the deployment folder, so a relative file path names the file the service reads. `docs/sandbox.md` names the settings, and `worker/test/sandbox-deployment-plan.test.mjs` holds the lists and that page to what a preparation reads. No forge credential or forge address enters it (#771): a GitHub trigger clones with the launching account's own `gh` login, and a GitLab, Forgejo or Azure trigger refuses as `sandbox-forge-unconfigured`.
@@ -23266,6 +23325,59 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   place of `jobId`) answer that as `{ error: "host-earlier" }` for a resident's request, since a request they built is
   one every host of this release takes, and the console says "that host runs an earlier version". A run's request and
   its answers are byte for byte what they were.
+- **The list (AMENDED 2026-12-23, #1271)**: what this host keeps, newest first, a page of entries at a time, for the
+  console's Kept pages. It is the one request with no subject, since it asks which subjects there are:
+  ```
+  { "id": "<32 lowercase hex>", "op": "list", "limit": <1..100>, "asOf": "<ISO time>", "after"?: { "at": "<ISO time>", "run" | "resident": "<whose>", "name": "<name>" }, "operator"?: true }
+  ```
+  - **What it answers**: `{ "list": { "entries": [...], "more": <bool>, "cut": false | "older" | "any", "unread": <int>, "ahead": <int> } }`.
+    An entry is `{ "run" | "resident", "name", "size", "type", "at", "until" }`: whose file it is, its name, its size and type as the
+    manifest says them, `at` when it was kept (a run's `createdAt`, a resident's file's `changedAt`) and `until` its
+    `keepUntil`, null where none is set. A resident's file that its resident no longer holds also says `"left": true`; one
+    a run's request named says `"request": true`. Never a digest, so a list alone asks for no chunk, and never a path, a
+    folder's name, a drop count, or a word on a file the asker may not see. `more` says entries past this page exist, `cut`
+    that the host stopped at a bound below, so what it lists may not be all it keeps: `"older"` where it looked at every
+    folder and read the newest, so what is missing is of older folders, `"any"` where it did not look at them all, read no
+    run's folder, or left out a resident's or one whose own time is still to come, so any file can be missing, the newest too.
+    `unread` counts the folders whose manifest it could not take, and `ahead` the files whose time is still to come (below).
+    No store at all is an empty list: that host kept nothing.
+  - **Order and paging**: `at` newest first, then whose (`resident:<name>` before `run:<id>`, by the letters), then the
+    name. `asOf` is the reader's own clock, one for all the hosts of a page. A file whose `at` is more than
+    `ARTIFACTS_LIST_AHEAD_MS` (one minute, what the console's ages call "now") past it was kept while its host's clock was
+    ahead: its time says nothing, so it stands behind every other file, on the host and in the console's merge, and cannot
+    top a list until that time comes. `after` is the last entry a reader holds, and the page starts at the first entry behind it, so a file kept
+    meanwhile moves no page and one that went skips nothing. Stateless as the rest: each page reads the store again.
+  - **Bounds** (`ARTIFACTS_LIST_*`): at most 100 entries a page (`MAX`), 100000 names of the store looked at (`NAMES_MAX`)
+    within 2.5 seconds (`LOOK_MS`), each by its name and its folder's own time with no file opened, since a directory gives
+    its names in no order of time (a list over 100000 took a second where measured), then the 2000 newest folders by
+    that time read (`FOLDERS_MAX`, every resident's before any run's), and 32 MiB of manifests in all (`BYTES_MAX`), each
+    manifest within its own 256 KiB. One list at a time a host (`ARTIFACTS_LIST_CONCURRENCY`), inside the four requests: the
+    next is `host-busy`, so a list never holds every slot a download needs.
+  - **It ends, whatever the disk does.** Past 4 seconds (`READ_MS`) it reads no further manifest, and at 4.5 (`END_MS`), inside
+    the 5 its reader waits, it answers with what it read, `cut` saying what that leaves out, and its slot is free. Before it
+    knows every folder's time it has nothing to answer with, and is `artifacts-unreadable`. A disk call that is still open
+    then cannot be taken back: it holds one of the process's file threads (four, unless `UV_THREADPOOL_SIZE` says
+    otherwise) until the disk answers it. So the host remembers the path and later lists go past it: a folder that hangs is
+    counted `unread` and costs one thread, not one more for each list, and a store that hangs is refused at once. With 2 open
+    (`STUCK_MAX`) no list is made until one is answered. The console holds its own store's list to the same.
+  - **A page's size**: a page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.
+  - **How the host reads it**: it names every folder itself, from its own store. A run's folder is one whose name
+    `ARTIFACT_RUN_DIR_RE` takes, a resident's one under `.residents/` that `residentPagesDirOf` takes, so a folder being
+    written or removed (`.tmp-`, `.reap-`), a folder change and anything else are passed by. Each is held to the rules
+    above: a plain folder and no link, its manifest opened without following one, bounded, rebuilt, and naming the very
+    folder it lies in (a run whose `jobId` names another folder is counted `unread`, as is a link). It opens nothing under
+    `files/`: whether the bytes are still there is asked when a person opens one.
+  - **Who may ask**: a host has no roles, so the console keeps them. `operator: true`, which this release's console sends
+    for an operator's page alone, adds the files a request named (#1405). Without it such a file is left out whole and
+    nothing in the answer says that one was. The console's page is a viewer's too and never an agent token's.
+  - **The reader** (`readHostArtifactsList`) rebuilds every entry (`keptEntryOf`): exactly the keys above, whose and name in
+    their charsets, a known type, times as ISO times. A page longer than it asked for, out of order, with an entry not
+    behind `after`, or with a `request` entry it did not ask for as an operator is `artifacts-unreadable` whole, so no
+    part of an answer that breaks a rule is drawn. Whose host an entry is comes from the host asked and never from the
+    answer, and a file opened from the list is asked of that host by the rules above, and of no other: each row's link names
+    its host, the console's own too (`INT-ARTIFACTS-STORE-CONTRACT`, "Two hosts, one run").
+  - **An earlier worker** knows no `list` and answers `invalid-request`, which the reader says as `host-earlier`; one from
+    before the channel does not answer (`host-unavailable`).
 - **Producer**: the worker (`serveArtifacts`, `worker/src/artifacts-channel.mjs`), started by `start.mjs` beside the
   history service, on the channel of its name (`PI_WORKER_NAME`, else the name the worker gives itself) and reading
   `PI_ARTIFACTS_DIR`. Boot never waits for it: a subscription that fails or takes over five seconds logs
@@ -23276,8 +23388,9 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   an attempt after a failure holds, with `failedAttempts` and `waitedSeconds`, counts only. Before, a subscription that
   failed at boot was never tried again, and the host answered no artifacts request until it restarted. Shutdown ends a
   pending wait and closes a subscription that held, once. **Consumer**: the console
-  (`readHostArtifactsManifest`, `openHostArtifactTransfer`, exported as `@edgehero/pi-dispatch/artifacts-channel`), for
-  the run page's artifacts card and its file route (`admin/src/read-model.mjs`, `admin/src/console/artifact-api.mjs`).
+  (`readHostArtifactsManifest`, `openHostArtifactTransfer`, `readHostArtifactsList`, exported as
+  `@edgehero/pi-dispatch/artifacts-channel`), for the run page's artifacts card, Runs > Kept pages and the file route
+  (`admin/src/read-model.mjs`, `admin/src/console/artifact-api.mjs`).
 - **Transport**: pub/sub on the deployment's existing authenticated Valkey connection: no key, nothing retained, no job
   queued, no listener on the host's network. Requests on `artifacts:request:<host>` (`<host>` in the worker name
   charset, `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`), replies on `artifacts:reply:<nonce>`.
@@ -23326,8 +23439,8 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   `artifacts-unreadable` unless the request also holds `"operator": true`, which this release's console sends only for an
   operator and only for a marked file: an earlier host knows no such key and answers `invalid-request`, and never holds such
   a file but after a rollback, when it refuses that manifest too. Every other request is byte for byte what it was.
-- **Never crosses it**: a path, a folder listing, a name the manifest does not list, the run record, or anything but a
-  run's rebuilt manifest and the bytes of a file it lists. No file passes whole: no key holds a byte of one and no
+- **Never crosses it**: a path, a folder's name, a name the manifest does not list, the run record, or anything but a
+  rebuilt manifest, the bytes of a file it lists and, since #1271, the entries of the list above. No file passes whole: no key holds a byte of one and no
   message more than one chunk.
 - **Trust**: any client of the deployment's Valkey can ask a host for a kept file and can subscribe to any reply
   channel, exactly as with the history channel and the transcript streams; the nonce keeps replies apart, it does not
@@ -23342,10 +23455,12 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   the real collector wrote, larger than two chunks and empty; offsets; names; the request's shape; a link at the run's
   folder, `files/`, the manifest and the file; digest, size and kind drift; another job's manifest; the fifth request;
   `close`; each rule of both readers; one round trip through a real Valkey under `VALKEY_TEST_URL`),
+  `worker/test/artifacts-list.test.mjs` (the list: its order and pages, each bound, marked files for each asker, links and
+  manifests that name another folder, each rule of its reader, and the release before it answering `host-earlier`),
   `worker/test/start-wiring.test.mjs` (served from boot under the worker's name from `PI_ARTIFACTS_DIR`, closed by
   the shutdown), `worker/test/backup-doc.test.mjs` (both prefixes are channels, never keys).
-- **Location**: worker/src/artifacts-channel.mjs -> serveArtifacts, readHostArtifactsManifest,
-  openHostArtifactTransfer, ARTIFACTS_* constants.
+- **Location**: worker/src/artifacts-channel.mjs -> serveArtifacts, listKeptFiles, readHostArtifactsList,
+  readHostArtifactsManifest, openHostArtifactTransfer, keptOrder, ARTIFACTS_* constants.
 
 ## INT-MODEL-POOL-CHECK-JOB
 
@@ -24326,6 +24441,13 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
+| 2026-12-23 (#1271, the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**: NEW bullet "The list", `op: "list"`: what a host keeps, newest first, a page of entries behind the last one held; its bounds, its order, that the host names every folder itself, that a file a request named is left out whole unless an operator asks, and that an earlier worker reads as `host-earlier`. "Never crosses it" says entries cross and a folder's name does not. The manifest and chunk requests are byte for byte what they were; no key, record, store or version changes. |
+| 2026-12-23 (#1271, the review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: `cut` is `false`, `"older"` or `"any"` where it was a boolean, since past a bound on names the newest file could be missing and the page said the oldest; `NAMES_MAX` 100000 (was 20000), and NEW `LOOK_MS`, 2.5 seconds. The reader refuses any other word. Nothing else of the answer changes, and no key, record, store or version. |
+| 2026-12-23 (#1271, the second review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: the request holds `asOf`, its reader's clock, and the answer `ahead`; a file whose time is more than a minute past that clock stands last; the list answers within 4.5 seconds with what it read, and a disk call that never returns is remembered and gone past; `cut` is `"any"` where no run's folder was read. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, NEW bullet "Two hosts, one run": a link that names a host is about that host's file alone, and whose it is goes by that host's marks and the run's record both. `requestImages` and a resident's pages follow the host named. The manifest, the run record, a pin, the manifest and chunk requests and every version are UNCHANGED. |
+| 2026-12-23 (#1360, a port from the console) | **`INT-SANDBOX-CONTRACT` AMENDED**, "Adds exactly": the refusal `publish-port-in-use`. **`INT-SANDBOX-OPENER-CONTRACT` AMENDED**: the link's one optional field `publish`, its form and what an earlier opener does with it. The flags, the egress refusal, the manifest and the registrations are UNCHANGED, checked. |
+| 2026-12-23 (#1271, a first attempt's record) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, "Two hosts, one run": on the host of a run's first attempt its own record was the only one read, so a later attempt elsewhere whose request shows images put none of the first one's files in doubt. The later attempt's record counts now, and the text names the three places a record is asked for. No key, record, store or version. |
+| 2026-12-23 (#1360, a port from the console, after its review) | **`INT-SANDBOX-CONTRACT` CORRECTED**, "Adds exactly": `publish-port-in-use` comes after a `--pin`, which stays, and before a network or a container. The code is UNCHANGED, checked. |
+| 2026-12-24 (#1360, a run's raw log) | **`INT-CONSOLE-RUN-LOG` NEW**: the route's one parameter, what of the file is answered, what is taken out of it and in which order, the headers and the refusals. `INT-RUN-HISTORY-FILE-CONTRACT` is UNCHANGED, checked: the file and who writes it are as they were. |
 | 2026-12-24 (#1364, the Assistant) | **`INT-CONSOLE-CHAT-API` AMENDED**: a card on every proposal, `seen` and its ask, the note's `left`, a conversation's `waiting`, a message's time and what an answer spent, the conversation's sums, the page's panels, a viewer's rules, ⌘K; 75 tools. **`INT-FLEET-CHAT-RELAY` AMENDED**: `usage`'s `costMicros`, `planMicros` and `floor`, on a `fail` too. |
 | 2026-12-23 (#1321, machine labels) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `b:` and `l:` in `caps`, what a mixed fleet does with a venue, NEW `description` and the content rule's one exception. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.requires`, under version 24, job data version 28 (both not yet released). **`INT-HOST-REQUESTS` AMENDED**: `overlay-set` and `overlay-unset` take `hostLabels` and `hostDescription`, a person's keys. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the two keys, no settings version. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `needs` and `lacks`, and the reason `host-requirement-unmet`. **`INT-MERGE-GATE-STATE` AMENDED**: NEW key `merge-gate:placed:<job id>` and the reason `machine-away`. **`INT-WORK-RECORD` AMENDED**: `queue` on an entry of `followUps.sent`, and `machine-away`. **The drive's claim** gains `queue`, its journal `machine-away`, `machine-paused`, `waits-for-machine` and `passed`; an entry of `followUps.sent` gains `gone` and the state `machine`. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (a container is told neither the labels nor the description). |
 | 2026-12-23 (#1308, what became of a run's work) | **`INT-RUN-OUTCOME` NEW**: the keys under `outcome:`, the record, its look jobs and the report. **`INT-WORK-RECORD` AMENDED**: `pr` gains `openedAt`, `mergedAt`, `mergeCommit` and `changedFiles`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run` gains `outcome`. Job data version 28, not released yet, also covers the kind `outcome`. **UNCHANGED, checked**: `INT-RUN-HISTORY-FILE-CONTRACT` (a run's record is the same to the byte), `INT-MERGE-GATE-STATE` (read, its shape as it was), `INT-TOUCH-INDEX`. |
@@ -24358,3 +24480,9 @@ is said before a run draws it.
 | 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update may hold `decisions`, its bounds and rules, and the snapshot holds what is open and decided. **`INT-ROADMAP-STATE` AMENDED**: NEW `roadmap:<p>:decisions`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `decision-answer` and `decision-undo`. **The console's `/api/state` AMENDED**: `needsYou` and `goalDecisions`. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked` answers both, and each item's `needs`. **`INT-WORK-RECORD` AMENDED**: which `goal` entries a run is not told; the source, its id and its bounds stand as #1568 wrote them. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (`settled` has no new field), and every version table. |
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`INT-CREDENTIAL-DROP` AMENDED**: the rows of `mcp` at a thaw and after a sleep. Its version stays 1. |
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`INT-MERGE-GATE-STATE` AMENDED**: eight reasons, `facts.clean` `waits`, `facts.open`, and `waits` and `openSince` on the subject. **`INT-PROTECTED-CHANGE-STATE` AMENDED**: `back`. No version moves: an earlier worker passes over each, and a run that waits is `clean: false` to it. |
+| 2026-12-24 (#1360, a run's raw log, after its review) | **`INT-CONSOLE-RUN-LOG` AMENDED**: which values are looked for (what `PI_FORWARD_ENV` names, names in PWD, a value of several lines by its lines), the 8 character floor, a key with a missing line takes only a key's lines with it, `X-Run-Log: altered` and `X-Run-Log-Said`, what is said where no `.env` is there, and the bound on its time. Who may read it, the refusals and the page's data are UNCHANGED, checked. |
+| 2026-12-24 (#1360, a run's raw log, after its recheck) | **`INT-CONSOLE-RUN-LOG` AMENDED**: the end of a private key without its beginning goes in every read, only the lines right before its END, and the password in a forge host's URL is looked for on its own. What is answered, to whom and how fast is UNCHANGED, checked. |
+| 2026-12-24 (#1360, pins are on Home) | **`INT-ARTIFACT-PINS-KEY` CORRECTED**, words only: the page that draws the pins is Home since #1356, and a pin's preview, its answers and the tools' descriptions now say so. The key, its fields and the hold are UNCHANGED, checked. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |

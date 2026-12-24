@@ -65,7 +65,8 @@ console runs and a browser on this machine will open it ([console](console.md#fr
 The package also ships the `operate-pi-dispatch` **skill**, so you can ask in plain words: "raise the daily cap to 30", "cap acme/web at
 ten runs a day", "add a nightly tidy trigger for /srv/site". Reading needs no confirmation. Every config change asks **you** to confirm in
 a prompt the model cannot answer, and is refused when no operator is present, so a prompt injected session cannot raise your cap or add a
-paid trigger. Raw job logs show in the panel only and never reach the model.
+paid trigger. Raw job logs show in the panel, and to an operator on the page of an ended run ([the raw
+log](console.md#the-raw-log)), and never reach the model.
 
 One tool is deliberately not money safe: `dispatch_run` queues a paid run without asking. Six separate limits bound it instead: a folder
 allowlist, the committed `ai-trigger: allow` opt in, the dirty tree refusal, no spend settings, a rate limit and the daily cap.

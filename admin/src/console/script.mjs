@@ -86,10 +86,7 @@ import { timeWords } from "./when.mjs";
  *     (`[data-copy]`, drawn hidden) is shown, on load and in each swapped panel, only where the clipboard can be
  *     written (`navigator.clipboard` in a secure context), and copies the text of its box's `<code>`.
  *   - the RUNS page (issue #737, PR 4): the search field `#q` (`kit.mjs` `SEARCH_ID`) takes the focus when the page
- *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `.filterbar[data-collapsible]` (on any page, and in each
- *     swapped panel) folds on a phone: the script adds `filterbar--collapsible` and shows its `[data-filter-toggle]`,
- *     which opens and closes it and says so in `aria-expanded`; a bar's state is kept by its panel's id across a swap.
- *     Without the script every filter shows and the toggle stays hidden. Every `form.filterbar` (the audit log's too)
+ *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `form.filterbar` (the audit log's too)
  *     sends only its fields in use: its empty fields are disabled while the browser reads the form and enabled a tick
  *     later; without the script they are sent empty, which the page reads as no filter.
  *   - a LIVE page (issue #641; `data-live` on the body): opens `/api/events?page=<data-live>&<data-query>` with
@@ -931,33 +928,6 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (location.hash === SEARCH_HASH) focusSearch();
     });
   }
-  // A filter bar marked data-collapsible folds on a phone: with filterbar--collapsible bundle.css shows only its search
-  // and its toggle there (and the whole bar above a phone, where it hides the toggle), and the toggle, drawn hidden
-  // (kit.mjs filterToggle), opens and closes it, saying which in aria-expanded. Without this script the class is never
-  // set and the toggle never shown, so every filter shows. Whether a bar is open is kept by its panel's id: a live
-  // update that swaps the panel (its counts changed) draws the bar folded, and swapPanel folds it again as the person
-  // left it.
-  var filtersOpen = Object.create(null);
-  function foldBars(root) {
-    var bars = root && typeof root.querySelectorAll === "function" ? root.querySelectorAll(".filterbar[data-collapsible]") : [];
-    for (var i = 0; i < bars.length; i++) foldBar(bars[i]);
-  }
-  function foldBar(bar) {
-    var toggle = typeof bar.querySelector === "function" ? bar.querySelector("[data-filter-toggle]") : null;
-    if (!toggle || !bar.classList || typeof toggle.addEventListener !== "function") return;
-    var panel = typeof bar.closest === "function" ? bar.closest("[data-panel]") : null;
-    var key = panel && panel.id ? panel.id : "";
-    var set = function (open) {
-      filtersOpen[key] = open;
-      if (open) bar.classList.remove("filterbar--collapsible");
-      else bar.classList.add("filterbar--collapsible");
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    };
-    set(filtersOpen[key] === true);
-    toggle.hidden = false;
-    toggle.addEventListener("click", function () { set(filtersOpen[key] !== true); });
-  }
-  try { foldBars(document); } catch (e) { /* every filter stays shown */ }
   try { openLaneInView(); } catch (e) { /* the board stays at its first lane */ }
   // A filter bar's GET (the runs page's, the audit log's) carries only the fields in use: each named field that is
   // empty, a list left at "Any" included, is disabled as the form is sent, and a disabled control is not sent, so the
@@ -990,11 +960,15 @@ export const CONSOLE_SCRIPT = `"use strict";
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
   var OLD_PANEL_ANCHORS = ${JSON.stringify(OLD_PANEL_ANCHORS)};
+  // Issue #1360: the run page keeps every state's panels in place, those of another state empty: an empty one is gone to a reader.
+  function emptyOrGone(id) { var el = document.getElementById(id); return !el || (el.hasAttribute("data-panel") && !el.firstChild); }
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
-    var to = id && own(OLD_PANEL_ANCHORS, id) && !document.getElementById(id) ? OLD_PANEL_ANCHORS[id] : null;
+    var to = id && own(OLD_PANEL_ANCHORS, id) && emptyOrGone(id) ? OLD_PANEL_ANCHORS[id] : null;
+    // A list names the places it may be at, by the page's state: the first the page draws.
+    if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at); })[0] || null;
     var target = to ? document.getElementById(to) : null;
-    if (!target) return;
+    if (!target || (document.getElementById(id) && !target.firstChild)) return;
     history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
   }
@@ -1785,7 +1759,7 @@ ${FIT_JS}
   // NO CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT MOVES IT IN THE WINDOW (issue #737): a panel swapped (above the
   // slot, its height is the slot's place), the kept-still note put into the panel the slot holds, a live note shown or
   // hidden, the stale note's words, the sign-out banner. Each moves what is under it, and the slot with its Confirm went
-  // below the fold a moment after the answer: at 1440 px the Hosts card, which changes every tick, took its kept-still
+  // below the fold a moment after the answer: at 1440 px the System page's Machines, which changes every tick, took its kept-still
   // note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px of a 1000 px window. So the page is
   // scrolled by what the slot moved. It is never brought into view again here (issue #1357): a slot taller than the
   // window opens at its foot, and a reader who scrolled up to its lines would be pulled back down on every tick. Only
@@ -2059,7 +2033,7 @@ ${FIT_JS}
   }
   // The focus back where the reader was before the slot opened (issue #737): the button that opened it; else, when the
   // stream swapped that button's panel while the slot held it, the same button in the swapped card (sameButton: on
-  // the overview the Hosts card is drawn anew on every tick, so its button was always replaced and the focus always
+  // the System page Machines is drawn anew on every tick, so its button was always replaced and the focus always
   // fell to the card); else the card that asked, focusable by script alone as the slot's title is. Without it, Close
   // and Cancel removed the control that held the focus and the browser gave it to the page's body, so the next Tab
   // started from the top of the page, in another panel.
@@ -2342,7 +2316,9 @@ ${FIT_JS}
   function inUse(panel) {
     if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
     if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
-    if (panel.querySelector("details[open] form[data-action]")) return true;
+    // A fold marked data-live-fold holds buttons and nothing a person types (issue #1360, the System page's): the swap keeps
+    // it open (foldsIn), so an open one holds nothing back.
+    if (panel.querySelector("details[open]:not([data-live-fold]) form[data-action]")) return true;
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
@@ -2386,7 +2362,7 @@ ${FIT_JS}
   }
   // The ONE panel swap, for a stream's panel and a held one's update alike. IT NEVER DROPS THE FOCUS (issue #737): a
   // focused button holds no panel, so the swap replaces it and the browser hands the focus to the page's body. On the
-  // overview the Hosts card is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
+  // System page Machines is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
   // top of the page each tick and never reached the rows past the first.
   function swapPanel(el, markup) {
     delete pending[el.id];
@@ -2395,10 +2371,15 @@ ${FIT_JS}
     var keep = focusIn(el);
     var places = placesIn(el);
     var folds = foldsIn(el);
+    // Issue #1360: an ended run's page that turns into one at work again. Its transcript was a closed fold under What pi did, and
+    // is now the page's Live part, whose summary is hidden while it is open: opened once, as this swap empties What pi did.
+    var again = el.id === "p-wr-did" && !!el.firstChild && !markup ? document.getElementById("transcript") : null;
+    if (again) again.setAttribute("open", "");
     outside(function () {
       el.innerHTML = markup;
       // First of all, so whatever below looks at where a thing is finds it where the reader had it.
       keepFolds(el, folds);
+      try { fillRunLog(el); } catch (e) { /* the raw log's box stays empty until it is asked for again */ }
       keepPlaces(el, places);
       // This panel's fresh server state is authoritative (including expiry/not-kept reasons). A previous entry's
       // connection status must not overwrite it when question/tail slots are refilled after another panel swap.
@@ -2408,7 +2389,6 @@ ${FIT_JS}
       try { setInit(el); } catch (e) { /* the set's questions stand one after another */ }
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
-      try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
@@ -2447,7 +2427,7 @@ ${FIT_JS}
   // page draws the same one). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc"))) return out;
+    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc") || el.querySelector("[data-live-fold]"))) return out;
     var folds = el.querySelectorAll("details.wf-fold");
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
@@ -4382,7 +4362,7 @@ ${FIT_JS}
   newTaskEnded();
   homeHint();
 
-  // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
+  // ---- a kept page's buttons (issue #1192, the WorkKeptPage card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
   // message of one of two closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
@@ -5103,6 +5083,37 @@ ${FIT_JS}
     });
     es.addEventListener("end", streamEnded);
   }
+  // ---- a run's raw log (issue #1360): asked for on a click, once, and never kept by the browser ----
+  // The answer is text of a stranger's making: it is written as text, never as markup. An update of the panel draws an empty
+  // box again, so what was read is written back into it.
+  var runLog = null;
+  function fillRunLog(el) {
+    var out = el && typeof el.querySelector === "function" ? el.querySelector("[data-run-log-out]") : null;
+    if (!out || !runLog) return;
+    var said = el.querySelector("[data-run-log-said]");
+    if (said) said.textContent = runLog.said;
+    out.textContent = runLog.text;
+    out.hidden = runLog.text === "";
+  }
+  document.addEventListener("click", function (ev) {
+    var link = ev.target && ev.target.closest ? ev.target.closest("[data-run-log]") : null;
+    if (!link || typeof fetch !== "function" || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault();
+    var panel = function () { return document.getElementById("p-wr-props"); };
+    if (runLog && runLog.asking) return;
+    var path = link.getAttribute("href");
+    runLog = { asking: true, said: "Reading it.", text: "" };
+    fillRunLog(panel());
+    fetch(path, { cache: "no-store", credentials: "same-origin", headers: { accept: "text/plain" } }).then(function (res) {
+      if (res.ok) return res.text().then(function (text) { return { said: res.headers.get("x-run-log-said") || "", text: text }; });
+      return res.json().then(function (body) { return { said: "Not shown: " + (body && typeof body.error === "string" ? body.error : "the console refused it") + ".", text: "" }; });
+    }).catch(function () { return { said: "Not shown: the console did not answer. Try again.", text: "" }; }).then(function (got) {
+      runLog = got;
+      fillRunLog(panel());
+      var out = panel() ? panel().querySelector("[data-run-log-out]") : null;
+      if (out) out.scrollTop = out.scrollHeight;
+    });
+  });
   // ---- the run transcript: entries share the page's stream (issue #747) ----
   var tbox = document.querySelector("[data-transcript]");
   var tjob = tbox ? tbox.getAttribute("data-job") : null;
@@ -5127,18 +5138,22 @@ ${FIT_JS}
   // clone it: its form, held input, and the independent transcript box survive the next state change.
   function placeRunChat() {
     var chat = document.getElementById("p-chat");
+    var asked = document.getElementById("p-question");
+    var draft = document.getElementById("p-answer-draft");
     var main = document.querySelector(".run-main");
-    var side = document.querySelector(".run-side");
-    if (!chat || !main || !side || typeof chat.querySelector !== "function") return;
-    var target = chat.querySelector(".ny--full") ? main : side;
-    if (chat.parentNode !== target && typeof target.insertBefore === "function") target.insertBefore(chat, target.firstChild);
+    var live = main && typeof main.querySelector === "function" ? main.querySelector(".run-did") : null;
+    if (!chat || !live || typeof chat.querySelector !== "function" || typeof main.insertBefore !== "function") return;
+    // Else it stands after the Live card, as the page is drawn (PAGE_LAYOUT.run). The draft answer goes with the request, in either panel.
+    var full = !!chat.querySelector(".ny--full");
+    if ((main.firstChild === chat) !== full) main.insertBefore(chat, full ? main.firstChild : live.nextSibling);
+    var by = !full && asked && asked.querySelector(".ny--full") ? asked : chat;
+    if (draft && by.nextSibling !== draft) main.insertBefore(draft, by.nextSibling);
   }
   function fillRunSlots() {
     placeRunChat();
     if (!tbox) return;
     var entries = transcriptEntries();
     var question = document.querySelector("[data-run-question]");
-    var tail = document.querySelector("[data-run-tail]");
     var tools = document.querySelector("[data-recovery-tools]");
     if (question) {
       var answer = "";
@@ -5151,10 +5166,6 @@ ${FIT_JS}
         }
       }
       question.textContent = answer;
-    }
-    if (tail) {
-      tail.textContent = "";
-      entries.slice(-3).forEach(function (entry) { var clone = entry.cloneNode(true); clone.hidden = false; tail.appendChild(clone); });
     }
     if (tools) {
       tools.textContent = "";

@@ -13,7 +13,8 @@ import { loadPageData } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { rerunRefusalOf } from "../src/job-actions.mjs";
 import { NEEDS_COUNCIL_ROWS, NEED_STATES, needsPageOf, needsReads } from "../src/console/panels/needs.mjs";
-import { cancellable, needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
+import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
+import { cancellable } from "../src/console/panels/common.mjs";
 import { projectBoard } from "../src/console/panels/tasks.mjs";
 import { projectSettingsSummary, projectWaiting } from "../src/console/panels/projects.mjs";
 import { JOURNEY_OTHERS, ANSWER_JOURNEY, REQUEST_PARTS } from "../src/console/panels/task.mjs";
@@ -517,13 +518,13 @@ test("a run in line that a council let go on says so on its task and its own pag
   assert.ok(said(html, "p-wt-states").includes("without asking you. Cancel its run or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline. A plain \"no\" there counts for nothing."), said(html, "p-wt-states"));
   assert.match(html, new RegExp(`data-action="cancel-queued"[^>]*><input type="hidden" name="jobId" value="${WENT_ON}">`));
   const queued = await drawPanelState("run-let-go-on-queued.operator");
-  assert.ok(said(queued, "p-outcome").includes("api's council let it go on, with nobody asked: 3 of 3 chose approve. Cancel it or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline."), said(queued, "p-outcome"));
+  assert.ok(said(queued, "p-wrl-state").includes("api's council let it go on, with nobody asked: 3 of 3 chose approve. Cancel it or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline."), said(queued, "p-wrl-state"));
   assert.match(queued, new RegExp(`data-action="cancel-queued"[^>]*><input type="hidden" name="jobId" value="${WENT_ON}">`));
   const working = await drawPanelState("run-let-go-on-working.operator");
-  assert.ok(said(working, "p-outcome").includes("Steer or stop it or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline.") && working.includes('data-action="cancel-active"'));
-  assert.ok(said(working, "p-run").includes("Let go on by api's council: 3 of 3 chose approve, and no person answered"));
+  assert.ok(said(working, "p-wrl-state").includes("Steer or stop it or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline.") && working.includes('data-action="cancel-active"'));
+  assert.ok(said(working, "p-wrl-facts").includes("Let go on by api's council: 3 of 3 chose approve, and no person answered"));
   const viewer = await drawPanelState("run-let-go-on-working.viewer");
-  assert.ok(said(viewer, "p-outcome").includes("api's council let it go on") && !viewer.includes("data-action=\"cancel-"));
+  assert.ok(said(viewer, "p-wrl-state").includes("api's council let it go on") && !viewer.includes("data-action=\"cancel-"));
   // One that can no longer be taken out of line has no such button: it started once, stalled, or goes on after a host was lost.
   for (const over of [{ attemptsMade: 1 }, { stalled: 1 }, { recovery: true }]) { const row = { jobId: "gh-q1", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }; assert.deepEqual([cancellable(row), cancellable({ ...row, ...over })], [true, false], JSON.stringify(over)); }
 });
@@ -544,14 +545,14 @@ test("a run a council let go on names that council, the run that goes on after i
   for (const record of [{ jobId: "gh-council-118" }, { jobId: "gh-council-118.r1", recoveryOf: "gh-council-118" }]) {
     const { html, data } = await drawn(record);
     assert.equal(data.runCouncil?.id, council.id, record.jobId);
-    assert.match(panel(html, "p-run"), new RegExp(`Let go on by.*council\\?run=${council.id}`, "s"), record.jobId);
+    assert.match(panel(html, "p-wr-props"), new RegExp(`Let go on by.*council\\?run=${council.id}`, "s"), record.jobId);
   }
   assert.equal((await drawn({ jobId: "gh-council-118" }, { role: "agent" })).data.runCouncil, undefined);
   // Issue #1567: a run that waited in its sandbox started by something else, and is said so only where the council names it as the one that went on.
   const waited = await drawn({ jobId: "gh-council-118", startedBy: undefined });
-  assert.deepEqual([waited.data.runCouncil?.id, /Let go on by/.test(panel(waited.html, "p-run"))], [council.id, true]);
+  assert.deepEqual([waited.data.runCouncil?.id, /Let go on by/.test(panel(waited.html, "p-wr-props"))], [council.id, true]);
   const other = await drawWith("run", "id=gh-2f6a", { world: { ...read, councils: { ...read.councils, ofRun: async () => council } }, fleet: { runById: async () => ({ record: { kind: "github", target: "acme/api#118", project: "api", outcome: "completed", jobId: "gh-2f6a", endedAt: new Date(council.endedAt).toISOString() } }) } });
-  assert.deepEqual([other.data.runCouncil, /Let go on by/.test(panel(other.html, "p-run"))], [null, false], "its answer went back, and another run went on");
+  assert.deepEqual([other.data.runCouncil, /Let go on by/.test(panel(other.html, "p-wr-props"))], [null, false], "its answer went back, and another run went on");
   assert.equal((await drawn({ jobId: "local-1", kind: "local", startedBy: undefined })).data.runCouncil, undefined, "a folder's run asks nobody");
   // With no record yet it waits or works, and the page says it there, for whoever can still say no.
   for (const [role, want] of [["operator", council.id], ["viewer", council.id], ["agent", undefined]]) assert.equal((await loadPageData("run", { id: "gh-council-118" }, { now: () => NOW, fleet: { councils: read.councils, snapshot: async () => world.snapshot, runById: async () => ({ missing: true }) } }, { role })).runCouncil?.id, want, role);
@@ -640,7 +641,7 @@ test("a run's own page draws its request with its council, for each role, and th
   const viewer = await drawPanelState("run-asks-council.viewer");
   assert.ok(said(viewer, "p-chat").includes(`${WHY.split[1]} Only an operator sees the rest.`) && said(viewer, "p-chat").includes("Council split, a member was unsure, outside the mandate, so it went to a person"));
   none(viewer, REASONS, "a viewer's run page");
-  assert.match(panel(await drawPanelState("run-council.operator"), "p-run"), /href="\/projects\/api\/council\?run=[a-f0-9]{64}">Its votes and the count</);
+  assert.match(panel(await drawPanelState("run-council.operator"), "p-wr-props"), /href="\/projects\/api\/council\?run=[a-f0-9]{64}">Its votes and the count</);
   // Its load asks for that one council, for every role, and for its reasons with an operator's words alone.
   const world = await councilWorld();
   const row = world.snapshot.parked[0];
@@ -675,8 +676,8 @@ test("a council's job that waits is a council on Home, never its queue's name; i
   assert.ok(text(next).includes("A council in line") && text(next).includes("gh-9d0c in line") && !next.includes(id), text(next));
   const own = text(await drawPanelState("run-council.operator"));
   assert.ok(own.includes("Nothing to open. A council reads a request and votes on it. It changes no file."), own.slice(0, 1500));
-  for (const never of ["Try it", "re-run", "Fork", "a person merges the pull request", "Open target on the forge"]) assert.ok(!own.includes(never), never);
-  assert.match(panel(await drawPanelState("run-council.operator"), "p-outcome"), /<a class="btn btn--primary" href="\/projects\/api\/council\?run=[a-f0-9]{64}">.*Its votes and the count<\/a>/);
+  for (const never of ["Try it", "re-run", "Preview the", "Fork not offered", "a person merges the pull request", "Open target on the forge"]) assert.ok(!own.includes(never), never);
+  assert.match(panel(await drawPanelState("run-council.operator"), "p-wr-outcome"), /<a class="btn btn--primary" href="\/projects\/api\/council\?run=[a-f0-9]{64}">.*Its votes and the count<\/a>/);
   // And the planner, which a tool or a form drawn before asks, refuses it too, off the record or the job's own data.
   for (const [record, data] of [[{ jobId: id, purpose: "council" }, undefined], [{ jobId: id }, { kind: "council", purpose: "council" }]]) assert.match(rerunRefusalOf(record, NOW, data), /is a project's council, which looks at a request once/);
 });

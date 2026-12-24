@@ -1,7 +1,7 @@
 // Issue #1192: a resident's pin tools (`INT-RESIDENT-RUNTIME-CONTRACT` "Its pins"). A resident has no console login: it
 // asks its worker, through a reserved file of its own `/pages` folder, `pins.json` (`{ "version": 1, "pins": [names] }`,
 // at most 8, its own pages only), which `pin_page` and `unpin_page` keep. The worker reads it on its next pages pass
-// (within a minute), pins or unpins on Overview as it lists, and writes what happened into the read-only `/inbox` as
+// (within a minute), pins or unpins on Home as it lists, and writes what happened into the read-only `/inbox` as
 // `pins.json`, which each tool reads back and says. The shared limit of 8 and a person's 7-day hold are the worker's to
 // judge: a tool says what it asked for and the last answer it can see, never that a page is pinned before it is.
 //
@@ -40,7 +40,7 @@ function lastAnswer(inboxDir, name, fs) {
 	const row = Array.isArray(raw?.pins) ? raw.pins.find((p) => p?.name === name) : null;
 	if (!row) return null;
 	if (row.state === "pinned") return "pinned";
-	if (row.state === "full") return "not pinned: Overview holds 8 pins already, shared by people, agents and residents";
+	if (row.state === "full") return "not pinned: Home holds 8 pins already, shared by people, agents and residents";
 	if (row.state === "held") return `not pinned: a person unpinned it, so it may not be pinned again until ${row.until}`;
 	if (row.state === "not-a-page") return "not pinned: its worker keeps no page of that name from your /pages";
 	return null;
@@ -64,8 +64,8 @@ export function createResidentPins({ pagesDir = "/pages", inboxDir = LAYOUTS.mou
 	const tools = [
 		{
 			name: PIN_PAGE_TOOL,
-			label: "pin a page to Overview",
-			description: `Asks your worker to pin one of your own pages (a file you keep in /pages, by its name) to the pi-dispatch console's Overview, where every console shows it until someone unpins it. At most ${RESIDENT_PINS_MAX} pins in all, shared by people, agents and residents. Your worker carries it out within a minute; call again to see what it said.`,
+			label: "pin a page to Home",
+			description: `Asks your worker to pin one of your own pages (a file you keep in /pages, by its name) to the pi-dispatch console's Home, where every console shows it until someone unpins it. At most ${RESIDENT_PINS_MAX} pins in all, shared by people, agents and residents. Your worker carries it out within a minute; call again to see what it said.`,
 			parameters: { type: "object", properties: { name: { type: "string", maxLength: 64 } }, required: ["name"], additionalProperties: false },
 			async execute(_id, args) {
 				const name = nameOf(args);
@@ -81,8 +81,8 @@ export function createResidentPins({ pagesDir = "/pages", inboxDir = LAYOUTS.mou
 		},
 		{
 			name: UNPIN_PAGE_TOOL,
-			label: "unpin a page from Overview",
-			description: "Asks your worker to take one of your own pins off the console's Overview, by the page's name. A pin a person or an agent made is theirs, and stays.",
+			label: "unpin a page from Home",
+			description: "Asks your worker to take one of your own pins off the console's Home, by the page's name. A pin a person or an agent made is theirs, and stays.",
 			parameters: { type: "object", properties: { name: { type: "string", maxLength: 64 } }, required: ["name"], additionalProperties: false },
 			async execute(_id, args) {
 				const name = nameOf(args);

@@ -207,7 +207,7 @@ import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
-import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
+import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
 import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
@@ -3054,12 +3054,12 @@ export async function startWorker(
 	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
 	outcomeTicker.unref?.();
 	void outcomes.sweep();
-	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
+	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
 	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
 	// the waiting workflows whose time came (no model), and the boot settles a running step with no job left for review.
 	const workflowStore = makeWorkflowStore({ redis, now });
-	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
+	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
 	void workflowRuntime.reconcile({ jobState: async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
 	const workflowJobState = async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; };
 	let workflowTicks = 0;

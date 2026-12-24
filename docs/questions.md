@@ -66,7 +66,8 @@ and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-
 
 **Keep a day longer** adds 24 hours. A sandbox closes 48 hours after its run first waited, whatever is pressed: over all its questions and what it worked
 between them, and asleep too. Once nothing can be added the button is gone and the line says so. An answer after that starts a new run. **Free it now** closes the sandbox and gives back its lock and its memory; the question stays open. Both are free, an
-operator's, and never an agent's.
+operator's, and never an agent's. The line stands under the question on its task's page and on its run's page, and **Runs > Sandboxes**
+lists every sandbox that waits. Cancel, on the run's page, ends the run itself and closes its sandbox; the question stays open.
 
 **When you answer**, the worker checks everything first and only then lets the sandbox go on: the automation is still there, on and
 not changed; the locks, the slot and the room are free again; the money it may still spend is reserved; a fresh forge token is in

@@ -45,12 +45,13 @@ A run that left nothing records nothing. A retry of the same job replaces its ea
 
 ## On the console
 
-The run page's **Artifacts** card lists what a run kept: each name opens the file, an image is drawn small under its
+The run page's **Kept files** card lists what a run kept: each name opens the file, an image is drawn small under its
 name, text opens inside the console (below), anything else downloads, and a file that was not kept is one line with its reason. **Viewers
 see the card and can open the files too**, because the evidence is for the person reviewing the pull request; an agent
 token cannot. Each file is served under a policy that lets it run, load and send nothing, and only images and plain text
-are shown in the browser. The console reads its own host's store first; for a run another host kept files for, it asks
-that host over the deployment's Valkey, a piece at a time, and a file is only ever sent whole when its size and digest
+are shown in the browser. A link that names a host (`&host=`) is about that host's file: a run tried again on another host can keep files on both. A
+link without one finds the file on the console's own host first, then on the host the run's record names. The console asks another
+host over the deployment's Valkey, a piece at a time, and a file is only ever sent whole when its size and digest
 match what the host recorded. When that host is not running, does not answer or is busy, the card names it and says
 which. See [the console](console.md#a-runs-artifacts).
 
@@ -109,15 +110,20 @@ A button needs a line of script, inline, since a page can load none by address:
 `'*'` is the target origin because the page's own origin is opaque and the console is its parent whatever its address;
 the console, not the page, decides what a message may do.
 
-**Pinned to Overview.** A kept file or a resident's page can be pinned to Overview, where every console shows it until
+**Pinned to Home.** A kept file or a resident's page can be pinned to the console's Home, where every console shows it until
 someone unpins it, at most 8 in all, by an operator, an agent or the resident itself
 ([the console](console.md#pinned)). A pin names the file and the host that keeps it; nothing is copied.
+
+**Listed for every host.** Runs > Kept pages (`/runs/kept-pages`, issue #1271) lists what every running host keeps, newest
+first, with each host that could not be read named beside it
+([the console](console.md#every-kept-page-and-file)). The files stay where they are: a host answers with their names, sizes
+and times, and never their contents or digests.
 
 ## A file a request shows
 
 A run that stops to ask a person may show files of `/artifacts` in its request, as images
 ([questions](questions.md#images-in-a-request)). Such a file is an **operator's**, whatever its type, because nothing has
-looked at what is in a picture: an operator sees it in the request and in the Artifacts card, marked "part of its
+looked at what is in a picture: an operator sees it in the request and among the run's kept files, marked "part of its
 request: operators only". A viewer sees how many there are, and is refused the file at its address, on this host and from
 another; an agent is refused as for every file. It is not offered for a pin, and the comment below leaves it out. A file
 whose name differs from the one the request gives only in its capitals counts as named, and is not drawn.
@@ -126,6 +132,10 @@ Now and then the worker cannot read the request a run handed over. It then canno
 **every file of that run is an operator's**, and a reviewer sees none of them. The run page says "this run's request could
 not be read", and the worker's log has one line, `request_files_operator_only`, with the reason and how many files. A
 request that the run itself could not write down parks without its details, and that run's files stay as they are.
+
+The same goes for a run whose files lie on two hosts. Its record says that its request shows images and how many, not which
+files, so on a host whose own files are not marked every file of that run is an operator's. So it is while a run's record
+could not be read. Once no host has the record any more, the marks kept with the files decide.
 
 ## On the issue or pull request
 

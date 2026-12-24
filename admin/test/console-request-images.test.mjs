@@ -102,6 +102,8 @@ async function world() {
     readHostArtifactsManifestFn: readHostArtifactsManifest, openHostArtifactTransferFn: openHostArtifactTransfer, nowFn: () => NOW,
   });
   const records = { [RUN]: recordOf(RUN, "mini1"), [FAR]: recordOf(FAR, "mini2") };
+  // The mirror's copy of each, which the file route reads for anyone but an operator.
+  redis.get = async (key) => { const id = Object.keys(records).find((r) => key.endsWith(r)); return id === undefined ? null : JSON.stringify(records[id]); };
   const fleet = {
     ...reader,
     snapshot: async () => ({ ...SNAPSHOT, work: LANES }),

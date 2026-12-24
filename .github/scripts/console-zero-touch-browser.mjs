@@ -1,9 +1,9 @@
 /** Zero touch's rendered data, styles and native interactions under the console CSP (#770).
  * This fixture server does not execute writes. Endpoint guards, exact persistence and worker admission have
  * separate integration tests; here a canned refusal proves the browser sends the reviewed form schema. */
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 
 const ensure = (value, message) => { if (!value) throw new Error(message); };
 const ROLES = ["operator", "viewer"];
@@ -20,56 +20,55 @@ export function zeroTouchMetrics() {
   const canvas = document.createElement("canvas").getContext("2d");
   const color = (value) => { canvas.fillStyle = "#ff00ff"; canvas.fillStyle = value.trim(); return canvas.fillStyle; };
   const token = (e, name) => color(getComputedStyle(e).getPropertyValue(`--${name}`));
-  const sections = [...document.querySelectorAll('section[data-panel][id^="p-zt-"]')].filter(shown).map((e) => ({ id: e.id, ...box(e) }));
-  const rate = document.querySelector("#p-zt-rate"), rateValue = rate?.querySelector(".kpi>b"), spark = rate?.querySelector(".zt-spark"), goal = spark?.querySelector(".zt-spark__goal");
-  const project = document.querySelector("#p-zt-projects"), fixes = document.querySelector("#p-zt-fixes");
-  const legends = [...document.querySelectorAll(".zt-whys>.zt-why:not(.zt-why--sum)")].filter(shown).map((e) => ({ word: e.querySelector("b")?.textContent, count: Number(e.querySelector(".zt-why__n")?.textContent), height: box(e)?.height, font: parseFloat(getComputedStyle(e.querySelector("b")).fontSize) }));
-  const labels = [...document.querySelectorAll(".zt-cause-label")].filter(shown).map((e) => ({ value: e.textContent, ...box(e), font: parseFloat(getComputedStyle(e).fontSize), color: color(getComputedStyle(e).fill), expected: token(e, "on-tone") }));
-  const bars = [...document.querySelectorAll(".zt-cause-svg")].filter(shown).map((e) => ({ label: e.getAttribute("aria-label"), height: box(e)?.height, rects: [...e.querySelectorAll(".zt-cause-rect")].map((r) => ({ color: color(getComputedStyle(r).fill), expected: token(r, "tone"), width: box(r)?.width })) }));
-  const meters = [...document.querySelectorAll('[role="meter"]')].filter(shown).map((e) => ({ value: Number(e.getAttribute("aria-valuenow")), goal: e.querySelector(".zt-goal")?.getAttribute("x1"), bed: box(e.querySelector(".pbar__bed"))?.width, fill: box(e.querySelector(".pbar__fill"))?.width, label: e.getAttribute("aria-label") }));
-  const draft = [...document.querySelectorAll("#p-zt-handled .kpi>b,.ztp-now>li:nth-child(3)>b")].find(shown);
-  const draftContext = draft?.closest("li") ?? draft?.closest("#p-zt-handled");
+  const sections = [...document.querySelectorAll('section[data-panel][id^="p-wzt-"]')].filter((e) => shown(e) && e.children.length).map((e) => ({ id: e.id, ...box(e) }));
+  const stat = (label) => [...document.querySelectorAll("#p-wzt-numbers .wf-stat")].find((e) => e.querySelector(":scope>span")?.textContent === label);
+  const rate = stat("Touches per 10 attempts"), rateValue = rate?.querySelector(":scope>b"), spark = rate?.querySelector(".wzt-spark"), goal = spark?.querySelector(".wzt-spark__goal");
+  const legends = [...document.querySelectorAll(".wzt-why>li")].filter(shown).map((e) => ({ word: e.querySelector("b")?.textContent, count: Number(e.querySelector(":scope>b")?.textContent), link: e.querySelector("a.link")?.getAttribute("href") ?? null, height: box(e)?.height, font: parseFloat(getComputedStyle(e.querySelector("b")).fontSize) }));
+  const labels = [...document.querySelectorAll(".wzt-cb text")].filter(shown).map((e) => ({ value: e.textContent, ...box(e), font: parseFloat(getComputedStyle(e).fontSize), color: color(getComputedStyle(e).fill), expected: token(e, "on-tone") }));
+  const bars = [...document.querySelectorAll(".wzt-cb")].filter(shown).map((e) => ({ label: e.getAttribute("aria-label"), height: box(e)?.height, rects: [...e.querySelectorAll("rect")].map((r) => ({ color: color(getComputedStyle(r).fill), expected: token(r, "tone"), width: box(r)?.width })) }));
+  const meters = [...document.querySelectorAll('#p-wzt-projects [role="meter"]')].filter(shown).map((e) => ({ value: Number(e.getAttribute("aria-valuenow")), goal: e.querySelector(".wzt-goal")?.getAttribute("x1"), bed: box(e.querySelector(".pbar__bed"))?.width, fill: box(e.querySelector(".pbar__fill"))?.width, label: e.getAttribute("aria-label") }));
+  const drafted = stat("Answered from a draft"), draft = drafted?.querySelector(":scope>b");
+  // A project's cells beside each other, or under each other once the card stacks its rows.
+  const cells = [...(document.querySelector("#p-wzt-projects .wzt-p>.wzt-row")?.children ?? [])].slice(1).map(box);
   return {
     canvas: token(document.body, "canvas"), width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, fonts: document.fonts.status, font: getComputedStyle(document.body).fontFamily,
     css: [...document.styleSheets].some((s) => s.href?.endsWith("/static/console.css") && s.cssRules.length > 100), sections,
+    tiles: [...document.querySelectorAll("#p-wzt-numbers .wf-stat")].map((e) => color(getComputedStyle(e).backgroundColor)), surface: token(document.body, "surface"),
     rate: rateValue?.textContent, rateFont: rateValue ? parseFloat(getComputedStyle(rateValue).fontSize) : 0, rateColor: rateValue ? color(getComputedStyle(rateValue).color) : null, ink: token(document.body, "ink"), rateText: rate?.textContent,
-    spark: spark ? { label: spark.getAttribute("aria-label"), height: box(spark)?.height, stroke: color(getComputedStyle(spark.querySelector(".zt-spark__l")).stroke), ink: token(spark, "ink"), goalColor: goal ? color(getComputedStyle(goal).stroke) : null, goalExpected: token(spark, "ok"), dashed: goal ? getComputedStyle(goal).strokeDasharray : "none" } : null,
-    project: box(project), fixes: box(fixes), legends, labels, bars, meters,
-    draft: draft ? { value: draft.textContent, text: draftContext.innerText, font: parseFloat(getComputedStyle(draft).fontSize), color: color(getComputedStyle(draft).color), ...box(draft) } : null,
-    phoneProjects: shown(document.querySelector(".zt-phone-projects")), desktopProjects: shown(document.querySelector(".zt-desktop-projects")), phoneSummary: shown(document.querySelector(".zt-phone-summary")),
-    groups: [...document.querySelectorAll(".zt-q,.ztp-q")].filter(shown).map((e) => ({ actions: [...e.querySelectorAll(".zt-q__act summary,.zt-q__act>a,.zt-q__act button,.ztp-q__a summary,.ztp-q__a>a,.ztp-q__a button")].filter(shown).length })),
-    writeControls: [...document.querySelectorAll("form[data-action]")].length, questionsText: document.querySelector("#p-zt-questions")?.textContent,
+    numbers: document.querySelector("#p-wzt-numbers")?.textContent, projects: document.querySelector("#p-wzt-projects")?.textContent,
+    spark: spark ? { label: spark.getAttribute("aria-label"), height: box(spark)?.height, stroke: color(getComputedStyle(spark.querySelector(".wzt-spark__l")).stroke), ink: token(spark, "ink"), goalColor: goal ? color(getComputedStyle(goal).stroke) : null, goalExpected: token(spark, "ok"), dashed: goal ? getComputedStyle(goal).strokeDasharray : "none" } : null,
+    legends, labels, bars, meters, stacked: cells.length > 1 && cells.every((c, i) => i === 0 || c.top >= cells[i - 1].bottom - 1), head: shown(document.querySelector("#p-wzt-projects .wzt-row--head")),
+    draft: draft ? { value: draft.textContent, text: drafted.textContent, font: parseFloat(getComputedStyle(draft).fontSize), color: color(getComputedStyle(draft).color), ...box(draft) } : null,
+    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter(shown).length,
+    writeControls: [...document.querySelectorAll("form[data-action]")].length, questionsText: document.querySelector("#p-wzt-asks")?.textContent,
     text: document.body.textContent, actions: [...document.querySelectorAll("form[data-action]")].map((f) => f.dataset.action),
   };
 }
 
 /** Pure verdicts have counterexample tests and a browser-side negative control. */
 export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswers = 6 } = {}) {
-  // The page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is a phone at 760 px.
-  const out = [], phone = width <= PAGE_PHONE_MAX;
+  // The page's phone rules serve up to PAGE_PHONE_MAX: beside the sidebar an 800 px window leaves the page no more.
+  const out = [], stacks = width <= PAGE_PHONE_MAX;
   if (!m.css || m.fonts !== "loaded" || !/system-ui|Segoe UI|Arial/.test(m.font)) out.push("Shared stylesheet or system fonts are missing");
   if (m.scrollWidth > width + 0.5) out.push("The complete page exceeds its viewport");
-  if (m.rate !== "18%" || !m.rateText?.includes("38 of 214 runs") || m.rateFont < 30 || m.rateColor !== m.ink) out.push("The rate's value, denominator or primary hierarchy changed");
-  if (!m.spark || !m.spark.label?.includes("31%, 30%, 28%, 24%, 23%, 21%, 19%, 18%") || m.spark.height < 55 || m.spark.stroke !== m.spark.ink || m.spark.goalColor !== m.spark.goalExpected || m.spark.dashed === "none") out.push("The rolling trend, its text equivalent or dashed goal is wrong");
+  if (m.tiles?.length !== 7 || m.tiles.some((tile) => tile !== m.surface)) out.push("A number tile does not stand out from the page's ground");
+  if (m.rate !== "1.8" || !m.rateText?.includes("18%, down 6 points from 24%") || !m.numbers?.includes("176 of 214") || m.rateFont < 24 || m.rateColor !== m.ink) out.push("The rate's value, denominator or primary hierarchy changed");
+  if (!m.spark || !m.spark.label?.includes("31%, 30%, 28%, 24%, 23%, 21%, 19%, 18%") || m.spark.height < 50 || m.spark.stroke !== m.spark.ink || m.spark.goalColor !== m.spark.goalExpected || m.spark.dashed === "none") out.push("The rolling trend, its text equivalent or dashed goal is wrong");
   if (m.legends.length !== 6 || m.legends.map((r) => r.count).join() !== "17,5,7,5,3,1" || m.legends.some((r) => r.font < 12 || r.height < 24)) out.push("The six readable causes no longer reconcile with 38 touched runs");
+  if (m.legends.some((r) => r.link === null && !(role === "viewer" && r.word === "Questions"))) out.push("A cause has no link to its fix");
   if (!m.labels.length || m.labels.some((r) => r.height < 9.5 || r.color !== r.expected)) out.push("Chart count labels are too small or use the wrong foreground");
-  if (!m.bars.length || m.bars.some((b) => b.height < 24 || !b.label?.includes("full scale") || b.rects.some((r) => r.color !== r.expected))) out.push("Cause chart geometry, scale or palette changed");
-  if (phone) {
-    if (!m.phoneProjects || m.desktopProjects || !m.phoneSummary) out.push("The phone uses desktop rows instead of its compact read layout");
-    const order = [...m.sections].sort((a, b) => a.top - b.top).map((r) => r.id);
-    if (order.join() !== "p-zt-rate,p-zt-projects,p-zt-causes,p-zt-questions,p-zt-fixes") out.push("Phone sections are not in rate, projects, causes, questions, fixes order");
-    if (role === "operator" && (m.groups.length !== 4 || m.groups.some((g) => g.actions > 1))) out.push("Phone question rows expose several competing actions");
-    if (m.fixes && m.fixes.height > 180) out.push("The phone's fixes summary is expanded into the desktop section");
-  } else {
-    if (m.phoneProjects || !m.desktopProjects || m.phoneSummary) out.push("The desktop uses the phone replacement layout");
-    if (!m.meters.length || m.meters.some((r) => r.goal !== "12.5%" || !r.label?.includes("goal under 5") || Math.abs(r.fill / r.bed - Math.min(1, r.value / 40)) > 0.02)) out.push("Project meters lost their 40-percent scale or 5-percent goal tick");
-    if (width >= 1100 && role === "viewer" && m.project && m.fixes && Math.abs(m.project.left - m.fixes.left) > 2) out.push("The viewer's fixes are outside the wide project column");
-  }
-  if (!m.rateText?.includes("2 stopped before they ran") || !m.text?.includes("gh-2f6a") || !m.text?.includes("Median wait for an answer")) out.push("Stopped jobs, waiting run or wait median were lost");
+  if (!m.bars.length || m.bars.some((b) => b.height < 20 || !b.label?.includes("full scale") || b.rects.some((r) => r.color !== r.expected))) out.push("Cause chart geometry, scale or palette changed");
+  if (!m.meters.length || m.meters.some((r) => r.goal !== "12.5%" || !r.label?.includes("goal under 5") || Math.abs(r.fill / r.bed - Math.min(1, r.value / 40)) > 0.02)) out.push("Project meters lost their 40-percent scale or 5-percent goal tick");
+  if (m.stacked !== stacks || m.head === stacks) out.push("The project rows are not one column on a phone and side by side above it");
+  const order = [...m.sections].sort((a, b) => a.top - b.top || a.left - b.left).map((r) => r.id);
+  if (stacks && order.join() !== "p-wzt-numbers,p-wzt-asks,p-wzt-projects,p-wzt-fixed,p-wzt-rules") out.push("Phone sections are not in numbers, questions, projects, fixes, rules order");
+  if (m.sections.length !== 5) out.push("A panel of the page is missing");
+  if (role === "operator" && (m.groups !== 4 || m.openForms)) out.push("The four question groups are not drawn with their forms folded");
+  if (!m.numbers?.includes("2 runs stopped before they started") || !m.numbers?.includes("gh-2f6a") || !m.numbers?.includes("median 34m")) out.push("Stopped jobs, waiting run or wait median were lost");
   if (role === "viewer") {
     if (m.writeControls || /Test command|Rate limit scope|Package manager/.test(m.questionsText ?? "")) out.push("The viewer received question groups or write controls");
   } else if (readOnly && m.writeControls) out.push("The read-only console received write controls");
-  if (!m.draft || m.draft.value !== (phone ? `${draftAnswers} ${draftAnswers === 1 ? "run" : "runs"}` : String(draftAnswers)) || m.draft.font < (phone ? 12 : 30) || m.draft.height < 12 || m.draft.color !== m.ink || !m.draft.text?.includes("edited or as drafted") || !m.draft.text?.includes("still counts as a touch")) out.push("The visible draft-answer count, hierarchy or human-touch explanation is wrong");
+  if (!m.draft || m.draft.value !== String(draftAnswers) || m.draft.font < 24 || m.draft.height < 12 || m.draft.color !== m.ink || !m.draft.text?.includes("edited or as drafted") || !m.draft.text?.includes("each run still counts")) out.push("The visible draft-answer count, hierarchy or human-touch explanation is wrong");
   if (m.actions.some((a) => /draft|standing-answer|sandbox/.test(a))) out.push("The read-only draft count exposes an answer or sandbox action");
   return out;
 }
@@ -87,7 +86,7 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
       const errors = await page.evaluate("({csp:window.__pdCsp||[],errors:window.__pdErrors||[]})");
       ensure(!errors.csp.length && !errors.errors.length, JSON.stringify(errors));
       ensure(await page.evaluate("getComputedStyle(document.body).getPropertyValue('--canvas').trim()") === (theme === "light" ? "#edeeec" : "#000000"), "The actual rendered theme differs from its requested palette");
-      if (shots && (name.startsWith("paint-") && [390, 800, 1024, 1440].includes(width) || ["readonly-keeps-reads", "native-keyboard-no-js", "native-phone-observations-no-js"].includes(name) || name.startsWith("zero-drafts-"))) {
+      if (shots && (name.startsWith("paint-") && [390, 800, 1024, 1440].includes(width) || ["readonly-keeps-reads", "native-keyboard-no-js", "native-phone-folds-no-js"].includes(name) || name.startsWith("zero-drafts-"))) {
         mkdirSync(shots, { recursive: true });
         await page.evaluate("window.scrollTo(0,0)");
         const layout = await target.send("Page.getLayoutMetrics"), box = layout.cssContentSize ?? layout.contentSize;
@@ -101,7 +100,7 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
   };
   for (const role of ROLES) for (const width of WIDTHS) for (const theme of ["light", "dark"]) await run(`paint-${role}-${width}-${theme}`, populated(role), async ({ evaluate }) => {
     // Native open is deliberate: repository metrics are inside their project's disclosure, not elsewhere on the page.
-    await evaluate("document.querySelectorAll('.zt-p').forEach(e=>e.open=true)");
+    await evaluate("document.querySelectorAll('.wzt-p').forEach(e=>e.open=true)");
     const m = await evaluate(`(${zeroTouchMetrics})()`), problems = zeroTouchProblems(m, { width, role });
     ensure(!problems.length, problems.join("; "));
   }, { width, theme });
@@ -110,10 +109,10 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
     ensure(!m.writeControls && m.text.includes("38 of 214"), "Read-only lost reads or retained a write");
   }, { width: 800, theme: "dark" });
   for (const noScript of [false, true]) await run(`native-keyboard-${noScript ? "no-js" : "js"}`, populated("operator"), async ({ evaluate, t }) => {
-    await evaluate("(()=>{const d=document.querySelector('.zt-p');d.open=false;d.querySelector('summary').focus();})()");
+    await evaluate("(()=>{const d=document.querySelector('.wzt-p');d.open=false;d.querySelector('summary').focus();})()");
     await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
     await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    ensure(await evaluate("document.querySelector('.zt-p').open"), "Enter did not reveal the project's repository rows");
+    ensure(await evaluate("document.querySelector('.wzt-p').open"), "Enter did not reveal the project's repository rows");
     const controls = await evaluate("(()=>{const links=[...document.querySelectorAll('a[href^=\"/runs/zero-touch?days=\"]')],f=document.querySelector('form[data-action]');return{windows:links.map(a=>a.getAttribute('href')),disabled:f&&[...f.querySelectorAll('button')].every(b=>b.matches(':disabled')),text:document.body.textContent}})()");
     ensure([7, 30, 90].every((n) => controls.windows.some((href) => href === `/runs/zero-touch?days=${n}`)), "Window links do not preserve the closed 7/30/90-day read schema");
     if (noScript) ensure(controls.disabled && controls.text.includes("Reading and navigation work without it."), "No-script writes can submit or their explanation is missing");
@@ -127,11 +126,12 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
     ensure(got.posts.length === 1 && got.posts[0].url === "/api/act/zero-touch-name/preview" && got.posts[0].body.name === "Human browser group" && /^[a-f0-9]{32}$/.test(got.posts[0].body.groupId) && Object.keys(got.posts[0].headers).some((key) => key.toLowerCase() === "x-console-as"), "Keyboard preview lost its exact schema or person binding");
     ensure(got.value === "Human browser group" && !got.href.includes("Human") && got.error.includes("configuration changed"), "A refused preview lost input or exposed it in navigation");
   }, { width: 390, theme: "dark" });
-  await run("native-phone-observations-no-js", populated("operator"), async ({ evaluate, t }) => {
-    await evaluate("document.querySelector('.zt-phone-fixes>summary').focus()");
+  await run("native-phone-folds-no-js", populated("operator"), async ({ evaluate, t }) => {
+    await evaluate("document.querySelector('#p-wzt-rules details.wf-fold>summary').focus()");
     await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
     await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    ensure(await evaluate("(()=>{const d=document.querySelector('.zt-phone-fixes'),s=d.querySelector('summary'),style=getComputedStyle(s);return d.open&&d.querySelectorAll('.zt-fx').length===2&&d.querySelector('.zt-ba').getBoundingClientRect().height>0&&style.outlineStyle!=='none'&&parseFloat(style.outlineWidth)>=2;})()"), "Phone observations are unavailable without JavaScript or keyboard focus is invisible");
+    ensure(await evaluate("(()=>{const d=document.querySelector('#p-wzt-rules details.wf-fold'),style=getComputedStyle(d.querySelector('summary'));return d.open&&d.querySelectorAll('.wzt-cb').length===5&&d.querySelector('.wzt-cb').getBoundingClientRect().height>0&&style.outlineStyle!=='none'&&parseFloat(style.outlineWidth)>=2;})()"), "The causes by project do not open without JavaScript, or keyboard focus is invisible");
+    ensure(await evaluate("document.querySelectorAll('#p-wzt-fixed .wzt-fx>li').length===2&&document.querySelector('#p-wzt-fixed .wzt-ba').getBoundingClientRect().height>0"), "The fixes' before and after are not drawn on a phone");
   }, { width: 390, noScript: true });
   await run("instruction-and-paid-group-preview-schemas", populated("operator"), async ({ evaluate }) => {
     await evaluate(`(()=>{window.__ztPosts=[];const old=window.fetch;window.fetch=(url,init)=>{if(String(url).startsWith('/api/act/')){window.__ztPosts.push({url:String(url),headers:init.headers,body:JSON.parse(init.body)});return Promise.resolve({ok:false,status:409,json:async()=>({error:'The source changed. Reload and preview it again.'})});}return old(url,init);};const f=document.querySelector('form[data-action="zero-touch-instruction"]');f.closest('details').open=true;f.querySelector('[name=sentence]').value='Use the reviewed test command.';f.requestSubmit();})()`);
@@ -149,12 +149,12 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
     ensure(states.filter((s) => !["stale", "refused", "failed"].includes(s.status)).every((s) => !s.button), "An expired, missing or overlong source offers a paid job that cannot work");
   }, { width: 390, theme: "dark" });
   await run("chart-negative-control", populated("operator"), async ({ evaluate }) => {
-    await evaluate("document.querySelectorAll('.zt-cause-label').forEach(e=>e.style.fontSize='2px')");
+    await evaluate("document.querySelectorAll('.wzt-cb text').forEach(e=>e.style.fontSize='2px')");
     const problems = zeroTouchProblems(await evaluate(`(${zeroTouchMetrics})()`), { width: 1440, role: "operator" });
     ensure(problems.includes("Chart count labels are too small or use the wrong foreground"), "The chart negative control was not detected");
   });
   await run("draft-count-negative-control", populated("operator"), async ({ evaluate }) => {
-    await evaluate("document.querySelector('#p-zt-handled .kpi>b').textContent='38'");
+    await evaluate("[...document.querySelectorAll('#p-wzt-numbers .wf-stat')].at(-1).querySelector(':scope>b').textContent='38'");
     const problems = zeroTouchProblems(await evaluate(`(${zeroTouchMetrics})()`), { width: 1440, role: "operator" });
     ensure(problems.includes("The visible draft-answer count, hierarchy or human-touch explanation is wrong"), "A draft count copied from all touches was not detected");
   });

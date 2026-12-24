@@ -962,7 +962,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// it would turn the removal of a date label, a cancel, into "run now". So it ends `deferred-start-pending` with a
 		// record and no comment, and wakes the hold, which reads the item and ends or holds on as the item now says. Free
 		// (one read of the item's index), before anything is held or spent. To run now instead, the date label comes off,
-		// the hold leaves the Waitlists, and then the job label goes on again (docs/wait-for.md).
+		// the hold leaves the console's In line, and then the job label goes on again (docs/wait-for.md).
 		// Issue #1309 part 4: when this job was asked for, as far as it knows alone (its queue time, or a later Start now), and
 		// the one way it ends because another live job carries its request: that time, and every time a request joined THIS
 		// job, go to the other one first (ask-time.mjs), so a job whose item closed is judged by the newest of them. False
@@ -3506,7 +3506,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
-			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
+			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window", { window: resolved.window });
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
 				return resolved.result;
@@ -3564,7 +3564,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			// Issue #1298: the workflow's own dispatcher paused by a person is its own reason, never a pause window.
 			if (resolved.deferUntil && resolved.why === "dispatcher-paused") await deferTo(job, token, resolved.deferUntil, "dispatcher-paused", { dispatcher: resolved.dispatcher });
-			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
+			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window", { window: resolved.window });
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
 				return resolved.result;

@@ -7,8 +7,9 @@
  *   - `artifactFrameHref`: the same file for the console's own frame (`/api/artifact/frame`), text alone;
  *   - `artifactPageHref`: the console's page that frames it (`/runs/kept`), with the console's header around it.
  *
- * `subject` is `{ id }` for a run's file or `{ resident }` for a resident's page. `host` only where another host keeps
- * it, which the routes then ask that host for. Every value is encoded, so a name the manifest admits adds no parameter.
+ * `subject` is `{ id }` for a run's file or `{ resident }` for a resident's page. `host` is the
+ * host whose file it is, read there and nowhere else: always in a link of Runs > Kept pages and of a pin, and where another
+ * host keeps the file in the rest. Without it a page looks in this host's store first. Every value is encoded, so a name the manifest admits adds no parameter.
  */
 import { hrefOf } from "./console/addresses.mjs";
 const queryOf = (subject, name, host) => {

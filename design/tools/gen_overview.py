@@ -354,7 +354,7 @@ CAPS = [("Jobs", "today", 25/40), ("Jobs", "week", 99/200), ("Jobs", "month", 16
 def caps_card():
     body = (f'<div class="capbars">{"".join(capsule(*c) for c in CAPS)}</div>'
             '<p class="keyrow"><span><i class="k tone-ok"></i>Open</span><span><i class="k tone-attention"></i>Soft hold: new jobs wait</span>'
-            '<span><i class="k k--hold"></i>Soft hold line (80%)</span><span>web $ is project:web; sonnet $ is claude-sonnet-5-5</span></p>')
+            '<span>Soft hold line (80%)</span><span>web $ is project:web; sonnet $ is claude-sonnet-5-5</span></p>')
     return card("Caps", body, end=btn("Spend"), sub="percent used", id_="p-caps")
 
 def hosts_card(clear=False):

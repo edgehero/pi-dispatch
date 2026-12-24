@@ -1,12 +1,13 @@
 /**
- * Pin and unpin (issue #1192, the ArtifactStates and OverviewPins cards): a run's kept file or a resident's page on
- * Overview, the same on every console, 8 in all (`INT-ARTIFACT-PINS-KEY`, the worker's `artifact-pins.mjs`). A person
+ * Pin and unpin (issue #1192, the WorkKeptPage card): a run's kept file or a resident's page on
+ * Home, the same on every console, 8 in all (`INT-ARTIFACT-PINS-KEY`, the worker's `artifact-pins.mjs`). A person
  * pins from the console, an agent through `dispatch_artifact_pin`, by this same action; a resident pins its own pages
  * through its worker, never here.
  *
- * THE PREVIEW finds the file where its page would: a run's in the manifest of the host its record names, a resident's in
- * the pages of the host its entry names, so a pin names a file that was kept, with its kind, and the host every console
- * asks for it. It reads the pins too: one already there is no change, and a ninth is refused before a ticket. The write
+ * THE PREVIEW finds the file where its page would: on the host the form names and on no other, since two hosts can each keep
+ * a file of one run, or of one resident, under one name (issue #1271). Where none is named, in this host's store, then on the
+ * host a run's record or a resident's entry names. So a pin names a file that was kept, with its kind, and the host every
+ * console asks for it. It reads the pins too: one already there is no change, and a ninth is refused before a ticket. The write
  * is the worker's one Lua step, so two consoles pinning at seven never make nine, and the answer names what happened
  * since the preview.
  *
@@ -23,10 +24,10 @@ import { residentNameRefusal } from "../residents-view.mjs";
 const NEEDS = Object.freeze(["pins", "fleet"]);
 const SHARED = `shared by people, agents and residents`;
 export const PINS_UNREAD = "the pins could not be read (is Valkey reachable?); nothing was changed";
-/** What a pin's preview says of where it shows, and an unpin's of a resident's hold (the ArtifactStates card's words). */
+/** What a pin's preview says of where it shows, and an unpin's of a resident's hold (issue #1192). */
 export const PIN_EVERY_CONSOLE = "Every console shows it, to every operator and viewer, until someone unpins it";
 export const unpinHoldLine = (resident) => `${resident} pinned it: it may not pin it again for 7 days`;
-export const PINS_FULL = `Overview holds ${ARTIFACT_PINS_MAX} pins, ${SHARED}: unpin one first; nothing was changed`;
+export const PINS_FULL = `Home holds ${ARTIFACT_PINS_MAX} pins, ${SHARED}: unpin one first; nothing was changed`;
 
 /** Who pins: the person's name, or the agent token's, as the audit names them. */
 function whoOf(ctx) {
@@ -55,18 +56,21 @@ async function locate(ctx, s) {
   const fleet = ctx.a.fleet;
   const elsewhere = (host) => ({ refusal: `${host ?? "the host that keeps it"} could not be asked for its files now (it is not running, did not answer or is busy); try again; nothing was changed`, status: 503 });
   if (s.kind === "run") {
-    const run = typeof fleet.runById === "function" ? await fleet.runById(s.subject, { historyHost: s.host }) : null;
+    const self = typeof fleet.selfHost === "function" ? fleet.selfHost() : null;
+    const run = typeof fleet.runById === "function" ? await fleet.runById(s.subject, { historyHost: s.host === self ? null : s.host }) : null;
     const record = run?.record ?? null;
     if (!record) return run?.missing === true ? { refusal: `no run ${s.subject} is kept on this host or in the fleet's run mirror; nothing was changed`, status: 404 } : { refusal: `${s.subject}'s record could not be read now; try again; nothing was changed`, status: 503 };
-    const host = typeof record.host === "string" && WORKER_NAME_RE.test(record.host) ? record.host : s.host;
+    const got = typeof fleet.artifacts === "function" ? await fleet.artifacts(s.subject, record, { ask: true, named: s.host }) : null;
+    // The host that answered: named, or another the reader names, or this one, which it does not name.
+    const host = [s.host, got?.host, self, record.host].find((h) => typeof h === "string" && WORKER_NAME_RE.test(h)) ?? null;
     if (host === null) return { refusal: `${s.subject}'s record names no host, so no console could fetch its files; nothing was changed` };
-    const got = typeof fleet.artifacts === "function" ? await fleet.artifacts(s.subject, record, { ask: true }) : null;
     if (got?.state === "elsewhere") return elsewhere(got.host ?? host);
     if (got?.state === "expired") return { refusal: `${host} removed ${s.subject}'s files after its retention; nothing was changed`, status: 404 };
     const file = got?.state === "kept" ? got.files.find((f) => f.name === s.name) : null;
     // Issue #1405: a pin shows a file to every viewer, and a file the run's request named is an operator's alone.
     const operators = !file && (got?.requestFiles ?? []).some((f) => f.name === s.name);
     if (operators && got.requestUnread === true) return { refusal: `${s.subject}'s request could not be read, so only an operator sees the files it kept, and ${s.name} is not pinned; nothing was changed`, status: 409 };
+    if (operators && got.requestDoubt !== undefined) return { refusal: `${s.subject}'s request shows images, and nothing says which of the files kept on ${host} they are, so only an operator sees them, and ${s.name} is not pinned; nothing was changed`, status: 409 };
     if (operators) return { refusal: `${s.name} is part of a request, which only an operator sees, so it is not pinned; nothing was changed`, status: 409 };
     if (!file) return got?.state === "unreadable" ? { refusal: `${s.subject}'s files could not be read on ${host}; nothing was changed`, status: 503 } : { refusal: `${s.subject} kept no file named ${s.name}; nothing was changed`, status: 404 };
     return { host, type: file.type };
@@ -74,8 +78,8 @@ async function locate(ctx, s) {
   const block = ctx.a.residents?.block?.();
   const entry = block && !block.unreadable && !block.invalid ? block.entries?.[s.subject] : null;
   if (!entry) return { refusal: `no resident is named ${s.subject} in the triggers file read here; nothing was changed`, status: 404 };
-  const host = typeof entry.worker === "string" ? entry.worker : s.host;
-  const got = typeof fleet.residentPages === "function" ? await fleet.residentPages(s.subject, host, { ask: true }) : null;
+  const host = s.host ?? (typeof entry.worker === "string" ? entry.worker : null);
+  const got = typeof fleet.residentPages === "function" ? await fleet.residentPages(s.subject, host, { ask: true, named: s.host !== null }) : null;
   if (got?.state === "elsewhere") return elsewhere(got.host ?? host);
   const file = got?.state === "kept" ? got.files.find((f) => f.name === s.name) : null;
   if (!file) return got?.state === "unreadable" ? { refusal: `${s.subject}'s pages could not be read; nothing was changed`, status: 503 } : { refusal: `${s.subject} keeps no page named ${s.name}; nothing was changed`, status: 404 };
@@ -100,13 +104,13 @@ export const PIN_ACTIONS = [
       const id = artifactPinId(pin);
       const read = await ctx.a.pins.read();
       if (read.unread) return { refusal: PINS_UNREAD, status: 503, state: "valkey" };
-      if (read.pins.some((p) => p.id === id)) return { unchanged: `${s.name} is already pinned to Overview; nothing was changed` };
+      if (read.pins.some((p) => p.id === id)) return { unchanged: `${s.name} is already pinned to Home; nothing was changed` };
       if (read.pins.length >= ARTIFACT_PINS_MAX) return { refusal: PINS_FULL, status: 409 };
       return {
         target: id,
         payload: { pin },
         summary: [
-          `Pin ${s.name}, ${whose(pin)} on ${pin.host}, to Overview`,
+          `Pin ${s.name}, ${whose(pin)} on ${pin.host}, to Home`,
           PIN_EVERY_CONSOLE,
           pin.kind === "resident" ? `It follows ${pin.subject}'s latest copy of ${s.name}` : `It is that one file; once ${pin.host}'s retention removes it, the pin says it is no longer kept`,
           pin.type === "text/plain" ? "A page or text is drawn in the sealed frame, 150 pixels high" : pin.type.startsWith("image/") ? "An image is drawn small" : "Anything else is a download",
@@ -120,7 +124,7 @@ export const PIN_ACTIONS = [
       const answer = await ctx.a.pins.add(pin);
       if (answer === "added") return { ok: true };
       if (answer === "exists") return { invalid: `${pin.name} was pinned since the preview; nothing was changed` };
-      if (answer === "full") return { invalid: `Overview filled up since the preview (${ARTIFACT_PINS_MAX} pins, ${SHARED}): unpin one first; nothing was changed` };
+      if (answer === "full") return { invalid: `Home filled up since the preview (${ARTIFACT_PINS_MAX} pins, ${SHARED}): unpin one first; nothing was changed` };
       return { invalid: `the pin was not written (${answer}); nothing was changed` };
     },
   },
@@ -137,14 +141,14 @@ export const PIN_ACTIONS = [
       const read = await ctx.a.pins.read();
       if (read.unread) return { refusal: PINS_UNREAD, status: 503, state: "valkey" };
       const pin = read.pins.find((p) => p.id === id);
-      if (!pin) return { unchanged: `${name} is not pinned to Overview; nothing was changed` };
+      if (!pin) return { unchanged: `${name} is not pinned to Home; nothing was changed` };
       const holds = pin.by.role === "resident" && roleOf(ctx) === "operator";
       return {
         target: id,
         payload: { pin: { kind: pin.kind, host: pin.host, subject: pin.subject, name: pin.name, type: pin.type }, hold: holds },
         summary: [
           `Unpin ${pin.name}, ${whose(pin)} on ${pin.host}`,
-          "It leaves Overview on every console; the file itself is not touched",
+          "It leaves Home on every console; the file itself is not touched",
           ...(holds ? [unpinHoldLine(pin.subject)] : []),
           "Audited as artifact-unpin",
         ],
@@ -166,7 +170,7 @@ export const PIN_WRITE_RULES = {
     undo: (out) => `Unpin ${out.payload.pin.name}`,
     inverse: (out) => ({ action: "artifact-unpin", body: { pin: out.target } }),
     confirmLabel: () => "Pin it",
-    done: (out) => `Pinned ${out.payload.pin.name} to Overview`,
+    done: (out) => `Pinned ${out.payload.pin.name} to Home`,
   },
   "artifact-unpin": {
     fields: ["pin"],

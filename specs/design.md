@@ -5737,7 +5737,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     for it and disqualifying for a trigger. Reachability, and now lifetime, are per-surface decisions.
   - **The injection boundary holds by placement, not by filtering.** Raw container `.log` output is
     untrusted agent-adjacent text and **never enters LLM context** — only the fixed-enum, PII-free `.json`
-    run records may; the `.log` is overlay-viewer-only. The LIVE_TAIL view **preserves** exactly this
+    run records may; the `.log` is shown in the overlay viewer and, since #1360, to an operator on the console who asked
+    (`INT-CONSOLE-RUN-LOG`). The LIVE_TAIL view **preserves** exactly this
     boundary: the injected `deps.tailLog` seam renders `.log` bytes in-overlay only — never a tool result,
     never model context — and the USED_API surface stays the three pi members, because `tailLog` is an
     internal overlay dependency injected through the existing `custom` seam, not a pi member. The live
@@ -5993,7 +5994,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     `DES-JOB-OUTBOX-CHAINING` canonised applies symmetrically here, so the browser view is a written
     artifact and refresh is the page reloading a re-written file, never a connection.
   - *Raw `.log` bytes in the insights page* (written for the static export, and as true of the console's page), the `.log` is untrusted, PII-bearing text whose boundary
-    is placement (overlay-viewer-only), not filtering; an escaped copy in a durable file outside the
+    is placement (overlay-viewer-only; since #1360 also one operator's route that keeps nothing, `DES-OPERATOR-CONSOLE`),
+    not filtering; an escaped copy in a durable file outside the
     overlay would trade that structural defence for an HTML-escaping promise, the one trade this
     design refuses everywhere else.
   - **SUPERSEDED by `DES-OPERATOR-CONSOLE` (issue #640)** for the web panel, kept as written: the console is a web
@@ -10860,7 +10862,13 @@ What became of a run's work is read from the forge in a few looks that a worker 
   handle is registered with the worker's shutdown (`DES-WATCHERS-CLOSE-WITH-THE-WORKER`) — the exact
   `triggers.json` machinery (shared validator, atomic write, keep-last-good-on-bad-edit). The predicate
   `pauseUntilMs` and its timezone helpers are pure and injected-`now` testable; timezones use the built-in
-  `Intl` (a one-pass offset correction, DST-correct outside the ~1h transition seam).
+  `Intl`. AMENDED 2026-12-23 (#1587): the end is the first minute after `now` at which the zone's clock shows a time outside the
+  window (`windowEndAt`). Where the offset at that end is not the one at `now`, the minute of the change is looked up: the
+  window ends there if the change takes the clock out of it, and is asked again from there if not. It was one offset
+  correction, an hour out near a change either way. AMENDED 2026-12-23 (#1586): a dispatcher's decision and a workflow's step
+  ask `pauseHoldOfEverything`, the `"*"` windows alone, since a job with no scope is under no window; REJECTED: letting `"*"`
+  match a job with no scope in `pauseWindowApplies`, which would hold a council and a merge grant's review, steps of work
+  already let in.
 - **Why**:
   - **Defer, not drop.** A `{ outcome: "policy" }` return (the existing refusal shape) would *drop* the job —
     fine for over-budget, wrong for "pause then run after": a github issue job has no re-trigger, so dropping
@@ -17877,7 +17885,7 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   - **Code evidence**: worker/src/backend-openshell.mjs -> stageRun (`at.facts`), collectRun (`withFacts`);
     worker/src/index.mjs -> carryLiveSkip (`openshellRan`); worker/src/run-history.mjs -> recordedOpenshell,
     OPENSHELL_RULE_HOSTS_MAX, buildRecord; admin/src/read-model.mjs -> recordOpenshell, openshellCountsText,
-    openshellHostsText, modelRunRecord; admin/src/console/panels/run.mjs -> openshellRows; admin/src/dashboard.ts ->
+    openshellHostsText, modelRunRecord; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts ->
     renderRunDetail; worker/test/run-record-openshell.test.mjs, backend-openshell.test.mjs,
     backend-openshell-bind.test.mjs; admin/test/secret-profiles-view.test.mjs; .github/scripts/openshell-conformance.mjs,
     openshell-bind-conformance.mjs.
@@ -18111,11 +18119,11 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **AMENDED 2026-12-03 (#1192), a kept file inside the console.** `/runs/kept?id=` or `?resident=`, with `name` and an
   optional `host` (the file route's own query, held to its rules before any read), draws one kept file inside the
   console: its name as the title, whose it is, its host, size and time under it, Back to the run or the resident, and
-  Download for the bare file; one panel, `p-artifact`, a strip saying what this console's two settings allow and the
+  Download for the bare file; one panel, `p-wkp-page` (with three more from the WorkKeptPage card since #1360), a strip saying what this console's two settings allow and the
   frame, or the image, or why there is nothing to draw (`ARTIFACT_PAGE_STATES`). Not live: it reads the manifest once
   (another host asked once, as a run page's first draw does) and no tick asks again. A viewer's page is an operator's;
   an agent token is refused the page as the file. The Artifacts card and the Pages card open text here, an image and
-  any other file as before. Its rules are the ArtifactPage card's, copied intact (`artifact-css.mjs`).
+  any other file as before. Its rules were the ArtifactPage card's, and are the bundle's since #1360.
   AMENDED again the same day, a page's buttons: the page posts a message, and the console's own script (one `message`
   listener, the frame known by `source`) goes where an `{open, id}` names or opens an `{action, body}`'s own preview
   above the frame, naming the page in `x-pi-dispatch-asked-by` (`page-ask.mjs`), which the bar's first line and the
@@ -18202,9 +18210,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   earlier worker with no channel also gives) is `elsewhere` with `why: "no-answer"`, and a busy host, asked once more
   after 100 ms where the page has time, is `why: "busy"`. `ARTIFACT_STATES` stays the five, and the card says why in
   plain words and links each file with `&host=`. The route (`/api/artifact`) takes an optional single `host` in the
-  worker-name charset. Order: the agent refusal first (nothing read, nothing asked), then this host's file
-  (`artifactFile`, unchanged), then, only where this host's store does not hold the run or the file and `host` names a
-  live host other than this one, `hostArtifactFile`: the entry (name, type, size, sha256) from the manifest the
+  worker-name charset. Order: the agent refusal first (nothing read, nothing asked), then the store of the host the request
+  names and of no other (AMENDED 2026-12-23, #1271; before, this host's store was read first whatever `host` said): this
+  host's file (`artifactFile`) for its own name or none, `hostArtifactFile` for a live host other than this one: the entry (name, type, size, sha256) from the manifest the
   console asked for and the channel validated, looked up by the request's name, so no chunk's reply sets a header; one
   transfer; chunk 0, and only then `artifactHeaders` (so `ARTIFACT_CSP` and the inline rule are untouched); each chunk
   held to its offset and to `min(ARTIFACTS_CHUNK_BYTES, size - offset)` bytes and `last` exactly at the end; a running
@@ -18471,7 +18479,7 @@ unreadable evidence remains unknown, and all bounds are named rather than hiding
 
 - **Sandbox paths (#771)**: Operators may see explicitly configured deployment and executable paths in Fleet sandbox mapping editors/exports and constructed terminal command boxes. This exception exists so the person can inspect exactly what Enter will run. It does not admit paths to viewer output, unrelated page regions, telemetry or audit rows.
 
-- **Extension (#771)**: `outLink`'s HTTP(S)-only rule has one checked exception: the canonical opener URL from `opener-protocol.mjs`. Generic custom schemes remain refused. The Sandboxes tab and all sandbox commands, links, preparation results and live-shell observations are operator-only across pages, panels, APIs and streams. The console only reads publications and submits confirmed requests; it never invokes a runtime or starts a shell. Shared commands serve Run, Host, Trigger and Sandboxes pages. The visual system remains generator-first, with a SandboxesScreen ledger and Built status. Its WebSocket rejection remains in force; the separate-origin gateway exception is recorded below.
+- **Extension (#771)**: `outLink`'s HTTP(S)-only rule has one checked exception: the canonical opener URL from `opener-protocol.mjs` (since #1360 with at most one checked port). Generic custom schemes remain refused. The Sandboxes tab and all sandbox commands, links, preparation results and live-shell observations are operator-only across pages, panels, APIs and streams. The console only reads publications and submits confirmed requests; it never invokes a runtime or starts a shell. Shared commands serve Run, Host, Trigger and Sandboxes pages. The visual system remains generator-first, with a SandboxesScreen ledger and Built status (WorkSandboxes since #1360). Its WebSocket rejection remains in force; the separate-origin gateway exception is recorded below.
 
 - **Adopted gateway exception (#754, decision before implementation)**: `OQ-050` admits the separate process in
   `DES-SANDBOX-GATEWAY-ATTACH-ONLY`. The console may own a person-only launch intent, same-token step-up and bounded
@@ -19118,7 +19126,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   only in a detail view, never in a list, and never in a viewer's `/api/state`. The audit page is operator only,
   because its rows name people, session digests and refused hostnames. A test walks every page as a viewer with
   hostile fixture values. #641 showed no transcript and no `.log`; #643 adds the live transcript on the run page,
-  under the same rule (below). No page shows a `.log`.
+  under the same rule (below). No page's own markup holds a line of a `.log`; since #1360 an ended run's page has a button
+  that asks for its end (`INT-CONSOLE-RUN-LOG`).
 - **The live transcript** (issue #643, `REQ-LIVE-TRANSCRIPT`, `DES-LIVE-TRANSCRIPT-STREAM`): the run page
   (`/run?id=`) gains a "Live transcript" section for the operator role. A viewer sees a sentence that transcripts are
   shown to operators only, and nothing of the stream. A run with no stream says it is not published, expired or not
@@ -19287,7 +19296,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     lookup.
 - **The run page leads with its outcome** (AMENDED 2026-10-22, #710 PR 3, `REQ-OPERATOR-CONSOLE-SCREENS` (c),
   `REQ-OPERATOR-CONSOLE-ACTIONS` (e) and (l)):
-  - **The banner** (`runOutcome`, `p-outcome`, first in `PAGE_PANELS.run`): the outcome word and tone (`words.mjs`), the
+  - **The banner** (its parts are the state card, why it was refused and Outcome since #1360; the words are as they were): the outcome word and tone (`words.mjs`), the
     catalog's sentence (`explainReason`, `why` picking the variant), its next step and a link to the reason's heading.
     The link goes to the repository's `docs/reasons.md` on its forge, on `main` (`DOCS_ROOT`, a test holds it to
     `worker/package.json`'s repository URL). REJECTED: a docs page served by the console (it serves none, and its other
@@ -19976,7 +19985,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   secretProfilesView, resolverRootsStatus, realPathOrNull, SECRET_RESOLVE_REASONS, PROFILE_SOURCE_TEXT,
   PROFILE_ROOTS_TEXT, secretProfileFacts, renderSecretProfilesView, recordOpenshell, recordSecretsProfile, hostRowOf,
   modelRunRecord; admin/src/write-plans.mjs -> resolverRootsJudgement; admin/src/console/panels/config.mjs ->
-  profileUse; admin/src/console/panels/run.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
+  profileUse; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
   renderRunDetail; admin/src/secrets-command.ts;
   admin/test/secret-profiles-view.test.mjs.
 - **Remembered devices (ADDED 2026-11-08, #849).** Two credentials, because the alternative fails: a durable `pdc_session` would be wiped by a second deployment on loopback (cookies ignore ports, and its 303 clears any well-formed unknown cookie) and by
@@ -20440,6 +20449,145 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     health line beside it needs a fleet read on every page that today reads only a count (#1360 brings that read).
     REJECTED: a System item among the sidebar's eight (the card draws System as the group's heading); copying the panels
     into new renderers now (#1360 redraws them from the card).
+  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` draws the WorkSystem card's seven panels from the
+    reads the holding page made, and the five renderers it borrowed (`overviewWaiting`, `overviewActive`, `overviewCaps`,
+    `overviewWaitlists`, `overviewHosts`) and the waitlist bar are gone. ONE LIST OF PROBLEMS: Needs a look draws `healthOf`,
+    the list Home's health line counts, and the page judges no host itself. WHEN THE NEXT PAUSE WINDOW STARTS is
+    `windowStartAfter` in the worker's `pause-windows` leaf, and when one that is on ends is `pauseRunEnd`, which follows a
+    scope's windows that meet. Both ask `windowEndAt`, by which the worker holds a job, minute against minute, so a zone, a day
+    and a clock change cannot be read two ways. ONE READING OF THE WINDOWS: the state's sentence and Scheduled next take a pause
+    that is on, its words and its end from `pausesOf`, so the head never says Running over a pause the page lists; a person's
+    pause of a queue and no worker online lead before a window. FOLDS THAT DO NOT HOLD THE PAGE: an open fold keeps a live panel from being swapped, since
+    a person may be typing in it; System's folds hold buttons only and are most of the page, so each is marked `data-live-fold`,
+    is swapped, and stays open by its title. THE SOFT HOLD'S LINE stands on the deployment's job counts alone, where the worker
+    refuses from it. Departures from the card: the sentence counts jobs, a fold is titled in the worker's words for a wait, and a
+    limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
+    health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
+    open fold, which left the machines as they were for as long as one was open.
+  - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws the
+    WorkRuns card over the models the page had; `panels/kept.mjs` the WorkKeptPages card; `panels/artifact.mjs` the
+    WorkKeptPage card. Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules are gone. MORE FILTERS IS A
+    `<details>`: it folds and opens without the script, where the phone's Filters button needed it. ALL EIGHT COLUMNS STAND AT
+    EVERY WIDTH, since flow and model, host and venue, and cost, tokens and cap share a cell each, so there is no set of
+    columns left out below a breakpoint. THE QUESTION GROUPS BESIDE THE RUNS ARE READ ONCE A PAGE, never on a tick, as a
+    host's capacity history is: the read folds two weeks of history, and its failure is said on its own card and does not take
+    Live from the page. THE KEPT LIST IS ASKED FOR AND NOT STORED (`fleet.keptFiles`): each host sends its own first page
+    behind one cursor (`{at, run | resident, name}`), so the first page of them all is in what they sent; two hosts' files the
+    cursor cannot tell apart stand on one page; reads of one page at one time are shared, an operator's apart from anyone
+    else's, since a host makes one list at a time. A HOST LOOKS AT EVERY FOLDER'S TIME BEFORE IT READS ONE, since a directory
+    gives its names in no order of time: a bound on names alone could leave the newest out and call them the oldest. Measured
+    over 100,000 empty folders on a laptop whose SSD had read them before: 0.55 to 0.68 seconds with stalls of the loop of 18 to 22 ms,
+    six lists in a row, another file read beside them waiting 1.4 ms at most and a ping 7 ms; 0.9 to 1.1 seconds and 9 ms at a load of 12 to
+    16; and, with the deadline below, 0.56 to 0.62 seconds and 20 to 24 ms at a load of 13. The first list after the disk had let go
+    of them looked for its whole 2.5 seconds, took 2.9 and said that any file may be missing. So 100,000 is the bound, with
+    2.5 seconds beside it. A LIST ENDS INSIDE ITS READER'S FIVE SECONDS with what was read, where a slow disk was never listed.
+    A disk call that never returns cannot be taken back in this process, and a list each time would have hung one more of
+    its four file threads, so later lists go past the path that hangs and none is made with two open. REJECTED: a thread or a process of
+    its own for the list, which could be ended, for a disk that is broken for every job on that host as well. A TIME STILL TO
+    COME SORTS LAST by the reader's clock and is not drawn, since a host once set to the year 9999 topped every list. REJECTED:
+    clamping it to now, which draws a time that never was. A LINK THAT NAMES A HOST IS ABOUT THAT HOST'S FILE, where the
+    page read its own store first: a run tried again on another host keeps files on both. A KEPT PAGE OPENS WITHOUT ITS
+    RUN'S RECORD: files can outlive it, and the manifest's mark, written with the file, then says alone who may open one. Where
+    there is a record it has its say too, and doubt falls to operators (`INT-ARTIFACTS-STORE-CONTRACT`, "Two hosts, one run").
+    With the record gone the page's pin has nothing to go by, so it has none, and Back leads to Kept pages, since the run's page would be empty. THE QUESTION GROUPS' STEPS SHARE FOUR SECONDS
+    (`RUNS_ASKS_READ_MS`), what the page's other reads take where Valkey does not answer.
+    Departures from the cards: Host for the cards' machine, the console's word;
+    an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
+    manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
+    names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **The page of a run that still goes on, from its card (AMENDED 2026-12-24, #1360).** `panels/run-live.mjs` draws it, over
+    `runStateOf`, which answers with ONE KEY of `run-states.mjs`'s table: the page asks which state it is in once, and the head, the
+    card at the top and every panel go by that answer. THE TABLE HOLDS NO SENTENCE ANOTHER LIST HAS: a wait's words are `wait-words.mjs`'s, a
+    refusal's the catalog's, a chat's `CHAT_REFUSALS`'; it adds the title, the action and what no list says. What is known first is said
+    first: a run at work, one in line, a record that could not be read, a job that ended elsewhere, a place that could not be read, and
+    only then that there is no such run. A run the waiting list holds is in line, also where the queue could not be asked. REJECTED: a
+    page of its own for each state, which an open page could not turn into; the last state as the fall-back, which said "it asks a
+    person" of a recovery whose id could not be named (so that one is named by its own reason).
+    THE STATE CARD IS LEFT OUT WHERE A PANEL SAYS IT BETTER: a run at work leads with Progress, one that asks with its request
+    (`panels/request.mjs`, the task's own part), one refused with its cause. WHY IT WAS REFUSED IS EVERY ROLE'S: Fleet
+    shows a viewer the same hosts and doctor results; the forms and the commands stay an operator's, and the pill goes by its reads for every role.
+    THE LATER TRY: an infra retry keeps the id, so a record can be an earlier try's. The try that works now is read from the live
+    facts, also where a record exists. The transcript stands beside the page, so the old card with its last lines is gone and `#p-tail` leads
+    to it. Departures from the card: "Started by" goes by the ended page's rule over the id and the automation's row, and says what
+    is known only at the end, and what waits for #1308 names its issue.
+    A SANDBOX THAT WAITS (AMENDED 2026-12-24, #1567) is read by the run (`questionPause.ofRun`, a recovery by the run it recovers), and is
+    this run's only while its job is active and the question's generation is the wait's (`runPauseOf`). It is asked before every other state,
+    since its job reads active and its progress is written on by its worker while nothing in it moves; so the last word is never later than
+    the moment it paused. An answer that was sent and not taken is a state of its own, `sent`: the question's own answering job says it, and
+    no worker does. The words and the two buttons are `pause-part.mjs`'s, which the task's page and Sandboxes draw too, and a closed one's `stopped`
+    names a Cancel beside a worker's stop, since the worker writes both as that. Whether pi-dispatch is paused is not read here: the worker's own
+    `hold` says it. THE LIST ON SANDBOXES (`paused-sandboxes.mjs`) JOINS TWO SOURCES, for neither is whole: the open questions, which lose one as
+    soon as it is answered, and the hosts' rows (`w` of `jobs`), which know no question. A read is spent first on what a host names, so the
+    bound cuts what waits least likely. REJECTED: an index of waiting sandboxes, a third place that could disagree with those two.
+    A question closed with no answer while its sandbox still waits is `ending`, on both: every state but `open` was taken for answered,
+    which told whoever withdrew one that pi goes on with their answer.
+    A RUN THAT WAITS FOR ITS MACHINE (AMENDED 2026-12-24, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`) has not ended either, though its job reads
+    failed: `waitsForMachine` goes by the record's `hostWait` and by the queue's own row, which the page's read of its job now carries
+    (`machineWait`). The row alone says that a person cancelled it, and a machine that is away does not write that down: then the run is
+    over, and can go again elsewhere. Run again and Fork are refused while it waits, by the planners too: BOTH started a second paid run beside the
+    one that comes by itself, after a line in the preview that a job like it was in line.
+  - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
+    and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
+    `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
+    of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
+    is old the moment it is drawn. `readForkPoints` also asks for the first point's files, kept 30 seconds, since a list of points
+    does not tell that the files under them are gone. One later point whose own files are damaged is still only refused by its
+    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text, sender's name or
+    delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
+    what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
+    REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
+    AFTER ITS REVIEW: that a run goes on is the planners' too (`goesOnRefusal`), since a page that hides a form refuses nobody. A
+    queue that answered is believed over a progress key, because a worker that died leaves a key that never says it ended for up
+    to 7 days, and nothing would then start from that run; the key counts where the queue did not answer. AN ANSWER IS PLANNED AGAIN AT
+    CONFIRM and not only compared: the worker asks a question's record before it runs a fresh-mode answer (`decideQuestionPickup`),
+    and asks none before it resumes a saved conversation, where only the session's own parked mark is read, which a withdrawal
+    leaves. So an answer queued after its question closed would resume and be paid for. The add then takes one job per ask, held by
+    the queue until that job ends or is taken out: REJECTED, a second read right before the add, which two Confirms can both pass.
+    RESIDUAL: a question withdrawn while the answer to a saved conversation already waits in line is still answered by it, unless
+    the answer is withdrawn too.
+  - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
+    `panels/run-parts.mjs` what both pages of a run share, `panels/run-live.mjs` the page of every other run,
+    `panels/run.mjs` the task's work and review, which both draw,
+    `panels/run-actions.mjs` what a person can do to one.
+    ONE PANEL SET SERVES BOTH, as since #747: the panels of the page that is not drawn are there and empty, so a live update that
+    brings the record swaps the page with no reload. ONE RULE SAYS ENDED (`runEnded`), asked by every panel, the head and the
+    transcript's fold: the record alone does not do, since an infra retry keeps the id and a recovery goes on under its own. A
+    queue that could not be read does not hold the page back, since a record is written only at an end; Outcome then says that
+    the queue could not be read. THE HEAD'S CRUMBS, TITLE AND BUTTONS ARE PANELS, since they change as the run ends. The transcript's box
+    stands in What pi did's frame and outside its panel, so no update touches it. A fact is said once in full: Outcome says what came of
+    the task, the side what it took. Departures from the card: the sidebar lights Runs, since the address is Runs'; the question,
+    the workspace, the merge gate and Actions stand on the page, which the card does not draw, and Run again leads to Actions,
+    whose preview says the cost. THE PAGE SAYS WHAT THE RECORD HOLDS: a key that is null did not apply, one that is not there reads
+    "not recorded", and what started a run comes from the record or its id alone (`starterText`, `cronRunOf`), so a scheduled run never
+    reads as a person's. THE LATEST CAUSE FIRST, THE ROW LAST: the worker writes the automation's row on every task, drive, follow-up,
+    answer and recovery, whose settings it runs with, and an answer's run and a recovery keep who made the task; the row asked first hid
+    all of them. A test draws the sentence of every start from the worker's own builders through `buildRecord`, and fails for a queue builder it does not name. A refusal that kept its count slot (`endedBeforeContainer`) offers no workspace, shell or chat. This work's cost is a
+    viewer's as the card has it; the banner names what is not. A transcript that stood open while the run ended stays open, where a
+    reload draws it folded: a reader is not shut out of what they read. The bar's line is at 70% of the job's cap, where the agent is warned: a run's cap has no soft
+    hold.
+    - **The raw log.** Read on a press, never drawn with the page, so no page's data, stream or chat read can carry it, by
+      construction and not by a filter. THIS MACHINE'S FILE ALONE (`OQ-044`). THE CONSOLE BLANKS OUT MORE THAN THE TERMINAL
+      DOES, since whoever reads in a terminal holds the machine: it reads the deployment's `.env` for the values at each request,
+      because the console's own environment holds none of its provider keys. That was measured: over the real program a deployment's
+      model key passed while only the console's environment was asked. WHAT IT LOOKS FOR IS THE WORKER'S LIST (`deploymentSecretValues`, beside
+      `secretValuesOf`), so what a deployment hands its jobs (`PI_FORWARD_ENV`) is a secret on both sides, whatever it is called. A `.env` that cannot be read
+      shows no log; one that is not there shows the log and says, with it, that the deployment's keys are not known. WHAT IS TAKEN OUT IS SAID: an
+      answer that lost a character is never called all of it. A key with one of its lines missing takes only a key's lines with it, since the words
+      alone, in a grep's output, took the whole log away. REJECTED: asking the worker of another machine, which would
+      put raw output on Valkey; an audit row, which transcripts and kept files do not write either; refusing it on a read-only
+      console, whose promise is that nothing can be changed there.
+  - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the WorkSandboxes card with the shared
+    stylesheet alone (`sandbox-css.mjs` is gone). WHAT CAN BE DONE WITH A WORKSPACE STANDS IN ONE PLACE, the card its row opens
+    (`?id=&host=`): the old page had a picker, and drew each workspace's command and pin in its row as well. The list keeps the
+    one act a row is for. A ROW A SHELL STANDS ON SAYS ATTACH, since a second open is refused by the host. THE PORT IS LEFT OUT OF
+    THE LIVE DATA'S KEY (`dataQueryOf`): it chooses what is said of a workspace that is read already. The page the browser
+    gateway sends a person to draws its shells first and wide (`SANDBOX_CHOOSE_LAYOUT`). Departures from the card: Host for the
+    card's machine; the kept list names no task, since a host publishes none, and the opened workspace takes it from its run's
+    record. NOT READ IS A MARK, NOT A SENTENCE
+    (`sandboxHostsUnread`, and `shellsShort` for the browser terminals): the readers answer a file they cannot use in words of
+    their own, and a rule that looked for "could not be read" in them left the pill Live over a target called "not set". A
+    fixture answers through the real reader for the same reason. REJECTED: publishing the task with the inventory, which would put a forge's reference on a key every client of
+    Valkey reads, for a word the record holds.
   - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
     columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
     draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
@@ -21793,12 +21941,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   4a, `REQ-OPERATOR-CONSOLE-SCREENS` (b), (d) and (p), `REQ-CONSOLE-SECURITY` (l) and (n); the RunsScreen, RunsPhone,
   DataTable and ParkedPhone cards).** The two screens left the legacy layer: `LEGACY_PAGES` is run, insights, fleet and
   config.
-  - **The filters are the first panel, never the title bar.** The RunsScreen card draws its filters in the page's title
+  - **The filters are the first panel, never the title bar.** The card of #737 drew its filters in the page's title
     bar, and the title bar is the frame's static markup (`shell.mjs`), which no live swap reaches, while the project
-    chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are
-    `p-filters`, the first panel, directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
-    filtered view is a link and every control works without the script; the script only folds it on a phone
-    (`data-collapsible`, the toggle drawn `hidden data-reveal`), holds it as a form in use while a field is focused,
+    chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are the first panel
+    (`p-wrs-find` since #1360), directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
+    filtered view is a link and every control works without the script; the script holds it as a form in use while a field is focused,
     typed in or a list is chosen, for either role and on a read-only console, since the panel is swapped whenever its
     counts change, and on a submit leaves out the fields that are empty (each disabled while the browser reads the
     form, enabled a tick later), so the address names only the filters in use. A changed field holds its panel until
@@ -21812,33 +21959,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     one for the page, and a viewer's or a read-only console's filter bar has no preview to close. Apply is the controls'
     height, `--control-h`, and the row stands on its bottom edge,
     where bundle.css centred it and drew the button 38 px high, 8 px above the lists' pills.
-  - **The runs table on a desktop is the card's, one line a cell, with one breakpoint** (`runs-css.mjs`,
-    `RUNS_TABLE`). The RunsScreen card draws every cell on one line, and bundle.css let a model or a flow break at its
-    hyphens ("claude-/sonnet-/5-5" stood three lines high in a 71 px column), so on a desktop every cell but the
-    outcome's sentence and the target's stays on one line. A value of no fixed length is a box of its own, as wide as
-    the value up to a bound and broken inside itself past it (at a hyphen first), so a long one grows its own row and no
-    other: a scheduler's `repeat:<trigger>:<slot>` made the Job column 282 px wide for every row, and a 64-character
-    host on one line widened the table by 221 px at 1,440. A job id's box is at most `RUNS_TABLE.idMaxCh` (22)
-    characters of the code face, not the card's Job column of about 12: 22 hold a forge delivery's id (`gh-` and a GUID,
-    39 to 42 characters, `-r2` for a replica) in two lines, where 12 broke it into four or five and made its row about
-    103 px high for 66. A host, a flow or a model is a `.val` box (`panels/runs.mjs` `valueCell`) of at most
-    `RUNS_TABLE.valueMaxCh` (20) characters, which holds the card's values (`build3`, `claude-sonnet-5-5`) on their
-    line. The Ended cell was the time alone under its day's row, since the date and the zone repeated on every row made
-    the cell 179 px for the card's 69, and it, not the id, made the rows high; AMENDED 2026-12-15 (#1325) it is an age
-    ("26m ago", `endedHtml`), by the one time rule, after the status slot's own narrow column. With it, the fixture's runs at 1,440 px
-    stand in one-line rows but a few (45 of a page's 50 at 22 characters, 46 at 12), a median of 47 px. With every
-    column the fixture's runs need a table of about 1,365 px in the macOS font and 1,404 px in DejaVu Sans, which
-    scrolled sideways by 136 px in a
-    1,280 px window, so below the card's own width (`RUNS_TABLE.allMin`, 1,440 px) a desktop leaves out the five columns
-    a phone does (flow, venue, model, tokens and job cap, which the kit marks `hide-phone` on the head as on the cells,
-    and the run page shows), and the table is about 935 px. ONE breakpoint, the card's own width, with the phone's set
-    of columns below it, so a desktop draws one of the two tables the cards draw. What it leaves, measured and accepted:
-    in DejaVu Sans, CI's font, at exactly 1,440 px with every column shown, the table scrolls 12 px sideways inside its
-    own box (`tbl-wrap`), while the page itself does not scroll; and a 60-character host, broken inside its `.val`
-    box, still widens the Host column for every row (to 188 px), so there the table scrolls 21 px inside the same box,
-    the page again not scrolling. On a phone the RunsPhone card labels the host and the
-    cost alone, so a column whose phone label is "" writes no `data-l` (`kit.tbl`), and no page rule
-    switches a label off.
+  - **The runs table** was the RunsScreen card's, one line a cell with one breakpoint, until #1360 drew the WorkRuns card's
+    ("Runs, the kept pages and a kept page from their cards", above). A value of no fixed length still stands in a box of its
+    own, broken inside itself, so a long one grows its own row and no other.
   - **The last 24 hours cost no read** (`runsWindow()`, `runsWindowOf`): one fold of the wide window the fleet reader
     already caches for `parkedCount` and the snapshot (`wideRuns`, 15 s), so the summary, the project chips and the
     lists' values add nothing to a tick; the list itself still pages through the whole history (`readRunsPage`). What it
@@ -21971,18 +22094,17 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     admin/src/words.mjs (`REASON_WORDS`' `says`, `outcomeWord`, `OUTCOME_KEYS`, `outcomeKey`, `OUTCOME_KEY_WORDS`,
     `recordReason`, `NO_REASON_FAILED`, `RECORD_REASON_RE`, `capitalised`), admin/src/run-filter.mjs
     (`RUN_FILTER_FIELDS`, `RUN_OUTCOME_VALUES`, `runMatches`, `runVenueOf`, `triggerValueOf`),
-    admin/src/console/panels/runs.mjs (`runsFilters`, `runsSummary`, `runsTable`, their models and sentences,
-    `endedHtml`, `valueCell`),
+    admin/src/console/panels/runs.mjs (`runsFind`, `runsList`, `runsTable`, their models and sentences,
+    `endedHtml`),
     admin/src/console/panels/parked.mjs (`requestWays`, `parkedCheckRows`, `PARKED_CHECKS_MAX` and the sentences),
-    admin/src/console/panels/common.mjs (`outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
+    admin/src/console/panels/common.mjs (`outcomeParts`, `outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
     REASON), admin/src/console/live.mjs and admin/src/console/run-api.mjs (the leaf's pattern),
-    admin/src/console/kit.mjs (`searchPill`, `filterToggle`, `fpill`, `fchip`, `chipRow`, `sumStrip`, `questionCard`,
+    admin/src/console/kit.mjs (`searchPill`, `fpill`, `fchip`, `questionCard`,
     `answerForm`, `textarea`'s `maxlength`, `tbl`'s group rows, `SEARCH_ID`, `RESERVED_IDS`),
-    admin/src/console/runs-css.mjs (`RUNS_CSS`, `RUNS_TABLE`, its `idMaxCh` and `valueMaxCh`),
     admin/src/console/parked-css.mjs (`QCARD_CSS`),
     admin/src/console/page-css.mjs (`PAGE_CSS`, `TOP_BAR.searchRoom`, `ERROR_CSS`), admin/src/console/shell.mjs
     (`SEARCH_HREF`, the Search button, `frameHtml`'s `here`, the held note's template on every live page),
-    admin/src/console/script.mjs (the search focus, `foldBars`, `inUse` and `picked`, `keepFocus`'s toggle, a filter
+    admin/src/console/script.mjs (the search focus, `inUse` and `picked`, `keepFocus`'s toggle, a filter
     bar's submit), admin/src/console/error-pages.mjs (`no-run`),
     admin/src/console/pages.mjs (`PAGE_PANELS`, `LEGACY_PAGES`, `PAGE_READS`, `loadPageData`'s `runsWindow`,
     `parkedChecks`, one lookup question and its reads run together, `formsDrawn`, `runPlacesOf`, `renderPage`),
@@ -22276,7 +22398,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   launch/render-images.mjs (rendered `docs/images/insights-view.png` from the console page until #846, and since #752, with
   `--console`, any golden at 1440 and 375 in both themes through `launch/console-render.mjs`). Since #647:
   admin/src/console/run-api.mjs (`getRun`, `runDocument`, `chatFactsOf`, `safeRunOf`, `parseRunQuery`), panels.mjs
-  (`runChat`, `steerForms` and `chatDrawsSteer`, since #737 in panels/run.mjs, and `parkedAnswerForm`, in
+  (`runChat`, `messageForm` (`steerForms` until #1360) and `chatDrawsSteer`, since #1360 in panels/run-actions.mjs, and `parkedAnswerForm`, in
   panels/common.mjs), pages.mjs (the `chat` read), server.mjs (the
   `/api/run` route, `format`), transcript.mjs (`transcriptEntryJson`), live.mjs (per-format entries, the parked
   `jobId`), admin/src/read-model.mjs (`forgeTargetOf`, `readJobStatus`, the fleet reader's `jobStatus`).
@@ -22403,6 +22525,12 @@ file is the last problem, after every one the card orders. No golden draws it: t
        e-mail address is left alone. And the password inside a URL-shaped secret value (a forwarded proxy) is a value
        of its own, raw and percent-decoded, so a tool printing it without its URL (`curl -U user:password`) is caught.
        The `Authorization` header rule also takes a quoted credential after its scheme and a header with no scheme.
+     - **Every rule is linear in the text (AMENDED 2026-12-24, #1360).** The userinfo rule asked for the whole scheme before `://` and the
+       schemeless `Authorization` rule for the end of its credential, so one long line of `a.` or of `authorization:` was read again from each of its
+       characters: 256 KB held the process for 19 and 12 seconds. The first asks for the scheme's last character now, so a scheme of any length still
+       loses its userinfo, and the second takes a run of 1,024 characters or more whole. Found on the raw log's route; the live
+       transcript, whose text an agent writes, uses the same redactor and gains as much. The job image's copy
+       (`image/runner/src/repository-secrets.mjs`) is the same, and a test times each on 256 KB of its worst cases.
      - A match becomes `[redacted]`. Redaction runs on an entry's WHOLE text when the entry is queued, before any cut,
        so no cut can split a secret; a redactor that throws drops that entry rather than publish its raw text.
   5. **Escaping and caps.** After redaction every text has its control and bidi characters written out as
@@ -22876,7 +23004,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   worker/src/image-preflight.mjs (`PROGRESS_STEPS_CAPABILITY`), worker/src/start.mjs, image/runner/src/progress-steps.mjs,
   image/runner/src/report-progress.mjs, image/runner/run-job.mjs, image/Dockerfile, image/verify-image.sh,
   image/runner/test/fixtures/progress-steps-smoke.mjs, admin/src/read-model.mjs (`withDeclaredSteps`, `modelRunRecord`), admin/src/skill-steps-words.mjs,
-  admin/src/console/panels/run.mjs (`declaredSteps`).
+  admin/src/console/panels/run-parts.mjs (`declaredSteps`).
 
 ## DES-SKILLS-PAGE
 
@@ -22997,7 +23125,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   constants), worker/src/live-transcript.mjs (`makeLiveTranscriptOpener`'s `toolLogTtlMs`, `contentText`, `skillNoteOf`),
   worker/src/start.mjs (`mirrorWindowMs`), admin/src/read-model.mjs (`readToolLog`, `parseToolLog`, the fleet reader's
   `toolLog`, `readSkillsUsedMany`), admin/src/console/pages.mjs (`toolLogRead`, the project read),
-  admin/src/console/panels/run.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
+  admin/src/console/panels/run-ended.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
   (`projectSkillsUsedRow`), admin/src/console/run-api.mjs (`toolLogOf`), admin/src/project-view.mjs (the window's
   `jobIds`).
 
@@ -23554,7 +23682,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   (`admin/src/console/wait-words.mjs`) turns a waiting row and what the page already read (the scoped limits, the parsed
   pause windows, the subscription connections, the triggers, the reader's role) into parts, never html: the worker's
   sentence, what holds the job, when that frees up, and what a person can do (a page, or a command on a host). The console
-  draws the parts as html, the cancel preview and the fleet chat as text, so the Overview's In line and Waitlists, Fleet's
+  draws the parts as html, the cancel preview and the fleet chat as text, so the System page's In line, Fleet's
   Delayed card, the host page, the timeline, a queued job's run page and the preview cannot drift. A table keyed by
   every reason in `DEFER_WHYS` says each one's phrase, whether it clears by itself and its levers, so a new reason must
   say them before it ships. A reference that resolves to nothing in the page's copy of a file says so ("a limit row no
@@ -23987,6 +24115,31 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL
 
+- **A port in the link (AMENDED 2026-12-23, #1360).** The link gains one optional field, `publish`, on the open verb. It is a
+  NUMBER AND NEVER AN ARGUMENT: `worker/src/sandbox-publish.mjs` reads a port or two, gives the one way to write them, and is
+  the single rule the console, the opener's builder, the opener's parser and the host's CLI each apply. A field holding
+  `80 --network host`, an address, a range or a protocol is no port there, so nothing of what was typed reaches an argv but the
+  digits the rule wrote. THE PARSER HOLDS THE WHOLE LINK TO ONE SHAPE and to the bytes the builder would write, so a second
+  `publish`, one on attach, `03000` or another field refuses the link. That is also why an earlier opener cannot drop the port
+  and open without it: its pattern ends after the host. Checked against v5.8.1's own pattern. It then opens no terminal; on
+  Linux, where the desktop runs the handler with no window, nothing is seen, so the page and the upgrade notes say to install the
+  opener again rather than that it will say so.
+  - **The console decides on what the host published, and not known is a no** (`admin/src/sandbox-port.mjs`): a link that the
+    host would refuse is not drawn, and the reason stands where the port was typed. It cannot see whether a port is taken, or the
+    policy a prepared workspace was prepared under, and says that the host checks them.
+  - **The host asks whether the port is taken** by listening on `127.0.0.1` at it for a moment (`hostPortInUse`), before a network or
+    a container and after a `--pin`, which stays. REJECTED: asking before the pin, which stands above the look for a running
+    shell, so a running shell's own published port would read as a port in use. Only "address in use" is a yes, and any other failure leaves the answer to the runtime. Measured on macOS: a
+    listener on `127.0.0.1` is seen, one on every address is not, since macOS lets both stand. Not measured on Linux.
+  - **A server on the shell's own loopback is not reached** (measured on docker 27.4.0: an empty reply, where one on `0.0.0.0`
+    answered; not measured on podman), so the preview and the docs say to start it on `0.0.0.0` inside the shell. The bind on the
+    host does not change.
+  - REJECTED: the port as a preview the server writes down, since the preview then needs a record of what is only a link; a
+    link that opens at once from the field, which leaves no place to say whose `127.0.0.1` it is; publishing on a shell that is
+    open, which no runtime can do; a switch that turns the egress policy off for one shell, which would be a way round it from a
+    browser; and the console carrying the port to the person's computer, which would put it on the path of what the shell
+    serves. An SSH forward is the person's own, so the page gives its command.
+
 - **As built (#771)**: The per-user opener imports a versioned Fleet mapping into a protected local file. The scheme handler validates before opening a terminal helper. That helper shows the full argv and waits for Enter, then spawns the constructed argv; it does not evaluate shell input. SSH uses absolute Node/CLI paths and explicit deployment loading. A separate `pi-sandbox-prepare@<host>` BullMQ control worker reuses lock/retry machinery but never enters paid `pi-jobs` processing, run history or budget/slot ledgers. Prepared IDs reconcile against immutable request/manifest fingerprints. The session monitor binds lease and End to a nonce and immutable runtime container ID, survives detach and owns eventual guarded network cleanup. Existing host telemetry supplies one cached inventory projection, additionally published with a bounded lifetime for offline-host evidence. No new zero-touch cause is introduced.
 
 - **Status**: **BUILT** (2026-10-30, issue #771), implementing `REQ-SANDBOX-FROM-THE-CONSOLE`.
@@ -24121,7 +24274,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
   ticket. A narrow console-only append action respects the instruction tool prohibition. The fix stores a typed
   occurrence predicate and safe change metadata, not question or instruction text. Compare equal elapsed spans and
   state coverage and run exposure; untouched refusals and unanswered repeated questions still count.
-- **Presentation**: the on-demand Zero touch tab uses the three published cards, native project disclosure and GET
+- **Presentation**: the on-demand Zero touch tab uses the WorkZeroTouch card (since #1360; the three cards of #770 before),
+  one markup for a wide page and a phone, native project disclosure and GET
   window/scope navigation. Viewer projection happens before rendering. No question or model-written name reaches a
   list, panel, generic tool result or state API. #771 and #772 remain separate, with honest deferred dispositions.
   AMENDED 2026-11-21 (#962): the report has a third state, `not-started`, beside `ready` and `unavailable`. A touch
@@ -28712,6 +28866,18 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1360, System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System from its card": one list of problems with Home, the next pause window from the worker's own leaf, folds that do not hold a live page, where the soft hold's line stands, the departures from the card and what was rejected. **`DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` AMENDED**, Presentation: the WorkZeroTouch card in place of the three. **UNCHANGED, checked**: `INT-CONSOLE-EVENT-STREAM` (System is live as it was, Zero touch is not), `DES-WORK-LANES`. |
+| 2026-12-23 (#1360, the review of System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the next pause and the end of one that is on both ask `windowEndAt` (`windowStartAfter`, `pauseRunEnd`), so near a clock change the page names the minute the worker holds from. A number tile on the page's own ground is white in whatever frame its panel stands, as the cards draw it: Zero touch's and Dispatchers'. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (when the worker holds a job and to when). |
+| 2026-12-23 (#1360, System's sentence under a pause window) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the state's sentence and Scheduled next read the pause windows once (`pausesOf`). REJECTED: a line of Home's health for it, since Home's head says no fleet state. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (a window defers a job at pickup by its repository or folder; a job with neither is under none). |
+| 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Runs, the kept pages and a kept page from their cards": the fold in place of a scripted toggle, the eight columns at every width, the question groups read once a page, how the hosts' lists are merged, the departures from the cards and what was rejected; the bullets of #737 PR 4a on the filters and the table point to it. **UNCHANGED, checked**: `DES-FORGE-JOB-ARTIFACTS` (what is kept, for how long, and the frame), `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` (the groups are read as Zero touch reads them, and hold how many questions their runs asked). |
+| 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": a host looks at every folder's time before it reads one, with what that was measured to take; a kept page opens without its run's record; the question groups' steps share four seconds. |
+| 2026-12-23 (#1360, #1271, the second review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": what a list over 100,000 folders was measured to take, by both who measured and under which conditions; that a list ends in time, and what a disk that never answers costs; a time still to come; a link is about the host it names; Back without a record. **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: the file route's order, the named host in place of this host's store first. |
+| 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |
+| 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
+| 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
+| 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
+| 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |
+| 2026-12-24 (#1360, the page of a run that still goes on) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The page of a run that still goes on, from its card": one key for the state, a table that holds no sentence another list has, the order in which a state is told, whose the refusal's facts are, the later try, and what was rejected. The bullet on an ended run no longer says where the other page's code is, and the outcome banner's names its parts. **UNCHANGED, checked**: `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` is asked nothing new (the page reads what the queue and the records say). |
 | 2026-12-23 (#1308, what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` NEW**: a record beside the run's, looks that wait in a set of their own, what the lab measured of merges and reverts on GitHub and Forgejo, and what is not seen. **`DES-WORK-RECORD-LOOK` AMENDED**, NEW bullet: it reads what the outcome needs, and drops an older record's ETag once. **UNCHANGED, checked**: `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-STORE-VERSION-WHEN-NEEDED` (new keys and a new job kind at a version no release has; four fields an earlier reader passes over). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`DES-EGRESS-LISTS-IN-THE-GRANT` NEW**: the lists of a job in its grant file, the question asked so that a broken helper refuses, the proof before spend, the log on a tmpfs, the measurements and what was not measured. **`DES-PRIVATE-ENDPOINT-GRANTS` AMENDED**: what else its file holds, and `queue-size` 1024. **UNCHANGED, checked**: `DES-OPENSHELL-VENUE` (its policy gains the added hosts and loses the blocked ones; a block inside a wildcard cannot be written there and refuses as before, `openshell-egress-untranslatable`), `DES-STORE-VERSION-WHEN-NEEDED`. |
@@ -28719,7 +28885,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` NEW** and **`DES-HOST-FAULT-IS-NOT-THE-TASKS` NEW**, with what the lab measured of Docker, BullMQ and a full disk. **`DES-RETENTION-SWEEPS-ON-A-TIMER` AMENDED**: the images on its tick, and what a low disk removes beside it. |
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: the marks in bytes of each disk with what happens on a small one, a plan before each image, missing is unread, two deployments on one Docker, measuring without the job image, the rest after a cleaning, and a hold that outlives its worker. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: proof before a second run, the question before the record, keys of one job, and a person's cancel. |
 | 2026-12-23 (#1422, after the second look of both reviews) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: one rule keeps the hold under the clean-up mark, `unmeasured` ends no hold, and what a deployment uses is said again as its files change. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: a signal is proof only while the runtime does not answer, a container that outlived its client is the fault itself (closes about ten seconds in which the queue retried without proof), Podman's own stop is proof, and one shared question says whether a waiting job is live. |
-| 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: the ids of finished deliveries and a waiting job's duplicate window go along with a retirement, an MCP server's sign-in is bound to the machine that holds it, and the fields of files that name a machine are held to the table. **UNCHANGED, checked**: `DES-MCP-HOST-SIGN-IN` (its grant is bound to the host's name, which is why a rename is refused). |
@@ -28742,4 +28907,12 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "What else of the task is open". **`DES-PROTECTED-CHANGE` UNCHANGED, checked**. |
 | 2026-12-24 (#1364, the Assistant) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "The Assistant": one tree for two renderers, a card from the planner as the tool is called, why nine writes always ask, the cost by the meter's difference, ⌘K. |
 | 2026-12-24 (#1589, #1590, #1585, #1535, #1543) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that a To do's hold falls back to its preview's question as its report does. The browser checks share one click, which presses again only where the press landed beside the control, and one page load, tried again only where the console never got the request, owes no answer and leaves Chrome a connection to ask with (`.github/scripts/browser-input.mjs`, proven against a real Chrome before they run). **UNCHANGED, checked**: an automation's Delete, whose rules a starter's Undo now follows. |
+| 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, its redactor: two rules took time with the square of a line's length, and are linear now; the live transcript, the raw log and the job image's copy gain alike. What is redacted is otherwise UNCHANGED, checked: the userinfo rule takes a scheme of any look too. **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": the page says what the record holds and no more, what started a run, what a viewer's banner names, and what of a raw log is blanked out and said. |
+| 2026-12-24 (#1360, an ended run's page, after its recheck) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": what started a run is asked of the latest cause first and of the automation's row last. `DES-LIVE-TRANSCRIPT-STREAM` is UNCHANGED, checked. |
+| 2026-12-24 (#1360, the close-out of System, Runs and their pages) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: eleven old cards left `design/legacy` with their generators, and the stylesheet lost the rules of the folded filter bar and of the hold line's key, which nothing drew. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: where the parts are drawn, why the page asks the planners' own judgements, what it still leaves to the preview, the departures from the card, and what was rejected. Two citations follow functions that moved to `panels/run-actions.mjs`. |
+| 2026-12-24 (#1360, the close-out of a run's page) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: the fourteen old cards of a run's page left `design/legacy` with their generators, and the stylesheet lost the old Workspace row's rules, the old outcome banner's and a transcript's fork button's, which nothing drew. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on what a person can do to a run: why the rule that a run goes on is the planners', when the progress key counts and when the queue is believed over it, why an answer is planned again at Confirm, and the residual of an answer to a saved conversation whose question is withdrawn while it waits. `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: a fork still has an id, a branch and a session of its own. |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
+| 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |

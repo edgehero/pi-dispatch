@@ -57,9 +57,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "resident-pause": rule("unattended", "A pause stops a resident and spends nothing.", "dispatch_resident_pause"),
   "resident-resume": rule("confirm", "Resuming starts a resident from its current entry, and it may spend again.", "dispatch_resident_resume"),
   "resident-restart": rule("confirm", "Restarting stops a resident and starts it again from its current entry, in a new segment that may spend.", "dispatch_resident_restart"),
-  // Issue #1192: a pin changes what Overview shows first, to everyone, and spends nothing; the owner's decision lets
+  // Issue #1192: a pin changes what Home shows first, to everyone, and spends nothing; the owner's decision lets
   // fleet agents pin and unpin as people do, 8 in all.
-  "artifact-pin": rule("unattended", "A pin changes what Overview shows first and spends nothing.", "dispatch_artifact_pin"),
+  "artifact-pin": rule("unattended", "A pin changes what Home shows first and spends nothing.", "dispatch_artifact_pin"),
   "model-pool-check": rule("person", "A paid call to each model in a pool is started by a person, from Models."),
   // Issue #1097: a dispatcher's pause and resume are a person's, the owner's decision: a pause stops its decisions and
   // spends nothing, a resume lets it spend again.
@@ -69,12 +69,12 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "workflow-pause": rule("person", "A workflow dispatcher's workflow is paused by a person, from its page."),
   "workflow-resume": rule("person", "A workflow's steps, which spend, are resumed by a person, from its page."),
   "workflow-cancel": rule("person", "A workflow is cancelled by a person, from its page: its checkpoint is deleted and cannot be brought back."),
-  "artifact-unpin": rule("unattended", "An unpin takes a pin off Overview and touches no file.", "dispatch_artifact_unpin"),
+  "artifact-unpin": rule("unattended", "An unpin takes a pin off Home and touches no file.", "dispatch_artifact_unpin"),
   "cancel-active": rule("unattended", "Cancellation stops work without widening its authority.", "dispatch_cancel"),
   "cancel-queued": rule("unattended", "Removal prevents a queued start.", "dispatch_cancel"),
   // Issues #1336 and #1337: a person's levers on a wait. Start now skips a date or a wait check someone chose, and starts a
   // run that may spend; a cleared cooldown sends jobs back to a provider that refused them. The agent names the page.
-  "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or Waitlists."),
+  "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or the System page's In line."),
   "cooldown-clear": rule("person", "Sending jobs back to a model that failed is a person's choice, on Models."),
   "cancel-held": rule("unattended", "Removal prevents a held start.", "dispatch_cancel", "dispatch_wait_cancel"),
   "cancel-all-held": rule("unattended", "Removal prevents held starts.", "dispatch_cancel"),

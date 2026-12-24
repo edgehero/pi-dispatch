@@ -18,22 +18,15 @@
  * It imports no worker module itself: the html builder, the kit and the page table, all console modules. The page
  * table is read inside the functions only, never at load, since `pages.mjs` reaches this module back through the shell.
  */
-import { capitalised, SAYS_NOTHING_CHANGED, stopped } from "../words.mjs";
+import { capitalised, plural, SAYS_NOTHING_CHANGED, stopped } from "../words.mjs";
 import { hasControls } from "../panel.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { PAGES } from "./pages.mjs";
 import { resolverPathShown } from "./secrets-privacy.mjs";
 
-/**
- * A count with the words that agree with it, "1 job" or "3 jobs", "1 job waits" or "3 jobs wait", never "job(s)"
- * (issue #737: the design's copy rules). ONE RULE for every count a bar, a banner or an action's sentence
- * says: the count and every word whose form follows it (the noun, and a verb after it) are one call, so a sentence
- * cannot pair "1" with "wait" or "0" with "window". `many` defaults to `one` with an "s", which serves a bare noun; a
- * phrase with a verb names both forms. The read model's `plural` is the same rule for nouns; the console's modules
- * import no read-model code, so they share this one (`actions.mjs` re-exports it).
- */
-export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The count rule of every sentence here (`words.mjs`), re-exported where it always was. */
+export { plural };
 
 /** A sentence with its full stop: as it is when it already ends with one (or with ? or !), else with "." added. */
 

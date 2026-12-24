@@ -246,8 +246,11 @@ time and its progress counts from the run's progress key, as it stood when the w
 after the job was queued. With progress off, the key gone, or a key an earlier attempt left (a recovery that died
 before writing its own), its `startedAt` is empty rather than the time the queue noticed the stall.
 
-On the console, the page of an attempt that was continued shows that attempt's own progress and a link to the
-recovery job ("This run continues as ..."); the recovery's page shows the run's live progress.
+On the console, the page of the lost attempt says "Recovering" and leads to the recovery job. An operator's **Recovery** card,
+on both pages, draws the attempts on one line with their checkpoints: how many were written, failed and skipped, which one
+the run went on from, which recovery this is of the most it may have, how many calls were replayed, interrupted or not
+started, and what each attempt cost. The recovery's page shows the run's live progress
+([console.md](console.md#the-page-of-a-run-that-still-goes-on)).
 
 ## How it is checked
 

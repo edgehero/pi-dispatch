@@ -547,6 +547,11 @@ test("a confirm the write refuses gives its card back; one whose outcome is not 
   assert.equal(refused.status, 409);
   assert.equal((await c.chat.answerCard(c.person, c.conv, "call_r")).sent, false, "nothing was written: the card may be tried again");
   assert.deepEqual(await c.chat.answeredThrough({ run: "gh-c1" }), { run: null, question: null, questions: {} });
+  // Valkey did not answer before anything was sent (issue #1360): the same card goes again once it does.
+  c.setEnqueue(async () => ({ unreachable: "the question's record could not be read" }));
+  const unread = await c.send("/api/act/parked-answer/preview", { cookie: op, body: v.body, asked: answerAskedBy(c.conv, "call_r") });
+  assert.equal((await c.send("/api/act/parked-answer/confirm", { cookie: op, body: { ticket: unread.json.ticket } })).status, 503);
+  assert.equal((await c.chat.answerCard(c.person, c.conv, "call_r")).sent, false, "nothing was sent: the card may be tried again");
   // Sent and not confirmed (a partial answer): the card stays taken.
   c.setEnqueue(async () => ({ invalid: "the queue took the answer and did not confirm it", partial: true }));
   const again = await c.send("/api/act/parked-answer/preview", { cookie: op, body: v.body, asked: answerAskedBy(c.conv, "call_r") });

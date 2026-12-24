@@ -117,7 +117,7 @@ test("merge mode on the console: the merged outcome, the identity and the merge 
 	const refused = mergeGateRows({ outcome: "left", reason: "merge-refused", facts: { identity: "missing", merge: "merge-refused" } });
 	assert.equal(refused.find(([label]) => label === "The merge identity")[2], false);
 	assert.equal(refused.find(([label]) => label === "The forge merged it")[1], "Refused by the forge");
-	const { runMergeGate } = await import("../src/console/panels/run.mjs");
+	const { runMergeGate } = await import("../src/console/panels/run-live.mjs");
 	const text = String(runMergeGate({ data: { mergeGate: { outcome: "merged", reason: null, head: "a".repeat(40), pullRequest: 5, at: 1, facts: { identity: "held", merge: "merged" } } } }));
 	assert.match(text, /Merged by the gate, with the merge identity/);
 	assert.match(text, /The merge identity/);
