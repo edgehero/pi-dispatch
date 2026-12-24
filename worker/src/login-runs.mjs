@@ -57,17 +57,15 @@ export function makeElsewhere({ redis, readFleet = async () => null, reserveGran
 
 /**
  * The lists of next logins of `machine`, `{ provider: [id] }`, as its file says them now: this host's own, another one's from what it
- * publishes. Null where that cannot be told. A machine that publishes nothing has no connections file while it is there, and no list
- * with it; one that is away says nothing.
+ * publishes. None where that machine says nothing: it has no connections file, is away, or has another name now. Null where what
+ * it says, or Valkey, cannot be read.
  */
-export function makeListsOf({ redis, host, auth, readFleet = async () => null }) {
+export function makeListsOf({ redis, host, auth }) {
 	const ids = (lists) => Object.fromEntries(Object.entries(lists ?? {}).map(([provider, list]) => [provider, list.logins]));
 	return async function listsOf(machine) {
 		if (machine === host || machine === null) return ids(await auth.next?.());
 		const said = (await readSubscriptionStatus(redis, [machine]).catch(() => null))?.hosts?.[machine] ?? null;
-		if (said === null || Object.keys(said.logins).length > 0) return said === null ? null : said.next ?? {};
-		const fleet = await Promise.resolve().then(readFleet).catch(() => null);
-		return (fleet?.hosts ?? []).some((one) => one?.name === machine && Number(one.staleMs) <= ROUTE_FRESH_MS) ? {} : null;
+		return said === null ? null : said.next ?? {};
 	};
 }
 
@@ -77,7 +75,7 @@ export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async
 export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, runtime = null, reserveGranted, now = Date.now, log = () => {} }) {
 	const loginSource = makeLoginSource({
 		redis, projects, now, host,
-		listsOf: makeListsOf({ redis, host, auth, readFleet }),
+		listsOf: makeListsOf({ redis, host, auth }),
 		findLogins: makeFindLogins({ triggersPath, log }),
 		sourceOf: makeSourceOf({ approvals, questions, readParkedInfo }),
 		defaults: () => auth.defaults(),

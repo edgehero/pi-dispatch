@@ -257,7 +257,7 @@ test("the list is asked again until a container starts: off, without its terms o
 		["taken away there", async ({ one }) => { delete one.policy.next; await publishSubscriptionStatus(one.redis, "h", one.runtime); }, null],
 		["that machine has no logins any more", async ({ one }) => { one.redis.store.delete(subscriptionStatusKey("h")); }, null],
 		["what that machine says cannot be read", async ({ one }) => { one.redis.store.set(subscriptionStatusKey("h"), "{"); }, "wait"],
-		["that machine is away", async ({ one, two }) => { one.redis.store.delete(subscriptionStatusKey("h")); two.fleet = two.fleet.filter((row) => row.name !== "h"); }, "wait"],
+		["that machine is away, or has another name", async ({ one, two }) => { one.redis.store.delete(subscriptionStatusKey("h")); two.fleet = two.fleet.filter((row) => row.name !== "h"); }, null],
 	]) {
 		const both = await twoMachines();
 		await both.one.full("chatgpt-a");

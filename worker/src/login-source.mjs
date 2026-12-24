@@ -39,7 +39,7 @@ const over = (under, map) => ({ ...under, ...(map ?? {}) });
  * that wrote it, `moved` what the list of next logins took it from while no container was asked for. `goesOnWith` in place of
  * `sourceOf`, null for new work, for a job whose conversation is known now (`makeSettleLogins`): its own pin is not asked then.
  *
- * `listsOf(host)` the lists of next logins of a machine, `{ provider: [id] }`, null where they cannot be read.
+ * `listsOf(host)` the lists of next logins of a machine, `{ provider: [id] }`, none where it says nothing, null where that cannot be read.
  */
 export function makeLoginSource({ redis, findLogins, projects = () => [], sourceOf = async () => null, defaults = async () => null, host = null, listsOf = async () => ({}), now = Date.now }) {
 	/** The pin of `runId`, its three bad answers turned into the pickup's. */
@@ -70,7 +70,8 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 	/**
 	 * What becomes of a move to a next login (login-next.mjs) while its job had no container: it stands where the job, asked again,
 	 * would start on the login it was moved from, and the list of the machine that moved it still holds both. Else the job is what
-	 * it is without it. Another machine's default is its own, so a move away from a default is compared there by that word alone.
+	 * it is without it, also where that machine says nothing any more (away, retired, renamed): a job that waited for a name nobody has
+	 * would wait for ever. Another machine's default is its own, so a move away from a default is compared there by that word alone.
 	 */
 	async function movedOf(pin, decided) {
 		if (decided.pinned || decided.goesOn) return decided;
