@@ -77,6 +77,9 @@ export async function healthWorld(t, { sources = { "web-health": sourceOf() }, t
 		}
 	};
 	world.state = async (id = "sec", source = "web-health") => (await store.read(source)).get(id) ?? null;
+	/** What said it can run a probe is no longer alive: its marks ran out, which Valkey counts by its own clock. */
+	world.marks = () => redis.keys("health:able:*");
+	world.hostsGone = async () => { const keys = await world.marks(); if (keys.length > 0) await redis.del(...keys); };
 	world.issue = (n = 1) => world.forge.get(n) ?? null;
 	t.after(async () => { first.close(); await wipe(); redis.disconnect(); });
 	return world;

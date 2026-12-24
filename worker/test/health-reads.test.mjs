@@ -102,8 +102,10 @@ test("nothing found under a label that is not there is unknown, and 0 where it i
 
 test("Forgejo: a label is looked for in the repository and then in its organization, each to its end", async () => {
 	const page = (path) => Number(/[?&]page=(\d+)/.exec(path)[1]);
-	const forge = ({ repo = [], org = [] }) => rest((path) => {
-		if (path.includes("/issues?")) return [];
+	const asked = [];
+	const forge = ({ repo = [], org = [], items = [] }) => rest((path) => {
+		if (path.includes("/issues?state=open")) return [];
+		if (path.includes("/issues?state=all&labels=bug&")) { asked.push(path); return (items[page(path) - 1] ?? []).map((name) => ({ labels: [{ name }] })); }
 		const list = path.startsWith("/orgs/") ? org : repo;
 		if (list instanceof Error) throw list;
 		return (list[page(path) - 1] ?? []).map((name) => ({ name }));
@@ -112,8 +114,16 @@ test("Forgejo: a label is looked for in the repository and then in its organizat
 	assert.deepEqual(await answer({ repo: [["a", "b"], ["bug"]] }), { value: 0 }, "a short page is no last one");
 	assert.deepEqual(await answer({ repo: [["a"]], org: [["bug"]] }), { value: 0 });
 	assert.deepEqual(await answer({ repo: [["Bug"]], org: refused(404) }), { unknown: "no-label" }, "a person's repository has no organization");
-	await assert.rejects(answer({ repo: [["a"]], org: refused(403) }), { status: 403 });
-	await assert.rejects(answer({ repo: Array(30).fill(["a"]) }), /labels/, "a list that was cut proves nothing");
+	await assert.rejects(answer({ repo: [["a"]], org: refused(500) }), { status: 500 });
+	assert.deepEqual(await answer({ repo: Array(30).fill(["a"]) }), { unknown: "label-unread" }, "a list that was cut proves nothing");
+	assert.equal(asked.length, 0, "and no item is read where the lists were");
+	// The token docs/forgejo.md asks for may not read an organization's labels: an item that has it says it is there.
+	const org = refused(403);
+	assert.deepEqual(await answer({ org, items: [["a"], ["b", "bug"]] }), { value: 0 }, "any item, open or closed");
+	assert.deepEqual(await answer({ org, items: [["a"], ["Bug"]] }), { unknown: "no-label" }, "every item was read and none has it");
+	asked.length = 0;
+	assert.deepEqual(await answer({ org, items: Array(30).fill(["a"]) }), { unknown: "label-unread" }, "more items than are read");
+	assert.equal(asked.length, HEALTH_PAGES);
 });
 
 test("a time before 1970 is no time: a failed check's is left out, and an item with one is no answer", async () => {

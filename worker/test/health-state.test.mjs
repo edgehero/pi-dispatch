@@ -101,17 +101,17 @@ test("a forge that gives no real time moves no clock: the year 1, 1970 and none 
 });
 
 test("every reason a measurement answers is one a page shows", () => {
-	for (const reason of ["forge-unreadable", "probe-timeout", "probe-invalid", "probe-unknown", "no-label", "count-cut", "checks-pending", "no-checks", "not-in-project", "not-measured"]) {
+	for (const reason of ["forge-unreadable", "probe-timeout", "probe-invalid", "probe-unknown", "no-label", "label-unread", "count-cut", "checks-pending", "no-checks", "not-in-project", "not-measured"]) {
 		assert.ok(HEALTH_UNKNOWN_REASONS.includes(reason), reason);
 		const [state] = life(open, [[0, { unknown: reason }]]);
 		assert.equal(readHealthState(state, open, { now: T0, intervalMinutes: 30 }).reason, reason);
 	}
-	assert.equal(HEALTH_UNKNOWN_REASONS.length, 10, "a new one is added to the loop above and to docs/watch.md");
+	assert.equal(HEALTH_UNKNOWN_REASONS.length, 11, "a new one is added to the loop above and to docs/watch.md");
 	const doc = readFileSync(new URL("../../docs/watch.md", import.meta.url), "utf8");
 	for (const reason of HEALTH_UNKNOWN_REASONS) assert.ok(doc.includes(`| \`${reason}\` |`), `docs/watch.md explains ${reason}`);
 });
 
-test("only the time between two looks that both met the target counts: running checks stop the count and do not undo it", () => {
+test("the time between two looks that both met the target counts, over one look at running checks and not over two, and those undo nothing", () => {
 	const covered = (s) => coveredMs(s, { now: s.at, intervalMinutes: 30 }) / MIN;
 	const wait = { waiting: "checks-pending" };
 	const looks = [[0, { red: false }], [30, { red: false }], [60, wait], [90, wait], [120, wait], [150, { red: false }], [180, { red: false }]];
@@ -119,7 +119,16 @@ test("only the time between two looks that both met the target counts: running c
 	const ends = life(ci, [[0, { red: false }], ...[30, 60, 90, 120, 150, 180].map((at) => [at, wait]), [210, { red: false }]]);
 	assert.equal(covered(ends.at(-1)), 0, "two green looks three and a half hours apart prove nothing of the time between");
 	const red = life(ci, [[0, { red: true, since: null }], [30, { red: true, since: null }], [60, wait], [90, { red: true, since: null }]]);
-	assert.deepEqual(red.map(covered), [0, 30, 30, 30], "red within its limit is met, and running checks say nothing there either");
+	assert.deepEqual(red.map(covered), [0, 30, 30, 90], "red within its limit is met, and one look at running checks parts no pair there either");
+	const twice = life(ci, [[0, { red: true, since: null }], [30, wait], [60, wait], [90, { red: true, since: null }]]);
+	assert.equal(covered(twice.at(-1)), 0, "and two do");
+	// A branch that is pushed to all day: green and running in turn is a branch that stays green.
+	const busy = life(ci, Array.from({ length: 49 }, (_, i) => [i * 30, i % 2 === 0 ? { red: false } : wait]));
+	assert.deepEqual([covered(busy.at(-1)), covered(busy.at(-2))], [1440, 1380]);
+	const unread = life(ci, [[0, { red: false }], [30, wait], [60, { red: false }], [90, { unknown: "forge-unreadable" }], [120, { red: false }], [150, wait], [180, { red: false }]]);
+	assert.deepEqual(unread.map(covered), [0, 0, 60, 0, 0, 0, 60], "an unknown starts it again");
+	const [, , , missed] = life(ci, [[0, { red: false }], [30, wait], [60, { red: false }], [120, { red: false }]]);
+	assert.equal(covered(missed), 0, "a missed look starts it again");
 	const [, , lost] = life(ci, [[0, { red: false }], [30, wait], [110, wait]]);
 	assert.equal(lost.state, "unknown");
 });

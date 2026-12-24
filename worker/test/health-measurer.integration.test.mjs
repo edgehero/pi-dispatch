@@ -7,6 +7,7 @@ import { watchFingerprint } from "../src/watch-contract.mjs";
 import { makeWatchIssuePublisher } from "../src/watch-issue.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { healthFinding, healthSlot, HEALTH_PROBE_GRACE_MS } from "../src/health-measurer.mjs";
+import { HEALTH_ABLE_MS } from "../src/health-state.mjs";
 import { MIN, healthWorld, ruleOf, skip, sourceOf, targetOf } from "./helpers/health-world.mjs";
 
 const off = () => ({ value: 3 });
@@ -179,6 +180,7 @@ test("a host without the probe leaves the turn to one that has it, and says prob
 	await without.tick();
 	assert.equal((await w.state("coverage")).value, 91);
 	assert.equal((await w.state("coverage")).state, "met");
+	await w.hostsGone();
 	for (let waited = 0; waited <= 2 * HEALTH_PROBE_GRACE_MS; waited += MIN) { w.clock += MIN; await without.tick(); }
 	assert.equal((await w.state("coverage")).reason, "probe-unknown");
 });
@@ -321,6 +323,36 @@ test("two machines with one probe each measure one source's targets, each once a
 	for (const n of [times("pa"), times("pb"), w.reads]) assert.ok(n === 20 || n === 21, `${n} measurements in 600 minutes of 30`);
 });
 
+test("a target is left to a live machine that has its probe, however long that one is busy, and is probe-unknown once it is gone", { skip }, async (t) => {
+	const ids = ["a", "b", "c", "d", "e", "f"];
+	const w = await healthWorld(t, { sources: { "web-health": sourceOf(ids.map((id) => probeOf(id, "pa"))) } });
+	const out = [];
+	const has = w.measurer({ probes: { pa: "/x" }, runProbe: (name, { target }) => new Promise((resolve) => out.push({ target, resolve })) });
+	const taken = [];
+	const without = w.measurer({ runProbe: async (name, { target }) => { taken.push(target); return { unknown: "probe-unknown" }; } });
+	await without.tick();
+	const turn = has.tick();
+	while (out.length < 4) await new Promise((r) => setImmediate(r));
+	assert.equal((await w.marks()).length, ids.length, "said before the first target is taken");
+	for (const key of await w.marks()) { const left = await w.redis.pttl(key); assert.ok(left > 0 && left <= HEALTH_ABLE_MS, `${left}`); }
+	// Four probes that hang, two targets behind them: twenty minutes, and every mark from before is gone each minute.
+	for (let minute = 0; minute < 20; minute += 1) {
+		w.clock += MIN;
+		await w.hostsGone();
+		void has.tick();
+		for (let i = 0; i < 500 && (await w.marks()).length < ids.length; i += 1) await new Promise((r) => setTimeout(r, 2));
+		assert.equal((await w.marks()).length, ids.length, "said again in the middle of the turn");
+		await without.tick();
+	}
+	assert.deepEqual([taken, out.length], [[], 4], "nothing was taken from the machine that has it");
+	await w.hostsGone();
+	await without.tick();
+	assert.deepEqual([taken.includes("e"), taken.includes("f"), (await w.state("e")).reason], [true, true, "probe-unknown"]);
+	has.close();
+	for (const { resolve } of out) resolve({ aborted: true });
+	await turn;
+});
+
 test("a machine whose declared script is not there leaves it to the one that has it", { skip }, async (t) => {
 	const w = await healthWorld(t, { sources: { "web-health": sourceOf([probeOf("a", "pa")]) } });
 	const script = join(tempDir("pd-1316-probe-"), "one");
@@ -330,6 +362,7 @@ test("a machine whose declared script is not there leaves it to the one that has
 	const [missing, has] = [machine("/nope/x"), machine(script)];
 	const seen = await minutesOf(w, [missing, has], 100, ["a"]);
 	assert.deepEqual(Object.keys(seen.a), ["met"], JSON.stringify(seen));
+	await w.hostsGone();
 	await minutesOf(w, [missing], 40, ["a"]);
 	assert.equal((await w.state("a")).reason, "probe-unknown", "with nobody that has it, a person is told so");
 });

@@ -124,6 +124,24 @@ test("the verdict comes a minute after the issue, not an interval later, so an e
 	assert.deepEqual((await w.repairStore.comparedRows("web")).map((r) => [r.jobId, r.same]), [["again", true], ["early", true]]);
 });
 
+test("what is being worked is read once a look, however many projects the look has", { skip }, async (t) => {
+	const names = ["web", "api", "app"];
+	const sources = Object.fromEntries(names.map((name) => [`${name}-health`, sourceOf([targetOf({ repo: `github:acme/${name}` })], { project: name })]));
+	const rules = names.map((name) => ruleOf({ repo: `acme/${name}` }, { id: `${name}-rule`, source: `${name}-health` }));
+	const w = await healthWorld(t, { sources, triggers: [...rules, ...names.map((project) => repairOf({ healthRepair: { project } }))], db: 10 });
+	w.projects = names.map((id) => ({ id, members: [`github:acme/${id}`] }));
+	w.items = { items: [], repos: names.map((name) => ({ member: `github:acme/${name}`, state: "read" })) };
+	w.answer = off;
+	await w.pass(60);
+	assert.equal(w.forge.size, 3);
+	w.busyReads = 0;
+	const from = w.itemReads.length;
+	await w.pass(10, { step: 1 });
+	assert.equal(w.busyReads, 10);
+	assert.ok(w.itemReads.length - from >= 6, "while each project's pull requests are its own to read");
+	for (const name of names) assert.equal((await w.repairStore.journalRows(name)).length, 1, name);
+});
+
 test("looking every minute asks the forge once in five, one worker a minute, and at once when a run on the issue ended", { skip }, async (t) => {
 	const w = await healthWorld(t, { triggers: [ruleOf(), repairOf()], db: 10 });
 	const others = [w.measurer(), w.measurer()];

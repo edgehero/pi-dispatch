@@ -13,7 +13,8 @@
  * publisher, which reads both just before it closes one, sees at least one of the two.
  *
  * A HOST THAT CANNOT RUN A TARGET'S PROBE, because it does not declare it or because no script is where it says, waits two minutes
- * before it takes that target, so a host that can goes first; where none can, the target is `probe-unknown` rather than unmeasured,
+ * and then takes that target only where no host that can is alive. Such a host says so in Valkey every minute, also in the middle of a
+ * turn, so however long it is busy, the target is left to it. Where none can, the target is `probe-unknown` rather than unmeasured,
  * which is what a person can act on. The source's other targets wait for nobody.
  */
 import { createHash } from "node:crypto";
@@ -30,7 +31,7 @@ export const HEALTH_TICK_MS = 60_000;
 export const HEALTH_AT_ONCE = 4;
 /** How long one turn may go on starting measurements; a target not reached by then is left to the next look, or another worker's. */
 export const HEALTH_TURN_MS = 5 * 60_000;
-/** How long a host that cannot run a target's probe leaves the target to a host that can. */
+/** How long a host that cannot run a target's probe waits before it asks whether one that can is alive: one may be starting. */
 export const HEALTH_PROBE_GRACE_MS = 2 * 60_000;
 
 const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -59,6 +60,10 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 	const closing = new AbortController();
 	const seen = new Set();
 	let waiting = new Map();
+	/** The targets whose probe this host can run, as the last file it read has them: `[source, declared, id]`. */
+	let able = [];
+	// A mark that is not written is written a minute later; where Valkey is away nobody takes a target either.
+	const sayAble = () => store.markAble(able).catch(() => {});
 	const canRun = runProbe?.has ?? ((name) => Object.hasOwn(probes, name));
 	let running = null;
 	let timer = null;
@@ -93,12 +98,12 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 		}
 	}
 
-	/** Whether this host may take the target now: at once where it can measure it, else only after the hosts that can had their time. */
-	function mayTake(source, declared, target, slot, still) {
+	/** Whether this host may take the target now: at once where it can measure it, else only where no host that can is alive. */
+	async function mayTake(source, declared, target, slot, still) {
 		if (target.measure !== "probe" || canRun(target.probe)) return true;
 		const id = sha([source, declared, target.id, slot]);
 		still.set(id, waiting.get(id) ?? now());
-		return now() - still.get(id) >= HEALTH_PROBE_GRACE_MS;
+		return now() - still.get(id) >= HEALTH_PROBE_GRACE_MS && !(await store.isAble(source, declared, target.id));
 	}
 
 	async function turn(source, declared, doc, still) {
@@ -112,8 +117,8 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 			for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
 				if (closing.signal.aborted || now() > until) return;
 				const slot = healthSlot(source, intervalMinutes, now());
-				if (!mayTake(source, declared, target, slot, still)) continue;
 				try {
+					if (!(await mayTake(source, declared, target, slot, still))) continue;
 					if (!(await store.claim(source, declared, target.id, slot))) continue;
 				} catch (error) {
 					// Valkey does not answer: said once for the source, and the other lanes stop too.
@@ -150,6 +155,7 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 			// A file that does not load says nothing of its targets: nothing is measured, and the gap keeps their issues open.
 			if (!unread) log("health_triggers_unread", { newer: error?.newer === true });
 			unread = true;
+			able = [];
 			return;
 		}
 		const sources = Object.entries(doc.watchSources ?? {}).filter(([, declared]) => isHealthSource(declared));
@@ -158,6 +164,8 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 			await store.drop(source);
 			seen.delete(source);
 		}
+		able = sources.flatMap(([source, declared]) => declared.health.targets.filter((t) => t.measure === "probe" && canRun(t.probe)).map((t) => [source, declared, t.id]));
+		await sayAble();
 		// What waits for another host now; an interval that ended, or a target that went, is not carried along.
 		const still = new Map();
 		for (const [source, declared] of sources) {
@@ -171,15 +179,17 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 		}
 		waiting = still;
 		if (repair === null) return;
+		const once = {};
 		for (const project of new Set(sources.map(([, declared]) => declared.project))) {
 			if (closing.signal.aborted) return;
-			await repair.record(project);
+			await repair.record(project, once);
 		}
 	}
 
 	/** One look, never two at once: a look that is still going is the one that answers. */
 	const tick = () => {
 		if (closing.signal.aborted) return Promise.resolve();
+		if (running !== null) void sayAble();
 		running ??= look().catch((error) => log("health_look_failed", { code: typeof error?.code === "string" ? error.code : "error" })).finally(() => { running = null; });
 		return running;
 	};

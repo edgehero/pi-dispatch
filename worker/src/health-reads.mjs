@@ -12,7 +12,7 @@
  *   - `{ waiting: reason }`, the checks have not said yet (`checks-pending`) or the tip has none (`no-checks`): neither red
  *     nor green;
  *   - `{ unknown: reason }`, not read, or a label nobody has (`no-label`): a mistyped or renamed one finds nothing, and nothing found
- *     is a number only where there is something to find it under.
+ *     is a number only where there is something to find it under; `label-unread` where that could not be looked for to the end.
  * A read that fails in any other way throws, and the measurer writes that down as `forge-unreadable`: a target nobody could
  * read is never a target that is met.
  */
@@ -81,30 +81,41 @@ export async function readLabelled({ kind, request, repo, label, pages = HEALTH_
 }
 
 /**
- * Whether the repository has the label at all, asked where nothing was found under it. A forge that says so by a 404 has none; any
- * other failure throws, since a label nobody could read is not known to be gone.
+ * Whether the repository has the label at all, asked where nothing was found under it: true, false, or null where the lists were
+ * longer than the pages read. A forge that says so by a 404 has none; any other failure throws, since a label nobody could read is
+ * not known to be gone.
  */
 const absent = (error) => { if (error?.status === 404) return null; throw error; };
+async function inPages(page, has) {
+	for (let n = 1; n <= HEALTH_PAGES; n += 1) {
+		const rows = await page(n);
+		if (!Array.isArray(rows)) throw new Error("the forge answered no list");
+		if (rows.some(has)) return true;
+		if (rows.length === 0) return false;
+	}
+	return null;
+}
 const HAS_LABEL = Object.freeze({
 	github: async ({ request, repo, label }) => {
 		const [owner, name] = String(repo).split("/");
 		return (await request("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo: name, name: label, request: { signal: AbortSignal.timeout(githubReads.MERGE_GATE_READ_MS) } }).catch(absent)) !== null;
 	},
 	// Forgejo has no read by name, and an organization's labels, which its repositories use too, are a list of their own.
+	// That list needs a right the token `docs/forgejo.md` asks for does not have: refused it, an item of any state that has the label
+	// says that it is there.
 	forgejo: async ({ request, repo, label }) => {
-		for (const root of [`/repos/${encoded(repo)}`, `/orgs/${encodeURIComponent(String(repo).split("/")[0])}`]) {
-			let ended = false;
-			for (let n = 1; n <= HEALTH_PAGES && !ended; n += 1) {
-				const rows = await request("GET", `${root}/labels?limit=50&page=${n}`).catch(root.startsWith("/orgs/") ? absent : (error) => { throw error; });
-				if (rows !== null && !Array.isArray(rows)) throw new Error("the forge answered no list");
-				if (namesOf(rows).includes(label)) return true;
-				ended = rows === null || rows.length === 0;
-			}
-			if (!ended) throw new Error("the forge has more labels than one look reads");
+		const labels = (root) => inPages((n) => request("GET", `${root}/labels?limit=50&page=${n}`), (row) => row?.name === label);
+		const own = await labels(`/repos/${encoded(repo)}`);
+		if (own !== false) return own;
+		try {
+			return await labels(`/orgs/${encodeURIComponent(String(repo).split("/")[0])}`);
+		} catch (error) {
+			if (error?.status === 404) return false;
+			if (error?.status !== 403) throw error;
 		}
-		return false;
+		return inPages((n) => request("GET", `/repos/${encoded(repo)}/issues?state=all&labels=${encodeURIComponent(label)}&limit=50&page=${n}`), (row) => namesOf(row?.labels).includes(label));
 	},
-	// By its title, a group's own among them. A title that is a number may answer the label of that id, so the name is read back.
+	// By its title, a group's own among them, which whoever sees one of its projects may read. A title that is a number may answer the label of that id, so the name is read back.
 	gitlab: async ({ request, repo, label }) => (await request("GET", `/projects/${encodeURIComponent(repo)}/labels/${encodeURIComponent(label)}`).catch(absent))?.name === label,
 });
 
@@ -166,7 +177,10 @@ export async function readForgeTarget(target, { request, now }) {
 	const { kind, repo } = healthRepo(target.repo);
 	if (target.measure === "ci-red-hours") return readBranch({ kind, request, repo });
 	const { count, oldest, cut } = await readLabelled({ kind, request, repo, label: target.label });
-	if (count === 0 && !cut && !(await HAS_LABEL[kind]({ request, repo, label: target.label }))) return { unknown: "no-label" };
+	if (count === 0 && !cut) {
+		const there = await HAS_LABEL[kind]({ request, repo, label: target.label });
+		if (there !== true) return { unknown: there === null ? "label-unread" : "no-label" };
+	}
 	if (target.measure === "open-items") return { value: count, ...(cut && { atLeast: true }) };
 	return { value: oldest === null ? 0 : roundDown(Math.max(0, now - oldest) / DAY_MS), ...(cut && { atLeast: true }) };
 }

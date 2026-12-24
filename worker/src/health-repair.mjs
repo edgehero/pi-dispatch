@@ -123,8 +123,11 @@ export function makeHealthRepair({ redis, store, healthStates, triggersPath, rea
 		return { closed: new Set(kept.closed), unread: new Set(kept.unread) };
 	}
 	return {
-		/** Judges each off target's issue and writes down the verdicts that changed. Never throws. */
-		async record(project) {
+		/**
+		 * Judges each off target's issue and writes down the verdicts that changed. Never throws. `once` is one object for all the
+		 * projects of one look: what is being worked is every project's answer, and the queue is asked for it once.
+		 */
+		async record(project, once = {}) {
 			try {
 				const doc = document();
 				const repairs = healthRepairTriggersOf(doc.triggers, project);
@@ -134,7 +137,7 @@ export function makeHealthRepair({ redis, store, healthStates, triggersPath, rea
 				for (const issue of issues) issue.repair = repairs.find((r) => servedMembersOf([r], [issue.member]).has(issue.member)) ?? null;
 				const last = new Map();
 				for (const row of await store.journalRows(project)) if (!last.has(row.issue)) last.set(row.issue, row);
-				const busy = await attempt(busyRefs);
+				const busy = await (once.busy ??= attempt(busyRefs));
 				// No word of the forge is needed for an issue nobody would start or somebody works on.
 				const asked = issues.filter((i) => i.repair !== null && busy?.value.has(i.ref) !== true);
 				const pulls = asked.length === 0 ? null : await openPulls(project, asked, asked.some((i) => busy !== null && last.get(i.ref)?.reason === "being-worked"));

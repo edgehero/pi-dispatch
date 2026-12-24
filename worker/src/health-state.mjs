@@ -10,27 +10,30 @@
  * whose checks are still running, or that has none, is neither: a red branch stays red and its hours go on, and a green one
  * keeps its last answer for `HEALTH_WAITING_MS`, after which nobody knows.
  *
- * WHAT CLOSES AN ISSUE is `metMs`: the time between two neighbouring looks that both met the target, added up. A look that finds
- * the checks still running is no such look. It stops the count until the next one that met the target and does not undo it, since a
- * branch that is pushed to all day would otherwise never have been green. An unknown, an off, or two looks more than one and a
+ * WHAT CLOSES AN ISSUE is `metMs`: the time between two neighbouring looks that both met the target, added up. One look between
+ * them that finds the checks still running does not part them, or a branch that is pushed to all day would never have been green.
+ * Two or more of those in a row do: the time around them does not count, and what was counted before stays. An unknown, an off, or two looks more than one and a
  * half interval apart, so one is missing between them, start the count again at nothing.
  *
- * Keys: `health:state:<source>` (a hash, a target's id to its JSON, 35 days after its last write) and
- * `health:claim:<hash>` (one target's one interval, taken by one worker). Ids, numbers, times and closed words; never a
+ * Keys: `health:state:<source>` (a hash, a target's id to its JSON, 35 days after its last write),
+ * `health:claim:<hash>` (one target's one interval, taken by one worker) and `health:able:<hash>` (a worker that can run this
+ * target's probe is alive, for `HEALTH_ABLE_MS` after it last said so). Ids, numbers, times and closed words; never a
  * label, a probe's path or what a probe printed.
  */
 import { createHash } from "node:crypto";
 
 export const HEALTH_STATES = Object.freeze(["met", "off", "unknown"]);
 /**
- * Why a target is unknown. The first four are what a measurement can answer; then a label the repository does not have, a list
- * longer than the pages read, a tip whose checks are running or that has none, a repository the project does not hold, and a target
+ * Why a target is unknown. The first four are what a measurement can answer; then a label the repository does not have, a label
+ * with nothing open that could not be looked for to the end, a list longer than the pages read, a tip whose checks are running or that has none, a repository the project does not hold, and a target
  * nothing measured in its time.
  */
-export const HEALTH_UNKNOWN_REASONS = Object.freeze(["forge-unreadable", "probe-timeout", "probe-invalid", "probe-unknown", "no-label", "count-cut", "checks-pending", "no-checks", "not-in-project", "not-measured"]);
+export const HEALTH_UNKNOWN_REASONS = Object.freeze(["forge-unreadable", "probe-timeout", "probe-invalid", "probe-unknown", "no-label", "label-unread", "count-cut", "checks-pending", "no-checks", "not-in-project", "not-measured"]);
 export const HEALTH_STATE_TTL_MS = 35 * 86_400_000;
 /** How long a green branch keeps its answer while its tip's checks run or it has none. */
 export const HEALTH_WAITING_MS = 3 * 3_600_000;
+/** How long a worker that said it can run a probe is taken to be alive. It says so every minute, also in the middle of a turn. */
+export const HEALTH_ABLE_MS = 3 * 60_000;
 const HOUR_MS = 3_600_000;
 
 /** The longest two measurements of one source may lie apart and still be neighbours. */
@@ -64,7 +67,7 @@ export function nextHealthState(prev, target, measured, { now, intervalMinutes }
 		value: old.value ?? null, valueAt: old.valueAt ?? null, ...(old.atLeast === true && { atLeast: true }),
 		redSince: old.redSince ?? null, greenAt: old.greenAt ?? null,
 		offSince: sameBound ? old.offSince ?? null : null,
-		metMs: 0, metUntil: null, reason: null, unknownSince: null, waitingSince: null,
+		metMs: 0, metUntil: null, reason: null, unknownSince: null, waitingSince: null, waitingLooks: 0,
 	};
 	const unknown = (reason) => ({ ...kept, state: "unknown", reason, unknownSince: old.state === "unknown" ? old.unknownSince ?? now : now });
 	/** `seen`: whether this look itself read the answer, or a red clock ran on while the checks were running. */
@@ -76,10 +79,10 @@ export function nextHealthState(prev, target, measured, { now, intervalMinutes }
 		if (state === "unknown") return { ...unknown("count-cut"), value, valueAt: now, atLeast: true };
 		if (state === "off") return { ...now_, state, offSince: kept.offSince ?? now };
 		const neighbour = sameBound && old.state === "met" && Number.isFinite(old.at) && now - old.at <= gap;
-		const { metMs = 0, metUntil = null, waitingSince = null } = neighbour ? old : {};
-		if (!seen) return { ...now_, state, offSince: null, metMs, metUntil, waitingSince: waitingSince ?? now };
-		// The time since the last look that met it, unless one that said nothing lies between.
-		const since = metUntil === null || waitingSince !== null ? 0 : Math.max(0, now - metUntil);
+		const { metMs = 0, metUntil = null, waitingSince = null, waitingLooks = 0 } = neighbour ? old : {};
+		if (!seen) return { ...now_, state, offSince: null, metMs, metUntil, waitingSince: waitingSince ?? now, waitingLooks: waitingLooks + 1 };
+		// The time since the last look that met it, unless more than one that said nothing lies between.
+		const since = metUntil === null || waitingLooks > 1 ? 0 : Math.max(0, now - metUntil);
 		return { ...now_, state, offSince: null, metMs: metMs + since, metUntil: now };
 	};
 	if (measured.unknown !== undefined) return unknown(measured.unknown);
@@ -93,7 +96,7 @@ export function nextHealthState(prev, target, measured, { now, intervalMinutes }
 		if (kept.redSince !== null) return judged(Math.floor(((now - kept.redSince) / HOUR_MS) * 100) / 100, { seen: false });
 		const waitingSince = old.waitingSince ?? now;
 		// A green branch, or one a `min` finds off at zero, keeps its answer for a while; with none to keep, nobody knows.
-		if (sameBound && old.state !== "unknown" && kept.greenAt !== null && now - old.at <= gap && now - waitingSince <= HEALTH_WAITING_MS) return { ...old, at: now, waitingSince };
+		if (sameBound && old.state !== "unknown" && kept.greenAt !== null && now - old.at <= gap && now - waitingSince <= HEALTH_WAITING_MS) return { ...old, at: now, waitingSince, waitingLooks: (old.waitingLooks ?? 0) + 1 };
 		return unknown(measured.waiting);
 	}
 	return judged(measured.value, { atLeast: measured.atLeast === true });
@@ -142,6 +145,11 @@ export function makeHealthStore(redis, { ttlMs = HEALTH_STATE_TTL_MS } = {}) {
 			const interval = declared.health.intervalMinutes * 60_000;
 			return (await redis.set(`health:claim:${digest([source, declared, id, slot])}`, "1", "PX", interval * 2, "NX")) === "OK";
 		},
+		/** Says that this worker is alive and can run the probes of `targets` (`[source, declared, id]`). */
+		async markAble(targets) {
+			await Promise.all(targets.map((target) => redis.set(`health:able:${digest(target)}`, "1", "PX", HEALTH_ABLE_MS)));
+		},
+		isAble: async (source, declared, id) => (await redis.exists(`health:able:${digest([source, declared, id])}`)) === 1,
 		/** The kept state of each target, by id. */
 		async read(source) {
 			const rows = (await redis.hgetall(healthStateKey(source))) ?? {};
