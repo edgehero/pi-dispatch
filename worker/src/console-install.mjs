@@ -182,7 +182,8 @@ export async function runSelfInstall(argv, deps) {
 	if (decision === "each" && !/^y(es)?$/i.test(String(await prompt("Run that in this folder? [y/N] ")).trim())) { out("Console bootstrap declined; nothing was changed.\n"); return 0; }
 
 	// Under a umask like Ubuntu's 002 npm writes group-writable files, which the durable checks then rightly refuse, after all the work.
-	// Set here, so the install and the handed-over child both inherit it.
+	// Set here, so the install and the handed-over child both inherit it. Reading the mask opens it for a moment (issue #1611, umask.mjs): this
+	// command is a process of its own and has made nothing yet, and nothing else of it runs meanwhile.
 	(deps.tightenUmask ?? (() => process.umask(tightenedUmask(process.umask()))))();
 	const staging = join(dir, STAGING_DIR);
 	try {

@@ -27,7 +27,7 @@ const { makeFolderTasks } = await import("../../src/folder-tasks.mjs");
 const { default: Redis } = await import("ioredis");
 const redis = new Redis(process.env.VALKEY_TEST_URL);
 const tasks = makeFolderTasks({ redis, key });
-const apply = makeFolderApply({ tasks: { ...tasks, step: async (...args) => { step(); const got = await tasks.step(...args); step(); return got; } }, changesDir: store, host: "mini1" });
+const apply = makeFolderApply({ umask: process.umask(), tasks: { ...tasks, step: async (...args) => { step(); const got = await tasks.step(...args); step(); return got; } }, changesDir: store, host: "mini1" });
 n = 0;
 await apply.resume(await tasks.rows());
 await apply.settle(await tasks.read(item));

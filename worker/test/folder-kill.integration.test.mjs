@@ -10,7 +10,7 @@ import { makeFolderApply } from "../src/folder-apply-operation.mjs";
 import { readKept } from "../src/folder-kept.mjs";
 import { FOLDER_CHANGES_SWEEP_MS, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
 import { FOLDER_APPLY_ASK_MS, FOLDER_WRITING_MS, askApplyStep, askPutBackStep, changeStep, dropStep, endedStep, folderTaskPending, makeFolderTasks, queuedStep } from "../src/folder-tasks.mjs";
-import { folderSite, git, put } from "./helpers/folder-site.mjs";
+import { folderSite, git, put, MASK } from "./helpers/folder-site.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1358 (REQ-FOLDER-TASK): a worker that is killed at any moment of an Apply, or of putting back what one kept, loses nothing of a
@@ -69,7 +69,7 @@ async function world(t) {
 		keys.push(s.key);
 		for (const of of ["folder", "store"]) cpSync(made[of], s[of], { recursive: true, preserveTimestamps: true });
 		s.tasks = makeFolderTasks({ redis, key: s.key });
-		s.apply = (tasks = s.tasks) => makeFolderApply({ tasks, changesDir: s.store, host: "mini1" });
+		s.apply = (tasks = s.tasks) => makeFolderApply({ umask: MASK, tasks, changesDir: s.store, host: "mini1" });
 		await s.tasks.add({ project: "ops", folder: s.folder, by: "ops", title: "T", flow: "tidy", uncommitted: true });
 		await s.tasks.step(ITEM, (x, at) => queuedStep(x, { host: "mini1", jobId: "folder-task-ops-1-1", at }));
 		await s.tasks.step(ITEM, (x) => changeStep(x, 1, { change: made.change }));

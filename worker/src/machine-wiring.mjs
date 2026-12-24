@@ -45,7 +45,7 @@ const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
+export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -114,7 +114,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		"image-pull": makeImagePull({
 			host, dir: deployDir, own, venues: bins, env: envFile, lock, now, log, spawner: pulls,
 			back: () => releaseBefore({ deployDir, fs }),
-			published: makeReleaseLookup({ deployDir, env }),
+			published: makeReleaseLookup({ deployDir, umask, env }),
 			held: () => disk?.guard?.held?.() === true,
 			digests: async (bin, ref) => {
 				const got = await execs[bin](["image", "inspect", "--format", "{{json .RepoDigests}}", ref]);
