@@ -253,6 +253,9 @@ test("a deployment's secret values: by their name, by a password in a URL, and e
 	for (const value of ["bob-the-builder", "postgres-main-1", "pwd-of-the-db", "pwd-in-front", "a-model-key-1", "redis://u:in-a-url-1@h", "in-a-url-1", "first-line-1", "second-line-2", "escaped-line-1", "escaped-line-2"]) assert.ok(taken.includes(value), value);
 	for (const value of ["/home/somebody", "/srv/deployment", "/srv/elsewhere", "ghcr.io/a/b", "20000000", "", " STAGING_LOGIN , HOME,MISSING,,DB "]) assert.ok(!taken.includes(value), value);
 	assert.deepEqual(deploymentSecretValues(), []);
+	// A forge's host is no secret, and a password somebody wrote into its URL is.
+	assert.deepEqual(deploymentSecretValues([["GITLAB_HOST", "https://git.example.com"]]), []);
+	assert.ok(deploymentSecretValues([["GITLAB_HOST", "https://bot:host-password-1@git.example.com"]]).includes("host-password-1"));
 });
 
 test("a deployment's list and a job's cannot drift apart: what the live transcript takes for a secret of the deployment's, its list holds", () => {

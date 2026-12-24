@@ -380,7 +380,7 @@ const SECRET_SETTING = /KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|_PAT$|(?<!^(?:OLD)
 /**
  * The secrets a whole deployment holds in its settings, for a text no job's own env is at hand for (issue #1360, the raw log
  * the console shows): `settings` is a list of `[name, value]`, a name as often as it has a reading. Taken are the values under a
- * secret's name, a URL with a password, and every variable a `PI_FORWARD_ENV` in the list names, whatever it is called: that is what a
+ * secret's name, a URL with a password (a forge's host as well, though that name is on the list of none), and every variable a `PI_FORWARD_ENV` in the list names, whatever it is called: that is what a
  * job gets, and `secretValuesOf`, which judges a job's env for the live transcript, takes it for a secret as well. The two
  * share the names that hold none (`isNonSecretEnvKey`) and the password inside a URL, and a test holds this list to that one.
  * A value of several lines, written so or with `\n`, is also listed line by line, since a tool prints it that way.
@@ -388,7 +388,7 @@ const SECRET_SETTING = /KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|_PAT$|(?<!^(?:OLD)
 export function deploymentSecretValues(settings = []) {
 	const held = settings.filter(([, value]) => typeof value === "string" && value !== "");
 	const forwarded = new Set(held.filter(([name]) => name === "PI_FORWARD_ENV").flatMap(([, value]) => forwardedEnvNames(value)));
-	const secret = ([name, value]) => !isNonSecretEnvKey(name) && (forwarded.has(name) || SECRET_SETTING.test(name) || /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value));
+	const secret = ([name, value]) => /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value) || (!isNonSecretEnvKey(name) && (forwarded.has(name) || SECRET_SETTING.test(name)));
 	const values = held.filter(secret).map(([, value]) => value);
 	return [...new Set([...secretValuesOf({}, values), ...secretFileRedactionValues([...values, ...values.map((value) => value.replace(/(?:\\r)?\\n/g, "\n"))])])].filter((value) => value !== "");
 }
