@@ -15866,8 +15866,9 @@ recorded repair is re-running `/dispatch setup` (or editing the pointer by hand)
   pointer's `deploymentDir`'s and never another folder's; it covers the path, URL and number keys the panel reads (`PANEL_SERVICE_KEYS`, with the
   worker name its `dispatch_run` routes by, and since #761 `PI_RUN_MIRROR_MAX_RUNS`, the run index cap the panel's and
   the console's run index and capacity reads are held to: the run index reads it leniently, a value the worker refuses
-  being the default there, and the capacity read refuses that value naming the key, as it refuses a bad retention),
-  never a capability grant; a disagreement or an unreadable
+  being the default there, and the capacity read refuses that value naming the key, as it refuses a bad retention;
+  and since #1361 `PI_LOG_RETENTION_DAYS`, by the worker's own rule (`logRetentionDaysOf`), so a sum over the run files says "at least"
+  exactly where these files are kept for less than its range), never a capability grant; a disagreement or an unreadable
   line is one surfaced notice naming keys, never values. The pointer still carries paths only.
   CORRECTED in gate round 1: the `.env` read is the pointer's `deploymentDir`'s ONLY, never a cwd carrying init's
   scaffold (a repository can commit those four files, and pi started in it took its `VALKEY_URL`, triggers path
@@ -23579,6 +23580,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after the second review of Spend) | **`INT-DEPLOYMENT-POINTER-CONTRACT` AMENDED**: the panel and the console take `PI_LOG_RETENTION_DAYS` from the deployment's `.env` too, by the worker's own rule. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-HOST-REQUESTS` CORRECTED**: `counted-dollars` counts what every try left in the counters, off the NEW files `<PI_LOGS_DIR>/dollars/`, and has the short word `tries-unsaid`. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. |
 | 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a session alone, an agent token's reading the viewer's body. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |
 | 2026-12-24 (#1361, a plan from the console) | **`INT-SUBSCRIPTIONS-FILE-CONTRACT` AMENDED**: the console writes an entry of it. `INT-ENVELOPE-FILE-CONTRACT` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the portfolio manager's set-up writes what a person could. |

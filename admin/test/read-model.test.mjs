@@ -9,6 +9,7 @@ import { RUN_MIRROR_MAX_RUNS_DEFAULT } from "@edgehero/pi-dispatch/retention";
 import {
   resolvePaths,
   panelEnv,
+  readFleetRecords,
   PANEL_SERVICE_KEYS,
   settingShown,
   DEPLOYMENT_SCAFFOLD_FILES,
@@ -269,6 +270,25 @@ test("resolvePaths: the mirror cap is PI_RUN_MIRROR_MAX_RUNS within the worker's
     assert.equal(resolvePaths(raw === undefined ? {} : { PI_RUN_MIRROR_MAX_RUNS: raw }).runMirrorMaxRuns, want, JSON.stringify(raw));
   }
   assert.ok(PANEL_SERVICE_KEYS.includes("PI_RUN_MIRROR_MAX_RUNS"), "the worker reads it from its .env, so the panel's local index and capacity read take it the same way");
+});
+
+test("the sums know how long the run files are kept as the worker does, off the deployment's .env (issue #1361)", async () => {
+  const now = Date.parse("2026-12-24T10:00:00.000Z");
+  const DAY = 86_400_000;
+  const dir = tempDir("retention-");
+  // No mirror: one machine, whose own files are its whole history as far back as it keeps them.
+  const noMirror = () => ({ on() {}, disconnect() {}, eval: async () => [0, null, null, null, 0, []] });
+  const read = (line) => {
+    writeFileSync(join(dir, ".env"), `PI_LOGS_DIR=${dir}\nPI_WORKER_NAME=ada\n${line}\n`);
+    const { env } = panelEnv({ env: {}, pointerDir: dir });
+    return readFleetRecords({ url: "redis://127.0.0.1:1", env, sinceMs: now - 60 * DAY, now: () => now, redisFn: noMirror });
+  };
+  for (const [line, days] of [["PI_LOG_RETENTION_DAYS=7", 7], ["PI_LOG_RETENTION_DAYS=45", 45], ["PI_LOG_RETENTION_DAYS=90", 60], ["PI_LOG_RETENTION_DAYS=0", 60], ["PI_LOG_RETENTION_DAYS=", 30], ["", 30]]) {
+    const { fromMs } = (await read(line)).wholeWith(["ada"]);
+    assert.equal((now - fromMs) / DAY, days, line || "unset");
+  }
+  // What the worker does not start on is no sum either.
+  for (const raw of ["-1", "7d", "1.5", "007"]) await assert.rejects(read(`PI_LOG_RETENTION_DAYS=${raw}`), /PI_LOG_RETENTION_DAYS must be a non-negative integer/, raw);
 });
 
 test("resolvePaths: the projects file is PI_PROJECTS_FILE, else init's cwd scaffold, and the panel's .env carries the key (#499)", () => {
