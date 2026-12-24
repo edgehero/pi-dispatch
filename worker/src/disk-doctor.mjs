@@ -4,6 +4,7 @@
  */
 import { diskMarks } from "./disk-marks.mjs";
 import { bytesWords, diskKey, parseDiskRecord, volumeWords } from "./disk-guard.mjs";
+export { bytesWords, volumeWords };
 import { keptWords } from "./disk-plan.mjs";
 
 const USE_WORDS = Object.freeze({ "build-cache": "build cache", sandboxes: "kept sandboxes", "job-images": "job images", "run-files": "files of runs", valkey: "Valkey", "docker-other": "Docker's other images, volumes and containers" });
@@ -14,6 +15,10 @@ const UNREAD_WORDS = Object.freeze({
 	sandboxes: "the kept sandboxes were not all read", queue: "the jobs in line were not all read", questions: "the open questions were not read", tasks: "the tasks were not all read",
 	"image-record": "the list of images it pulled does not read", docker: "Docker did not say what is there", deployments: "it is not known what the other deployments on this Docker use",
 });
+/** What did not read, in words; a part this build does not know is said as that. */
+export const unreadDiskWords = (part) => (Object.hasOwn(UNREAD_WORDS, part) ? UNREAD_WORDS[part] : "what still needs them was not all read");
+/** `2 because an automation names it`, for a counted row of a clean-up's plan. */
+export const keptImageWords = ({ reason, by, count }) => `${count} because ${keptWords({ reason, by: by === null ? null : { what: by } })}`;
 const keptLine = ([why, n]) => `${n} because ${keptWords(why.startsWith("named-") ? { reason: "named", by: { what: why.slice(6) } } : { reason: why })}`;
 
 export const readDiskRecord = async (client, host) => parseDiskRecord(await client.get(diskKey(host)));

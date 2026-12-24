@@ -1659,6 +1659,7 @@ Release numbers come from the git tags.
 | Run records | A record gains `hostWait` while its job waits for its machine; an earlier release ignores it. |
 | Job data, triggers file | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
 | Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
+| Audit log | Three new action names: `host-disk-clean`, `host-image-list`, `host-image-adopt`. An older console draws the rows by their names. |
 | Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
 
 #### Fleet's four views, and a held job changed (#1361)

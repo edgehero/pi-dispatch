@@ -387,6 +387,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1359 (row 11): work on other machines.
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
@@ -515,6 +516,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
+    "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
@@ -585,7 +587,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 224 + SETUP_ACTION_NAMES.length);
+  // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
+  assert.equal(ACTIONS.length, 227 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -597,7 +600,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -785,6 +788,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 7 } } }, twice("Turn it back on, every 7 minutes"), null, "Turn it off", "The metrics timer on mini1 is off"],
+    ["host-disk-clean", { target: "mini1" }, twice("An image that is needed again is pulled again; a sandbox that went does not come back."), null, "Clean it up", "mini1 is cleaning up its disk; its page says how it went"],
+    ["host-image-list", { target: "mini1", payload: { count: 2 } }, twice("A read changes nothing to take back."), null, "Show them", "Its page lists the images on mini1 for ten minutes"],
+    ["host-image-list", { target: "mini1", payload: { count: 0 } }, twice("A read changes nothing to take back."), null, "Show them", "mini1 has no image that needs a tick"],
+    ["host-image-adopt", { target: "mini1", payload: { changes: [{ adopted: true, ids: ["i1"] }, { adopted: false, ids: ["i2"] }] } }, twice("Put the ticks back as they were"), { action: "host-image-adopt", body: { host: "mini1", ids: ["i2"], was: ["i1"] } }, "Save the ticks", "pi-dispatch on mini1 knows which images it may remove"],
     ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
     ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
     ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
@@ -9356,6 +9363,8 @@ function hostRequestsFake({ answer = {}, digest = HOST_DIGEST } = {}) {
     asked, notes,
     note: (n) => notes.push(n),
     recent: () => [],
+    // Its registry row, for what a stop of its worker closes: none waits.
+    rowOf: async () => ({ row: { name: "mini1", jobs: [] } }),
     async askHost(req) {
       asked.push(structuredClone(req));
       const own = answer[`${req.op}:${req.phase}`] ?? answer[req.phase];
@@ -10075,6 +10084,38 @@ test("a leftover's removal, the import and the deployment's resume are a person'
   }
 });
 
+// Issue #1422: the three about its disk, over their routes: a preview that asks and binds, a press that only reads, and the audit.
+test("a machine's disk: the clean-up is previewed with what goes and bound to it, the list of images is one press, and ticks go both ways with their Undo (#1422)", async () => {
+  const { paths } = deployment();
+  const [A, B, C] = ["a", "b", "c"].map((x) => `sha256:${x.repeat(64)}`);
+  const row = (id, tag, adopted) => ({ id, tags: [tag], family: "acme/pi-job", adopted });
+  const candidates = [row(A, "acme/pi-job:1", true), row(B, "acme/pi-job:2", false), row(C, "acme/pi-job:3", false)];
+  const plain = ({ adopted: _a, ...r }) => r;
+  const hostRequests = hostRequestsFake({ answer: {
+    "disk-clean:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { running: false, images: [{ ...plain(candidates[0]), release: null }], more: 0, sandboxes: 2, kept: [{ reason: "named", by: "trigger", count: 2 }], unread: [], usage: [{ id: "build-cache", bytes: 9e9, removable: 4e9 }], volumes: [], cacheHours: 72 } },
+    "image-adopt:plan": (req) => {
+      const images = req.input.ids.map((id) => plain(candidates.find((r) => r.id === id)));
+      return { state: images.length === 0 ? "unchanged" : "planned", reason: "ready", ...(images.length === 0 ? {} : { digest: HOST_DIGEST }), plan: { adopted: req.input.adopted, images, candidates, more: 0 } };
+    },
+  } });
+  const c = await start({ paths, a: { hostRequests } });
+  const gone = await c.both("host-disk-clean", { host: "mini1" });
+  assert.deepEqual([gone.preview.danger, gone.preview.paid, gone.preview.confirmLabel], [true, false, "Clean it up"]);
+  for (const words of [/^Clean up mini1's disk now$/, /^1 job image goes: acme\/pi-job:1\.$/, /^2 kept sandboxes go, also where their time is not over yet\. Nobody can open them after this/, /not used for 72 hours \(now 4\.0 GB\)/, /^Images that stay: 2 because an automation names it\.$/, /never touches Valkey/, /does not come back/]) assert.ok(gone.preview.summary.some((l) => words.test(l)), `${words}: ${gone.preview.summary.join(" | ")}`);
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-disk-clean", "mini1", "ok"]);
+  const shown = await c.both("host-image-list", { host: "mini1" });
+  assert.equal(shown.preview.atOnce, true, "a read needs no second press");
+  assert.equal(shown.confirm.status, 200, shown.confirm.text);
+  const ticks = await c.both("host-image-adopt", { host: "mini1", ids: [B], was: [A] });
+  assert.equal(ticks.confirm.status, 200, ticks.confirm.text);
+  assert.deepEqual(ticks.preview.summary.slice(1, 3), ["Ticked: acme/pi-job:2. Nothing goes now. A later clean-up removes it once nothing names or uses it, by the same rules as pi-dispatch's own images.", "No longer ticked: acme/pi-job:1. pi-dispatch leaves it alone from now on."]);
+  assert.deepEqual(hostRequests.asked.filter((r) => r.op === "image-adopt" && r.phase === "apply").map((r) => r.input), [{ ids: [B], adopted: true }, { ids: [A], adopted: false }]);
+  const { change } = ticks.confirm.json();
+  assert.deepEqual(change.inverse, { action: "host-image-adopt", body: { host: "mini1", ids: [A], was: [B] } });
+  assert.equal((await c.both(change.inverse.action, change.inverse.body)).confirm.status, 200, "Undo is previewed and confirmed as any write");
+});
+
 // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
 test("every request of a machine and every button of the fleet upgrade is a person's: an agent, a viewer and a read-only console ask nothing", async () => {
   const { paths } = deployment();
@@ -10090,9 +10131,11 @@ test("every request of a machine and every button of the fleet upgrade is a pers
   const { FLEET_UPGRADE_ACTION_NAMES } = await import("../src/console/fleet-upgrade-actions.mjs");
   const bodies = {
     "host-rename": { host: "mini1", to: "attic" }, "host-name": { host: "mini1" }, "valkey-listen": { address: "" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
+    "host-disk-clean": { host: "mini1" }, "host-image-list": { host: "mini1" }, "host-image-adopt": { host: "mini1", ids: [`sha256:${"a".repeat(64)}`] },
     "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
   };
-  const names = [...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
+  const { DISK_ACTION_NAMES } = await import("../src/console/disk-actions.mjs");
+  const names = [...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
   const ro = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines }, readOnly: true });
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   for (const name of names) {

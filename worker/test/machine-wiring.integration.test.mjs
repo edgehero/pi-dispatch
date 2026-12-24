@@ -167,7 +167,7 @@ test("a worker that starts again while its machine is retired takes no job, and 
 
 test("no image is pulled while this machine's jobs are held for a full disk: the guard's own word reaches the request", opts, async () => {
 	for (const held of [true, false]) {
-		const m = await machine({ over: { own: "9.9.9", disk: { guard: { held: () => held } } }, config: { backends: ["local"] } });
+		const m = await machine({ over: { own: "9.9.9", disk: { guard: { pullHeld: () => held } } }, config: { backends: ["local"] } });
 		try {
 			// Past the hold it reads the machine's settings, which this one has none of.
 			const got = await m.wired.operations["image-pull"].plan({ release: "9.9.9" }).catch(() => ({ reason: "went-on" }));

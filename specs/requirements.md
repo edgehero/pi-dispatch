@@ -6092,6 +6092,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
     setup child, never a host request. One IPv4 address of that machine on a private network, only with a password; the preview says who
     can then do what, and that nothing on the way is encrypted. Where Valkey does not come up on it, the old address shall be put back. Without a good
     password Valkey shall listen on 127.0.0.1 alone, whoever starts it and whenever, and that shall be said with the reason.
+  - **AMENDED 2026-12-24 (#1422, #1361): a machine's own disk**, three more, a person's alone: `host-disk-clean` (`host`), destructive, whose preview
+    shall name the images and count the kept sandboxes that go, say why the rest stays, and say what could not be read and so does not go;
+    `host-image-list` (`host`), a read that its press confirms itself, the answer kept ten minutes by this console and on no disk; and
+    `host-image-adopt` (`host`, `ids`, `was`), the ticks a person changed since they were drawn and no other, with an Undo. A change of which one half
+    landed shall say which half.
+  - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's), a rename, a retirement,
+    a backup and a restore shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
+    was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
   - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, of jobs that were in line before it ended (told by
@@ -7301,7 +7309,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
-    `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
+    `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `host-disk-clean`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
@@ -16811,3 +16819,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
+| 2026-12-24 (#1361 with #1422 and #1567, a machine's disk, and what a stop closes) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-disk-clean`, `host-image-list` and `host-image-adopt`, a person's, and the line on sandboxes that wait in the preview of every action that stops a worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |

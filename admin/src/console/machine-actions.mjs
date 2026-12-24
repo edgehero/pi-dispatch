@@ -24,10 +24,11 @@ import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, machineName } from "@e
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
+import { pausedCloseOf } from "./paused-close.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
+export const askedBy = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
 const nowOf = (ctx) => Number(typeof ctx.now === "function" ? ctx.now() : Date.now());
 
 export const MACHINE_ACTION_OPS = Object.freeze({
@@ -220,7 +221,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
   return [`Turn the metrics timer ${plan.after.on ? "on" : "off"} on ${host}`, `It is ${timerText(plan.before)} and becomes ${timerText(plan.after)}. ${plan.after.on ? "The timer writes the numbers to a file in the deployment folder, for a collector to read. It sends nothing anywhere." : "The last file it wrote stays."}`, audited(name)];
 }
 
-const LOOK_AGAIN = (host) => `${host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.`;
+export const LOOK_AGAIN = (host) => `${host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.`;
 
 /** This console's own file of terminal targets (sandbox-hosts.json) goes by a machine's name too. */
 const targetOf = (ctx, host) => { try { return ctx.a.sandboxes?.targetOf?.(host) ?? null; } catch { return null; } };
@@ -247,16 +248,19 @@ const machineAction = (name) => ({
     if (req.refusal) return req;
     const { host, input } = req;
     const op = MACHINE_ACTION_OPS[name];
-    const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: byOf(ctx) });
+    const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: askedBy(ctx) });
     if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : leftImageWords(got.plan ?? {}) ? `${host} has that image already. ${leftImageWords(got.plan)}` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     const here = await namedHere(ctx, host, op);
     if (here) return here;
+    const lines = withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx)));
+    // Either stops the worker, which closes what waits there for an answer.
+    if (op === "rename" || op === "retire") lines.splice(2, 0, ...(await pausedCloseOf(ctx, host)));
     return {
       target: host,
       payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}) },
       beforeDigest: got.digest, afterDigest: sha({ host, op, input }),
-      summary: withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx))),
+      summary: lines,
       danger: ["rename", "retire", "proxy-rules"].includes(op),
     };
   },
@@ -264,7 +268,7 @@ const machineAction = (name) => ({
     const p = entry.payload;
     const here = await namedHere(ctx, p.host, p.op);
     if (here) return { invalid: here.refusal };
-    const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: byOf(ctx) });
+    const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: askedBy(ctx) });
     if (got?.state === "applied" || got?.state === "unchanged") {
       if (["rename", "retire"].includes(p.op)) moveTarget(ctx, p.host, p.op === "rename" ? p.input.to : null);
       return { ok: true, state: "applied", host: p.host, op: p.op };
@@ -313,7 +317,7 @@ const goneAction = {
     try {
       const fresh = await ctx.a.goneMachines.facts(host, jobs);
       if (fresh.unknown || fresh.refused || sha({ host, jobs, facts: fresh.facts }) !== digest) return { invalid: fresh.refused ? goneWords(host, fresh.refused, fresh.facts) : `What is left of ${host} changed since the preview, so nothing was done. Preview it again.` };
-      got = await ctx.a.goneMachines.retire({ host, jobs, by: byOf(ctx) });
+      got = await ctx.a.goneMachines.retire({ host, jobs, by: askedBy(ctx) });
     } catch { return { invalid: `Valkey did not answer while ${host} was being retired, so it may be done in part. Confirm it once more: it goes on where it was.`, partial: true }; }
     if (got.state === "applied") { moveTarget(ctx, host, null); return { ok: true, state: "applied", host }; }
     if (got.state === "partial" && got.reason === "machine-changing") return { invalid: `${host} reports again, so it is not gone: its retirement stopped there. Jobs that went to other machines stay there. Retire it from its own page.`, partial: true };

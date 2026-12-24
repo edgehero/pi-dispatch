@@ -100,7 +100,7 @@ Each disk has its own numbers:
 The limit is always under the clean-up mark. If your settings ask for more, it starts at four fifths of that mark, and doctor says so.
 
 After `docker system prune -a` Docker may have no image left to measure its disk with. A machine that held its jobs then keeps
-holding them, and doctor asks you to pull the job image. If Docker or Podman does not answer for a whole day, its disk holds no job any more.
+holding them until you pull the job image: its page in the console has the button, and doctor names the command. If Docker or Podman does not answer for a whole day, its disk holds no job any more.
 
 On a disk under 20 GB, 2 GB above the limit would be more than the clean-up asks for. There jobs start again at the clean-up mark, 15%.
 

@@ -18590,7 +18590,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     retires its name (`retireGone`), only while it has no live row.
   - `image-pull` `{ release }`; plan `{ release, venues, present, setting: { kind, value }, repoint, running, last }`. The image is
     `ghcr.io/edgehero/pi-job:<release>`, its name in the code. Where no name is set, `repoint` is true only where the image that `pi-job:latest`
-    is carries a repository digest of the official one. Reasons `not-published`, `not-newer`, `disk-held`, and as its end `pull-failed`.
+    is carries a repository digest of the official one. Reasons `not-published`, `not-newer`, `disk-held` (AMENDED 2026-12-24: not where the
+    hold stands for a Docker with no image left to measure its disk with alone, since the pull is what ends it), and as its end `pull-failed`.
     Effects `start-image-pull`, `write-env`. `last` says how the last one ended.
   - `proxy-reload` `{}` and `proxy-rules` `{}`; plans `{ proxies }` and `{ proxies, own, added, removed, fresh, gone, yours, jobs, jobsMore }`: `fresh` and `gone` each new and each gone `acl` or `http_access`
     line in full, `yours` the shipped lines somebody took out, changed or moved, and the jobs those whose
@@ -18626,8 +18627,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   cleaning and does not wait for it (`start-disk-clean`), and it removes only what is in both that plan and a new one.
   Refused or unchanged: `running`, `nothing-to-remove`, `plan-stale`. `image-adopt` takes `{ ids, adopted }`, at most 32 full image
   ids; its plan lists them and what else may be ticked; `image-gone`, `image-pulled` (pi-dispatch's own mark is not a person's to take
-  away) and `images-unread` refuse; effect `write-image-list`. Both are a person's: the console offers them
-  with the machine's page, and no agent path names them.
+  away) and `images-unread` refuse; effect `write-image-list`. Both are a person's (`host-disk-clean`, `host-image-list` and
+  `host-image-adopt`, `REQ-OPERATOR-CONSOLE-ACTIONS`), and no agent path names them.
 - **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set`, `overlay-unset`, `leftover-remove`, `import-pi`, `auth-login`, `auth-logout`, `auth-usage`, `auth-trial`, `pi-update` and `canary`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, PR 5, the secrets, PR 6a, the host operations, PR 6b, the sign-in on any host, and PR 6c, pi on a host and the canary, the same day): the queue, the consumer, the operations, the console's client and its actions.
   Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it,
   but `resume`, which is no host request (AMENDED below). **`upgrade` IMPLEMENTED** (PR 8, the same day, its bullet below).
@@ -24490,4 +24491,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |
-| 2026-12-24 (#1361, asking a machine about its disk, and where Valkey ended) | **`INT-HOST-REQUESTS` AMENDED**, `disk-clean`: a volume of its plan carries `unmeasured` as the disk record does, so a machine whose Docker has no image left can be asked to clean up. **`INT-CONSOLE-SETUP-HOST` AMENDED**, `PI_VALKEY_LISTEN`: the reason `valkey-closed`, where Valkey was left on 127.0.0.1 alone. |
+| 2026-12-24 (#1361, asking a machine about its disk, and where Valkey ended) | **`INT-HOST-REQUESTS` AMENDED**, `disk-clean`: a volume of its plan carries `unmeasured` as the disk record does, so a machine whose Docker has no image left can be asked to clean up; `image-pull` is not refused on such a machine for its hold. **`INT-CONSOLE-SETUP-HOST` AMENDED**, `PI_VALKEY_LISTEN`: the reason `valkey-closed`, where Valkey was left on 127.0.0.1 alone. |

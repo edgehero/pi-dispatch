@@ -273,6 +273,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
   "host-metrics-timer": rule("person", "A timer on a machine is a change of its account; only a person makes it."),
+  // Issue #1422: a machine's own disk.
+  "host-disk-clean": rule("person", "What a clean-up removes does not come back; only a person asks for one before its time."),
+  "host-image-list": rule("person", "It names the images on a machine, a person's own among them; no agent or tool asks for them."),
+  "host-image-adopt": rule("person", "A tick lets pi-dispatch remove an image a person made; only a person gives it."),
   "fleet-upgrade-start": rule("person", "A fleet upgrade pauses every queue and changes the code of every machine; only a person starts one."),
   "fleet-upgrade-stop": rule("person", "Stopping an upgrade half way leaves every queue paused; only a person decides that."),
   "fleet-upgrade-go-on": rule("person", "Going on past a step that failed is a person's decision."),

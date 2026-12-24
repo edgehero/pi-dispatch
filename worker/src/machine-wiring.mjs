@@ -115,7 +115,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 			host, dir: deployDir, own, venues: bins, env: envFile, lock, now, log, spawner: pulls,
 			back: () => releaseBefore({ deployDir, fs }),
 			published: makeReleaseLookup({ deployDir, env }),
-			held: () => disk?.guard?.held?.() === true,
+			held: () => disk?.guard?.pullHeld?.() === true,
 			digests: async (bin, ref) => {
 				const got = await execs[bin](["image", "inspect", "--format", "{{json .RepoDigests}}", ref]);
 				if (got.code !== 0) return NO_IMAGE_RE.test(got.stderr) ? false : null;

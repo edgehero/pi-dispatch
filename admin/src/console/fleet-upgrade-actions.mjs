@@ -10,6 +10,7 @@ import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFle
 import { plural } from "./confirm-view.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { machineReasonWords } from "./machine-actions.mjs";
+import { pausedCloseLines } from "./paused-close.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
@@ -110,6 +111,7 @@ const start = {
       `Upgrade ${plural(take.length, "machine")} to ${version}`,
       `It pauses every queue first and waits for the ${active === 0 ? "running jobs, of which there are none now" : `${plural(active, "job")} that ${active === 1 ? "runs" : "run"} now`}. Webhooks still come in and wait.`,
       `Then one machine at a time: ${record.machines.map((m) => `${m.name} (${m.from})`).join(", ")}. Each gets its job image, its packages, a restart of its receiver and worker, and a doctor run.`,
+      ...pausedCloseLines(take.map((m) => rows.find((h) => h.name === m.name) ?? null), "on them"),
       ...(record.machines.some((m) => m.own) ? [`${self} goes last, since this console runs there: it restarts itself and goes on where it was. Open pages reconnect.`] : [`This console stays on ${svc.version}: upgrade the machine it runs on too.`]),
       ...(kept.length > 0 ? [`Not the job image of ${kept.join(", ")}: ${kept.length === 1 ? "that is" : "those are"} your own, or nothing proves ${kept.length === 1 ? "it is" : "they are"} the official one. Jobs there go on in the image they have, and the end names what to do.`] : []),
       ...(untold.length > 0 ? [`Whether ${untold.join(", ")} ${untold.length === 1 ? "runs" : "run"} the official job image could not be told now; the end says it.`] : []),

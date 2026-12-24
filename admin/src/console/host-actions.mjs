@@ -42,6 +42,7 @@ import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
 import { backupLines, restoreLines } from "./backup-words.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
+import { pausedCloseOf } from "./paused-close.mjs";
 
 export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade", "host-pi-update", "host-canary", "host-backup", "host-restore"]);
 const OP_OF = Object.freeze({ "host-doctor": "doctor", "host-restart": "worker-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "leftover-remove", "host-import-pi": "import-pi", "host-upgrade": "upgrade", "host-pi-update": "pi-update", "host-canary": "canary", "host-backup": "backup", "host-restore": "restore" });
@@ -370,6 +371,11 @@ export function upgradeLines(host, plan, { to, consoleVersion = null, hosts = nu
   return lines;
 }
 
+/** `more` after what the preview says is done, which is its first four lines: before what it cannot undo. */
+const afterFacts = (lines, more) => [...lines.slice(0, 4), ...more, ...lines.slice(4)];
+/** The operations that stop the worker, and with it what waits on it for an answer. */
+const STOPS_WORKER = Object.freeze(["host-restart", "host-backup", "host-restore"]);
+
 /**
  * The upgrade's preview: the host's plan in words, refused where the host refuses, where a loose entry would make the
  * install untrustworthy (`unsafe-entry`, said the #1354 way), and where a body asks to go back that is not Undo's, or
@@ -397,7 +403,7 @@ async function upgradePreview(req, got, ctx) {
     payload: { transport: "queue", host, op: "upgrade", input: req.input, digest: got.digest, undo: got.plan.undo, from, to },
     beforeDigest: got.digest,
     afterDigest: sha({ host, op: "upgrade", input: req.input }),
-    summary: upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }),
+    summary: afterFacts(upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }), await pausedCloseOf(ctx, host)),
     danger: true,
   };
 }
@@ -489,6 +495,7 @@ export const HOST_ACTIONS = HOST_ACTION_NAMES.map((name) => ({
     const summary = name === "host-backup" ? backupLines(req.host, got.plan, { self, now: at }) : name === "host-restore" ? restoreLines(req.host, got.plan, { self, now: at }) : planLines(name, req.host, got.plan, at);
     // Issue #1293 (PR 6c): the staged packages a pi update may move, with their canaries' verdicts, before its last line.
     if (name === "host-pi-update") summary.splice(summary.length - 1, 0, ...(await packageCanaryLines(ctx)));
+    if (STOPS_WORKER.includes(name)) summary.splice(2, 0, ...(await pausedCloseOf(ctx, req.host)));
     return {
       // A canary's reserve: the cap across its replays, each holding its share (`reserveText`'s canary words).
       ...(name === "host-canary" ? { reserve: { canary: true, dollarsMicros: got.plan.capMicros, shareMicros: got.plan.shareMicros, runs: Math.min(got.plan.count, got.plan.sources) } } : {}),
