@@ -51,6 +51,11 @@ test("a preview says what is cut, moved, left and not undone", async () => {
   assert.match(await said("host-rename"), /If this is cut short, its worker goes on[^]*service restart/);
   assert.match(await said("host-retire"), /waits up to 30 minutes for the 1 job it runs\. Past that nothing is ended[^]*2 jobs in line for it go to the shared queue[^]*egress proxy \(Docker\), its metrics timer[^]*never touches Valkey[^]*cannot be taken back/);
   assert.match(await said("host-image-pull"), /Jobs there run acme\/job:1, an image of your own, and go on running it/);
+  const image = (setting, state = "planned") => act("host-image-pull").preview(BODIES["host-image-pull"], world({ plan: () => ({ state, reason: "ready", digest: D, plan: { ...PLANS["image-pull"], setting } }) }).ctx);
+  const unproven = { kind: "default", value: "pi-job:latest" };
+  assert.match((await image(unproven)).summary.join("\n"), /nothing on that machine proves that it is the official image[^]*set PI_JOB_IMAGE to ghcr\.io\/edgehero\/pi-job:5\.9\.0 there/);
+  assert.match((await image(unproven, "unchanged")).unchanged, /^mini1 has that image already\. Jobs there run pi-job:latest/);
+  assert.match((await image({ kind: "official", value: "x" }, "unchanged")).unchanged, /uses it already/);
   assert.match(await said("host-proxy-rules"), /3 lines new, 1 line gone\. Your own 2 lines are kept[^]*cuts the 1 job that runs there now: gh-1/);
   for (const name of Object.keys(BODIES)) assert.doesNotMatch(await said(name), /undefined|NaN|null/, name);
   assert.deepEqual(MACHINE_ACTIONS.filter((a) => a.name !== "host-retire-gone" && ["host-rename", "host-retire", "host-proxy-rules"].includes(a.name)).length, 3);
@@ -116,6 +121,7 @@ function service(over = {}) {
     rows: async () => [{ name: "m1", version: "5.8.1", backends: null, reads: {}, failing: [] }, { name: "m2", version: "5.8.1", backends: { blessed: ["podman"] }, reads: {}, failing: [] }],
     counts: async () => [{ queue: "pi-dispatch", paused: false, active: 2 }, { queue: "held", paused: true, active: 0 }],
     planUpgrade: async () => ({ state: "planned", plan: { undo: false, console: true, receiver: "restart" } }),
+    planImage: async (h) => (h === "m1" ? { state: "planned", plan: { setting: { kind: "default", value: "pi-job:latest" }, repoint: false } } : { state: "refused", reason: "unsupported" }),
     start: async (r) => { s.started.push(r); return true; },
     change: async (before, after) => (before.rev === s.record.rev ? (s.record = { ...after, rev: before.rev + 1 }) : null),
     resumeQueue: async (q) => { s.resumed.push(q); return true; },
@@ -128,7 +134,7 @@ const fleetCtx = (s, extra = {}) => ({ session: { name: "ann" }, now: () => 9_00
 test("the fleet upgrade's preview names the machines in order, what waits for a person and what stays paused", async () => {
   const s = service();
   const out = await fleetAct("fleet-upgrade-start").preview({ version: "5.9.0" }, fleetCtx(s));
-  assert.match(out.summary.join("\n"), /Upgrade 2 machines to 5\.9\.0[^]*2 jobs that run now[^]*m1 \(5\.8\.1\), m2 \(5\.8\.1\)[^]*m2 goes last[^]*stops at m2[^]*Restart the console on m1 yourself[^]*every queue but held/);
+  assert.match(out.summary.join("\n"), /Upgrade 2 machines to 5\.9\.0[^]*2 jobs that run now[^]*m1 \(5\.8\.1\), m2 \(5\.8\.1\)[^]*m2 goes last[^]*Not the job image of m1 \(pi-job:latest\)[^]*Whether m2 runs the official job image could not be told now[^]*stops at m2[^]*Restart the console on m1 yourself[^]*every queue but held/);
   assert.deepEqual(await fleetAct("fleet-upgrade-start").apply({ payload: out.payload }, fleetCtx(s)), { ok: true, state: "applied" });
   assert.deepEqual([s.started[0].by, s.started[0].at, s.started[0].pausedBefore], ["ann", 9_000, ["held"]]);
 });

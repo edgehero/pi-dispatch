@@ -29,7 +29,7 @@ function pullWorld(env = "PI_JOB_IMAGE=ghcr.io/edgehero/pi-job:5.8.0\n", over = 
 	const deps = {
 		host: "worker-a", dir, own: "5.8.0", venues: ["docker"], spawner, now: () => at, held: () => world.held,
 		published: async (r) => (world.npm === false ? { failed: true } : world.published.includes(r) ? { version: r } : { missing: true }),
-		imageId: async () => null, present: async (_bin, ref) => world.here.has(ref), recorded: async (ref) => { recorded.push(ref); return { ok: true }; },
+		digests: async () => false, present: async (_bin, ref) => world.here.has(ref), recorded: async (ref) => { recorded.push(ref); return { ok: true }; },
 		env: { dir, fs, uid: process.geteuid?.(), platform: process.platform, processEnv: {}, bootCheck: () => {} }, ...over,
 	};
 	return Object.assign(world, { op: makeImagePull(deps), env: () => readFileSync(join(dir, ".env"), "utf8") });
@@ -69,6 +69,22 @@ test("image-pull: an operator's own image is left and named, and one changed dur
 	await race.spawner.end({});
 	assert.equal(race.env(), "PI_JOB_IMAGE=registry.local/team/pi:3\n");
 	assert.deepEqual((await race.op.plan({ release: "5.8.1" })).plan.last.state, "partial");
+});
+
+test("image-pull: the short name of a default install is ours only by a repository digest of ours on that very image", async () => {
+	const ours = "ghcr.io/edgehero/pi-job@sha256:" + "a".repeat(64);
+	for (const [venues, found, kind] of [
+		[["docker"], { docker: [ours] }, "official"], [["docker"], { docker: ["pi-job@sha256:" + "b".repeat(64)] }, "default"], [["docker"], { docker: [] }, "default"], [["docker"], { docker: null }, "default"], [["docker"], { docker: false }, "default"],
+		[["docker"], { docker: ["ghcr.io/edgehero/pi-job-mine@sha256:" + "a".repeat(64)] }, "default"], [["podman"], { podman: [ours] }, "official"], [["docker", "podman"], { docker: [ours], podman: false }, "official"], [["docker", "podman"], { docker: [ours], podman: [] }, "default"],
+	]) {
+		const w = pullWorld("PI_CONCURRENCY=2\n", { venues, digests: async (bin, ref) => { assert.equal(ref, "pi-job:latest"); return found[bin]; } });
+		const plan = await w.op.plan({ release: "5.8.1" });
+		ok("image-pull", "plan", plan);
+		assert.deepEqual([plan.plan.setting, plan.plan.repoint], [{ kind, value: "pi-job:latest" }, kind === "official"], JSON.stringify(found));
+		await w.op.apply({ release: "5.8.1" }, plan.digest);
+		for (const _ of venues) await w.spawner.end({});
+		assert.equal(/^PI_JOB_IMAGE=ghcr\.io\/edgehero\/pi-job:5\.8\.1$/m.test(w.env()), kind === "official", w.env());
+	}
 });
 
 test("image-pull: refused on a held disk, for an older release this machine never had, and for one nobody published", async () => {

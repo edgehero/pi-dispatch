@@ -32,6 +32,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { deploymentValkeyContext } from "./valkey-endpoint.mjs";
 
 const COMMAND_MS = 15_000;
+const NO_IMAGE_RE = /no such image|image not known/i;
 /** Why a worker takes no new job while its machine is retired (consumer-supervision.mjs `hold`). */
 export const RETIRE_HOLD = "machine-retire";
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
@@ -101,14 +102,14 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 			back: () => releaseBefore({ deployDir, fs }),
 			published: makeReleaseLookup({ deployDir, env }),
 			held: () => disk?.guard?.held?.() === true,
-			imageId: async (tag) => {
-				if (!execs.docker) return null;
-				const got = await execs.docker(["image", "inspect", "--format", "{{.Id}}", tag]);
-				return got.code === 0 ? got.stdout.trim() : null;
+			digests: async (bin, ref) => {
+				const got = await execs[bin](["image", "inspect", "--format", "{{json .RepoDigests}}", ref]);
+				if (got.code !== 0) return NO_IMAGE_RE.test(got.stderr) ? false : null;
+				try { return (JSON.parse(got.stdout) ?? []).filter((d) => typeof d === "string"); } catch { return null; }
 			},
 			present: async (bin, ref) => {
 				const got = await execs[bin](["image", "inspect", "--format", "{{.Id}}", ref]);
-				return got.code === 0 ? true : /no such image|image not known/i.test(got.stderr) ? false : null;
+				return got.code === 0 ? true : NO_IMAGE_RE.test(got.stderr) ? false : null;
 			},
 			recorded: (ref) => recordPull({ spawn: (b, a, opts) => spawnFn(b, a, { ...opts, env }), dir: deployDir, ref }),
 		}),

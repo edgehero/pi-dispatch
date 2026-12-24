@@ -9,7 +9,8 @@
  *                 forged request cannot put a machine on an old image of its choice. Never while the machine's jobs are held for
  *                 a full disk. The image is recorded as pulled (image-record.mjs), or no cleaning would ever remove it.
  *                 `PI_JOB_IMAGE` is pointed at it only where the value there is the official image already; any other is the
- *                 operator's, left and named. The worker reads it at its next start. The pull is this worker's own child: one at
+ *                 operator's, left and named. The short name a default install runs (`pi-job:latest`) says nothing of whose it
+ *                 is, so the image under it proves it: a repository digest of ours on that very image, or it is left alone too. The worker reads it at its next start. The pull is this worker's own child: one at
  *                 a time, bounded, ended with the worker; its end is in the next plan's `last`, and asking again finishes it.
  * service-log     The end of the worker's own log, the journal's or launchd's two files. Every line goes through doctor's
  *                 publishing rules, with this deployment's secret values, before it leaves the machine.
@@ -21,7 +22,7 @@ import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
-import { OFFICIAL_FAMILY, OFFICIAL_REPOSITORY, isOfficialRef, readImageRecord } from "./image-record.mjs";
+import { OFFICIAL_REPOSITORY, isOfficialRef, readImageRecord } from "./image-record.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
 import { redactText } from "./doctor-results.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
@@ -36,23 +37,21 @@ export const officialImageOf = (release) => `${OFFICIAL_REPOSITORY}:${release}`;
 
 /**
  * `own` is the release this worker is, `back()` the one its upgrade record would put back (or null), `published(release)` answers
- * `{ version }`, `{ missing }` or `{ failed }`; `held()` whether jobs are held for a full disk; `spawner` the bounded child runner
+ * `{ version }`, `{ missing }` or `{ failed }`; `held()` whether jobs are held for a full disk; `digests(runtime, ref)` an image's repository digests, false where it is not
+ * there and null where that was not read; `spawner` the bounded child runner
  * (doctor-spawner.mjs), `recorded(ref)` puts the pulled image on this machine's list; `env` what `planEnvChange` takes.
  */
-export function makeImagePull({ host, dir, own, venues = [], back = () => null, published, held, imageId, present, recorded, spawner, env, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
+export function makeImagePull({ host, dir, own, venues = [], back = () => null, published, held, digests, present, recorded, spawner, env, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
 	let last = null;
 	const setTo = (value) => planEnvChange({ ...env, op: "env-set", key: "PI_JOB_IMAGE", value, origin: "child" });
 
 	/** What `PI_JOB_IMAGE` names now and whether it is ours: `{ kind, value }`, or null where the file does not read. */
-	async function setting(planned) {
+	async function setting(planned, runtimes) {
 		const value = planned.before === null || planned.before === "" ? DEFAULT_IMAGE : planned.before;
 		if (isOfficialRef(value)) return { kind: "official", value };
 		if (value !== DEFAULT_IMAGE) return { kind: "custom", value };
-		// `pi-dispatch up` gives the official image this short name. It is ours only where its id is one we pulled.
-		const id = await imageId(DEFAULT_IMAGE);
-		const marks = readImageRecord(dir);
-		const mark = id && marks.ok ? marks.images[id] : null;
-		return { kind: mark?.by === "pulled" && mark.family === OFFICIAL_FAMILY ? "official" : "default", value };
+		const there = (await Promise.all(runtimes.map((bin) => digests(bin, value)))).filter((d) => d !== false);
+		return { kind: there.length > 0 && there.every((d) => d?.some((one) => one.startsWith(`${OFFICIAL_REPOSITORY}@sha256:`))) ? "official" : "default", value };
 	}
 
 	async function look({ release }) {
@@ -70,7 +69,7 @@ export function makeImagePull({ host, dir, own, venues = [], back = () => null, 
 		const seen = await published(release);
 		if (seen?.missing) return refused("not-published");
 		if (seen?.version !== release) return refused("npm-unavailable");
-		const set = await setting(planned);
+		const set = await setting(planned, runtimes);
 		const plan = { release, venues: runtimes, present: here.every(Boolean), setting: set, repoint: set.kind === "official" && set.value !== ref, running: spawner.isRunning() === true, last };
 		if (plan.running) return { state: "unchanged", reason: "running", plan };
 		if (plan.present && !plan.repoint) return { state: "unchanged", reason: "ready", plan };
@@ -97,7 +96,7 @@ export function makeImagePull({ host, dir, own, venues = [], back = () => null, 
 			if (fresh.refusal) return end("partial", fresh.refusal);
 			if (fresh.unchanged) return end("applied", null);
 			// The value a person saw may have been changed while the image came in: only the official image is replaced.
-			if ((await setting(fresh)).kind !== "official") return end("partial", "plan-stale");
+			if ((await setting(fresh, got.plan.venues)).kind !== "official") return end("partial", "plan-stale");
 			const wrote = writeEnvChange(fresh, env);
 			return wrote.state === "applied" || wrote.state === "unchanged" ? end("applied", null) : end("partial", wrote.reason);
 		} finally {

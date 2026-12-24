@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+import { overWords } from "../src/console/fleet-upgrade-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const TO = "5.9.0";
@@ -31,7 +32,9 @@ function worldOf(names, { own = null, console = FROM, active = 0 } = {}) {
       if (op === "image-pull" && m.old) return { state: "refused", reason: "unsupported" };
       if (op === "image-pull" && !m.custom && m.image === input.release) return { state: "unchanged", reason: "ready" };
       if (op === "image-pull" && m.pulling) return { state: "unchanged", reason: "running" };
-      if (phase === "plan") return { state: "planned", digest: "d".repeat(64), plan: { last, undo: op === "upgrade" && input.version === FROM, setting: { kind: m.custom ? "custom" : "official" }, repoint: !m.custom } };
+      const plan = { last, undo: op === "upgrade" && input.version === FROM, setting: { kind: m.custom ? "custom" : m.unproven ? "default" : "official" }, repoint: !m.custom && !m.unproven };
+      if (op === "image-pull" && m.has) return { state: "unchanged", reason: "ready", plan };
+      if (phase === "plan") return { state: "planned", digest: "d".repeat(64), plan };
       w.asked.push(`${name} ${op}${input.release ? ` ${input.release}` : ""}${input.version ? ` ${input.version}` : ""}`);
       if (w.fails?.[op]) { w.lastOf[`${name}:${op}`] = { at: 77, state: "refused", reason: w.fails[op] }; return { state: "applied" }; }
       if (op === "image-pull") m.image = input.release;
@@ -132,7 +135,23 @@ test("an image of one's own is left and named", async () => {
   const w = worldOf(["m1"]);
   w.m.m1.custom = true;
   const r = await run(begin(["m1"]), w);
-  assert.deepEqual([r.state, r.machines[0].notes, w.m.m1.image], ["done", ["image-custom"], FROM]);
+  assert.deepEqual([r.state, r.reason, r.machines[0].notes, w.m.m1.image, w.m.m1.version], ["done", "old-image", ["image-custom"], FROM, TO]);
+  assert.match(overWords(r)[0], /^m1 still runs its jobs in the image it had[^]*set PI_JOB_IMAGE to ghcr\.io\/edgehero\/pi-job:5\.9\.0/);
+});
+
+test("an upgrade that leaves one machine on an image nobody can prove is the official one never ends as a plain done", async () => {
+  for (const here of [false, true]) {
+    const w = worldOf(["m1", "m2"]);
+    w.m.m1.unproven = true;
+    // The new image may be on that machine already, for another reason: its jobs still run the old one.
+    if (here) w.m.m1.has = true;
+    const r = await run(begin(["m1", "m2"]), w);
+    assert.deepEqual([r.state, r.reason, oldImages(r), w.m.m1.image, w.m.m1.version, w.m.m2.image], ["done", "old-image", ["m1"], FROM, TO, TO], `${here}`);
+  }
+  const clean = await run(begin(["m1"]), worldOf(["m1"]));
+  assert.deepEqual([clean.state, clean.reason, overWords(clean)], ["done", null, []]);
+  const back = await run(putBack({ ...clean, state: "stopped", machines: clean.machines.map((m) => ({ ...m, notes: ["image-unproven"] })) }, "m1"), worldOf(["m1"]));
+  assert.deepEqual(oldImages(back), [], "one that went back runs the release its image is of");
 });
 
 test("a step that ends badly stops the upgrade there, the next machine untouched and the queues paused", async () => {

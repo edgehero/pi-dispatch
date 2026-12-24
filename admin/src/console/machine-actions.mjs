@@ -135,6 +135,10 @@ const END = Object.freeze({ applied: "it worked", partial: "it was done in part"
 const lastText = (last, now, what) => (last === null ? [] : [`${what} ${ageText(Math.max(0, now - last.at))} ago: ${END[last.state]}${last.reason === null || last.reason === "ready" ? "" : ` (${last.reason})`}.`]);
 const timerText = (t) => (t.on ? `on, every ${plural(t.everyMin ?? 0, "minute")}` : "off");
 
+/** Why jobs there do not use the image that is pulled, and what a person does; null where they do. */
+const leftImageWords = ({ setting, release }) => (setting?.kind === "custom" ? `Jobs there run ${setting.value}, an image of your own, and go on running it: PI_JOB_IMAGE is not changed. Build yours on the new image and set it yourself.`
+  : setting?.kind === "default" ? `Jobs there run ${setting.value}, and nothing on that machine proves that it is the official image: it was built there, or where it came from could not be read. So they go on running it and PI_JOB_IMAGE is not changed. To use the official one, set PI_JOB_IMAGE to ghcr.io/edgehero/pi-job:${release} there and restart the worker.` : null);
+
 /** The preview's words for a machine's plan: the title first, then what it does, what it leaves, and what cannot be undone. */
 export function machineLines(name, host, plan, now = Date.now()) {
   if (name === "host-rename") {
@@ -169,7 +173,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
     return [
       plan.present ? `Use ${image} on ${host}` : `Pull ${image} on ${host}`,
       plan.present ? "The image is on it already." : `Its worker pulls the official image into ${proxiesText(plan.venues)}. That can take minutes and a few GB of disk; jobs go on meanwhile.`,
-      plan.setting.kind === "custom" ? `Jobs there run ${plan.setting.value}, an image of your own, and go on running it: PI_JOB_IMAGE is not changed. Build yours on the new image and set it yourself.` : plan.repoint ? "PI_JOB_IMAGE then names it. Jobs use it from the worker's next start." : "PI_JOB_IMAGE names it already.",
+      plan.repoint ? "PI_JOB_IMAGE then names it. Jobs use it from the worker's next start." : leftImageWords(plan) ?? "PI_JOB_IMAGE names it already.",
       "An automation that names an image of its own keeps it.",
       ...lastText(plan.last, now, `The last pull, of ${plan.last?.release}, was`),
       audited(name),
@@ -200,7 +204,7 @@ const machineAction = (name) => ({
     const { host, input } = req;
     const op = MACHINE_ACTION_OPS[name];
     const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: byOf(ctx) });
-    if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
+    if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : leftImageWords(got.plan ?? {}) ? `${host} has that image already. ${leftImageWords(got.plan)}` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     return {
       target: host,

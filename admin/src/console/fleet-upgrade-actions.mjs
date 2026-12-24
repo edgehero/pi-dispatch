@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { FLEET_UPGRADE_LIMITS, backProblem, goOn, machinesFor, newFleetUpgrade, putBack } from "../fleet-upgrade.mjs";
+import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, putBack } from "../fleet-upgrade.mjs";
 import { plural } from "./confirm-view.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { machineReasonWords } from "./machine-actions.mjs";
@@ -43,6 +43,14 @@ export function stoppedWords(record) {
   return own[record.reason] ?? (op === "image-pull" ? machineReasonWords : hostReasonWords)(record.reason ?? "unavailable", { host, op });
 }
 
+/** What an upgrade that is over leaves to a person, a line each; empty where it leaves nothing. */
+export function overWords(record) {
+  const names = oldImages(record);
+  if (names.length === 0) return [];
+  const one = names.length === 1;
+  return [`${names.join(", ")} still ${one ? "runs its jobs" : "run their jobs"} in the image ${one ? "it" : "they"} had: an image of your own, or one with no proof that it is the official one. A job there may be settled at its floor. On each: set PI_JOB_IMAGE to ghcr.io/edgehero/pi-job:${record.to}, or to your own image built on it, then restart its worker.`];
+}
+
 const LEAVE_WORDS = Object.freeze({ there: "runs it already", newer: "runs a newer release", "no-version": "does not say which release it runs", "left-out": "left out by you" });
 
 const start = {
@@ -72,6 +80,10 @@ const start = {
     const answers = await Promise.all(take.map(async (m) => ({ m, got: await svc.planUpgrade(m.name, version, byOf(ctx)).catch(() => null) })));
     const cannot = answers.filter(({ got: a }) => a?.state !== "planned" || a.plan?.undo === true);
     if (cannot.length > 0) return refuse(`${cannot.map(({ m, got: a }) => hostReasonWords(a?.reason ?? "unavailable", { host: m.name, version: a?.version ?? null, op: "upgrade" })).join(" ")} Nothing was started: settle that, or leave ${cannot.length === 1 ? "that machine" : "those machines"} out.`);
+    // Whose image each one's jobs run: one from before that question answers nothing, and the end says it.
+    const images = await Promise.all(take.map(async (m) => ({ m, got: await svc.planImage(m.name, version, byOf(ctx)).catch(() => null) })));
+    const kept = images.filter(({ got: a }) => leftImage(a?.plan)).map(({ m, got: a }) => `${m.name} (${a.plan.setting.value})`);
+    const untold = images.filter(({ got: a }) => !a?.plan).map(({ m }) => m.name);
     const record = newFleetUpgrade({ to: version, by: byOf(ctx), at: nowOf(ctx), pausedBefore: queues.filter((q) => q.paused).map((q) => q.queue), machines: take, stores: svc.stores() });
     const active = queues.reduce((n, q) => n + q.active, 0);
     const consoles = answers.filter(({ m, got: a }) => a.plan.console === true && !m.own).map(({ m }) => m.name);
@@ -82,6 +94,8 @@ const start = {
       `It pauses every queue first and waits for the ${active === 0 ? "running jobs, of which there are none now" : `${plural(active, "job")} that ${active === 1 ? "runs" : "run"} now`}. Webhooks still come in and wait.`,
       `Then one machine at a time: ${record.machines.map((m) => `${m.name} (${m.from})`).join(", ")}. Each gets its job image, its packages, a restart of its receiver and worker, and a doctor run.`,
       ...(record.machines.some((m) => m.own) ? [`${self} goes last, since this console runs there: it restarts itself and goes on where it was. Open pages reconnect.`] : [`This console stays on ${svc.version}: upgrade the machine it runs on too.`]),
+      ...(kept.length > 0 ? [`Not the job image of ${kept.join(", ")}: ${kept.length === 1 ? "that is" : "those are"} your own, or nothing proves ${kept.length === 1 ? "it is" : "they are"} the official one. Jobs there go on in the image they have, and the end names what to do.`] : []),
+      ...(untold.length > 0 ? [`Whether ${untold.join(", ")} ${untold.length === 1 ? "runs" : "run"} the official job image could not be told now; the end says it.`] : []),
       ...(podman.length > 0 ? [`It stops at ${podman.join(", ")} for a step only you can do there: pi-dispatch service install --force.`] : []),
       ...(consoles.length > 0 ? [`Restart the console on ${consoles.join(", ")} yourself afterwards.`] : []),
       ...(receivers.length > 0 ? [`The receiver on ${receivers.join(", ")} is not this deployment's service: upgrade it yourself.`] : []),
@@ -154,7 +168,7 @@ const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
   return {
     before: async () => { for (const queue of back) if (!(await svc.resumeQueue(queue))) return false; return true; },
     next: (record) => ({ ...record, state: "ended", reason: null }),
-    summary: ["End the fleet upgrade here and resume the queues", left.length > 0 ? `${left.join(", ")} may still run an older release. A machine that does leaves what only ${r.to} can read, and doctor says the releases differ.` : "Every machine was done.", back.length === 0 ? "It holds no queue paused." : `${plural(back.length, "queue")} ${back.length === 1 ? "runs" : "run"} again: jobs that waited start and spend.`],
+    summary: ["End the fleet upgrade here and resume the queues", left.length > 0 ? `${left.join(", ")} may still run an older release. A machine that does leaves what only ${r.to} can read, and doctor says the releases differ.` : "Every machine was done.", back.length === 0 ? "It holds no queue paused." : `${plural(back.length, "queue")} ${back.length === 1 ? "runs" : "run"} again: jobs that waited start and spend.`, ...overWords(r)],
   };
 });
 const STORES = Object.freeze({ triggers: "the triggers file", settings: "the settings file", pauseWindows: "the pause windows file", projects: "the projects file" });

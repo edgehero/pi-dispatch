@@ -19,6 +19,10 @@
  * deployment folder): a console goes on only with the upgrade that file names, so a record somebody else wrote into Valkey
  * starts nothing. One console drives at a time (a lease of `LEASE_MS`), and one upgrade is open per fleet.
  *
+ * A MACHINE LEFT ON AN OLD IMAGE is said at the end. Where `PI_JOB_IMAGE` names an image of the operator's own, or one this machine
+ * cannot prove to be ours, its worker is upgraded and its jobs go on in that image, which a newer worker may settle at the floor. So
+ * the record ends `done` with the reason `old-image`, and `overWords` names each such machine and what a person does there.
+ *
  * STOPPED IS A STATE, NOT AN END: the queues stay paused until a person goes on, or ends it, which resumes them.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -133,6 +137,13 @@ export function confirmedHere(dir, record, { fs = nodeFs } = {}) {
 }
 export const removeIntent = (dir, { fs = nodeFs } = {}) => fs.rmSync(join(dir, FLEET_UPGRADE_FILE), { force: true });
 
+const LEFT_IMAGES = Object.freeze({ custom: "image-custom", default: "image-unproven" });
+/** Why the image a machine's jobs run stays, by its `image-pull` plan, or null where the official one takes its place. */
+export const leftImage = (plan) => (plan?.repoint === false ? LEFT_IMAGES[plan.setting?.kind] : null) ?? null;
+/** The machines whose jobs this upgrade left on the image they had. */
+export const oldImages = (r) => r.machines.filter((m) => m.notes.some((n) => Object.values(LEFT_IMAGES).includes(n))).map((m) => m.name);
+const doneReason = (r) => (oldImages(r).length > 0 ? "old-image" : null);
+
 /**
  * One look at an open upgrade and at most one thing asked: the record as it is afterwards. `world` is what it sees and asks:
  * `counts()` the queues `[{ queue, paused, active }]` or null, `pause()`, `resume(queue)` true where it was done, `row(name)` a
@@ -164,11 +175,11 @@ export async function stepFleetUpgrade(before, world, save) {
     for (const { queue, paused } of queues) {
       if (paused && !r.pausedBefore.includes(queue) && !(await world.resume(queue))) return again("resume-failed");
     }
-    return { ...r, state: "done", reason: null, resumedAt: r.resumedAt ?? now };
+    return { ...r, state: "done", reason: doneReason(r), resumedAt: r.resumedAt ?? now };
   }
 
   const m = r.machines.find((x) => x.state !== "done");
-  if (!m) return r.resumedAt !== null ? { ...r, state: "done", reason: null } : { ...r, phase: "resume", tries: 0 };
+  if (!m) return r.resumedAt !== null ? { ...r, state: "done", reason: doneReason(r) } : { ...r, phase: "resume", tries: 0 };
   m.state = "going";
   const to = m.back ? m.from : r.to;
   const next = (step) => { m.step = step; m.asked = null; r.tries = 0; return r; };
@@ -198,10 +209,13 @@ export async function stepFleetUpgrade(before, world, save) {
   if (m.step === "image" || m.step === "late-image") {
     const after = m.step === "image" ? "worker" : "late-restart";
     const out = await ask("image-pull", { release: to }, (got) => {
+      // Whose image its jobs run is said by that machine: one that is not ours is left, whether the official one is there or not.
+      const left = leftImage(got?.plan);
+      if (left && !m.back) note(left);
       if (got?.state === "unchanged") return got.reason === "running" ? (late(FLEET_UPGRADE_LIMITS.imageMs) ? stop("timed-out") : r) : next(after === "late-restart" && m.asked === null ? "units" : after);
       // A worker from before this kind takes its image once it runs the new release; nothing runs meanwhile.
       if (m.step === "image" && ["unsupported", "invalid-request", "host-takes-no-requests"].includes(got?.reason)) { m.lateImage = true; return next("worker"); }
-      if (got?.state === "planned" && got.plan?.setting?.kind === "custom" && !got.plan.repoint) { note("image-custom"); return next(after === "late-restart" ? "units" : after); }
+      if (got?.state === "planned" && left) return next(after === "late-restart" ? "units" : after);
       return got?.state === "planned" ? ended(got.plan?.last) : null;
     });
     if (out !== null) return out;
@@ -290,7 +304,7 @@ export function putBack(record, name) {
   const [m] = r.machines.splice(at, 1);
   const cut = Math.max(0, r.machines.findIndex((x) => x.state !== "done"));
   // It goes next, and a machine that was half way keeps its place behind it.
-  r.machines.splice(r.machines.every((x) => x.state === "done") ? r.machines.length : cut, 0, { ...m, back: true, state: "going", step: "image", asked: null, lateImage: false, passed: [], looked: undefined, found: undefined });
+  r.machines.splice(r.machines.every((x) => x.state === "done") ? r.machines.length : cut, 0, { ...m, back: true, state: "going", step: "image", asked: null, lateImage: false, passed: [], notes: m.notes.filter((n) => !Object.values(LEFT_IMAGES).includes(n)), looked: undefined, found: undefined });
   return r;
 }
 
@@ -416,6 +430,7 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
       })));
     },
     planUpgrade: (host, release, who) => hostRequests.askHost({ host, op: "upgrade", phase: "plan", input: { version: release }, by: who }),
+    planImage: (host, release, who) => hostRequests.askHost({ host, op: "image-pull", phase: "plan", input: { release }, by: who }),
     /** Begin: the file first, so a record never stands that no console goes on with. False where one is open already. */
     async start(record) {
       writeIntent(dir, record, { fs });
