@@ -110,8 +110,12 @@ export function readUpgradeRecord({ deployDir, fs = nodeFs } = {}) {
 	} catch { return null; }
 }
 
-/** The release the last upgrade replaced here, whose job image may be pulled again (issue #1361), or null. */
-export const releaseBefore = (at) => readUpgradeRecord(at)?.from.find((p) => p.name === WORKER)?.version ?? null;
+/** The older release of the last upgrade here, whose job image may be pulled again (issue #1361), or null: an Undo's record names it as its `to`. */
+export function releaseBefore(at) {
+	const record = readUpgradeRecord(at);
+	const [a, b] = [record?.from, record?.to].map((list) => list?.find((p) => p.name === WORKER)?.version);
+	return a && b ? (compareRelease(a, b) > 0 ? b : a) : null;
+}
 
 /** Write the record before anything is installed: private, created whole and renamed into place. */
 export function writeUpgradeRecord({ deployDir, from, to, at, fs = nodeFs, random = () => createHash("sha256").update(`${process.pid}:${at}:${Math.random()}`).digest("hex").slice(0, 12) }) {
@@ -392,9 +396,13 @@ export function makeHostUpgrade({
 		if (order <= 0 && !unfinished) {
 			const record = order < 0 ? readUpgradeRecord({ deployDir, fs }) : null;
 			const same = (a, b) => a.length === b.length && a.every((p) => b.some((q) => q.name === p.name && q.version === p.version));
-			if (!record || !same(record.to, install.packages) || record.from.find((p) => p.name === WORKER)?.version !== input.version || !same(record.from.map((p) => ({ ...p, version: "x" })), install.packages.map((p) => ({ ...p, version: "x" })))) return refused("not-newer");
+			const names = (list) => list.map((p) => ({ ...p, version: "x" }));
+			const goesBack = (now, then) => same(now, install.packages) && then.find((p) => p.name === WORKER)?.version === input.version && same(names(then), names(install.packages));
+			// An Undo that changed nothing (npm failed, or this worker ended first) left its own record here: from what is
+			// installed to the versions a person confirmed. Those may be asked again (issue #1361).
+			back = !record ? null : goesBack(record.to, record.from) ? record.from : goesBack(record.from, record.to) ? record.to : null;
+			if (back === null) return refused("not-newer");
 			undo = true;
-			back = record.from;
 		}
 		const names = install.packages.map((p) => p.name);
 		const ours = names.filter((n) => n !== UPGRADE_PI_PACKAGE);
@@ -470,6 +478,9 @@ export function makeHostUpgrade({
 		// 2. Reify, from that lockfile. What is in the folder then decides the state, whatever npm's exit said: npm puts back
 		// what it moved on most failures, and not on a kill.
 		running.phase = "installing";
+		// npm's own copy of what `node_modules` holds. The resolve above wrote the NEW versions into it (npm 10, measured in the lab),
+		// so where every folder it lists is there, npm calls the tree up to date and installs nothing. Without it npm reads the folders.
+		try { fs.unlinkSync(join(deployDir, "node_modules", ".package-lock.json")); } catch { /* none there, or npm's to write again */ }
 		const ran = await npm(upgradeInstallArgs(got.packages, got.registry), { cwd: deployDir, timeoutMs: UPGRADE_LIMITS.installMs });
 		// node_modules alone: package.json already names the new versions. Where none moved, the two files are put back too,
 		// so the folder is as it was; where some did, it is said part way and left for an upgrade to the same release.

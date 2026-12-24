@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { compareRelease, installedIntegrityMatches, looseFact, makeHostUpgrade, makeNpmRunner, npmEnvOf, readDeploymentInstall, readUpgradeRecord, registryArg, storeVersions, upgradeInstallArgs, UPGRADE_RECORD_FILE } from "../src/host-upgrade.mjs";
+import { compareRelease, installedIntegrityMatches, looseFact, makeHostUpgrade, makeNpmRunner, npmEnvOf, readDeploymentInstall, readUpgradeRecord, registryArg, releaseBefore, storeVersions, upgradeInstallArgs, UPGRADE_RECORD_FILE } from "../src/host-upgrade.mjs";
 import { makeHostOperations, untilUpgradeDone } from "../src/host-operations.mjs";
 import { hostInputOf, UPGRADE_LIMITS, validHostResult } from "../src/setup-contract.mjs";
 
@@ -66,6 +66,7 @@ function installed(dir, versions) {
  */
 function npmFake({ dir, published = {}, latest = "5.7.1", failInstall = false, failResolve = false, installTo = null, view = null, tarball = INTEGRITY, lockSetting = "true", reifyTarball = null } = {}) {
 	const calls = [];
+	const hidden = join(dir, "node_modules", ".package-lock.json");
 	const run = async (args, opts) => {
 		calls.push({ args: [...args], cwd: opts.cwd, timeoutMs: opts.timeoutMs, capture: opts.capture === true });
 		if (args[0] === "view") {
@@ -81,10 +82,13 @@ function npmFake({ dir, published = {}, latest = "5.7.1", failInstall = false, f
 		const asked = Object.fromEntries(args.filter((a) => /^@[a-z-]+\/[a-z-]+@/.test(a)).map((a) => a.split(/@(?=[^@]*$)/)));
 		if (args.includes("--package-lock-only")) {
 			resolvedTo(dir, asked, tarball);
+			writeFileSync(hidden, JSON.stringify(asked));
 			// An npm that wrote the two files and then failed: they must be put back all the same.
 			if (failResolve) return { code: 1, stdout: "", timedOut: false };
 			return { code: 0, stdout: "", timedOut: false };
 		}
+		// npm's hidden lockfile says these are there already: "up to date", and nothing is installed.
+		if (existsSync(hidden) && readFileSync(hidden, "utf8") === JSON.stringify(asked)) return { code: 0, stdout: "", timedOut: false };
 		if (failInstall) return { code: 1, stdout: "", timedOut: false };
 		// An npm that re-resolved at the reify and wrote another integrity (what the second check is for).
 		if (reifyTarball) resolvedTo(dir, asked, reifyTarball);
@@ -412,6 +416,17 @@ test("Undo: a downgrade only to the exact versions the last upgrade replaced, re
 	assert.deepEqual(readDeploymentInstall({ deployDir: w.dep.dir, ownEntry: w.dep.entry }).packages.map((p) => p.version), ["5.6.0", "5.6.0", "5.6.0", "1.7.0"]);
 	// The record now holds the undone upgrade as its previous: going back again is a downgrade no record allows.
 	assert.equal((await world({ dep: w.dep }).upgrade.plan({ version: "5.5.0" })).reason, "not-newer");
+	// An Undo whose npm failed changed nothing, and may be asked again to those very versions, never further.
+	const failed = world({ npm: { failInstall: true } });
+	await world({ dep: failed.dep }).upgrade.apply({ version: "5.7.0" }, (await world({ dep: failed.dep }).upgrade.plan({ version: "5.7.0" })).digest, { lock: failed.lock });
+	for (let i = 0; i < 200 && readDeploymentInstall({ deployDir: failed.dep.dir, ownEntry: failed.dep.entry }).packages?.[0].version !== "5.7.0"; i++) await new Promise((r) => setImmediate(r));
+	await failed.upgrade.apply({ version: "5.6.0" }, (await failed.upgrade.plan({ version: "5.6.0" })).digest, { lock: failed.lock });
+	await settled(failed);
+	assert.equal(failed.upgrade.state().last.state, "refused");
+	assert.equal(releaseBefore({ deployDir: failed.dep.dir }), "5.6.0", "whose image may still be pulled");
+	const again = await world({ dep: failed.dep }).upgrade.plan({ version: "5.6.0" });
+	assert.deepEqual([again.state, again.plan?.undo, again.plan?.packages.map((p) => p.to)], ["planned", true, ["5.6.0", "5.6.0", "5.6.0", "1.7.0"]]);
+	assert.equal((await world({ dep: failed.dep }).upgrade.plan({ version: "5.5.0" })).reason, "not-newer");
 	// A record that does not describe what is installed now allows nothing.
 	const stale = world();
 	const all = (worker, pi) => [{ name: "@edgehero/pi-dispatch", version: worker }, { name: "@edgehero/pi-dispatch-admin", version: worker }, { name: "@edgehero/pi-dispatch-receiver", version: worker }, { name: "@earendil-works/pi-coding-agent", version: pi }];
