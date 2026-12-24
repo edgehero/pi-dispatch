@@ -139,8 +139,8 @@ export function startSandboxPrepareWorker({ connection, host, prepare, pin = nul
 			throw new Error("sandbox preparation infrastructure failed");
 		} finally { if (release) await releaseSlot(redis, job.data); }
 	}, { lockDuration: 30_000, ...workerOptions, ...(supervisor ? { autorun: false } : {}), connection, concurrency: 1, maxStalledCount: 1 });
-	endsWithItsClient(worker);
 	onValkeyError(worker, "sandbox control worker");
+	endsWithItsClient(worker);
 	supervisor?.attach(worker, "sandbox", { replace });
 	return worker;
 }

@@ -277,7 +277,7 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 		// (`shown`): the whole answer is the one kept apart above, read by the console where the job is gone.
 		return known && keptApart(known) ? withoutLines(result) : result;
 	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });
-	endsWithItsClient(worker);
 	onValkeyError(worker, "host request worker");
+	endsWithItsClient(worker);
 	return worker;
 }
