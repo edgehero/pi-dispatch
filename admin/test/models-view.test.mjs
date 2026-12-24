@@ -293,6 +293,14 @@ test("random pools show observed blockers without a default primary or predicted
   assert.equal(agent.recentRandom[0].modelWhy, "random");
 });
 
+test("a run that a recovery went on with is one draw of today, not two (issue #1361)", () => {
+  const now = Date.parse("2026-11-16T12:00:00Z");
+  const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
+  const run = { jobId: "gh-1", triggerIndex: 0, endedAt: new Date(now - 60_000).toISOString(), provider: "openai", model: "gpt-5", modelWhy: "random", reason: "recovery-enqueued" };
+  const draws = (records) => modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: pool, models: pool.candidates } }], deployment, status: () => ({ known: true, priced: true }), records }).randomPools[0].candidates[1].drawsToday;
+  assert.deepEqual([draws([run]), draws([run, { ...run, jobId: "gh-1.r1", recoveryOf: "gh-1", reason: null }])], [1, 1]);
+});
+
 test("a weighted random pool's candidates carry their share of the whole pool, and the panel says equal probability only without weights (issue #996)", () => {
   const now = Date.parse("2026-11-16T12:00:00Z");
   const candidates = ["anthropic/claude-haiku-4-5", "openai/gpt-5", "openai/gpt-5-mini"];

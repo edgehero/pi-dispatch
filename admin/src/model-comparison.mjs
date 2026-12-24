@@ -11,7 +11,11 @@
  * one's merges and lower its own; and leaving out one that two models worked on, which takes the hard ones out of every row.
  *
  * UNKNOWN IS NEVER ZERO. With no outcome report a row has its runs, turns and time and no share (`pulls` null); a merged one with no
- * known cost is out of the mean and counted (`costUnknown`).
+ * known cost is out of the mean and counted (`costUnknown`), and where a run nobody followed may be missing from a cost
+ * (`costInDoubt`) it is drawn and advises nothing.
+ *
+ * A RUN IS ONE RUN, also when a recovery ended it: the attempt it was handed over from has a record of its own, which is no run
+ * here, and what it spent and how long it took are the run's.
  */
 import { createHash } from "node:crypto";
 import { outcomeCostOf } from "@edgehero/pi-dispatch/outcomes";
@@ -43,11 +47,17 @@ const median = (values) => {
 const share = (part, whole) => (whole > 0 ? part / whole : null);
 const sameSet = (a, b) => a.length === b.length && a.every((ref) => b.includes(ref));
 
-/** One model's numbers over its runs and the pull requests that count for it; `pulls` null where no outcome could be read. */
-function rowOf(ref, records, pulls) {
-  const costs = records.map(outcomeCostOf).map((c) => c.billed).filter((v) => v !== null);
-  const turns = records.map((r) => r.turns).filter((v) => Number.isSafeInteger(v) && v >= 0);
-  const times = records.map((r) => endOf(r) - Date.parse(r.startedAt ?? "")).filter((v) => Number.isFinite(v) && v >= 0);
+/** The attempts that ended by handing their run to a recovery. */
+const HANDED_OVER = Object.freeze(["recovery-enqueued", "recovery-superseded"]);
+const runOf = (record) => (typeof record.recoveryOf === "string" && record.recoveryOf !== "" ? record.recoveryOf : record.jobId);
+
+/** One model's numbers over its runs, each with the attempts before it, and the pull requests that count for it; `pulls` null where no outcome could be read. */
+function rowOf(ref, records, pulls, attemptsOf) {
+  // A number of the whole run, or none where one attempt's is not known.
+  const whole = (read) => records.map((r) => attemptsOf(r).map(read)).filter((parts) => parts.every((v) => Number.isFinite(v) && v >= 0)).map((parts) => parts.reduce((n, v) => n + v, 0));
+  const costs = whole((r) => outcomeCostOf(r).billed ?? NaN);
+  const turns = whole((r) => (Number.isSafeInteger(r.turns) ? r.turns : NaN));
+  const times = whole((r) => endOf(r) - Date.parse(r.startedAt ?? ""));
   const own = {
     ref, runs: records.length, completed: records.filter((r) => r.outcome === "completed").length,
     paidPerRunMicros: median(costs), paidRuns: costs.length, medianTurns: median(turns), turnRuns: turns.length, medianMs: median(times), timedRuns: times.length,
@@ -71,18 +81,18 @@ function rowOf(ref, records, pulls) {
       stood: after("stable"), stoodOf: looked, stoodShare: share(after("stable"), looked), reverted: after("reverted"), checksFailed: after("checks-failed"),
       paidPerMergedMicros: priced.length > 0 ? Math.round(sum("billedMicros") / priced.length) : null,
       listPerMergedMicros: priced.length > 0 ? Math.round((sum("billedMicros") + sum("notionalMicros")) / priced.length) : null,
-      pricedOf: priced.length, costUnknown: merged.length - priced.length,
+      pricedOf: priced.length, costUnknown: merged.length - priced.length, costInDoubt: merged.filter((p) => p.costInDoubt === true).length,
       touched: touches.filter((p) => p.touched).length, touchedOf: touches.length, touchedShare: share(touches.filter((p) => p.touched).length, touches.length),
       enough: decided >= COMPARE_AT_LEAST,
     },
   };
 }
 
-/** Whether `a` is better than `b` by the bar: `"cheaper"`, `"better"` or null. A cost nobody knows, or one of part of the merged ones, passes no bar. */
+/** Whether `a` is better than `b` by the bar: `"cheaper"`, `"better"` or null. A cost nobody knows, one of part of the merged ones, or one that may lack a run passes no bar. */
 export function beats(a, b, bar = ADVICE_BAR) {
   const [x, y] = [a?.pulls, b?.pulls];
   if (!x || !y || x.decided < bar.decided || y.decided < bar.decided) return null;
-  if (x.paidPerMergedMicros === null || y.paidPerMergedMicros === null || x.costUnknown > 0 || y.costUnknown > 0) return null;
+  if (x.paidPerMergedMicros === null || y.paidPerMergedMicros === null || x.costUnknown > 0 || y.costUnknown > 0 || x.costInDoubt > 0 || y.costInDoubt > 0) return null;
   // In whole points of the counts, so no rounding of a share decides (58 of 72 against 15 of 26).
   const points = (100 * (x.merged * y.decided - y.merged * x.decided)) / (x.decided * y.decided);
   if (points >= -bar.sharePointsLower && x.paidPerMergedMicros < y.paidPerMergedMicros && x.paidPerMergedMicros * 100 <= y.paidPerMergedMicros * (100 - bar.cheaperPercent)) return "cheaper";
@@ -126,9 +136,13 @@ export function compareModels({ report = null, records = null, unread = false, w
   const sinceMs = now - days * DAY;
   const state = report?.state ?? "unavailable";
   const ready = state === "ready";
-  if (!Array.isArray(records)) return { state, days, sinceMs, followedFromMs: null, historyShort: true, unreadRuns: true, groups: [], advice: [] };
+  if (!Array.isArray(records)) return { state, days, sinceMs, followedFromMs: null, historyShort: true, unreadRuns: true, costsUncertain: false, groups: [], advice: [] };
   const byId = new Map(readableRecords(records).records.filter((r) => typeof r?.jobId === "string").map((r) => [r.jobId, r]));
-  const worked = [...byId.values()].filter((r) => refOf(r) !== null && r.canary === undefined && !OUTCOME_UNFOLLOWED_PURPOSES.includes(r.purpose) && Number.isInteger(r.exitCode) && endOf(r) <= now);
+  const ended = [...byId.values()].filter((r) => refOf(r) !== null && r.canary === undefined && !OUTCOME_UNFOLLOWED_PURPOSES.includes(r.purpose) && Number.isInteger(r.exitCode) && endOf(r) <= now);
+  const worked = ended.filter((r) => !HANDED_OVER.includes(r.reason));
+  const handed = new Map();
+  for (const r of ended) if (HANDED_OVER.includes(r.reason)) handed.set(runOf(r), [...(handed.get(runOf(r)) ?? []), r]);
+  const attemptsOf = (r) => [r, ...(handed.get(runOf(r)) ?? [])];
   const change = new Map((ready ? report.rows : []).map((row) => [row.runId, row.change]));
   // The run whose model a pull request counts for: the first on it that may have pushed, by the report's own order. One whose first
   // run is on no record counts for nobody.
@@ -140,7 +154,7 @@ export function compareModels({ report = null, records = null, unread = false, w
   const rowsOf = (own, extra = []) => {
     const by = new Map(extra.map((ref) => [ref, []]));
     for (const r of own) by.set(refOf(r), [...(by.get(refOf(r)) ?? []), r]);
-    return [...by].map(([ref, list]) => rowOf(ref, list, ready ? list.flatMap((r) => byOpener.get(r.jobId) ?? []) : null)).slice(0, COMPARISON_LIMITS.models);
+    return [...by].map(([ref, list]) => rowOf(ref, list, ready ? list.flatMap((r) => byOpener.get(r.jobId) ?? []) : null, attemptsOf)).slice(0, COMPARISON_LIMITS.models);
   };
   const recent = worked.filter((r) => endOf(r) >= sinceMs);
 
@@ -190,6 +204,8 @@ export function compareModels({ report = null, records = null, unread = false, w
   const short = unread || (wholeFromMs !== null && wholeFromMs > sinceMs) || (ready && report.coverage.reasons.some((r) => ["runs-not-followed", "run-history-partial", "run-history-unavailable", "run-records-missing"].includes(r)));
   return {
     state, days, sinceMs, followedFromMs: ready && report.coverage.fromMs > sinceMs ? report.coverage.fromMs : null, historyShort: short, historyFromMs: wholeFromMs !== null && wholeFromMs > sinceMs ? wholeFromMs : null, unreadRuns: false,
+    // Whether a model that has enough to be compared has a cost too uncertain to advise on, so the page can say why nothing is advised.
+    costsUncertain: [...poolGroups, ...roleGroups].some((g) => g.rows.some((r) => r.pulls !== null && r.pulls.decided >= ADVICE_BAR.decided && (r.pulls.costUnknown > 0 || r.pulls.costInDoubt > 0))),
     groups: [...poolGroups.map(({ selection: _selection, ...g }) => g), ...roleGroups], advice,
   };
 }
@@ -211,13 +227,13 @@ export function comparisonForAgent(comparison) {
   const model = (ref) => (splitModelEntry(ref) ? ref : null);
   const row = (r) => ({
     ref: model(r.ref), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
-    pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ["enough", r.pulls.enough === true]]),
+    pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "costInDoubt", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ["enough", r.pulls.enough === true]]),
   });
   const about = (g) => ({ kind: g.kind === "pool" ? "pool" : "role", index: count(g.index), role: MODEL_ROLE_RE.test(g.role ?? "") ? g.role : null, scope: g.kind === "role" && (g.scope === "default" || isProjectId(g.scope)) ? g.scope : null, flow: SKILL_NAME_RE.test(g.flow ?? "") ? g.flow : null, randomized: g.randomized === true });
   return {
-    state: ["ready", "off", "not-started"].includes(comparison.state) ? comparison.state : "unavailable", days: count(comparison.days), partial: comparison.historyShort === true || comparison.followedFromMs !== null, unreadRuns: comparison.unreadRuns === true,
+    state: ["ready", "off", "not-started"].includes(comparison.state) ? comparison.state : "unavailable", days: count(comparison.days), partial: comparison.historyShort === true || comparison.followedFromMs !== null, unreadRuns: comparison.unreadRuns === true, costsUncertain: comparison.costsUncertain === true,
     comparedFrom: COMPARE_AT_LEAST, bar: { ...ADVICE_BAR },
     groups: comparison.groups.map((g) => ({ ...about(g), rows: g.rows.map(row) })),
-    advice: comparison.advice.map((a) => ({ ...about(a), by: a.by === "better" ? "better" : "cheaper", from: model(a.from.ref), to: model(a.to.ref), ...(a.kind === "pool" ? { weights: Object.fromEntries(Object.entries(a.weights).filter(([ref]) => model(ref)).map(([ref, w]) => [ref, count(w)])) } : {}) })),
+    advice: comparison.advice.map((a) => ({ ...about(a), by: a.by === "better" ? "better" : "cheaper", from: model(a.from.ref), to: model(a.to.ref), ...(a.kind === "pool" ? { weights: Object.fromEntries(Object.entries(a.weights).filter(([ref]) => model(ref)).map(([ref, w]) => [ref, count(w)])), moved: model(a.moved) } : {}) })),
   };
 }

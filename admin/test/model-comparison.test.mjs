@@ -75,6 +75,64 @@ test("a weight above one is halved, and a pool at its top weight gets no advice"
   assert.deepEqual(at(selection({ [POOL_A]: 60, [POOL_B]: 1 }), world).advice.filter((a) => a.kind === "pool"), []);
 });
 
+/** The world with more run records in it, and the report a deployment would make of them; `outcomes` for the ones that were followed. */
+function withRecords(world, more, { outcomes = [], drop = [] } = {}) {
+  const records = [...world.records.filter((r) => !drop.includes(r.jobId)), ...more], kept = [...world.outcomes.filter((o) => !drop.includes(o.runId)), ...outcomes];
+  const report = { ...computeOutcomes({ outcomes: kept, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" };
+  return { ...world, records, outcomes: kept, report, join: Object.fromEntries(records.map((r) => [r.jobId, { index: r.triggerIndex }])) };
+}
+const later = (record, ms) => ({ startedAt: new Date(Date.parse(record.startedAt) + ms).toISOString(), jobCreatedAt: new Date(Date.parse(record.jobCreatedAt) + ms).toISOString(), endedAt: new Date(Date.parse(record.endedAt) + ms).toISOString() });
+
+test("no advice on a cost that is too low: a repair nobody followed makes its pull request's cost not known, and one that names no item leaves all in doubt", () => {
+  const world = comparisonWorld(NOW);
+  const role = (c) => c.advice.filter((a) => a.kind === "role").map((a) => a.to.ref);
+  assert.deepEqual([role(at({}, world)), at({}, world).costsUncertain], [[SONNET], false]);
+  // Each of Sonnet's pull requests had a repair for $2, an hour later, on a machine that follows nothing.
+  const own = world.records.filter((r) => r.modelRole === "editor" && `${r.provider}/${r.model}` === SONNET);
+  const repair = (r, i, over = {}) => ({ ...r, ...later(r, 3_600_000), jobId: `gh-other-${i}`, host: "mini2", tokens: { cost: 2 }, dollars: { settledMicros: 2_000_000 }, ...over });
+  const all = at({}, withRecords(world, own.map((r, i) => repair(r, i))));
+  const row = rowIn(all, "role:editor:fix:default", SONNET);
+  assert.deepEqual([row.pulls.merged, row.pulls.costUnknown, row.pulls.paidPerMergedMicros], [23, 23, null]);
+  assert.deepEqual([role(all), all.costsUncertain, all.historyShort], [[], true, true]);
+  const one = at({}, withRecords(world, [repair(own[0], 0)]));
+  assert.deepEqual([rowIn(one, "role:editor:fix:default", SONNET).pulls.costUnknown, role(one)], [1, []], "a mean over a part advises nothing either");
+  const nameless = at({}, withRecords(world, [repair(own[0], 0, { target: "acme/web" })]));
+  const doubt = rowIn(nameless, "role:editor:fix:default", SONNET).pulls;
+  assert.ok(doubt.costInDoubt > 0); assert.deepEqual([doubt.costUnknown, doubt.paidPerMergedMicros, role(nameless), nameless.costsUncertain], [0, 380_000, [], true]);
+  const elsewhere = at({}, withRecords(world, [repair(own[0], 0, { target: "acme/web#99999" })]));
+  assert.deepEqual([role(elsewhere), elsewhere.costsUncertain], [[SONNET], false], "a run on another item pushes to another branch");
+});
+
+test("a run a recovery ended is one run, at what all of its attempts cost and took", () => {
+  const world = comparisonWorld(NOW);
+  const before = rowIn(at({}, world), "role:editor:fix:default", SONNET);
+  // Every one of Sonnet's runs was handed over once, at the cost, the turns and the time of the run that ended it.
+  const own = world.records.filter((r) => r.modelRole === "editor" && `${r.provider}/${r.model}` === SONNET);
+  const ended = own.map((r) => ({ ...r, jobId: `${r.jobId}.r1`, recoveryOf: r.jobId })), handed = own.map((r) => ({ ...r, ...later(r, -3_600_000), reason: "recovery-enqueued", outcome: "failed" }));
+  const ids = own.map((r) => r.jobId);
+  const outcomes = world.outcomes.filter((o) => ids.includes(o.runId)).map((o) => ({ ...o, runId: `${o.runId}.r1` }));
+  const after = rowIn(at({}, withRecords(world, [...ended, ...handed], { outcomes, drop: ids })), "role:editor:fix:default", SONNET);
+  assert.deepEqual([after.runs, after.completed, after.pulls.merged, after.pulls.sentBack], [before.runs, before.completed, before.pulls.merged, 0]);
+  assert.deepEqual([after.paidPerRunMicros, after.medianTurns, after.medianMs], [2 * before.paidPerRunMicros, 2 * before.medianTurns, 2 * before.medianMs]);
+  const unpriced = rowIn(at({}, withRecords(world, [...ended, ...handed.map((r) => ({ ...r, tokens: null, dollars: undefined }))], { outcomes, drop: ids })), "role:editor:fix:default", SONNET);
+  assert.deepEqual([unpriced.runs, unpriced.paidRuns, unpriced.paidPerRunMicros], [before.runs, 0, null], "an attempt with no price leaves the run without one");
+  // A draw is one draw, whoever ended the run; and a recovery that still goes is no run yet.
+  const drawn = world.records.filter((r) => r.modelWhy === "random").slice(0, 3), going = drawn.map((r) => ({ ...r, reason: "recovery-enqueued" }));
+  const c = at({}, withRecords(world, going, { drop: drawn.map((r) => r.jobId) }));
+  assert.equal(rowIn(c, "pool:2", POOL_A).runs, 34 - 3);
+});
+
+test("a pull request counts for the first run that pushed to it, not for one before it that changed nothing", () => {
+  const world = comparisonWorld(NOW);
+  // The first run of one of A's pull requests was B's, and pushed nothing: it named the pull request, and A's run after it made it.
+  const mine = world.outcomes.find((o) => o.pullRequest !== null && o.delivery === "merged" && world.records.some((r) => r.jobId === o.runId && `${r.provider}/${r.model}` === POOL_A));
+  const record = world.records.find((r) => r.jobId === mine.runId);
+  const idle = { ...record, ...later(record, -60_000), jobId: "gh-idle", provider: "openai", model: "gpt-5" };
+  const [a, b] = [POOL_A, POOL_B].map((ref) => rowIn(at({}, world), "pool:2", ref).pulls.opened);
+  const world2 = withRecords(world, [idle], { outcomes: [{ ...mine, runId: "gh-idle", endedAt: idle.endedAt, change: "none", head: mine.head, firstPass: null }] });
+  assert.deepEqual([POOL_A, POOL_B].map((ref) => rowIn(at({}, world2), "pool:2", ref).pulls.opened), [a, b]);
+});
+
 test("an advice keeps its digest while its own two rows stand, and loses it when one of them moves", () => {
   const digest = (world) => at({}, world).advice.find((a) => a.kind === "role").digest;
   const world = comparisonWorld(NOW);
@@ -141,6 +199,8 @@ test("an agent gets whole numbers, model references and closed words, and no dig
   const text = JSON.stringify(got);
   assert.ok(!/digest|jobId|gh-|acme|mini1/.test(text), text.slice(0, 200));
   assert.deepEqual(got.advice.map((a) => [a.kind, a.by, a.to, a.from]), [["pool", "cheaper", POOL_A, POOL_B], ["role", "cheaper", SONNET, OPUS]]);
+  assert.deepEqual(got.advice.map((a) => a.moved), [POOL_A, undefined], "whose weight moves, so an agent reads the sentence an operator reads");
+  assert.deepEqual([got.costsUncertain, got.groups[0].rows[0].pulls.costInDoubt], [false, 0]);
   assert.deepEqual([got.groups[0].rows[0].pulls.merged, got.groups[0].rows[0].pulls.decided, got.bar.decided, got.comparedFrom], [25, 27, 20, 10]);
   assert.equal(comparisonForAgent(null), null);
   assert.equal(comparisonForAgent(at({ report: null })).groups[0].rows[0].pulls, null);
