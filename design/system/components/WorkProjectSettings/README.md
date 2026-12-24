@@ -16,7 +16,7 @@ A project's Settings tab: its council, health targets, job size, what its runs l
 - **Members**: Edit opens the members and the name people read, each previewed with the lines of the projects file it changes.
 - **Share of the budget**, **Limits**, **Secrets**, and **Delete** with everything that refuses it.
 
-**Panels.** `p-wps-council`, `p-wps-health`, `p-wps-kinds`, `p-wps-size`, `p-wps-loads`, `p-wps-runs`, `p-wps-defaults`, `p-wps-settled`, `p-wps-network`, `p-wps-members`, `p-wps-alloc`, `p-wps-limits`, `p-wps-bundle`, `p-wps-delete`, `p-wps-council-states`, `p-wps-states`.
+**Panels.** `p-wps-council`, `p-wps-health`, `p-wps-kinds`, `p-wps-size`, `p-wps-loads`, `p-wps-runs`, `p-wps-defaults`, `p-wps-settled`, `p-wps-network`, `p-wps-members`, `p-wps-alloc`, `p-wps-limits`, `p-wps-bundle`, `p-wps-delete`, `p-wps-council-states`, `p-wps-states`, `p-wps-loads-incomplete`, `p-wps-loads-same`, `p-wps-loads-none`.
 
 **The server provides.** projects.json, the scoped limits, the allocation plan, the secret bundle, council settings, the answers kept for the project, the health targets and their measurements, the requests refused by the egress log, each run's peak memory, and what each run's record says it loaded.
 

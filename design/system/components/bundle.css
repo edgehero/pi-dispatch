@@ -1226,6 +1226,7 @@ input.cst-n { width: 76px; }
 .wt--wrap td { overflow-wrap: anywhere; vertical-align: top; }  /* a repository, a host or a list of names wraps in its cell */
 .wt--wrap .wt__t { min-width: 96px; }
 .wt--wrap .code, .wps-forms .code { white-space: normal; overflow-wrap: anywhere; }
+.wps .wf-props dd .code { display: inline; }  /* a comma stays on the line of the name before it */
 .wps .wf-hint .code, .wps .wf-props dd > .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .wps-forms { display: grid; gap: 8px; min-width: 0; }  /* a form a target, each folded under its name */
 .wps-forms .ae-forms { grid-template-columns: minmax(0, 1fr); }  /* the target over its issue: beside each other a choice of three forges has no room */
