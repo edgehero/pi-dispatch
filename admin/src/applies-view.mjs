@@ -212,7 +212,7 @@ function placeOf(facts, { on, run, event }) {
     return each.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: each, hosts: rows, own: true };
   }
   const needs = jobNeeds(event === null ? run : { ...run, deferredStart: event.deferredStart });
-  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs });
+  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };
 }
 

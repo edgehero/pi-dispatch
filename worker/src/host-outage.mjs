@@ -34,7 +34,7 @@
  */
 import { CUT_SHORT_EXITS } from "./disk-docker.mjs";
 import { isForgeKind } from "./forges.mjs";
-import { HOST_FAULT_CAUSES, HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey, lostClaimKey, lostField, lostRows, parseLost, replaceLost } from "./host-lost.mjs";
+import { HOST_FAULT_CAUSES, HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey, jobBorn, lostClaimKey, lostField, lostRows, parseLost, replaceLost } from "./host-lost.mjs";
 import { STALLED_FAILED_REASON } from "./index.mjs";
 import { CONTAINER_EXIT_UNKNOWN, RECORD_REASON_RE, WORKER_ERROR } from "./record-reason.mjs";
 
@@ -53,8 +53,8 @@ export const HOST_RETRY_LIST_MAX = 200;
 /** Why a job that waited does not run again: its day is over, nothing shows that it was cut short, or a person said so. */
 export const HOST_WAIT_ENDS = Object.freeze(["host-wait-expired", "host-cut-unproven", "operator-cancel"]);
 const [NOT_ANSWERING, DISK_FULL] = HOST_FAULT_CAUSES;
-const ranKey = (job) => `host:ran:${lostField(job.queueName, job)}`;
-const slotKey = (job) => `host:retry-slot:${lostField(job.queueName, job)}`;
+const ranKey = (job) => `host:ran:${jobBorn(job)}`;
+const slotKey = (job) => `host:retry-slot:${jobBorn(job)}`;
 const RAN_TTL_S = 2 * 86_400;
 const SECOND_LOOK_MS = 3_000;
 const VALKEY_READ_MS = 2_000;
@@ -185,7 +185,7 @@ export function makeHostOutage({
 		// A stalled one must have run on this machine: another's container cannot be proven gone from here.
 		const mine = stalled || cause !== null ? await lastRun(job) : { slot: false, at: Number.isSafeInteger(job.processedOn) ? job.processedOn : now() };
 		if (mine === null) return null;
-		if ((await read(lostClaimKey(job.queueName, job))) !== null) return null;
+		if ((await read(lostClaimKey(job))) !== null) return null;
 		const reason = stalled ? "stalled" : reasonOf(err), signalled = !stalled && CUT_SHORT_EXITS.includes(err?.exitCode);
 		// A client that lost its container is the fault itself, however soon the runtime was back. A signal is the machine's only
 		// where the runtime goes down with it, NOW: a person's kill, a timeout or a kill for memory sends the same one.
@@ -208,7 +208,7 @@ export function makeHostOutage({
 		const entry = { ...judged, attemptsMade: job.attemptsMade, at: now() };
 		let took = 0;
 		try {
-			took = await redis.eval(ADOPT, 3, lostClaimKey(entry.queue, job), hostRetryKey(host), HOST_RETRY_HOSTS_KEY, JSON.stringify(entry), lostField(entry.queue, job), String(HOST_RETRY_TTL_S), String(HOST_RETRY_LIST_MAX), host);
+			took = await redis.eval(ADOPT, 3, lostClaimKey(job), hostRetryKey(host), HOST_RETRY_HOSTS_KEY, JSON.stringify(entry), lostField(entry.queue, job), String(HOST_RETRY_TTL_S), String(HOST_RETRY_LIST_MAX), host);
 		} catch {
 			return false;
 		}
@@ -258,7 +258,7 @@ export function makeHostOutage({
 		const drop = () => redis.hdel(hostRetryKey(host), field);
 		const again = await same();
 		if (again === null) return void (await drop());
-		if (entry.slotKept) await redis.set(slotKey({ queueName: entry.queue, id: entry.id, timestamp: entry.born }), String(entry.attemptsMade), "EX", HOST_RETRY_TTL_S);
+		if (entry.slotKept) await redis.set(slotKey({ id: entry.id, timestamp: entry.born }), String(entry.attemptsMade), "EX", HOST_RETRY_TTL_S);
 		await again.retry("failed");
 		await drop();
 		log("job_runs_again", { jobId: entry.id, cause: entry.cause });

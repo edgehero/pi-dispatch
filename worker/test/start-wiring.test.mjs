@@ -6,6 +6,7 @@ import { setDesired } from "../src/updates.mjs";
 import { DOCTOR_RETRY_AFTER_KILL_MS } from "../src/doctor-spawner.mjs";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { makeBackendRegistry as realRegistry } from "../src/backend-registry.mjs";
@@ -171,7 +172,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -193,6 +194,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(workerHostBudget ? { hostBudget: workerHostBudget } : {}),
 			// Issue #599, phase 2: the running jobs the beat's `jobs` thunk reads.
 			...(workerRunningJobs ? { runningJobs: workerRunningJobs } : {}),
+			...(consumerSupervisor ? { consumerSupervisor } : {}),
 			on(evt, fn) {
 				registered[evt] = fn;
 			},
@@ -7754,6 +7756,49 @@ test("issue #645: a returned recovery-failed pages once and comments nothing mor
 	assert.equal(other.filter((l) => l.event === "on_failure").length, 1);
 });
 
+// Issue #1416: the last wire of everyone's lists. Each piece has its own test; without this one a boot that forgot to hand the
+// preflight the lists would start every job past a block nobody holds.
+test("issue #1416: a job is refused where the proxy does not hold a host everyone blocks, on Docker and on Podman", { skip }, async () => {
+	const dir = tempDir("pi-lists-boot-");
+	writeFileSync(join(dir, "egress-allowlist.conf"), "api.example.com\n");
+	const { makeEgressPreflight } = await import("../src/egress.mjs");
+	const spawnFn = (_bin, args) => {
+		const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+		setImmediate(() => { if (args[0] === "inspect") child.stdout.emit("data", "running\n"); child.emit("close", 0); });
+		return child;
+	};
+	let holds = false;
+	const lists = (o) => ({ ...makeEgressWiring({ ...o, dir, log: () => {}, held: async () => (holds ? { held: true } : { held: false, why: "blocklist" }) }), start: () => ({ close: async () => {} }) });
+	const { deps } = await runStart({
+		env: { PI_BACKENDS: "local,podman" }, makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
+		makePodmanBackend: (o) => realPodmanBackend({ ...o, makeImagePreflight: () => async () => ({ ok: true }), spawnFn }),
+		durable: { makeEgressWiring: lists, makeEgressPreflight: (o) => makeEgressPreflight({ ...o, spawnFn }) },
+	});
+	for (const backend of ["local", "podman"]) {
+		const ask = () => deps.egressPreflight({ kind: "github", repo: "acme/web", backend });
+		writeFileSync(join(dir, "egress-blocklist.conf"), "");
+		assert.equal((await ask()).listsUnheld, undefined, `${backend}: nothing is blocked, so nothing has to hold`);
+		writeFileSync(join(dir, "egress-blocklist.conf"), "ads.example.com\n");
+		assert.equal((await ask()).listsUnheld, "blocklist", backend);
+		holds = true;
+		assert.equal((await ask()).listsUnheld, undefined, `${backend}: the proxy holds it`);
+		holds = false;
+	}
+});
+
+// Issue #1361: a retirement that was cut short goes on at the next start, and its worker must take no job meanwhile.
+test("issue #1361: a machine that is being retired starts and takes no job", { skip }, async () => {
+	const { RETIRE_HOLD } = await import("../src/machine-wiring.mjs");
+	for (const [said, held] of [["hold", [RETIRE_HOLD]], ["go", []]]) {
+		const holds = [];
+		await runStart({
+			makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
+			consumerSupervisor: { attach: () => {}, hold: (why) => void holds.push(why), snapshot: () => "" }, durable: { machineBeforeWorker: async () => said },
+		});
+		assert.deepEqual(holds, held, said);
+	}
+});
+
 // Issue #1422: what the listeners do with a job its machine lost. The decision is host-outage.test.mjs's; here it is told.
 test("issue #1422: a job that waits for its machine is not said to have ended; one given up on fails once, as any other", { skip }, async () => {
 	const logsDir = tempDir("pi-hostfault-");
@@ -7897,7 +7942,7 @@ test("issue #1422: nothing that a job's end does happens while it waits for its 
 				const { jobStateNow } = await import("../src/host-lost.mjs");
 				const queue = { name: "pi-jobs", client: Promise.resolve(redis) };
 				assert.equal(await jobStateNow(queue, job), "failed");
-				await redis.set(lostClaimKey("pi-jobs", job), row, "PX", 60_000);
+				await redis.set(lostClaimKey(job), row, "PX", 60_000);
 				await redis.hset(hostRetryKey("mini1"), lostField("pi-jobs", job), row);
 				assert.equal(await jobStateNow(queue, job), "waiting");
 			} finally {

@@ -7,6 +7,7 @@ import { liveUndatedJob } from "../src/deferred-gate.mjs";
 import { makeItemBusy } from "../src/follow-up-start.mjs";
 import { HOST_RETRY_HOSTS_KEY, cancelLost, hostRetryKey, jobIsLive, jobStateNow, lostClaimKey, lostJobsOf, lostWaitOf } from "../src/host-lost.mjs";
 import { HOST_WELL_MS, makeHostOutage } from "../src/host-outage.mjs";
+import { moveOne } from "../src/machine-queue.mjs";
 import { makeQueue } from "../src/queue.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
@@ -34,7 +35,7 @@ async function bench() {
 		await redis.hset(q.toKey(id), "atm", "1");
 		void b.w.run();
 		assert.equal(await lost, true);
-		b.keys.add(lostClaimKey(name, job));
+		b.keys.add(lostClaimKey(job));
 		return q.getJob(id);
 	};
 	b.well = async () => { b.up = true; await b.outage.drain(); await b.outage.drain(); b.at += HOST_WELL_MS; await b.outage.drain(); };
@@ -48,6 +49,30 @@ async function bench() {
 	};
 	return b;
 }
+
+test("a job that had its one extra run has had it on the queue it is moved to as well", { skip }, async () => {
+	const b = await bench();
+	const there = makeQueue(parseConnection(url), { name: `${b.name}-new` }), other = `${b.host}-new`;
+	try {
+		const job = await b.lose("moved");
+		await b.w.close();
+		await b.well();
+		assert.equal(await jobStateNow(b.q, job), "waiting", "given back, and not taken yet");
+		assert.equal(await b.outage.slotKept(job), true);
+		assert.equal(await moveOne(b.redis, b.q, there, job.id), "moved");
+		const now = await there.getJob(job.id);
+		const next = makeHostOutage({ redis: b.redis, host: other, answers: async () => false, sleep: async () => {}, containerOf: (j) => ({ name: `pi-job-${j.id}`, venue: "local" }), containerGone: async () => true, cutShort: async () => true, queueOf: () => there, giveUp: () => {} });
+		assert.equal(await next.slotKept(now), true, "its run is counted once, there too");
+		const lost = Object.assign(new Error("gone"), { name: "InfraRetry", reason: "container-exit-unknown", exitCode: 125, budgetReserved: true });
+		assert.equal(await next.adopt(Object.assign(now, { attemptsMade: 3, processedOn: Date.now() - 60_000, finishedOn: Date.now() }), lost), false, "one extra run, not one for each machine");
+	} finally {
+		await b.redis.del(hostRetryKey(other), `host:fault:${other}`);
+		await b.redis.srem(HOST_RETRY_HOSTS_KEY, other);
+		await there.obliterate({ force: true });
+		await there.close();
+		await b.close();
+	}
+});
 
 test("a lost job waits, reads as waiting to whoever asks, and runs once more", { skip }, async () => {
 	const b = await bench();
@@ -90,7 +115,7 @@ test("a first attempt the processor called off is retried by the queue no more, 
 		b.w.on("error", () => {});
 		const lost = new Promise((resolve) => b.w.once("failed", async (job, err) => resolve([Boolean(job.finishedOn), await b.outage.adopt(job, err)])));
 		const job = await b.q.add("local", { kind: "local", folder: "/x" }, { jobId: "c", attempts: 2 });
-		b.keys.add(lostClaimKey(b.name, job));
+		b.keys.add(lostClaimKey(job));
 		void b.w.run();
 		assert.deepEqual(await lost, [true, true]);
 		assert.equal(await jobStateNow(b.q, job), "waiting");

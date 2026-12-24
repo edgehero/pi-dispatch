@@ -18396,7 +18396,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   null where there is none) and, by disk, when its notice was sent and since when a runtime did not answer.
 - **`host:retry:<host>`** (hash, 35 days, at most 200): the jobs that wait for this machine, `<job>` to `{ v: 1, host, queue, id, born,
   attemptsMade, at, began, cause, container, venue, slotKept, reason, proven, going?, cancelled? }`, `cause`
-  `runtime-not-answering` or `disk-full`, `<job>` the queue, the id and the time it was made (`<queue>:<id>:<ms>`).
+  `runtime-not-answering` or `disk-full`, `<job>` here the queue, the id and the time it was made (`<queue>:<id>:<ms>`). In the three
+  keys below it is the id and the time alone (`<id>:<ms>`): a job keeps both when its machine is renamed or retired, and its one retry.
   **`host:retry-hosts`** (set, 35 days) names the machines with such a list. **`host:retried:<job>`** (35 days) is the claim, written with it. **`host:retry-slot:<job>`** (35 days) the attempt
   that carries the lost one's run slot. **`host:ran:<job>`** (2 days) `{ host, slot, at }`. **`host:fault:<host>`** (15
   minutes) `{ at, part }`, `part` a venue or `disk`.
@@ -24124,3 +24125,4 @@ is said before a run draws it.
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: `bound` of `rename` and `retire` has the kind `mcp-sign-in`. **UNCHANGED, checked**: `INT-JOB-DATA-CONTRACT` (the id of a finished delivery on another queue is a completed job with empty data, which no worker takes), `INT-MCP-SIGN-IN-STORE`. |
 | 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: a rename's journal has `on` and `waits`, and a setup lock a mark. **`INT-CONSOLE-SETUP-HOST` AMENDED**: Valkey gets no address besides 127.0.0.1 without a good password, whoever starts it. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
+| 2026-12-24 (#1361, after a review of the engines together) | **`host:retried`, `host:ran` and `host:retry-slot`** name a job by its id and the time it was made, without its queue. No release wrote them. |

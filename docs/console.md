@@ -2601,7 +2601,7 @@ change, each with its audit row:
 - **Allow, block or remove a host for everyone** (`egress-allow`, `egress-block`, `egress-remove`): each live host writes its own
   lists and its proxy reads them once. The preview names each host that cannot take it and says what stays as it was. A
   project's and an automation's lists are the same three actions, written to projects.json and triggers.json ([allow and
-  block a host](egress.md#allow-and-block-a-host)). A person's alone.
+  block a host](egress.md#allow-and-block-a-host)). A person's alone. The console's page for this is not there yet.
 - **Remove a leftover**, and **Remove all leftovers**, on the host's page under Sandboxes left on the host: a job
   container whose stop did not take, or one left from before the worker started. The preview is the host's own list of
   what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident

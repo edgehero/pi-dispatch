@@ -2,7 +2,7 @@
 import { ARCH_LABELS, hostAgainstNeeds, hostsForNeeds, hostsPlacedOn, jobNeeds } from "@edgehero/pi-dispatch/capabilities";
 
 /** The snapshot's host rows as the routing rule reads the registry's (issue #1321): their tokens joined, an undated row undated. */
-export const placementRows = (rows) => (Array.isArray(rows) ? rows : []).map((h) => ({ name: h.name, routes: h.routes, caps: (h.caps ?? []).join(","), staleMs: h.staleMs ?? undefined }));
+export const placementRows = (rows) => (Array.isArray(rows) ? rows : []).map((h) => ({ name: h.name, routes: h.routes, caps: (h.caps ?? []).join(","), staleMs: h.staleMs ?? undefined, mcpSignIns: h.mcpSignIns }));
 
 /** What a trigger's jobs ask of a machine, from the console's view of it, whose `secrets` is a count and never the map. */
 export const triggerNeeds = (trigger) => jobNeeds({ secretsProfile: trigger.secretsProfile, ...(trigger.secrets > 0 ? { secrets: { declared: true } } : {}), waitFor: trigger.waitFor, backend: trigger.backend, requires: trigger.requires });
@@ -17,7 +17,7 @@ export function triggerSandboxHosts(trigger, snapshot = {}) {
   const needs = jobNeeds({ secretsProfile: trigger.secretsProfile, ...(trigger.secrets > 0 ? { secrets: { declared: true } } : {}), waitFor: trigger.waitFor });
   const labels = jobNeeds({ requires: trigger.requires });
   const rows = Array.isArray(snapshot.hostBudgets) ? snapshot.hostBudgets : [];
-  const placed = trigger.type === "cron" || trigger.runKind === "local" ? [] : hostsPlacedOn({ hosts: placementRows(rows), needs: triggerNeeds(trigger) });
+  const placed = trigger.type === "cron" || trigger.runKind === "local" ? [] : hostsPlacedOn({ hosts: placementRows(rows), needs: triggerNeeds(trigger), mcp: trigger.mcp });
   return rows.filter((host) => (!trigger.worker || host.name === trigger.worker) && (placed.length === 0 || placed.includes(host.name)) && (trigger.type === "cron" || !needs.length || host.capsSeen !== true || needs.every((n) => host.caps?.includes(n)))).map((host) => {
     const backend = trigger.backend ?? host.backends?.default ?? null;
     const lacks = labels.filter((n) => !host.caps?.includes(n)).map((n) => n.slice(2));

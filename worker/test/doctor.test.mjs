@@ -15023,6 +15023,8 @@ test("doctor: the private include inside the running proxy against the render, a
 	const HELPER = "docker exec -i --user proxy pi-dispatch-egress-proxy /etc/pi-dispatch/private/endpoint-grant";
 	const run918 = async ({ inside = { code: 0, output: renderPrivateInclude([BENCH]) }, helper = { code: 0, output: "ERR\n" }, declared = true } = {}) => {
 		const cwd = folder918(INCLUDE_918_RULES);
+		// Issue #1416: the proxy below mounts it, and on Linux, where a mount's source is on this very host, it has to be there.
+		writeFileSync(join(cwd, "egress-blocklist.conf"), "");
 		if (declared) writeFileSync(join(cwd, "private-endpoints.json"), JSON.stringify({ version: 1, endpoints: [BENCH] }));
 		const answer = proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local"), blocklist: join(cwd, "egress-blocklist.conf") });
 		const c = capture();

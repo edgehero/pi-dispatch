@@ -191,7 +191,8 @@ script on one host's disk. `run.backend` names a venue, which a host runs when i
 `run.requires` names labels a host must hold ([which machine runs it](triggers.md#which-machine-runs-it)). Before, whichever worker happened to pop the delivery decided whether it ran,
 permanently and invisibly, and the refusal read like a configuration error rather than a placement one.
 
-The receiver now reads the registry and enqueues such a delivery onto a host that has all of it.
+The receiver now reads the registry and enqueues such a delivery onto a host that has all of it, and among those onto the one
+that holds the sign-in to an MCP server the job names.
 It **abstains** in four cases, and every one of them lands on exactly what happened before:
 
 - the delivery binds none of these fields, which is nearly all of them
@@ -225,6 +226,7 @@ The Valkey that `pi-dispatch up` or `service install` started listens on 127.0.0
 `--host-setup`, can add one address of the machine on a private network (`PI_VALKEY_LISTEN`), and take it off again. Valkey starts again for it,
 which takes a few seconds, and keeps its queue. It has to have a good password (16 characters or more). If `VALKEY_PASSWORD` is gone from `.env` or no good one
 the next time Valkey is started, it listens on 127.0.0.1 alone, and `pi-dispatch up` says why.
+The console's page for this is not there yet: until it is, set the variable by hand, as `.env.example` says.
 
 Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
 encrypted. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
@@ -247,6 +249,7 @@ always-on automation, a kept sandbox, a run that can recover, a signed-in plan, 
 (the sign-in belongs to the name, so give the entry another machine and sign in there), or a question or approval that waits there. The
 refusal names each with what settles it. A job in line that only this machine may run (a local event's, one whose venue, labels or secrets no other
 live machine has) is named too: cancel it, or change what it asks for. Neither starts while a fleet upgrade is open.
+The console's page for this is not there yet.
 
 **A rename** writes the new name into the machine's `.env`, restarts its worker, and moves its queue, with its pause, to the new name. The name must be free: where
 another machine turns out to have it when the worker first starts, the old name is put back and the worker goes on under that. After that first start the

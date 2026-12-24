@@ -1374,6 +1374,10 @@ What happens to a job:
 
 - Where some live machines can run it and others cannot, it goes to one that can, on that machine's own queue. That needs a
   declared `PI_WORKER_NAME` there.
+- Where one of those is the machine that signs in to an MCP server the job names ([sign in](mcp.md#sign-in-to-a-server)), it goes to that one.
+- A job on a machine's own queue goes to no other. pi-dispatch does not know which machine signs in to a subscription, or which holds
+  a project's secrets, when it chooses. Where only some machines do, give those a label and require it. Otherwise the job can wait
+  for the subscription, or be refused for the secrets, on a machine that has neither.
 - Where every live machine can, it goes on the shared queue, as a trigger without these fields does.
 - Where none can, or a machine without the label takes it from the shared queue, it is refused before it spends anything:
   `host-requirement-unmet` for a label, `backend-unblessed` for a venue ([reasons](reasons.md)). It is not tried again.

@@ -561,7 +561,7 @@ function forgeQueueName(kind, data, hosts) {
   const needs = jobNeeds(data);
   if (needs.length === 0) return QUEUE;
   try {
-    const name = routeForgeJob({ hosts, needs, jobId: forgeDeliveryJobId(kind, data?.trigger?.deliveryId, data?.replica) });
+    const name = routeForgeJob({ hosts, needs, mcp: data?.mcp, jobId: forgeDeliveryJobId(kind, data?.trigger?.deliveryId, data?.replica) });
     return name ? hostQueueName(name) : QUEUE;
   } catch {
     return QUEUE; // an unroutable id or a bad row: the shared queue, route.mjs's fail-open answer

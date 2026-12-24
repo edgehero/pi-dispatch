@@ -92,7 +92,7 @@ export function makeForgeRouter({
 
 			let name = null;
 			try {
-				name = routeForgeJob({ hosts: await hosts(), needs, jobId: forgeDeliveryJobId(kind, job?.trigger?.deliveryId, job?.replica) });
+				name = routeForgeJob({ hosts: await hosts(), needs, mcp: job?.mcp, jobId: forgeDeliveryJobId(kind, job?.trigger?.deliveryId, job?.replica) });
 			} catch {
 				return shared; // an unroutable id, a bad row: the shared queue is always a correct answer
 			}

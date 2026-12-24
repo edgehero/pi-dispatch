@@ -179,6 +179,10 @@ so the restore does not trust the check alone:
 A backup with a volume needs this deployment's Valkey on this host to restore it into. On a clean host, run
 `pi-dispatch up` first (it makes an empty one), or pass `--files-only` to put back the files alone.
 
+A restore does not start the egress proxy again, and a running one keeps the lists it was started with. After a restore that put back
+an egress list, run `docker restart pi-dispatch-egress-proxy` (on rootless Podman `systemctl --user restart
+pi-dispatch-egress-proxy.service`). That cuts the connections of running jobs. `pi-dispatch up` does not do it: it leaves a running proxy alone.
+
 After a restore, read what doctor says, and act on the `--check` lines: diff the restored `triggers.json` against the
 spent marks you want to keep, and put back what a reset spend window lost
 ([When a counter resets](costs.md#when-a-counter-resets)).

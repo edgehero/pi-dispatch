@@ -231,6 +231,8 @@ test("backup then restore into a clean deployment keeps the run records with the
 	const run = deps(clean, log);
 	assert.equal(await runRestore([folder, "--yes"], run.deps), 0, run.printed.err);
 	assert.deepEqual(log, ["stop worker", "stop receiver", "stop console", "stop sandbox-gateway", "stop valkey", "restore valkey volume-bytes", "start valkey", "start sandbox-gateway", "start console", "start receiver", "start worker", "doctor"]);
+	// Issue #1416: its lists came back by rename, which a running proxy does not see.
+	assert.match(run.printed.out, /keeps the lists from before the restore until it is started again.*docker restart pi-dispatch-egress-proxy.*systemctl --user restart pi-dispatch-egress-proxy\.service/);
 	const stores = resolveStores({ env: clean.env, cwd: clean.cwd, home: clean.home });
 	const { entries } = collectEntries(stores);
 	const back = new Map(entries.map((e) => [e.name, e]));

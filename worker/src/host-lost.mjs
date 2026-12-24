@@ -4,7 +4,8 @@
  * rest, so the CLI and the console load no worker.
  *
  * A JOB IS ITS ID AND THE MOMENT IT WAS QUEUED. An id comes back (a delivery sent again by hand, a queue that was lost), and
- * what the first job left behind, its one retry and its run slot, is not the second one's.
+ * what the first job left behind, its one retry and its run slot, is not the second one's. Not its queue: a machine that is renamed or
+ * retired gives its jobs to other queues with their id and their date, and a job that had its one extra run has had it there too.
  */
 export const HOST_FAULT_CAUSES = Object.freeze(["runtime-not-answering", "disk-full"]);
 /** The jobs that wait for `host`, a hash of rows by `lostField`. */
@@ -14,10 +15,12 @@ export const HOST_RETRY_HOSTS_KEY = "host:retry-hosts";
 /** When this machine was last seen not well, for the worker that starts after the one that saw it. */
 export const faultKey = (host) => `host:fault:${host}`;
 const bornOf = (job) => (Number.isSafeInteger(job?.timestamp) ? job.timestamp : 0);
-/** A job of a queue, by its id and its birth: the end of its three keys, and its row's field. */
-export const lostField = (queue, job) => `${queue}:${job.id}:${bornOf(job)}`;
+/** A job, on whatever queue it is by now: the end of its three keys. */
+export const jobBorn = (job) => `${job.id}:${bornOf(job)}`;
+/** The same on its queue: its row's field. A machine with a row is neither renamed nor retired, so the queue there stays right. */
+export const lostField = (queue, job) => `${queue}:${jobBorn(job)}`;
 /** A job's one claim: it holds the row it was filed with, so whoever knows the job knows the machine it waits for. */
-export const lostClaimKey = (queue, job) => `host:retried:${lostField(queue, job)}`;
+export const lostClaimKey = (job) => `host:retried:${jobBorn(job)}`;
 
 /** One waiting job as filed, through its closed shape, or null. */
 export function parseLost(raw) {
@@ -40,7 +43,7 @@ export const replaceLost = async (redis, host, field, raw, next) => Number(await
 
 /** `job`'s row where it still waits for its machine, `{ host, field, raw, row }`, or null. */
 export async function lostWaitOf({ redis, queue, job }) {
-	const claim = parseLost(await redis.get(lostClaimKey(queue, job)));
+	const claim = parseLost(await redis.get(lostClaimKey(job)));
 	if (claim === null) return null;
 	const field = lostField(queue, job);
 	const raw = await redis.hget(hostRetryKey(claim.host), field);

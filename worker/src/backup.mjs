@@ -63,6 +63,7 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, settingsFilePath, workerName } from "./config.mjs";
 import { keptTokens, parseTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
+import { egressProxyName } from "./egress.mjs";
 import { BLOCKLIST_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
@@ -70,7 +71,7 @@ import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
 import { IMAGE_RECORD_FILE } from "./image-record.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
-import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
+import { QUADLET_FILES, quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
 import { mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { BACKUP_FORMAT, BACKUP_RUN_FILE, DRAIN_TIMEOUT_S, MANIFEST_NAME, parseRunRecord, runRecordText } from "./backup-record.mjs";
@@ -219,6 +220,8 @@ export function resolveStores({ env, cwd, home, fs = nodeFs }) {
 }
 
 const storeDef = (id) => BACKUP_STORES.find((s) => s.id === id);
+/** The stores the egress proxy mounts as one file each, so that a running one does not see a file that came back. */
+const PROXY_STORES = new Set(["egress-allowlist", "egress-blocklist", "model-endpoints-rendered"]);
 const posixRel = (rel) => rel.split(sep).join("/");
 const sameOrInside = (child, parent) => {
 	const rel = relative(parent, child);
@@ -2324,6 +2327,8 @@ async function restoreCommand(argv, ctx, deps) {
 			return refuse(ctx, what, reason, wrote ? "failed" : "refused");
 		}
 		ctx.out(`restored ${restored} file(s)${kept > 0 ? `, kept ${kept} run record(s) newer than the backup` : ""}${valkeyStopped ? ` and the ${valkey.volume} volume` : ""}; running doctor\n`);
+		// Issue #1416: each file came back by rename, and a running container's mount still holds the one it was started with.
+		if (manifest.entries.some((e) => PROXY_STORES.has(e.store))) ctx.out(`a running egress proxy keeps the lists from before the restore until it is started again, which cuts the connections of running jobs: \`docker restart ${egressProxyName(deploymentOf(ctx).env ?? dep.env)}\`, or on rootless Podman \`systemctl --user restart ${QUADLET_FILES.proxy.unit}\`\n`);
 		if (stopped.some((w) => w.id === "worker")) await waitWorkerBack(ctx, live, workerName(deploymentOf(ctx).env ?? dep.env));
 		const doctorCode = await ctx.runDoctor(deploymentOf(ctx).env ?? dep.env);
 		ctx.ending = doctorCode === 0 ? { state: "completed", reason: null } : { state: "completed", reason: "doctor-failed" };
