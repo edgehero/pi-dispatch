@@ -6,7 +6,7 @@
  * Every class is bundle.css's own. A number nobody could read is "not known", a count over a part of the runs is `≥`, and a share
  * stands with the count behind it.
  */
-import { modelSelectionShares, modelSelectionWeight, modelShareText } from "@edgehero/pi-dispatch/model-ref";
+import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-comparison.mjs";
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
 import { isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
@@ -188,16 +188,17 @@ function adviceItem(view, c, a) {
   }
   const refs = g.rows.map((r) => r.ref);
   const pool = list(modelsOf(view).randomPools).find((p) => p.index === a.index);
-  const moved = weightsUnread(pool) ? undefined : Object.keys(a.weights).find((ref) => a.weights[ref] !== modelSelectionWeight({ weights: pool?.weights ?? undefined }, ref));
   const [was, next] = [sharesOf(refs, pool?.weights ?? null), sharesOf(refs, a.weights)];
   const text = `"weights": ${JSON.stringify(a.weights)}`;
-  return html`<div class="wf-rec">${piMark()}<div><b>Draw ${moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${merged(to)} paid each; ${name(from.ref)} ${merged(from)}. Randomized.${moved === undefined ? null : ` Weight ${a.weights[moved]} for ${name(moved)} takes it from ${was.get(moved)} to ${next.get(moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wme-pools`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
+  return html`<div class="wf-rec">${piMark()}<div><b>Draw ${a.moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${merged(to)} paid each; ${name(from.ref)} ${merged(from)}. Randomized.${weightsUnread(pool) || !a.moved ? null : ` Weight ${a.weights[a.moved]} for ${name(a.moved)} takes it from ${was.get(a.moved)} to ${next.get(a.moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wme-pools`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
 }
 export function modelsAdvice(view) {
   if (!readyOf(view)) return html``;
   const c = modelsOf(view).comparison ?? null;
   const items = c === null ? [] : list(c.advice).map((a) => adviceItem(view, c, a)).filter(Boolean);
-  const none = c === null || c.unreadRuns === true || c.state !== "ready" ? "What the models delivered is not known here, so pi advises nothing." : `No model beats another by the bar in these ${c.days} days.`;
+  const none = c === null || c.unreadRuns === true || c.state !== "ready" ? "What the models delivered is not known here, so pi advises nothing."
+    : c.costsUncertain === true ? "What some merged ones cost is not known for certain, since not every run on them was followed or priced, so pi advises nothing on those models."
+    : `No model beats another by the bar in these ${c.days} days.`;
   const bar = ADVICE_BAR;
   return card("pi's advice", html`${items.length === 0 ? say(none) : items}${fold("When pi advises", facts([
     ["Each side", `at least ${bar.decided} pull requests merged or closed`],
@@ -317,6 +318,16 @@ export const CONFLICT_WORDS = Object.freeze({
   "model-role-provider-conflict": "Its provider is not the one its role's model is from. Change one of the two.",
   "model-roles-invalid": "Its model rules do not add up with its role's: fallbacks stand on the role or on the automation, never both, and a job has at most 16 models.",
 });
+/** What refuses an automation's runs before a role has to do with it: a title, and the cause with what to change. */
+const RUN_CONFLICTS = Object.freeze({
+  "model-selection-policy-changed": ["A pool's models are not all allowed", "Every model of a pool must be on the list of models its runs may use, and there must be such a list. Add them to the automation's allowed models, or take them out of the pool."],
+});
+const sentence = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+/** A conflict's title and words: this page's own, else the check's own cause and fix, and for a copy that holds neither, that there is one. */
+function conflictWords(b) {
+  if (CONFLICT_WORDS[b.reason]) return ["An automation and its role disagree", CONFLICT_WORDS[b.reason]];
+  return RUN_CONFLICTS[b.reason] ?? ["An automation's models do not resolve", typeof b.label === "string" && typeof b.fix === "string" ? `${sentence(b.label)} ${sentence(b.fix)}` : "Its model rules do not add up. Run pi-dispatch doctor on this machine."];
+}
 const BANNERS = Object.freeze({
   "radius-cost-cap": ["A capped run on a provider without prices", "Nothing can hold it to its dollars, so it does not start. Choose a provider with prices for capped work."],
   "catalog-unavailable": ["The model list does not load", "Check models.json in pi's folder. Which models have a price is not known."],
@@ -332,7 +343,8 @@ export function modelsStates(view) {
     const own = Number.isInteger(b.index) ? [{ index: b.index }] : [];
     if (b.kind === "configuration-unavailable") return [];
     if (b.kind === "pool-cannot-run") return [["fix", "A pool's model cannot run", html`${code(b.ref)}: ${b.text ?? "its check failed"}. A run of ${open(rows)} that draws it ends after one call.`]];
-    if (b.kind === "role-conflict") return [["fix", "An automation and its role disagree", html`${CONFLICT_WORDS[b.reason] ?? "Its runs are refused until one of the two changes."} Its runs are refused until then.${b.projectUnknown ? html` For this one ${MODELS_WORDS.possibleProject}.` : null}`, open(rows.length > 0 ? rows : own)]];
+    const conflict = b.kind === "role-conflict" ? conflictWords(b) : null;
+    if (conflict !== null) return [["fix", conflict[0], html`${conflict[1]} Its runs are refused until then.${b.projectUnknown ? html` For this one ${MODELS_WORDS.possibleProject}.` : null}`, open(rows.length > 0 ? rows : own)]];
     const [title, words] = BANNERS[b.kind] ?? [b.title ?? "The models need a look", b.label ?? "Run pi-dispatch doctor on this machine."];
     return [["fix", title, html`${words}${b.kind === "radius-cost-cap" && b.label ? html` ${b.label}.` : null}`]];
   });

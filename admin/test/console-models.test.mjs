@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { modelIdProblem, providerIdProblem, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { ADVICE_BAR, COMPARE_AT_LEAST } from "../src/model-comparison.mjs";
+import { ADVICE_BAR, COMPARE_AT_LEAST, compareModels } from "../src/model-comparison.mjs";
 import { modelsForAgent, modelsViewOf } from "../src/models-view.mjs";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { MODELS_WORDS } from "../src/console/panels/models.mjs";
 import { MODELS_EDIT_WORDS } from "../src/console/panels/models-edit.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
+import { comparisonWorld } from "./helpers/comparison-fixture.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW, MODELS_PANEL_STATES, adviceOf, consoleModelsFixture, drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
@@ -274,6 +275,45 @@ test("an agent's conflicts keep their refusal and the warning that a folder's pr
     assert.ok(said(doc, "p-wm2-states").includes(sentence), `${reason}: ${said(doc, "p-wm2-states")}`);
     for (const id of ["p-wm2-states", "p-wm2-roles"]) assert.ok(said(doc, id).includes(MODELS_WORDS.possibleProject), `${reason} ${id}`);
   }
+});
+
+test("a conflict that is not about a role says its own cause and what to change, once (issue #1361)", async () => {
+  const { modelsViewOf: viewOf } = await import("../src/models-view.mjs");
+  const pool = ["anthropic/claude-haiku-4-5", "openai/gpt-5"];
+  // A pool with no list of allowed models, as the reader finds it.
+  const { banners } = viewOf({ now: AT, entries: [{ on: { type: "label", any: ["triage"] }, run: { kind: "github", flow: "triage", modelSelection: { strategy: "random", candidates: pool } } }], deployment: { provider: "anthropic", model: "claude-opus-5-5" }, status: () => ({ known: true, priced: true }) });
+  assert.deepEqual(banners.map((b) => b.reason), ["model-selection-policy-changed"]);
+  const at = (rows, agent = false) => { const m = consoleModelsFixture(AT); m.banners = rows; return render(agent ? modelsForAgent(m) : m, { role: agent ? "agent" : "operator" }).then((doc) => said(doc, "p-wm2-states")); };
+  for (const agent of [false, true]) {
+    const words = await at(banners, agent);
+    assert.match(words, /A pool's models are not all allowed/); assert.match(words, /Add them to the automation's allowed models, or take them out of the pool\. Its runs are refused until then\./);
+    assert.doesNotMatch(words, /role disagree|PI_/);
+    assert.equal(words.split("runs are refused").length, 2, "said once");
+  }
+  // A check of a newer worker, with a reason this page has no words for: the check's own.
+  const other = [{ kind: "role-conflict", reason: "something-new", index: 0, label: "its model has a new fault", fix: "change its model" }];
+  assert.match(await at(other), /An automation's models do not resolve.*Its model has a new fault\. Change its model\. Its runs are refused until then\./s);
+  assert.match(await at(other, true), /do not resolve.*Its model rules do not add up/s);
+  const known = await at([{ kind: "role-conflict", reason: "model-role-unknown", index: 0 }]);
+  assert.match(known, /An automation and its role disagree/); assert.equal(known.split("runs are refused").length, 2);
+});
+
+test("an agent reads the same advice as the operator: whose draws change (issue #1361)", async () => {
+  const m = consoleModelsFixture(AT);
+  // A pool that weighs the beaten model above one: its weight goes down, and no other goes up.
+  const weights = { "openai/gpt-5": 4 };
+  m.randomPools[0].weights = weights;
+  m.comparison = compareModels({ ...comparisonWorld(AT, { weights }), now: AT });
+  const title = (doc) => /<b>(Draw [^<]*(?:<[^>]*>[^<]*)*?)<\/b>/.exec(String(doc))?.[1].replace(/<[^>]+>/g, "");
+  const [operator, agent] = [await render(m), await render(modelsForAgent(m), { role: "agent" })].map(title);
+  const [mine, theirs] = [operator, agent].map((words) => words.split(" in ")[0]);
+  assert.deepEqual([mine, theirs], ["Draw gpt-5 less", "Draw gpt-5 less"]);
+});
+
+test("what one merged pull request cost is not certain where a run on them was not followed, and pi says so instead of advising", async () => {
+  const m = consoleModelsFixture(AT);
+  m.comparison = { ...m.comparison, advice: [], costsUncertain: true };
+  for (const view of [m, modelsForAgent(m)]) assert.match(said(await render(view, { role: view === m ? "operator" : "agent" }), "p-wm2-advice"), /not known for certain.*pi advises nothing/);
 });
 
 test("every anchor of the old Models page opens what took its part, on this page or on Change", async () => {
