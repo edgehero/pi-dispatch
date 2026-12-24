@@ -1218,7 +1218,7 @@ export const ALREADY_CUT = Object.freeze({ unchecked: true, why: "cut" });
  * of the very same fork alone (`forkAlready`, run-fork.mjs) and nothing of a run again.
  */
 export const waitsForConditions = (job, state) => state !== "active" && state !== "lost" && Array.isArray(job?.data?.waitFor) && job.data.waitFor.length > 0;
-const ALREADY_WAITS = " While one waits for its automation's conditions, another ends without running.";
+const ALREADY_WAITS = " While one waits for its automation's conditions, another can end without running.";
 
 /**
  * Whether a run like the one a paid preview is about is already queued or running on `queues` (issue #961): the newest
