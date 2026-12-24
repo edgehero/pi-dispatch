@@ -269,6 +269,11 @@ test("which machines: every live one on an older release, and the rest with why 
 test("the runs an older receiver queued without a field, since it began", () => {
   const runs = [{ id: 1, at: 5, reason: "trigger-skew" }, { id: 2, at: 9, reason: "trigger-skew" }, { id: 3, at: 9, reason: "wait-skew" }, { id: 4, at: 9, reason: "cost-cap" }];
   assert.deepEqual(skewedRuns(runs, 6).map((r) => r.id), [2, 3]);
+  // Until it ended: by when the job was queued, and where a run does not say that, by its refusal and a short time more.
+  const end = Date.parse("2026-12-24T10:00:00Z");
+  const run = (id, refused, queued) => ({ id, reason: "trigger-skew", endedAt: new Date(end + refused).toISOString(), ...(queued === undefined ? {} : { queuedAt: new Date(end + queued).toISOString() }) });
+  const late = [run("in-line", 3_600_000, -1), run("after", 1_000, 1), run("unsaid", 60_000), run("unsaid-late", 3_600_000), run("in-time", -5, -10)];
+  assert.deepEqual(skewedRuns(late, 6, end).map((r) => r.id), ["in-line", "unsaid", "in-time"]);
 });
 
 test("a console goes on only with what its own file names, under the lease, and a read-only one with nothing", async () => {

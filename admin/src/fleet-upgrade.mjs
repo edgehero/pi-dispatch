@@ -201,11 +201,11 @@ export async function stepFleetUpgrade(before, world, save) {
     for (const { queue, paused } of queues) {
       if (paused && !r.pausedBefore.includes(queue) && !(await world.resume(queue))) return again("resume-failed");
     }
-    return { ...r, state: "done", reason: doneReason(r), waits: null, resumedAt: r.resumedAt ?? now };
+    return { ...r, state: "done", reason: doneReason(r), waits: null, resumedAt: r.resumedAt ?? now, endedAt: now };
   }
 
   const m = r.machines.find((x) => x.state !== "done");
-  if (!m) return r.resumedAt !== null ? { ...r, state: "done", reason: doneReason(r) } : { ...r, phase: "resume", tries: 0 };
+  if (!m) return r.resumedAt !== null ? { ...r, state: "done", reason: doneReason(r), endedAt: now } : { ...r, phase: "resume", tries: 0 };
   m.state = "going";
   const to = m.back ? m.from : r.to;
   const next = (step) => { m.step = step; m.asked = null; r.tries = 0; return r; };
@@ -360,10 +360,16 @@ export function backProblem(machine, storesNow) {
   return newer.length + unread.length > 0 ? { stores: newer, unread } : null;
 }
 
-const instantOf = (run) => { const at = run.endedAt ?? run.startedAt ?? run.at; return typeof at === "string" ? Date.parse(at) : Number(at); };
-/** The runs refused since the upgrade began because an older receiver queued them without a field: each has its own Run again, with its reserve. */
+const instant = (at) => (typeof at === "string" ? Date.parse(at) : Number(at));
+const instantOf = (run) => instant(run.endedAt ?? run.startedAt ?? run.at);
+/** How long after an upgrade's end a run may still be refused for a job that was in line at the end, where the run does not say when it was queued. */
+export const SKEW_LATE_MS = 10 * 60_000;
+/**
+ * The runs refused because an older receiver queued them without a field, of one upgrade: refused after it began, and queued before it
+ * ended. One queued after that has another cause, and is not this upgrade's to run again. Each has its own Run again, with its reserve.
+ */
 export const SKEW_REASONS = Object.freeze(["trigger-skew", "wait-skew"]);
-export const skewedRuns = (runs, since) => (Array.isArray(runs) ? runs : []).filter((run) => SKEW_REASONS.includes(run?.reason) && instantOf(run) >= since);
+export const skewedRuns = (runs, since, until = Infinity) => (Array.isArray(runs) ? runs : []).filter((run) => SKEW_REASONS.includes(run?.reason) && instantOf(run) >= since && (Number.isFinite(instant(run.queuedAt)) ? instant(run.queuedAt) <= until : instantOf(run) <= until + SKEW_LATE_MS));
 
 /** Which machines an upgrade to `to` takes: every live one on an older release. The rest are named with why not. */
 export function machinesFor(rows, to, { self = null, only = null } = {}) {
@@ -512,11 +518,11 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
       if (kept.state === "running") { writeIntent(dir, kept, { fs }); void driver.kick(); }
       return kept;
     },
-    /** The runs refused since `since` for want of a field, newest first: `{ runs, short }`, `short` where not all could be read. */
-    async skewed(since) {
+    /** The runs refused since `since` for want of a field, of jobs queued until `until`, newest first: `{ runs, short }`, `short` where not all could be read. */
+    async skewed(since, until) {
       const runs = [];
       for (let before = null, pages = 0; pages < 20; pages += 1) {
-        const got = await fleet.runsPage({ before, limit: 100, match: (run) => skewedRuns([run], since).length > 0 });
+        const got = await fleet.runsPage({ before, limit: 100, match: (run) => skewedRuns([run], since, until).length > 0 });
         if (!Array.isArray(got?.runs) || got.unreachable) return { runs, short: true };
         runs.push(...got.runs);
         if (got.next === null || got.next <= since || runs.length > 200) return { runs, short: runs.length > 200 };

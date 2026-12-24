@@ -201,7 +201,7 @@ const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
   const left = r.machines.filter((m) => m.state !== "done" || m.back).map((m) => m.name);
   return {
     before: async () => { for (const queue of back) if (!(await svc.resumeQueue(queue))) return false; return true; },
-    next: (record) => ({ ...record, state: "ended", reason: null, resumedAt: record.resumedAt ?? nowOf(ctx) }),
+    next: (record) => ({ ...record, state: "ended", reason: null, resumedAt: record.resumedAt ?? nowOf(ctx), endedAt: nowOf(ctx) }),
     summary: ["End the fleet upgrade here and resume the queues", left.length > 0 ? `${left.join(", ")} may still run an older release. A machine that does leaves what only ${r.to} can read, and doctor says the releases differ.` : "Every machine was done.", back.length === 0 ? "It holds no queue paused." : `${plural(back.length, "queue")} ${back.length === 1 ? "runs" : "run"} again: jobs that waited start and spend.`, ...overWords(r)],
   };
 });
@@ -252,10 +252,10 @@ export const rerunAfterUpgrade = ({ rerun, doneSince, bulkReserve, reserveTail, 
       ({ record: r } = await svc.read());
       if (r === null) return refuse("No upgrade of this fleet is known. Nothing was changed.", 404);
       if (["running", "stopped"].includes(r.state)) return refuse("The upgrade is still open: let it finish, or end it, first. Nothing was changed.");
-      skewed = await svc.skewed(r.at);
+      skewed = await svc.skewed(r.at, r.endedAt ?? r.resumedAt ?? undefined);
       before = await svc.reruns(skewed.runs.map((run) => run.jobId));
     } catch { return refuse("Valkey did not answer, so nothing was changed.", 503); }
-    if (skewed.runs.length === 0) return skewed.short ? refuse("The runs could not all be read, so which were refused is not known. Nothing was changed.", 503) : { unchanged: "No run was refused for want of a field since the upgrade began." };
+    if (skewed.runs.length === 0) return skewed.short ? refuse("The runs could not all be read, so which were refused is not known. Nothing was changed.", 503) : { unchanged: "No run that was in line during the upgrade was refused for want of a field." };
     const over = await doneSince(ctx, skewed.runs.map((run) => ({ jobId: run.jobId, finishedOn: Date.parse(run.endedAt) || 0 })));
     const targets = [];
     const runs = {};
@@ -280,7 +280,7 @@ export const rerunAfterUpgrade = ({ rerun, doneSince, bulkReserve, reserveTail, 
     ];
     return {
       target: "fleet", targets, payload: { runs }, reserve: bulkReserve(targets.map((t) => t.reserve)),
-      summary: [`Run again ${plural(targets.length, "run")} an older release refused since the upgrade to ${r.to} began`, ...lines, ...tail, "Each is planned again when you confirm, and one that fails leaves the others alone.", audited("fleet-upgrade-rerun")],
+      summary: [`Run again ${plural(targets.length, "run")} queued during the upgrade to ${r.to} or before it, and refused for want of a field`, ...lines, ...tail, "Each is planned again when you confirm, and one that fails leaves the others alone.", audited("fleet-upgrade-rerun")],
       barLines: [...lines, ...tail],
     };
   },
