@@ -335,10 +335,14 @@ export function driveFleetUpgrade({ store, world, dir, fs = nodeFs, readOnly = f
   let timer = null;
   let closed = readOnly;
   let going = null;
+  // Given back only where it was taken: a console that drives nothing writes nothing, at its end neither.
+  let held = false;
+  const giveBack = async () => { if (!held) return; held = false; await store.release(); };
   async function look() {
     const { record } = await store.read();
     if (record === null || record.state !== "running" || !confirmedHere(dir, record, { fs })) return false;
-    if (!(await store.lease())) return true;
+    held = await store.lease();
+    if (!held) return true;
     let at = record;
     const save = async (r) => { const kept = await store.save(at, r); if (kept) at = kept; return kept; };
     const after = await stepFleetUpgrade(record, world, save);
@@ -347,7 +351,7 @@ export function driveFleetUpgrade({ store, world, dir, fs = nodeFs, readOnly = f
       const kept = await save(after);
       if (kept && (kept.state !== record.state || kept.phase !== record.phase)) log("fleet_upgrade", { to: kept.to, state: kept.state, phase: kept.phase, reason: kept.reason });
     }
-    if (after.state !== "running") await store.release();
+    if (after.state !== "running") await giveBack();
     return true;
   }
   const tick = () => (going ??= look().catch(() => true).finally(() => { going = null; }));
@@ -355,7 +359,7 @@ export function driveFleetUpgrade({ store, world, dir, fs = nodeFs, readOnly = f
   plan();
   return {
     kick: () => (closed ? Promise.resolve(false) : tick()),
-    async close() { closed = true; if (timer !== null) clearTimer(timer); timer = null; await Promise.race([going, new Promise((resolve) => { setTimeout(resolve, 5_000).unref?.(); })]); await store.release().catch(() => {}); },
+    async close() { closed = true; if (timer !== null) clearTimer(timer); timer = null; await Promise.race([going, new Promise((resolve) => { setTimeout(resolve, 5_000).unref?.(); })]); await giveBack().catch(() => {}); },
   };
 }
 

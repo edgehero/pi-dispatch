@@ -216,7 +216,8 @@ test("a console goes on only with what its own file names, under the lease, and 
   const record = begin(["m1"]);
   let kept = record;
   let leased = true;
-  const store = { read: async () => ({ record: kept }), save: async (at, r) => { kept = { ...r, rev: at.rev + 1 }; return kept; }, lease: async () => leased, release: async () => {} };
+  let gaveBack = 0;
+  const store = { read: async () => ({ record: kept }), save: async (at, r) => { kept = { ...r, rev: at.rev + 1 }; return kept; }, lease: async () => leased, release: async () => { gaveBack += 1; } };
   const w = worldOf(["m1"]);
   const timers = { setTimer: () => ({ unref() {} }), clearTimer() {} };
   const drive = (over = {}) => driveFleetUpgrade({ store, world: w, dir, ...timers, ...over });
@@ -231,11 +232,19 @@ test("a console goes on only with what its own file names, under the lease, and 
     assert.notEqual(confirmedDigest(forged), confirmedDigest(record));
   }
   leased = false;
-  await drive().kick();
+  for (const over of [{}, { readOnly: true }]) {
+    const idle = drive(over);
+    await idle.kick();
+    await idle.close();
+  }
+  assert.equal(gaveBack, 0, "a console that never had the lease writes nothing as it ends");
   leased = true;
   await drive({ readOnly: true }).kick();
   assert.equal(w.queues["pi-dispatch"], false);
-  await drive().kick();
+  const drives = drive();
+  await drives.kick();
+  await drives.close();
+  assert.equal(gaveBack, 1);
   assert.equal(w.queues["pi-dispatch"], true);
   assert.equal(kept.phase, "wait");
   writeFileSync(join(dir, FLEET_UPGRADE_FILE), "{");
