@@ -5454,7 +5454,7 @@ export async function startWorker(
 				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
 				supervisor: () => worker.consumerSupervisor,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
-				lock: () => acquireSetupLockNamingStale(deployDir),
+				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
 				consoleInstalled: async () => { const seen = await unitHere("console"); return seen.installed === true || seen.system !== false; },
 				workerInstalled: async () => { const seen = await unitHere("worker"); return seen.installed ? null : seen.system !== false ? "foreign-service" : "missing-service"; },
 				residents: () => { const entries = residentEntriesNow(); return entries === null ? null : Object.values(entries).filter((entry) => entry.worker === config.workerName).map((entry) => entry.name); },
@@ -5484,7 +5484,7 @@ export async function startWorker(
 				receiver: hostReceiver,
 				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
 				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`), never removed here.
-				lock: () => acquireSetupLockNamingStale(deployDir),
+				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
 				// Issue #1293 (PR 4, INT-ENV-REGISTRY): this host's `.env` and settings overlay, changed when a person asks. The
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.
 				envFile: hostEnvFile,
@@ -5534,7 +5534,7 @@ export async function startWorker(
 					},
 				}),
 				// Issue #1416: everyone's egress lists in this deployment folder, and its proxies told to read them.
-				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir) }),
+				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }) }),
 				// Issue #1422: a person's Clean up of this machine, and the images they say may go.
 				disk: makeDiskOperations({ host: config.workerName, dir: deployDir, keeping: diskKeeping, cacheHours: config.buildCacheKeepHours, now }),
 				machine: machine.operations,

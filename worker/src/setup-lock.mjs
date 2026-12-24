@@ -1,6 +1,6 @@
 /** One filesystem lock for every setup mutation of a deployment, including private viewer writes. */
 import * as nodeFs from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 
 /** Canonical, account-owned directory incarnation bound to a setup grant. */
@@ -20,17 +20,26 @@ export function setupDeploymentIdentity(deployment, { fs = nodeFs, uid = process
 
 export const SETUP_LOCK_FILE = ".pi-dispatch-setup.lock";
 
-export function acquireSetupLock(deployment, { fs = nodeFs, uid = process.geteuid?.(), random = randomBytes, pid = process.pid } = {}) {
+/**
+ * Who took a lock (issue #1361): the last 8 of its 32 hex say `by`, over the 24 random ones before them. So the next one of the same
+ * kind on this machine knows a lock that one of its own was ended with, also where no record names it, and frees that one alone.
+ */
+export const SETUP_LOCK_BY = Object.freeze(["worker", "setup", "console"]);
+const markOf = (by, first) => createHash("sha256").update(`pi-dispatch-setup-lock:${by}:${first}`).digest("hex").slice(0, 8);
+const takenBy = (text, by) => SETUP_LOCK_BY.includes(by) && text.slice(-8) === markOf(by, text.slice(-32, -8));
+
+export function acquireSetupLock(deployment, { fs = nodeFs, uid = process.geteuid?.(), random = randomBytes, pid = process.pid, by = null, alive = pidLive } = {}) {
 	const identity = setupDeploymentIdentity(deployment, { fs, uid });
 	if (!identity) return { refusal: "unsafe-deployment" };
 	const path = join(identity.path, SETUP_LOCK_FILE);
-	const text = `${pid}:${random(16).toString("hex")}`;
-	try { fs.writeFileSync(path, text, { flag: "wx", mode: 0o600 }); }
-	catch { return { refusal: "setup-busy" }; }
+	const word = random(16).toString("hex");
+	const text = `${pid}:${by === null ? word : `${word.slice(0, 24)}${markOf(by, word.slice(0, 24))}`}`;
+	const take = () => { try { fs.writeFileSync(path, text, { flag: "wx", mode: 0o600 }); return true; } catch { return false; } };
+	if (!take() && !(freeOwnSetupLock(deployment, by, { fs, uid, alive, self: null }) && take())) return { refusal: "setup-busy" };
 	// A dead process does not prove the file still belongs to that process: two reap callers
 	// could unlink a new winner's lock. Leave crash recovery to a host operator instead, but for the one holder a record
 	// names (issue #1322: a backup or restore run's own pid, `removeSetupLockIfHolds`; issue #1361: a machine's journal, which
-	// has this very `text`, `removeDeadSetupLock`).
+	// has this very `text`, `removeDeadSetupLock`) or its own mark says (`freeOwnSetupLock`).
 	return { text, release() { unlinkIfHolds(path, text, { fs, uid }); } };
 }
 
@@ -104,4 +113,10 @@ export function removeDeadSetupLock(deployment, text, { alive = pidLive, self = 
 	const holder = isSetupLockText(text) ? setupLockHolder(deployment, opts) : null;
 	if (holder?.text !== text || (holder.pid !== self && alive(holder.pid))) return false;
 	return removeSetupLockIfHolds(deployment, text, opts);
+}
+
+/** Free the deployment of a lock that one of the caller's own kind took and was ended with. True where one went. */
+export function freeOwnSetupLock(deployment, by, opts = {}) {
+	const holder = by === null ? null : setupLockHolder(deployment, opts);
+	return holder !== null && takenBy(holder.text, by) && removeDeadSetupLock(deployment, holder.text, opts);
 }

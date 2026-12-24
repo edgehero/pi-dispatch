@@ -227,7 +227,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
       if (privateEntry.session.id !== session?.id || privateEntry.action !== action || privateEntry.expiresAt <= now() || !authorized(session)) return invalid("The setup sign-in, action or private preview changed. Preview again.");
       active.set(ref, { session: privateEntry.session, controller });
       if (action.startsWith("setup-viewer-")) {
-        viewerLock = acquireSetupLock(deployment, { fs, random });
+        viewerLock = acquireSetupLock(deployment, { fs, random, by: "console" });
         if (viewerLock.refusal) return invalid("Another host setup operation holds this deployment lock, or the deployment cannot be verified. Inspect the host and preview again after it finishes.");
         if (!authorized(session)) return invalid("The setup sign-in ended before the viewer write. Nothing was changed.");
         if (action === "setup-viewer-revoke") {
