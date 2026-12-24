@@ -5,8 +5,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // The oracle every width test in this workspace is held to, shared by `width.test.mjs` and its two
-// siblings (issue #417 split the sweeps out, so that no one file runs longer than the per-file cap the
-// test-count check allows).
+// siblings (issue #417 split the sweeps out, so that they run beside each other).
 /**
  * pi-tui's own `visibleWidth`, the oracle.
  *

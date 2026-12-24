@@ -6,17 +6,14 @@
  * the view kept in the fragment across a selection; and that the map is painted in the design system's own colours.
  */
 
+import { clickOn } from "./browser-input.mjs";
+
 const ensure = (ok, why) => { if (!ok) throw new Error(why); };
 const key = async (t, text, code, number) => {
 	await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: text, code, windowsVirtualKeyCode: number });
 	await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: text, code, windowsVirtualKeyCode: number });
 };
-async function click(t, evaluate, selector) {
-	const at = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({block:"center",inline:"center"}); const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
-	ensure(at, `missing interactive element ${selector}`);
-	await t.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...at });
-	await t.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...at });
-}
+const click = (t, evaluate, selector) => clickOn({ tab: t, evaluate, selector, inline: "center" });
 const paused = `new Promise(resolve => setTimeout(resolve, 150))`;
 /**
  * `expr` evaluated once the page a key or a link sent the tab to has a context to evaluate in: while it navigates, DevTools

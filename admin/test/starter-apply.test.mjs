@@ -236,6 +236,29 @@ test("#1226's read: undoing one of two starters that share a project keeps the p
   assert.equal(fs.existsSync(e.paths.projectsFile) && e.read(e.paths.projectsFile).projects.length > 0, false, "and its project");
 });
 
+test("an Undo whose folder is emptied and then not removed, as from Node 23, keeps the ledger; the second one finishes and names no cap as kept that is gone (#1543)", async () => {
+  const d = deployment();
+  let stuck = true;
+  const emptied = { ...fs, rmSync: (path, opts) => {
+    if (!stuck || !String(path).endsWith(join("starters", "founder-weekly"))) return fs.rmSync(path, opts);
+    for (const file of fs.readdirSync(path)) fs.rmSync(join(path, file), { recursive: true, force: true });
+    throw Object.assign(new Error("denied"), { code: "EACCES" });
+  } };
+  const a = d.actions({ fs: emptied });
+  await confirm(a, "starter-apply", { starters: [{ name: "founder-weekly" }], folder: d.work });
+  assert.equal(d.read(d.paths.scopedLimitsPath).limits.length, 1, "it added a cap, or this proves nothing of one");
+  const half = await a.apply(await a.preview("starter-undo", { names: ["founder-weekly"] }, PERSON), PERSON);
+  assert.deepEqual(half, { invalid: "The triggers were removed, but starters/founder-weekly/ (EACCES) could not be changed; Undo again finishes it.", partial: true });
+  assert.equal(d.read(join(d.deploy, "starters", "founder-weekly", "applied.json")).state, "partial");
+  assert.deepEqual(d.read(d.paths.scopedLimitsPath).limits, []);
+  stuck = false;
+  const again = await a.preview("starter-undo", { names: ["founder-weekly"] }, PERSON);
+  assert.ok(again.payload, again.refusal);
+  assert.ok(!again.summary.some((l) => l.startsWith("Kept:")), again.summary.join(" | "));
+  assert.deepEqual(await a.apply(again, PERSON), { ok: true, undone: ["founder-weekly"] });
+  assert.equal(fs.existsSync(join(d.deploy, "starters", "founder-weekly")), false);
+});
+
 test("the ledger's digests are stable over key order", () => {
   assert.equal(starterEntryDigestOf({ a: 1, b: [1, { c: 2, d: 3 }] }), starterEntryDigestOf({ b: [1, { d: 3, c: 2 }], a: 1 }));
 });

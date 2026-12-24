@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { clickOn, loadPage } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
 // The page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone at 760.
 import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
@@ -38,11 +39,8 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       throw new Error(`Timed out waiting for ${expression}`);
     };
     const navigate = async path => {
-      const loaded = browser.event(m => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "answerer page load");
-      const response = browser.event(m => m.sessionId === tab.sessionId && m.method === "Network.responseReceived" && m.params.type === "Document" && m.params.response.url.startsWith(fixture.origin + "/"), "answerer document response");
-      loaded.catch(() => {}); response.catch(() => {});
-      await tab.send("Page.navigate", { url: fixture.origin + path }); await loaded;
-      const headers = Object.fromEntries(Object.entries((await response).params.response.headers).map(([name, value]) => [name.toLowerCase(), value]));
+      const got = await loadPage({ browser, tab, server: fixture.server, url: fixture.origin + path, what: "answerer", responseOf: response => response.url.startsWith(fixture.origin + "/") });
+      const headers = Object.fromEntries(Object.entries(got.headers).map(([name, value]) => [name.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
       await until("document.readyState==='complete'");
       await evaluate("document.fonts.ready.then(()=>true)");
@@ -74,10 +72,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         await tab.send("Fetch.disable");
       }
     };
-    const click = async selector => {
-      const rect = await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('missing click target');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(!document.elementFromPoint(x,y)?.closest(${JSON.stringify(selector)}))throw Error('obscured click target');return{x,y};})()`);
-      for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, ...rect, button: "left", clickCount: 1 });
-    };
+    const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();})()`); await tab.send("Input.insertText", { text }); };
     const login = async role => {
       await tab.send("Network.clearBrowserCookies"); await navigate("/login");

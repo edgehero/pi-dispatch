@@ -65,7 +65,7 @@ export async function startSetupBrowserFixture(dir, { readOnly = false, enabled 
   const server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit: makeConsoleAudit({ logsDir: paths.logsDir, now }), readTokens, findToken,
     consumeLoginCode: code => consumeLoginCode({ dir: loginCodesDir(paths.tokensPath), code, now }), hub, pageDeps, actionDeps: { setup, paths, rm, plans, env: { PI_BACKENDS: "local" }, triggerEnvironment: createTriggerEnvironmentActions({ paths, env: { PI_BACKENDS: "local" }, now }) }, log: line => logs.push(line) });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, config, paths, snapshot, setup, effects, logs, readyWorker, keyFile: () => readFileSync(join(dir, ".env"), "utf8"), document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")),
+  return { server, origin: `http://127.0.0.1:${server.address().port}`, config, paths, snapshot, setup, effects, logs, readyWorker, keyFile: () => readFileSync(join(dir, ".env"), "utf8"), document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")),
     delayNextKeyPreview() { let release, seen; const gate = new Promise(resolve => { release = resolve; }), started = new Promise(resolve => { seen = resolve; }); delayedKeyPreview = { gate, seen }; return { started, release }; },
     changeEnv(text) { writeFileSync(join(dir, ".env"), text, { mode: 0o600 }); },
     async refresh(ms = 3000) { at += ms; await hub.tick(); }, pauseTicks() { ticks = false; },

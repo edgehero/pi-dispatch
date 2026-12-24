@@ -95,7 +95,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "resident-edit": rule("confirm", "A changed entry restarts the resident in a new segment that may spend.", "dispatch_resident_edit"),
   "resident-delete": rule("confirm", "Deleting stops the resident on its worker's next tick.", "dispatch_resident_delete"),
   "starter-apply": rule("confirm", "A starter adds triggers that run and spend, desks that start, and a project with its day cap.", "dispatch_starter_apply"),
-  "starter-undo": rule("confirm", "Undoing a starter removes its triggers, desks, project and day cap.", "dispatch_starter_undo"),
+  "starter-undo": rule("confirm", "Undoing a starter removes its triggers, desks, project and day cap, and cancels its automations' tasks in line.", "dispatch_starter_undo"),
   // Issue #1324 (the owner's 9 Dec decision): the fleet chat may propose upgrading a built-in starter as a card; an outside
   // one's upgrade and every roll back are a person's own, on the starter's page.
   "starter-upgrade": rule("confirm", "An upgrade may add schedules that run and spend, raise a cap, and replace a starter's flows.", "dispatch_starter_upgrade"),
