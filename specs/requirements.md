@@ -5963,7 +5963,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `unattended`: an agent's token and the fleet chat propose a view, and choose the default among the ones that stand, never one that only
   waits. A preview says a refused spec's field by its name, draws the view for an operator with the project's own rows (a few, and without what is
   late: a drawing never holds a preview up), and is bound to the digest the page showed. Adopting over a view of the same name says that it
-  replaces it, and without `replace` is refused. All but `project-view-default` are out of reach of a page a job wrote (`PAGE_UNASKABLE`).
+  replaces it, and without `replace` is refused. Over a view this release cannot read, both that make one say there is no Undo; a proposal it cannot read can only
+  be dismissed. All but `project-view-default` are out of reach of a page a job wrote (`PAGE_UNASKABLE`).
 - **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
   (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
   inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote

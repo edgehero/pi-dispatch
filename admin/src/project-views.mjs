@@ -14,15 +14,15 @@ import { makeProjectViewAudit, makeProjectViewStore } from "@edgehero/pi-dispatc
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 
 /**
- * What a page takes: `{ views, covered, default, missingDefault, proposals, repository, files, wrong? }`. `proposals` is null where what
- * is kept of them cannot be understood, and `wrong` (`newer` or `corrupt`) says that of the views, whose list is then the files' alone.
+ * What a page takes: `{ views, covered, default, missingDefault, proposals, moreViews, moreProposals, repository, files, wrong? }`. `proposals` is null where what
+ * is kept of them cannot be understood; `moreViews` and `moreProposals` count the ones this release has no name for; and `wrong` (`newer` or `corrupt`) says that of the views, whose list is then the files' alone.
  */
 export function projectViewsPage(stored, doc) {
   const wrong = stored.newer ? "newer" : stored.corrupt ? "corrupt" : null;
   const adopted = wrong === null ? stored : { views: [], default: null, repository: null };
   const repository = adopted.repository?.repository ?? null;
   const files = repository === null ? null : projectViewFilesOf(doc, repository);
-  return { ...projectViewsInForce(adopted, files), proposals: Array.isArray(stored.proposals?.list) ? stored.proposals.list : null, repository, files, ...(wrong === null ? {} : { wrong }) };
+  return { ...projectViewsInForce(adopted, files), proposals: Array.isArray(stored.proposals?.list) ? stored.proposals.list : null, moreViews: adopted.more ?? 0, moreProposals: stored.proposals?.more ?? 0, repository, files, ...(wrong === null ? {} : { wrong }) };
 }
 
 export function makeProjectViewsService({ redis, logsDir, fs, host = "console", now = () => Date.now() }) {

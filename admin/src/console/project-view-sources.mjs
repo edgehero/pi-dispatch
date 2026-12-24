@@ -23,7 +23,7 @@
  * WHAT IS NOT KNOWN IS SAID. A source that was not read has `state: "unread"` and no rows, one read in part "partial"; a field a row
  * has no answer for is `NOT_KNOWN`, never "none"; and the rows a filter leaves out because its field is not known are counted.
  */
-import { PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
+import { PROJECT_VIEW_KEPT_NAME, PROJECT_VIEW_SOURCES, projectViewNames, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { agentRoadmap } from "../agent-read.mjs";
@@ -116,7 +116,7 @@ function spendAt(record, dim) {
 const costOf = (cost) => ({ usd: cost.usd, class: cost.class, floor: cost.floor === true, ...(cost.notional === undefined ? {} : { notional: cost.notional }), ...(cost.planId === undefined ? {} : { planId: cost.planId }) });
 
 /**
- * One view's figures from a project's spend (`makeProjectSpendReader`): `{ rows, total, unnamed, refused }`. `rows` has one row for each place on the
+ * One view's figures from a project's spend (`makeProjectSpendReader`): `{ rows, total, unnamed, refused, met }`. `rows` has one row for each place on the
  * spec's dimensions, `{ at, runs, cost }`; `total` is all of them as one figure, folded from the runs themselves, since a run of two models stands in two rows;
  * `unnamed` how many of the runs made calls whose model is not known, and `refused` how many never reached a model. A filter by model
  * counts those models' calls and no others.
@@ -147,7 +147,15 @@ export function* spendFigures(read, spec, triggers = []) {
     }
   }
   const all = combineRunSpend(matched, models);
-  return { rows, total: { runs: all.runs, cost: costOf(all.cost) }, unnamed: all.unnamed, refused: matched.filter((p) => p.spend.refused === true).length };
+  // The filter's names some run of the project has, for a reader who is not told the others (`namesOf`).
+  const met = {};
+  for (const [field, value] of projectViewNames(spec)) for (const p of read.parts) {
+    yield;
+    if (!(field === "model" ? p.spend.rows.some((r) => r.model === value) : spendMatches(p.record, field, [value], triggers))) continue;
+    (met[field] ??= []).push(value);
+    break;
+  }
+  return { met, rows, total: { runs: all.runs, cost: costOf(all.cost) }, unnamed: all.unnamed, refused: matched.filter((p) => p.spend.refused === true).length };
 }
 
 const foldedOf = new WeakMap();
@@ -172,13 +180,13 @@ function spendMatches(record, field, values, triggers) {
 const automationKeys = (value, row) => [value, row?.id, row?.name].filter((v) => typeof v === "string" && v !== "");
 
 /**
- * What a page reads for `specs`, the views it draws of `project`: `{ runs?, spend?, roadmap?, roadmapTitles?, residents?, titles? }`,
- * each only where a spec needs it. The lanes are the page's own snapshot (`fleet.snapshot({ waiting: true, work: "cards" })`), and
+ * What a page reads for `specs`, the views it draws of `project`: `{ runs?, spend?, roadmap?, roadmapTitles?, residents?, titles?, names }`,
+ * each only where a spec needs it. `names` (`namesOf`) is of `named`, every view the page tells anything of. The lanes are the page's own snapshot (`fleet.snapshot({ waiting: true, work: "cards" })`), and
  * so is the roadmap where the page holds it (`roadmap`). `who` is the load's reader as a page's load has it: titles and a living page's
  * words are asked for an operator's load and a live tick's, which draws for each role itself, and never where the fleet chat reads
  * (`who.chat`). `ask(fn, otherwise)` is the page's deadline. A read that fails is said by its own part and stops no other.
  */
-export async function readProjectViews(deps, { project, specs, who = {}, now, snapshot = null, roadmap = undefined, ask = async (fn, otherwise) => { try { return await fn(); } catch { return otherwise; } }, bound = {} }) {
+export async function readProjectViews(deps, { project, specs, named = specs, who = {}, now, snapshot = null, roadmap = undefined, ask = async (fn, otherwise) => { try { return await fn(); } catch { return otherwise; } }, bound = {} }) {
   const words = who.chat !== true && (who.role === "operator" || (who.live === true && who.role === undefined));
   const of = (source) => specs.filter((s) => s.source === source);
   const out = {};
@@ -232,8 +240,46 @@ export async function readProjectViews(deps, { project, specs, who = {}, now, sn
     });
   }
   await Promise.all(jobs.map((job) => job()));
+  out.names = await inSlices(namesOf([...specs, ...named], { role: "operator", now, query: { id: project }, data: { snapshot, viewReads: out } }));
+  // A reader who is not told a name finds a view's figures by the filter their copy of it has, so the key itself holds no such name.
+  const shown = new Map(of("spend").map((s) => [spendKey(s), spendKey({ ...s, filter: projectViewWithoutText(s, (f, v) => out.names[f]?.includes(v) === true).filter })]));
+  for (const s of out.spend ?? []) s.shownKey = shown.get(s.key) ?? null;
   return out;
 }
+
+/**
+ * The names the views filter by that the project itself has, by field: its repositories, an automation, skill, model or always-on automation of the
+ * deployment's files, or what some row of the view's own source carries. Everybody reads those on the source's page. Any other is a word only its author
+ * wrote, and "ceo-leaves-in-may" is a fine name for a skill: it is an operator's to read, as a title is.
+ */
+function* namesOf(specs, view) {
+  const s = view.data.snapshot;
+  const triggers = Array.isArray(s?.triggers?.triggers) ? s.triggers.triggers : [];
+  const members = ((Array.isArray(s?.projects?.projects) ? s.projects.projects : []).find((p) => p?.id === view.query.id)?.members ?? []).filter((m) => typeof m === "string" && !m.startsWith("/"));
+  const has = {
+    repository: members.flatMap((m) => [m, m.slice(m.indexOf(":") + 1)]), flow: triggers.map((t) => t?.flow), model: triggers.map((t) => t?.model),
+    trigger: triggers.flatMap((t) => [t?.id, t?.name, String(t?.index), `${t?.index}:${t?.forge}:${t?.type}`]),
+    resident: (Array.isArray(s?.residents?.rows) ? s.residents.rows : []).filter((r) => (r?.entry?.project ?? r?.project ?? null) === view.query.id).map((r) => r.name),
+  };
+  has.repo = has.repository;
+  const carried = (source, field, value) => {
+    if (source === "runs") return (view.data.viewReads.runs?.records ?? []).some((r) => !fromNewerRelease(r) && runMatches(r, { [field]: value }));
+    if (source === "spend") return (view.data.viewReads.spend ?? []).some((r) => r.met?.[field]?.includes(value));
+    return source !== "resident" && projectViewModel({ layout: "counts", source, filter: { [field]: value } }, view).total > 0;
+  };
+  const names = {};
+  const asked = new Set();
+  for (const spec of specs) for (const [field, value] of projectViewNames(spec)) {
+    const at = `${spec.source} ${field} ${value}`;
+    if (asked.has(at) || value === PROJECT_VIEW_KEPT_NAME) continue;
+    asked.add(at);
+    yield;
+    if (!names[field]?.includes(value) && (has[field]?.includes(value) || carried(spec.source, field, value))) (names[field] ??= []).push(value);
+  }
+  return names;
+}
+/** Whether this reader is told a name a view filters by. */
+export const nameShown = (view, field, value) => operatorOf(view) || typeof value !== "string" || view.data?.viewReads?.names?.[field]?.includes(value) === true || view.data?.projectViews?.names?.[field]?.includes(value) === true;
 
 // ---- the model --------------------------------------------------------------------------------------------------------------
 

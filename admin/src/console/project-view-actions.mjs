@@ -56,6 +56,10 @@ async function stateFor(ctx, project) {
 const adoptedOf = (state, id) => state.views.find((v) => v.id === id && v.by?.kind !== "repository") ?? null;
 const shapeLines = (spec) => viewShape(spec, operatorView).map(([k, v]) => `${k}: ${v}`);
 const named = (spec) => (typeof spec?.title === "string" ? `${spec.title} (${spec.id})` : spec?.id);
+/** Whether a change goes over a view this release cannot read: what it was cannot be put back. */
+const overUnread = (p) => p.before === null && (p.expect ?? p.replace ?? null) !== null;
+const isNew = (p) => p.before === null && !overUnread(p);
+const UNREAD_BEFORE = "No undo: this release cannot read the view it replaces, so that one cannot be made again";
 /** The view drawn small, for the preview of a person's page: an operator's own reads, and none where they could not be made in time. */
 async function drawn(ctx, project, entry) {
   if (typeof ctx.a.drawProjectView !== "function" || ctx.session?.role !== "operator" || ctx.surface === "tool") return {};
@@ -135,7 +139,8 @@ export const PROJECT_VIEW_ACTIONS = [
     const was = state.missingDefault ?? state.default ?? null;
     if (id !== PROJECT_VIEW_DEFAULT_ID && !state.views.some((v) => v.id === id && v.spec !== null)) {
       const waits = (state.proposals ?? []).some((p) => p.id === id);
-      return { refusal: `${waits ? `the view ${id} is only proposed: a person adopts it first` : `the project has no view called ${id}`}. It has ${[PROJECT_VIEW_DEFAULT_ID, ...state.views.filter((v) => v.spec !== null).map((v) => v.id)].join(", ")}` };
+      const unread = state.views.some((v) => v.id === id);
+      return { refusal: `${unread ? `this release cannot read the view ${id}, so no project can open with it` : waits ? `the view ${id} is only proposed: a person adopts it first` : `the project has no view called ${id}`}. It has ${[PROJECT_VIEW_DEFAULT_ID, ...state.views.filter((v) => v.spec !== null).map((v) => v.id)].join(", ")}` };
     }
     if ((id === PROJECT_VIEW_DEFAULT_ID ? null : id) === was) return { unchanged: `${project.id} already opens with ${id}; nothing was changed` };
     return {
@@ -168,8 +173,9 @@ export const PROJECT_VIEW_ACTIONS = [
     const project = projectFor(id, ctx);
     const got = await stateFor(ctx, project.id);
     if (!got.held) return got;
-    const proposal = (got.held.proposals ?? []).find((p) => p.key === key && p.spec !== null) ?? null;
+    const proposal = (got.held.proposals ?? []).find((p) => p.key === key) ?? null;
     if (proposal === null) return { refusal: "that proposal is no longer there: it was adopted, dismissed or withdrawn, or its 30 days are over" };
+    if (proposal.spec === null) return { refusal: "this release cannot read that proposal, so it cannot be adopted: dismiss it, or adopt it with the release that wrote it. Nothing was changed" };
     if (!absent(digest) && proposal.digest !== digestOf(digest)) return { refusal: "the proposal changed since this page was drawn: look at it again" };
     const as = absent(name) ? null : idOf(name, "as");
     const spec = as === null ? proposal.spec : specOf({ ...proposal.spec, id: as });
@@ -195,7 +201,7 @@ export const PROJECT_VIEW_ACTIONS = [
     return {
       target: `project-view:${project.id}:proposals`,
       payload: { project: project.id, proposal: proposal.key, view: proposal.id },
-      summary: [`Dismiss the proposed view ${named(proposal.spec) ?? proposal.id} of ${project.id}, ${madeText(proposal, operatorView)}`, "It may be proposed again", "Audited as project-view-dismiss, and in the views' own audit rows"],
+      summary: [`Dismiss ${proposal.id === null ? "a proposed view this release cannot read" : `the proposed view ${named(proposal.spec) ?? proposal.id}`} of ${project.id}, ${madeText(proposal, operatorView)}`, "It may be proposed again", "Audited as project-view-dismiss, and in the views' own audit rows"],
     };
   }, async ({ payload: p }, ctx) => outcomeOf(await ctx.a.projectViews.dismiss(p.project, p.proposal, { by: actorOf(ctx) }), "the dismissal")),
 
@@ -203,6 +209,7 @@ export const PROJECT_VIEW_ACTIONS = [
     const { project: id, repository: member } = body ?? {};
     const project = projectFor(id, ctx);
     const repository = absent(member) ? null : member;
+    if (repository !== null && (typeof repository !== "string" || repository.startsWith("/") || repository.startsWith("local:"))) return { refusal: "repository must be one on a forge: pi-dispatch reads no views from a folder. Nothing was changed" };
     if (repository !== null && !project.members.includes(repository)) return { refusal: `repository must be one of ${project.id}'s own, as the projects file names it, or empty for none` };
     const got = await stateFor(ctx, project.id);
     if (!got.held) return got;
@@ -224,10 +231,10 @@ export const PROJECT_VIEW_WRITE_RULES = {
   "project-view-set": {
     fields: ["project", "spec", "digest"],
     danger: false,
-    undo: (out) => (out.payload.before === null ? `Delete the view ${out.payload.spec.id} again` : `Change the view ${out.payload.spec.id} back to what it was`),
-    inverse: ({ payload: p }) => (p.before === null ? { action: "project-view-delete", body: { project: p.project, view: p.spec.id, digest: projectViewDigest(p.spec) } } : setBack(p, p.before, projectViewDigest(p.spec))),
-    confirmLabel: (out) => (out.payload.before === null ? "Make the view" : "Change the view"),
-    done: (out) => `${out.payload.before === null ? "Made" : "Changed"} the view ${out.payload.spec.id}`,
+    undo: (out) => (overUnread(out.payload) ? UNREAD_BEFORE : out.payload.before === null ? `Delete the view ${out.payload.spec.id} again` : `Change the view ${out.payload.spec.id} back to what it was`),
+    inverse: ({ payload: p }) => (overUnread(p) ? null : p.before === null ? { action: "project-view-delete", body: { project: p.project, view: p.spec.id, digest: projectViewDigest(p.spec) } } : setBack(p, p.before, projectViewDigest(p.spec))),
+    confirmLabel: (out) => (isNew(out.payload) ? "Make the view" : "Change the view"),
+    done: (out) => `${isNew(out.payload) ? "Made" : "Changed"} the view ${out.payload.spec.id}`,
   },
   "project-view-delete": {
     fields: ["project", "view", "digest"],
@@ -256,9 +263,9 @@ export const PROJECT_VIEW_WRITE_RULES = {
   "project-view-adopt": {
     fields: ["project", "proposal", "digest", "as", "replace"],
     danger: false,
-    undo: (out) => (out.payload.before === null ? `Delete the view ${out.payload.spec.id}` : `Change the view ${out.payload.spec.id} back to what it was, as yours`),
-    inverse: ({ payload: p }) => (p.before === null ? { action: "project-view-delete", body: { project: p.project, view: p.spec.id, digest: projectViewDigest(p.spec) } } : setBack(p, p.before, projectViewDigest(p.spec))),
-    confirmLabel: (out) => (out.payload.before === null ? "Adopt the view" : `Replace the view ${out.payload.spec.id}`),
+    undo: (out) => (overUnread(out.payload) ? UNREAD_BEFORE : out.payload.before === null ? `Delete the view ${out.payload.spec.id}` : `Change the view ${out.payload.spec.id} back to what it was, as yours`),
+    inverse: ({ payload: p }) => (overUnread(p) ? null : p.before === null ? { action: "project-view-delete", body: { project: p.project, view: p.spec.id, digest: projectViewDigest(p.spec) } } : setBack(p, p.before, projectViewDigest(p.spec))),
+    confirmLabel: (out) => (isNew(out.payload) ? "Adopt the view" : `Replace the view ${out.payload.spec.id}`),
     done: (out) => `Adopted the view ${out.payload.spec.id}`,
   },
   "project-view-dismiss": {
@@ -267,7 +274,7 @@ export const PROJECT_VIEW_WRITE_RULES = {
     undo: () => "No undo: whoever proposed it may propose it again",
     inverse: () => null,
     confirmLabel: () => "Dismiss",
-    done: (out) => `Dismissed the proposed view ${out.payload.view}`,
+    done: (out) => (out.payload.view === null ? "Dismissed the proposed view" : `Dismissed the proposed view ${out.payload.view}`),
   },
   "project-view-repository": {
     fields: ["project", "repository"],

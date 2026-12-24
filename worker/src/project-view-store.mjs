@@ -104,6 +104,9 @@ function decode(text) {
 	return value.v === PROJECT_VIEWS_VERSION ? { value } : { corrupt: true };
 }
 
+/** A repository on a forge, `<forge>:<path>`: a folder gives a project no views, and its path is a machine's own. */
+const onForge = (r) => typeof r === "string" && r.length <= 220 && FORGE_KINDS.includes(r.slice(0, Math.max(0, r.indexOf(":"))));
+
 /** `{ views, default, repository, more? }` from the stored text, or `{ corrupt }` or `{ newer }`. Its views in the order they were made; `more` how many this release cannot name. */
 export function projectViewsOf(text) {
 	const got = decode(text);
@@ -113,7 +116,7 @@ export function projectViewsOf(text) {
 	const ids = Object.keys(got.value.views);
 	const views = ids.filter(isProjectViewId).slice(0, PROJECT_VIEWS_MAX).map((id) => entryOf(id, got.value.views[id]));
 	const r = got.value.repository;
-	const repository = plain(r) && typeof r.repository === "string" && r.repository.length <= 220 ? { repository: r.repository, by: authorOf(r.by), at: at(r.at) } : null;
+	const repository = plain(r) && onForge(r.repository) ? { repository: r.repository, by: authorOf(r.by), at: at(r.at) } : null;
 	return { views, default: isProjectViewId(got.value.default) ? got.value.default : null, repository, ...(ids.length > views.length ? { more: ids.length - views.length } : {}) };
 }
 
@@ -242,7 +245,7 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 		async setRepository(p, repository, { by, expect }) {
 			if (projectViewAuthor(by).kind !== "person") return { outcome: "refused" };
 			// A folder is no repository: nothing reads views from one, and its path is this machine's own.
-			if (repository !== null && !(typeof repository === "string" && FORGE_KINDS.includes(repository.slice(0, Math.max(0, repository.indexOf(":")))) && repository.length <= 220)) return { outcome: "invalid", field: "repository", rule: "must be one on a forge, as github:acme/web" };
+			if (repository !== null && !onForge(repository)) return { outcome: "invalid", field: "repository", rule: "must be one on a forge, as github:acme/web" };
 			const done = await changeViews(p, (state) => {
 				const held = state.repository?.repository ?? null;
 				if (expect !== undefined && held !== expect) return { outcome: "stale" };

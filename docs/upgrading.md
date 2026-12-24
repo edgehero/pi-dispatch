@@ -1482,6 +1482,7 @@ Release numbers come from the git tags.
 | Run records | NEW `viewProposal`, only where a job proposed a view: closed words and ids. |
 | An always-on automation's `/pages/views.json` | Read as its views where its entry names a project. A page an automation kept under that name is no longer kept as one: rename it. |
 | Audit log | Seven new kinds of `write` row, `project-view-*`. |
+| Two releases side by side | A view or a proposal another release wrote and this one cannot read is said to be unreadable on its page, kept as it is and written back unchanged. |
 | Rolling back | Take `run.proposeViews` out of the triggers file first. The views stay in Valkey, unread by an earlier release, and are there again after the next upgrade. |
 
 #### Projects, problems and one search in the console (#1449)

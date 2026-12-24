@@ -51,8 +51,9 @@ export const PROJECT_VIEW_DEFAULT = Object.freeze({ id: PROJECT_VIEW_DEFAULT_ID,
 /** Whether `id` may name a view somebody makes. */
 export const isProjectViewId = (id) => typeof id === "string" && PROJECT_VIEW_ID_RE.test(id) && !PROJECT_VIEW_RESERVED_IDS.includes(id);
 
-const oneOf = (words) => ({ ok: (v) => words.includes(v), says: `one of ${words.join(", ")}` });
-const YES_NO = { ok: (v) => typeof v === "boolean", says: "true or false", one: true };
+// `closed`: every value is one of this module's own words. Any other rule takes a name, which is whatever its author wrote.
+const oneOf = (words) => ({ ok: (v) => words.includes(v), says: `one of ${words.join(", ")}`, closed: true });
+const YES_NO = { ok: (v) => typeof v === "boolean", says: "true or false", one: true, closed: true };
 const repositoryOk = (v) => {
 	const at = v.indexOf(":");
 	const path = at === -1 ? v : FORGE_KINDS.includes(v.slice(0, at)) ? v.slice(at + 1) : "";
@@ -267,8 +268,18 @@ export const projectViewRefusalText = (r) => `The view's ${r.field} ${r.rule}.`;
 
 /** A view's text by its own words, `[title, ...labels]`: what only an operator reads. */
 export const projectViewTexts = (view) => [view?.title, ...(Array.isArray(view?.columns) ? view.columns : []).map((c) => c?.label)].filter((t) => typeof t === "string");
-/** The same view with none of its author's words in it: what a viewer's page and an agent's copy are drawn from. */
-export function projectViewWithoutText(view) {
+/** What stands in a filter for a name nobody but an operator is shown: every field takes it, and nothing has it. */
+export const PROJECT_VIEW_KEPT_NAME = "kept-from-this-reader";
+/** The names a view filters by, `[field, value]`: words of its author, unlike a filter's value from a closed list. */
+export const projectViewNames = (view) => Object.entries(view?.filter ?? {}).filter(([field]) => PROJECT_VIEW_SOURCES[view.source]?.filter[field]?.closed !== true).flatMap(([field, value]) => [value].flat().map((v) => [field, v]));
+/**
+ * The same view with none of its author's words in it: what a viewer's page and an agent's copy are drawn from. A name it filters by stays where
+ * `known(field, value)` says the reader's own pages have it, and is `PROJECT_VIEW_KEPT_NAME` otherwise, which matches as little as an unknown name does.
+ */
+export function projectViewWithoutText(view, known = () => false) {
 	const { title: _title, ...rest } = view;
-	return { ...rest, ...(Array.isArray(view.columns) ? { columns: view.columns.map((c) => (typeof c === "string" ? c : c.field)) } : {}) };
+	const names = new Set(projectViewNames(view).map(([field]) => field));
+	const shown = (field, value) => (known(field, value) ? value : PROJECT_VIEW_KEPT_NAME);
+	const filter = view.filter === undefined ? {} : { filter: Object.fromEntries(Object.entries(view.filter).map(([field, value]) => [field, !names.has(field) ? value : Array.isArray(value) ? [...new Set(value.map((v) => shown(field, v)))] : shown(field, value)])) };
+	return { ...rest, ...filter, ...(Array.isArray(view.columns) ? { columns: view.columns.map((c) => (typeof c === "string" ? c : c.field)) } : {}) };
 }

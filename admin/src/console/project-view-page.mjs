@@ -7,8 +7,8 @@
  *
  * and draws with `project-view-draw.mjs`. An agent's copy of both keys is `agentReadProjection`'s.
  *
- * A LOAD FOR ANYONE BUT A PERSON WHO OPERATES HOLDS NO WORDS. A view's title and labels, who made it and what a repository's file is
- * called are taken out of the data itself for a viewer's own load, an agent's and the fleet chat's, not only left out of the drawing. A live load is
+ * A LOAD FOR ANYONE BUT A PERSON WHO OPERATES HOLDS NO WORDS. A view's title and labels, a name it filters by that the project does not have, who
+ * made it and what a repository's file is called are taken out of the data itself for a viewer's own load, an agent's and the fleet chat's, not only left out of the drawing. A live load is
  * one for every role that watches, so it holds them, and the drawing keeps them from the rest.
  */
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
@@ -34,9 +34,11 @@ export function projectViewEntry(state, id = null) {
 export async function loadProjectViews(deps, { project, who, now, snapshot, roadmap, wanted = (state) => [projectViewEntry(state).spec], ask = async (fn) => fn(), bound }) {
   const kept = typeof deps.projectViews?.read !== "function" ? { unread: true } : await ask(() => deps.projectViews.read(project), { unread: true });
   const specs = (wanted(kept) ?? []).filter((spec) => spec !== null && spec !== undefined);
-  const viewReads = await readProjectViews(deps, { project, specs, who, now, snapshot, ...(roadmap === undefined ? {} : { roadmap }), ask, bound });
+  const named = [...(kept.views ?? []), ...(kept.proposals ?? [])].map((v) => v.spec).filter((spec) => spec !== null);
+  const viewReads = await readProjectViews(deps, { project, specs, named: [...specs, ...named], who, now, snapshot, ...(roadmap === undefined ? {} : { roadmap }), ask, bound });
   const words = (who.live === true || who.role === "operator") && who.chat !== true;
-  return { projectViews: words ? kept : agentProjectViews(kept), viewReads };
+  const own = kept.unread ? kept : { ...kept, names: viewReads.names };
+  return words ? { projectViews: own, viewReads } : { projectViews: agentProjectViews(own), viewReads: { ...viewReads, ...(viewReads.spend ? { spend: viewReads.spend.map((s) => ({ ...s, key: s.shownKey, met: undefined })) } : {}) } };
 }
 
 /** A view drawn small for the preview that makes or adopts it, for the operator who asked; null where it could not be drawn in time. */

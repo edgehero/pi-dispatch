@@ -57,8 +57,14 @@ the project are read; when there are more, the view says its numbers are "at lea
 this machine. The tasks' lanes and checks are explained in [the console's guide](console.md#a-tasks-page), the roadmap in
 [roadmaps](roadmaps.md).
 
-A row whose field is not known is left out of a grouping and counted under the view. What could not be read is said, and
-never drawn as an empty list or a zero.
+A row whose grouping field is not known stands in a group called "not known". A row the filter cannot judge, because the field
+it filters by is not known, is left out and counted under the view. What could not be read is said, and never drawn as an empty
+list or a zero.
+
+A view of spend adds up every run of a group, and ends with its whole, "In all $4.10 in 12 runs". That figure is what the Spend
+page counts for the same filter, however the view is grouped. An estimate, a part a plan covers and a cost that is not known are
+said beside the amount, as the Spend page says them, and never added in silence. A run that used two models stands under each of
+them, so the runs of those groups can come to more than the whole.
 
 ## The view a project opens with
 
@@ -72,14 +78,17 @@ as long as it exists, also after a person adopted it.
 ## What may propose one
 
 Only a person adds a view. Everything else proposes one, and the proposal waits, drawn with the project's real rows, until a
-person adopts or dismisses it. A project keeps at most 20 proposals, each for 30 days. A proposal never changes a view that
+person adopts or dismisses it. A project keeps at most 20 proposals, each for 30 days. A newer proposal of an automation takes the
+place of that automation's older one of the same name, and of nobody else's. A proposal never changes a view that
 stands: where its name is taken, adopting it says that it replaces that view, and only then does.
 
 - **An agent or the fleet chat** uses the tool `dispatch_view_propose`. `dispatch_view_default` chooses the view a project
   opens with, among the ones that stand.
 - **A job** whose trigger sets [`run.proposeViews`](triggers.md) gets the tool `view_propose`. It leaves one view in
   `/outbox/view.json`, read when the run completed. The run's record says what became of it, with a
-  [reason](reasons.md#view-proposal-reasons) when it was refused. The job image has to be from this release or later; an
+  [reason](reasons.md#view-proposal-reasons) when it was refused. When several runs propose at once each waits its turn, up to 12
+  seconds; one that still found no turn is recorded as `view-busy`. A job that decides something for pi-dispatch, such as a merge
+  review, a council or a watch, gets no such tool, whatever its trigger says. The job image has to be from this release or later; an
   older one is refused before anything is spent.
 - **An always-on automation** whose entry names a project and keeps pages writes `/pages/views.json`, with up to 4 views:
   `{"version": 1, "views": [ … ]}`. It reads what became of each in `/inbox/views.json`. A view you dismissed is proposed
@@ -87,7 +96,7 @@ stands: where its name is taken, adopting it says that it replaces that view, an
 
 ## Views from a repository
 
-A person can choose one of the project's repositories to read views from. Each `.pi/views/<id>.json` on its default branch
+A person can choose one of the project's repositories on a forge to read views from; a folder gives none. Each `.pi/views/<id>.json` on its default branch
 is then a view of the project, read at a commit that is shown with it. A merged file counts as adopted: whoever may merge
 there may add a view.
 
@@ -108,6 +117,16 @@ own words and numbers and that pi-dispatch did not check them.
 | An operator | Everything: titles, a view's own title and labels, who made it |
 | A viewer | The same rows by their reference, with the source's own column names. No titles, no view's own words, none of an automation's words. Spend shows a viewer what the Spend page shows them |
 | An agent's token | What a viewer sees, and nothing of an automation's page |
+
+A filter can hold a name its author made up. A viewer and an agent's token read such a name only where the project has it: one of its
+repositories, automations, skills, models or hosts, or a value one of its rows has. Any other reads "a name an operator reads".
+
+## A view this release cannot read
+
+After a rollback, or while two releases run side by side, a project can hold a view, a proposal or a file that this release does not
+understand. It is shown as one it cannot draw, and the other views are drawn as always. It is kept as it is, so the release that
+wrote it reads it again. An operator reads what is wrong with it, and can delete such a view or dismiss such a proposal. Nobody can
+adopt it or open the project with it here. Replacing one has no Undo.
 
 ## Where they are kept
 

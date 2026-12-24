@@ -297,7 +297,8 @@ export function agentStarters(v) {
 
 /**
  * Issue #1328: what a project's own views were drawn from (`readProjectViews`), each source as an agent reads it on its own page:
- * runs by the record rules below, the roadmap by `agentRoadmap`, spend as ids and amounts. No title, and no always-on automation's page.
+ * runs by the record rules below, the roadmap by `agentRoadmap`, spend as ids and amounts, each found by the filter an agent's copy of the view has (`shownKey`).
+ * No title, and no always-on automation's page.
  */
 export function agentViewReads(reads) {
   if (reads === null || typeof reads !== "object") return undefined;
@@ -306,27 +307,34 @@ export function agentViewReads(reads) {
   const figure = (r) => ({ runs: count(r.runs) ?? 0, cost: { usd: Number.isFinite(r.cost.usd) ? r.cost.usd : 0, class: token(r.cost.class), floor: r.cost.floor === true, ...(Number.isFinite(r.cost.notional) ? { notional: r.cost.notional } : {}) } });
   const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
   return {
+    ...(reads.names !== undefined && { names: viewNames(reads.names) }),
     ...(reads.runs && { runs: { records: agentReadProjection(reads.runs.records, "records") ?? [], state: state(reads.runs.state), cut: reads.runs.cut === true } }),
     ...(reads.roadmap !== undefined && { roadmap: agentRoadmap(reads.roadmap) ?? null }),
-    ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.key, state: state(s.state), newer: count(s.newer) ?? 0, rows: s.rows.map(row), total: s.total ? figure(s.total) : null, unnamed: count(s.unnamed) ?? 0, refused: count(s.refused) ?? 0 })) }),
+    ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.shownKey ?? null, shownKey: s.shownKey ?? null, state: state(s.state), newer: count(s.newer) ?? 0, rows: s.rows.map(row), total: s.total ? figure(s.total) : null, unnamed: count(s.unnamed) ?? 0, refused: count(s.refused) ?? 0, met: viewNames(s.met) })) }),
   };
 }
 
+/** Names by field, `{ field: [values] }`, as `loadProjectViews` found them among what the project has; a run's reason only where an agent reads it of the run too. */
+const viewNames = (names) => Object.fromEntries(Object.entries(names !== null && typeof names === "object" && !Array.isArray(names) ? names : {}).filter(([field]) => /^[A-Za-z]{1,20}$/.test(field)).map(([field, list]) => [field, (Array.isArray(list) ? list : []).filter((v) => typeof v === "string" && v.length <= 200 && (field !== "reason" || agentReasonToken(v) === v))]));
+
 /**
  * And the views themselves: ids, the spec without its author's words, who made each by kind and id, times, a commit and digests. Never
- * a title or a column's label, nor a person's or a committer's name.
+ * a title or a column's label, nor a person's or a committer's name; and a name a view filters by only where the project has it (`names`, the
+ * load's own finding), since a filter is one more place its author writes in. A view or a proposal this release cannot read is still one: it stands with no spec.
  */
 export function agentProjectViews(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   if (value.unread === true) return { unread: true };
   const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
   const by = (b) => (PROJECT_VIEW_AUTHORS.includes(b?.kind) ? { kind: b.kind, name: ["job", "resident", "repository"].includes(b.kind) ? id(b.name) : null } : null);
-  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view) : null; };
+  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true) : null; };
+  const names = viewNames(value.names);
   const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}) });
-  const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null) : []);
+  const more = (n) => count(n) ?? 0;
+  const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null || v.key) : []);
   const f = value.files;
   return {
-    views: list(value.views), covered: (Array.isArray(value.covered) ? value.covered : []).map(id).filter((v) => v !== null), default: id(value.default), missingDefault: id(value.missingDefault), proposals: value.proposals === null ? null : list(value.proposals),
+    views: list(value.views), moreViews: more(value.moreViews), moreProposals: more(value.moreProposals), names, covered: (Array.isArray(value.covered) ? value.covered : []).map(id).filter((v) => v !== null), default: id(value.default), missingDefault: id(value.missingDefault), proposals: value.proposals === null ? null : list(value.proposals),
     ...(value.wrong ? { wrong: value.wrong === "newer" ? "newer" : "corrupt" } : {}), repository: id(value.repository),
     files: f === null || typeof f !== "object" ? null : { state: word(new Set(["read", "over", "empty", "unread"]), f.state), commit: id(f.commit), at: time(f.at), committedAt: time(f.committedAt), author: null, why: id(f.why), lastTry: f.lastTry ? { at: time(f.lastTry.at), why: id(f.lastTry.why) } : null, refused: (Array.isArray(f.refused) ? f.refused : []).slice(0, 24).map((r) => ({ file: id(r?.file), why: id(r?.why) })), more: count(f.more) ?? 0, views: [] },
   };

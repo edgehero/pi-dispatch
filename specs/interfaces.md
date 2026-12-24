@@ -14849,8 +14849,19 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   project (30 days, at most the newest 500, else its numbers are "at least"), the roadmap's state, the spend fold of this machine's records, and
   the living page of an automation of this very project. A spec cannot reach a value the source's page keeps from its reader: a viewer and an
   agent's token get no title, no question, no word of an automation, and no word a view's author wrote, and are told what was left out. A load
-  serves every view of a page with one read a source; runs and spend are kept 15 seconds a project.
-- **What was not read is said**, by source, and is never an empty list or a zero. A row whose grouping field is not known is left out and counted.
+  serves every view of a page with one read a source; runs are kept 15 seconds a project, and spend is ONE scan for every project and page, kept
+  15 seconds. A scan and a fold run in slices of 12 ms, one slice of all of them a turn of the event loop.
+- **A name in a filter** (every filter field but those of a closed list) is a word of its author. A viewer and an agent's token read it only where the
+  project has it: a member, a trigger's name, id, skill or model, an always-on automation, or a value some row of the view's source carries. Any other is
+  `kept-from-this-reader` in their data, which matches nothing, and "a name an operator reads" on the page.
+- **Money**: a group of spend is the fold of every run in it, by the Spend page's own rules (`combineRunSpend`), and the view ends with its whole,
+  which is the Spend page's for the same filter whatever the view is grouped by. Estimates, unmetered calls and what a plan covers are said and
+  never dropped. A run of two models stands in both groups; under a model filter, runs with calls of an unknown model are counted beside the figure.
+- **What was not read is said**, by source, and is never an empty list or a zero. A row whose grouping field is not known stands in the group "not
+  known"; one whose filter field is not known is left out and counted.
+- **What this release cannot read** (a view, a proposal, a repository's file) is said in its place, takes nothing else down, and is written back as it
+  was. A person may delete such a view, or replace it with no Undo, and dismiss such a proposal; nobody adopts it or opens the project with it. What is
+  wrong with it is an operator's to read. Rows with no usable name or key are counted (`more`).
 - **The default** is `work-board`, `{ layout: "board", source: "work", groupBy: "lane" }`, built in: no key holds it and no action changes it.
 - **Keys** (`worker/src/project-view-store.mjs`): `project-views:<project>` `{ v, views, default, repository }`, at most 12 views, each `{ spec, by:
   { kind, name? }, at, adoptedBy? }`; `project-views:<project>:proposals` `{ v, list }`, at most 20 of 30 days, a key of its own so nothing that proposes
@@ -14862,7 +14873,12 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **Who**: a person makes, changes, deletes, adopts, dismisses and chooses the repository. An agent's token and the fleet chat propose
   (`dispatch_view_propose`) and choose the default among views that stand (`dispatch_view_default`). The policy and the store each hold it, and a
   page a job wrote asks for none of a person's acts (`PAGE_UNASKABLE`). Adopting over a view of the same name needs `replace`, the digest of the
-  one it takes the place of.
+  one it takes the place of. A repository is one on a forge, `<forge>:<path>`, in the action and in the store.
+- **A proposal's author** is its kind and name, and for a job its automation as well (`by.automation`, 16 hex characters): a newer proposal of the same
+  automation and id takes the older one's place, and no other automation's. A job waits its turn for the lock up to 12 seconds
+  (`PROJECT_VIEW_PROPOSE_WAIT_MS`); then the record says `view-busy`.
+- **Never offered** (`mayProposeView`), whatever the trigger says: a council, a merge review, an answer draft, a task draft, a watch, a question grouping,
+  a model pool check and a dispatcher's decision.
 - **A job** of a trigger with `run.proposeViews` gets `PI_PROPOSE_VIEWS` and the tool `view_propose`, which writes `/outbox/view.json`, one spec. The worker reads it
   on the completed branch (a regular file, never a link, bounded), judges it again and proposes it; the record's `viewProposal` says what became of it.
 - **An always-on automation** with `project` and `pages` writes `/pages/views.json`, `{ "version": 1, "views": [spec] }`, at most 4 and 40 KiB, and reads the outcome in
@@ -14875,7 +14891,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
 - **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
   `project-view-proposals.test.mjs`, `project-view-opt-in.test.mjs`, `project-view-doc.test.mjs`; `image/runner/test/view-propose.test.mjs`;
-  `admin/test/project-view.test.mjs`, `project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-trigger-form.test.mjs`,
+  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
   `console-actions.test.mjs`.
 
 ## INT-PRIORITIES-PLAN-CONTRACT
@@ -23945,3 +23961,4 @@ is said before a run draws it.
 | 2026-12-24 (#1316, health targets) | **`INT-HEALTH-TARGETS` NEW**: the source, its targets, what a probe answers, the reasons of `unknown`, the `health:*` keys and who reads them. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "Health targets": `watchSources.<name>.health` and `run.healthRepair`, both version 24. **`INT-WATCH-EVENT-CONTRACT` UNCHANGED, checked**: a source that is sent keeps its signature, its route and its limits, and a health source has none of them. **`INT-WAIT-PROFILES-CONTRACT` UNCHANGED, checked**: a probe is run the same way and answers in words of its own. |
 | 2026-12-24 (#1316, health targets, after review) | **`INT-HEALTH-TARGETS` AMENDED**: the reasons `no-label` and `label-unread`, NEW key `health:able:*`, the claim is a target's and no longer a source's, `metMs` in the kept state, two short-lived repair keys, what `day-cap` judges, and NEW bullet "The issue's mapping" (`askedAt`, `firstAskedAt`, when `health` is written). Triggers file and job data versions **UNCHANGED** |
 | 2026-12-24 (#1328, a project's own views) | **`INT-PROJECT-VIEW` NEW**: the closed spec and its one validator, the sources, what each role sees of them, the default, the `project-views:*` keys, a change, who may make one, proposals, and the repository's files. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.proposeViews`, file version 24, job data 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_PROPOSE_VIEWS`. **`INT-OUTBOX-CONTRACT` AMENDED**: `view.json`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `/pages/views.json` and `/inbox/views.json`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `viewPropose`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `viewProposal` and `job-image-view-propose-unsupported`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the seven `project-view-*` actions. **UNCHANGED, checked**: `INT-ROADMAP-STATE`, `INT-WORK-RECORD`, `INT-PROJECTS-FILE-CONTRACT` (a view and the repository it is read from are in Valkey, not in the projects file). |
+| 2026-12-24 (#1328, a project's own views, after review) | **`INT-PROJECT-VIEW` AMENDED**: a view's money is the Spend page's for the same filter; one spend scan for every project, in slices; the names in a filter by reader; the rows this release cannot read; a proposal's automation and its 12 second wait; the jobs that never propose; a repository on a forge alone. No version moves: no release has written these keys yet. |

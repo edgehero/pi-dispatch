@@ -711,7 +711,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
         ["project-view-propose", { payload: { project: "web", spec } }, twice("A person dismisses the proposal on the project's page"), null, "Propose the view", "Proposed the view lag for web"],
         ["project-view-adopt", { payload: made }, twice("Delete the view lag"), gone, "Adopt the view", "Adopted the view lag"],
         ["project-view-adopt", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was, as yours"), back, "Replace the view lag", "Adopted the view lag"],
+        // Over one this release cannot read there is nothing to put back, and an Undo that deleted the new one would leave neither.
+        ["project-view-set", { payload: { ...made, expect: "a".repeat(16) } }, twice("No undo: this release cannot read the view it replaces, so that one cannot be made again"), null, "Change the view", "Changed the view lag"],
+        ["project-view-adopt", { payload: { ...made, replace: "a".repeat(16) } }, twice("No undo: this release cannot read the view it replaces, so that one cannot be made again"), null, "Replace the view lag", "Adopted the view lag"],
         ["project-view-dismiss", { payload: { project: "web", view: "lag" } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view lag"],
+        ["project-view-dismiss", { payload: { project: "web", view: null } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view"],
         ["project-view-repository", { payload: { project: "web", repository: "github:acme/web", was: null } }, twice("Take them from no repository again"), { action: "project-view-repository", body: { project: "web", repository: "" } }, "Save the choice", "web takes views from github:acme/web too"],
       ];
     })(),
@@ -13671,6 +13675,37 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   const down = await start({ paths, a: { projectViews: { read: async () => ({ unread: true }) } } });
   const unread = await down.act("project-view-set", { project: "web", spec });
   assert.equal(unread.status, 503, unread.text);
+});
+
+test("a view and a proposal this release cannot read: a person deletes and dismisses them, and nothing else is done with them; views come from no folder", live, async (t) => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web", "/srv/Secret Client/web"] }] }));
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const c = await start({ paths, a: { projectViews: service } });
+  const at = new Date().toISOString();
+  const odd = (id) => ({ spec: { id, layout: "hologram", source: "work" }, by: { kind: "agent", name: "planner" }, at });
+  await redis.set("project-views:web", JSON.stringify({ v: 1, views: { odd: odd("odd"), other: odd("other") }, default: null, repository: null }));
+  await redis.set("project-views:web:proposals", JSON.stringify({ v: 1, list: [{ key: "a".repeat(16), ...odd("lag") }, { key: "b".repeat(16), ...odd("Its Name") }] }));
+  const { views, proposals } = await service.read("web");
+  assert.deepEqual([views.map((v) => v.spec), proposals.map((p) => [p.id, p.spec])], [[null, null], [["lag", null], [null, null]]]);
+  for (const p of proposals) assert.match((await c.act("project-view-adopt", { project: "web", proposal: p.key, digest: p.digest })).json().error, /this release cannot read that proposal, so it cannot be adopted: dismiss it/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "odd" })).json().error, /this release cannot read the view odd.*It has work-board/);
+  const over = await c.both("project-view-set", { project: "web", spec: { id: "other", layout: "counts", source: "work" }, digest: views[1].digest });
+  assert.equal(over.confirm.status, 200, over.confirm.text);
+  assert.deepEqual(JSON.parse(await redis.get("project-views:web")).views.odd, odd("odd"), "the other one is as it was");
+  const gone = await c.both("project-view-delete", { project: "web", view: "odd", digest: views[0].digest });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  for (const p of proposals) {
+    const off = await c.both("project-view-dismiss", { project: "web", proposal: p.key });
+    assert.equal(off.confirm.status, 200, off.confirm.text);
+    assert.doesNotMatch(off.preview.summary.join(" "), /null|undefined/);
+  }
+  assert.deepEqual([(await service.read("web")).views.map((v) => v.id), (await service.read("web")).proposals], [["other"], []]);
+  for (const folder of ["/srv/Secret Client/web", "local:web"]) assert.match((await c.act("project-view-repository", { project: "web", repository: folder })).json().error, /one on a forge: pi-dispatch reads no views from a folder/);
+  assert.equal((await service.read("web")).repository, null);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

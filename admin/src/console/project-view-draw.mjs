@@ -5,8 +5,8 @@
  *
  * NOTHING OF A SPEC REACHES THE PAGE BUT BY NAME. A spec picks a layout and fields; the words, the marks, the links and the order are
  * the console's. Its author's own words, its title and its columns' labels, are drawn as escaped text for an operator alone, and
- * anyone else reads the source's names. A filter's value that names an automation is repeated to anyone else only where the triggers
- * file names that automation too, since it is the one other place a spec's author writes words. No button stands in a view, and no link
+ * anyone else reads the source's names. A name a view filters by is repeated to anyone else only where the project has it (`nameShown`), since
+ * a filter is the one other place a spec's author writes words. No button stands in a view, and no link
  * but to a row's own page, the forge and the source's own list.
  *
  * WHAT IS LEFT OUT IS SAID: the rows past the limit with where they are listed, the rows a filter cannot judge, a source read in part or
@@ -18,7 +18,7 @@
 import { PROJECT_VIEW_DEFAULT, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_SOURCES, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { NOTHING, SOURCE_SAID, groupsOf, projectViewModel, spendSum } from "./project-view-sources.mjs";
+import { NOTHING, SOURCE_SAID, groupsOf, nameShown, projectViewModel, spendSum } from "./project-view-sources.mjs";
 import { canAct, costText, count, exactTimeHtml, timeHtml } from "./panels/common.mjs";
 import { hrefTo } from "./panels/overview.mjs";
 import { fleetGanttSvg, ganttLegend } from "./panels/roadmap-gantt.mjs";
@@ -174,8 +174,9 @@ function sumHtml({ runs, cost, byModel, refused }) {
 
 /** An always-on automation's own page inside a frame that says whose words and numbers these are; a viewer reads its state alone. */
 function residentFrame(m, view) {
-  const name = m.spec.filter.resident;
-  const own = hrefTo(view, "resident", { name });
+  const known = m.resident !== null || nameShown(view, "resident", m.spec.filter.resident);
+  const name = known ? m.spec.filter.resident : "An always-on automation";
+  const own = known ? hrefTo(view, "resident", { name }) : null;
   const link = own === null || m.resident === null ? null : html`<a class="link" href="${own}">Its own page</a>`;
   const frame = (body) => html`<section class="vw-own" aria-label="${`${name}'s own words and numbers`}"><p class="vw-own__h">${ui.icon("comment", { size: "sm" })}<span><b>${name}</b>'s own words and numbers. pi-dispatch did not check them.</span>${link}</p>${body}</section>`;
   if (m.state === "read" && m.page) return frame(html`${m.said ? note(m.said) : null}${residentBlocksHtml(m.page, view, { only: m.spec.layout === "counts" ? "numbers" : null })}`);
@@ -219,8 +220,11 @@ export function madeText(entry, view) {
   return `${who}, adopted by ${operatorOf(view) && typeof entry.adoptedBy.name === "string" ? entry.adoptedBy.name : BY_WORDS.person}`;
 }
 
+/** What is said of a view this release cannot read, and what can still be done with it. What is wrong with it may repeat its author's words, so it is an operator's to read. */
+const brokenText = (entry, view, still) => (operatorOf(view) ? `This release cannot draw this view: its ${entry.broken?.field ?? "spec"} ${entry.broken?.rule ?? "could not be read"}. It is kept as it is. ${still}` : "This release cannot draw this view. It is kept as it is, and an operator can look at it.");
+
 /** What a view is called: its title for an operator, its id for anyone else and where it has none. */
-export const viewName = (entry, view) => (entry?.id === PROJECT_VIEW_DEFAULT_ID ? "The work board" : operatorOf(view) && typeof entry?.spec?.title === "string" ? entry.spec.title : entry?.id ?? "A view");
+export const viewName = (entry, view) => (entry?.id === PROJECT_VIEW_DEFAULT_ID ? "The work board" : operatorOf(view) && typeof entry?.spec?.title === "string" ? entry.spec.title : entry?.id ?? "A view with no name here");
 const agentMark = (entry) => (madeByAgent(entry) ? ui.chip(AGENT_MARK_WORDS) : null);
 /** The built-in view as an entry among the others. */
 export const DEFAULT_VIEW_ENTRY = Object.freeze({ id: PROJECT_VIEW_DEFAULT_ID, spec: PROJECT_VIEW_DEFAULT, by: null, at: null });
@@ -233,20 +237,16 @@ export function projectViewCard(entry, view, { id = "vw", back = null, limit = n
   const broken = entry.spec === null;
   const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${timeHtml(Date.parse(entry.at), view.now)}` : null;
   const end = back === null || entry.id === PROJECT_VIEW_DEFAULT_ID ? null : html`<span class="wf-card__end"><a class="link" href="${back}">Back to the default view</a></span>`;
-  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? note(`This release cannot draw this view: its ${entry.broken?.field ?? "spec"} ${entry.broken?.rule ?? "could not be read"}. A person can change or delete it.`) : projectViewBody(entry.spec, view, { id, limit })}</div>`;
+  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? note(brokenText(entry, view, "A person can delete it, or read it with the release that made it.")) : projectViewBody(entry.spec, view, { id, limit })}</div>`;
 }
 
 // ---- its shape, the proposals and the repository ---------------------------------------------------------------------------
 
-/** One filter's value in words. An automation somebody typed is repeated to an operator, and to anyone else only where one has that name. */
+/** One filter's value in words: a closed list's own, and a name as it is where its reader is told it. */
 function filterWords(source, field, value, view) {
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (field === "lane") { const g = groupsOf([], "lane", { source, filter: {} }).find((x) => x.of.key === value); return g?.of.words ?? value; }
-  if (field === "trigger" && !operatorOf(view)) {
-    const rows = Array.isArray(view.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : [];
-    return /^\d{1,4}(?::[a-z_]{1,32}){0,2}$/.test(value) || rows.some((t) => t?.id === value || t?.name === value) ? value : "an automation this project does not have";
-  }
-  return value;
+  return PROJECT_VIEW_SOURCES[source].filter[field]?.closed === true || nameShown(view, field, value) ? value : "a name an operator reads";
 }
 
 /** A view's shape as facts, `[name, words]`: what the New view form edits and what a proposal says it is. */
@@ -265,8 +265,8 @@ export function viewShape(spec, view) {
 }
 export const viewShapeHtml = (spec, view) => html`<dl class="wf-props">${viewShape(spec, view).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 
-/** The two acts on a proposal, for an operator on a console that takes changes. */
-const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<div class="tk__acts">${ui.actForm({ action: "project-view-adopt", hidden: [["project", project], ["proposal", p.key], ["digest", p.digest], ...(taken ? [["replace", "yes"]] : [])], label: taken ? `Replace ${p.id}` : "Adopt", kind: ["sm"] })}${ui.actForm({ action: "project-view-dismiss", hidden: [["project", project], ["proposal", p.key]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`);
+/** The two acts on a proposal, for an operator on a console that takes changes; one nobody can read can only be dismissed. */
+const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<div class="tk__acts">${p.spec === null ? null : ui.actForm({ action: "project-view-adopt", hidden: [["project", project], ["proposal", p.key], ["digest", p.digest], ...(taken ? [["replace", "yes"]] : [])], label: taken ? `Replace ${p.id}` : "Adopt", kind: ["sm"] })}${ui.actForm({ action: "project-view-dismiss", hidden: [["project", project], ["proposal", p.key]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`);
 
 /**
  * The proposals that wait in a project, each drawn small from its spec with who asks and since when. `state` is the page's
@@ -275,17 +275,24 @@ const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<
 export function projectViewProposals(state, view, { id = "vp" } = {}) {
   const head = (sub) => html`<div class="wf-card__h"><h2>Proposed views</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>`;
   if (state === null || state === undefined || state.unread || !Array.isArray(state.proposals)) return html`<div class="wf-card">${head(null)}${note("The proposed views could not be read, so whether one waits is not known. The next refresh tries again.")}</div>`;
+  const more = state.moreProposals > 0 ? note(`${plural(state.moreProposals, "more proposal")} ${state.moreProposals === 1 ? "is" : "are"} kept that this release cannot read.`) : null;
+  if (state.proposals.length === 0 && more !== null) return html`<div class="wf-card">${head(null)}${more}</div>`;
   if (state.proposals.length === 0) return html`<div class="wf-card">${head("none now")}${note("An agent, a job or an always-on automation may propose one. It is kept 30 days and shows nothing until a person adopts it.")}</div>`;
   const project = view.query?.id;
   const own = new Map((state.views ?? []).map((v) => [v.id, v]));
+  const top = (p) => html`<div class="tk__top">${ui.mark("decide", { you: operatorOf(view) })}<b>${viewName(p, view)}</b>${agentMark(p)}</div>`;
+  const since = (p) => (Number.isFinite(Date.parse(p.at ?? "")) ? html`${madeText(p, view)}, ${timeHtml(Date.parse(p.at), view.now)}.` : html`${madeText(p, view)}, since when is not known.`);
   const items = state.proposals.map((p, i) => {
+    if (p.spec === null) return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)}</p>${note(brokenText(p, view, "A person can dismiss it."))}${proposalActs(project, p, view, false)}</li>`;
     const taken = own.get(p.id) ?? null;
     const stands = taken === null || taken.by?.kind === "repository" ? null : taken;
-    return html`<li class="vw-prop"><div class="tk__top">${ui.mark("decide", { you: operatorOf(view) })}<b>${viewName(p, view)}</b>${agentMark(p)}</div><p class="wf-sys__l">${madeText(p, view)}, ${timeHtml(Date.parse(p.at), view.now)}. ${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT })}${proposalActs(project, p, view, stands !== null)}</li>`;
+    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT })}${proposalActs(project, p, view, stands !== null)}</li>`;
   });
-  return html`<div class="wf-card">${head(`${count(items.length)} ${items.length === 1 ? "waits" : "wait"}`)}<ul class="vw-props">${items}</ul>${note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days.")}</div>`;
+  return html`<div class="wf-card">${head(`${count(items.length)} ${items.length === 1 ? "waits" : "wait"}`)}<ul class="vw-props">${items}</ul>${more}${note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days.")}</div>`;
 }
 
+/** A repository's path as a page says it; of a folder, which is none and never chosen, its last name alone, as every page says a folder. */
+const shownPath = (repository) => { const path = repository.slice(repository.indexOf(":") + 1); return path.startsWith("/") ? path.split("/").filter((p) => p !== "").at(-1) ?? "a folder" : path; };
 const FILE_WHY = Object.freeze({ name: "its name is not a view's", "not-a-file": "it is not a plain file", "too-large": "it is over 8 KiB", "not-utf8": "it is not UTF-8 text", invalid: "it does not pass the check" });
 const READ_WHY = Object.freeze({ "refused": "the forge refused the credential", "not-found": "the forge has no such repository, or the credential may not see it", "no-credential": "no machine has a credential for it", "no-answer": "the forge did not answer", failed: "what was kept could not be understood" });
 /**
@@ -297,7 +304,7 @@ export function projectViewFilesHtml(state, view, { href = () => null } = {}) {
   if (state === null || state === undefined || state.unread || state.wrong) return card(note("Which repository gives this project views could not be read, so whether one does is not known."));
   if (typeof state.repository !== "string") return card(note("No repository of this project gives it views. A person chooses one; its files under .pi/views/ are then views a merge has adopted."));
   const f = state.files;
-  const repo = state.repository.slice(state.repository.indexOf(":") + 1);
+  const repo = shownPath(state.repository);
   if (f === null || f === undefined) return card(note(`${repo} has not been read yet. A worker with a credential for it reads .pi/views/ within a few minutes.`));
   const own = (state.views ?? []).filter((v) => v.by?.kind === "repository");
   const read = f.commit === null || f.commit === undefined ? null : html`${repo} at commit <span class="code">${f.commit.slice(0, 7)}</span>.${f.at ? html` Looked at ${timeHtml(Date.parse(f.at), view.now)}.` : null}`;
@@ -320,5 +327,8 @@ export function projectViewFilesHtml(state, view, { href = () => null } = {}) {
 export function projectViewsSaid(state) {
   if (state === null || state === undefined || state.unread) return note("The project's views could not be read, so this is the built-in board. The next refresh tries again.");
   if (state.wrong) return note(state.wrong === "newer" ? "The project's views were written by a newer pi-dispatch, so this is the built-in board. Upgrade this console to see them." : "The project's kept views could not be understood, so this is the built-in board. Restore them from a backup, or see docs/project-views.md.");
-  return state.missingDefault ? note(`The view this project opens with, ${state.missingDefault}, is no longer there, so this is the built-in board.`) : null;
+  const kept = state.moreViews > 0 ? note(`${plural(state.moreViews, "more view")} ${state.moreViews === 1 ? "is" : "are"} kept that this release cannot name. Upgrade this console to see ${state.moreViews === 1 ? "it" : "them"}.`) : null;
+  if (state.missingDefault && (state.views ?? []).some((v) => v.id === state.missingDefault)) return html`${note(`This release cannot draw the view this project opens with, ${state.missingDefault}, so this is the built-in board.`)}${kept}`;
+  if (!state.missingDefault) return kept;
+  return html`${note(`The view this project opens with, ${state.missingDefault}, is no longer there, so this is the built-in board.`)}${kept}`;
 }
