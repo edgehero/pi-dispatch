@@ -52,6 +52,7 @@ import { readMergePolicy } from "./src/merge-policy.mjs";
 import { readSettled } from "./src/settled.mjs";
 import { createMergeVerdict, readMergeReview } from "./src/merge-verdict.mjs";
 import {
+	AWAITING_INPUT,
 	capExitMessage,
 	captureTerminal,
 	classifyPromptRejection,
@@ -62,6 +63,7 @@ import {
 	SUBSCRIPTION_ALLOWANCE,
 	costRefusalField,
 	decideExit,
+	EXIT_COMPLETED,
 	EXIT_INFRA,
 	EXIT_POLICY,
 	loadRetryPredicate,
@@ -69,7 +71,7 @@ import {
 	COUNCIL_REFUSED,
 	TASK_DRAFT_INVALID,
 } from "./src/outcome.mjs";
-import { restoreEnvProxyDispatcher } from "./src/env-proxy.mjs";
+import { freshDispatcher, restoreEnvProxyDispatcher } from "./src/env-proxy.mjs";
 import { readCgroupUsage } from "./src/cgroup-usage.mjs";
 import { createExitWriter, readExitKey, writeAllSync } from "./src/exit-line.mjs";
 import { createLoadedRecorder, createLoadTee, toolsBroughtByHost } from "./src/loaded.mjs";
@@ -95,7 +97,8 @@ import { createRoadmapMove } from "./src/roadmap-move.mjs";
 import { assertSteerReady, createInbox } from "./src/inbox.mjs";
 import { createCostWarnings, readTimeLimit, steersQueued, TIME_LIMIT, TURN_LIMIT } from "./src/cost-warning.mjs";
 import { FRAME_FD, frameFdOpen, isolateStdin, openFrameReader } from "./src/steer-frames.mjs";
-import { RECOVERY_PROMPT, recoverSession } from "./src/recover.mjs";
+import { findOrphans, RECOVERY_PROMPT, recoverSession } from "./src/recover.mjs";
+import { ANSWERED_EVENT, answerSleptCall, assertPauseReady, createQuestionWait, onlyCallOfItsMessage, readAnswerFile, WAITING_EVENT, WAKE_PROMPT } from "./src/question-wait.mjs";
 import { NO_TURN_LIMIT, attachTurnBudget } from "./src/turn-budget.mjs";
 import { activityFileWriter, activitySettleMs, createActivityWatch, readActivityLimits } from "./src/activity.mjs";
 import { createCredentialRefresher, readCredentialRefreshWanted } from "./src/credential-refresh.mjs";
@@ -192,6 +195,8 @@ let activityStopAtExit = () => null;
 let thinkingExitFields = () => ({});
 /** Issue #888: where the activity counters go on a copying venue (the transcript mirror's signed record); a no-op elsewhere. */
 let sendActivityRecord = () => {};
+/** The exit line's `context`: how full the context was, or nothing at all where pi measured nothing (the decided line says why). */
+const contextField = (usage) => (Number.isFinite(usage?.tokens) && Number.isFinite(usage?.contextWindow) && usage.contextWindow > 0 ? { context: { tokens: usage.tokens, window: usage.contextWindow } } : {});
 /**
  * The meter's teardown (issue #500 part E's review): the children hook's final fold, its STOP and its teardown rule, and
  * the teardown line. Empty until the meter installs; idempotent. The prompt's finally runs it, and so do the SIGTERM
@@ -314,6 +319,9 @@ async function main() {
 	// acks with, would run while every message sent to it waited unread. The worker arms steer only with both.
 	// On the stdin frame channel (issue #686) the channel is checked instead of /inbox.
 	assertSteerReady({ steer: cfg.steer, exitKey: exitKey.key, ...(exitKey.frames === true ? { frames: frameChannel } : {}) });
+	// Same moment, same exit code (issue #1567): a job that may wait paused signs what the worker settles by and reads its
+	// answer from a mount of its own. Without either it would wait for an answer that can never come.
+	assertPauseReady({ pause: cfg.questionPause, exitKey: exitKey.key });
 	// Same moment, same exit code, and for EVERY job, command jobs included (issue #341): a job user that cannot
 	// traverse /job loses its trigger skills without a word and would otherwise spend anyway.
 	// /workspace joins the list for READ only (issue #355). On an SELinux-enforcing host, an operator's local folder
@@ -477,6 +485,7 @@ async function main() {
 	// Refused here, before anything spends. REJECTED: falling back to the task prompt, which would start the task over
 	// on a workspace the interrupted attempt had already changed, with no record of what it changed.
 	if (cfg.recovering && !sessionResumed) throw configError(`PI_RECOVERING is set but the staged checkpoint holds no transcript to resume (${sessionReason})`);
+	if (cfg.waking && !sessionResumed) throw configError(`PI_WAKE is set but the staged transcript holds nothing to go on from (${sessionReason})`, "wake-unresumable");
 
 	// Declared before the meter so onStop can close over it; assigned the moment the session exists.
 	let session;
@@ -699,7 +708,41 @@ async function main() {
 	// (PI_REQUEST_IMAGES) offers images in the details of both. Issue #1470: `requestTodo` (PI_REQUEST_TODO) offers a To do.
 	// Issue #1566: `requestQuestions` (PI_REQUEST_QUESTIONS) offers a set of questions. Issue #1568: `requestSettled`
 	// (PI_REQUEST_SETTLED) refuses a question a person settled on this item already.
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: cfg.requestSettled === true ? readSettled() : null }) : null;
+	// Issue #1567: on a job whose question may wait paused, the tool's own wait (src/question-wait.mjs). What it holds and
+	// releases exists only once the session does, so the parts are read when a question is asked. `waitedMs` is what every
+	// wait took, by the worker's clock, and comes off the time limit's warning below: this process counts through a freeze.
+	const settledAnswers = cfg.requestSettled === true ? readSettled() : null;
+	let waitedMs = 0;
+	let waitParts = null;
+	const questionWait = cfg.questionPause
+		? createQuestionWait({
+				log,
+				blockedBy: (callId) => {
+					if (!usageMeter.ok) return "unmetered";
+					if (!onlyCallOfItsMessage(session.agent.state.messages, callId)) return "other-calls";
+					// The children's files are folded on a timer: read them now, so a call one of them is making is seen.
+					childWatch.sample();
+					return meter.snapshot().unresolved > 0 ? "calls-in-flight" : null;
+				},
+				announce: (wait) => waitParts.announce(wait),
+				said: (wait) => exitWriter.writeAnswered(ANSWERED_EVENT, wait),
+				onWait: () => waitParts.hold(),
+				onAnswer: ({ waitedMs: ms, settled }) => {
+					waitedMs += ms;
+					if (settled !== null && settledAnswers !== null) settledAnswers.splice(0, settledAnswers.length, ...settled);
+					// The worker left a fresh forge token before it thawed this container, so it is in place before the agent's next tool.
+					credentialRefresher?.apply();
+					// Before the run's next request, which would otherwise try a connection its provider gave up on long ago.
+					try {
+						freshDispatcher();
+					} catch (error) {
+						log("dispatcher_kept", { code: typeof error?.code === "string" ? error.code : "error" });
+					}
+					waitParts.release();
+				},
+			})
+		: null;
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: settledAnswers, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the
@@ -713,7 +756,7 @@ async function main() {
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
-	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0 }) : null;
+	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
 	const sessionExclusions = [...cfg.excludeTools, ...cfg.excludeExtensionTools];
@@ -759,7 +802,7 @@ async function main() {
 	if (warnsTurnsAndTime && cfg.maxTurns !== NO_TURN_LIMIT) costWarnings.watch({ name: TURN_LIMIT, limit: cfg.maxTurns, settled: () => budget?.state.turns ?? null });
 	// And at 70% of the time limit, only when the worker handed one: what had passed when it built the environment
 	// (`maxMs - leftMs`) plus this process's monotonic clock, which counts from the process's own start.
-	if (warnsTurnsAndTime && timeLimit !== null) costWarnings.watch({ name: TIME_LIMIT, limit: timeLimit.maxMs, settled: () => timeLimit.maxMs - timeLimit.leftMs + performance.now() });
+	if (warnsTurnsAndTime && timeLimit !== null) costWarnings.watch({ name: TIME_LIMIT, limit: timeLimit.maxMs, settled: () => timeLimit.maxMs - timeLimit.leftMs + performance.now() - waitedMs });
 	// Issue #1201: the skills the agent reads, noted in the session for the worker to show (src/skills-used.mjs). A job's
 	// alone: a resident loads only what its image baked in, and has no run page to show them on.
 	const skillsUsed = resident === null ? createSkillsUsed({ cwd: WORKSPACE }) : null;
@@ -1149,6 +1192,45 @@ async function main() {
 	// past the limit. The worker's own backstop covers a runner too wedged to do even that.
 	let activityStop = null;
 	let activitySettle = null;
+	// Issue #1567: what a wait begins with, everything the decided exit line below would have said had the run ended here. The
+	// question's file is written as it is there; the steer counts are read with the inbox still open.
+	if (questionWait !== null) {
+		waitParts = {
+			announce: (wait) => {
+				const askDigest = writeQuestionFile({ sessionFile: cfg.sessionFile, state: awaitInput.state, parked: true });
+				if (askDigest === null) throw new Error("no question to hand over");
+				let doneMeansDigest = null;
+				if (doneMeans) {
+					try {
+						doneMeansDigest = writeDoneMeansFile({ sessionFile: cfg.sessionFile, state: doneMeans.state });
+					} catch (error) {
+						log("done_means_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+					}
+				}
+				const fields = meteredExitFields();
+				exitWriter.writeWaiting(WAITING_EVENT, wait, {
+					code: EXIT_COMPLETED,
+					reason: AWAITING_INPUT,
+					turns: budget.state.turns,
+					retryTurns: budget.state.retryTurns,
+					...fields,
+					...contextField(session.getContextUsage()),
+					session: { resumed: sessionResumed, reason: sessionReason },
+					...(awaitInput.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}),
+					askDigest,
+					...(doneMeansDigest ? { doneMeansDigest } : {}),
+					replaySafe: false,
+					toolsStarted: toolStarts.toolsStarted,
+					...activityExitFields(),
+					...(recovery ? { recovery } : {}),
+					...(inbox ? { steer: inbox.counts() } : {}),
+					...thinkingExitFields(),
+				});
+			},
+			hold: () => activity?.hold(),
+			release: () => activity?.release(),
+		};
+	}
 	const activityWatched = activityLimits.idleMs !== null || activityLimits.stallMs !== null;
 	const writeActivityFile = activityWatched ? activityFileWriter(cfg.sessionFile) : () => {};
 	const activity = activityWatched
@@ -1258,6 +1340,13 @@ async function main() {
 				recovery = await recoverSession({ session, sessionManager, runToolCall, log });
 				inbox?.start();
 				await session.prompt(RECOVERY_PROMPT);
+			} else if (cfg.waking) {
+				// Issue #1567: this conversation slept inside await_human_input. The answer is that call's result.
+				const answer = readAnswerFile();
+				answerSleptCall({ session, sessionManager, findOrphans, answer });
+				exitWriter.writeAnswered(ANSWERED_EVENT, answer.wait);
+				inbox?.start();
+				await session.prompt(WAKE_PROMPT);
 			} else {
 				inbox?.start();
 				await session.prompt(prompt);
@@ -1327,7 +1416,8 @@ async function main() {
 		rejected,
 		// Armed AND ended on the tool's own result: a call batched with a tool that kept the loop going did not park.
 		approval: approval !== null,
-		parked: awaitInput !== null && parkedTerminal(terminal),
+		// `called` as well since issue #1567: a question answered while the run waited is behind it, and no end after it is a park.
+		parked: awaitInput !== null && awaitInput.state.called && parkedTerminal(terminal),
 	});
 	// `metered: true` on the process-wide snapshot is what tells the daily token counter that this
 	// total includes every in-process session, not just the root's turns.
@@ -1353,7 +1443,6 @@ async function main() {
 	// per-run. Omitted entirely rather than emitted as null when there is no measurement, exactly as
 	// `usage` is, so an exit line with nothing to say stays byte-identical to what every existing consumer
 	// already parses -- and the host gate reads that absence as "no measurement" rather than as zero.
-	const context = Number.isFinite(contextUsage?.tokens) && Number.isFinite(contextUsage?.contextWindow) && contextUsage.contextWindow > 0 ? { tokens: contextUsage.tokens, window: contextUsage.contextWindow } : null;
 	const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" ? failureObserver.failure(terminal) : null;
 	// A root event bus cannot prove that a child or another session ran no tools. Unknown is never replay-safe.
 	const replaySafe = providerReplaySafe({ toolsStarted: toolStarts.toolsStarted, observer: failureObserver, tokens });
@@ -1398,7 +1487,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...thinkingExitFields() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...contextField(contextUsage), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...(outcome.reason === AWAITING_INPUT && awaitInput?.state.pauseSkipped ? { pauseSkipped: awaitInput.state.pauseSkipped } : {}), ...thinkingExitFields() });
 	return outcome.code;
 }
 
@@ -1453,9 +1542,9 @@ if (!nestedRunner) {
 		// Synchronously, every byte, to fd 1 (writeAllSync): the SIGTERM path exits the moment the line is written.
 		// Issue #686: the transcript's last lines first, on every path (the decided line, the catch path, SIGTERM), so a
 		// record is never left unwritten behind an exit line the process dies right after. Never throws (drain swallows).
-		write: (line) => {
+		write: (line, { more = false } = {}) => {
 			transcriptMirror?.drain();
-			transcriptMirror?.stop();
+			if (!more) transcriptMirror?.stop();
 			writeAllSync(1, line);
 		},
 		exit: (code) => process.exit(code),

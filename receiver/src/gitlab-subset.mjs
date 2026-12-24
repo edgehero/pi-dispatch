@@ -23,6 +23,13 @@
  * database key that would produce a valid-looking URL to somebody else's issue.
  */
 
+/**
+ * The names GitLab gives the accounts behind a project's or a group's access token, and a service account's own, unless somebody renamed it:
+ * its webhooks say nothing else of what an account is (issue #1241). A person who chose such a name is taken for a machine, which costs them
+ * a question they would have been asked anyway.
+ */
+const BOT_NAME = /^(?:(?:project|group)_\d+_bot(?:_|\d*$)|service_account_)/;
+
 /** Map one label array (`[{ title }]`) to `[{ name }]`, so the shared predicate helpers read one shape. */
 function labelNames(labels) {
 	return Array.isArray(labels) ? labels.map((l) => ({ name: l?.title })) : [];
@@ -39,7 +46,7 @@ export function parseGitLabSubset(payload) {
 	return {
 		objectKind: payload?.object_kind,
 		action: oa.action,
-		user: { id: payload?.user?.id, username: payload?.user?.username },
+		user: { id: payload?.user?.id, username: payload?.user?.username, ...(BOT_NAME.test(payload?.user?.username ?? "") && { bot: true }) },
 		project: {
 			id: payload?.project?.id,
 			path: payload?.project?.path_with_namespace,

@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistant",
   "pr": 1364,
-  "words": "1814038e66a2b182cee32645492846ef90ef8e3d5627525e87c1e67ea7421841",
+  "words": "1f67069900dde0eb8648d131596d119c4d6062d96e4d8b11253301f9e9e3b98c",
   "elements": [
     {"el":"p-wa-mandate","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/council-chat.mjs#councilProposal","golden":["panels/chat-council.operator","panels/chat-council-read-only.operator"],"reason":"The conversation is one panel, which holds every card."},
     {"el":"p-wa-board","kind":"panel","status":"illustrative","reason":"The page behind it is whatever page the person is on; the board is the WorkBoard ledger's."},

@@ -72,6 +72,12 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    dropped, and the worker, the receiver and the poller do not start on such a file. Then decide whether a review's findings
    may go back to their job: where an automation's follow-ups are on, each is a paid job
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
+18. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
+   - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
+     it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
+   - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
+     ([the notes](#a-sandbox-that-waits-for-its-answer-1567));
+   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264)).
 
 ## The order
 
@@ -87,8 +93,9 @@ the console cannot reach.
 
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the
    whole fleet and across restarts. Deliveries still queue up and wait.
-2. **Wait for the running jobs**, until `pi-dispatch status` shows no active job. Parked, held and recovering runs may
-   stay where they are: none of them holds a container.
+2. **Wait for the running jobs**, until `pi-dispatch status` shows no active job, or no more than its `pausedSandboxes`
+   counts: those only wait for an answer, the restart closes them, and their questions stay open. Parked, held and
+   recovering runs may stay where they are: none of them holds a container.
 3. **Upgrade the job image.** Pull the release's image and point `PI_JOB_IMAGE` at it. An image a trigger names in
    `run.image` moves too, on every host that runs it: point the trigger at the release's image, or rebuild yours from it
    ([job-image.md](job-image.md)). The image goes before the worker ([why](#why-this-order)).
@@ -145,7 +152,7 @@ paused. It is not the fleet's pause, so two hosts need the whole pause instead. 
 
 ```bash
 pi-dispatch pause                     # every queue, this host's own included
-pi-dispatch status                    # again, until it shows no active job
+pi-dispatch status                    # again, until it shows no active job (or only its pausedSandboxes)
 pi-dispatch service install --force   # rootless Podman only
 pi-dispatch service restart
 pi-dispatch service restart --receiver
@@ -218,6 +225,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
+| An older worker, console, receiver or poller, a council that decides | `"mode": "decide"` needs projects file version 5, so an older worker or console refuses the file. A run a council let go on is queued at job data version 28, which an older worker holds. An older receiver or poller does not say that a bot sent an event | Upgrade every host before anyone presses **Let the council decide**. While an older worker is live nothing is settled, and every request is yours ([unreleased](#a-council-that-decides-1241)) |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
@@ -412,6 +420,23 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
   question and choice in its text and one answer box. An answer typed there is sent, and the agent reads it.
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
+
+**A sandbox can wait for the answer** (#1567). It is off until a person sets `run.pauseHours` on an automation
+([a sandbox that waits](questions.md#a-sandbox-that-waits)). Before you do:
+
+- **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
+  as before. The field alone needs no triggers file version. A lock written as an object (`whilePaused`) needs version 24, so a worker or
+  a receiver of an earlier release holds that file's jobs or keeps its last good file.
+- **The forge token and the keys stay in the container for as long as it waits**: up to 24 hours, and up to 48 hours in all where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+- **It needs the host memory budget** ([sizing](sizing.md)), which counts the memory of a waiting sandbox.
+- **Every stop of a worker closes the sandboxes that wait on it**, an upgrade's too. The questions stay open. Before you go back to an
+  earlier release, stop the workers with this one: it closes them all.
+- `pi-dispatch status` counts a waiting sandbox in `active`, and says how many of those there are in the new field `pausedSandboxes`, which is
+  there only where there are any. A script that waits for `active` to reach zero should take them off.
+- **`PI_QUESTION_PAUSE` and `PI_WAKE` are pi-dispatch's own names now.** A `run.secrets` entry or a project's secret of either name is
+  refused; rename it first.
+- The console shows the line under a question from this release on. An earlier console shows the question without it, and its answer
+  reaches the waiting run all the same.
 
 What it stores is [below](#next-release).
 
@@ -1443,7 +1468,7 @@ Release numbers come from the git tags.
 | The host's registry row | New field `mcpSignIns`: names, states and times, never a token. A worker of an earlier release writes none, and the console says to upgrade that machine first. |
 | `/run/pi-dispatch/credentials/current.json` | Gains `mcp`, only for a job that holds such a token. Every other job's file is byte for byte what it was. |
 | Job environment | New `PI_DISPATCH_MCP_TOKEN_<SERVER>`, only for such a job. A name with that start is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
-| Triggers file, job data, run records | No version moves. A run record may carry one of the new reasons, `mcp-sign-in-*` and `job-image-mcp-sign-in-unsupported`. |
+| Triggers file, job data, run records | This feature moves no version. A run record may carry one of the new reasons, `mcp-sign-in-*` and `job-image-mcp-sign-in-unsupported`. |
 | Audit log | Two new actions, `host-mcp-login` and `host-mcp-logout`. What a person pastes or types is in neither. |
 | Rolling back | Take `signIn` entries out of `mcp.json` first, and sign out where you want the access ended. An earlier release never reads `mcp-auth/`; it does not guard the folder from a local job either, so sign out or move it away if a local job's folder is above it. |
 
@@ -1465,16 +1490,52 @@ Nothing stored moves: the console reads what it read, so the order of the upgrad
 | `/search` | A NEW address, for every role that may read the console. If a proxy in front of the console lets named paths through, add it. |
 | `/tasks?q=` | A NEW parameter: the words the board is searched for. |
 
+#### A sandbox that waits for its answer (#1567)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW `run.pauseHours`, with no version of its own: an earlier release passes over it and the run ends at its question. A `run.locks` entry may be `{ "name": ..., "whilePaused": ... }`, version 24, which the console writes. A list of bare names keeps version 19. |
+| Valkey keys | NEW under `run:question:pause:*` ([backup.md](backup.md)), only where a sandbox waits. Nothing to move. |
+| Question records | No new field, and the same version. An answer to a run that waited names that run as the one that took it. |
+| Job directories | A run that waits keeps its folder in `PI_JOBS_DIR` for as long as it waits, asleep too: its clone and its conversation. The worker that made it removes it at the run's end, or at its next start. |
+| Host live rows | `w` on a job in the list of running jobs: it waits paused and holds no slot. An earlier console passes over it and counts it as running. |
+| Rolling back | Stop every worker with this release first, which closes the sandboxes that wait; their questions stay open. Then write each lock with `whilePaused` as its bare name again, or 5.8.1 refuses the file. By hand, lower `version` too: 5.8.1 refuses any file that still says 24. The console lowers it itself. |
+
+#### A council that decides (#1241)
+
+A person may let a project's [council](council.md) [decide](council.md#let-it-decide): a request it agrees on whole then goes on with no
+person. Nothing does so after the upgrade by itself: the council has to agree with you on 9 of 10 requests first, and then you press it on.
+Upgrade every worker, console, receiver and the job image before you press it.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Projects file | A council's `mode` may be `decide`, which makes the file version 5 (the console writes both; by hand, write `"version": 5` too). A worker or console of 5.8.1 refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Any other file keeps its version. |
+| Job data | NEW `byCouncil` on the run that goes on by what a council settled, and `councilWord` on a person's bare word about it, version 28. A worker of 5.8.1 leaves such a job (`newer-release`) and an upgraded one takes it. While a worker of 5.8.1 or earlier is live, no council settles anything. |
+| Valkey keys | NEW under `council:*` ([backup.md](backup.md)), only where a council decides: its switch, kept 365 days, what was settled on an item, 35 days, and what a project's councils settled in the last 24 hours. |
+| Shadow records | They start again. How often a council agreed with you counts for one set of rules, and this release has others: each member first says what a request is, the words of a question count up to 300 characters where it was 600, and a request that is not in English, or that leans on its issue as a whole, has no kind. |
+| Cap of a council | Asking each member what a request is costs a little more, and the check before the start counts it. With two or three large models the default of $0.30 is then too little and no council starts, in shadow and in advise mode as well: the Council card, `pi-dispatch status` and doctor name the amount ([what it costs](council.md#what-it-costs)). |
+| Questions and approvals | One may now say that a `council` decided it, and the run that went on says `startedBy: "council"`. A worker or console of 5.7.0 to 5.8.1 reads both, and does not say that no person was asked. A question whose run did not start is a person's again, and its record says that the council's answer was put back. |
+| Run reasons | NEW `council-overruled` and `council-decided`: a bare `/approve`, `/decline` or `/choose` on an item whose request a council had settled. No run starts for it. NEW `council-word-late`: such a word that was read after something else was asked there; it starts no run either. NEW `council-uncapped`: a run a council let go on, picked up by a worker that knows no dollar cap for it. Its question is open again. |
+| Events from a bot | A job keeps `trigger.sender.bot: true` where GitHub says that the sender's account is a bot's, or GitLab gave it the name of one, and a follow-up's `followUp` says whether a person started the run it goes back to. A council settles nothing a person did not start. A receiver or poller of 5.8.1 sends no such mark, and says nothing of its version: upgrade both before a council decides. One of 5.8.1 also drops a reply that says no within ten minutes of another comment on the issue. |
+| Lifecycle feed | NEW events `settled` and `switched` ([lifecycle-feed.md](lifecycle-feed.md)). A console of 5.8.1 leaves them out. |
+| Zero touch | NEW reason `council-settled` for the end of an approval's wait. It is no touch. A console of 5.8.1 reads that event as missing and says its numbers are partial. |
+| Files in the logs | NEW `councils/YYYY-MM.jsonl`, the audit of what councils did, and `councils/seen.json`, only where a council decides. |
+| Job image | NEW capability `councilLooks`: the image first asks each member what a request is. A council on an older image is refused before it spends (`job-image-council-unsupported`), in every mode, and the request is yours. Rebuild derived images on the new base. |
+| Rolling back | Press **Back to shadow** on every council that decides, wait until the queue holds no run a council let go on, and let the ones it started end. Then set each `mode` back to `shadow` and the file to `"version": 4`. 5.8.1 never reads the new keys, and they go by themselves. |
+
 #### A set of questions (#1566)
 
 | Stored state | What changes and how to move it |
 |---|---|
 | `run:question:q:*` | No version moves. A set is a `free-text` question whose private request gains `questions`, and whose own text is written from them, so an earlier worker, receiver or console reads the record, shows that text and takes an answer in words. |
 | Job data | UNCHANGED, checked. A set's answer is the text a `free-text` answer has always been, in the same field, so a worker of an earlier release takes it. |
+| Choice questions | One asked without a conversation now takes a person's own words too, in the console, in the chats and on the forge. While such a question is open, the next comment with your phrase on its issue or pull request is its answer; before, it started an ordinary run. `/choose`, `/approve` and `/decline` mean what they did. |
 | Job environment | New `PI_REQUEST_QUESTIONS`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tool as it was; a worker of an earlier release writes none, and a new image then offers no set. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
 | Run records | A request's counts gain `questions`, how many a set held, on a run that asked one. An earlier release reads the record without it. |
-| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. |
-| Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. |
+| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. A council's own file (`councils/YYYY-MM.jsonl`) names a set's choices as `choices`, each question's key and its choice's. |
+| Council records | A [council](council.md#a-set-of-questions) now votes on each question of a set. The record of such a council is version 2, with what each question came to; every other stays version 1. A worker or console of an earlier release leaves a version 2 record alone and says that a later release wrote it. |
+| Job image | NEW capability `councilSets`. A council of a set on an image without it is refused before it spends (`job-image-council-unsupported`) and the set is yours. A council of one request runs on that image as it did. |
+| Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. A person's own words on a choice question that reach a worker of an earlier release are refused there from the console (`question-superseded`) and the question stays open; from the forge they start an ordinary run, as they did. Upgrade the workers together. |
 | Rolling back | Nothing to undo. An open set stays an open question in words, with its questions and choices in its text. |
 
 #### What a person answered stays settled (#1568)
@@ -1484,15 +1545,18 @@ A later run of the same issue or pull request can no longer ask what a person an
 answered, except an approve or decline on a pull request. Let such a skill read `settled` in `/job/event.json` first, or say in `changed` what
 is new.
 
+A person can keep an answer [for the whole project](questions.md#an-answer-for-the-whole-project) with a box beside it that is off each time. Until somebody ticks one
+nothing is kept for a project. From then on its runs without an issue, a schedule's and those on a folder among them, get a `settled` list and its section in the prompt too.
+
 | Stored state | What changes and how to move it |
 |---|---|
-| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. |
+| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. NEW `work:sp:<project id>`, the same list for a project, written by the console alone. |
 | `run:question:q:*` | No version moves. A question's private request may gain `changed`, on the question or on one of a set. An earlier release reads the record and does not show the line. |
 | Job input | `/job/event.json` gains `settled` where something is settled on the item, for a review too, and the prompt of a flow's run a section that quotes it. Both are byte for byte what they were where nothing is. |
 | Job environment | New `PI_REQUEST_SETTLED`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and asks as it did; a worker of an earlier release writes none, and a new image then refuses nothing. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
-| Audit log | One new action, `settled-drop`. |
-| Mixed versions | An answer taken by a worker of an earlier release is not settled. Nothing else differs. |
-| Rolling back | Nothing to undo. An earlier release never reads `work:s:*`, and the keys expire. |
+| Audit log | Two new actions, `settled-drop` and `settled-project-drop`. The row of an answer does not say whether it was kept for its project; the project's Settings do. |
+| Mixed versions | An answer taken by a worker of an earlier release is not settled. A worker of an earlier release does not read what is kept for a project, so its runs may ask it: upgrade every worker before you tick the box. Nothing else differs. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:s:*` or `work:sp:*`, and the keys expire. |
 
 #### A task has a finish line, and reviews judge by it (#1568)
 
@@ -1518,6 +1582,56 @@ a setting:
 | Mixed versions | A review picked up by a worker of an earlier release judges the whole change. A list that a later release wrote in another shape is left alone and read as none. |
 | Rolling back | Nothing to undo. An earlier release never reads `work:dm:*`, and the keys expire. The issues that were opened stay. |
 
+#### A review says whose a missing test is (#1573)
+
+A review that finds a test missing may now say that only a person can do it. The task then asks you with a To do, where the review's rejection sent nothing back before. See
+[a test nobody ran](follow-ups.md#a-test-nobody-ran).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | NEW capability `reviewMissingTest`. Rebuild derived images on the new base. An image without it names no such test and nothing changes. |
+| Job input | `/job/merge-review.json` is version 4 on an image that declares it. |
+| Work records | No version moves. The record gains `personTests`, `named` or `lost`. A verdict gains `missing`, `yours`, `asked` and `unasked`, counts, a yes or no and a closed word; `work:fd:<item>` gains `missing` and `yours`, the keys and lines of such tests, for operators. An earlier console says of a review that found only a person's test that it named no finding. |
+| `run:question:q:*` | No version moves. The private `asker` of such a To do gains `review`. A worker of an earlier release withdraws it (`question-policy-changed`) where the automation may ask no question itself, so upgrade every worker first. |
+| Valkey keys | NEW `work:pt:<item>` ([backup](backup.md)), beside the work record: the tests only a person can do and their reports, 35 days after the last that read it. It starts empty. |
+| Merge grants | NEW reason `test-open`: a merge grant leaves a change to a person while such a test is open, and `unknown` where that is not known. A worker of an earlier release does not look, so upgrade every worker first. |
+| Rolling back | Report or withdraw the open To dos a review left, and look at the merge grants: an earlier release may merge a change whose test is still open. |
+
+#### Needs you in three kinds, and a goal's decisions (#1573)
+
+Everything that needs a person is now one of three kinds: Decide, Do, or Approve a change. Home and Needs you show them as tabs. A roadmap update may also name
+[what its goal waits for](roadmaps.md#what-a-goal-waits-for), which stands first on Home.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `roadmap:<project>:decisions` ([backup](backup.md)), no expiry. It starts empty. A person's answer also joins the project's settled answers, with the source `goal`. |
+| Job input | `/job/roadmap.json` gains `decisions`, what is open and what was decided, with days and no name. |
+| Roadmap updates | An update may hold `decisions`. No version moves. A worker of an earlier release refuses an update that holds them whole, so your flow should write them only where the snapshot has the key, as the example flow does. Copy the example again if you want them: a flow that writes none changes nothing. |
+| Audit log | Two new actions, `decision-answer` and `decision-undo`, which name the project. The roadmap audit file has `decided` and `undecided`, and `apply-failed` after one that was not kept. |
+| `/api/state` | NEW `needsYou`, the count with its three kinds, and `goalDecisions`, how many decisions each project's goal waits for. Nothing else moved. |
+| What needs you | A task whose review misses only a test the pipeline can run is no longer counted. One line says how many there are. |
+| Mixed versions | Upgrade every worker first, then the console. An earlier console shows no decision. |
+| Rolling back | Nothing to undo. An earlier release never reads the key, and jobs still get the answers a person gave until their list expires. |
+
+#### A change to a protected file, approved in the console (#1571)
+
+A job can propose a change to a workflow file or an instruction file, a person approves its lines in the console, and the worker commits
+them ([changes to protected files](merge-grant.md#changes-to-protected-files)). It works on GitHub and is off until
+an automation names the gate and the merge App has the permission Workflows, so nothing changes after the upgrade, but for one name.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | The gate name `protected-change` now means this, and is refused on GitLab, Forgejo and Azure DevOps. **If one of your automations already has a gate of its own by that name, rename it before you upgrade**: the worker and the receiver do not start on such a file, and on GitHub it would turn this on. A file that names the gate is version 24, which a loader of 5.8.1 refuses: take the gate out before you go back. |
+| Job data | NEW kind `protected-change`, a person's step for a worker, and `byChange` on the run that goes on after one, version 28. A worker of 5.8.1 leaves both (`newer-release`). |
+| Approvals | A request may hold a private `change`. Its record keeps its version, and a job of an automation with the gate is stamped 28. A worker of 5.8.1 beside an upgraded one would take a forge `/approve` on such a request for an ordinary approval: nothing would be committed. Upgrade every worker before an automation names the gate. |
+| Valkey keys | NEW `run:protected:*` ([backup](backup.md)): the changes of a branch for 180 days, who writes to it now for 2 minutes, and `run:protected:open`, the branches with a push whose end was not seen. It starts empty. |
+| Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. NEW reasons, for every grant: `run-waits`, a run that ended on a question, a To do or an approval; `take-back`; and what else of the task is open right before the merge, `question-open`, `approval-open`, `change-open`, `todo-open`, `end-open` and `run-open` ([what the gate checks](merge-grant.md#what-the-gate-checks)). A worker of 5.8.1 looks at none of these and merges, so upgrade every worker first. |
+| Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this; `pi-dispatch doctor` warns where an automation names the gate and the App lacks it. |
+| Run reasons | NEW `protected-change-refused`, `approval-change-console` and `approval-target-pending` ([reasons](reasons.md)). The last one says what was recorded as `target-pending` with an untrue comment: another run of the item already waits for an approval. |
+| Console audit | NEW `change-approve` and `change-take-back`, and the worker's rows `change-applied` and `change-taken-back`. |
+| Job image | NEW capability `protectedChange`. A job with the gate on an older image is refused before it spends (`job-image-approval-gates-unsupported`). |
+| Rolling back | Let the proposed changes that wait be answered, then take the gate out of the triggers file, and by hand set `version` back to what the rest of the file needs ([the list](triggers.md#the-files-version)): 5.8.1 refuses any file that still says 24. Commits stay on their branches. |
+
 #### A task gets rounds, and then asks once how it should end (#1568)
 
 Three things change without a setting:
@@ -1528,6 +1642,9 @@ Three things change without a setting:
   upgrade asks at once: its record already says why it stopped.
 - **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.40 on
   the worker's host, and a verdict from this release or later.
+
+A task's page also starts with **Where it is**: Build, Test, Review, You and Merge, and why it came back ([where a task is](console.md#where-a-task-is)). It takes the place of the card about
+its lane, and of the line Following up. It reads the work records there are, so it needs no upgrade of a worker and it is right for tasks from before the upgrade.
 
 Close this task closes a pull request and an issue with the jobs' own account, on GitHub and Forgejo: a GitHub App needs Issues and Pull requests, read and
 write, which it has for its jobs. These are the forges' documented calls, and no lab of ours has made them.
@@ -1541,7 +1658,7 @@ write, which it has for its jobs. These are the forges' documented calls, and no
 | Run reasons | New `merge-review-same-change`, on a review that no container ran for. |
 | Audit log | `task-end` in place of `follow-up-again`. An older row still reads. |
 | Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
-| Rolling back | Put `maxTries` back to 3 or less first, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
+| Rolling back | Put `maxTries` back to 3 or less first, and by hand lower `version` too, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
 
 ### 5.8.1
 
@@ -4210,6 +4327,13 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 23 (a trigger with `run.repositoryLock`) is refused before 5.8.0: drain its jobs, put back
      the file from before the field and check it on every host before the readers go back
      ([5.8.0](#one-lock-chosen-by-repository-1394));
+   - a triggers file of version 24 (4 or 5 rounds a task, a lock with `whilePaused`, or the gate `protected-change`) is refused before the next release: take
+     each of them out ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568), [locks](#a-sandbox-that-waits-for-its-answer-1567),
+     [the gate](#a-change-to-a-protected-file-approved-in-the-console-1571));
+   - projects.json of version 5 (a council that decides) is refused before the next release: press **Back to shadow** and set it back to version 4
+     ([the council's notes](#a-council-that-decides-1241));
+   - whoever takes such a field out by hand also lowers `version` to what the rest of the file needs. A plain file that still says 24, or 5, is refused all the
+     same. The console lowers it itself;
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).
    Fix those by hand, or restore the copy you took before the upgrade. Restoring `triggers.json` re-arms the one-shots
    that fired since: keep the newer `on.disarmed` marks ([backup.md](backup.md#restoring)).

@@ -69,6 +69,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
   // Issue #1566: a set of questions on its task, the first of the WorkQuestions card's parts; #1567 and #1568 build the rest.
   WorkQuestions: 1566,
+  // Issue #1568: where a task is, first on its page.
+  WorkChain: 1568,
+  // Issue #1571: a change to a protected file, on its task's page and in Needs you.
+  WorkApproveChange: 1571,
   // Issue #1358: New task, written by hand.
   WorkNewTask: 1358,
   // Issue #1310: a goal as several tasks, its plan's page and the plan on the Roadmap.

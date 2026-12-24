@@ -78,6 +78,9 @@ the reason.
 
 ## App permissions
 
+No job's App gets the Workflows permission. A change to a workflow file is proposed by the job, approved by a person and pushed by the
+merge identity, whose App may have it ([changes to protected files](merge-grant.md#changes-to-protected-files)).
+
 The App that `pi-dispatch setup github` makes asks for these repository permissions, named as GitHub's settings page
 names them:
 

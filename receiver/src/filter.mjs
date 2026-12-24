@@ -264,7 +264,7 @@ export function filter(eventName, subset, cfg, selfId, deliveryId, closerAuthori
 				event: eventName,
 				action,
 				deliveryId,
-				sender: { id: subset.sender.id },
+				sender: { id: subset.sender.id, ...(subset.sender.bot === true && { bot: true }) },
 				matched: resolved.matched,
 				...(resolved.comment ? { comment: resolved.comment } : {}),
 				// The invoking review, present only on the review route (issue #66), sibling of `comment` and

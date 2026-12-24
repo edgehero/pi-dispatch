@@ -18,18 +18,19 @@ test("a council takes the issue's defaults: two rounds, $0.30 a council, $3.00 a
 	});
 });
 
-test("absent is off, off needs no members, and only advise and shadow run one", () => {
+test("absent is off, off needs no members, and every other mode runs one", () => {
 	assert.equal(parseProjects(file({}), "/p.json")[0].council, undefined);
 	assert.equal(councilOn(undefined), false);
 	assert.deepEqual(parse({ mode: "off" }).members, []);
 	assert.equal(councilOn(parse({ mode: "off" })), false);
-	for (const mode of ["advise", "shadow"]) assert.equal(councilOn(parse({ mode, members: MEMBERS })), true);
-	assert.equal(councilOn({ ...parse({ mode: "shadow", members: MEMBERS }), mode: "decide" }), false, "a mode this build does not run starts nothing");
+	for (const mode of ["advise", "shadow", "decide"]) assert.equal(councilOn(parse({ mode, members: MEMBERS })), true);
+	assert.equal(councilOn({ ...parse({ mode: "shadow", members: MEMBERS }), mode: "settle" }), false, "a mode this build does not run starts nothing");
 });
 
-test("decide is refused by name, and says who decides instead", () => {
-	refused({ mode: "decide", members: MEMBERS }, /mode "decide" is not in this release.*a person decides every request/);
-	refused({ mode: "on", members: MEMBERS }, /mode must be one of off, advise, shadow/);
+test("decide is a mode of the file like any other, with members, and no other word is one", () => {
+	assert.equal(parse({ mode: "decide", members: MEMBERS }).mode, "decide");
+	refused({ mode: "decide" }, /members must be 2 to 5 members/);
+	refused({ mode: "on", members: MEMBERS }, /mode must be one of off, advise, shadow, decide/);
 	refused({ members: MEMBERS }, /mode must be one of/);
 });
 
@@ -80,7 +81,7 @@ test("one model is one member, by whatever route, speed, snapshot or thinking le
 });
 
 test("a word a later release adds has that release's version, and a file that holds it is written at it and refused below it", () => {
-	assert.deepEqual([COUNCIL_MODE_VERSIONS, COUNCIL_MANDATE_CLASS_VERSIONS, COUNCIL_MANDATE_GATE_VERSIONS], [{ off: 4, advise: 4, shadow: 4 }, { convention: 4, "how-to": 4, decided: 4, scope: 4, product: 4, roadmap: 4 }, { "budget-raise": 4 }]);
+	assert.deepEqual([COUNCIL_MODE_VERSIONS, COUNCIL_MANDATE_CLASS_VERSIONS, COUNCIL_MANDATE_GATE_VERSIONS], [{ off: 4, advise: 4, shadow: 4, decide: 5 }, { convention: 4, "how-to": 4, decided: 4, scope: 4, product: 4, roadmap: 4 }, { "budget-raise": 4 }]);
 	for (const table of [COUNCIL_MODE_VERSIONS, COUNCIL_MANDATE_CLASS_VERSIONS, COUNCIL_MANDATE_GATE_VERSIONS]) assert.ok(Math.max(...Object.values(table)) <= PROJECTS_VERSION, "raise PROJECTS_VERSION with the word");
 	const c = { mode: "shadow", mandate: { classes: ["scope"], gates: ["budget-raise"] } };
 	assert.equal(councilVersionFor(c), 4);
@@ -92,15 +93,24 @@ test("a word a later release adds has that release's version, and a file that ho
 	assert.equal(projectsVersionFor(rows(storedCouncil(parse({ mode: "off" })))), 4);
 	assert.equal(projectsVersionFor(rows(c), { table: {} }), 4, "the words are asked though the field's table says nothing");
 	assert.equal(projectsVersionFor([{ id: "api", members: ["github:acme/api"] }]), 1);
+	// Issue #1241: `decide` alone needs 5, so a file without it stays one an earlier release reads.
+	assert.equal(projectsVersionFor(rows({ ...c, mode: "decide" })), 5);
+	const file = (version) => JSON.stringify({ version, projects: rows({ mode: "decide", members: MEMBERS }) });
+	assert.throws(() => parseProjects(file(4), "/p.json"), /council needs "version": 5 in this file/);
+	assert.equal(parseProjects(file(5), "/p.json")[0].council.mode, "decide");
 });
 
 test("a council keeps its own digest: who answers and by what, never its caps or its mode", () => {
 	const base = { mode: "shadow", members: MEMBERS, notes: "a", mandate: { classes: ["scope", "product"] } };
-	const setup = (over) => councilSetupDigest(parse({ ...base, ...over }));
-	for (const same of [{}, { mode: "advise" }, { maxCostUsd: "0.20" }, { dayUsd: "9" }, { maxMinutes: 2 }, { mandate: { classes: ["product", "scope"] } }]) assert.equal(setup(same), setup(), JSON.stringify(same));
-	const others = [{ notes: "b" }, { notes: undefined }, { rounds: 1 }, { mandate: { classes: ["scope"] } }, { mandate: { classes: ["scope", "product"], gates: ["budget-raise"] } }, { decisionModel: "openrouter/typesafe/jev-1.13" }, { members: [{ ...MEMBERS[0], looksFor: "anything" }, MEMBERS[1]] }, { members: [MEMBERS[0], { role: "cost", model: "openai/gpt-5.4" }] }, { members: [{ ...MEMBERS[0], role: "worry" }, MEMBERS[1]] }];
-	assert.equal(new Set([setup(), ...others.map(setup)]).size, others.length + 1);
+	const setup = (over, repositories = ["github:acme/api", "gitlab:acme/web"]) => councilSetupDigest(parse({ ...base, ...over }), repositories);
+	for (const same of [{}, { mode: "advise" }, { mandate: { classes: ["scope"] } }, { mandate: { classes: ["scope", "product"], gates: ["budget-raise"] } }, { maxCostUsd: "0.20" }, { dayUsd: "9" }, { maxMinutes: 2 }, { mandate: { classes: ["product", "scope"] } }]) assert.equal(setup(same), setup(), JSON.stringify(same));
+	const others = [{ notes: "b" }, { notes: undefined }, { rounds: 1 }, { decisionModel: "openrouter/typesafe/jev-1.13" }, { members: [{ ...MEMBERS[0], looksFor: "anything" }, MEMBERS[1]] }, { members: [MEMBERS[0], { role: "cost", model: "openai/gpt-5.4" }] }, { members: [{ ...MEMBERS[0], role: "worry" }, MEMBERS[1]] }];
+	assert.equal(new Set([setup(), ...others.map((over) => setup(over))]).size, others.length + 1);
 	assert.match(setup(), /^[a-f0-9]{64}$/);
+	// What it judges for is part of it (issue #1241): its project's repositories, in any order and spelling, and never left out.
+	assert.equal(setup({}, ["gitlab:acme/web", "github:Acme/API"]), setup());
+	assert.equal(new Set([setup(), setup({}, ["github:acme/api"]), setup({}, []), setup({}, ["github:acme/api", "gitlab:acme/web", "github:acme/infra"])]).size, 4);
+	assert.throws(() => councilSetupDigest(parse(base)), TypeError);
 	assert.match(councilSettingsDigest(parse(base)), /^[a-f0-9]{64}$/, "whole: it is a boundary, not a label");
 });
 

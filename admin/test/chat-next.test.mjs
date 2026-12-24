@@ -66,3 +66,15 @@ test("issue #1364: no word and no address of the answer's own text becomes a but
   for (const page of ["https://evil.example/run?id=x", "//evil.example/run", "/\\evil.example", "/api/act", "/settings/secrets", "javascript:alert(1)", null]) assert.deepEqual(answerLinks(said("api#131", ["dispatch_parked", { items: [{ ...PARKED.items[0], page }] }])), [], String(page));
   assert.deepEqual(answerLinks(null), []);
 });
+
+test("issues #1571 and #1573: a change to a protected file and what a goal waits for are only opened, never answered or decided from here", () => {
+  const out = { read: true, goalDecisions: { rows: [{ project: "billing", open: 1, since: 1 }, { project: "docs", open: 0 }, { project: "../evil", open: 2 }] }, items: [
+    { kind: "approval", needs: "change", run: "gh-c4a9", item: "acme/web#421", page: "/run?id=gh-c4a9" },
+    { kind: "approval", needs: "decide", run: "gh-77aa", item: "acme/web#13", page: "/run?id=gh-77aa" },
+  ] };
+  assert.deepEqual(answerLinks(said("web#421 and web#13 wait. So do billing and docs, and ../evil.", ["dispatch_parked", out])), [
+    { label: "Open web#421", href: "/run?id=gh-c4a9", primary: true },
+    { label: "Decide web#13", href: "/run?id=gh-77aa", primary: true },
+    { label: "Open billing's decisions", href: "/projects/billing/roadmap#p-wrm-decisions", primary: true },
+  ]);
+});

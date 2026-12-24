@@ -320,3 +320,21 @@ test("the CPU reader takes usage_usec from the job's own v2 cgroup, and null whe
 	assert.equal(readCgroupCpuUsec({ fs: fake({}) }), null);
 	assert.equal(readCgroupCpuUsec({ fs: fake({ ...files, "/proc/self/cgroup": "0::/../escape\n" }) }), null);
 });
+
+test("issue #1567: while a question waits nothing is judged, and the wait is not idleness afterwards", () => {
+	const h = harness({ stallMs: 30 * MIN });
+	h.run(10 * MIN);
+	h.watch.hold();
+	h.run(60 * MIN);
+	assert.deepEqual(h.stops, []);
+	h.watch.release();
+	h.run(15 * MIN - ACTIVITY_SAMPLE_MS);
+	assert.deepEqual(h.stops, [], "a whole limit from the answer");
+	h.run(2 * ACTIVITY_SAMPLE_MS);
+	assert.deepEqual(h.stops, ["idle"]);
+	const plain = harness();
+	plain.run(10 * MIN);
+	plain.watch.release();
+	plain.run(5 * MIN);
+	assert.deepEqual(plain.stops, ["idle"], "a release of nothing resets nothing");
+});

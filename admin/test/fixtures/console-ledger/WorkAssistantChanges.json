@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistantChanges",
   "pr": 1364,
-  "words": "501892889d45bbfc5265f6afef704e6fd6e03143239ce49f78ccf07b050e8b15",
+  "words": "42771db2c105c6551b0edd4fffc9d704cb4a446f14dbc8e1de02c7bd0ecb2480",
   "elements": [
     {"el":"p-wac-marks","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatMarks","golden":["panels/chat.operator","panels/chat.viewer"]},
     {"el":"p-wac-steps","kind":"panel","status":"illustrative","reason":"The card, the console's own preview and the audit row side by side; on the page the preview opens after the card (panels/chat-ask-preview.operator)."},
@@ -11,7 +11,7 @@
     {"el":"p-wac-set","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-view.mjs#messageTree","golden":["panels/chat-set.operator"],"reason":"A set's card stands in the conversation."},
     {"el":"p-wac-plan","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/goal-view.mjs#planCardOf","golden":["panels/chat-plan.operator"],"reason":"A goal's card stands in the conversation."},
     {"el":"p-wac-asks","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#askStates","golden":["panels/chat-ask-cards.operator","panels/chat-ask-answered.operator"],"reason":"A question with buttons stands in the conversation."},
-    {"el":"p-wac-only","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#partView","golden":["panels/chat-answer.operator"],"reason":"What only a person does is said in the conversation, with its link. A protected file's change and a goal's decision are #1571's and #1573's."},
+    {"el":"p-wac-only","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-next.mjs#answerLinks","golden":["panels/chat-only-you.operator"],"shows":["Open web#421","Open billing's decisions"],"reason":"Said in the answer, with a button that only opens each one's own page. The Assistant drafts nothing for either (#1571, #1573)."},
     {"el":"p-wac-audit","kind":"panel","status":"illustrative","reason":"The audit log's own rows (the AuditScreen ledger), which name the person and the conversation."},
     {"el":"p-wac-all","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatEvery","golden":["panels/chat.operator","panels/chat.viewer"]},
     {"el":"The four marks, each with a sentence that asks for it, and that words from outside turn at once into you confirm","kind":"readme","status":"new","panel":"p-wac-marks","source":"admin/src/chat-changes.mjs#CHAT_MARKS","golden":["panels/chat.viewer"],"shows":["at once","you confirm","you confirm its words","only you"]},

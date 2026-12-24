@@ -25,6 +25,7 @@
 import * as nodeFs from "node:fs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
+import { councilMayAnswer } from "@edgehero/pi-dispatch/council-decide";
 import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
@@ -618,6 +619,19 @@ const SWITCH_WORDS = Object.freeze({
 });
 
 /**
+ * What stays a council's while the automation is off (issue #1241): begun work goes on, so a request it left open may still be settled with nobody asked, by a project's
+ * council that a person let decide. Null where no project's is set to decide or the automation asks nothing one could settle; said without names where that was not read.
+ */
+function councilGoesOn(run, { paths, fs }) {
+  if (!councilMayAnswer(run ?? {})) return null;
+  const read = readProjects({ projectsPath: paths.projectsFile, fs });
+  if (Array.isArray(read?.projects) && !read.projects.some((p) => p.council?.mode === "decide")) return null;
+  const names = (read?.projects ?? []).filter((p) => p.council?.mode === "decide").map((p) => p.id);
+  const whose = names.length === 0 ? "a project's council that decides" : names.length > 3 ? `the councils of ${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length === 1 ? `${names[0]}'s council` : `the councils of ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `A question or a raise it left open may still be settled by ${whose}, and its run goes on: Back to shadow on the project's Settings stops that`;
+}
+
+/**
  * Plan an automation's switch (`trigger-off` and `trigger-on`, issue #1359): `off` at its own place in the entry and nothing
  * else of it, so a switch on writes back the bytes the switch off took. `{ plan }`, `{ unchanged }` or `{ refusal }`; `plan.off`
  * is what it becomes, and `plan.entry` the entry as it will be.
@@ -631,15 +645,17 @@ export function planTriggerSwitch({ index, off, pageDigest, paths, surface = "to
     const { off: _was, ...rest } = t;
     return off ? { ...t, off: true } : rest;
   };
+  const goesOn = off ? councilGoesOn(entry.run, { paths, fs }) : null;
   const [stops, starts] = SWITCH_WORDS[entry.on?.type] ?? ["Nothing starts it", "What it matches starts a run again"];
   const lines = off
-    ? [stops, "Jobs it queued before go on, and so do their questions, approvals and follow-ups"]
+    ? [stops, "Jobs it queued before go on, and so do their questions, approvals and follow-ups", ...(goesOn === null ? [] : [goesOn])]
     : [starts, "What happened while it was off starts nothing", ...(entry.on?.disarmed !== undefined ? ["It is a spent one-shot, so it starts nothing until a person arms it again too"] : entry.on?.once === true ? ["It is a one-shot and still armed: its next matching event starts one run"] : []), ...(isNoLimit(entry.run?.maxTurns) ? ["It has no turn limit, so a run of it goes on until it is done or something else stops it"] : [])];
   return {
     plan: {
       index,
       off,
       row,
+      ...(goesOn !== null && { goesOn }),
       entry: marked(entry),
       mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
       target: paths.triggersPath,

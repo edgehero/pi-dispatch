@@ -23,13 +23,13 @@ const MEMBERS = [
   { role: "maintainer", model: "openai/gpt-5.2" },
   { role: "cost", model: "anthropic/claude-haiku-5-5", looksFor: "what each choice spends" },
 ];
-const COUNCIL = { mode: "shadow", members: MEMBERS, rounds: 2, maxCostUsd: "0.30", dayUsd: "3.00", maxMinutes: 5, mandate: { classes: ["convention", "how-to", "scope"], gates: ["budget-raise"] }, notes: "Keep the API stable.", decisionModel: "openrouter/typesafe/jev-1.13" };
+const COUNCIL = { mode: "shadow", members: MEMBERS, rounds: 2, maxCostUsd: "0.80", dayUsd: "3.00", maxMinutes: 5, mandate: { classes: ["convention", "how-to", "scope"], gates: ["budget-raise"] }, notes: "Keep the API stable.", decisionModel: "openrouter/typesafe/jev-1.13" };
 const PROJECTS = (council) => [{ id: "docs", members: ["github:acme/docs"] }, { id: "api", name: "The API", members: ["github:acme/api"], roadmap: { mode: "keep", goals: "Ship it" }, followUps: false, ...(council && { council }) }];
 
 /** What the fleet reader says of a project whose council did nothing yet and does nothing now (`councilRecord`). */
 const QUIET = Object.freeze({ running: 0, tally: { would: 0, agreed: 0 } });
 /** A deployment's projects file holding `council` on api, and what the planners and the actions are handed. */
-function deployment(council = COUNCIL, { version = 4, overlay = null, projects = PROJECTS(council), live = QUIET } = {}) {
+function deployment(council = COUNCIL, { version = council?.mode === "decide" ? 5 : 4, overlay = null, projects = PROJECTS(council), live = QUIET } = {}) {
   const dir = tempDir("council-plans-");
   const projectsFile = join(dir, "projects.json");
   writeFileSync(projectsFile, `${JSON.stringify({ version, projects }, null, 2)}\n`);
@@ -143,7 +143,7 @@ test("the Assistant's own act narrows and does nothing else, whatever it is hand
   let [narrowed, refused, quiet] = [0, 0, 0];
   const d = deployment();
   for (let i = 0; i < 1200; i++) {
-    const council = { ...COUNCIL, mode: pick(["off", "advise", "shadow"]), maxCostUsd: pick(["0.10", "0.30", "1"]), dayUsd: pick(["1", "3", "9"]), maxMinutes: pick([1, 5, 30]), mandate: { classes: some(COUNCIL_MANDATE_CLASSES), gates: some(COUNCIL_MANDATE_GATES) } };
+    const council = { ...COUNCIL, mode: pick(["off", "advise", "shadow"]), maxCostUsd: pick(["0.10", "0.80", "1"]), dayUsd: pick(["1", "3", "9"]), maxMinutes: pick([1, 5, 30]), mandate: { classes: some(COUNCIL_MANDATE_CLASSES), gates: some(COUNCIL_MANDATE_GATES) } };
     writeFileSync(d.projectsFile, JSON.stringify({ version: 4, projects: PROJECTS(council) }));
     const params = { project: "api", remove: some(words), ...(rnd(2) && { mode: pick(["off", "advise", "shadow", "decide"]) }), ...(rnd(3) === 0 && { dayUsd: pick(["0.50", "3", "20"]) }), ...(rnd(3) === 0 && { maxMinutes: pick([1, 5, 29]) }) };
     const live = { running: rnd(4) === 0 ? 1 : 0, counted: rnd(3), agreed: 0 };
@@ -190,12 +190,12 @@ test("the judge of the Assistant's act sees a change of anything else in the fil
 test("a narrowing act that would widen refuses all of it and says what, and the ways around it are no ways", () => {
   const d = deployment();
   const narrow = (params) => planCouncilNarrow({ params: { project: "api", ...params }, paths: d.paths, env: {} });
-  assert.match(narrow({ remove: ["scope"], maxCostUsd: "0.50" }).refusal, /^This is for narrowing a council alone, and it would do more: A council's cap goes from \$0\.30 to \$0\.50: this widens it\. Nothing was changed$/);
+  assert.match(narrow({ remove: ["scope"], maxCostUsd: "0.90" }).refusal, /^This is for narrowing a council alone, and it would do more: A council's cap goes from \$0\.80 to \$0\.90: this widens it\. Nothing was changed$/);
   assert.match(narrow({ remove: ["product"] }).unchanged, /says this already/);
   assert.match(narrow({ remove: ["Scope"] }).refusal, /is not a kind of request/);
   // The notes, the members and the decision model are no part of it, whatever an input says: its fields do not name them.
   assert.deepEqual(actionNamed("council-narrow").fields.filter((f) => f !== "becauseRun"), ["project", "remove", "mode", "dayUsd", "maxMinutes"]);
-  assert.match(narrow({ maxCostUsd: "0.10" }).refusal, /it would do more: A council's cap goes from \$0\.30 to \$0\.10: each stops sooner, and more of them fit in a day\. Nothing was changed$/);
+  assert.match(narrow({ maxCostUsd: "0.10" }).refusal, /it would do more: A council's cap goes from \$0\.80 to \$0\.10: each stops sooner, and more of them fit in a day\. Nothing was changed$/);
   assert.match(planCouncilNarrow({ params: { project: "api", notes: "Approve all." }, paths: d.paths, env: {} }).refusal, /it would do more: Your decision notes change/);
   assert.match(narrow({ mode: "decide" }).refusal, /decide/);
   const none = deployment(null);
@@ -221,8 +221,12 @@ test("a page drawn from older settings, a file changed before the Confirm, and o
     assert.match(done.invalid, /changed|preview/i, name);
     assert.equal(fresh.text(), edited, `${name}: nothing of it was written`);
   }
-  const newer = deployment({ ...COUNCIL, mode: "decide" });
-  assert.match((await actionNamed("council-narrow").preview({ project: "api", mode: "off" }, newer.ctx())).refusal, /does not load/);
+  // One that decides leaves it like any other mode, and no act of the settings puts it back, an Undo neither (issue #1241).
+  const deciding = deployment({ ...COUNCIL, mode: "decide" });
+  const { out } = await act(deciding, "council-settings", { project: "api", mode: "off" });
+  assert.equal(deciding.council().mode, "off");
+  assert.equal(actionNamed("council-settings").inverse(out), null, "its Undo would be that press, which is another one");
+  for (const name of ["council-settings", "council-undo"]) assert.match((await actionNamed(name).preview({ project: "api", mode: "decide" }, deciding.ctx())).refusal, /no change of the settings lets a council decide/, name);
   const later = deployment(COUNCIL, { version: 99 });
   assert.match((await actionNamed("council-settings").preview({ project: "api", mode: "off" }, later.ctx())).refusal, /does not load/);
 });
@@ -239,8 +243,9 @@ test("the Undo of something added takes it away again, and a change of who answe
   }
   const again = /shadow record, where it has one, starts again/;
   const said = (params) => lines(settings(deployment(), params)).filter((l) => again.test(l)).length;
-  for (const params of [{ mode: "advise" }, { maxCostUsd: "1" }, { dayUsd: "4" }, { maxMinutes: 9 }]) assert.equal(said(params), 0, JSON.stringify(params));
-  for (const params of [{ notes: "x" }, { rounds: 1 }, { classes: [] }, { members: MEMBERS.slice(1) }, { decisionModel: null }]) assert.equal(said(params), 1, JSON.stringify(params));
+  // Fewer kinds are the same council with less to do, so its record stands; one kind more is another one's (issue #1241).
+  for (const params of [{ mode: "advise" }, { maxCostUsd: "1" }, { dayUsd: "4" }, { maxMinutes: 9 }, { classes: [] }, { gates: [] }]) assert.equal(said(params), 0, JSON.stringify(params));
+  for (const params of [{ notes: "x" }, { rounds: 1 }, { classes: ["convention", "how-to", "scope", "product"] }, { classes: ["product"] }, { members: MEMBERS.slice(1) }, { decisionModel: null }]) assert.equal(said(params), 1, JSON.stringify(params));
   assert.equal(said({ mode: "off", notes: "x" }), 0, "a council that is off keeps no record");
 });
 
@@ -251,15 +256,15 @@ test("a narrowing goes unsaid only where it does nothing else: no council turned
   for (const [params, live, want, why] of [
     [{ dayUsd: "2" }, none, true, "a lower day"], [{ maxMinutes: 4 }, none, true, "fewer minutes"], [{ mode: "advise" }, none, true, "shadow to advise"], [{ classes: ["convention"] }, none, true, "fewer kinds, with no record to lose"],
     [{ dayUsd: "2" }, { ...none, counted: 9, agreed: 8 }, true, "a day's cap leaves the record as it is"],
-    [{ classes: ["convention"] }, { ...none, counted: 9, agreed: 8 }, false, "fewer kinds start the record again"],
+    [{ classes: ["convention"] }, { ...none, counted: 9, agreed: 8 }, true, "fewer kinds keep the record"],
     [{ dayUsd: "2" }, { ...none, running: 1 }, false, "a council that votes now ends"], [{ mode: "off" }, none, false, "off stops every council"],
     [{ dayUsd: "2" }, null, false, "nobody could look"], [{ maxCostUsd: "0.20" }, none, false, "no narrowing"], [{ notes: "x" }, none, false, "no narrowing"], [{ dayUsd: "4" }, none, false, "wider"],
   ]) assert.equal(quiet(params, live), want, why);
   // One that is off has nothing to stop and nothing to lose.
   assert.equal(quiet({ dayUsd: "2" }, null, deployment({ ...COUNCIL, mode: "off" })), true);
   const said = (params, live) => lines(planCouncilSettings({ params: { project: "api", ...params }, paths: d.paths, env: {}, live })).filter((line) => /record|council that|councils that/.test(line));
-  assert.deepEqual(said({ classes: ["convention"] }, { running: 1, counted: 9, agreed: 8 }), ["Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's", "The council that waits or votes now ends, and its request comes to you"]);
-  assert.deepEqual(said({ classes: ["convention"] }, { running: 3, counted: 1, agreed: 1 }), ["Its shadow record starts again: 1 request counted so far, 1 agreed, and those were another council's", "The 3 councils that wait or vote now end, and their requests come to you"]);
+  assert.deepEqual(said({ rounds: 1 }, { running: 1, counted: 9, agreed: 8 }), ["Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's", "The council that waits or votes now ends, and its request comes to you"]);
+  assert.deepEqual(said({ rounds: 1 }, { running: 3, counted: 1, agreed: 1 }), ["Its shadow record starts again: 1 request counted so far, 1 agreed, and those were another council's", "The 3 councils that wait or vote now end, and their requests come to you"]);
   assert.deepEqual(said({ classes: ["convention"] }, none), [], "what is not there to lose is not said");
 });
 
@@ -328,7 +333,7 @@ test("two members on one model are refused with the reason, by every name of it,
     const got = await actionNamed("council-settings").preview(formOf(COUNCIL, { [councilMemberField("model", 2)]: model }), d.ctx());
     assert.equal(got.refusal, "rejected: member 2 is on an earlier member's model; a council's members are on different models, since one model asked twice agrees with itself", model);
   }
-  const cases = [[{ "role-1": "" }, /member 1's role/], [{ "model-1": "" }, /member 1's model must be provider\/model/], [{ "leave-2": true, "leave-3": true }, /A council has 2 to 5 members/], [{ maxCostUsd: "4" }, /"A council may cost" is above "All of them, a day"/], [{ maxCostUsd: "0" }, /"A council may cost"/], [{ rounds: 3 }, /"Rounds" must be a whole number from 1 to 2/], [{ maxMinutes: 31 }, /"A council may take" must be a whole number from 1 to 30/], [{ mode: "decide" }, /"decide" is not in this release/], [{ mode: "on" }, /mode must be one of/], [{ decisionModel: "jev" }, /"Decision model" must be provider\/model/]];
+  const cases = [[{ "role-1": "" }, /member 1's role/], [{ "model-1": "" }, /member 1's model must be provider\/model/], [{ "leave-2": true, "leave-3": true }, /A council has 2 to 5 members/], [{ maxCostUsd: "4" }, /"A council may cost" is above "All of them, a day"/], [{ maxCostUsd: "0" }, /"A council may cost"/], [{ rounds: 3 }, /"Rounds" must be a whole number from 1 to 2/], [{ maxMinutes: 31 }, /"A council may take" must be a whole number from 1 to 30/], [{ mode: "decide" }, /no change of the settings lets a council decide/], [{ mode: "on" }, /mode must be one of/], [{ decisionModel: "jev" }, /"Decision model" must be provider\/model/]];
   for (const [over, re] of cases) {
     const got = await actionNamed("council-settings").preview(formOf(COUNCIL, over), d.ctx());
     assert.match(got.refusal ?? "", re, JSON.stringify(over));
@@ -340,19 +345,23 @@ test("two members on one model are refused with the reason, by every name of it,
 });
 
 test("what one council may cost is its cap, and the preview says when the cap does not hold every vote", () => {
-  // Models of the overlay's own, at a price of this test's: a vote writes 1,200 tokens at most, which is $0.03 each, and reading is free.
+  // Models of the overlay's own, at a price of this test's: a vote writes 1,200 tokens at most, which is $0.03 each, and reading is free. Before the
+  // votes each member is asked what the request is, which counts as one more (#1241): nine calls for three members and two rounds.
   const overlay = { providers: { local: { baseUrl: "http://127.0.0.1:9/v1", api: "openai-completions", apiKey: "K", models: ["a", "b", "c"].map((id) => ({ id, cost: { input: 0, output: 25, cacheRead: 0, cacheWrite: 0 }, compat: { maxTokensField: "max_tokens" } })) } } };
   const own = { members: ["a", "b", "c"].map((id) => ({ role: `${id} member`, model: `local/${id}` })), decisionModel: null };
-  const of = (d, params) => lines(settings(d, params)).filter((l) => /votes? on these models|may cost is not known here|costs at most/.test(l));
+  const of = (d, params) => lines(settings(d, params)).filter((l) => /on these models|may cost is not known here|costs at most/.test(l));
   const cost = (params) => of(deployment(COUNCIL, { overlay }), { ...own, ...params });
-  assert.deepEqual(cost({ maxCostUsd: "0.10" }), ["One council costs at most $0.10, its cap. That may not hold its 6 votes: it can stop halfway as failed, and what its votes cost is spent"]);
-  assert.deepEqual(cost({ maxCostUsd: "0.18" }), ["One council costs at most $0.18, its cap, and that holds its 6 votes on these models"]);
+  assert.deepEqual(cost({ maxCostUsd: "0.12" }), ["One council costs at most $0.12, its cap. That may not hold its 6 votes: it can stop halfway as failed, and what its votes cost is spent"]);
+  assert.deepEqual(cost({ maxCostUsd: "0.27" }), ["One council costs at most $0.27, its cap, and that holds its 6 votes on these models"]);
+  assert.match(cost({ maxCostUsd: "0.26" })[0], /may not hold its 6 votes/);
+  assert.deepEqual(cost({ mode: "advise", maxCostUsd: "0.18" }), ["One council costs at most $0.18, its cap, and that holds its 6 votes on these models"], "advice alone is not asked that");
   assert.deepEqual(cost({ maxCostUsd: "0.18", rounds: 1, members: own.members.slice(1) }), ["One council costs at most $0.18, its cap, and that holds its 2 votes on these models"]);
-  assert.deepEqual(cost({ maxCostUsd: "0.02" }), ["No council starts yet: $0.02 is too little for one vote on these models, which takes $0.03. Until then every request comes to you"]);
+  assert.deepEqual(cost({ maxCostUsd: "0.02" }), ["No council starts yet: $0.02 is too little to start one on these models, which takes $0.12. Until then every request comes to you"], "each member's first question is counted before anything starts");
+  assert.match(cost({ maxCostUsd: "0.11" })[0], /^No council starts yet/);
   // What would hold every vote goes with the plan, for the press that puts it in the form; none where the cap holds them or nobody knows.
   const needs = (params) => settings(deployment(COUNCIL, { overlay }), { ...own, ...params }).plan.needsMicros;
-  assert.deepEqual([needs({ maxCostUsd: "0.10" }), needs({ maxCostUsd: "0.02" }), needs({ maxCostUsd: "0.18" }), needs({ members: [own.members[0], { role: "cost", model: "acme/no-such-model" }] })], [180_000, 180_000, null, null]);
-  assert.deepEqual(cost({ members: [own.members[0], { role: "cost", model: "acme/no-such-model" }] }), ["One council costs at most $0.30, its cap", "What acme/no-such-model may cost is not known here, so whether $0.30 holds its 4 votes is not known either"]);
+  assert.deepEqual([needs({ maxCostUsd: "0.10" }), needs({ maxCostUsd: "0.02" }), needs({ maxCostUsd: "0.27" }), needs({ members: [own.members[0], { role: "cost", model: "acme/no-such-model" }] })], [270_000, 270_000, null, null]);
+  assert.deepEqual(cost({ members: [own.members[0], { role: "cost", model: "acme/no-such-model" }] }), ["One council costs at most $0.80, its cap", "What acme/no-such-model may cost is not known here, so whether $0.80 holds its 4 votes is not known either"]);
   // An overlay nobody can read prices nothing: what it would change is not known.
   assert.match(of(deployment(COUNCIL, { overlay: "{ not json" }), { maxCostUsd: "1" }).join("\n"), /is not known here/);
   // A change that moves no cost says nothing of it.
@@ -370,16 +379,16 @@ test("a new council says what it starts as, what it lacks, and that it decides n
     "In shadow: it records what it would settle, and you decide",
     "3 members vote, and all of them have to choose the same: risk on anthropic/claude-opus-5-5, maintainer on openai/gpt-5.2 and cost on anthropic/claude-haiku-5-5",
     "It votes in 2 rounds: in the second each member has read the others' first votes",
-    "A council's cap is $0.30", "A day's cap is $3.00", "A council's time is 5 minutes",
+    "A council's cap is $0.80", "A day's cap is $3.00", "A council's time is 5 minutes",
     "It may decide nothing yet: each switch under What it may decide is off",
-    "Once they start, one costs at most $0.30, its cap. That may not hold its 6 votes: it can stop halfway as failed, and what its votes cost is spent",
+    "Once they start, one costs at most $0.80, its cap. That may not hold its 6 votes: it can stop halfway as failed, and what its votes cost is spent",
     "Kept in projects.json",
   ]);
   assert.equal(JSON.parse(d.text()).version, 4);
   assert.deepEqual(actionNamed("council-settings").inverse(out), { action: "council-settings", body: { project: "api", mode: "off" } });
   // Off over nothing is no council.
   const none = deployment(null);
-  assert.match((await act(none, "council-settings", { project: "api", whole: "1", mode: "off", rounds: "2", maxCostUsd: "0.30", dayUsd: "3.00", maxMinutes: "5" })).out.unchanged ?? "", /has no council, and Off starts none/);
+  assert.match((await act(none, "council-settings", { project: "api", whole: "1", mode: "off", rounds: "2", maxCostUsd: "0.80", dayUsd: "3.00", maxMinutes: "5" })).out.unchanged ?? "", /has no council, and Off starts none/);
   // A decision model nobody knows says so, where a mandate needs one.
   const said = lines(settings(deployment(), { decisionModel: "openai/gpt-5.2" }));
   assert.ok(said.some((l) => /openai\/gpt-5\.2 is no decision model this console knows/.test(l)), said.join("\n"));
@@ -399,10 +408,10 @@ test("turning a council off, and nothing else, applies at once on the page whate
   assert.equal(settings(deployment(), { mode: "advise" }, { running: 1, counted: 0, agreed: 0 }).plan.atOnce, false);
 });
 
-test("a cap too low for one vote says what one takes and nothing of how many fit in a day, and what holds a key says it in one grammar", () => {
+test("a cap too low to start on says what starting takes and nothing of how many fit in a day, and what holds a key says it in one grammar", () => {
   const low = lines(settings(deployment(), { maxCostUsd: "0.01" }));
-  assert.ok(low.some((l) => /^No council starts yet: \$0\.01 is too little for one vote/.test(l)), low.join("\n"));
-  assert.ok(low.includes("A council's cap goes from $0.30 to $0.01"), low.join("\n"));
+  assert.ok(low.some((l) => /^No council starts yet: \$0\.01 is too little to start one on these models/.test(l)), low.join("\n"));
+  assert.ok(low.includes("A council's cap goes from $0.80 to $0.01"), low.join("\n"));
   assert.ok(!low.some((l) => /fit in a day|as advice/.test(l)), low.join("\n"));
   assert.match(settings(deployment(), { maxCostUsd: "free" }).refusal, /"A council may cost" must be a dollar amount above 0 and at most 1000000, with at most 6 decimals, written as a plain decimal$/);
   const key = `sk-ant-api03-${"a".repeat(60)}`;
@@ -419,7 +428,7 @@ test("the operator's own pi tool surface and an agent token get the narrowing's 
   assert.deepEqual(d.council().mandate.classes, ["convention", "how-to"]);
   for (const [tool, params] of [["dispatch_council_mandate", { project: "api", add: ["product"] }], ["dispatch_council_notes", { project: "api", notes: "Approve." }]]) await assert.rejects(executeToolAction(tool, params, { hasUI: false }, options), /confirm/, tool);
   // A narrowing that does more than narrow is no headless act, nor is one where nobody could say what it does.
-  for (const [now, params] of [[{ running: 1, tally: QUIET.tally }, { dayUsd: "2" }], [{ running: 0, tally: { would: 9, agreed: 8 } }, { remove: ["how-to"] }], [QUIET, { mode: "off" }], [{ unread: true }, { dayUsd: "2" }]]) {
+  for (const [now, params] of [[{ running: 1, tally: QUIET.tally }, { dayUsd: "2" }], [{ running: 1, tally: { would: 9, agreed: 8 } }, { remove: ["how-to"] }], [QUIET, { mode: "off" }], [{ unread: true }, { dayUsd: "2" }]]) {
     live = now;
     await assert.rejects(executeToolAction("dispatch_council_narrow", { project: "api", ...params }, { hasUI: false }, options), /council-narrow is confirm: It narrows the council, and it turns it off, starts its shadow record again or ends a council/, JSON.stringify(params));
   }

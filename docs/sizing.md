@@ -27,6 +27,9 @@ A size isolates **memory and CPU**, and nothing else.
 - **Memory is a hard limit.** A job holds at most its `memory`, with no swap beyond it, and a job that needs more is
   stopped alone (`oom-killed`) while its neighbours keep running. Docker with `SwapLimit` false cannot hold the swap
   part; doctor warns there.
+- **A sandbox that waits for an answer keeps its memory, and no slot and no CPU.** Its `memory` stays counted in the host
+  budget ([a sandbox that waits](questions.md#a-sandbox-that-waits)). When a job does not fit, the one that has waited longest
+  is put to sleep and its memory is free.
 - **CPU is shared by weight, inside a ceiling.** Under contention a job with more `cpus` gets more CPU than one with
   fewer. No single job may use more than the host's CPU budget, and all jobs together stay inside it where the
   [CPU reserve](#5-the-cpu-reserve-across-all-jobs) is in place.

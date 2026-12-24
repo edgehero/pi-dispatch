@@ -12,8 +12,9 @@
  *
  * WHAT IT KEEPS: in advise mode the whole plan as the project's proposal, which a person applies; in keep and drive mode
  * what applies alone (`applyRoadmapPlan`), written over the roadmap it read (a lost compare is `plan-stale`), and what
- * needs a person (into or out of Now, a drop, the goals) as the proposal's requests. Every outcome is the project's
- * `last`. Never throws: a fault inside is `plan-collect-error`, logged with no text.
+ * needs a person (into or out of Now, a drop, the goals) as the proposal's requests. In every mode the decisions its goal waits
+ * for (issue #1573), which a person answers and which move nothing: the update's list is the whole list, and an update that names none
+ * at all leaves the last one. Every outcome is the project's `last`. Never throws: a fault inside is `plan-collect-error`, logged with no text.
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -27,6 +28,10 @@ import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS, ROADMAP_ITEM
 export const ROADMAP_FILE = "roadmap.json";
 /** Every reason a refusal may carry: the run record's own list, so the two never drift. */
 export const ROADMAP_COLLECT_REASONS = ROADMAP_UPDATE_REASONS;
+
+/** How often the decisions of a kept update are tried while another write holds the roadmap, and how long apart. */
+const DECISION_TRIES = 5;
+const DECISION_PAUSE_MS = 300;
 
 /** A read that may have missed open items: a repository not read, or a read cut at a bound. */
 const INCOMPLETE_STATES = new Set(["unread", "skipped", "no-reader"]);
@@ -139,7 +144,7 @@ export function itemsToJudge(read, current) {
  * `readRoadmapItems` over the host's readers (read again here: an item closed since the snapshot is no longer one a plan
  * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs).
  */
-export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now(), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
@@ -166,6 +171,17 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			}
 			return { project, outcome, reason, ...extra };
 		};
+		// A person's edit may hold the lock for a moment; an update that asks something of a person is worth a few tries.
+		async function askDecisions(list) {
+			if (list === null) return;
+			let outcome = null;
+			for (let tries = 0; tries < DECISION_TRIES && (outcome === null || outcome === "busy"); tries += 1) {
+				if (tries > 0) await pause(DECISION_PAUSE_MS);
+				// The roadmap is kept already: decisions that cannot be written leave the last ones, and say nothing against the update.
+				outcome = await store.askDecisions(project, list, { jobId, now: at }).then((got) => got.outcome, () => "error");
+			}
+			if (outcome !== "applied") log("roadmap_decisions_unkept", { jobId, project, reason: outcome });
+		}
 		async function journalDrive({ project: p, entry, roadmap, id, read, settings }) {
 			try {
 				const drives = driveTriggers(p);
@@ -234,6 +250,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			if (mode === "advise") {
 				const kept = await store.setProposal(project, { basis: current ? roadmapId(current) : null, roadmap: parsed.plan.roadmap, goalsProposal: parsed.plan.goalsProposal, changes: applied.changes, at: new Date(at).toISOString(), jobId });
 				if (kept?.outcome === "busy") return await done("refused", "plan-busy");
+				await askDecisions(parsed.plan.decisions);
 				return await done("proposed", null, { proposed: applied.changes.length, requests: applied.requests.length });
 			}
 			// The log row names each change and its outcome (references, lanes and kinds, never a reason), for the tab's What changed.
@@ -246,6 +263,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const settled = applied.requests.length > 0 ? await store.setProposal(project, { basis: write.id, roadmap: null, requests: applied.requests, changes: applied.changes.filter((c) => c.outcome === "request"), at: new Date(at).toISOString(), jobId }) : await store.clearProposal(project);
 			// A person's edit held the lock: the roadmap is kept, and the requests wait for the next update.
 			if (settled?.outcome === "busy") log("roadmap_proposal_busy", { jobId, project });
+			await askDecisions(parsed.plan.decisions);
 			// Drive mode's shadow: what drive would start on the roadmap just kept, journaled; nothing starts here.
 			if (settings.mode === "drive" && driveStore) await journalDrive({ project, entry, roadmap: applied.roadmap, id: write.id, read, settings });
 			return await done("applied", null, { id: write.id, ...counts });

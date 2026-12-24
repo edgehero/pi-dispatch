@@ -11,16 +11,17 @@ import { COUNCIL_RECORD_DAYS, councilSettingsView } from "../../council-settings
 import { COUNCIL_KINDS, COUNCIL_MODE_WORDS, minutesOf, usdOf } from "../../council-words.mjs";
 import { listed } from "../../words.mjs";
 import { councilKindField, councilMemberField } from "../council-actions.mjs";
-import { councilHref, councilRefText } from "../council-part.mjs";
+import { barWords, shadowedBy } from "../../council-door.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { councilHref, councilRefText, saidNoText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { markHtml } from "../needs-you.mjs";
-import { changesOffered, moneyHtml, plural } from "./common.mjs";
+import { changesOffered, clockHtml, moneyHtml, plural } from "./common.mjs";
 
 /** The card's own words, for its ledger. `{you}` and `{project}` are filled in for who reads them. */
 export const COUNCIL_SETTINGS_WORDS = Object.freeze({
   title: "Council",
-  modes: "Shadow: it records what it would settle, and you decide. Advise: its vote marks the recommended choice. Decide is in a later release.",
+  modes: "Shadow: it records what it would settle, and you decide. Advise: its vote marks the recommended choice. Decide: it settles what it may, once you let it.",
   members: "Its members",
   add: "Add a member",
   addSub: "2 to 5",
@@ -39,6 +40,8 @@ export const COUNCIL_SETTINGS_WORDS = Object.freeze({
   draft: "Ask pi to draft them",
   atOnce: "Turning the council off applies at once, with Undo, and so does a change that only sends you more. One that also starts its record again or ends a vote asks first, as anything else does.",
   decide: "Let the council decide",
+  back: "Back to shadow",
+  backNote: "Back to shadow needs no Confirm, and holds for every request it has not settled yet.",
   record: "Shadow record",
   counts: `Agreed counts this council's settings only; the others count ${COUNCIL_RECORD_DAYS} days.`,
   knows: "What it knows",
@@ -69,7 +72,7 @@ const datalist = (id, refs) => html`<datalist id="${id}">${refs.map((ref) => htm
 function formHtml(v, m) {
   const { form } = m;
   const choices = v.data?.councilChoices ?? {};
-  const modes = [...Object.entries(COUNCIL_MODE_WORDS).map(([value, [word]]) => ({ value, word, on: m.mode === value })), { value: "decide", word: "Decide", off: true }];
+  const modes = Object.entries(COUNCIL_MODE_WORDS).map(([value, [word]]) => ({ value, word, on: m.mode === value, off: value === "decide" }));
   const blank = { role: "", model: "", looksFor: null };
   const dollars = (name, value, label) => html`<span>$</span>${box({ name, value, label: `${label}, in dollars`, cls: " cst-n", max: 12, mode: "decimal" })}`;
   const may = (kind) => html`<li class="setr"><span><b>${kind.label}</b><small>${kind.what}</small></span><label class="wf-sw"><input type="checkbox" name="${councilKindField(kind.word)}" aria-label="${kind.label}"${m.may.includes(kind.word) ? html` checked` : null}></label></li>`;
@@ -119,20 +122,35 @@ function factsHtml(v, m, person) {
   ])}`;
 }
 
-/** What is left to the bar, in words: how many more, whether one of them may still differ, and what a full record came to. */
-function barWords({ requests, agreed, met }) {
-  const left = COUNCIL_BAR.requests - requests;
-  if (left === 0) return met ? "its record meets the bar." : `${agreed} of its newest ${requests} agreed, and ${COUNCIL_BAR.agreed} have to.`;
-  const may = agreed + left - COUNCIL_BAR.agreed;
-  return `${plural(left, "more request")} to go.${may > 0 ? "" : may < 0 ? " Too many differed, so it takes newer ones." : left === 1 ? " The next one has to agree." : " All of them have to agree."}`;
-}
-
-/** How far the shadow record is from what a person needs before a council may decide: the worker's one reading of it (`councilBar`). The opening itself is another release's. */
-function barHtml(r, m, person) {
-  if (r === null || r.unread) return null;
-  const { requests, agreed } = r.bar;
+/** Why one whose file says decide does not (`shadowedBy`), as its tile is called. */
+const SHADOWED = Object.freeze({ itself: "Back in shadow by itself", changed: "Another council by now", person: "Its switch is off", file: "Decide in the file, without your switch" });
+/**
+ * Whether the council decides, and the one press that goes there (issue #1241): how far its record is, what is in the way of it, how it stands while it decides with
+ * the way back, and why it is back in shadow by itself. `stands` and `door` are what the confirm judges too (`council-door.mjs`).
+ */
+function decideHtml(v, m, person) {
+  const stands = v.data?.councilStands ?? null;
+  if (m.mode === "off") return null;
+  const tile = (mark, title, body, acts = null) => html`<article class="stt">${ui.mark(mark)}<div><b>${title}</b>${body}${acts}</div></article>`;
+  const act = (form) => (m.form ? html`<div class="tk__acts" data-slot-here>${form}</div>` : null);
+  const hidden = [["project", m.project]];
+  const back = act(ui.actForm({ action: "council-decide-off", hidden, label: W.back, icon: "rerun", atOnce: true }));
+  if (stands === null) return html`${h4(W.decide)}${note("How its councils did could not be read (is Valkey reachable?), so nothing is settled, and this cannot be changed now.")}`;
+  const { bar } = stands;
+  if (stands.mode === "decide") {
+    const by = stands.since.by !== null && v.role === "operator" ? `, by ${stands.since.by}` : "";
+    return html`${h4(W.decide)}${tile("ready", "Deciding", html`<p>Since ${clockHtml(stands.since.at, v.now)}${by}. It settled ${plural(stands.lately, "request")} in the last 24 hours, of the ${stands.of} it may, and sent ${person} ${stands.week.sent} this week. ${bar.agreed} of its newest ${bar.requests} agreed; at ${COUNCIL_BAR.agreed - 1} it is back in shadow by itself.</p>`, html`${back}${m.form ? html`<p>${W.backNote}</p>` : null}`)}`;
+  }
+  const since = m.mode === "decide" ? shadowedBy(stands, person) : null;
+  const told = since === null ? null : tile("fix", SHADOWED[since.by], html`<p>${stands.ended !== null && since.by !== "file" ? html`${clockHtml(stands.ended.at, v.now)}: ` : null}${since.text}${since.by === "itself" || since.by === "changed" ? `. Every request comes to ${person} again, and ${person === "you" ? "you let" : "a person lets"} it decide again once it meets the bar.` : ", so it works as shadow."}</p>`);
+  const door = v.data?.councilDoor ?? [];
+  const open = door.length === 0;
   const of = COUNCIL_BAR.requests;
-  return html`${h4(W.decide)}<div class="tk__prog">${ui.meter({ value: requests, max: of, label: `${requests} of the ${of} requests it needs`, status: "idle", height: 8 })}<small>${requests < of ? `${requests} of ${of} requests` : `its newest ${of} requests`}, ${agreed} agreed</small></div><p class="wf-say"><span><b>Closed: ${barWords(r.bar)}</b> A later release opens it, once ${COUNCIL_BAR.agreed} of the newest ${of} requests it would have settled are what ${person} chose.${m.mode === "shadow" ? "" : " Only a council in shadow records what it would have settled."}</span></p>`;
+  const others = door.filter((d) => d.why !== "bar");
+  // The way to what is in the way of it, beside its words wherever they stand.
+  const wayTo = (d) => html`${d.upgrade && m.form ? html` <a class="link" href="${hrefOf("updates")}">Upgrade</a>` : null}${d.triggers ? html` ${d.triggers.slice(0, 4).map((t, n) => html`${n === 0 ? null : ", "}<a class="link" href="${hrefOf("trigger", { index: t.index })}">Open ${t.name}</a>`)}` : null}`;
+  const press = open ? ui.actForm({ action: "council-decide-on", hidden, label: W.decide, icon: null }) : html`<button class="btn btn--sm" type="button" disabled>${W.decide}</button>`;
+  return html`${h4(W.decide)}${told}<div class="tk__prog">${ui.meter({ value: bar.requests, max: of, label: `${bar.requests} of the ${of} requests it needs`, status: bar.met ? "ok" : "idle", height: 8 })}<small>${bar.requests < of ? `${bar.requests} of ${of} requests` : `its newest ${of} requests`}, ${bar.agreed} agreed</small></div><p class="wf-say"><span><b>${open ? "Open: " : "Closed: "}${open ? barWords(bar) : door[0].why === "bar" ? barWords(bar) : `${door[0].text}.`}</b>${open ? null : wayTo(door[0])} ${open ? `${bar.agreed} of the newest ${of} requests it would have settled are what ${person} chose.` : `It opens once ${COUNCIL_BAR.agreed} of the newest ${of} requests it would have settled are what ${person} chose. The same question asked again counts once.`}${m.mode === "advise" ? " Only a council in shadow records what it would have settled." : ""}</span></p>${others.filter((d) => d !== door[0]).map((d) => html`<p class="wf-say">${ui.mark("fix")} <span>${d.text}.${wayTo(d)}</span></p>`)}${act(press)}`;
 }
 
 function recordHtml(r, v, person) {
@@ -141,7 +159,7 @@ function recordHtml(r, v, person) {
   const why = r.why.map((word) => SENT_WORDS[word] ?? word);
   const floor = r.atLeast ? "at least " : "";
   const stat = (label, value, small) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b><small>${small}</small></div>`;
-  const miss = (x) => html`<a class="link" href="${councilHref(v.data.projectView.id, x.id)}">${councilRefText(x)}</a>${x.would !== null && x.chose !== null ? `. It would have chosen "${x.would}"; ${person} chose "${x.chose}"` : ""}`;
+  const miss = (x) => html`<a class="link" href="${councilHref(v.data.projectView.id, x.id)}">${councilRefText(x)}</a>${x.ended !== null && x.ended !== undefined ? `. It settled it${x.would === null ? "" : ` as "${x.would}"`}; ${person} ${saidNoText({ person: { ended: x.ended } })}` : x.would !== null && x.chose !== null ? `. It would have chosen "${x.would}"; ${person} chose "${x.chose}"` : ""}`;
   return fold(W.record, html`${plural(would, "request")} it would have settled, ${agreed} agreed; ${moneyHtml(r.costMicros)} in ${COUNCIL_RECORD_DAYS} days`, html`<div class="wf-stats">${stat("Agreed", `${agreed} of ${would}`, `${person} chose what it would have`)}${stat(`Came to ${person}`, r.sent, why.length > 0 ? why.join(", ") : "none on its own merits")}${stat("Councils", `${floor}${r.councils}`, html`${COUNCIL_RECORD_DAYS} days, ${moneyHtml(r.costMicros)}`)}</div><p class="wf-sys__l">${W.counts}</p>${misses.length === 0 ? null : html`<p>${misses.length + more === 1 ? "The miss" : `The ${misses.length + more} misses`}: ${misses.map((x, i) => html`${i === 0 ? "" : "; "}${miss(x)}`)}${more > 0 ? `; and ${more} more` : ""}.</p>`}${r.unreadable > 0 ? html`<p>${plural(r.unreadable, "record")} could not be read, or a later release wrote ${r.unreadable === 1 ? "it" : "them"}.</p>` : null}`, would > 0);
 }
 
@@ -154,7 +172,7 @@ function knowsHtml(r, v, person) {
   return fold(W.knows, operator ? W.knowsSub : "the project and who decides", html`<ul class="wf-next">${item("folder", `About ${v.data.projectView.id}`, `AGENTS.md and README.md at each run's base, ${said}, and ${earlier}`)}${item("eye", operator ? "About you" : "About who decides", `the decision notes, and what ${person} chose on similar requests`)}</ul>`);
 }
 
-const floorHtml = () => fold(W.floor, W.floorSub, html`<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation's declared cap, and a gate pi-dispatch cannot enforce.</li><li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>`);
+const floorHtml = () => fold(W.floor, W.floorSub, html`<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation's declared cap, and a gate pi-dispatch cannot enforce.</li><li>A request with no named choices, or one a member flags.</li><li>What a person answered on the task before, and how a task ends.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>`);
 
 /** The panel. An agent's page draws none: its copy of a project has no council in it, by rule. */
 export function projectCouncil(v) {
@@ -163,5 +181,5 @@ export function projectCouncil(v) {
   const m = councilSettingsView({ project: p.id, council: p.council ?? null, role: v.role, acts: changesOffered(v) });
   const person = v.role === "operator" ? "you" : "a person";
   const record = v.data?.councilRecord ?? null;
-  return html`<div class="wf-card"><div class="wf-card__h"><h2>${W.title}</h2>${m.mode === "off" && m.form && !m.none ? html`<span class="wf-card__sub">off: every request comes straight to you</span>` : null}</div>${typeof v.data?.councilNoStart === "string" ? html`<p class="wf-say">${markHtml("fix")} <span>${v.data.councilNoStart}.</span></p>` : null}${!m.form ? factsHtml(v, m, person) : m.none ? html`${noneHtml(m, person)}${fold(W.give, W.giveSub, formHtml(v, m))}` : formHtml(v, m)}${m.none ? null : html`${barHtml(record, m, person)}${recordHtml(record, v, person)}${knowsHtml(record, v, person)}`}${m.none && !m.form ? null : floorHtml()}</div>`;
+  return html`<div class="wf-card"><div class="wf-card__h"><h2>${W.title}</h2>${m.mode === "off" && m.form && !m.none ? html`<span class="wf-card__sub">off: every request comes straight to you</span>` : null}</div>${typeof v.data?.councilNoStart === "string" ? html`<p class="wf-say">${ui.mark("fix")} <span>${v.data.councilNoStart}.</span></p>` : null}${!m.form ? factsHtml(v, m, person) : m.none ? html`${noneHtml(m, person)}${fold(W.give, W.giveSub, formHtml(v, m))}` : formHtml(v, m)}${m.none ? null : html`${decideHtml(v, m, person)}${recordHtml(record, v, person)}${knowsHtml(record, v, person)}`}${m.none && !m.form ? null : floorHtml()}</div>`;
 }

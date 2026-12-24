@@ -27,7 +27,7 @@ test("github: labels, title and body from the issue view, which serves a pull re
 		if (params.issue_number === 404) throw Object.assign(new Error("Not Found"), { status: 404 });
 		return { data: { title: "Fresh", body: null, labels: [{ name: "pi-fix" }, "pi:after:2026-12-01", { color: "red" }] } };
 	} }) });
-	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 7 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Fresh", body: "", state: "open", closedAt: null });
+	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 7 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Fresh", body: "", state: null, closedAt: null });
 	assert.equal(calls[0].route, "GET /repos/{owner}/{repo}/issues/{issue_number}");
 	assert.deepEqual(calls[0].params, { owner: "acme", repo: "web", issue_number: 7 });
 	await assert.rejects(host.readItem({ repo: "acme/web" }, { type: "issue", number: 404 }, "tok"), (e) => e.status === 404);
@@ -41,8 +41,8 @@ test("gitlab: the issue or the merge request from its own collection, `labels` a
 		"https://gl.test/api/v4/projects/41/issues/8": { status: 502, body: {} },
 	});
 	const host = makeGitLabHost({ apiUrl: "https://gl.test", fetchFn });
-	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "issue", number: 5 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Issue", body: "text", state: "open", closedAt: null });
-	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "pull_request", number: 5 }, "tok"), { labels: [], title: "MR", body: "", state: "open", closedAt: null });
+	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "issue", number: 5 }, "tok"), { labels: ["pi-fix", "pi:after:2026-12-01"], title: "Issue", body: "text", state: null, closedAt: null });
+	assert.deepEqual(await host.readItem({ projectId: 41 }, { type: "pull_request", number: 5 }, "tok"), { labels: [], title: "MR", body: "", state: null, closedAt: null });
 	await assert.rejects(host.readItem({ projectId: 41 }, { type: "issue", number: 9 }, "tok"), (e) => e.status === 404);
 	await assert.rejects(host.readItem({ projectId: 41 }, { type: "issue", number: 8 }, "tok"), (e) => e.status === 502);
 	assert.deepEqual(asked.slice(0, 2), ["https://gl.test/api/v4/projects/41/issues/5", "https://gl.test/api/v4/projects/41/merge_requests/5"]);
@@ -54,7 +54,7 @@ test("forgejo: the issue view for an issue and a pull request alike, labels by n
 		"https://fj.test/api/v1/repos/acme/web/issues/4": { status: 404, body: {} },
 	});
 	const host = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn });
-	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 3 }, "tok"), { labels: ["pi:after:2026-12-01T08:00Z"], title: "T", body: "B", state: "open", closedAt: null });
+	assert.deepEqual(await host.readItem({ repo: "acme/web" }, { type: "pull_request", number: 3 }, "tok"), { labels: ["pi:after:2026-12-01T08:00Z"], title: "T", body: "B", state: null, closedAt: null });
 	await assert.rejects(host.readItem({ repo: "acme/web" }, { type: "issue", number: 4 }, "tok"), (e) => e.status === 404);
 });
 
@@ -79,7 +79,7 @@ test("github and forgejo: closed, and merged for a pull request, from the issue 
 	const answers = { 1: { state: "closed", pull_request: { merged_at: "2026-11-28T10:00:00Z" } }, 2: { state: "closed", pull_request: { merged_at: null } }, 3: { state: "closed" }, 4: { state: "open" }, 5: {} };
 	const gh = makeGitHubHost({ octokitFor: () => ({ request: async (_route, params) => ({ data: { title: "t", body: "b", labels: [], ...answers[params.issue_number] } }) }) });
 	const ghState = async (number) => (await gh.readItem({ repo: "acme/web" }, { type: "pull_request", number }, "tok")).state;
-	assert.deepEqual([await ghState(1), await ghState(2), await ghState(3), await ghState(4), await ghState(5)], ["merged", "closed", "closed", "open", "open"]);
+	assert.deepEqual([await ghState(1), await ghState(2), await ghState(3), await ghState(4), await ghState(5)], ["merged", "closed", "closed", "open", null], "an answer that says no state is not open, and not closed (issue #1241)");
 
 	const { fetchFn: fjFetch } = stubFetch({
 		"https://fj.test/api/v1/repos/acme/web/issues/1": { status: 200, body: { state: "closed", pull_request: { merged: true } } },

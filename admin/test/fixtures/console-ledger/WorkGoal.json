@@ -1,7 +1,7 @@
 {
   "card": "WorkGoal",
   "pr": 1310,
-  "words": "06e9a95601fde47e93a210965263715dcca0de810dc966309023bb34669a5497",
+  "words": "c52f525a8f9c91e53d09c762eb89fe3839bf2960e995abdeb8d47bf7ec64c8e7",
   "elements": [
     {"el":"p-wg-dialog","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator","panels/task-new-goal-drive.operator"],"shows":["id=\"p-wg-dialog\"","1 · The goal","A goal, as several tasks"],"reason":"New task's dialog, its second tab, drawn once with the page so no live update takes a field a person is writing in; the page's one live panel, What happens (p-wn-next), stands inside it"},
     {"el":"p-wg-place","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator"],"shows":["id=\"p-wg-place\"","Where its tasks go","so there is room for 2"],"reason":"drawn under the goal in the dialog; the browser script says it again as rows come and go"},

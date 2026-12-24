@@ -380,7 +380,7 @@ test("accepted human approval decisions are touches even when the later continua
 });
 
 test("terminal approval wait facts have a closed vocabulary separate from all six human causes", () => {
-	assert.deepEqual(WAIT_END_REASONS, ["approval-expired", "approval-policy-changed"]);
+	assert.deepEqual(WAIT_END_REASONS, ["approval-expired", "approval-policy-changed", "council-settled"]);
 	assert.equal(TOUCH_CAUSES.length, 6);
 	const event = cleanTouch({ type: "wait-end", reason: "approval-expired", runId: "parked", at: AT, nonce: "request", text: "private answer" });
 	assert.equal(event.reason, "approval-expired");
@@ -627,14 +627,20 @@ test("a person ends a request whose decision's job is gone, and never one whose 
 	assert.equal((await waiting.store.expire(waiting.requestId)).request.state, "decided");
 	assert.deepEqual(await waiting.store.taken((await waiting.store.read(waiting.requestId)).request), { ok: true, taker: null, gone: false });
 	assert.deepEqual(await waiting.end(), { refused: "approval-policy-current" });
-	// Nor is one a council decided (issue #1240, a later release's): its decision names the council and no job that carries it
-	// out, so it is not called lost before one takes it. Once a job did, that job is the taker, whoever decided.
-	const voted = await parkedRequest(t);
+	// One a council decided (issue #1241) names the council and no job that carries it out, so it is not called lost before one takes it. But no
+	// person chose that answer, so a person may end it at any time until its run has it. Once a job did, that job is the taker, whoever decided.
 	const council = { state: "decided", decision: { decisionId: "council-1", decision: "approved", actor: { kind: "council", id: "c".repeat(64) }, text: "", at: AT } };
-	const at = `run:approval:request:${voted.requestId}`;
-	await voted.redis.set(at, JSON.stringify({ ...JSON.parse(await voted.redis.get(at)), ...council }));
+	const votedRequest = async () => {
+		const p = await parkedRequest(t);
+		const at = `run:approval:request:${p.requestId}`;
+		await p.redis.set(at, JSON.stringify({ ...JSON.parse(await p.redis.get(at)), ...council }));
+		return p;
+	};
+	const early = await votedRequest();
+	const ended = await early.end();
+	assert.deepEqual([ended.ok, ended.request.state, ended.request.decision.actor], [true, "finished", council.decision.actor]);
+	const voted = await votedRequest();
 	assert.deepEqual(await voted.store.taken((await voted.store.read(voted.requestId)).request), { ok: true, taker: null, gone: false });
-	assert.deepEqual(await voted.end(), { refused: "approval-policy-current" });
 	assert.deepEqual(await voted.store.release({ requestId: voted.requestId, taker: "council-1", jobId: "x" }), { refused: "not-claimed" }, "nor by the step itself");
 	const gone = await voted.job("gh-council-run");
 	assert.equal((await voted.store.claim({ requestId: voted.requestId, jobId: "gh-council-run" })).ok, true);

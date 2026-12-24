@@ -121,7 +121,15 @@ function parkedLink(item) {
   const short = shortItem(item.item);
   const names = [short, nameOf(item.run), nameOf(item.resident)].filter((n) => n !== null);
   if (names.length === 0 || !["run", "resident"].includes(pageNameOf(item.page))) return null;
-  return { says: names, label: `${item.kind === "approval" ? "Decide" : "Answer"} ${names[0]}`, href: item.page, primary: true };
+  // Issue #1571: a change to a protected file is read and approved on its own page alone, so its button only opens it.
+  const verb = item.needs === "change" ? "Open" : item.kind === "approval" ? "Decide" : "Answer";
+  return { says: names, label: `${verb} ${names[0]}`, href: item.page, primary: true };
+}
+
+/** Issue #1573: the decisions a project's goal waits for, as `Open <project>'s decisions`. A person takes one on the roadmap; no answer of the chat's does. */
+function decisionLink(row) {
+  const project = isObject(row) && (row.unread === true || row.open > 0) ? nameOf(row.project) : null;
+  return project === null ? null : { says: [project], label: `Open ${project}'s decisions`, href: `${hrefOf("project-roadmap", { id: project })}#p-wrm-decisions`, primary: true };
 }
 
 /** What a read lists besides, as `Open <name>`: each row's own name, and the address its answer gives or the page of that kind. */
@@ -150,7 +158,7 @@ export function answerLinks(message) {
     if (part.state !== "output-available" || !isObject(part.output) || typeof name !== "string") continue;
     // An answer that holds text from outside comes wrapped, with its note (`chat-service.mjs`): its ids and addresses are the console's still.
     const out = part.output.outside === true && isObject(part.output.data) ? part.output.data : part.output;
-    if (name === "dispatch_parked") found.push(...(Array.isArray(out.items) ? out.items : []).map(parkedLink));
+    if (name === "dispatch_parked") found.push(...(Array.isArray(out.items) ? out.items : []).map(parkedLink), ...(Array.isArray(out.goalDecisions?.rows) ? out.goalDecisions.rows : []).map(decisionLink));
     else found.push(...openLinks(name, out));
   }
   const links = found.filter((l) => l !== null && l.says.some((n) => says(text, n)));

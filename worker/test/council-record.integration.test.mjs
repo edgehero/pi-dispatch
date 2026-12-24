@@ -35,7 +35,7 @@ test("every key expires: a record and its text with the request, however often i
 		for (const key of [`r:${record.id}`, `t:${record.id}`]) { const left = await redis.pttl(`${prefix}${key}`); assert.ok(left > COUNCIL_KEPT_MS - 60_000 && left <= COUNCIL_KEPT_MS, key); }
 		await redis.pexpire(`${prefix}r:${record.id}`, 50_000);
 		await redis.pexpire(`${prefix}t:${record.id}`, 50_000);
-		await store.update(record.id, (r) => ({ record: { ...r, state: "voting" }, hold: 10, count: 1, day: "2026-12-13", text: TEXT, decision: { at: now, kind: "question", by: "person", choice: "per-key", ask: "x" } }));
+		await store.update(record.id, (r) => ({ record: { ...r, state: "voting" }, hold: 10, count: 1, day: "2026-12-13", text: TEXT, decisions: [{ at: now, kind: "question", by: "person", choice: "per-key", ask: "x" }] }));
 		const ttl = async (key) => redis.pttl(`${prefix}${key}`);
 		for (const key of [`r:${record.id}`, `t:${record.id}`]) assert.ok((await ttl(key)) > 0 && (await ttl(key)) <= 50_000, `${key} keeps the time it had`);
 		assert.ok((await ttl("day:api:2026-12-13")) > 2 * 86_400_000);
@@ -54,7 +54,7 @@ test("earlier decisions are trimmed as they are written, and one past its time i
 		const store = makeCouncilStore({ redis, prefix, now: () => now });
 		const record = recordOf({ at: now });
 		await store.open(record, TEXT);
-		const add = (at, ask) => store.update(record.id, (r) => ({ record: r, decision: { at, kind: "question", by: "person", choice: "per-key", ask } }));
+		const add = (at, ask) => store.update(record.id, (r) => ({ record: r, decisions: [{ at, kind: "question", by: "person", choice: "per-key", ask }] }));
 		await add(now - COUNCIL_DECISIONS_KEPT_MS - 1, "old");
 		assert.equal(await redis.zcard(`${prefix}d:api`), 0);
 		for (let i = 0; i < COUNCIL_DECISIONS_KEPT + 4; i++) await add(now - i, `a${i}`);

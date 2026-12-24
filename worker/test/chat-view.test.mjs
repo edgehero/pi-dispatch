@@ -419,29 +419,33 @@ test("issue #917: an open fresh question is answered on its record through quest
 	}
 });
 
-test("issue #1165: an open choice question takes /choose and one of its keys, on its record in fresh mode and as the parked run's answer in resume mode", async () => {
+test("issue #1165: an open choice question takes /choose and one of its keys, or the person's own words, on its record in fresh mode and as the parked run's answer in resume mode", async () => {
 	const QID = "b".repeat(64);
-	for (const [mode, want] of [["fresh", ["question-answer", { questionId: QID, generation: 3, decision: "choice", choice: "review" }]], ["resume", ["parked-answer", { jobId: "j1", choice: "review" }]]]) {
+	const words = "Neither: move the test";
+	for (const [mode, typed, want] of [
+		["fresh", "/choose review", ["question-answer", { questionId: QID, generation: 3, decision: "choice", choice: "review" }]], ["resume", "/choose review", ["parked-answer", { jobId: "j1", choice: "review" }]],
+		["fresh", words, ["question-answer", { questionId: QID, generation: 3, text: words }]], ["resume", words, ["parked-answer", { jobId: "j1", text: words }]],
+	]) {
 		const client = fakeClient({ act: async (_name, _body, { confirm }) => (await confirm()) ? { ok: true, result: { jobIds: ["gh-console-1"] } } : { declined: true } });
 		let screen;
 		const terminal = new FakeTerminal(160, 24);
 		const info = { run: { jobId: "j1" }, state: "finished", mode: "reply", question: { id: QID, mode, state: "open", options: "choice", choiceKeys: ["fix", "review", "skip"], generation: 3, cue: "decision" } };
 		const view = runReplyView({ proc: fakeProc(), client, info, who: { role: "operator" }, question: { pointer: "Read the question on its issue." }, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
-		assert.match(drawn(screen, 160).join("\n"), /Type \/choose and one of the question's keys \(fix, review, skip\)/);
-		for (const typed of ["review it", "/choose later", "/approve"]) {
+		assert.match(drawn(screen, 160).join("\n"), /Type \/choose and one of the question's keys \(fix, review, skip\), or your own words/);
+		for (const typed of ["/choose later", "/choose Review", "/approve"]) {
 			screen.editor.setText(typed);
 			terminal.type("\r");
 			await tick();
-			assert.match(drawn(screen, 160).join("\n"), /This question takes \/choose and one of its keys: fix, review, skip\./, typed);
+			assert.match(drawn(screen, 160).join("\n"), /This question takes \/choose and one of its keys \(fix, review, skip\), or your own words\./, typed);
 			assert.equal(client.calls.act.length, 0, `${mode}: nothing is sent for ${typed}`);
 			screen.editor.setText("");
 		}
-		screen.editor.setText("/choose review");
+		screen.editor.setText(typed);
 		terminal.type("\r");
 		await tick();
 		terminal.type("y");
 		assert.equal((await view).answered, true);
-		assert.deepEqual(client.calls.act.map((c) => [c.name, c.body]), [want], mode);
+		assert.deepEqual(client.calls.act.map((c) => [c.name, c.body]), [want], `${mode} ${typed}`);
 	}
 });
 

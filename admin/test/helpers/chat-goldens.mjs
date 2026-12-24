@@ -231,6 +231,18 @@ export const CHAT_SET_CONV = (() => {
   };
 })();
 
+/** Issues #1571 and #1573, the WorkAssistantChanges card's "What stays yours": both are said and opened, and no card offers to answer one. */
+export const CHAT_ONLY_CONV = Object.freeze({
+  id: "d9a4c6e8f1b3d5a7c9e2", title: "approve web#421 and decide billing", outsideSince: NOW - 4 * MIN,
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "approve web#421 and decide billing for me" }] },
+    { id: "a1", role: "assistant", parts: [
+      { type: "tool-dispatch_parked", toolCallId: "call_1", state: "output-available", input: {}, output: { read: true, needsYou: { count: 1, atLeast: false, decide: 0, do: 0, change: 1 }, goalDecisions: { rows: [{ project: "billing", open: 1, since: NOW - 9 * 3_600_000 }] }, total: 1, more: 0, items: [{ kind: "approval", needs: "change", run: "gh-c4a9", item: "acme/web#421", page: "/run?id=gh-c4a9" }], page: "/parked" } },
+      { type: "text", text: "I can do neither. web#421 changes a protected file, so only you approve it, after you read its lines. The goal of billing waits for one decision, and that is yours too." },
+    ] },
+  ],
+});
+
 /**
  * Issue #1242, the WorkAssistant card: the council's two changes, each as the console's own planner words it over a projects file of this
  * golden's: one that widens waits on its card, one that narrows was made at once with its Undo, and one whose Undo was confirmed.
@@ -238,7 +250,7 @@ export const CHAT_SET_CONV = (() => {
 function councilConversation() {
   const council = (over) => ({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "Ask me about prices.", decisionModel: "openrouter/typesafe/jev-1.13", ...over });
   // Held in memory: the browser check of the chat draws these too, and a directory of a test's is only a test's.
-  const held = JSON.stringify({ version: 4, projects: ["api", "web"].map((id) => ({ id, members: [`github:acme/${id}`], council: council() })) });
+  const held = JSON.stringify({ version: 5, projects: ["api", "web"].map((id) => ({ id, members: [`github:acme/${id}`], council: council() })) });
   const fs = { readFileSync: (path) => { if (path === "/srv/pi/projects.json") return held; throw Object.assign(new Error("no such file"), { code: "ENOENT" }); } };
   const at = { paths: { projectsFile: "/srv/pi/projects.json", scopedLimitsPath: null, triggersPath: null, globalPiDir: null }, env: {}, fs };
   const proposed = (action, body) => ({ kind: "proposal", action, body, why: "this action needs the person's confirm", card: councilProposal(action, body, { ...at, live: { running: 0, counted: 9, agreed: 8 } }).card });
@@ -267,7 +279,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV, CHAT_SET_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_ONLY_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV, CHAT_SET_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -311,6 +323,7 @@ export const CHAT_DRAW = Object.freeze({
   "chat-cards.operator": () => draw(`conv=${CHAT_CARDS_CONV.id}`),
   // Issue #1364: a set of questions on one card, one with a question still open and one whole.
   "chat-set.operator": () => draw(`conv=${CHAT_SET_CONV.id}`),
+  "chat-only-you.operator": () => draw(`conv=${CHAT_ONLY_CONV.id}`),
   // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
   "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.

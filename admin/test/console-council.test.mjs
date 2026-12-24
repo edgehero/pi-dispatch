@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import * as nodeFs from "node:fs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { repliesHere } from "../src/council-door.mjs";
+import { readTriggers } from "../src/read-model.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { councilEnded } from "@edgehero/pi-dispatch/council-end";
 import { COUNCIL_CLASSABLE, COUNCIL_FILE_MISSING, COUNCIL_KEPT_MS, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_CONDITIONS, COUNCIL_OUTCOMES, COUNCIL_STOPS } from "@edgehero/pi-dispatch/council-count";
@@ -10,10 +16,11 @@ import { agentCouncil, COUNCILS_KEPT_MS, COUNCILS_SHOWN, councilIdOfRow, council
 import { stateOf } from "../src/console/live.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { councilHref, councilLead, councilViewerText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
+import { COUNCIL_KEPT } from "../../worker/src/council-settle.mjs";
+import { councilHref, councilLead, councilViewerText, councilWhy, KEPT, keptText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
-import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+import { agreed, API_COUNCIL, AT_WORK, HEARD, LET_GO_ON, SETTLED_BY, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, DECIDING, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PERSONS, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
 
 // Issue #1240 (REQ-PROJECT-COUNCIL, REQ-CONSOLE-SECURITY (l)): a project's council page, who reads what of it, the one reader
 // behind it, `/api/state`'s and an agent's copy, and Decide now's plan and write.
@@ -35,7 +42,7 @@ test("the card's council, whole: what it judged, each vote and why, the seven co
   for (const words of [`“${ASK.ask}”`, "pi asked in gh-2f6a , on api#131", "Per API key per-key each key gets its own limit; matches how keys are billed", "Priority blocking", "The request 2 blocks, 2 choices, 3 details, 2 images, 3 links", "Classed as a product decision, 0.81; a convention 0.12, a how-to 0.04. The least sure of three readings: the question"]) assert.ok(request.includes(words), `${words} in ${request}`);
   const votes = said(html, "p-wco-votes");
   for (const words of ["risk claude-opus-5-5 Per API key Per API key likely enough context $0.031", "maintainer gpt-5.2 Per account Per account unsure enough context $0.018", "cost claude-haiku-5-5 Per account Per API key likely enough context $0.004", "cost: Per API key the council · likely Per key is 40 lines in this run. Per account is a second pull request. In round 1, Per account: One counter per account is the smaller change.", "In round 2 each member saw the others' first votes and reasons"]) assert.ok(votes.includes(words), `${words} in ${votes}`);
-  assert.equal([...panel(html, "p-wco-votes").matchAll(/<details class="wf-fold"( open)?>/g)].map(([, open]) => Boolean(open)).join(), "true,false,false", "the first reason open");
+  assert.equal([...panel(html, "p-wco-votes").matchAll(/<details class="wf-fold"( open)?>/g)].map(([, open]) => Boolean(open)).join(), "true,false,false,false", "the first reason open, and what each said the request is after them");
   const count = said(html, "p-wco-count");
   for (const words of ["Every member answered 3 of 3, in 2 rounds and 2m 40s", "Inside its caps $0.05 of $0.30 ; api today $0.41 of $3.00", "Enough context all 3 said yes; api has notes and they read 23 earlier decisions, of the 5 it needs", "Not flagged no member found instructions in the request", "Not on the floor not security, no money, and it has named choices", "Not all agree 2 of 3 chose Per API key; the maintainer chose Per account, unsure", "Outside the mandate a product decision; api's council may not decide those", "So it goes to you , with the council's lean: Per API key.", "Worker code counts, never a model. api's council is in shadow, so a settled vote would have come to you too."]) assert.ok(count.includes(words), `${words} in ${count}`);
   assert.deepEqual([...panel(html, "p-wco-count").matchAll(/<li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-([a-z]+)">/g)].map((m) => m[1]), ["done", "done", "done", "done", "done", "refused", "refused"]);
@@ -209,7 +216,7 @@ test("a council of another project, one that is gone, one a later release wrote 
   const other = await drawCouncil({ councils: [], run: CARD().record.id, redis, status: 404 });
   assert.ok(text(other).includes("No council with this id") && other.includes('href="/projects/api/council"'), "with its way back");
   await drawCouncil({ councils: [], run: hex("nothing"), status: 404 });
-  redis.strings.set(`council:r:${hex("later")}`, JSON.stringify({ v: 2, id: hex("later") }));
+  redis.strings.set(`council:r:${hex("later")}`, JSON.stringify({ v: 3, id: hex("later") }));
   assert.ok(said(await drawCouncil({ councils: [], run: hex("later"), redis }), "p-wco-request").includes("A newer release of pi-dispatch wrote this council's record"));
   const unread = { one: async () => { throw new Error("ECONNREFUSED"); }, ofProject: async () => { throw new Error("x"); } };
   for (const run of [CARD().record.id, null]) {
@@ -240,6 +247,8 @@ test("the project's latest: newest first and bounded, each with what it came to 
   assert.ok(text(await drawCouncil({ run: null, councils: [], council: null })).includes("api has no council Every request comes straight to you."));
   const off = await drawCouncil({ run: null, councils: [CARD()], council: { ...API_COUNCIL, mode: "off" }, role: "viewer" });
   assert.ok(text(off).includes("api has no council Every request comes straight to a person.") && text(off).includes("api#131"), "what it judged before is still there");
+  // Its file says decide, and the switch says whether it does; where that was not read, nobody says which (#1241).
+  for (const [stands, words] of [[{ mode: "decide" }, "decides · 3 members"], [{ mode: "shadow", why: "switch-off" }, "in shadow · 3 members"], [null, "set to decide · 3 members"]]) assert.ok(text(await drawCouncil({ run: null, councils: [CARD()], council: DECIDING, stands })).includes(words), words);
   // Where a person changes what the page says, they go to the project's own council settings (#1242); a viewer changes nothing.
   const SET = 'href="/projects/api/settings#p-proj-council"';
   assert.ok(!off.includes("#p-proj-council"), "a viewer turns nothing on");
@@ -321,7 +330,7 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   const gone = await at(null);
   assert.match((await gone.plan()).refusal, /^no council has this id any more/);
   assert.match((await gone.plan("nope")).refusal, /named by its own id/);
-  gone.redis.strings.set(`council:r:${gone.id}`, JSON.stringify({ v: 2, id: gone.id }));
+  gone.redis.strings.set(`council:r:${gone.id}`, JSON.stringify({ v: 3, id: gone.id }));
   assert.match((await gone.plan()).refusal, /newer release/);
   gone.redis.get = async () => { throw new Error("ETIMEDOUT"); };
   const unread = await gone.plan();
@@ -553,4 +562,68 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
   assert.ok(lanes.includes("Two issues wait for it.") && !lanes.includes(WHY), "the other's reason stands: which one was flagged is known here");
   const unread = await lanesOf({ reads: { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } } });
   assert.ok(unread.includes("api#170") && !unread.includes(WHY), "nor on a lane where the councils themselves did not answer and the count did");
+});
+
+test("what a council settled is told by what its run does now: steer or stop only while it works, cancel while it waits, and once it has ended what still counts (issue #1241)", async () => {
+  const over = (record) => ({ runById: async () => ({ record }) });
+  const tile = async (snapshot, given = {}) => said(await drawCouncil({ councils: [SETTLED_BY(given.record ?? {})], council: DECIDING, snapshot, ...given }), "p-wco-states");
+  const reply = 'or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline. A plain "no" there counts for nothing.';
+  assert.ok((await tile(AT_WORK)).includes(`Steer or stop its run ${reply}`));
+  const row = { jobId: LET_GO_ON, state: "waiting" };
+  assert.ok((await tile({ ...HEARD, waiting: { rows: [row] } })).includes(`Cancel its run ${reply}`));
+  // A run whose host was lost goes on under a name of its own, and its first job has a record already.
+  assert.ok((await tile({ ...HEARD, active: [{ jobId: `${LET_GO_ON}.r1`, host: "mini2" }] })).includes(`Steer or stop its run ${reply}`));
+  const ended = await tile(HEARD);
+  assert.ok(ended.includes('Its run has ended, so what it did stands. A reply on the issue by an owner, member or collaborator, with the comment phrase and /decline, still counts against the council, up to 35 days after it settled. A plain "no" there counts for nothing.'), ended);
+  assert.doesNotMatch(ended, /[Ss]teer|stop its run|close the issue/);
+  // Past those days, and with no comment trigger on its forge, no reply counts, and none is promised.
+  const late = await tile(HEARD, { record: { settled: { at: COUNCIL_NOW - COUNCIL_KEPT_MS - 1, runId: LET_GO_ON } } });
+  assert.match(late, /Its run has ended, so what it did stands\. /);
+  assert.doesNotMatch(late, /reply/i);
+  const other = { triggers: { triggers: [{ ...HEARD.triggers.triggers[0], forge: "gitlab" }] } };
+  assert.doesNotMatch(await tile(other), /A reply on the issue/);
+  assert.ok((await tile({ ...other, active: AT_WORK.active })).includes("Steer or stop its run or close the issue, and it counts against the council. No comment trigger hears a reply on the issue."));
+  // A run nobody could read is neither.
+  assert.ok((await tile(HEARD, { over: over(null) })).includes(`If its run has not ended, steer or stop it ${reply}`), await tile(HEARD, { over: over(null) }));
+  // Another word where the council itself declined.
+  assert.ok((await tile(AT_WORK, { record: { would: "decline" } })).includes("with the comment phrase and /approve."));
+});
+
+test("a local command's listener on the forge's comments takes no answer: the receiver drops the reply, and the comment, the pages and the Decide preview offer none (issue #1241)", async () => {
+  const triggersPath = join(tempDir("pd-1241-listener-"), "triggers.json");
+  const { reloadTriggers } = await import("../../receiver/src/config.mjs");
+  const { filter } = await import("../../receiver/src/filter.mjs");
+  const at = (entry) => {
+    const text = JSON.stringify({ version: 21, triggers: [entry] });
+    writeFileSync(triggersPath, text);
+    const cfg = {};
+    assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
+    const got = filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: "acme/api" }, issue: { number: 118, title: "T", body: "B", labels: [] }, comment: { body: "@pi /decline", author_association: "MEMBER" } }, cfg, 1, "d-1");
+    return { got, snapshot: { triggers: readTriggers({ triggersPath }) } };
+  };
+  const tile = async (snapshot) => said(await drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, snapshot: { ...snapshot, active: AT_WORK.active } }), "p-wco-states");
+  const local = at({ on: { type: "comment", forge: "github", id: "sweep", phrase: "@pi" }, run: { kind: "local", folder: "/srv/automation", command: "sweep", worker: "mini1" } });
+  assert.deepEqual([local.got.enqueue, local.got.reason], [false, "no-trigger-phrase"]);
+  assert.equal(local.snapshot.triggers.triggers[0].type, "comment");
+  assert.ok((await tile(local.snapshot)).includes("No comment trigger hears a reply on the issue.") && !(await tile(local.snapshot)).includes("So does a reply"));
+  assert.equal(repliesHere({ triggersPath, fs: nodeFs, members: ["github:acme/api"] }), "none");
+  const answers = at({ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } });
+  assert.equal(answers.got.enqueue, true);
+  assert.ok((await tile(answers.snapshot)).includes("So does a reply on the issue by an owner, member or collaborator"));
+  assert.equal(repliesHere({ triggersPath, fs: nodeFs, members: ["github:acme/api"] }), "all");
+});
+
+test("a question a person settled before and how a task ends are a person's: the council's page says which, and so does the request, and no member was asked (issue #1568)", async () => {
+  for (const [never, why] of [["settled-answer", "a person answered this before, and what a person settled only a person changes"], ["task-end", "it is how a task ends, which is always a person's"]]) {
+    const { record } = PERSONS(never);
+    assert.ok(said(await drawCouncil({ councils: [PERSONS(never)] }), "p-wco-states").includes(`Always a person's It never started: ${why}. It came straight to you, and nothing was spent.`), never);
+    assert.equal(councilWhy(record, { now: COUNCIL_NOW }), `api's council may not decide it: ${why}`);
+    // Too little to go on besides changes nothing of whose it is.
+    assert.ok(councilWhy({ ...record, outcomes: ["thin-context", "floor"] }, { now: COUNCIL_NOW }).endsWith(why));
+  }
+});
+
+test("every reason a deciding council keeps a request for has words on the page (issue #1241)", () => {
+  assert.deepEqual(Object.keys(KEPT).sort(), [...COUNCIL_KEPT].sort());
+  assert.equal(keptText({ why: "kept-ending" }), "how its task ends is a person's to say, or they said it");
 });

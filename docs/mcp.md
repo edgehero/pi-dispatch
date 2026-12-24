@@ -184,6 +184,10 @@ vendor did; if not, remove pi-dispatch in your account at the vendor. A job that
 that ends, and is then stopped. Signing in again with another account reaches a running job too, at its next token, and does
 not end the first account's access: sign out before it, or remove pi-dispatch there.
 
+**A sandbox that waits for an answer** ([questions](questions.md#a-sandbox-that-waits)) gets the server's current token before pi goes on,
+however long it waited. If nobody is signed in any more and its token has run out, the sandbox closes and your answer starts a new run,
+which is refused until somebody signs in: the answer is then given back and the question is open again.
+
 **When the vendor ends the access early**, for example because you removed pi-dispatch in your account there, this host only
 learns it at the next renewal. A job that starts before that ends as `mcp-unavailable`: sign in again.
 

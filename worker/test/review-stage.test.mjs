@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gateSubjectOf, makeMergeGate, MERGE_GATE_RECHECK_MS, MERGE_REVIEW_DEADLINE_MS, stageEntryOf } from "../src/merge-gate.mjs";
 import { makeMergeReview, mergeReviewJobId, reviewJobIdOf, reviewReferenceOf, reviewStoreKeyOf } from "../src/merge-review.mjs";
-import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
+import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
 import { markReviewMissedOn } from "./helpers/review-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -197,7 +197,14 @@ test("the review stage ends, buying nothing, for a moved head, a draft, another'
 		assert.deepEqual(await h.gate.check(s, 1), { outcome: null, why }, why);
 		assert.equal(h.reviews.length, 0, why);
 	};
-	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: "e".repeat(40), base: "main", authorId: 42, draft: false }) } }), "head-moved");
+	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: "e".repeat(40), base: "main", authorId: 42, draft: false }), branchTipOf: async () => "e".repeat(40) } }), "head-moved");
+	// Issue #1571: a pull request that is behind the branch is no moved head. It is looked at again, at most as long as its checks are waited for.
+	const lagging = (tip, now) => harness({ ...(now && { now }), reads: { findJobPullRequest: async () => ({ number: 5, head: "e".repeat(40), base: "main", authorId: 42, draft: false }), branchTipOf: async () => tip } });
+	const behind = lagging(SHA);
+	assert.deepEqual([await behind.gate.check(subject, 1), behind.reviews.length], [{ outcome: "waiting", step: 1 }, 0]);
+	assert.deepEqual([behind.queued.length, behind.queued[0].step, behind.queued[0].delayMs, behind.queued[0].subject.head], [1, "check-2", MERGE_GATE_RECHECK_MS, SHA]);
+	await ends(lagging(null), "head-moved");
+	await ends(lagging(SHA, Date.parse("2026-12-05T03:10:00Z") + REVIEW_CHECKS_WAIT_MINUTES * 60_000), "head-moved");
 	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: 42, draft: true }) } }), "draft");
 	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: 7, draft: false }) } }), "not-job-pull-request");
 	await ends(harness({ reads: { findJobPullRequest: async () => null } }), "no-pull-request");
@@ -251,7 +258,7 @@ test("under a grant the review comes after the checks: none is bought while they
 
 // -- the review job ---------------------------------------------------------------------------------------------------
 
-function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOptions = undefined, stopped = undefined, triggersPath: shared = null, finishOn = undefined, order = [] } = {}) {
+function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOptions = undefined, stopped = undefined, triggersPath: shared = null, finishOn = undefined, onYours = undefined, order = [] } = {}) {
 	const dir = tempDir("pi-review-job-");
 	const triggersPath = shared ?? join(dir, "triggers.json");
 	if (shared === null) writeFileSync(triggersPath, fileOf(entries));
@@ -268,6 +275,7 @@ function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOpti
 		...(ownOptions !== undefined && { ownOptions }),
 		...(stopped !== undefined && { stopped }),
 		...(finishOn !== undefined && { finishOn }),
+		...(onYours !== undefined && { onYours }),
 		enqueueStep: async (step, subject) => steps.push({ step, subject }),
 		mint: async () => "token",
 		onReview: (note) => { noted.push(note); order.push("noted"); },
@@ -648,9 +656,73 @@ test("issue #1568: a review of a task with a finish line is given it, judges by 
 	}
 });
 
+test("issue #1573: a review that may say a test is missing: the pipeline's goes back to pi with the rest, a person's is asked for once nothing does", async () => {
+	const prepare = async (capabilities, lines = []) => {
+		const h = reviewHarness({ finishOn: async () => ({ lines, digest: null, found: [] }) });
+		const data = (await h.runtime.resolve(stageRef())).data;
+		const jobDir = join(h.dir, "job");
+		mkdirSync(jobDir, { recursive: true });
+		const prepared = await h.runtime.prepare(data, { jobDir, capabilities });
+		return { prepared, input: JSON.parse(readFileSync(join(jobDir, "merge-review.json"), "utf8")), prompt: readFileSync(join(jobDir, "prompt.md"), "utf8") };
+	};
+	const ALL = ["mergeReview", REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY];
+	const WORD = /say in that finding's `test` whether the `pipeline` can run it or only a `person` can/;
+	for (const [capabilities, lines, input] of [[ALL, [], { version: 4, head: SHA, lines: 0 }], [ALL, ["It exports"], { version: 4, head: SHA, lines: 1 }], [ALL.slice(0, 3), ["It exports"], { version: 3, head: SHA, lines: 1 }], [["mergeReview", REVIEW_TESTS_CAPABILITY], [], { version: 1, head: SHA }]]) {
+		const got = await prepare(capabilities, lines);
+		assert.deepEqual([got.input, got.prepared.tests, WORD.test(got.prompt)], [input, input.version === 4, input.version === 4], JSON.stringify(capabilities));
+	}
+	const collect = async (verdict, { tests = true, finish = null, onYours } = {}) => {
+		const asked = [];
+		const h = reviewHarness({ onYours: async (seen) => { asked.push(seen); return onYours === undefined ? true : onYours(); } });
+		const data = (await h.runtime.resolve(stageRef())).data;
+		const outboxDir = join(h.dir, "outbox");
+		mkdirSync(outboxDir, { recursive: true });
+		writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ v: 4, head: SHA, ...verdict }));
+		const got = await h.runtime.collect({ job: data, prepared: { outboxDir, findings: true, tests, ...(finish ? { finish } : {}) }, completed: true });
+		return { ...h, asked, got, note: h.noted[0] };
+	};
+	const bug = { key: "late", line: "It does not say when." };
+	const pipe = { key: "no-unit", line: "No test covers the empty list.", test: "pipeline" };
+	const hand = { key: "button", line: "Press the button; hunter2hunter2.", test: "person" };
+	const both = await collect({ verdict: "reject", findings: [bug, pipe, hand] });
+	assert.deepEqual(both.got, { verdict: "reject", findings: 2 });
+	assert.deepEqual(both.note.findings, [bug, { key: "no-unit", line: pipe.line }], "what goes back to pi");
+	assert.deepEqual(both.note.tests, { missing: ["no-unit"], yours: [{ key: "button", line: "Press the button; [redacted]." }], asked: false });
+	assert.equal(both.asked.length, 0, "pi's round comes first, and what it pushes is what the person tries");
+	const mine = await collect({ verdict: "reject", findings: [hand] });
+	assert.deepEqual([mine.got, mine.note.findings, mine.note.tests.asked], [{ verdict: "reject", findings: 0 }, [], true]);
+	assert.deepEqual([mine.asked[0].yours, mine.asked[0].pullRequest, mine.asked[0].runId], [[{ key: "button", line: "Press the button; [redacted]." }], 5, mine.note.runId]);
+	for (const onYours of [() => false, () => { throw new Error("no"); }]) assert.equal((await collect({ verdict: "reject", findings: [hand] }, { onYours })).note.tests.asked, false, "a To do that does not stand is not said to");
+	const plain = await collect({ verdict: "approve", findings: [bug] });
+	assert.deepEqual([plain.got, plain.note.tests], [{ verdict: "approve", findings: 1 }, undefined]);
+	const listed = await collect({ verdict: "reject", findings: [{ ...hand, holds: "2" }, { ...pipe, holds: "1" }, { key: "beside", line: "Else.", holds: "outside" }] }, { finish: { lines: 2, digest: "d".repeat(64) } });
+	assert.deepEqual([listed.note.findings.map((f) => f.key), listed.note.judged.holds, listed.note.judged.outside.length], [["no-unit"], { button: "2", "no-unit": "1" }, 1], "both leave their line open");
+	// What its tool would never write is no verdict.
+	for (const [verdict, options] of [
+		[{ verdict: "approve", findings: [hand] }], [{ verdict: "approve", findings: [pipe] }], [{ verdict: "reject", findings: [{ ...bug, test: "nobody" }] }],
+		[{ verdict: "reject", findings: [{ ...hand, holds: "outside" }, { ...bug, holds: "1" }] }, { finish: { lines: 1, digest: null } }], [{ verdict: "reject", findings: [hand] }, { tests: false }],
+		[{ v: 2, verdict: "reject", findings: [bug] }], [{ v: 3, verdict: "reject", findings: [{ ...bug, holds: "1" }] }, { finish: { lines: 1, digest: null } }],
+	]) assert.deepEqual((await collect(verdict, options)).got, { verdict: null }, JSON.stringify(verdict));
+});
+
 test("the worker hands the review its own redactor, so a line of a finding loses this host's secrets", () => {
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	const block = start.slice(start.indexOf("mergeReview = makeMergeReview({"), start.indexOf("});", start.indexOf("mergeReview = makeMergeReview({")));
 	assert.match(block, /\n\t\tonReview: reviewNote,\n\t\tredact: publishRedactor\(secretValuesIn\(env\)\),\n/);
 });
 
+
+test("each word the worker asks a review by is one the image of this release declares and proves", () => {
+	const read = (path) => readFileSync(new URL(`../../image/${path}`, import.meta.url), "utf8");
+	const declared = /LABEL dev\.pi-dispatch\.capabilities="([^"]+)"/.exec(read("Dockerfile"))[1].split(",");
+	for (const word of [REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY]) {
+		assert.ok(declared.includes(word), word);
+		assert.ok(read("verify-image.sh").includes(`\t\t\t${word})\n`), `${word} has a proof`);
+	}
+});
+
+test("a review of an automation's own is asked for what a run pushed before it asked something, which merges nothing", async () => {
+	const h = harness();
+	await h.gate.afterRun({ job: labelJob, record: record({ reason: "awaiting-input" }) });
+	assert.equal(h.queued[0].subject.clean, true, "a grant's look says run-waits there (merge-waits.test.mjs)");
+});

@@ -8,11 +8,11 @@ import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
-import { END_WORDS, endChoiceText, endTagText } from "../src/console/task-end-part.mjs";
+import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../src/console/task-end-part.mjs";
 import * as rm from "../src/read-model.mjs";
 import { agentWorkRecord, workShown } from "../src/work-view.mjs";
 import * as plans from "../src/write-plans.mjs";
-import { END_DRAW, END_ITEM, endTask } from "./helpers/end-goldens.mjs";
+import { END_DRAW, END_ITEM, END_VERDICT, endTask } from "./helpers/end-goldens.mjs";
 import { FINISH } from "./helpers/finish-goldens.mjs";
 import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
@@ -70,6 +70,14 @@ test("the question offers what can still be done, suggests by the worker's rule,
   }
 });
 
+test("issue #1573: Merge it now says that a test only a person can do becomes an issue too", async () => {
+  assert.match(text(panel(await endTask({ verdict: { ...END_VERDICT, yours: 1 } }), "p-wt-ask")), /, and one for the open test for a person\./);
+  const body = (over) => text(String(taskEndBody({ item: "github:acme/web#538", f: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3 }, rounds: [], n: 1, red: false, conflict: false, spentMicros: null, limitText: null, forge: "GitHub", lead: "Stopped.", detail: null, fold: null, finish: null, acts: true, viewer: false, ...over })));
+  assert.doesNotMatch(body({}), /for a person/);
+  assert.match(body({ yours: 1 }), /pi-dispatch opens an issue for the finding, and one for the open test for a person\./);
+  assert.match(body({ yours: 2, n: 2, red: true, f: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3 } }), /Its failed checks stay failed until someone fixes them\. pi-dispatch opens an issue for each open test for a person\./);
+});
+
 test("a viewer reads the rounds and that a person decides, and a console that takes no changes offers none", async () => {
   const viewer = await askOf("task-end.viewer");
   assert.match(text(viewer), /found the same 3 things again on its pull request\. Round 1 3 findings went back to pi\. \$0\.42 .*A person decides how it ends\./);
@@ -81,7 +89,7 @@ test("a viewer reads the rounds and that a person decides, and a console that ta
 test("after it nobody is asked: a round to come, one that left something, ready as it is, closing and refused each say so", async () => {
   const asked = await END_DRAW["task-end-asked.operator"]();
   assert.match(text(panel(asked, "p-wt-states")), /Its last round is asked for A person ended this task: Make it smaller\. The next look at its pull request sends it\. If something else is pushed first, or an hour passes, it asks again how it ends\. Stop following/);
-  assert.match(text(panel(asked, "p-wt-ask")), /In line Goes back to pi for its last round in a few minutes/);
+  assert.match(text(panel(asked, "p-wtc-chain")), /Build now: in line .*Goes back to pi for its last round in a few minutes/);
   const left = await askOf("task-end-left.operator");
   assert.match(text(left), /Yours to finish.*Its last round is over: 3 findings are left on PR #823\..*merge it on its forge, or Close this task Spent/);
   assert.deepEqual([...left.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["task-end"], "one button, a close, and no question");
@@ -90,14 +98,14 @@ test("after it nobody is asked: a round to come, one that left something, ready 
   assert.ok(text(viewer).includes("Its last round is over: 3 findings are left.") && !viewer.includes("data-action"));
   const merge = await END_DRAW["task-end-merge.operator"]();
   assert.match(text(panel(merge, "p-wt-states")), /A person ended this task It merges as it is\. What its last review left became issues of their own\./);
-  assert.match(text(panel(merge, "p-wt-ask")), /Ready to merge PR #823 · to merge as it is · 9 of 9 checks passed · 4m Merge on GitHub/);
+  assert.match(text(panel(merge, "p-wtc-chain")), /You done: merge it as it is Merge waits for you: yours, on GitHub .*Merge on GitHub/);
   assert.match(text(panel(merge, "p-wt-done")), /Done means .*Exports of an expired key count too: api#179 \./, "the issues, though nobody wrote a line");
   const close = await END_DRAW["task-end-close.operator"]();
-  assert.match(text(panel(close, "p-wt-ask")), /In line pi-dispatch closes its pull request and its issue in a few minutes/);
+  assert.match(text(panel(close, "p-wtc-chain")), /You now: being closed Merge not needed: not merged pi-dispatch closes its pull request and its issue in a few minutes/);
   assert.match(text(await askOf("task-end-refused.operator")), /GitHub did not close it \(403\): close it there, or ask again\. Why you a person ended this task with a close, and the forge refused it/);
   // A question that waits is answered first: it may change what is left.
   const running = await endTask({ followUp: { end: { choice: "last", at: NOW, sent: true }, word: "held", why: "in-flight", try: 2 } });
-  assert.match(text(panel(running, "p-wt-states")), /it goes back to pi in the same session, the last round/);
+  assert.match(text(panel(running, "p-wtc-chain")), /Build now: its last round/);
 });
 
 test("a round by a finish line of one's own sets the lines first, over the ones its page was drawn with, and asks for the round", async () => {
@@ -135,6 +143,12 @@ test("a merge as it is and a close start no run and cost nothing: each says what
   const merge = await w.preview({ choice: "merge" });
   assert.deepEqual([merge.free, merge.danger, merge.costNote], [true, undefined, undefined]);
   assert.match(merge.summary.join("\n"), /^Merge web#538 as it is\nYou merge PR #540 on GitHub: pi-dispatch merges nothing for this\nA check failed on it, so pi-dispatch advises against it\nAt the next look pi-dispatch opens an issue for each of the 2 things its last review found, which anyone who reads the repository can read\. A security finding gets none/);
+  // Issue #1573: a test only a person can do becomes one too, beside the findings or alone, whatever the verdict.
+  const tests = async (over) => (await world(stopped({ verdicts: [{ head: HEAD, pr: 540, verdict: "reject", count: 2, at: NOW, ...over }] })).preview({ choice: "merge" })).summary;
+  const one = "It opens an issue for the open test for a person";
+  assert.deepEqual([merge.summary.some((line) => line === null || /for a person/.test(line)), (await tests({ yours: 1 })).filter((line) => line === one).length], [false, 1]);
+  for (const alone of [{ count: 0, yours: 1 }, { verdict: "approve", count: 0, yours: 1 }]) assert.deepEqual((await tests(alone)).slice(3), [one, "Nothing goes back to pi and this task does not ask again"]);
+  assert.ok((await tests({ count: 0 })).includes("Its last review left nothing that becomes an issue"));
   assert.equal(w.action.confirmLabel(merge), "Merge it as it is");
   assert.equal((await w.confirm(merge)).ok, true);
   assert.deepEqual([w.held.record.followUps.end, w.held.record.followUps.again, w.held.record.followUps.state.why], [{ choice: "merge", at: NOW, pr: 540, head: HEAD }, null, "ended"]);

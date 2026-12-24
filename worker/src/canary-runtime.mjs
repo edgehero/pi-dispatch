@@ -25,6 +25,7 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { CONTAINER_HOME } from "./container-spec.mjs";
 import { readAuthPolicy } from "./subscription-config.mjs";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
+import { restingIn } from "./question-pause-store.mjs";
 
 // env-internal PATH: host git executable lookup in a clean subprocess environment.
 const exec = promisify(execFile);
@@ -101,7 +102,7 @@ function sourceFor(record, config, now) {
  */
 export const CANARY_STOP_SIGNALS = Object.freeze(["SIGTERM", "SIGINT", ...(process.platform === "win32" ? ["SIGBREAK"] : [])]);
 
-export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, runJobFn = runJob, signals = process }) {
+export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, runJobFn = runJob, signals = process, restingLookMs = 5_000 }) {
 	const config = loadConfig(env);
 	if (config.authConnectionsFile) {
 		let policy;
@@ -196,7 +197,22 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		const loseLease = () => { leaseLost = true; for (const stop of stops) stop(); };
 		renewTimer = setInterval(() => { void lease.renew().then((ok) => { if (!ok) loseLease(); }, loseLease); }, 10_000);
 		queues = (await canaryQueueNames(redis)).map((name) => queueFactory(parseConnection(config.valkeyUrl, { failFast: true }), { name }));
-		for (const queue of queues) if ((await queue.getJobCounts("active")).active !== 0) fail("canary refused while jobs are active; wait for those runs to finish");
+		// Issue #1567: a job that only waits in a paused sandbox runs nothing, and its answer waits its turn while this lease stands (index.mjs
+		// `mayStart`). One that began to go on just before the lease was taken says so by the second look.
+		const resting = async () => {
+			let found = 0;
+			for (const queue of queues) {
+				const { active } = await queue.getJobCounts("active");
+				const waits = active > 0 ? (await restingIn(queue, queue.name)).size : 0;
+				if (active > waits) fail("canary refused while jobs are active; wait for those runs to finish");
+				found += waits;
+			}
+			return found;
+		};
+		if (await resting() > 0) {
+			await new Promise((resolve) => setTimeout(resolve, restingLookMs));
+			await resting();
+		}
 		const unpaused = async () => {
 			if (interrupted) fail("canary experiment was stopped; no further replay was started");
 			if (leaseLost || !await lease.renew()) { loseLease(); fail("canary lost its admission lease; the experiment was stopped"); }

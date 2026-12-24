@@ -9,8 +9,8 @@ from gen_work18 import *
 PAGE19 = ("**Built by #1364.** The page is `/chat`, where the fleet chat's page was. It replaced FleetChat, FleetChatOverlay, "
           "FleetChatStates and FleetChatEngine. What machines read keeps its name: the address, the `fleet-chat` role, `console: true`.")
 CHG19 = ("**Built by #1364.** It replaced FleetChatConfirm. What it does alone stays each action's own mark, as the owner decided on 24 Dec. "
-         "The nine tools of the terminal extension always wait for Confirm (10 Dec). The set of questions (#1566), a protected file (#1571) "
-         "and a goal's decision (#1573) are drawn as their issues build them.")
+         "The nine tools of the terminal extension always wait for Confirm (10 Dec). A set of questions (#1566) is one card. A change to a "
+         "protected file (#1571) and a goal's decision (#1573) are only said and opened.")
 
 
 # ---------------------------------------------------------------- WorkAssistantPage
