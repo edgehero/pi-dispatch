@@ -62,17 +62,26 @@ const idLike = (id) => typeof id === "string" && RUN_ID_RE.test(id);
 /** Whether a record is one of a run whose container never started and that a person, or its queue, stopped. */
 const cancelledBeforeStart = (r) => outcomeWord(r.outcome, recordReason(r)).word === "cancelled";
 
-/** The job a run goes on as: a recovery of it at work (`live`) or in line; null for a run that goes on under its own id or not at all. */
+/**
+ * The progress of the recovery a lost attempt goes on as, or null. A recovery writes under its RUN's key, where the lost attempt's own
+ * last word stands until it does, so only a key that began after the lost attempt's record ended is the recovery's.
+ */
+function recoveryKey(view, r) {
+  const g = view.data?.recoveryProgress?.progress ?? (view.data?.progressContinues ? view.data?.progress : null);
+  return isProgressSnapshot(g) && g.startedAt > msOf(r.endedAt) ? g : null;
+}
+
+/** The job a run goes on as: a recovery of it at work (`live`; `quiet` how long it wrote nothing, as `quietOf` says) or in line; null for a run that goes on under its own id or not at all. */
 function goesOnAs(view, r) {
   const chat = view.data?.chat ?? null;
   const other = (id) => (idLike(id) && id !== r.jobId ? id : null);
   if (recordReason(r) !== "recovery-enqueued") return null;
   const active = other(chat?.activeJobId), queued = other(chat?.queuedJobId);
-  if (active !== null) return { id: active, live: true };
-  if (queued !== null) return { id: queued, live: false };
-  const next = view.data?.recoveryProgress?.progress ?? view.data?.progress;
+  const key = recoveryKey(view, r), quiet = quietOf(key, view.now);
+  if (active !== null) return { id: active, live: true, quiet };
+  if (queued !== null) return { id: queued, live: false, quiet: null };
   const as = other(view.data?.progressContinues?.as);
-  return as !== null && isProgressSnapshot(next) && !next.ended ? { id: as, live: true } : null;
+  return as !== null && key !== null && !key.ended ? { id: as, live: true, quiet } : null;
 }
 
 /** The live snapshot of the attempt after the one whose record is here: an infra retry keeps the job id, so the key is a later attempt's when it began after that record ended. */
@@ -87,6 +96,9 @@ function answerRefusedHere(view) {
   if (typeof view.data?.chatAnswer?.refusal === "string") return true;
   return chat !== null && typeof chat === "object" && !chat.unreachable && typeof chat.mode === "string" && chat.mode !== "reply";
 }
+
+/** The states of a run that works, or goes on by itself: at work or in line again under its own id, or as a recovery. */
+const GOES_ON = Object.freeze(["working", "quiet", "working-again", "queued-again", "recovering", "recovery-queued"]);
 
 const quietOf = (g, now) => (isProgressSnapshot(g) ? progressStaleFor(g, now) : null);
 
@@ -121,13 +133,13 @@ export function runStateOf(view) {
   }
   if (refusedBeforeStart(r)) return { id: cancelledBeforeStart(r) ? "cancelled" : "refused" };
   const next = goesOnAs(view, r);
-  if (next !== null) return { id: next.live ? "recovering" : "recovery-queued", next: next.id };
+  if (next !== null) return { id: next.live ? "recovering" : "recovery-queued", next: next.id, quiet: next.quiet };
   const again = laterProgress(view, r);
   if (job === "active" || (again !== null && !again.ended)) { const quiet = quietOf(again, view.now); return quiet === null ? { id: "working-again" } : { id: "quiet", quiet }; }
   if (inLine) return { id: "queued-again" };
   if (again !== null) return { id: "again-ended" };
   // It goes on as another job (`runEnded` says it has not ended) and no id this page can name says which.
-  if (!ASKING.includes(recordReason(r))) return { id: "recovering", next: null };
+  if (!ASKING.includes(recordReason(r))) return { id: "recovering", next: null, quiet: quietOf(recoveryKey(view, r), view.now) };
   // It asked a person. Whether it still waits is the queue's and the question's to say.
   if (chat?.unreachable) return { id: "queue-unread" };
   const taken = [chat?.answeringJobId, chat?.newer?.jobId].find(idLike) ?? null;
@@ -136,7 +148,7 @@ export function runStateOf(view) {
   if (chat?.says === CHAT_REFUSALS.parkedTooMany) return { id: "asks-too-many" };
   if (chat?.says === CHAT_REFUSALS.parkedUnknown) return { id: "asks-unknown" };
   if (r.question?.cue === QUESTION_TODO_CUE) return { id: "asks-todo" };
-  if (recordReason(r) === "awaiting-approval" && typeof view.data?.chatAnswer?.refusal !== "string") return { id: "asks-approval" };
+  if (recordReason(r) === "awaiting-approval" && typeof view.data?.chatAnswer?.refusal !== "string") return { id: "asks-approval", later: taken };
   return { id: answerRefusedHere(view) ? "asks-elsewhere" : "asks" };
 }
 
@@ -153,6 +165,8 @@ export function chatSaidByState(view) {
   if (s === null || chat === null) return false;
   // Nothing of it has run, so there is no session to talk to, whatever its automation keeps.
   if (["queued", "refused", "cancelled"].includes(s.id)) return true;
+  // The chat's facts judge a run that asked for an approval as any finished one (`chatModeOf`), and it is not over: whoever decides it.
+  if (s.id === "asks-approval") return chat.mode !== "reply";
   return chat.unreachable === true || (chat.mode === null && !view.data?.chatAnswered?.run);
 }
 
@@ -215,13 +229,14 @@ export function runState(view) {
   const s = runStateOf(view);
   if (s === null || s.id === "working" || s.id === "refused" || s.id === "cancelled") return html``;
   if (requestDrawn(view, s.id)) return html``;
-  const row = LIFE_STATES[s.id];
+  // A recovery with no sign of life is that before it is a recovery, as a run at work is.
+  const silent = s.id === "recovering" && Number.isFinite(s.quiet), row = LIFE_STATES[silent ? "quiet" : s.id];
   const r = recordOf(view);
   if (s.id === "queued" || s.id === "queued-again") {
     const wait = waitOf(view);
     return wait === null
-      ? wfCard({ title: row.title, body: html`${say(row.say)}${small("Why it waits is not in the waiting list this page read. The next update looks again.")}` })
-      : wfCard({ title: wait.state.title, sub: s.id === "queued" ? "in line" : "in line again", body: html`${waitBody(view, wait)}${small(row.say)}` });
+      ? wfCard({ title: row.title, body: html`${say(inLineText(view, row, s))}${small("Why it waits is not in the waiting list this page read. The next update looks again.")}` })
+      : wfCard({ title: wait.state.title, sub: s.id === "queued" ? "in line" : "in line again", body: html`${waitBody(view, wait)}${small(inLineText(view, row, s))}` });
   }
   const text = {
     unread: () => runUnreadText(s.why),
@@ -229,6 +244,7 @@ export function runState(view) {
     unnamed: () => `The queue holds this job in a state this console does not name yet (${s.job}); its run record is not readable here.`,
     quiet: () => `${capitalised(staleText(s.quiet))}. Fleet shows whether ${workingOn(view) ?? "its machine"} still beats.`,
     asks: () => reasonHtml(view, { token: recordReason(r), said: explainReason(recordReason(r)), word: null }),
+    recovering: () => (silent ? html`${capitalised(staleText(s.quiet))}: the recovery this run goes on as${s.next === null ? "" : html`, ${runLink(s.next)}`}. Fleet shows whether ${view.data?.recoveryLive?.host || "its machine"} still beats.` : ui.withCode(row.say)),
   }[s.id === "asks-approval" ? "asks" : s.id]?.() ?? ui.withCode(row.say);
   const forge = (label) => { const href = r === null ? null : forgeLinkOf(r, view.env); return href === null ? null : ui.outLink({ href, label, btn: "sm" }); };
   const button = {
@@ -241,12 +257,18 @@ export function runState(view) {
   }[row.act]?.() ?? null;
   // Issue #1470: a To do is reported in the console alone, and its task's page takes it where this one does not draw it.
   const more = s.id === "working-again" && workingOn(view) !== null ? small(`This try works on ${workingOn(view)}.`)
-    : s.id === "asks-approval" ? small("Whether it was decided since is on its task, or on Needs you while it still waits.")
+    : s.id === "asks-approval" ? small(html`${s.later === null ? null : html`Another run on the same item came after it: ${runLink(s.later)}. `}Whether it was decided since is on its task, or on Needs you while it still waits.`)
     : s.id === "answered" && s.next === null ? small("Which run took the answer is not known here.")
     : s.id === "recovering" && s.next === null ? small("Which run goes on with it is not known here.")
     : s.id === "recovery-queued" ? small(`It waits ${RECOVERY_TTL_MS / 3_600_000} hours for that host, longer while the host is alive, and at most ${RECOVERY_MAX_WAIT_MS / 86_400_000} days.`) : null;
   return wfCard({ title: row.title, body: html`${say(text)}${acts(button)}${more}` });
 }
+
+/** Whether the waiting list says that a try of this job started before the one it waits for: its record is not here where the page has none. */
+const startedBefore = (row) => row !== null && (row.attemptsMade > 0 || row.stalled > 0);
+
+/** What being in line means for this run: `row`'s sentence, but never "not started yet" of a job the queue saw start. */
+const inLineText = (view, row, s) => (s.id === "queued" && startedBefore(waitingRow(view)) ? "An earlier try of this run started, and its record is not here. This is the wait for its next one." : row.say);
 
 /** The sentence for a run whose record could not be read (`readRunById`'s `unreadable`, what could not be read). */
 export function runUnreadText(why) {
@@ -284,10 +306,13 @@ function whereText(g) {
   return g.phase ? `Phase ${g.phase.index + 1} of ${count(Math.max(g.phases.length, g.phase.index + 1))}` : null;
 }
 
-/** The state's badge, `[status, word]`. A state with a record that asks is its own outcome's (`outcomeBadge`). */
+/**
+ * The state's badge, `[status, word]`. A state with a record that asks is its own outcome's (`outcomeBadge`), "awaiting input", only
+ * where the page knows that it still waits: where it does not, the badge says what the record holds, that it asked.
+ */
 const BADGES = Object.freeze({
   working: ["running", "Working"], quiet: ["attention", "No sign of life"], "working-again": ["running", "Working again"], "again-ended": ["idle", "Ended"], recovering: ["running", "Recovering"], "recovery-queued": ["idle", "Recovery in line"],
-  queued: ["idle", "In line"], "queued-again": ["idle", "In line again"], answered: ["idle", "Answered"], "being-answered": ["idle", "Being answered"], refused: ["refused", "Refused"], cancelled: ["idle", "Cancelled"],
+  queued: ["idle", "In line"], "queued-again": ["idle", "In line again"], answered: ["idle", "Answered"], "asks-unknown": ["idle", "Asked a person"], "asks-too-many": ["idle", "Asked a person"], "queue-unread": ["idle", "Asked a person"], "asks-approval": ["attention", "Asked for approval"], "being-answered": ["idle", "Being answered"], refused: ["refused", "Refused"], cancelled: ["idle", "Cancelled"],
 });
 
 /** The line under the title: the task's reference, the attempt's id, the state, and where it is. */
@@ -295,7 +320,8 @@ export function runHeadline(view) {
   const s = runStateOf(view);
   if (s === null) return runEndedHeadline(view);
   const r = recordOf(view), facts = factsOf(view), item = facts === null ? null : workItemOfRun(facts);
-  const known = Object.hasOwn(BADGES, s.id) ? ui.badge(...BADGES[s.id]) : r !== null ? (outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r))) : ui.badge("idle", "Not known");
+  const key = s.id === "recovering" && Number.isFinite(s.quiet) ? "quiet" : s.id === "asks-approval" && requestDrawn(view, s.id) ? null : s.id;
+  const known = key !== null && Object.hasOwn(BADGES, key) ? ui.badge(...BADGES[key]) : r !== null ? (outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r))) : ui.badge("idle", "Not known");
   const wait = s.id === "queued" || s.id === "queued-again" ? waitOf(view) : null;
   const where = wait !== null ? wait.state.title
     : idLike(s.next) ? html`goes on as <span class="code">${s.next}</span>`
@@ -365,10 +391,10 @@ export function runLiveProgress(view) {
     return card(small(progressAbsentText(r)));
   }
   if (view.data?.progressContinues) {
-    const next = view.data?.recoveryProgress?.progress;
-    const live = isProgressSnapshot(next) && !next.ended ? html`${small(html`The recovery${idLike(s.next) ? html`, ${runLink(s.next)},` : ""} is at work.`)}${liveBody(next, { ...view, data: { ...view.data, activeRun: view.data?.recoveryLive ?? null } })}` : null;
+    const next = view.data?.recoveryProgress?.progress === undefined ? null : recoveryKey(view, r);
+    const live = next !== null && !next.ended ? html`${small(html`The recovery${idLike(s.next) ? html`, ${runLink(s.next)},` : ""} ${quietOf(next, view.now) === null ? "is at work." : html`gave ${staleText(quietOf(next, view.now))}.`}`)}${liveBody(next, { ...view, data: { ...view.data, activeRun: view.data?.recoveryLive ?? null } })}` : null;
     const own = recordProgressBody(r) ?? small("This attempt's record holds no progress.");
-    return card(html`${live}<div data-live-fold>${foldHtml("Before its host was lost", html`${own}${recordSteps(r)}`, { open: live === null, sub: "this attempt" })}</div>`);
+    return card(html`${live}<div data-live-fold>${foldHtml("Before it was lost", html`${own}${recordSteps(r)}`, { open: live === null, sub: "this attempt" })}</div>`);
   }
   const { body, steps, names, why } = endedProgress(view);
   const calls = body === null ? small(`This run's record holds no progress (${why}).`) : html`<div data-live-fold>${foldHtml("Tool calls and turns", body, { open: steps === null && names === null })}</div>`;
@@ -384,11 +410,15 @@ export function runTranscriptState(view) {
   if (runEnded(view)) return endedTranscriptLine(view);
   const s = runStateOf(view), r = recordOf(view), meta = view.data?.transcript;
   if (s.id === "refused" || s.id === "cancelled" || (r === null && !["working", "quiet"].includes(s.id) && meta?.exists !== true)) return html``;
-  const head = html`<div class="wf-card__h"><h2>${["working", "working-again", "quiet"].includes(s.id) ? "Live" : "Transcript"}</h2></div>`;
+  const live = ["working", "working-again", "quiet"].includes(s.id);
+  const head = html`<div class="wf-card__h"><h2>${live ? "Live" : "Transcript"}</h2></div>`;
   if (!operatorOf(view)) return html`${head}<p class="wf-sys__l" data-tx-none>Transcripts are shown to operators only. The run's messages, tool calls and results stay with operators.</p>`;
   // The try that works now may be on another machine than the one its earlier try's record names.
   const host = workingOn(view) ?? "its worker";
-  const line = meta?.exists ? (meta.ended ? `It has ended (${outcomeWord(r?.outcome ?? meta.outcome, recordReason(r)).word ?? r?.outcome ?? meta.outcome ?? "unknown"}); kept 24 hours after the end.` : `pi's own words and the tools it ran, streamed from ${host} as they happen.`)
+  // Where the record here is an earlier try's, the stream's own end is what ended: the record's outcome is another's.
+  const own = ["working-again", "quiet", "queued-again", "again-ended"].includes(s.id) && typeof meta?.outcome === "string";
+  const [outcome, reason] = own ? [meta.outcome, null] : [r?.outcome ?? meta?.outcome, recordReason(r)];
+  const line = meta?.exists ? (meta.ended ? `It has ended (${outcomeWord(outcome, reason).word ?? outcome ?? "unknown"}); kept 24 hours after the end.` : live ? `pi's own words and the tools it ran, streamed from ${host} as they happen.` : "What it streamed until it stopped. It has no end entry.")
     : meta?.unreachable ? TRANSCRIPT_UNREAD_TEXT : r ? transcriptAbsentText(r) : "Waiting for the run's live transcript. It attaches here when it starts.";
   // A run that stopped has no transcript coming: the box is left out with it, and comes back with one that could not be read.
   const none = r !== null && !meta?.exists && !["working-again", "quiet"].includes(s.id);
@@ -423,7 +453,7 @@ export function runLiveFacts(view) {
   const operator = operatorOf(view), id = runIdOf(view), now = view.now;
   const item = workItemOfRun(facts), task = item === null ? null : hrefTo(view, "task", { item });
   const queued = msOf(facts.queuedAt), started = msOf(facts.startedAt), ended = msOf(facts.endedAt);
-  const inLine = r === null && s.id === "queued";
+  const inLine = r === null && s.id === "queued", first = inLine && !startedBefore(waitingRow(view));
   const waited = Number.isFinite(queued) && Number.isFinite(started) && started >= queued ? ageText(started - queued) : null;
   const model = [facts.provider, facts.model].filter(Boolean).join(" / ");
   const top = props([
@@ -432,10 +462,11 @@ export function runLiveFacts(view) {
     ["Started by", starterHtml(view, r, facts)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : "not known"],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
-    r === null ? ["Started", inLine ? "not yet" : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
+    r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],
     ["Limit", r !== null ? null : Number.isSafeInteger(facts.maxTurns) ? `${facts.maxTurns} turns` : "its deployment's, not known here"],
-    ["Spent", r !== null ? "nothing" : operator ? "said when it ends" : null],
+    // Nothing is spent before a first try starts; what an earlier one spent is in a record this page does not have.
+    ["Spent", r !== null ? "nothing" : !operator ? null : inLine && first ? "nothing yet" : inLine ? "not known here" : "said when it ends"],
     ["Council", r === null ? null : councilLink(r)],
   ]);
   const terminal = operator && id !== null && r === null && !inLine && view.data?.chat?.mode === "live" ? foldHtml("Or follow it from your own pi", html`${ui.fallback([["pi-dispatch", "chat", id]], { host: facts.host ? `Run it on ${facts.host}, or a host that holds the session store (PI_SESSIONS_DIR).` : "Run it on a host that holds the session store (PI_SESSIONS_DIR)." })}`, { sub: "the same session" }) : null;
@@ -603,12 +634,15 @@ function recoveryTrack(first, second) {
       return html`<g class="run-cp run-cp--${kind}"><title>${kind} checkpoint ${i + 1}; its time was not recorded</title><circle cx="${x + 20 + (visible <= 1 ? 0 : i * (width - 40) / (visible - 1))}" cy="20" r="4"></circle></g>`;
     });
     const word = outcomeWord(record.outcome, recordReason(record)).word ?? record.outcome;
-    return { total, more: total - visible, drawn: html`<rect class="run-track__${word === "failed" ? "attempt" : "done"}" x="${x}" y="42" width="${width}" height="28" rx="14"></rect><text x="${x + 14}" y="61">${record.recoveryOf ? "Recovery" : `Attempt ${record.attempt ?? 1}`}: ${word}</text>${marks}` };
+    return { total, more: total - visible, drawn: html`<rect class="run-track__${word === "failed" ? "attempt" : "done"}" x="${x}" y="42" width="${width}" height="28" rx="14"></rect><text x="${x + 14}" y="61">${record.recoveryOf ? "Recovery" : Number.isSafeInteger(record.attempt) ? `Attempt ${record.attempt}` : "Attempt"}: ${word}</text>${marks}` };
   };
   const a = bar(first, 20, 300), b = second?.record ? bar(second.record, 395, 225) : null;
   const total = a.total + (b?.total ?? 0), more = a.more + (b?.more ?? 0);
-  return html`<div class="run-track"><svg viewBox="0 0 640 80" role="img" aria-label="Attempt and recovery; checkpoint positions are evenly spaced, not timestamps">${a.drawn}${second === null ? null : html`<line class="run-track__wait" x1="325" y1="56" x2="390" y2="56"></line>${b !== null ? b.drawn : html`<rect class="run-track__next" x="395" y="42" width="225" height="28" rx="14"></rect><text x="409" y="61">${second.live ? "Recovery running" : "Recovery in line"}</text>`}`}</svg></div>${small(total === 0 ? "No checkpoint is on record." : `The marks are the checkpoints, evenly spaced: their times and kinds were not recorded.${more > 0 ? ` ${more} more are counted below.` : ""}`)}`;
+  return html`<div class="run-track"><svg viewBox="0 0 640 80" role="img" aria-label="Attempt and recovery; checkpoint positions are evenly spaced, not timestamps">${a.drawn}${second === null ? null : html`<line class="run-track__wait" x1="325" y1="56" x2="390" y2="56"></line>${b !== null ? b.drawn : html`<rect class="run-track__next" x="395" y="42" width="225" height="28" rx="14"></rect><text x="409" y="61">${second.live ? (Number.isFinite(second.quiet) ? "Recovery: no sign of life" : "Recovery running") : "Recovery in line"}</text>`}`}</svg></div>${small(total === 0 ? "No checkpoint is on record." : `The marks are the checkpoints, evenly spaced: their times and kinds were not recorded.${more > 0 ? ` ${more} more are counted below.` : ""}`)}`;
 }
+
+/** Whether the record is of a run that completed on its first try: over, by its own work, and no earlier try or second pickup on record. */
+const firstTryDid = (view, r) => runEnded(view) && outcomeWord(r.outcome, recordReason(r)).word === "completed" && r.attempt === 1 && !r.stalledRepick && (recordedEarlier(r.earlier) ?? []).length === 0;
 
 /**
  * Recovery (`p-recovery`, issue #645), an operator's: the attempt and what it goes on as on one track, each attempt with its machine
@@ -618,7 +652,7 @@ function recoveryTrack(first, second) {
 export function runRecovery(view) {
   const r = recordOf(view), rec = r ? recordRecovery(r) : null;
   if (!operatorOf(view) || (!rec && !view.data?.trigger?.recover && !String(r?.reason ?? "").startsWith("recovery-")) || refusedBeforeStart(r)) return html``;
-  const next = goesOnAs(view, r);
+  const next = goesOnAs(view, r), atWork = next?.quiet === null || next?.quiet === undefined ? "at work" : "no sign of life";
   const runs = Array.isArray(view.data?.recoveryRuns) ? view.data.recoveryRuns : [];
   const recovered = rec?.recovered ?? [...runs].reverse().map((record) => recordRecovery(record)?.recovered).find(Boolean);
   const live = view.data?.recoveryLive ?? null, waited = live ?? (rec?.recoveryOf ? r : null), queuedAt = msOf(waited?.queuedAt), startedAt = msOf(waited?.startedAt);
@@ -628,7 +662,7 @@ export function runRecovery(view) {
   const rows = [
     ...(recordedEarlier(r.earlier) ?? []).map((a) => html`<li><span>an earlier try of <span class="code">${r.jobId}</span>, on ${a.host}, ${exactTimeHtml(msOf(a.startedAt))} to ${exactTimeHtml(msOf(a.endedAt))}</span><span class="muted">${"its cost is not recorded apart"}</span></li>`),
     ...listed.map((a) => html`<li>${a.jobId === r.jobId ? html`<span class="code">${a.jobId}</span>` : runLink(a.jobId)}<span>${outcomeWord(a.outcome, recordReason(a)).word ?? cell(a.outcome)}, on ${cell(a.host)}</span><span class="muted">${costText(runCost(a, subscriptions))}</span></li>`),
-    ...(next !== null && !listed.some((a) => a.jobId === next.id) ? [html`<li>${runLink(next.id)}<span>${next.live ? "at work" : "in line"}${live?.host ? `, on ${live.host}` : ""}</span><span class="muted">${"cost said when it ends"}</span></li>`] : []),
+    ...(next !== null && !listed.some((a) => a.jobId === next.id) ? [html`<li>${runLink(next.id)}<span>${next.live ? atWork : "in line"}${live?.host ? `, on ${live.host}` : ""}</span><span class="muted">${"cost said when it ends"}</span></li>`] : []),
   ];
   // Which one it goes on as is in the id its worker makes for it; a finished recovery's record names its own.
   const n = next !== null ? Array.from({ length: RECOVERY_CAP }, (_, i) => i + 1).find((i) => recoveryJobId(r.recoveryOf ?? r.jobId, i) === next.id) : recovered?.n;
@@ -646,7 +680,7 @@ export function runRecovery(view) {
     ["Wait for a slot", Number.isFinite(queuedAt) ? `${ageText((Number.isFinite(startedAt) ? startedAt : view.now) - queuedAt)}${Number.isFinite(startedAt) ? "" : " so far"}` : null],
   ]);
   const armed = Number.isInteger(r.triggerIndex) && view.data?.trigger?.recover ? `run.recover is on in ${view.data.trigger.name ?? `row ${r.triggerIndex + 1}`}` : null;
-  return wfCard({ title: "Recovery", sub: armed, body: html`${track}${!rec && next === null ? say("None was needed: this run finished on its first attempt.") : html`<ul class="wf-att">${rows}</ul>`}${facts}${recovered?.checkpointSeq ? html`${small(`pi was told that it restarts from checkpoint ${recovered.checkpointSeq}, and to check before it repeats anything with outside effects.`)}${small("Its workspace was put back, with .pi/, .agents/ and the root context files as the base commit has them.")}` : null}${r.stalledRepick ? small("Picked up again: its worker stopped answering, and this pickup ran it again.") : null}${html`<div data-recovery-tools></div>`}` });
+  return wfCard({ title: "Recovery", sub: armed, body: html`${track}${!rec && next === null && runStateOf(view)?.id !== "recovering" ? say(firstTryDid(view, r) ? "None was needed: this run finished on its first attempt." : "No recovery is on record.") : html`<ul class="wf-att">${rows}</ul>`}${facts}${recovered?.checkpointSeq ? html`${small(`pi was told that it restarts from checkpoint ${recovered.checkpointSeq}, and to check before it repeats anything with outside effects.`)}${small("Its workspace was put back, with .pi/, .agents/ and the root context files as the base commit has them.")}` : null}${r.stalledRepick ? small("Picked up again: its worker stopped answering, and this pickup ran it again.") : null}${html`<div data-recovery-tools></div>`}` });
 }
 
 // ---- merge gate (issue #834) -----------------------------------------------------------------------------------------------
@@ -711,8 +745,10 @@ const shellsNote = (data) => {
 export function runWorkspaceState(view) {
   const r = recordOf(view), data = view.data ?? {};
   const id = r?.jobId ?? view.query?.id;
-  const active = data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
-  if (active) return { kind: "running", id, title: "Opens when it ends.", text: "To change it now, steer it. The running job's container is never a browser terminal." };
+  const state = runStateOf(view)?.id ?? null;
+  // The state's own word first: a queue that could not be read says nothing, and a progress key of the try at work does.
+  const active = state !== "queued-again" && GOES_ON.includes(state) || data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
+  if (active) return { kind: "running", id, title: "Opens when it ends.", text: data.chat?.mode === "live" ? "To change it now, steer it. The running job's container is never a browser terminal." : null };
   if (!r) return { kind: "unknown", id, title: "Workspace unknown.", text: "This run's record is unavailable; no workspace or shell is inferred." };
   // Issue #1240: a council reads and votes. It changes no file, so nothing of it is there to open or to try.
   if (r.purpose === "council") return { kind: "nothing", id, title: "Nothing to open.", text: "A council reads a request and votes on it. It changes no file." };
@@ -728,7 +764,14 @@ export function runWorkspaceState(view) {
   const venue = r.backend ?? UNATTRIBUTED_BACKEND;
   const noVenue = sandboxShellRefusal(venue);
   if (!shell && (noVenue || evidence.retained === false || Number.isFinite(until) && until <= view.now)) return { kind: "prepare", id, host: r.host, title: noVenue ? "Cannot reopen." : evidence.why === "retention-off" ? "Not kept." : "Workspace gone.", text: noVenue ? `Its ${venue} venue cannot reopen a sandbox.` : evidence.why === "retention-off" ? "Workspace retention is off on its host." : "It was swept or never kept, or it is past its opening window.", until };
-  const purpose = ["awaiting-input", "awaiting-approval"].includes(recordReason(r)) ? { title: "Look before you answer.", text: "Your answer starts a new job, so put what you find in it; shell edits do not reach it." } : outcomeWord(r.outcome, recordReason(r)).word === "failed" ? { title: "Reproduce it.", text: "The kept sandbox uses the run's recorded limits." } : { title: "Try it before you merge.", text: "The native terminal checks the workspace again before opening." };
+  const checks = "The native terminal checks the workspace again before opening.", word = outcomeWord(r.outcome, recordReason(r)).word;
+  // Each purpose is said of the run it is true of: nobody answers what was answered, decides what may be decided, or merges what did not complete;
+  // and the record of a run whose last try has ended without one is not that try's.
+  const purpose = state === "answered" || state === "being-answered" || state === "again-ended" ? { title: "Look at what it left.", text: checks }
+    : recordReason(r) === "awaiting-approval" ? { title: runStateOf(view)?.later ? "Look at what it left." : "Look before you decide.", text: checks }
+    : recordReason(r) === "awaiting-input" ? { title: "Look before you answer.", text: "Your answer starts a new job, so put what you find in it; shell edits do not reach it." }
+    : word === "failed" ? { title: "Reproduce it.", text: "The kept sandbox uses the run's recorded limits." }
+    : word === "completed" ? { title: "Try it before you merge.", text: checks } : { title: "Look at what it left.", text: checks };
   return { kind: shell ? "open" : evidence.retained === true ? "kept" : "unknown", id, host: r.host, shell, until, ...purpose, ...(shell || evidence.retained === true ? {} : { text: "The workspace's current retention could not be verified. The native command checks again; missing tracking does not prove it was swept." }) };
 }
 
@@ -752,15 +795,16 @@ export function runWorkspace(view) {
   const since = Number.isFinite(state.shell?.since) ? html`, since ${clockHtml(state.shell.since)}` : null;
   const opener = html`<b>${state.shell?.by ?? "The native terminal operator"}</b> opened the shell${since}.`;
   const shared = driver?.watching && driver.by !== view.name;
-  const line = !state.shell ? html`<b>${state.title}</b> ${state.text}`
+  const line = !state.shell ? html`<b>${state.title}</b>${state.text === null ? null : ` ${state.text}`}`
     : shared ? html`<b>${driver.by} is driving</b>, and lets operators watch. You see new output and cannot type.`
     : html`${opener}${view.readOnly ? null : " Opening it joins that shell."}`;
   // Watching and joining are different promises: Open in Terminal still shares the driver's prompt, so say so here.
   const below = !state.shell ? null
     : shared ? small(html`${opener}${view.readOnly ? null : " A native terminal joins that shell and its prompt."}${driver.watchers?.length ? ` Watching now: ${driver.watchers.map((w) => w.name).join(", ")}.` : null}`)
     : sandboxDriverLine(view, state.shell);
-  const fork = r === null ? null : forkOffer(r, view);
-  const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`${small(html`<b>Found something?</b> <a class="link" href="${hrefOf("automation")}">Add it to a trigger’s instructions</a>${fork.ok ? html`, or <a class="link" href="#run-fork">fork it with a message</a>` : null}.`)}${fork.ok ? null : small(`Fork unavailable: ${fork.text}`)}` : null;
+  // The fork's form stands with Run again, and neither is on the page of a run that goes on, whatever its session holds.
+  const fork = r === null || GOES_ON.includes(runStateOf(view)?.id) ? null : forkOffer(r, view);
+  const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`${small(html`<b>Found something?</b> <a class="link" href="${hrefOf("automation")}">Add it to a trigger’s instructions</a>${fork?.ok ? html`, or <a class="link" href="#run-fork">fork it with a message</a>` : null}.`)}${fork === null || fork.ok ? null : small(`Fork unavailable: ${fork.text}`)}` : null;
   // A gone workspace has no "kept until", and "not verified" would contradict the row beneath it.
   const sub = !state.host ? null : state.kind === "prepare" ? html`on ${state.host}` : state.until && Number.isFinite(state.until) ? html`kept on ${state.host} until ${exactTimeHtml(state.until)}` : html`on ${state.host}, retention not verified`;
   return wfCard({ title: "Workspace", sub, body: html`${say(line)}${actions === null ? null : html`<div class="tk__acts">${actions}</div>`}${below}${shellsNote(view.data)}${more === null ? null : html`<div class="wf-stack" data-live-fold>${more}</div>`}${found}` });
@@ -772,5 +816,7 @@ const viewerBanner = (body) => ui.banner({ status: "idle", sm: true, icon: "shie
 
 /** The line every page of a run opens with for a reader who is no operator. */
 export function runViewer(view) {
-  return operatorOf(view) ? html`` : runEnded(view) ? viewerBanner(ENDED_VIEWER_TEXT) : viewerBanner(["refused", "cancelled"].includes(runStateOf(view)?.id) ? "Why it did not start is shown to you too. The task's title and every action are shown to operators only." : "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too.");
+  // Where a record is drawn, its outcome and reason stand at the side for a viewer too.
+  const kept = recordOf(view) === null ? ", failure reasons" : "";
+  return operatorOf(view) ? html`` : runEnded(view) ? viewerBanner(ENDED_VIEWER_TEXT) : viewerBanner(["refused", "cancelled"].includes(runStateOf(view)?.id) ? "Why it did not start is shown to you too. The task's title and every action are shown to operators only." : `Transcripts, chat, phase names, the run's note${kept} and every action are shown to operators only. The files a run kept are shown to you too.`);
 }

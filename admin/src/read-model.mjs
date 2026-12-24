@@ -10524,6 +10524,21 @@ export function progressStaleFor(p, now) {
   return age > PROGRESS_STALE_MS ? age : null;
 }
 
+/**
+ * Issue #1360: whether a later try of a run works, by the run page's own data (`run.record`, `progress`, `progressContinues`,
+ * `recoveryProgress`) and WITHOUT the queue's word: a progress key that has not ended and began after the record's end: an infra
+ * retry keeps the job id, and a recovery writes under the key of the run it continues. A key that began before it is the ended
+ * try's own last word, also where that try was lost and never said its end. So it still answers where the queue could not be read
+ * (`chat.unreachable`), which is when nothing else on the page does. A silent key counts: no sign of life is not an end. False with
+ * no record: a run at work for the first time has no try before it.
+ */
+export function laterTryWorks(data) {
+  const r = data?.run?.record;
+  if (r === null || r === undefined || typeof r !== "object") return false;
+  const ended = Date.parse(r.endedAt ?? "");
+  return [data.progress, data.recoveryProgress?.progress].some((g) => isProgressSnapshot(g) && !g.ended && g.startedAt > ended);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Durable runs (issue #645, INT-RUN-HISTORY-FILE-CONTRACT): a run record's tail fields `recoveryOf`, `recovered`,
 // `recoverSkipped` and `checkpoints`, for the console's run page and the `/dispatch` RUN_DETAIL. REBUILT by the worker's
