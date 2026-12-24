@@ -305,7 +305,7 @@ const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
   ...["sandboxes.operator"].map((name) => [name, BY_HAND("a Sandboxes report and the mark of the read that failed")]),
   ["panels/setup-unreadable.viewer", BY_HAND("a snapshot and the mark of the read that failed")],
   ...["run-refused", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
-  ...["run-loaded-running", "run-recovering", "run-workspace-recovery", "run-workspace-running"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),
+  ...["run-loaded-running", "run-recovering"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),
   ...["agent-writes-partial", "agent-writes-populated", "agent-writes-unavailable", "confirm-preview-many-queues"].map((name) => [`panels/${name}.operator`, BY_HAND("the run history, the spend per hour and the waiting jobs of the overview's snapshot")]),
   // Issue #1136: Overview's resident rows over Fleet's card snapshot, which holds no run history or spend per hour.
   ["panels/overview-residents.operator", BY_HAND("the run history and the spend per hour of the overview's snapshot")],

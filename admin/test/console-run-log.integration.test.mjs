@@ -15,7 +15,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * deployment of this test's own, with a run's record and its captured log written by the worker's own writers. Who reads a line,
  * who does not, and that nothing else this console sends, stores or prints holds one (INT-CONSOLE-RUN-LOG).
  *
- * The Valkey is VALKEY_TEST_URL's database 10, which no other file of the admin suite takes. The console writes one key there, the
+ * The Valkey is VALKEY_TEST_URL's database 10, which no test empties: each file on it removes its own keys. The console writes one key there, the
  * mirror of its audit log; the tests read it, and take it away when they end.
  */
 const BASE = process.env.VALKEY_TEST_URL;

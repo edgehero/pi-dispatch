@@ -590,10 +590,18 @@ async function client() {
 	if (redis) return redis;
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const url = new URL(valkeyUrl);
+	// Three other files use database 10 at the same time (see steer-flow.integration): only this file's keys go.
 	url.pathname = "/10";
 	redis = makeRedisClient(url.toString());
 	redis.on("error", () => {});
-	await redis.flushdb();
+	for (const pattern of ["run:checkpoint:*"]) {
+		let cursor = "0";
+		do {
+			const [next, keys] = await redis.scan(cursor, "MATCH", pattern, "COUNT", 100);
+			cursor = next;
+			if (keys.length > 0) await redis.del(...keys);
+		} while (cursor !== "0");
+	}
 	return redis;
 }
 test.after(async () => {
