@@ -24,6 +24,7 @@
  * has no answer for is `NOT_KNOWN`, never "none"; and the rows a filter leaves out because its field is not known are counted.
  */
 import { PROJECT_VIEW_KEPT_NAME, PROJECT_VIEW_SOURCES, projectViewNames, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
+import { memberScopeOf } from "@edgehero/pi-dispatch/projects";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { agentRoadmap } from "../agent-read.mjs";
@@ -248,14 +249,28 @@ export async function readProjectViews(deps, { project, specs, named = specs, wh
 }
 
 /**
- * The names the views filter by that the project itself has, by field: its repositories, an automation, skill, model or always-on automation of the
- * deployment's files, or what some row of the view's own source carries. Everybody reads those on the source's page. Any other is a word only its author
- * wrote, and "ceo-leaves-in-may" is a fine name for a skill: it is an operator's to read, as a title is.
+ * Whether an automation of the triggers file can start work for a project of `members`: on its folder, on the one repository it names (Azure
+ * DevOps writes the last part alone), or, where it names none, on any repository of its forge, since the forge decides which.
+ */
+function servesMembers(t, members) {
+  if (typeof t?.folder === "string") return members.includes(memberScopeOf({ kind: "local", folder: t.folder }));
+  if (typeof t?.forge !== "string") return false;
+  const repos = members.filter((m) => m.startsWith(`${t.forge}:`)).map((m) => m.slice(t.forge.length + 1).toLowerCase());
+  const named = typeof t.repository === "string" ? t.repository.toLowerCase() : null;
+  return repos.some((repo) => named === null || repo === named || (t.forge === "azure" && repo.split("/").at(-1) === named));
+}
+
+/**
+ * The names the views filter by that the project itself has, by field: its repositories, the name, skill or model of an automation that can start work
+ * for it (`servesMembers`), its always-on automations, or what some row of the view's own source carries. Everybody reads those on the source's page.
+ * Any other is a word only its author wrote, another project's automation among them, and "ceo-leaves-in-may" is a fine name for a skill: it is an
+ * operator's to read, as a title is.
  */
 function* namesOf(specs, view) {
   const s = view.data.snapshot;
-  const triggers = Array.isArray(s?.triggers?.triggers) ? s.triggers.triggers : [];
-  const members = ((Array.isArray(s?.projects?.projects) ? s.projects.projects : []).find((p) => p?.id === view.query.id)?.members ?? []).filter((m) => typeof m === "string" && !m.startsWith("/"));
+  const all = ((Array.isArray(s?.projects?.projects) ? s.projects.projects : []).find((p) => p?.id === view.query.id)?.members ?? []).filter((m) => typeof m === "string");
+  const triggers = (Array.isArray(s?.triggers?.triggers) ? s.triggers.triggers : []).filter((t) => servesMembers(t, all));
+  const members = all.filter((m) => !m.startsWith("/"));
   const has = {
     repository: members.flatMap((m) => [m, m.slice(m.indexOf(":") + 1)]), flow: triggers.map((t) => t?.flow), model: triggers.map((t) => t?.model),
     trigger: triggers.flatMap((t) => [t?.id, t?.name, String(t?.index), `${t?.index}:${t?.forge}:${t?.type}`]),
@@ -363,7 +378,7 @@ const work = {
 };
 
 /** The tone of a run's note on the timeline, by its outcome's own status: the done green is a completed run's alone. */
-const RUN_NOTE = Object.freeze({ ok: "fin", failed: "blocked", parked: "parked" });
+const RUN_NOTE = Object.freeze({ ok: "fin", failed: "failed", parked: "parked" });
 const atOf = (r) => Date.parse(r?.endedAt ?? r?.startedAt ?? "");
 const runs = {
   read(spec, view) {

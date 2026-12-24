@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "9ab5ca100768d8a0b27bcd415ab00f1a306866a6c50162e59430b9c8fd97629a";
+export const PULSE_CSS_SHA256 = "0d23e41677e30a0019e25f01a2eef068352c1e8c2fffc2501dc90eb75ea3da23";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1568,6 +1568,7 @@ input.cst-n { width: 76px; }
 .gt-b--fin { fill: var(--ok); stroke: var(--ok); }
 .gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
 .gt-note--fin { fill: var(--ok-ink); }
+.gt-note--failed { fill: var(--failed-ink); }  /* how a run ended: no item of a roadmap fails */
 .gt-note--plan, .gt-note--later { fill: var(--ink-muted); }  /* a forecast's or an estimate's note (held, after, pinned, from a plan): the note's own tone */
 .gt-hatch-bg { fill: var(--attention-tint); }
 .gt-hatch { stroke: var(--attention); stroke-width: 2; }

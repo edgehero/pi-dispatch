@@ -281,11 +281,11 @@ test("runs of which one side did not answer are a part, never the whole: the fle
   for (const over of [{ mirror: "unreachable (no answer in time)" }, { mirror: "truncated" }, { unreachable: "the logs folder could not be read" }]) assert.match(await drawn(over), /Not every machine&#39;s runs could be read, so there may be more than these\.[\s\S]*at least \d/, JSON.stringify(over));
 });
 
-test("the timeline writes the end of a run in the done green for a completed one alone", async () => {
+test("the timeline writes the end of a run in the done green for a completed one alone, and a failed one in its own red, never in the legend's colour of a blocked item", async () => {
   const s = spec("t", { layout: "timeline", source: "runs" });
-  const ends = [["completed", "completed", "fin"], ["failed", "timeout", "blocked"], ["policy", "budget-exceeded", "plan"], ["completed", "awaiting-input", "parked"]];
+  const ends = [["completed", "completed", "fin"], ["failed", "timeout", "failed"], ["policy", "budget-exceeded", "plan"], ["completed", "awaiting-input", "parked"]];
   const runs = ends.map(([outcome, reason], i) => run(i + 1, { outcome, reason }));
   const drawn = String(projectViewBody(s, await viewOf("operator", [s], { deps: await viewDeps({ runs }) })));
   const notes = [...drawn.matchAll(/gt-note--([a-z]+)"[^>]*>([^<]*)</g)].map((m) => [m[2].replace(/ \d.*$/, ""), m[1]]);
-  assert.deepEqual(notes.sort(), [["awaiting input", "parked"], ["completed", "fin"], ["failed", "blocked"], ["refused", "plan"]]);
+  assert.deepEqual(notes.sort(), [["awaiting input", "parked"], ["completed", "fin"], ["failed", "failed"], ["refused", "plan"]]);
 });

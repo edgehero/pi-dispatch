@@ -120,6 +120,24 @@ test("every name a filter may hold is an operator's to read unless the project h
   }
 });
 
+test("a name another project's automation has is an operator's to read, as one nobody has is: a project has the names of the automations that can start its work", async () => {
+  const projects = { projects: [{ id: "web", members: ["github:acme/web", "azure:acme/shop/Store", "/srv/web"] }, { id: "deal", members: ["gitlab:acme/deal", "/srv/deal"] }] };
+  const rows = [
+    ["own-folder", { type: "cron", folder: "/srv/web/" }], ["own-repository", { type: "cron", forge: "github", repository: "Acme/Web" }], ["own-forge", { type: "label", any: ["pi"], forge: "github" }], ["own-azure", { type: "label", any: ["pi"], forge: "azure", repository: "store" }],
+    ["their-folder", { type: "cron", folder: "/srv/deal" }], ["their-repository", { type: "cron", forge: "github", repository: "acme/deal" }], ["their-forge", { type: "label", any: ["pi"], forge: "gitlab" }], ["their-azure", { type: "label", any: ["pi"], forge: "azure", repository: "deal" }], ["no-place", { type: "watch" }],
+  ];
+  const triggers = { triggers: rows.map(([name, t], index) => ({ ...t, index, id: `${name}-id`, name: `${name}-name`, flow: `${name}-flow`, model: `${name}-model` })) };
+  for (const [field, tail] of [["trigger", "id"], ["trigger", "name"], ["flow", "flow"], ["model", "model"]]) {
+    const views = Object.fromEntries(rows.map(([name]) => [name, { spec: { id: name, layout: "table", source: "runs", filter: { [field]: `${name}-${tail}` } }, by, at }]));
+    const page = (role) => pageOf(role, stored({ views: JSON.stringify({ v: 1, views, default: null, repository: null }), proposals: null, files: null }), { deps: { snapshot: { projects, triggers } } });
+    for (const role of ["viewer", "agent"]) {
+      const kept = (await page(role)).data.projectViews.views;
+      assert.deepEqual(kept.map((e) => [e.id, [e.spec.filter[field]].flat()[0]]), rows.map(([name]) => [name, name.startsWith("own-") ? `${name}-${tail}` : PROJECT_VIEW_KEPT_NAME]), `${field} by ${tail}, to ${role}`);
+    }
+    assert.ok((await page("operator")).data.projectViews.views.every((e) => [e.spec.filter[field]].flat()[0] === `${e.id}-${tail}`), `${field}: an operator reads each`);
+  }
+});
+
 test("a view without its author's words is a view still: a kept name passes every rule, once, and copies to itself", () => {
   for (const [source, row] of Object.entries(PROJECT_VIEW_SOURCES)) for (const [field, rule] of Object.entries(row.filter)) if (rule.closed !== true) assert.equal(rule.ok(PROJECT_VIEW_KEPT_NAME), true, `${source}.${field}`);
   const s = spec("a", { layout: "table", source: "work", title: "T", filter: { lane: ["you", "work"], flow: ["one", "two", "fix"] } });

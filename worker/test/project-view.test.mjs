@@ -93,8 +93,9 @@ test("each limit is held, one past it and at it", () => {
 });
 
 test("a title and a label are one line a person can read whole", () => {
-	for (const title of ["", "  ", "two\nlines", "a\u202eb", "a\u200bb", `a${" ".repeat(12)}b`, 5, null, ["x"]]) assert.equal(refused({ ...table, title }).field, "title", JSON.stringify(title));
+	for (const title of ["", "  ", "two\nlines", "a\u202eb", "a\u200bb", "a\ufffeb", `a${" ".repeat(12)}b`, 5, null, ["x"]]) assert.equal(refused({ ...table, title }).field, "title", JSON.stringify(title));
 	assert.equal(refused({ ...table, columns: [{ field: "item", label: "a\u2066b" }] }).field, "columns");
+	assert.equal(refused({ ...table, columns: [{ field: "item", label: "a\ufffeb" }] }).field, "columns");
 	assert.deepEqual(taken({ ...table, columns: [{ field: "item", label: " The <b>task</b> " }, { field: "lane" }] }).columns, [{ field: "item", label: "The <b>task</b>" }, "lane"], "markup is text, kept as it was written");
 });
 

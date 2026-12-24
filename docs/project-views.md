@@ -120,7 +120,8 @@ own words and numbers and that pi-dispatch did not check them.
 | An agent's token | What a viewer sees, and nothing of an automation's page |
 
 A filter can hold a name its author made up. A viewer and an agent's token read such a name only where the project has it: one of its
-repositories, automations, skills, models or hosts, or a value one of its rows has. Any other reads "a name an operator reads".
+repositories, the name, skill or model of an automation that can start its work, one of its always-on automations, or a value one
+of its rows has. Any other, a name of another project's automation too, reads "a name an operator reads".
 
 ## A view this release cannot read
 
