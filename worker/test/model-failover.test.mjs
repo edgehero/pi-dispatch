@@ -590,9 +590,10 @@ test("a subscription store or transport failure after preview retries before min
 });
 
 test("a thrown subscription prepare names its error's code token in the retry message, never its text (#1180)", async () => {
-	// `job_failed` logs the retry's message alone. A provider 429 or 5xx on the usage read is thrown by the adapter as
+	// `job_failed` logs the retry's message alone. A provider 401 or 403 on the usage read is thrown by the adapter as
 	// `authError("auth-usage-unavailable")`, and the message said only "could not be prepared". The code is a token, so
-	// it is named; the error's own words, and a code that is not a token, are not.
+	// it is named; the error's own words, and a code that is not a token, are not. (A 429 or a 5xx is `transient` and is
+	// waited for since issue #1593, `subscription-usage-hold.test.mjs`.)
 	const PREFIX = "subscription authentication could not be prepared";
 	const thrownBy = async (error) => {
 		const fixture = pickupFixture({ data: { fallbackModels: undefined }, extraDeps: { subscriptionRuntime: { check: async () => ({ ok: true }), prepare: async () => { throw error; }, validate: async () => true } } });
@@ -603,7 +604,7 @@ test("a thrown subscription prepare names its error's code token in the retry me
 		assert.equal(caught.reason, "container-never-started");
 		return caught.message;
 	};
-	assert.equal(await thrownBy(authError("auth-usage-unavailable", { transient: true })), `${PREFIX} (auth-usage-unavailable)`);
+	assert.equal(await thrownBy(authError("auth-usage-unavailable")), `${PREFIX} (auth-usage-unavailable)`);
 	assert.equal(await thrownBy(Object.assign(new Error("connect ECONNRESET 10.0.0.7:6379"), { code: "ECONNRESET" })), `${PREFIX} (ECONNRESET)`);
 	assert.equal(await thrownBy(Object.assign(new Error("getaddrinfo EAI_AGAIN private.example"), { code: "EAI_AGAIN" })), `${PREFIX} (EAI_AGAIN)`);
 	// An errno-shaped code is capitals and underscores after the E, so no digits, no lower case, no space, at most 32.

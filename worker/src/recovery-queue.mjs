@@ -69,14 +69,14 @@ export const RECOVERY_EXTEND_MS = 3600 * 1000;
 
 /**
  * Per-ATTEMPT hold state the processor writes onto the queue job (`job.updateData` in index.mjs: the rootful Podman
- * restart hold, the rootless network keeper's young hold and its crash-loop marks). Each describes the attempt that
+ * restart hold, the rootless network keeper's young hold and its crash-loop marks, the wait for a plan's usage). Each describes the attempt that
  * wrote it, and copied into a recovery it would make the recovery's first pickup believe it had already been holding
  * (a hold that expires at once, a crash loop counted from the crashed attempt's restarts). Stripped from the recovery's
  * data. `enqueueNonce` is a reporting producer's mark for its own add, meaningless on any other job. A test reads every
  * key index.mjs writes through `updateData` and requires each to be stripped here or kept on purpose
  * (`RECOVERY_KEPT_HOLD_KEYS`), so a new hold field cannot leak in silence.
  */
-export const RECOVERY_STRIPPED_KEYS = Object.freeze(["podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "enqueueNonce"]);
+export const RECOVERY_STRIPPED_KEYS = Object.freeze(["podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "subscriptionUsageHeldMs", "subscriptionUsageLastMs", "enqueueNonce"]);
 
 /** Keys index.mjs writes through `updateData` that a recovery deliberately KEEPS. None today; the test reads this list. */
 export const RECOVERY_KEPT_HOLD_KEYS = Object.freeze([]);
