@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
-import { DECIDED_MAX, DECISIONS_LEFT_MAX, DECISIONS_MAX, DECISION_WORDS_MAX, answerBefore, answerOf, askedNow, decidedNow, decisionDigest, decisionsOf, decisionsText, openDecisions, ownAnswer, settledBefore, settledOfDecision, undecidedNow } from "../src/roadmap-decisions.mjs";
+import { DECIDED_MAX, DECISIONS_LEFT_MAX, DECISIONS_MAX, DECISION_WORDS_MAX, answerBefore, answerOf, askedNow, decidedNow, decisionDigest, decisionsOf, decisionsText, openDecisions, ownAnswer, settledBefore, settledOfDecision, undecidedNow, makeGoalAnswers, replacedBy } from "../src/roadmap-decisions.mjs";
 import { emptyRoadmap, parseRoadmapPlan, roadmapId } from "../src/roadmap-plan.mjs";
 import { ROADMAP_SNAPSHOT_MAX_BYTES, buildRoadmapSnapshot, makeRoadmapSnapshot } from "../src/roadmap-snapshot.mjs";
 import { projectEntries } from "../src/settled.mjs";
@@ -24,6 +24,8 @@ const refused = (d) => { const got = parse({ decisions: Array.isArray(d) || d ==
 const without = (key) => { const { [key]: _gone, ...rest } = D1; return [rest]; };
 const EMPTY = decisionsOf(null);
 const asked = (list, at = AT, held = EMPTY) => askedNow(held, parse({ decisions: list }).plan.decisions, { at, jobId: "r1" });
+/** One of an update, as it is kept. */
+const read = (d) => parse({ decisions: [d] }).plan.decisions[0];
 const ids = (list) => list.map((d) => d.id);
 
 test("a decision of an update: one line a field, two to four choices, a suggestion that is one of them, and open items it unblocks", () => {
@@ -38,7 +40,7 @@ test("a decision of an update: one line a field, two to four choices, a suggesti
   for (const [over, field, rule] of [
     [{ id: "a b" }, "id", "text"], [{ id: "x".repeat(25) }, "id", "text"], [{ id: "../../etc" }, "id", "text"], [{ id: 4 }, "id", "text"],
     [{ question: "Two\nlines?" }, "question", "text"], [{ question: "x".repeat(201) }, "question", "text"], [{ question: " " }, "question", "text"],
-    [{ why: "x".repeat(281) }, "why", "text"], [{ why: "hid\u202eden" }, "why", "text"], [{ why: "a zero\u200bwidth" }, "why", "text"],
+    [{ why: "x".repeat(281) }, "why", "text"], [{ why: "hid\u202eden" }, "why", "text"], [{ why: "a zero\u200bwidth" }, "why", "text"], [{ question: `Ze${"\u0301".repeat(9)}bra?` }, "question", "text"], [{ choices: ["Yes", `No${"\u0301".repeat(40)}`] }, "choices", "text"],
     [{ choices: "yes or no" }, "choices", "type"], [{ choices: ["One"] }, "choices", "range"], [{ choices: ["1", "2", "3", "4", "5"] }, "choices", "range"],
     [{ choices: ["Yes", " yes "] }, "choices", "duplicate"], [{ choices: ["Yes", "x".repeat(81)] }, "choices", "text"], [{ choices: ["Yes", { effect: "no name" }] }, "choices", "missing"],
     [{ choices: ["Yes", { label: "No", effect: "x".repeat(141) }] }, "choices", "text"], [{ choices: ["Yes", { label: "No", href: "https://evil.example" }] }, "choices", "unknown-key"], [{ choices: ["Yes", 2] }, "choices", "type"],
@@ -63,7 +65,7 @@ test("the one that holds up the most stands first, by its items that are still o
 });
 
 test("an update's list is the whole list: one it leaves out goes and is named, one that was decided is not, and one asked again is no longer named", () => {
-  const both = decidedNow(asked([D1, D3]), D3, { answer: "We do", way: "choice", at: AT, by: "ops" });
+  const both = decidedNow(asked([D1, D3]), read(D3), { answer: "We do", way: "choice", at: AT, by: "ops" });
   const none = asked([], AT + DAY, both);
   assert.deepEqual([none.list, none.left], [[], [{ id: "D1", question: D1.question, at: AT + DAY }]]);
   assert.deepEqual(none.decided, both.decided, "what a person decided stays");
@@ -79,15 +81,14 @@ test("a decided one comes back only when the update names the fact that changed,
   const open = (over, held = done) => ids(openDecisions(asked([{ ...D1, ...over }], AT + DAY, held)));
   assert.deepEqual(open({}), []);
   assert.deepEqual(open({ why: "Written otherwise.", suggested: "Charge from day one" }), []);
-  assert.deepEqual(open({ question: "Do exports cost money at launch?" }), [], "in other words under its id");
-  assert.deepEqual(open({ id: "price" }), [], "or under another id in the same words");
+  assert.deepEqual(open({ id: "price" }), [], "under another id in the same words");
   const fact = { changed: "The bank asks for a price page." };
   assert.deepEqual(open(fact), ["D1"]);
   const again = asked([{ ...D1, ...fact }], AT + DAY, done);
   assert.deepEqual([again.list[0].since, answerBefore(again, again.list[0]).answer], [AT + DAY, "Free until March"], "new to a person from then, beside what was decided");
   const second = decidedNow(again, again.list[0], { answer: "Charge from day one", way: "choice", at: AT + DAY, by: "sam" });
   assert.deepEqual(open(fact, second), [], "decided under that fact");
-  assert.deepEqual(open({ changed: "the bank asks for a price page" }, second), [], "however it is spelled");
+  assert.deepEqual(open({ changed: "the bank  asks for a price page." }, second), [], "whatever its letter case and white space");
   assert.deepEqual(open({}, second), []);
   assert.deepEqual(open({ changed: "The bank went away." }, second), ["D1"]);
   // Taken back, the one before it stands again; and that one taken back too, none does.
@@ -96,25 +97,75 @@ test("a decided one comes back only when the update names the fact that changed,
   assert.deepEqual(undecidedNow(back, back.decided[0]).decided, []);
 });
 
-test("an update that numbers its decisions anew hides no new question behind an old answer", () => {
+/** What later jobs are told: by the project's list, and by the next update's snapshot. */
+const told = async (rec, settled) => [(await makeGoalAnswers({ decisions: async () => rec })("web", settled)).map((e) => e.answer), JSON.parse(snapOf({ decisions: rec }).body).decisions.decided.map((e) => e.answer)];
+const goalList = (...entries) => projectEntries(entries.map((e) => settledOfDecision(e)), { source: "goal" });
+
+test("an open question that takes over the id of one that was decided stays open, as old as it was, and no job is told the old answer to it", async () => {
+  // The reviewer's story: D1 decided, D2 open; the next update leaves out the decided one and numbers the other D1.
+  const first = asked([D1, { ...D3, id: "D2" }]);
+  const done = decidedNow(first, first.list[0], { answer: "Yes", way: "words", at: AT, by: "ops" });
+  const next = asked([{ ...D3, id: "D1" }], AT + DAY, done);
+  assert.deepEqual(openDecisions(next).map((d) => [d.id, d.question, d.since]), [["D1", D3.question, AT]], "still open, and it waits as long as it did");
+  assert.deepEqual(next.left, [], "and nothing says that it is asked no more");
+  const [d] = next.list;
+  assert.deepEqual([answerOf(next, d), answerBefore(next, d).answer, replacedBy(next, d)], [null, "Yes", null], "what was decided under the id stands beside it, and its answer takes no other's place");
+  const jobs = await told(next, goalList(done.decided[0]));
+  assert.deepEqual(jobs, [["Yes"], ["Yes"]], "each under its own question");
+  assert.equal(JSON.parse(snapOf({ decisions: next }).body).decisions.decided[0].question, D1.question);
+  // Two answers under one id: neither takes the other's place, in the record nor among the settled answers.
+  const both = decidedNow(next, d, { answer: "We do", way: "choice", at: AT + DAY, by: "ops" });
+  assert.deepEqual([both.decided.map((e) => e.answer), ids(openDecisions(both))], [["We do", "Yes"], []]);
+  assert.equal(new Set(both.decided.map((e) => settledOfDecision(e).id)).size, 2);
+  assert.deepEqual(undecidedNow(both, both.decided[0]).decided.map((e) => e.answer), ["Yes"], "and an Undo leaves the other");
+});
+
+test("a brand new question under the id of a decided one is open, new from that update; where the list still asks the decided one, it stands beside nothing", () => {
   const first = asked([D1]);
   const done = decidedNow(first, first.list[0], { answer: "Free until March", way: "choice", at: AT, by: "ops" });
-  const next = asked([{ ...D3, id: "D1" }, { ...D1, id: "D2" }], AT + DAY, done);
-  assert.deepEqual(ids(openDecisions(next)), ["D1"], "D1 is another question now, and what was D1 is decided");
-  assert.equal(answerOf(next, next.list[1]).answer, "Free until March");
-  // Two answers under one id: neither takes the other's place, in the record nor among the settled answers.
-  const both = decidedNow(next, next.list[0], { answer: "We do", way: "choice", at: AT + DAY, by: "ops" });
-  assert.deepEqual([both.decided.map((e) => e.answer), ids(openDecisions(both))], [["We do", "Free until March"], []]);
-  assert.equal(new Set(both.decided.map((e) => settledOfDecision(e).id)).size, 2);
+  const alone = asked([{ ...D3, id: "D1" }], AT + DAY, done);
+  assert.deepEqual([openDecisions(alone).map((d) => [d.id, d.since]), answerBefore(alone, alone.list[0]).answer], [[["D1", AT + DAY]], "Free until March"]);
+  const both = asked([{ ...D3, id: "D1" }, { ...D1, id: "D2" }], AT + DAY, done);
+  assert.deepEqual([ids(openDecisions(both)), answerOf(both, both.list[1]).answer, answerBefore(both, both.list[0])], [["D1"], "Free until March", null]);
+});
+
+test("a decided one stands only for the words it was given to: reworded, or with other choices, it is open, and a run that could take one for the other is not told the old answer", async () => {
+  const first = asked([D1]);
+  const done = decidedNow(first, first.list[0], { answer: "Free until March", way: "choice", at: AT, by: "ops" });
+  const whole = first.list[0];
+  const [one, ...rest] = whole.choices;
+  const list = [...goalList(done.decided[0]), { id: "mine", question: "Another?", answer: "Yes", source: "person" }];
+  const after = async (over) => { const rec = asked([{ ...D1, ...over }], AT + DAY, done); return [ids(openDecisions(rec)), ...(await told(rec, list))]; };
+  for (const [what, over] of [["white space", { question: `  ${D1.question.replaceAll(" ", "  ")} ` }], ["letter case", { question: D1.question.toUpperCase(), choices: whole.choices.map((c) => ({ ...c, label: c.label.toLowerCase() })), suggested: D1.suggested.toLowerCase() }], ["why, what is suggested and what it holds up", { why: "Otherwise.", suggested: rest[0].label, unblocks: [] }]])
+    assert.deepEqual(await after(over), [[], ["Free until March", "Yes"], ["Free until March"]], what);
+  for (const [what, over] of [["a mark", { question: D1.question.replace("?", "!") }], ["a choice more", { choices: [...D1.choices, { label: "Never" }] }], ["a choice in other words", { suggested: undefined, choices: [{ ...one, label: "Give them away" }, ...rest] }], ["what a choice means", { choices: [{ ...one, effect: "Something else." }, ...rest] }], ["their order", { choices: D1.choices.toReversed() }]])
+    assert.deepEqual(await after(over), [["D1"], ["Yes"], []], `${what}: a run compares letters and digits alone, so it would read the old answer under the open question`);
+  assert.deepEqual(await after({ question: "Do exports cost money at launch?" }), [["D1"], ["Free until March", "Yes"], ["Free until March"]], "in other words a run cannot mix them up, and the answer stays with its own question");
+  // An answer to the new words takes the place of the old one, as the project's list does.
+  const turned = asked([{ ...D1, choices: D1.choices.toReversed() }], AT + DAY, done);
+  assert.deepEqual([replacedBy(turned, turned.list[0]).answer, decidedNow(turned, turned.list[0], { answer: "x", way: "words", at: AT, by: "ops" }).decided.length], ["Free until March", 1]);
+});
+
+test("a decisions record that was not read keeps every goal's answer from a run and says so, and is asked for only where there is one", async () => {
+  const goals = goalList({ id: "D1", question: D1.question, answer: "Yes", way: "words", at: AT, by: "ops" });
+  const mine = { id: "mine", question: "Another?", answer: "Yes", source: "person" };
+  for (const [what, decisions] of [["down", async () => { throw new Error("down"); }], ["corrupt", async () => ({ corrupt: true })], ["newer", async () => ({ newer: true })]]) {
+    const said = [];
+    assert.deepEqual(await makeGoalAnswers({ decisions, log: (event, facts) => said.push([event, facts]) })("web", [...goals, mine]), [mine], what);
+    assert.deepEqual(said, [["settled_unread", { reason: "goal-decisions" }]]);
+  }
+  assert.deepEqual(await makeGoalAnswers({ decisions: async () => assert.fail("not read") })("web", [mine]), [mine]);
 });
 
 test("the record: read back as it was written, a later release's never read as none, and nothing that is not in its shape", () => {
   const first = asked([D1, D3]);
   const rec = decidedNow(first, first.list[0], { answer: "In two\nlines", way: "words", at: AT, by: "ops" });
   assert.deepEqual(decisionsOf(decisionsText(rec)), rec);
+  const took = decidedNow(first, first.list[0], { answer: "Yes", way: "words", at: AT, by: "ops", took: ["full"] });
+  assert.deepEqual(decisionsOf(decisionsText(took)).decided[0].took, ["full"]);
   assert.deepEqual(decisionsOf(JSON.stringify({ v: 2, list: [] })), { newer: true });
   const stored = JSON.parse(decisionsText(rec));
-  for (const [what, value] of [["not JSON", "{"], ["a list", "[]"], ["no lists", '{"v":1}'], ["a decision out of its bounds", JSON.stringify({ ...stored, list: [{ ...stored.list[0], why: "x".repeat(281) }] })], ["an answer with no name", JSON.stringify({ ...stored, decided: [{ ...stored.decided[0], by: "" }] })]]) assert.deepEqual(decisionsOf(value), { corrupt: true }, what);
+  for (const [what, value] of [["not JSON", "{"], ["a list", "[]"], ["no lists", '{"v":1}'], ["a decision out of its bounds", JSON.stringify({ ...stored, list: [{ ...stored.list[0], why: "x".repeat(281) }] })], ["an answer to no words", JSON.stringify({ ...stored, decided: [{ ...stored.decided[0], asked: undefined }] })], ["an answer with no name", JSON.stringify({ ...stored, decided: [{ ...stored.decided[0], by: "" }] })]]) assert.deepEqual(decisionsOf(value), { corrupt: true }, what);
   // What an answer goes to the settled answers as is what their door takes, whatever the id.
   const long = { ...rec.decided[0], id: "A.b-c_9".padEnd(24, "x") };
   assert.equal(projectEntries([settledOfDecision(long)], { source: "goal" }).length, 1);
@@ -123,7 +174,7 @@ test("the record: read back as it was written, a later release's never read as n
   assert.equal(decisionDigest(first.list[0]), decisionDigest({ ...first.list[0], unblocks: [], since: 1 }));
   // Past the bound the oldest goes that no update asks any more, never one that is still asked.
   let many = rec;
-  for (let i = 0; i < DECIDED_MAX + 5; i += 1) { const d = { ...D3, id: `N${i}`, question: `Number ${i}?` }; many = decidedNow(many, d, { answer: "x", way: "words", at: AT + i, by: "ops" }); }
+  for (let i = 0; i < DECIDED_MAX + 5; i += 1) { const d = { ...read(D3), id: `N${i}`, question: `Number ${i}?` }; many = decidedNow(many, d, { answer: "x", way: "words", at: AT + i, by: "ops" }); }
   assert.deepEqual([many.decided.length, many.decided.some((e) => e.id === "D1")], [DECIDED_MAX, true]);
 });
 
@@ -143,15 +194,15 @@ test("the next update is told what is open since when, and what a person decided
   const first = asked([D1, D3]);
   const rec = decidedNow(first, first.list[0], { answer: "Free until March", way: "choice", at: AT, by: "sam-the-operator" });
   const { body } = snapOf({ decisions: rec });
-  assert.deepEqual(JSON.parse(body).decisions, { open: [{ id: "D3", since: "2026-12-06" }], decided: [{ id: "D1", question: D1.question, answer: "Free until March", at: "2026-12-06" }] });
-  assert.ok(!body.includes("sam-the-operator") && !body.includes(D3.why), "no name, and nothing of the open one but its id");
+  assert.deepEqual(JSON.parse(body).decisions, { open: [{ id: "D3", question: D3.question, since: "2026-12-06" }], decided: [{ id: "D1", question: D1.question, answer: "Free until March", at: "2026-12-06" }] });
+  assert.ok(!body.includes("sam-the-operator") && !body.includes(D3.why), "no name, and nothing of the open one but its question");
   assert.deepEqual(JSON.parse(snapOf({}).body).decisions, { open: [], decided: [] }, "its presence says that this worker takes them");
   for (const unread of [null, { newer: true }, { corrupt: true }]) assert.equal(JSON.parse(snapOf({ decisions: unread }).body).decisions, null, "and one not read says so");
 });
 
 test("a snapshot that is full gives up its oldest answers before it refuses the update, and says how many", () => {
   let rec = EMPTY;
-  for (let i = 0; i < 100; i += 1) rec = decidedNow(rec, { ...D1, id: `N${i}`, question: `Number ${i}?` }, { answer: "y".repeat(1400), way: "words", at: AT + i, by: "ops" });
+  for (let i = 0; i < 100; i += 1) rec = decidedNow(rec, { ...read(D1), id: `N${i}`, question: `Number ${i}?` }, { answer: "y".repeat(1400), way: "words", at: AT + i, by: "ops" });
   const got = snapOf({ decisions: rec });
   assert.ok(Buffer.byteLength(got.body) <= ROADMAP_SNAPSHOT_MAX_BYTES);
   const { decided, left } = JSON.parse(got.body).decisions;
@@ -211,7 +262,7 @@ test("decisions that cannot be written cost the update nothing: a busy roadmap i
 test("the snapshot of a job reads the record the store has", async () => {
   const store = memory(asked([D1]));
   const snap = makeRoadmapSnapshot({ projects: () => [{ id: "web", members: ["github:acme/web"], roadmap: settings }], store, readItems: async () => ({ items, repos: [], cut: false }), now: () => AT });
-  assert.deepEqual(JSON.parse((await snap({}, "web")).body).decisions.open, [{ id: "D1", since: "2026-12-06" }]);
+  assert.deepEqual(JSON.parse((await snap({}, "web")).body).decisions.open, [{ id: "D1", question: D1.question, since: "2026-12-06" }]);
   await assert.rejects(makeRoadmapSnapshot({ projects: () => [{ id: "web", members: [], roadmap: settings }], store: { ...store, decisions: async () => { throw new Error("down"); } }, readItems: async () => ({ items }), now: () => AT })({}, "web"), /could not be read/);
 });
 

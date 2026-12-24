@@ -214,6 +214,24 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		await redis.zremrangebyscore(keys(p).answers, "-inf", at - COUNCIL_KEPT_MS);
 		await redis.pexpire(keys(p).answers, COUNCIL_KEPT_MS);
 	}
+	/** The row over the one that said what was about to happen to a decision: it did not, as an update's `apply-failed`. */
+	function decisionFailed(p, { id, by, now }, reason) {
+		try {
+			audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "apply-failed", reason, decision: id, writer: { kind: "person", by } });
+		} catch (error) {
+			log("roadmap_audit_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
+	/** A decision whose answer the project's settled list did not take. */
+	function unkept(p, whose, error) {
+		decisionFailed(p, whose, "unkept");
+		return { outcome: "unkept", error };
+	}
+	/** A decision whose record was not written: the settled answers go back, and the row says so. */
+	async function unwritten(p, whose, back) {
+		decisionFailed(p, whose, "unwritten");
+		await back();
+	}
 	/** One change of the decisions' record under the roadmap's lock: `change(held)` answers `{ next, undo? }` to write, or an outcome that writes nothing. */
 	async function changeDecisions(p, change) {
 		const mine = await takeLock(p);
@@ -335,21 +353,22 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 			return changeDecisions(p, async (held) => ({ next: askedNow(held, list, { at: now, jobId }) }));
 		},
 		/**
-		 * A person's decision (issue #1573): `id` as they saw it (`decisionDigest`), the answer, whether it is one of the choices, and who. `settle({ add, drop })` puts
+		 * A person's decision (issue #1573): `id` as they saw it (`decisionDigest`), the answer, whether it is one of the choices, who, and what it takes off the project's settled list (`took`). `settle({ add, drop })` puts
 		 * it in the project's settled answers first, in place of what stood before it, and is called the other way round where the record could not be written. `{ outcome: "applied", entry }`,
 		 * `moved` where the update asks it otherwise by now or no more, `decided` where somebody was first, `unkept` with the settled answers' own error.
 		 */
-		async decide(p, { id, digest, answer, way, by, now = Date.now(), settle }) {
+		async decide(p, { id, digest, answer, way, by, took = [], now = Date.now(), settle }) {
 			return changeDecisions(p, async (held) => {
 				const d = held.list.find((e) => e.id === id);
 				if (d === undefined || decisionDigest(d) !== digest) return { outcome: "moved" };
 				if (answerOf(held, d) !== null) return { outcome: "decided" };
-				const next = decidedNow(held, d, { answer, way, at: now, by });
+				const next = decidedNow(held, d, { answer, way, at: now, by, took });
 				const [entry] = next.decided;
 				audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "decided", decision: id, writer: { kind: "person", by } });
 				const change = { add: settledOfDecision(entry), drop: settledBefore(entry) };
 				const kept = await settle(change);
-				return kept?.error !== undefined ? { outcome: "unkept", error: kept.error } : { next, entry, undo: () => settle({ add: change.drop, drop: change.add }) };
+				if (kept?.error !== undefined) return unkept(p, { id, by, now }, kept.error);
+				return { next, entry, undo: () => unwritten(p, { id, by, now }, () => settle({ add: change.drop, drop: change.add })) };
 			});
 		},
 		/**
@@ -363,7 +382,8 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "undecided", decision: id, writer: { kind: "person", by } });
 				const change = { add: settledBefore(entry), drop: settledOfDecision(entry) };
 				const kept = await settle(change);
-				return kept?.error !== undefined ? { outcome: "unkept", error: kept.error } : { next: undecidedNow(held, entry), entry, before: entry.before ?? null, undo: () => settle({ add: change.drop, drop: change.add }) };
+				if (kept?.error !== undefined) return unkept(p, { id, by, now }, kept.error);
+				return { next: undecidedNow(held, entry), entry, before: entry.before ?? null, undo: () => unwritten(p, { id, by, now }, () => settle({ add: change.drop, drop: change.add })) };
 			});
 		},
 		/** Append one row to the roadmap's audit file (a switch an edit changes); throws when it cannot be written. */

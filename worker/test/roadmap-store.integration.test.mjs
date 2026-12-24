@@ -216,6 +216,7 @@ test("issue #1573: a person's decision under the roadmap's lock: the row first, 
   assert.deepEqual(await answer({ id: "D2" }), { outcome: "moved" });
   assert.deepEqual(await answer({ settle: async () => ({ error: "moved" }) }), { outcome: "unkept", error: "moved" });
   assert.deepEqual((await store.decisions(p)).decided, [], "nothing is decided that no later job would hear");
+  assert.deepEqual(rows.filter((r) => r.decision).map((r) => [r.outcome, r.reason, r.decision, r.writer]), [["decided", undefined, "D1", { kind: "person", by: "ops" }], ["apply-failed", "unkept", "D1", { kind: "person", by: "ops" }]], "and the row that said so is followed by one that says it was not");
   rows.length = 0;
   const race = await Promise.all([answer(), answer({ answer: "Yes", by: "sam" })]);
   assert.equal(race.filter((r) => r.outcome === "applied").length, 1, JSON.stringify(race));
@@ -227,17 +228,22 @@ test("issue #1573: a person's decision under the roadmap's lock: the row first, 
   // Asked again for a fact that changed, decided otherwise, and taken back: the first one stands again, there and among the settled answers.
   await store.askDecisions(p, [{ ...d, changed: "The bank asks." }], { now: now + 1 });
   const [again] = (await store.decisions(p)).list;
-  assert.equal((await answer({ digest: decisionDigest(again), answer: "Something else", way: "words", now: now + 2 })).outcome, "applied");
+  assert.equal((await answer({ digest: decisionDigest(again), answer: "Something else", way: "words", took: ["same", "full"], now: now + 2 })).outcome, "applied");
   assert.deepEqual(await store.undecide(p, { id: "D1", at: now, by: "ops", settle }), { outcome: "gone" }, "the answer the person saw, or none");
   assert.deepEqual(settled.map((e) => e.answer), ["Something else"], "one question has one answer");
+  assert.deepEqual((await store.decisions(p)).decided[0].took, ["same", "full"], "and what the project's list lost by it is kept for the Undo");
   const undone = await store.undecide(p, { id: "D1", at: now + 2, by: "ops", settle });
   assert.deepEqual([undone.outcome, settled.map((e) => e.answer)], ["applied", [decided[0].answer]]);
   assert.deepEqual((await store.decisions(p)).decided, decided);
   // A record that cannot be written is no decision: what was settled for it goes again.
-  const failing = makeRoadmapStore({ redis: new Proxy(redis, { get: (target, key) => (key === "set" ? async (k, ...rest) => { if (k === roadmapKeys(p).decisions) throw new Error("full"); return target.set(k, ...rest); } : typeof target[key] === "function" ? target[key].bind(target) : target[key]) }), audit: { append() {} } });
+  const failing = makeRoadmapStore({ redis: new Proxy(redis, { get: (target, key) => (key === "set" ? async (k, ...rest) => { if (k === roadmapKeys(p).decisions) throw new Error("full"); return target.set(k, ...rest); } : typeof target[key] === "function" ? target[key].bind(target) : target[key]) }), audit: { append: (row) => rows.push(row) } });
+  rows.length = 0;
   const stood = [...settled];
   await assert.rejects(failing.decide(p, { id: "D1", digest: decisionDigest(again), answer: "Not this one", way: "words", by: "ops", now: now + 3, settle }), /full/);
   assert.deepEqual(settled, stood);
+  await assert.rejects(failing.undecide(p, { id: "D1", at: now, by: "ops", settle }), /full/);
+  assert.deepEqual(settled, stood);
+  assert.deepEqual(rows.map((r) => [r.outcome, r.reason]), [["decided", undefined], ["apply-failed", "unwritten"], ["undecided", undefined], ["apply-failed", "unwritten"]]);
   // A row that cannot be written decides nothing, and a later release's record is neither read nor written over.
   const unrecorded = makeRoadmapStore({ redis, audit: { append() { throw new Error("no disk"); } } });
   await assert.rejects(unrecorded.decide(p, { id: "D1", digest: decisionDigest(again), answer: "No", way: "choice", by: "ops", now, settle }), /no disk/);

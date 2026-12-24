@@ -12,7 +12,7 @@
  */
 import { InfraRetry } from "./processor.mjs";
 import { keepRoadmapFacts } from "./roadmap-collect.mjs";
-import { decisionsOf, openDecisions } from "./roadmap-decisions.mjs";
+import { decisionsOf, misread, openDecisions } from "./roadmap-decisions.mjs";
 import { ROADMAP_ALONE, ROADMAP_LANES, positionsOf, roadmapId } from "./roadmap-plan.mjs";
 
 export const ROADMAP_SNAPSHOT_VERSION = 1;
@@ -86,7 +86,7 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 }
 
 /**
- * What the goal waits for, as the flow reads it (issue #1573): the ids still open, each since a day, and what a person decided, the newest
+ * What the goal waits for, as the flow reads it (issue #1573): what is still open, `{ id, question, since }`, and what a person decided, the newest
  * first, `{ id, question, answer, at, changed? }`. Its presence says that this worker takes `decisions` in the update: an earlier one refuses the
  * key. Null, so said, where the record could not be read: the flow then leaves the key out, and the list stands.
  */
@@ -94,8 +94,9 @@ function decisionsForFlow(record) {
 	if (record === null || record.newer || record.corrupt) return null;
 	const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 	return {
-		open: openDecisions(record).map((d) => ({ id: d.id, since: day(d.since) })),
-		decided: record.decided.map((e) => ({ id: e.id, question: e.question, answer: e.answer, at: day(e.at), ...(e.changed !== undefined && { changed: e.changed }) })),
+		open: openDecisions(record).map((d) => ({ id: d.id, question: d.question, since: day(d.since) })),
+		// An answer the flow would read under an open question is not one to plan by.
+		decided: record.decided.filter((e) => !misread(record, e)).map((e) => ({ id: e.id, question: e.question, answer: e.answer, at: day(e.at), ...(e.changed !== undefined && { changed: e.changed }) })),
 	};
 }
 
