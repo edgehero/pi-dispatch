@@ -45,7 +45,8 @@ const world = async (p, { continueJob = RUN, prefix = `run:question-first-${p.re
 	return {
 		record, questions, pauses, first, queued, comments,
 		says: async () => { const got = await first.before(record); assert.equal(got.error, undefined); return got.first?.state ?? null; },
-		answer: (body, more = {}) => runJob({ kind: "github", repo: p.repo, target: { type: "issue", number: 7, title: "t", body: "b" }, flow: "review", trigger: { event: "issue_comment", action: "created", deliveryId: "d", sender: { id: 7 }, matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { id: 5, body } }, ...more }, { queueJobId: `gh-${randomBytes(6).toString("hex")}`, queuedAt: Date.now(), questionRuntime: runtime, comment: async (_job, text) => void comments.push(text), log: () => {} }),
+		// A reply answers a question that was open before it, so it is dated after the ask, also where both fall in one millisecond.
+		answer: (body, more = {}) => runJob({ kind: "github", repo: p.repo, target: { type: "issue", number: 7, title: "t", body: "b" }, flow: "review", trigger: { event: "issue_comment", action: "created", deliveryId: "d", sender: { id: 7 }, matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { id: 5, body } }, ...more }, { queueJobId: `gh-${randomBytes(6).toString("hex")}`, queuedAt: Date.now() + 1, questionRuntime: runtime, comment: async (_job, text) => void comments.push(text), log: () => {} }),
 		close: () => questions.withdraw({ id: record.id, cause: "operator" }),
 	};
 };
