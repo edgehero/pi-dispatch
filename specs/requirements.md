@@ -6611,6 +6611,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   delayed job whose record names that model held by its cooldown, as a pause-window edit wakes its jobs; each asks for
   its model again, and one another model still holds waits again. The audit row (kind `cooldown-clear`) names who and
   the model. The worker's next failure on that model sets a new cooldown as usual. Agent policy `person`.
+  AMENDED 2026-12-24 (#1605): a cooldown is one payer's, so the preview names each (a login by its id, or an API key) with
+  its end, and the confirm clears all of them or, where one moved, none.
 
 - **AMENDED 2026-12-09 (#1293, the owner's decisions of that day), buttons, not commands.** A page shall not send a
   person to a file, an environment variable or a host command for something the console could do
@@ -16959,4 +16961,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
+| 2026-12-24 (#1605, a cooldown of one payer) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: Clear cooldown names each payer whose cooldown it ends, a login by its id or an API key, and ends all of a model's or none. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `REQ-WORK-LOGINS`**. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a later attempt keeps its login, and the exception for a random pool is gone. **`REQ-MACHINE-LABELS` UNCHANGED, checked**: a login is a need of its own class. |
