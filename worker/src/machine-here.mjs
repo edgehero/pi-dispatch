@@ -5,6 +5,7 @@
  */
 import { lookup as dnsLookup } from "node:dns/promises";
 import * as nodeFs from "node:fs";
+import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
@@ -19,10 +20,33 @@ const bounded = (promise, ms) => new Promise((resolve, reject) => {
 	Promise.resolve(promise).then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
 });
 
+/** An address one way: no brackets, no zone, the shortest IPv6, and an IPv4 one inside it as itself. */
+export function plainAddress(address) {
+	const bare = String(address).replace(/^\[|\]$/g, "").replace(/%.*$/, "").toLowerCase();
+	if (isIP(bare) !== 6) return bare;
+	const short = new URL(`http://[${bare}]`).hostname.slice(1, -1);
+	const inside = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(short);
+	return inside ? inside.slice(1).flatMap((h) => [parseInt(h, 16) >> 8, parseInt(h, 16) & 255]).join(".") : short;
+}
+const NOWHERE = new Set(["0.0.0.0", "::"]);
+const isOwn = (address) => NOWHERE.has(address) || isLoopbackHost(address) || /^127\./.test(address);
+/** Interfaces a container runtime makes: what is behind one is on this machine, whoever's it is. */
+const BRIDGE = /^(?:docker|br-|podman|cni|veth|virbr|bridge|vmenet)/;
+/** Whether `address` is behind a bridge of this machine, by the bridge's own network. */
+function behindBridge(address, all) {
+	const list = new BlockList();
+	for (const [name, rows] of Object.entries(all)) if (BRIDGE.test(name)) for (const r of rows ?? []) {
+		const bits = Number(String(r.cidr ?? "").split("/")[1]);
+		if (Number.isInteger(bits)) list.addSubnet(String(r.address).replace(/%.*$/, ""), bits, isIP(r.address) === 6 ? "ipv6" : "ipv4");
+	}
+	return isIP(address) !== 0 && list.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+}
+
 /**
  * Whether the Valkey this deployment dials is on this machine: true, false, or null where that cannot be told, which both
  * operations refuse. True for a loopback name or a socket, for an address of this machine's own, and wherever pi-dispatch's own
- * Valkey is installed here, whatever the URL says: a machine that holds a Valkey never goes by a button.
+ * Valkey is installed here, whatever the URL says: a machine that holds a Valkey never goes by a button. True too for the address of
+ * a container here, whatever it is called; one behind a bridge of this machine that no container says is its own is not known.
  */
 export async function valkeyIsHere({ url, home, fs = nodeFs, run, bins = [], lookup = dnsLookup, interfaces = networkInterfaces }) {
 	if (home && fs.existsSync(join(home, ".config", "containers", "systemd", QUADLET_FILES.valkey.file))) return true;
@@ -37,11 +61,24 @@ export async function valkeyIsHere({ url, home, fs = nodeFs, run, bins = [], loo
 		if (!["redis:", "rediss:", "valkey:", "valkeys:"].includes(u.protocol)) return true;
 		host = u.hostname;
 	} catch { return null; }
-	if (host === "" || isLoopbackHost(host)) return true;
+	if (host === "" || isOwn(plainAddress(host))) return true;
 	let addresses;
-	try { addresses = (await bounded(lookup(host.replace(/^\[|\]$/g, ""), { all: true }), LOOKUP_MS)).map((a) => a.address); } catch { return null; }
-	const own = new Set(Object.values(interfaces()).flat().map((i) => i?.address));
-	return addresses.length === 0 ? null : addresses.some((a) => own.has(a) || isLoopbackHost(a));
+	try { addresses = (await bounded(lookup(plainAddress(host), { all: true }), LOOKUP_MS)).map((a) => plainAddress(a.address)); } catch { return null; }
+	const all = interfaces();
+	const own = new Set(Object.values(all).flat().map((i) => plainAddress(i?.address)));
+	if (addresses.length === 0) return null;
+	if (addresses.some((a) => own.has(a) || isOwn(a))) return true;
+	for (const bin of bins) {
+		const ids = await run(bin, ["ps", "-aq", "--no-trunc"]);
+		if (ids.code !== 0) return null;
+		const list = String(ids.stdout).split("\n").map((l) => l.trim()).filter(Boolean);
+		if (list.length === 0) continue;
+		const seen = await run(bin, ["inspect", "--format", "{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{println .GlobalIPv6Address}}{{end}}", ...list]);
+		if (seen.code !== 0) return null;
+		const theirs = new Set(String(seen.stdout).split("\n").map((l) => l.trim()).filter(Boolean).map(plainAddress));
+		if (addresses.some((a) => theirs.has(a))) return true;
+	}
+	return addresses.some((a) => behindBridge(a, all)) ? null : false;
 }
 
 /** The runtimes that hold this deployment's egress proxy, running or not: Docker's by a mount of this folder, Podman's by its unit. */
