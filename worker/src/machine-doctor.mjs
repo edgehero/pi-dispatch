@@ -8,7 +8,7 @@ import { SETUP_LOCK_FILE } from "./setup-lock.mjs";
 const AGAIN = "pi-dispatch service restart";
 /** Of each word of `RENAME_WAITS`: what is in the way, and what ends it. */
 const WAITS = {
-	"name-in-use": ({ to }) => [`another worker is connected under the name ${to}`, `where that is this machine's own connection from before it went down, it ends by itself within minutes and this worker goes on. Where another machine has the name, give that one another name in its console, or stop its worker there: pi-dispatch service stop. The worker's log (machine_rename_waits) has the address it is connected from`],
+	"name-in-use": ({ to }) => [`another worker is connected under the name ${to}`, `where that is this machine's own connection from before it went down, it ends by itself, within some twenty minutes at most, and this worker goes on. Where another machine has the name, give that one another name in its console, or stop its worker there: pi-dispatch service stop. The worker's log (machine_rename_waits) has the address it is connected from`],
 	"name-reserved": ({ to }) => [`the name ${to} is held in Valkey for another machine's rename`, "it ends by itself within a day. To hold the name for this machine now: pi-dispatch machine finish"],
 	"name-shadowed": ({ to }) => [`.env says PI_WORKER_NAME=${to}, and the service gets another name from elsewhere`, `take PI_WORKER_NAME out of the service's own environment, then: ${AGAIN}`],
 	"setup-lock": () => ["another change of this deployment holds its lock", `where none is running, remove ${SETUP_LOCK_FILE} in this folder, then: ${AGAIN}`],
