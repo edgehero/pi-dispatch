@@ -107,8 +107,12 @@ checks it again atomically after the remote call. If a finding arrived during th
 reports the race. The remote API and Valkey cannot form one transaction: the issue can briefly show closed before
 that corrective reopen. An uncertain remote result is named explicitly rather than reported as successful closure.
 A durable source index admits at most 4096 distinct issue identities; a new identity beyond that cap refuses before
-calling the forge, while updates to existing mappings still work. Uncertain creates reconcile by a stable issue marker
-and never blindly create a second issue.
+calling the forge, while updates to existing mappings still work.
+
+If the forge gave no clear answer to a create, the issue may exist or not. Each later finding first searches the forge for the
+marker every such issue carries, and takes the issue over when it is there. Only when that search was answered in full, found
+nothing, and an hour has passed since the attempt, is the issue created again. A search that failed or had more pages than it
+reads does not count as nothing found. So a refused create gives you a late issue, never two.
 
 ## Health targets
 
@@ -143,8 +147,11 @@ nothing is spent.
 ```
 
 A health source has no `verify`, no secret and no address: nothing sends to it, and a push to its name is refused. It names the
-project it speaks for, and reads only repositories that project holds. One worker measures each source every `intervalMinutes`
-(15 to 1440), however many you run. A source holds 1 to 16 targets.
+project it speaks for, and reads only repositories that project holds. Each target is measured once every `intervalMinutes`
+(15 to 1440), by one worker, however many you run. A source holds 1 to 16 targets.
+
+You can turn a source your own script fed into a health source of the same name. If the rule's fingerprint was `["target"]` already,
+its open issues stay the same issues, and from then on they close on what is measured here.
 
 | `measure` | What it is |
 |---|---|
@@ -164,15 +171,17 @@ issue opens again. `"mode": "investigate"` works too, and starts a paid job as a
 ### When a target cannot be measured
 
 A target is met, off or **unknown**. Unknown is never counted as met, and it keeps the issue open: `closeAfter` closes an issue
-only after the target was measured as met over that whole time, with no unknown and no missed measurement between. A forge that
-is down for a week closes nothing.
+only after the target was measured as met for that long, with no unknown and no missed measurement between. A forge that
+is down for a week closes nothing. Time in which the branch's checks were still running does not count: the count waits for the
+next green answer and goes on from there.
 
 | Reason | What it means |
 |---|---|
 | `forge-unreadable` | The forge did not answer, or the token may not read it |
 | `probe-timeout` | The script did not end within 30 seconds |
 | `probe-invalid` | The script failed, or did not print exactly one number |
-| `probe-unknown` | No worker that looked has a script of that name |
+| `probe-unknown` | No worker that looked has a script of that name, or the file is not there |
+| `no-label` | The repository has no such label, so finding nothing under it says nothing. Check the spelling, or whether it was renamed |
 | `checks-pending` | The branch's checks are still running. An earlier green answer stands for up to 3 hours first |
 | `no-checks` | The branch's newest commit has no checks |
 | `count-cut` | There are more open items than one look reads (1000, on Forgejo 500), so the count can show a target is off but not that it is met |
@@ -208,8 +217,8 @@ printf '{"value": %s}\n' "$pct"
 - It prints `{"value": <number>}` and nothing else, and exits 0. Anything else is `probe-invalid`.
 - **When it cannot tell, let it fail.** A script that prints 0 when its own source is down says the target is met, and its issue
   closes.
-- Set it on every machine that should be able to measure it, then restart that worker. A machine without the script leaves the
-  measurement to one that has it.
+- Set it on every machine that should be able to measure it, then restart that worker. A machine without the script, or whose
+  file is missing, leaves that target to one that has it. Two machines can each have a different script for the same source.
 
 `pi-dispatch doctor` lists each health source with its targets, its project, its rule and its probes, and whether each
 script is there.
@@ -222,9 +231,10 @@ A label trigger can say that its job repairs a project's health:
 {"on": {"type": "label", "any": ["pi-fix"]}, "run": {"kind": "github", "flow": "fix", "healthRepair": {"project": "web"}}}
 ```
 
-After each measurement the worker then writes down, for each open issue of a target that is off, whether it would start that
-job, and if not, why: a job or a question is already on the issue, an open pull request closes it, or the project's day cap is
-reached. When you put the label on such an issue yourself, your start is compared with what it had written. The last ten
+Every minute the worker then judges each open issue of a target that is off: would it start that job, and if not, why? A job or
+a question is already on the issue, an open pull request closes it, or the project's day cap, in jobs or in dollars, leaves no
+room for it. It writes that down when it changed. It asks the forge for pull requests at most every 5 minutes, and when a job on
+the issue ended. When you put the label on such an issue yourself, your start is compared with what it had written. The last ten
 comparisons show how often the two agreed. **It starts nothing**, however often they agree.
 
 ## Pull from files, journald or Loki
