@@ -46,7 +46,7 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";

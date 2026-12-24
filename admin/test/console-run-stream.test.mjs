@@ -105,12 +105,12 @@ test("two run tabs share transcript reads but keep separate cursors and connecti
   r.hub.close(); assert.equal(a.res.ended, true);
 });
 
-const markup = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><section id="p-chat" data-panel><div data-run-question></div></section><section id="p-tail" data-panel><div data-run-tail></div></section><section id="p-transcript" data-panel><p data-transcript-status></p></section><div data-transcript data-job="gh-747"></div><button data-transcript-filter="all"></button><button data-transcript-filter="messages"></button><button data-transcript-filter="tools"></button><button data-transcript-failed hidden>Failed calls: 0</button><span data-transcript-following></span><button data-transcript-newest></button></main></body></html>`;
+const markup = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><section id="p-chat" data-panel><div data-run-question></div></section><section id="p-transcript" data-panel><p data-transcript-status></p></section><div data-transcript data-job="gh-747"></div><button data-transcript-filter="all"></button><button data-transcript-filter="messages"></button><button data-transcript-filter="tools"></button><button data-transcript-failed hidden>Failed calls: 0</button><span data-transcript-following></span><button data-transcript-newest></button></main></body></html>`;
 function browserEntry(kind, text, tool = "", ts = AT) {
   return `<article class="tx__entry" data-kind="${kind}" data-tool="${tool}" data-ts="${ts}"><header></header><div class="tx__body"><pre>${text}</pre></div></article>`;
 }
 
-test("browser uses only the page stream, safely fills question/tail after swaps and leaves it open after tdone", () => {
+test("browser uses only the page stream, safely fills the question after swaps and leaves it open after tdone", () => {
   const d = runConsoleScript(CONSOLE_SCRIPT, markup);
   assert.equal(d.streams.length, 1); assert.match(d.streams[0].url, /api\/events/);
   const s = d.streams[0];
@@ -122,15 +122,13 @@ test("browser uses only the page stream, safely fills question/tail after swaps 
   assert.equal(d.document.querySelector("[data-run-question]").querySelector("img"), null);
   s.emit("panel", { id: "p-chat", html: "<div data-run-question></div>" });
   assert.match(d.document.querySelector("[data-run-question]").textContent, /What now/);
-  s.emit("panel", { id: "p-tail", html: "<div data-run-tail></div>" });
-  assert.equal(d.document.querySelectorAll("[data-run-tail] article").length, 1);
   s.emit("tdone", { outcome: "cancelled" });
   assert.equal(s.closed, false);
   assert.equal(d.document.querySelector("[data-transcript-status]").textContent, "ended (cancelled)");
   s.emit("panel", { id: "p-transcript", html: "<p data-transcript-status>Ended (cancelled); kept 24 hours after the end.</p>" });
   assert.equal(d.document.querySelector("[data-transcript-status]").textContent, "Ended (cancelled); kept 24 hours after the end.");
   s.emit("panel", { id: "p-transcript", html: "<p data-transcript-status>No longer kept: its transcript expired.</p>" });
-  s.emit("panel", { id: "p-tail", html: "<div data-run-tail></div>" });
+  s.emit("panel", { id: "p-chat", html: "<div data-run-question></div>" });
   assert.equal(d.document.querySelector("[data-transcript-status]").textContent, "No longer kept: its transcript expired.", "an older entry status cannot erase the server's not-kept reason");
 });
 
@@ -142,7 +140,7 @@ test("browser filters and running-call timer update on result; reset clears the 
   assert.ok(d.document.querySelector("[data-call-elapsed]"));
   d.document.querySelector('[data-transcript-filter="messages"]').click();
   assert.equal(d.document.querySelector('[data-transcript] [data-kind="tool-call"]').hidden, true);
-  assert.equal(d.document.querySelector('[data-run-tail] [data-kind="assistant"]').hidden, false, "tail entries are independent of the whole transcript's filter");
+  assert.equal(d.document.querySelector("[data-run-question]").textContent, "question", "the question is not the filter's to hide");
   s.emit("entry", { html: browserEntry("tool-result", "result", "bash") });
   assert.equal(d.document.querySelector("[data-call-elapsed]"), null);
   s.emit("entry", { html: browserEntry("reset", "") });
@@ -200,8 +198,8 @@ test("a replacement transcript already ended between page loads is caught up too
   r.hub.close();
 });
 
-test("a live swap promotes the parked question to the hero and returns live chat without duplicating transcript entries", () => {
-  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="cols"><div class="stack run-main"><section id="p-outcome" data-panel></section><div data-transcript data-job="gh-747"></div></div><div class="stack run-side"><section id="p-chat" data-panel><p>Live</p></section></div></div></main></body></html>`;
+test("a live swap brings the parked question to the top of the main column and returns live chat under Live without duplicating transcript entries", () => {
+  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="cols"><div class="stack run-main"><section id="p-wrl-state" data-panel></section><div class="wf-card run-did"><div data-transcript data-job="gh-747"></div></div><section id="p-chat" data-panel><p>Live</p></section><section id="p-actions" data-panel></section></div><div class="stack run-side"></div></div></main></body></html>`;
   const d = runConsoleScript(CONSOLE_SCRIPT, layout);
   const s = d.streams[0], chat = d.document.getElementById("p-chat"), transcript = d.document.querySelector("[data-transcript]");
   s.emit("entry", { html: String(transcriptEntryHtml({ id: "1-0", kind: "assistant", text: "What now?", ts: AT })) }, "1-0");
@@ -212,7 +210,8 @@ test("a live swap promotes the parked question to the hero and returns live chat
   assert.equal(d.document.querySelectorAll('#p-chat').length, 1);
   assert.equal(d.document.querySelector("[data-transcript]"), transcript);
   s.emit("panel", { id: "p-chat", html: '<p>Live again</p>' });
-  assert.equal(chat.parentNode, d.document.querySelector(".run-side"));
+  assert.equal(chat.parentNode, d.document.querySelector(".run-main"));
+  assert.equal(chat.previousSibling, d.document.querySelector(".run-did"), "after Live, where the page draws it");
   assert.equal(d.document.querySelectorAll('[data-transcript] article').length, 1);
 });
 

@@ -50,16 +50,16 @@ test("run actions offer exactly supported point combinations and withhold fork c
 
 
 test("run facts link validated fork lineage and ignore damaged source paths or message text", async () => {
-  const { runSummary } = await import("../src/console/panels/run.mjs");
+  const { runEndedProps } = await import("../src/console/panels/run.mjs");
   const record = { jobId: "fork-job", kind: "github", target: "owner/repo#7", outcome: "completed", fork: { id: "a".repeat(32), fromJob: "source-job", fromEntry: "1234abcd", position: "before", model: "model-x", message: "private text" } };
   const view = { role: "operator", now: 0, data: { run: { record } } };
-  const text = String(runSummary(view));
+  const text = String(runEndedProps(view));
   assert.match(text, /Forked from/);
   assert.match(text, /href="\/run\?id=source-job"/);
   assert.match(text, /before 1234abcd/);
   assert.match(text, /model-x/);
   assert.doesNotMatch(text, /private text/);
-  const bad = String(runSummary({ ...view, data: { run: { record: { ...record, fork: { ...record.fork, fromJob: "../../private" } } } } }));
+  const bad = String(runEndedProps({ ...view, data: { run: { record: { ...record, fork: { ...record.fork, fromJob: "../../private" } } } } }));
   assert.doesNotMatch(bad, /Forked from|private/);
 });
 

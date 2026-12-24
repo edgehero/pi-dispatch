@@ -45,6 +45,8 @@
         "panels/roadmap-read-only",
         "panels/roadmap-update-read-only",
         "panels/run-ended-readonly",
+        "panels/run-live-readonly",
+        "panels/run-live-refused-readonly",
         "panels/run-workspace-readonly",
         "panels/runs-readonly",
         "panels/sandboxes-browser-readonly",

@@ -173,7 +173,7 @@
       "el": "An MCP server connected (gh-2f6a)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-mcp-connected.operator"
@@ -342,15 +342,13 @@
       "el": "Running (gh-b3d7)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
-      "source": "admin/src/loaded-words.mjs#runningVerdict",
+      "panel": "p-wrl-facts",
+      "source": "admin/src/console/panels/run-live.mjs#runLiveFacts",
       "golden": [
         "panels/run-loaded-running.operator"
       ],
-      "shows": [
-        "Shown when it ends, from its record. Trigger 3 says what it asks for.",
-        "Open trigger 3"
-      ]
+      "shows": "What it loaded, its tokens",
+      "reason": "the page says it is written when it ends (the WorkRunLive ledger)"
     },
     {
       "el": "Stopped: never Everything loaded",
@@ -392,13 +390,13 @@
       "el": "Refused (gh-e9a0)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
-      "source": "admin/src/loaded-words.mjs#loadedVerdict",
-      "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.refused",
+      "panel": "p-wrl-refused",
+      "source": "admin/src/console/panels/run-live.mjs#runRefused",
       "golden": [
         "panels/run-loaded-refused.operator"
       ],
-      "shows": "Nothing loaded: it was refused before its container started."
+      "shows": "It never started, so there is no workspace to open.",
+      "reason": "a run that never started draws no list of what it loaded (the WorkRunLive ledger)"
     },
     {
       "el": "In the Runs list and the banner the word a person reads is the note, and the record's outcome stays completed",
@@ -457,7 +455,7 @@
       "kind": "readme",
       "status": "new",
       "panel": "p-wr-props",
-      "source": "admin/src/console/panels/run.mjs#runLoaded",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded-no-flow.viewer"
       ],

@@ -11,6 +11,7 @@ import { GETS_CHANGES, GETS_ENTRY, GETS_EXTENSION_OFF, GETS_HOST_ENV, GETS_MCP_J
 import { LOADED_SAMPLES } from "./loaded-samples.mjs";
 import { KEPT_DRAW } from "./kept-goldens.mjs";
 import { RUN_ENDED_DRAW } from "./run-ended-goldens.mjs";
+import { RUN_LIVE_DRAW } from "./run-live-goldens.mjs";
 import { ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
@@ -1849,6 +1850,7 @@ const DRAW = {
   ...ARTIFACT_DRAW,
   ...KEPT_DRAW,
   ...RUN_ENDED_DRAW,
+  ...RUN_LIVE_DRAW,
   // Issue #1192: a kept page's button asked for a change, and the console opened that action's own preview above the
   // frame, as the script places it (after the page's own ask box), naming the page first; and a viewer's page, whose box
   // says what the page asked for, filled as the script fills it, and that nothing was sent.

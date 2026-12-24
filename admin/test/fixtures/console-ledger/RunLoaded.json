@@ -37,7 +37,7 @@
         "What it loaded"
       ],
       "as": "p-wr-props",
-      "reason": "Issue #1360: an ended run's stands folded in About this attempt; a run that asked keeps the card, with its table"
+      "reason": "Issue #1360: it stands folded in About this attempt"
     },
     {
       "el": "p-cost",
@@ -163,7 +163,7 @@
       "el": "MCP: each server the trigger names, its state and how many tools it brought",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded-mcp-connected.operator"
@@ -222,14 +222,8 @@
     {
       "el": "On a phone a row reads kind, then name or count, with Version only where there is one",
       "kind": "readme",
-      "status": "new",
-      "panel": "p-loaded",
-      "source": "admin/src/console/panels/run.mjs#runLoaded",
-      "golden": [
-        "panels/run-loaded-mcp-connected.operator"
-      ],
-      "shows": "data-l=\"Version\"",
-      "reason": "The table a run that asked keeps (panel p-loaded); an ended run's list has no columns to fold"
+      "status": "illustrative",
+      "reason": "the page's list has no columns to fold (#1360)"
     },
     {
       "el": "What pi loaded when this run started, from its record",
@@ -297,7 +291,7 @@
       "kind": "readme",
       "status": "new",
       "panel": "p-wr-props",
-      "source": "admin/src/console/panels/run.mjs#runLoaded",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.viewer"
       ],

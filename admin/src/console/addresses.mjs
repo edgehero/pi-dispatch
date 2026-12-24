@@ -357,22 +357,26 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-zt-causes": "p-wzt-rules",
   "p-zt-questions": "p-wzt-asks",
   "p-zt-fixes": "p-wzt-fixed",
-  // Issue #1360: a run's cards of #747 once it has ended. They stay in the page, empty, for a run at work, and the script then
-  // takes the way of one that is gone. #p-artifacts, #p-workspace and #p-actions are the ended page's own too.
-  "p-outcome": "p-wr-outcome",
-  "p-progress": "p-wr-did",
+  // Issue #1360: a run's cards of #747. A list names where its part is by the run's state, and the script takes the first the page
+  // draws. #p-chat stays a live page's own, and is empty on an ended one.
+  "p-outcome": ["p-wr-outcome", "p-wrl-state", "p-wrl-refused", "p-wrl-progress"],
+  "p-why": ["p-wrl-refused", "p-wr-outcome", "p-wrl-state"],
+  "p-host": ["p-wrl-refused", "p-wr-props", "p-wrl-facts"],
+  "p-progress": ["p-wr-did", "p-wrl-progress"],
   "p-chat": "p-wr-did",
-  "p-terminal": "p-wr-did",
-  "p-tail": "p-wr-did",
-  "p-secrets": "p-wr-could",
-  "p-sandbox": "p-wr-could",
-  "p-run": "p-wr-props",
-  "p-loaded": "p-wr-props",
-  "p-cost": "p-wr-props",
-  "p-models": "p-wr-props",
-  "p-resources": "p-wr-props",
-  "p-session": "p-wr-props",
-  "p-chain": "p-wr-props",
+  "p-terminal": ["p-wr-did", "p-wrl-facts"],
+  "p-tail": ["p-wr-did", "p-transcript"],
+  "p-secrets": ["p-wr-could", "p-wrl-facts"],
+  "p-sandbox": ["p-wr-could", "p-wrl-facts"],
+  "p-record": ["p-wr-props", "p-wrl-state", "p-wrl-facts"],
+  "p-rest": ["p-wr-props", "p-wrl-state", "p-wrl-facts"],
+  "p-run": ["p-wr-props", "p-wrl-facts"],
+  "p-loaded": ["p-wr-props", "p-wrl-facts"],
+  "p-cost": ["p-wr-props", "p-wrl-facts"],
+  "p-models": ["p-wr-props", "p-wrl-facts"],
+  "p-resources": ["p-wr-props", "p-wrl-facts"],
+  "p-session": ["p-wr-props", "p-wrl-facts"],
+  "p-chain": ["p-wr-props", "p-wrl-facts"],
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

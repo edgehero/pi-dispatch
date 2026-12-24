@@ -15,7 +15,8 @@ import { planNewTask, readTaskTriggers, TaskRefused, taskPlaces } from "../src/n
 import { normalizeTriggerForDisplay, readTriggers, renderSecretBundles, renderSecretProfilesView, secretBundlesView, secretProfilesView } from "../src/read-model.mjs";
 import { renderTriggers } from "../src/render.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { runRecovery, runSummary } from "../src/console/panels/run.mjs";
+import { runEndedProps } from "../src/console/panels/run.mjs";
+import { runRecovery } from "../src/console/panels/run-live.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { explainWait, partsText } from "../src/console/wait-words.mjs";
 import { locksList } from "../src/console/panels/locks.mjs";
@@ -242,8 +243,8 @@ test("an agent's copy of a page keeps an automation's name whole and nothing els
   assert.doesNotMatch(text(configTriggers(view)), /null/);
   // The run's own page says which automation started it, to every reader.
   for (const [role, trigger] of [["operator", { name: "Nightly triage", label: "pi:triage" }], ["agent", agentReadProjection({ trigger: { name: "Nightly triage", label: "pi:triage" } }).trigger]]) {
-    const run = text(runSummary({ role, query: { id: "gh-1" }, data: { trigger, run: { record: { jobId: "gh-1", outcome: "completed", triggerIndex: 0, triggerType: "label" } } } }));
-    assert.match(run, /row 1 \(label\): Nightly triage/, role);
+    const run = text(runEndedProps({ role, query: { id: "gh-1" }, data: { trigger, run: { record: { jobId: "gh-1", outcome: "completed", triggerIndex: 0, triggerType: "label" } } } }));
+    assert.match(run, /Started by Nightly triage row 1 \(label\), as the triggers file says now/, role);
   }
 });
 

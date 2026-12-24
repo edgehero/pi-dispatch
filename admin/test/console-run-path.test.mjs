@@ -401,13 +401,16 @@ test("signed out, a short link goes to sign-in and comes back to itself; the run
 
 // ---- the run page -------------------------------------------------------------------------------------------------------
 
-test("the run page's goldens: the short link beside the id for a forge run, a running job's too; none for a scheduled run or a newer release's record", () => {
+test("the run page's goldens: the short link beside the id in About this attempt for a forge run, a running job's too; none for a scheduled run or a newer release's record", () => {
   const golden = (key) => readFileSync(new URL(`./fixtures/console/${key}.html`, import.meta.url), "utf8");
   const head = (doc) => /<div class="wf-head__lead">([\s\S]*?)<div class="wf-sub">/.exec(doc)?.[1] ?? "";
-  assert.equal(head(golden("run.operator")), '<div id="p-wr-title" data-panel><h1>gh-2f6a</h1><a class="run-path" href="/run/acme/api/131" title="Opens the newest run on acme/api#131">/run/acme/api/131</a></div>');
-  assert.ok(head(golden("run.viewer")).includes('href="/run/acme/api/131"'), "a viewer's too");
-  assert.ok(head(golden("panels/run-live-armed.operator")).includes('<a class="run-path" href="/run/acme/billing/259"'), "a running job's, from its live facts");
-  // Issue #1360: an ended run's title is its task's, and its short link stands with its id in About this attempt.
+  // Issue #1360: the title is the task's, and the short link stands with the run's id in About this attempt, for each role.
+  const link = '<a class="run-path" href="/run/acme/api/131" title="Opens the newest run on acme/api#131">/run/acme/api/131</a>';
+  for (const role of ["operator", "viewer"]) {
+    assert.ok(golden(`run.${role}`).includes(`<span class="code">gh-2f6a</span> ${link}</span></dd>`), role);
+    assert.ok(!head(golden(`run.${role}`)).includes("run-path"), `${role}: once`);
+  }
+  assert.match(golden("panels/run-live-armed.operator"), /<dt>Attempt<\/dt><dd>[\s\S]{0,120}<a class="run-path" href="\/run\/acme\/billing\/259"/, "a running job's, from its live facts");
   assert.ok(!head(golden("panels/run-loaded-left-out-overlay.operator")).includes("run-path"));
   assert.match(golden("panels/run-loaded-left-out-overlay.operator"), /<dt>Attempt<\/dt><dd>[\s\S]{0,120}href="\/run\/acme\/billing-ui\/!403"/, "a merge request's");
   for (const key of ["panels/run-long-cron.operator", "panels/run-newer-record.operator"]) {

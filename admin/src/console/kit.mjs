@@ -992,15 +992,17 @@ function hiddenOf(f) {
  * nothing is written until its Confirm. The attributes are the console's other action forms' (`panels/common.mjs`
  * `actForm`), `autocomplete="off"` included, so the script's one delegated handler reads both alike.
  */
-export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false, lands = null }) {
+export function actForm({ action, hidden = [], label, kind = ["sm"], icon: glyph = null, fields = null, scripted = false, atOnce = false, lands = null, slotTo = null }) {
   if (typeof action !== "string" || !ACTION_RE.test(action)) throw new RangeError(`kit.actForm: an action is a name the script posts, [a-z0-9-]{1,40}, not ${JSON.stringify(action)}`);
   if (!Array.isArray(hidden)) throw new TypeError("kit.actForm: hidden is a list of fields");
   // `fields` (issue #1126): visible controls before the button, a kit fragment (`field`); an empty one is not posted.
   if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.actForm: fields is a fragment the kit built");
   // `atOnce` (issue #1309): a press that only narrows, whose preview the script confirms itself where the server says it does
   // (script.mjs, "a press that applies at once": the one way, for every such act).
+  // `slotTo` (issue #1359's `data-slot-to`): the panel its preview opens after, for a form in a page's head.
+  if (slotTo !== null && !/^p-[a-z0-9-]{1,40}$/.test(String(slotTo))) throw new RangeError(`kit.actForm: slotTo is a panel's id, not ${JSON.stringify(slotTo)}`);
   // `lands` (issue #1470): the page that is read again once it is made, where the one it was pressed on says what was asked for.
-  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null}${lands === null ? null : html` data-lands="${hrefOf(lands, "actForm")}"`} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
+  return html`<form class="act" data-action="${action}"${atOnce ? html` data-at-once` : null}${lands === null ? null : html` data-lands="${hrefOf(lands, "actForm")}"`}${slotTo === null ? null : html` data-slot-to="${slotTo}"`} autocomplete="off">${hidden.map(hiddenOf)}${fields}${btn({ type: "submit", kind, label, icon: glyph, scripted })}</form>`;
 }
 
 // ---- a request's answer ----------------------------------------------------------------------------------------------------

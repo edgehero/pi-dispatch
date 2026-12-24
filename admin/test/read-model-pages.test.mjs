@@ -2588,7 +2588,7 @@ test("a job waiting on a host queue the registry no longer names keeps its run p
     const got = await renderPage("run", { query: { id: "gh-wait" }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null });
     assert.ok(String(got.html).includes('<body data-page="run"'));
     assert.ok(!String(got.html).includes("No run with this id"), "a stopped host's queue holds it");
-    assert.match(String(got.html), /This job is queued and has not started yet/);
+    assert.match(String(got.html), /<h2>In line<\/h2>[\s\S]*It has not started yet\./);
     // And an id no place holds, with every place read, is the run-not-found page.
     const none = await loadPageData("run", { id: "gh-none" }, { fleet: reader }, { role: "operator" });
     assert.match(String((await renderPage("run", { query: { id: "gh-none" }, session: { name: "ops", role: "operator" }, data: none, readOnly: false, theme: null })).html), /No run with this id/);
@@ -2642,7 +2642,7 @@ test("a job on a queue made after the kept discovery is found, never called abse
     assert.equal(counts.scan, 2);
     const got = await page("gh-local-1");
     assert.equal(got.status, 200, "a queued job's page");
-    assert.match(String(got.html), /This job is queued and has not started yet/);
+    assert.match(String(got.html), /<h2>In line<\/h2>[\s\S]*It has not started yet\./);
     assert.equal((await runDocument(reader, "gh-local-1")).doc?.state, "queued", "and /api/run");
     const check = await reader.parkedAnswerCheck("gh-local-1");
     assert.ok(!check.unreachable && !/no longer holds/.test(check.refusal ?? ""), JSON.stringify(check));

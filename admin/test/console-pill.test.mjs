@@ -54,10 +54,10 @@ test("a page whose reads all answered: the pill is Live and no panel says could 
   assert.deepEqual([far.data.run.record?.host, far.data.childrenIncomplete, far.pill], ["build7", false, false]);
   const gone = await drawn("host", "name=build7", fleet(), "viewer");
   assert.deepEqual([gone.data.host, gone.data.hostHistory.records.length, gone.pill], [null, 1, false]);
-  // A refused run on a deployment with no host row: its two cards say that the host has none, which is not a read that
+  // A refused run on a deployment with no host row: its card says that the host has none, which is not a read that
   // failed (they said "could not be read" five times of what was absent).
   const lone = await drawn("run", "id=gh-2", consoleOn({ redis: healthy(), records: [REFUSED] }), "operator");
-  for (const absent of ["Heartbeat no live registry row for build3", "Newest doctor result no doctor result published", "Newest failing doctor check no doctor result published", "Venue floor (PI_BACKEND_FLOOR) not known: no live registry row for build3", "Same reason in the last 24 hours 1"]) assert.ok(lone.words.includes(absent), `${absent}: ${lone.words.slice(lone.words.indexOf("Why it was refused"), lone.words.indexOf("Open Fleet"))}`);
+  for (const absent of ["Its machine build3, no live registry row for build3", "Its doctor no doctor result published", "Its venue's floor not known: no live registry row for build3", "The same reason 1 in the last 24 hours"]) assert.ok(lone.words.includes(absent), `${absent}: ${lone.words.slice(lone.words.indexOf("Why it was refused"), lone.words.indexOf("What this reason means"))}`);
   assert.deepEqual([saysUnread(lone.words), lone.pill, lone.marked], [false, false, false]);
 });
 
@@ -69,7 +69,7 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // This host's run files, which no mirror stands in for.
     ["runs", "", "viewer", () => ({ redis: healthy(HOST), logs: "file" }), [/p-wrs-list: .*This host's run history could not be read/, /p-wrs-list: Part of the run history could not be read/], (d) => [typeof d.runsPage.unreachable === "string", d.runsPage.mirror === "off", d.runsWindow.partial]],
     // A run's page: the record this host does not hold, behind a mirror that did not answer.
-    ["run", "id=gh-far", "viewer", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-outcome: The fleet's run mirror could not be read/, /p-progress: .*The run's progress could not be read/], (d) => [typeof d.run.unreadable, Boolean(d.progress.unreachable)]],
+    ["run", "id=gh-far", "viewer", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-wrl-state: .*The fleet's run mirror could not be read/, /p-wrl-progress: .*The run's progress could not be read/], (d) => [typeof d.run.unreadable, Boolean(d.progress.unreachable)]],
     // The transcript's state.
     ["run", "id=gh-1", "viewer", () => ({ redis: failing(healthy(HOST), ["xlen", "xrevrange", "xrange", "exists"]), records: [RUN] }), [/The live transcript could not be read/], (d) => [Boolean(d.transcript.unreachable)]],
     // The queue's lookup of the job: the chat and the inbox.
@@ -79,9 +79,9 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // The open shells behind an operator's Workspace row.
     ["run", "id=gh-1", "operator", () => ({ redis: failing(healthy(HOST), ["time"]), records: [RUN] }), [/p-workspace: .*Some shell or browser status could not be read/], (d) => [d.workspace.sessionsUnknown]],
     // A run refused before it started draws the snapshot too: the hosts, behind a registry that did not answer.
-    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }), [/p-why: .*the hosts could not be read/], (d) => [Boolean(d.snapshot.queue.fleetDegraded)]],
-    // And its doctor results, behind the same two cards.
-    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-host: .*Newest failing doctor check could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
+    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }), [/p-wrl-refused: .*the hosts could not be read/], (d) => [Boolean(d.snapshot.queue.fleetDegraded)]],
+    // And its doctor results, behind the same card.
+    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-wrl-refused: .*Its doctor could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
     // Sandboxes: the report arrived, its open shells did not.
     ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-wsb-open: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
     // The browser terminals, where the console's read of them threw.
@@ -263,7 +263,7 @@ const BY_HAND = (lacks) => `drawn from data put together by hand, which lacks ${
 const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
   ...["sandboxes.operator"].map((name) => [name, BY_HAND("a Sandboxes report and the mark of the read that failed")]),
   ["panels/setup-unreadable.viewer", BY_HAND("a snapshot and the mark of the read that failed")],
-  ...["run-refused", "run-cancelled-before-start", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
+  ...["run-refused", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
   ...["run-loaded-running", "run-recovering", "run-workspace-recovery", "run-workspace-running"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),
   ...["agent-writes-partial", "agent-writes-populated", "agent-writes-unavailable", "confirm-preview-many-queues"].map((name) => [`panels/${name}.operator`, BY_HAND("the run history, the spend per hour and the waiting jobs of the overview's snapshot")]),
   // Issue #1136: Overview's resident rows over Fleet's card snapshot, which holds no run history or spend per hour.

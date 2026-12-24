@@ -68,9 +68,9 @@ test("the pill knows who looks: a read only an operator's cards say does not mar
   const counted = { page: "run", run: { record: { ...RUN, chainRefused: 2 } }, children: [], childrenIncomplete: true, inbox: { found: false } };
   assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread(counted, "run", role)), [true, true, true]);
   assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread({ ...counted, run: { record: RUN } }, "run", role)), [true, false, false]);
-  // A run refused before it started: its two cards are an operator's, and so are the reads behind them.
+  // A run refused before it started: why it was refused is every role's (#1360), and so are the reads behind it.
   const refused = () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] });
-  assert.deepEqual([(await page("run", "id=gh-2", refused(), "operator")).pill, (await page("run", "id=gh-2", refused(), "viewer")).pill, (await page("run", "id=gh-2", refused(), "agent")).pill], [true, false, false]);
+  assert.deepEqual([(await page("run", "id=gh-2", refused(), "operator")).pill, (await page("run", "id=gh-2", refused(), "viewer")).pill, (await page("run", "id=gh-2", refused(), "agent")).pill], [true, true, true]);
 });
 
 test("a host's page is Not live over the fleet's running jobs only where its Jobs card says a job of its own is missing", async () => {

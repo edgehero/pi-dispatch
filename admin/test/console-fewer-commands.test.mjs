@@ -7,7 +7,8 @@ import { SETUP_DOES_STEPS, SETUP_DOES_TEXT } from "../src/console/panels/overvie
 import { hostDoctor, hostSandboxes, orphanContainer } from "../src/console/panels/host.mjs";
 import { fleetDoctor, fleetBar } from "../src/console/panels/fleet.mjs";
 import { connectionsPackages } from "../src/console/panels/connections.mjs";
-import { REASON_FIXES, runOutcome } from "../src/console/panels/run.mjs";
+import { REASON_FIXES } from "../src/console/panels/run.mjs";
+import { runSaid } from "./helpers/run-said.mjs";
 import { updatesHosts } from "../src/console/panels/updates.mjs";
 import { modelsProposals } from "../src/console/panels/models.mjs";
 import { firstRunState } from "../src/doctor-view.mjs";
@@ -94,11 +95,11 @@ test("every reason the run page links is a catalog token, and every link is a pa
 
 test("a refusal this console can fix, on its own host, shows an operator where, beside the catalog's own words, which stay", () => {
   const view = ({ role = "operator", host = "mini1", self = "mini1", readOnly = false } = {}) => ({ role, readOnly, env: {}, query: { id: "gh-1" }, data: { selfHost: self, run: { record: { v: 1, jobId: "gh-1", outcome: "refused", reason: "secret-profile-unknown", host, startedAt: "2026-10-24T11:00:00.000Z", endedAt: "2026-10-24T11:00:01.000Z" } } } });
-  const operator = String(runOutcome(view()));
+  const operator = String(runSaid(view()));
   assert.match(operator, /href="\/settings\/secrets#p-secret-add"[^>]*>[^]*Declare it on Secrets/);
   assert.ok(operator.includes("to see which profiles it has"), "the catalog's next step is still there, word for word");
   for (const [what, v] of [["a viewer", view({ role: "viewer" })], ["another host's run", view({ host: "build3" })], ["no host of its own", view({ self: null })], ["a read-only console", view({ readOnly: true })]]) {
-    assert.doesNotMatch(String(runOutcome(v)), /Declare it on Secrets/, what);
+    assert.doesNotMatch(String(runSaid(v)), /Declare it on Secrets/, what);
   }
 });
 

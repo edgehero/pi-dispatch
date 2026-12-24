@@ -666,8 +666,7 @@ export function runArtifacts(view) {
   const r = view.data?.run?.record;
   const a = view.data?.artifacts;
   if (!r || refusedBeforeStart(r) || !a || !ARTIFACT_STATES.includes(a.state)) return html``;
-  if (runEnded(view)) return runKeptFiles(view);
-  return titled("Artifacts", artifactsBody(r, a, view));
+  return runKeptFiles(view);
 }
 
 /**
@@ -961,7 +960,7 @@ export function endedTranscriptLine(view) {
  * yet: the lines name issue #1311, which records them.
  */
 export function runCould(view) {
-  if (!runEnded(view) || !operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
+  if (!operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
   const r = recordOf(view);
   const venue = r.backend ?? UNATTRIBUTED_BACKEND;
   const custody = venueCustody(venue);
@@ -982,7 +981,7 @@ export function runCould(view) {
   return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }
 
-/** Kept files (the card's `p-artifacts`) on an ended run: `runArtifacts`' body in the card's own frame. */
+/** Kept files (the card's `p-artifacts`) of a run that ended or stopped to ask: `runArtifacts`' body in the card's own frame. */
 export function runKeptFiles(view) {
   const r = recordOf(view);
   const a = view.data?.artifacts;
@@ -1045,7 +1044,6 @@ function rawLogPart(view) {
  * with the raw log, and what it loaded. A reader who is no operator gets no money, no limits, no memory and no log.
  */
 export function runEndedProps(view) {
-  if (!runEnded(view)) return html``;
   const r = recordOf(view);
   const operator = operatorOf(view);
   const source = view.data?.run?.source;
