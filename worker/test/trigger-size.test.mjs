@@ -218,8 +218,9 @@ function pickup({ limits, findTriggerSize, hostBudget = null, clock = { t: NOW }
 		},
 	});
 	const run = (job) => processor(job, "tok", new AbortController().signal);
-	const untilStarted = async (n) => {
-		while (seen.started.length < n) await new Promise((r) => setImmediate(r));
+	// `ended` says the run being waited for is over without a container, so a wrong answer fails the test and never hangs it.
+	const untilStarted = async (n, ended = () => false) => {
+		while (seen.started.length < n && !ended()) await new Promise((r) => setImmediate(r));
 	};
 	return { run, seen, untilStarted, releaseAll: () => { for (const go of releases.splice(0)) go(); } };
 }
@@ -242,17 +243,17 @@ test("on a budget of 33027 MiB with four places, two 10 GiB builds and two 6 GiB
 		const jobs = [forIssue(1, 0, "pi:build", "build"), forIssue(2, 0, "pi:build", "build"), forIssue(3, 1, "pi:review", "review"), forIssue(4, 1, "pi:review", "review")].map((data, i) => queued(`j-${i + 1}`, data));
 		const runs = [];
 		for (const [i, job] of jobs.entries()) {
-			const settled = h.run(job).then(() => "ran", (error) => error.name);
-			runs.push(settled);
-			if (i < together) await h.untilStarted(i + 1);
+			let ended = false;
+			runs.push(h.run(job).then(() => "ran", (error) => error.name).finally(() => { ended = true; }));
+			await h.untilStarted(i + 1, () => ended);
 		}
-		if (together === 3) assert.equal(await runs[3], "DelayedError", "10 + 10 + 10 GiB leaves no room for a fourth at the project's size");
+		const used = hostBudget.snapshot().usedMemMiB;
+		h.releaseAll();
+		assert.deepEqual(await Promise.all(runs), together === 4 ? ["ran", "ran", "ran", "ran"] : ["ran", "ran", "ran", "DelayedError"], "10 + 10 + 10 GiB leaves no room for a fourth at the project's size");
 		assert.equal(h.seen.started.length, together);
-		assert.equal(hostBudget.snapshot().usedMemMiB, together === 4 ? 32768 : 30720);
+		assert.equal(used, together === 4 ? 32768 : 30720);
 		assert.deepEqual(h.seen.started.map((s) => s.source), together === 4 ? ["project", "project", "trigger", "trigger"] : ["project", "project", "project"]);
 		assert.equal(jobs[3].moves.length, together === 4 ? 0 : 1);
-		h.releaseAll();
-		await Promise.all(runs);
 	}
 });
 

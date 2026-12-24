@@ -5,7 +5,7 @@
  * misfit and the project of a trigger are each the worker's own function.
  */
 import { neverFits, projectBudgetRow } from "./host-budget.mjs";
-import { formatCpus, formatMemory, resolveJobSize } from "./job-size.mjs";
+import { formatMemory, resolveJobSize } from "./job-size.mjs";
 import { cpusText } from "./size-suggest.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 

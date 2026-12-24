@@ -128,6 +128,11 @@ test("the newest 50 are kept for the project's own size and for each flow apart,
 	assert.equal(kept.some((r) => r.jobId === "review-50"), false);
 	// The project's own fifty may span flows, each past its own fifty or not: nothing is kept twice.
 	assert.equal(new Set(kept.map((r) => r.jobId)).size, kept.length);
+	// A command's runs have no flow, so only the project's own fifty keep them: seventy sized runs newer than they are take none of it.
+	const commands = tempDir("pi-sizing-commands-");
+	const writeCommand = writer(commands);
+	for (let i = 0; i < 80; i++) writeCommand(`${i}.json`, JSON.stringify({ ...rec({ i }), flow: i < 70 ? "review" : null, size: { memMiB: 1024, cpuCenti: 100, source: i < 70 ? "trigger" : "project" } }));
+	assert.equal(readSizingRecords(commands, { nowMs: NOW }).records.filter((r) => r.flow === null).length, 10);
 	assert.equal(SIZING_FLOWS_MAX, 64);
 	const many = tempDir("pi-sizing-many-flows-");
 	const writeMany = writer(many);
