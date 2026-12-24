@@ -438,7 +438,7 @@ test("the npm runner: this node and npm's own file, no shell, stderr dropped, un
 	const spawned = [];
 	const masks = [];
 	let mask = 0o002;
-	const umask = (m) => { const before = mask; mask = m; masks.push(m); return before; };
+	const setUmask = (m) => { mask = m; masks.push(m); };
 	const timers = [];
 	const child = () => {
 		const c = new EventEmitter();
@@ -448,7 +448,7 @@ test("the npm runner: this node and npm's own file, no shell, stderr dropped, un
 		return c;
 	};
 	let last;
-	const run = makeNpmRunner({ cli: "/usr/lib/node_modules/npm/bin/npm-cli.js", execPath: "/usr/bin/node", env: { PATH: "/usr/bin" }, umask, setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, clearTimer: () => {},
+	const run = makeNpmRunner({ cli: "/usr/lib/node_modules/npm/bin/npm-cli.js", execPath: "/usr/bin/node", env: { PATH: "/usr/bin" }, umask: 0o002, setUmask, setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, clearTimer: () => {},
 		spawn: (cmd, args, opts) => { spawned.push({ cmd, args, opts, maskAtSpawn: mask }); last = child(); return last; } });
 	const pending = run(["view", "@edgehero/pi-dispatch@5.7.0", "version", "--json"], { cwd: "/d", timeoutMs: 20_000, capture: true });
 	last.stdout.emit("data", Buffer.from("\"5.7.0\""));
@@ -459,6 +459,7 @@ test("the npm runner: this node and npm's own file, no shell, stderr dropped, un
 	assert.deepEqual([spawned[0].opts.shell, spawned[0].opts.cwd, spawned[0].opts.stdio], [false, "/d", ["ignore", "pipe", "ignore"]]);
 	assert.equal(spawned[0].maskAtSpawn, 0o022, "the child forks under 022");
 	assert.equal(mask, 0o002, "and this process's own umask is put back at once");
+	assert.deepEqual(masks, [0o022, 0o002], "it is never read, so never looser than this process's own for a moment (issue #1611)");
 	const install = run(upgradeInstallArgs([{ name: "@edgehero/pi-dispatch", to: "5.7.0" }]), { cwd: "/d", timeoutMs: 600_000 });
 	assert.deepEqual(spawned[1].opts.stdio, ["ignore", "ignore", "ignore"], "npm's output is never read for an install");
 	timers.at(-1).fn();
@@ -467,12 +468,16 @@ test("the npm runner: this node and npm's own file, no shell, stderr dropped, un
 	assert.deepEqual(last.killed, ["SIGTERM", "SIGKILL"]);
 	last.emit("close", null);
 	assert.deepEqual(await install, { code: null, stdout: "", timedOut: true });
-	// A stricter umask stays stricter.
+	// A stricter umask stays stricter, at every moment.
+	masks.length = 0;
 	mask = 0o077;
-	const strict = run(["view"], { cwd: "/d", timeoutMs: 1 });
+	const strictly = makeNpmRunner({ cli: "/npm-cli.js", execPath: "/usr/bin/node", umask: 0o077, setUmask, setTimer: () => ({}), clearTimer: () => {}, spawn: () => { spawned.push({ maskAtSpawn: mask }); last = child(); return last; } });
+	const strict = strictly(["view"], { cwd: "/d", timeoutMs: 1 });
 	assert.equal(spawned[2].maskAtSpawn, 0o077);
+	assert.deepEqual(masks, [0o077, 0o077]);
 	last.emit("close", 0);
 	await strict;
+	assert.throws(() => makeNpmRunner({ cli: "/npm-cli.js" }), /file mask was not handed in/);
 	const env = npmEnvOf({ PATH: "/usr/bin", HOME: "/home/ops", VALKEY_PASSWORD: "s3cret", ANTHROPIC_API_KEY: "sk", HTTPS_PROXY: "http://proxy:3128" }, { execPath: "/opt/node/bin/node" });
 	assert.deepEqual(env, { HOME: "/home/ops", HTTPS_PROXY: "http://proxy:3128", PATH: "/opt/node/bin:/usr/bin" }, "npm gets what reaches a registry, never the deployment's keys");
 });

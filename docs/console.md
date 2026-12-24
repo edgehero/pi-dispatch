@@ -619,23 +619,24 @@ The bar's other states:
 - A preview or a confirm whose session has ended (it was idle too long, say) shows no refusal bar: the slot says
   "This session ended before the change was sent, so nothing was changed. The console is asked where it went.", and
   the page goes to the sign-in page, which says why, as a live page does when its updates stop.
-- **Did not finish**, with Look again: the change stopped after doing part of its work. The kill switch can reach
-  some queues and not others (a Valkey that did not answer, a queue whose pause was sent and not answered) or fail before it says which,
-  a bulk action can fail part-way through its jobs, and the cancel of a held or a queued job can be asked for and not
-  finish (below). A change that goes through one of the console's own stores is the same when Valkey was asked for
-  it and did not answer (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"),
-  a sandbox prepare or pin ("The sandbox request may or may not have been made"), and the accounting of a
-  configuration fix or a zero touch instruction ("The fix's accounting row may or may not have been staged", with
-  the file itself not changed). Each could land when Valkey answers again, and each said before that nothing was
-  changed, or that it was done. The bar never says nothing was changed here: it says some of it may have been done, and Look again
-  reloads the page so you see what did. The audit log has no outcome for a change that partly landed, so such a
-  write's line reads `failed` (for the kill switch, its reason says what it reached). An Undo of a zero touch
-  instruction whose file was written and whose fix could not then be marked undone is one of these too: "The
-  instruction was put back as it was before this fix, but the fix could not be marked undone: Zero touch may still
-  show it as applied until its row expires. Do not undo it again." ("May": a mark that was sent and not answered lands
-  when Valkey wakes, and the page then reads Reverted.) A second Undo of it is refused, since the trigger's
-  instructions already are what it would write. A fix's accounting that Valkey answered with an error says its row
-  may have been staged in part.
+- **Did not finish**, with Look again: the change stopped after doing part of its work. The kill switch can reach some
+  queues and not others (a Valkey that did not answer, a queue whose pause was sent and not answered) or fail before
+  it says which, a bulk action can fail part-way through its jobs, and the cancel of a held or a queued job can be
+  asked for and not finish (below). These changes are the same when Valkey was asked for one and did not answer
+  (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"), a sandbox prepare or
+  pin ("The sandbox request may or may not have been made"), and the accounting of a configuration fix or a zero touch
+  instruction ("The fix's accounting row may or may not have been staged", with the file itself not changed); and,
+  since #1608, the answer to an always-on automation's question, a tick, a day or its release on a To do, the
+  withdrawal of a question and the end of an approval request. Each could land when Valkey answers again, where the
+  console said before that nothing was changed, or that it was done. The bar never says nothing was changed here: it
+  says some of it may have been done, and Look again reloads the page so you see what did. The audit log has no
+  outcome for a change that partly landed, so such a write's line reads `failed` (for the kill switch, its reason says
+  what it reached). An Undo of a zero touch instruction whose file was written and whose fix could not then be marked
+  undone is one of these too: "The instruction was put back as it was before this fix, but the fix could not be marked
+  undone: Zero touch may still show it as applied until its row expires. Do not undo it again." ("May": a mark that
+  was sent and not answered lands when Valkey wakes, and the page then reads Reverted.) A second Undo of it is
+  refused, since the trigger's instructions already are what it would write. A fix's accounting that Valkey answered
+  with an error says its row may have been staged in part.
 - **No answer at all**: the bar says the change may or may not have been made. Reload to see; the audit log says
   which. The same confirmation is never sent twice.
 

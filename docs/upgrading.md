@@ -631,6 +631,14 @@ with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/c
   that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
 - **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
 
+### A file an Apply left open to everyone
+
+From 5.7.1 on, a file or a folder the worker made while a person applied a change to a project's folder could now and then be left
+open to every account on that machine (mode 777 instead of 755, #1611). It took two things at the same moment, so it is rare, and
+this release makes no more of them. Those made before stay as they are. To look, on each machine whose projects have folders, in
+each such folder and in the deployment's own: `find <folder> ! -type l -perm -0002`. Take the right away with `chmod o-w <path>`
+(and `g-w` where the group should not have it).
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0

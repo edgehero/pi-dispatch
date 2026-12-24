@@ -17,6 +17,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the machine wiring tests require VALKEY_TEST_URL");
 const opts = { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
+const MASK = process.umask();
 const redis = url ? makeRedisClient(url) : null;
 let n = 0;
 after(() => redis?.disconnect());
@@ -37,6 +38,7 @@ async function machine({ hold = false, triggersFile, valkeyUrl = url, config = {
 	if (hold) supervisor.hold("machine-retire");
 	await w.waitUntilReady();
 	const wired = wireMachine({
+		umask: MASK,
 		config: { workerName: host, workerNameDeclared: true, backends: [], valkeyUrl, triggersFile: triggersFile === undefined ? `${dir}/triggers.json` : triggersFile, ...config }, env: { VALKEY_URL: url }, redis, connection: () => parseConnection(url), deployDir: dir, home: dir, cliPath: "/nowhere", own: "0.0.0", managed: true, platform: "darwin",
 		restart: { schedule: (how) => { restarts.push(how); return true; } }, supervisor: () => supervisor, workers: () => [w], runningJobs: () => [], residents: () => [], connections: async () => [], mcpSignIns: () => [], questions: makeQuestionStore({ redis }), folderTasks: { rows: async () => [] },
 		launch: async () => { launched.push(1); return true; }, spawnFn: () => { throw new Error("nothing is spawned here"); }, log: (event, fields) => logs.push([event, fields]), ...over,

@@ -48,6 +48,7 @@ import { fileURLToPath } from "node:url";
 import { looseSetupPath, resolveSetupWorkerEntry, trustedSetupFile } from "./setup-host-entry.mjs";
 import { UPGRADE_LIMITS, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_STORES, UPGRADE_VERSION_RE } from "./setup-contract.mjs";
 import { compareVersions } from "./updates.mjs";
+import { knownUmask } from "./umask.mjs";
 
 /** The record of the last upgrade's versions, in the deployment folder: what Undo puts back. */
 export const UPGRADE_RECORD_FILE = ".pi-dispatch-upgrade.json";
@@ -165,21 +166,22 @@ export function npmEnvOf(env, { execPath = process.execPath } = {}) {
 /**
  * A bounded npm runner: `(args, { cwd, timeoutMs, capture })` → `{ code, stdout, timedOut }`. `node npm-cli.js ...args`
  * with no shell, stdin closed, stderr dropped, stdout read only where `capture` asks (bounded), SIGTERM at the bound and
- * SIGKILL two seconds after. The child is spawned under this process's umask with 022 added (`umask`), set just before
- * the spawn and put back just after it: a fork takes the umask at that instant, and nothing else runs in between.
+ * SIGKILL two seconds after. The child is spawned under this process's umask (`umask`, handed in and never read here, issue
+ * #1611) with 022 added, set just before the spawn and put back just after it: a fork takes the umask at that instant. What
+ * another thread makes in between is at most more closed, never more open.
  */
-export function makeNpmRunner({ cli, execPath = process.execPath, env = {}, spawn = nodeSpawn, umask = (mask) => process.umask(mask), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+export function makeNpmRunner({ cli, umask, execPath = process.execPath, env = {}, spawn = nodeSpawn, setUmask = (mask) => process.umask(mask), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+	const mask = knownUmask(umask);
 	return (args, { cwd, timeoutMs, capture = false } = {}) => new Promise((resolve) => {
 		let child;
-		const before = umask(0o022);
 		try {
-			umask(before | 0o022);
+			setUmask(mask | 0o022);
 			child = spawn(execPath, [cli, ...args], { cwd, env, shell: false, windowsHide: true, stdio: ["ignore", capture ? "pipe" : "ignore", "ignore"] });
 		} catch {
 			resolve({ code: null, stdout: "", timedOut: false });
 			return;
 		} finally {
-			umask(before);
+			setUmask(mask);
 		}
 		const chunks = [];
 		let bytes = 0;
@@ -302,10 +304,10 @@ export async function consoleServiceHere({ service, platform = process.platform,
  * Whether the registry has `release` of pi-dispatch (issue #1361, for a job image's pull): `{ version }`, `{ missing: true }` or
  * `{ failed: true }`, by this node's own npm.
  */
-export function makeReleaseLookup({ deployDir, env = {} }) {
+export function makeReleaseLookup({ deployDir, umask, env = {} }) {
 	const found = npmBesideNode();
 	if (!found) return async () => ({ failed: true });
-	const npm = makeNpmRunner({ cli: found.cli, env: npmEnvOf(env) });
+	const npm = makeNpmRunner({ cli: found.cli, umask, env: npmEnvOf(env) });
 	return (release) => viewOf(npm, WORKER, release, { cwd: deployDir, registry: null });
 }
 
@@ -557,7 +559,7 @@ export function makeHostUpgrade({
  * the command's own stop and start), and the console unit read as doctor reads it. `shared` is what `makeHostOperations`
  * hands over: the restart, the receiver's planner, the running jobs, the manager and the boot identity.
  */
-export function wiredHostUpgrade(shared, { files = {}, host, deployDir, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
+export function wiredHostUpgrade(shared, { files = {}, host, deployDir, umask, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
 	const found = npmBesideNode();
 	return makeHostUpgrade({
 		...shared,
@@ -565,7 +567,7 @@ export function wiredHostUpgrade(shared, { files = {}, host, deployDir, env, ser
 		deployDir,
 		ownEntry,
 		env,
-		npm: found ? makeNpmRunner({ cli: found.cli, env: npmEnvOf(env) }) : null,
+		npm: found ? makeNpmRunner({ cli: found.cli, umask, env: npmEnvOf(env) }) : null,
 		restartReceiver: async () => (await service()).runService(["restart", "--receiver"], { ...serviceDeps, out: () => {}, err: () => {} }),
 		consoleInstalled: () => consoleServiceHere({ service, home, deployDir }),
 		stores: () => storeVersions(files),

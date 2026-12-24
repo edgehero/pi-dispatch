@@ -9,6 +9,8 @@ import { tempDir } from "./temp-dir.mjs";
 // A person's folder and the copies a task's runs work on, for the tests of a task with no forge (issue #1358): real files, a real git.
 
 const ITEM = "local:ops#15";
+/** This process's file mask, read once as the file loads: what a worker reads at its start and hands on (issue #1611). */
+export const MASK = process.umask();
 export const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd, encoding: "utf8" }).trim();
 export const put = (root, path, text, mode) => {
 	mkdirSync(join(root, path, ".."), { recursive: true });
