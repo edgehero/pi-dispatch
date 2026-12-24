@@ -20,39 +20,10 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeResidentsService } from "./residents-view.mjs";
 import { makePinsService } from "./pins-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeMergeGateService } from "./merge-gate-view.mjs";
+import { CHAT_ALWAYS_ASKS, TOOL_ACTIONS } from "./tool-names.mjs";
 
-export const TOOL_ACTIONS = Object.freeze({
-  dispatch_set: "setting-set", dispatch_trigger_add: "trigger-add", dispatch_trigger_edit: "trigger-edit", dispatch_trigger_delete: "trigger-delete", dispatch_trigger_fire: "trigger-fire",
-  // Issue #1359: an automation's switch, off at once and on by a person's confirm, and its name.
-  dispatch_trigger_off: "trigger-off", dispatch_trigger_on: "trigger-on", dispatch_trigger_name: "trigger-name",
-  dispatch_pause_add: "pause-window-add", dispatch_pause_edit: "pause-window-edit", dispatch_pause_delete: "pause-window-delete",
-  dispatch_limit_add: "limit-add", dispatch_limit_edit: "limit-edit", dispatch_limit_delete: "limit-delete",
-  dispatch_project_add: "project-add", dispatch_project_edit: "project-edit", dispatch_project_delete: "project-delete",
-  dispatch_envelope_set: "envelope-set", dispatch_priorities_set: "priorities-set", dispatch_allocation_revert: "allocation-revert",
-  dispatch_wait_cancel: "cancel-held", dispatch_cancel: "cancel-active", dispatch_retry_failed: "retry-failed", dispatch_remove_failed: "remove-failed",
-  dispatch_rerun: "rerun", dispatch_pause: "fleet-pause", dispatch_resume: "fleet-resume", dispatch_run: "run-enqueue",
-  dispatch_resident_pause: "resident-pause", dispatch_resident_resume: "resident-resume", dispatch_resident_restart: "resident-restart",
-  // Issue #1193: the fleet chat's proposals of a resident's entry (CHAT_ONLY_TOOLS, chat-service.mjs): never a pi tool.
-  dispatch_resident_add: "resident-add", dispatch_resident_edit: "resident-edit", dispatch_resident_delete: "resident-delete",
-  // Issue #1242: a project's council. Narrowing is an act of its own, made at once; more to decide, and the notes, a person confirms.
-  dispatch_council_narrow: "council-narrow", dispatch_council_mandate: "council-mandate", dispatch_council_notes: "council-notes",
-  dispatch_starter_apply: "starter-apply", dispatch_starter_undo: "starter-undo", dispatch_starter_upgrade: "starter-upgrade",
-  dispatch_artifact_pin: "artifact-pin", dispatch_artifact_unpin: "artifact-unpin",
-  dispatch_merge_stop: "merge-gate-stop",
-  // Issue #1254: a roadmap item moved, pinned or unpinned, and what waits applied or kept as is, by an agent at once.
-  // Issue #1294: an item added by its reference or address at once; a new one made on the forge as a proposal.
-  dispatch_roadmap_add: "roadmap-add", dispatch_roadmap_make: "roadmap-make",
-  dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin", dispatch_roadmap_apply: "roadmap-apply", dispatch_roadmap_dismiss: "roadmap-dismiss", dispatch_roadmap_view: "roadmap-view", dispatch_roadmap_drive_on: "roadmap-drive-on", dispatch_roadmap_drive_off: "roadmap-drive-off", dispatch_roadmap_drive_stop: "roadmap-drive-stop",
-  // Issue #1292: a central list's items moved, pinned or unpinned, as a project's roadmap's are (the fleet chat's tools).
-  dispatch_list_move: "list-move", dispatch_list_pin: "list-pin", dispatch_list_unpin: "list-unpin",
-  // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat's answer card, `parked-answer` or, for a question
-  // record, `question-answer` (issue #1470: for a To do, `todo-report` or `todo-hold`). Policy `chat-card`: no tool applies it (`executeToolAction` refuses it first); the fleet
-  // chat only drafts the card, which the person confirms in their own session (`chat-service.mjs`).
-  dispatch_answer: "parked-answer",
-  // Issue #1310: a goal as several tasks, a card bound to its very body the person confirms in their own session (`chat-card`); no
-  // tool applies it, and the fleet chat drafts it (`chat-service.mjs`, `draftPlan`).
-  dispatch_plan: "plan-create",
-});
+export { CHAT_ALWAYS_ASKS, TOOL_ACTIONS };
 
 /**
  * BullMQ's states of a job that is not running: not started (a paused queue's jobs read `waiting`), or ended. Each
@@ -231,7 +202,7 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, asked = null, forPerson = null } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, mergeGate: injectedMergeGate, asked = null, forPerson = null } = {}) {
   // Issue #1191: the fleet chat's own writes carry what asked (`asked`, its conversation) and for whom (`for`, the person).
   const who = { ...(asked ? { asked } : {}), ...(forPerson ? { forPerson } : {}) };
   const rowWho = { ...(asked ? { asked } : {}), ...(forPerson ? { for: forPerson } : {}) };
@@ -273,6 +244,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
   let residents = null;
   let pins = null;
   let roadmapRedis = null;
+  let mergeRedis = null;
   try {
     // This refusal is derived solely from the request and a source-built tool name, before reading any
     // stored configuration. A file planner's later prose has no such provenance and stays local to UI.
@@ -301,7 +273,15 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
       roadmapRedis.on("error", () => {});
       roadmap = makeRoadmapService({ redis: roadmapRedis, logsDir: paths.logsDir, fs: files, now });
     }
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
+    // Issue #1364: the merge stop's read and write, on the same terms. Nothing handed them in before, so `dispatch_merge_stop`, the one
+    // brake on every merge a tool may pull, failed on every surface with an internal error.
+    let mergeGate = injectedMergeGate ?? null;
+    if (mergeGate === null && action.needs?.includes("mergeGate")) {
+      mergeRedis = makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 });
+      mergeRedis.on("error", () => {});
+      mergeGate = makeMergeGateService({ redis: mergeRedis });
+    }
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), ...(mergeGate ? { mergeGate } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {
@@ -374,5 +354,6 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     if (!injectedResidents) residents?.dispose?.();
     if (!injectedPins) pins?.dispose?.();
     roadmapRedis?.disconnect?.();
+    mergeRedis?.disconnect?.();
   }
 }

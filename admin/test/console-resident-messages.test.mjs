@@ -163,7 +163,7 @@ test("resident-message's preview sends as the session's name alone: a session wh
   assert.equal(reads, 1);
 });
 
-test("an agent's load reads its thread as counts and states and its page draws Messages with them, never a word, a name or a box (the owner's decision of 15 Dec, #1359); a load for the fleet chat keeps counts and states, so dispatch_page reads no message's words (#1266)", async () => {
+test("an agent's load reads its thread as counts and states and its page draws Messages with them, never a word, a name or a box (the owner's decision of 15 Dec, #1359); a load for the Assistant keeps counts and states, so dispatch_page reads no message's words (#1266)", async () => {
   let asked = 0;
   const { deps, query } = await messagesPageDeps({ thread: (name) => (asked++, seededThread(name)) });
   const agent = await loadPageData("resident-messages", query, deps, { role: "agent" });
@@ -186,7 +186,7 @@ test("an agent's load reads its thread as counts and states and its page draws M
   const read = await pageForChat({ path: "/automation/residents/triage/messages" }, { pages: { loadPageData, renderPage, PAGES, pageOfPath, parsePageQuery }, pageDeps: deps, readOnly: () => false }, { role: "operator", person: "ops" });
   assert.equal(read.page, "resident-messages", JSON.stringify(read).slice(0, 300));
   assert.match(read.text, /Messages/);
-  for (const words of WORDS) assert.ok(!read.text.includes(words.slice(0, 24)), `the fleet chat reads no message's words: ${words}`);
+  for (const words of WORDS) assert.ok(!read.text.includes(words.slice(0, 24)), `the Assistant reads no message's words: ${words}`);
   assert.match(read.text, /2 wait for an answer/, "counts and states only");
   assert.match(read.text, /Answered [^.]+ by triage\. Its words are not in this read\./, "an answer, in words, for the operator's own chat");
 });
@@ -238,7 +238,7 @@ test("every closed word a message carries says itself in a sentence: the record'
   for (const [word, say] of Object.entries(RESIDENT_MESSAGE_REFUSAL_WORDS)) assert.match(say("triage"), /(nothing was (sent|changed)|preview it again|shorten it)$/, word);
 });
 
-test("the fleet chat has no messaging tool: no tool reaches either action, both are a person's, and its resident read carries no message's words (#1266)", live, async () => {
+test("the Assistant has no messaging tool: no tool reaches either action, both are a person's, and its resident read carries no message's words (#1266)", live, async () => {
   for (const name of ["resident-message", "resident-message-withdraw"]) {
     assert.equal(ACTION_AGENT_POLICIES[name].mode, "person", name);
     assert.deepEqual(ACTION_AGENT_POLICIES[name].tools, [], `${name}: no tool`);

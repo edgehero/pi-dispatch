@@ -117,13 +117,13 @@ test("central lists: a list's declaration is a person's; its items' moves, pins 
 // proposal" that the fleet chat drafts as a card. A mode of their own, `chat-card`, not plain `confirm`, which would open
 // them to every interactive tool surface: the person at the console, and the person confirming the card in their own
 // session (the console's API surface, an operator's session), apply it; every other surface refuses it as person-only.
-test("parked-answer, question-answer and a To do's report and day (#1470) are chat-card: a person's, at the console or on the fleet chat's card; every other surface refuses them (#1292)", async () => {
+test("parked-answer, question-answer and a To do's report and day (#1470) are chat-card: a person's, at the console or on the Assistant's card; every other surface refuses them (#1292)", async () => {
   assert.deepEqual(AGENT_MODES, ["unattended", "confirm", "chat-card", "person"]);
   assert.deepEqual(PERSON_MODES, ["person", "chat-card"]);
   for (const name of ["parked-answer", "question-answer", "todo-report", "todo-hold"]) {
     const rule = actionAgentPolicy(name);
     assert.deepEqual([rule.mode, rule.tools], ["chat-card", ["dispatch_answer"]], name);
-    assert.match(rule.reason, /fleet chat's card/, name);
+    assert.match(rule.reason, /Assistant's card/, name);
     // The person, at the console or confirming the card: an operator's own session on the API surface.
     assert.equal(authorizeTransition({ actor: { role: "operator" }, action: name, surface: "api" }).ok, true, `${name}: an operator's session`);
     // Every other surface: the operator's pi extension, interactive or headless and granted; an agent token on the API or

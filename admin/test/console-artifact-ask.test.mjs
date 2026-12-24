@@ -130,6 +130,22 @@ test("a pointer resting over the bar when its second is up arms Confirm only onc
   assert.equal(confirm.disabled, false, "armed once it left");
 });
 
+test("issue #1364: a card of the Assistant's arms Confirm at its second, also under the pointer: a person pressed its button", async () => {
+  const { w } = await boot();
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  const matches = slot.matches.bind(slot);
+  slot.matches = (sel) => (sel === ":hover" ? true : matches(sel));
+  const card = w.document.createElement("div");
+  for (const [k, v] of [["data-chat-ask", ""], ["data-chat-key", "a1:c1"], ["data-asked-by", ASKED]]) card.setAttribute(k, v);
+  w.document.querySelector("[data-artifact-ask]").after(card);
+  w.window.piDispatchAsk(card, "rerun", { jobId: "gh-03a9" });
+  await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(previewBarHtml({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
+  const confirm = slot.querySelector("[data-confirm]");
+  assert.equal(confirm.disabled, true, "not at once");
+  w.tick(1000);
+  assert.equal(confirm.disabled, false);
+});
+
 test("the frame is loaded by the script, after its message listener: drawn with its address in data-src and no src, so a page that posts as it loads is never ahead of the listener (#1192)", async () => {
   const markup = await ARTIFACT_DRAW["artifact.operator"]();
   assert.match(markup, /<iframe class="kp__if" data-src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=mini2"/);

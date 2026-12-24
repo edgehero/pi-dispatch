@@ -44,14 +44,14 @@ control and invisible characters go out of it, and the worker's configured secre
 opened the item is the login its forge gave when a look read it in full: letters, digits, `.`, `_` and `-`, at most 64 of
 them. A name of any other shape, as Azure DevOps' mail addresses are, is not kept, and GitLab's is not read yet.
 **An operator signed in to the console reads titles and openers, and nobody else**: not a viewer, not `/api/state`, not an agent
-token or `dispatch_work`, not the fleet chat, and not a log line. An item without one is shown by its reference.
+token or `dispatch_work`, not the Assistant, and not a log line. An item without one is shown by its reference.
 
 **What is settled on it** (issue #1568), the answers people gave to the questions its runs asked, is kept beside the record too, in a
 key of its own (`work:s:<item>`): each question's first line, the answer, when it was given, and whether it came from the console or the
 terminal, from the pi panel or from the forge. It names no person. The worker writes it as it prepares the run that takes an answer,
 at most 25 a task and 48 KB in all, and lets it go 35 days after the last run that read it. The item's own runs and reviews get
 it ([questions](questions.md#what-is-settled)). An operator signed in to the console reads the words on the task's page, a viewer reads how
-many, and `/api/state`, an agent token, `dispatch_work`, the fleet chat and a log line hold none of it. What was settled on a job's own pull request
+many, and `/api/state`, an agent token, `dispatch_work`, the Assistant and a log line hold none of it. What was settled on a job's own pull request
 moves to its issue once the look has joined the two.
 
 **Which runs are listed.** Every run on an issue or a pull request, a refusal before it started included, since a
@@ -219,7 +219,7 @@ says so and nobody asks again: open it yourself, or look whether it is there. Th
 may be read by people who cannot read the code.
 
 **How long.** 35 days after the last run or review that read it, beside the work record. An operator signed in to the console reads the
-lines, a viewer reads how many there are and how many were true at the last review, and `/api/state`, an agent token, `dispatch_work`, the fleet chat and a log line hold none of them.
+lines, a viewer reads how many there are and how many were true at the last review, and `/api/state`, an agent token, `dispatch_work`, the Assistant and a log line hold none of them.
 
 **What it does not do.** A list that changes after a review approved a head does not have that head reviewed again. A task that nobody
 reviews has its list for its runs and for you, and nothing checks it. A task on a folder has none, and pi writes none on a pull request, for a command, or where one
@@ -335,7 +335,7 @@ may be started from here. Only the machine that has the folder takes it, where a
 
 ### Who may
 
-A signed-in operator, after a preview, on a console that takes changes. No viewer, no agent token, no tool of the fleet chat
+A signed-in operator, after a preview, on a console that takes changes. No viewer, no agent token, no tool of the Assistant
 and no kept page can make a task this way ([why](../specs/constitution.md)). Each confirm is in the
 [audit log](console.md#the-audit-log) as `task-create`, with the repository and never your words.
 
@@ -480,7 +480,7 @@ record; one that closed, or that nothing touched for 35 days, lets it go. The va
 **On a run's page**, the [This work](console.md#this-work) panel shows the record of the run's item, for an operator and
 a viewer alike, with no check name.
 
-**From an agent or the fleet chat**, `dispatch_work` reads it by its reference (`github:owner/repo#12`,
+**From an agent or the Assistant**, `dispatch_work` reads it by its reference (`github:owner/repo#12`,
 `gitlab:group/project!7`, `local:ops#15`): the record without check names, and beside it the panel's own sentences for the same facts.
 
 On the worker's host:

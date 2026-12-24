@@ -9,7 +9,7 @@ Sign in to an MCP server that takes only OAuth: once, by a person. The machine k
 - **An app of your own**, for a vendor that registers nobody: its id, then its secret, each sealed to the machine's key.
 - **Sign out** says what a job that runs now keeps, and afterwards whether the vendor took the access back or what is left to do there.
 - **What its jobs get** names the server a token is for, on the automation's page.
-- **Every state**: signed in, renewal not confirmed, sign in again, changed, left over, under way, a private address, an older machine, a machine that is away, read-only, a viewer, the fleet chat.
+- **Every state**: signed in, renewal not confirmed, sign in again, changed, left over, under way, a private address, an older machine, a machine that is away, read-only, a viewer, the Assistant.
 
 **Panels.** `p-msi-servers`, `p-msi-in`, `p-msi-own`, `p-msi-gets`, `p-msi-out`, `p-msi-stops`, `p-msi-states`.
 
@@ -17,6 +17,6 @@ Sign in to an MCP server that takes only OAuth: once, by a person. The machine k
 
 **Why it works this way.** Many vendors offer their MCP server with a browser sign-in and nothing else, and a job has no browser. A person can do that once; what a job then needs is only the right to use one server for a while.
 
-**It adds no page.** It is one card on Connections. No agent signs in or out, the fleet chat included.
+**It adds no page.** It is one card on Connections. No agent signs in or out, the Assistant included.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

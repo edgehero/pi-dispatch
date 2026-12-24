@@ -807,8 +807,8 @@ test("/dispatch chat is a command: in the usage, the help line and the completio
 test("the built extension bundle inlines chat-fork but no pi-tui, no terminal chat view and no chat CLI", { timeout: 120_000 }, async () => {
   // The bundle build.mjs makes, in memory (nothing written to admin/dist): same entry, same externals. The admin's
   // only pi-tui use is keys.mjs's RUNTIME require through the host pi (`piRequire`), never an inlined copy, and the
-  // chat-fork import must not change that: the terminal chat's pi-tui view lives in chat-view.mjs, which chat-cli.mjs
-  // loads, so neither may be reached.
+  // chat-fork import must not change that: the terminal chat's pi-tui view lives in src/chat-view.mjs, which chat-cli.mjs
+  // loads, so neither may be reached. Nor may the Assistant's service, which only a console runs.
   const { build } = await import("esbuild");
   const res = await build({
     entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
@@ -825,7 +825,7 @@ test("the built extension bundle inlines chat-fork but no pi-tui, no terminal ch
   const inputs = Object.keys(res.metafile.inputs);
   assert.ok(inputs.some((p) => /src\/chat-fork\.mjs$/.test(p)), "chat-fork is inlined");
   assert.ok(inputs.some((p) => /src\/dispatch-chat\.mjs$/.test(p)));
-  assert.deepEqual(inputs.filter((p) => /pi-tui|chat-view\.mjs|chat-cli\.mjs|console-client\.mjs/.test(p)), []);
+  assert.deepEqual(inputs.filter((p) => /pi-tui|src\/chat-view\.mjs|chat-cli\.mjs|console-client\.mjs|chat-service\.mjs/.test(p)), []);
   const text = res.outputFiles[0].text;
   assert.equal((text.match(/piRequire\("@earendil-works\/pi-tui"\)/g) ?? []).length, 1, "pi-tui is still reached once, at run time, through the host pi");
 });

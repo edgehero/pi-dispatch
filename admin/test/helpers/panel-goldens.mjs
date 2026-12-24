@@ -399,6 +399,14 @@ function once(page, from, to, what) {
   return page.replace(from, () => to);
 }
 
+/** The preview's slot after the Assistant's card of `key`, where the script places it. */
+function afterCard(page, key, slot) {
+  const at = page.indexOf(`data-chat-key="${key}"`);
+  assert.ok(at > 0, `the card ${key}`);
+  const end = elementEnd(page, page.lastIndexOf("<div", at), "div");
+  return `${page.slice(0, end)}${slot}${page.slice(end)}`;
+}
+
 /** Where the element opening at `at` (a `<section>` unless `tag` says another) ends, counting its own kind nested in it. */
 function elementEnd(page, at, tag = "section") {
   const re = new RegExp(`<${tag}[\\s>]|</${tag}>`, "g");
@@ -1928,8 +1936,8 @@ const DRAW = {
     const closed = String(confirmSlotHtml());
     const out = once(page, closed, "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
-    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "the fleet chat's ask")}</div>`;
-    return once(out, '<p class="fc-card__s" data-chat-confirmed hidden></p></div>', `<p class="fc-card__s" data-chat-confirmed hidden></p></div>${slot}`, "the card, which the slot goes after");
+    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "the Assistant's ask")}</div>`;
+    return afterCard(out, "a1:call_3", slot);
   },
   // Issue #1292: Review and confirm on the approval's answer card, asked with another answer than the card binds: the
   // console's preview refuses it (a changed answer), and nothing was previewed. The slot after that card.
@@ -1939,12 +1947,7 @@ const DRAW = {
     const out = once(page, String(confirmSlotHtml()), "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
     const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 409, "a changed answer")}</div>`;
-    const at = out.indexOf('data-chat-key="a1:call_3"');
-    assert.ok(at > 0, "the approval's card");
-    const end = '<p class="fc-card__s" data-chat-confirmed hidden></p></div>';
-    const close = out.indexOf(end, at);
-    assert.ok(close > at, "the approval card's end");
-    return `${out.slice(0, close + end.length)}${slot}${out.slice(close + end.length)}`;
+    return afterCard(out, "a1:call_3", slot);
   },
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,

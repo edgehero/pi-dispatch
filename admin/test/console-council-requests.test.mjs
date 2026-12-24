@@ -130,7 +130,7 @@ test("in advise mode the council's choice is the one marked, over pi's own, whic
   assert.match(home, /<button class="btn btn--sm btn--answer"[^>]*>Per account<\/button>/);
 });
 
-test("no page hands a reason to a viewer, an agent, the fleet chat or a console that takes no change, and a live load of several tabs reads them for an operator's alone", async () => {
+test("no page hands a reason to a viewer, an agent, the Assistant or a console that takes no change, and a live load of several tabs reads them for an operator's alone", async () => {
   for (const [opts, has] of [[{}, true], [{ role: "viewer" }, false], [{ role: "agent" }, false], [{ who: { chat: true } }, false], [{ readOnly: true }, false], [{ live: true }, true]]) {
     const { data, html } = await task("split", opts);
     assert.equal(JSON.stringify(data).includes(CARD_REASONS[3].text), has, JSON.stringify(opts));
@@ -652,7 +652,7 @@ test("a run's own page draws its request with its council, for each role, and th
     assert.deepEqual(data.council?.outcomes, ["split", "unsure", "outside-mandate"], role);
     assert.equal(Object.hasOwn(data, "councilReasons"), role === "operator");
   }
-  assert.equal(Object.hasOwn((await drawWith("run", "id=gh-2f6a", { world, fleet, who: { chat: true } })).data, "councilReasons"), false, "a load made for the fleet chat holds none");
+  assert.equal(Object.hasOwn((await drawWith("run", "id=gh-2f6a", { world, fleet, who: { chat: true } })).data, "councilReasons"), false, "a load made for the Assistant holds none");
   const { data } = await drawWith("run", "id=gh-2f6a", { world: await councilWorld({ unread: true }), fleet });
   assert.equal(data.councilsUnreachable, true);
 });

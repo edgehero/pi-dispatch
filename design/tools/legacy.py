@@ -21,9 +21,10 @@ REPLACED_BY = {
     # Home
     "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
     "SetupChat": ("WorkFirstRun", "Ask pi beside the steps"), "SetupQuestions": ("WorkFirstRun", "step 2"), "SetupReady": ("WorkFirstRun", "step 3"),
-    "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
-    "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
-    "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
+    # Built by #1364, which deleted the cards; where each went stays said here
+    "FleetChat": ("WorkAssistantPage", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
+    "FleetChatOverlay": ("WorkAssistantPage", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistantChanges", "the marks, a card for each change, an answer"),
+    "FleetChatEngine": ("WorkAssistantPage", "How it is built, Every change it can bring"), "FleetChatStates": ("WorkAssistantPage", "its states, What it never does, Who may use it"),
     # Runs. #1360 built System, Zero touch, Runs, Kept pages, Sandboxes and an ended run's page, and deleted RunsScreen,
     # RunEnded, RunSandboxed, SandboxesScreen, the Artifact and the ZeroTouch cards. It then built a run that has not ended
     # and what a person does to one, and deleted the other Run cards, ForkRun, LoadedStates and JourneyFailure. Where each

@@ -165,7 +165,7 @@ test("Updates offers no canary on a schedule that is off, and names the others b
   assert.deepEqual(read.triggers.map((t) => [t.index, t.name]), [[1, "Weekly docs"]]);
 });
 
-test("the fleet chat reads a trigger's schedule, that it is spent, its name and that it is off", async () => {
+test("the Assistant reads a trigger's schedule, that it is spent, its name and that it is off", async () => {
   const triggers = rowsOf([{ name: "Nightly docs", ...off(cron()) }, spent(), cron({ flow: "ops" })].map((t, i) => (i === 2 ? { ...t, on: { ...t.on, id: "weekly", pattern: "0 4 * * 1" } } : t)));
   const deps = { pages: { loadPageData, renderPage, PAGES, pageOfPath, parsePageQuery }, pageDeps: { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ triggers: { triggers }, schedulers: [{ key: "weekly", next: NOW + 1000 }], schedulerStalls: {}, schedulerStallMax: 3 }) } }, now: () => NOW };
   const read = await automationForChat({ section: "triggers" }, deps, { role: "viewer" });

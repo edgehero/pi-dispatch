@@ -63,11 +63,11 @@ test("an operator's settings as controls: the mode, the limits and what the flow
   assert.ok(goals.includes("Stable exports for the billing launch on 15 Jan.") && goals.includes("Save goals"), "the goals in their box, saved with a Confirm");
   assert.doesNotMatch(goals, /data-at-once/);
   assert.match(panel, /data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><input type="hidden" name="clearGoals" value="true" data-type="json"><button class="btn btn--sm btn--ghost" type="submit">Clear the goals<\/button>/);
-  assert.doesNotMatch(panel, /Draft them with the fleet chat/, "no fleet chat is declared here");
-  assert.match((await keep(data(), { chat: true })).panel, /data-chat-say="Draft the goals of web&#39;s roadmap\.[^"]*"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"><\/use><\/svg>Draft them with the fleet chat<\/a>/, "drafted with the fleet chat where one is declared");
+  assert.doesNotMatch(panel, /Draft them with the Assistant/, "no Assistant is declared here");
+  assert.match((await keep(data(), { chat: true })).panel, /data-chat-say="Draft the goals of web&#39;s roadmap\.[^"]*"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"><\/use><\/svg>Draft them with the Assistant<\/a>/, "drafted with the Assistant where one is declared");
   // What the fleet chat may do here, as its tools do (a request into Now applied, real starts switched on at the bar), and what
   // never happens, folded.
-  assert.match(panel, /<b>The fleet chat<\/b><span>what it may do here<\/span>/);
+  assert.match(panel, /<b>The Assistant<\/b><span>what it may do here<\/span>/);
   assert.match(panel, /Applies a request that waits, one into Now included, or the whole proposal, or keeps the roadmap as it is: at once, as you would/);
   assert.match(panel, /In drive mode, switches real starts on once the shadow record is at its bar, and off; or stops every project&#39;s drive, which only you resume/);
   for (const words of ROADMAP_NEVER) assert.ok(panel.includes(words.replace(/'/g, "&#39;")), words);

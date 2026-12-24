@@ -105,7 +105,7 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       const here = SECTIONS.find((s) => s.id === PAGES[name].section)?.page;
       if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no item to mark`);
       // Issue #1191: the fleet chat's page is none of the items, so it marks none.
-      else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the fleet chat`);
+      else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the Assistant`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current item`);
       // The phone's tab bar: Home, Tasks and System (the System page), with no fleet chat declared; the System tab lights
       // for the System page and each System section.
@@ -813,7 +813,7 @@ test("the script closes the person menu on Escape (focus back on its summary, th
   d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => (prevented = true) });
   assert.equal(d.more.open, false);
   assert.equal(d.summary.focused, true, "the keyboard keeps its place");
-  assert.equal(prevented, true, "so the fleet chat's own Escape leaves the dock as it is");
+  assert.equal(prevented, true, "so the Assistant's own Escape leaves the dock as it is");
   prevented = false;
   d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => (prevented = true) });
   assert.equal(prevented, false, "a shut menu leaves Escape to the rest of the page");

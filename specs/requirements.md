@@ -11338,7 +11338,8 @@ Everything that follows a park is UNCHANGED, checked.
   - **On a forge** one comment answers it as any free-text question, read by the agent: nothing there checks that every question has an
     answer, and no page says it does.
   - **Who decides it**: a person, or a project's council that votes on each question by itself and settles all of them or none (AMENDED
-    2026-12-23, `REQ-PROJECT-COUNCIL`). No answer rule drafts for a set (`REQ-PARKED-ANSWERER`) and the fleet chat drafts no card for one. An always-on automation asks one question at a time.
+    2026-12-23, `REQ-PROJECT-COUNCIL`). No answer rule drafts for a set (`REQ-PARKED-ANSWERER`); the fleet chat drafts one card for the whole
+    set, sent only by the person's Confirm (AMENDED 2026-12-24, #1364). An always-on automation asks one question at a time.
 - **A To do (AMENDED 2026-12-15, issue #1470)**: the cue `action` with options `todo`, in either mode, asks a person to do
   something outside pi-dispatch that pi cannot: buy, book, sign, be there. Only the question's text is required. It may carry
   `todo`: up to 8 `steps`, `neededBy` (a day and why), `outsideCost` (an amount, a currency and what it is, always pi's estimate), what
@@ -15344,6 +15345,34 @@ says so in its own words.
 
 ## REQ-FLEET-CHAT
 
+- **It is the Assistant (LANDED 2026-12-24, #1364; the owner's yes to the drawn cards that day)**: every word a person reads
+  says the Assistant. The specs, the code and what machines read keep "fleet chat": the role and token `fleet-chat`, `/chat`,
+  `/fleet-chat`, `console: true`, the `chat:*` keys and `docs/fleet-chat.md`, so no deployment, link or record breaks.
+  **Where it opens**: Ask pi beside any page; ⌘K (Ctrl K) over it with the cursor in its box, the page under it taking no key or
+  press, Escape or Close back to where the person was, with the kept choice of sidebar or closed not moved; and `/chat` whole. **What an answer says of
+  itself**: the console's words for what it read, what it cost by the runner's own meter (a subscription's part named an
+  estimate of the plan, "or more" where a call reported no price, and no amount at all from a job image that says none, never $0), its
+  time, its tool calls and its thought folded; what the conversation spent, on `/chat`. **A card for every change**: each write
+  tool answers a proposal with a title and rows the console works out from the call's own body with the action's planner, run
+  as the tool is called, so a change that would be refused is refused in words then and never becomes a card; Review and
+  confirm opens the console's preview in the person's session, Change puts words in the box, Not now folds the card, kept
+  over a reload and never told to the model. A card about a row by its number holds which entry that was, and its preview is refused where
+  the row holds another by then. A card the console refused says so and offers to ask again. **Nine more changes**, each always a proposal whatever its action's policy says
+  (`CHAT_ALWAYS_ASKS`; the owner's decision of 2026-12-10): `dispatch_run`, `dispatch_rerun`, `dispatch_retry_failed`,
+  `dispatch_remove_failed`, `dispatch_wait_cancel`, `dispatch_set`, `dispatch_envelope_set`, `dispatch_priorities_set` and
+  `dispatch_allocation_revert`: 75 tools, under the job image's 96. What else it makes at once stays as it was (the owner's
+  answer of 2026-12-24), so in a clean conversation `dispatch_cancel` takes a held job away at once while `dispatch_wait_cancel` always
+  asks. **Words from outside**: an item `dispatch_answer` read is outside text from the moment it is found, a refused draft's too. **Suggestions and links** are the console's: the questions it offers are fixed for the page the person is on, and
+  the buttons under an answer are made from what its reads returned, never from the model's text. A change to a protected file
+  (`REQ-PROTECTED-CHANGE`) and a decision a goal waits for (`REQ-GOAL-DECISIONS`) are said and opened, and none is ever drafted. **Its rules** (the four marks,
+  what it never does, who may use it, every change with its mark read from the policy, how it is built) stand on `/chat`, which a
+  viewer may open and reads alone: no conversation, no state, no amount. An agent's token is refused. Acceptance:
+  `admin/test/chat-view.test.mjs` (the page's renderer and the browser's draw the same, every kind of card, its ends, every
+  state, an injection as text), `admin/test/chat-cards.test.mjs` (every write tool has a card, the nine always ask, a refused
+  body makes none), `admin/test/chat-service.test.mjs` and `image/runner/test/fleet-chat.test.mjs` (the cost, an older image),
+  `admin/test/console-chat-page.test.mjs`, the `chat*` and `dock*` goldens, `.github/scripts/console-chat-browser.mjs` (⌘K,
+  Escape, the kept choice, a card confirmed and put away, under the console's CSP) and the WorkAssistant, WorkAssistantPage
+  and WorkAssistantChanges ledgers, which replace the six FleetChat ones named below.
 - **It answers a parked question or decides an approval on a card the person confirms, and makes the console's writes
   (LANDED 2026-12-09, #1292 part 2, the writes; the owner's decision of 2026-12-07: "yes, the fleet chat may answer a
   parked question, and decide an approval, after the person confirms it")**: `dispatch_answer` drafts an answer as a
@@ -15358,8 +15387,10 @@ says so in its own words.
   done and a note in `text`, `cannot` with what stops them in `text`, or `ordered` or `remind` with the `day` it asks again and a
   one line note. The card is then a `todo-report` or a `todo-hold`, within the planner's own bounds, so no card is drawn that its
   preview can only refuse, and it says that it is kept as the person's word. The chat is told to ask for what is missing and never to guess that a thing was done, and while a report of
-  the To do is in line it drafts no other. AMENDED 2026-12-22 (#1566): a set of questions gets no card; the chat names the page of its
-  task and the terminal's command, where each choice stands with what it does. It
+  the To do is in line it drafts no other. AMENDED 2026-12-22 (#1566): a set of questions gets no card; AMENDED 2026-12-24 (#1364): it
+  gets one card with every question and what is sent for it (`answers`, each `{ key, choice }`, `{ key, words }` or `{ key, ask }`, judged by
+  `setAnswerOf` as the task's own form is), a suggestion marked as pi's and counted only once the person confirms; one with a question still open
+  is shown with its link, kept as no card, and can be neither confirmed nor counted as waiting. It
   keeps the card, once per tool call, with the exact body it binds and that body's digest (`chat:card:*`), and answers a
   proposal with the card's words. Nothing is sent until the person presses Review on the card and confirms the
   console's own preview in their own session: that preview is opened only with the card's ask (`chat=<conv>&card=<call>`)
@@ -16738,6 +16769,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`REQ-MCP-HOST-SIGN-IN` and `REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waited past its token's life goes on with the one its host holds then, or closes. |
 | 2026-12-24 (#1571, measured on github.com and on) | **`REQ-PROTECTED-CHANGE` AMENDED**: LANDED ON GITHUB, NEW "Measured" with what a lab on github.com showed and what it did not, and what the merge App lacks is said before the approval. Its page has its own steps in place of an answer's. **`REQ-DELEGATED-MERGE` AMENDED**: a pull request that does not name the run's own push yet is looked at again, and not left as `head-moved`. |
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet "Nobody is still asked": a run that waits is no finished run, by a closed list; a take back holds the merge from the press on; and what else of the task is open is asked right before the merge. A review of an automation's own waits for a lagging pull request too. **`REQ-PROTECTED-CHANGE` AMENDED**: "Take it back"; and a To do whose report would start a run says what comes first before anybody presses, as a question does. |
+| 2026-12-24 (#1364, the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, NEW first bullet "It is the Assistant": its name, where it opens, what an answer cost, a card for every change, a row that moved, when an answer's item marks the conversation, nine more changes that always wait, its rules on `/chat` for a viewer too. |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
 | 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: no fact the record does not hold, and what a viewer's banner names. **`REQ-CONSOLE-SECURITY` AMENDED**, its raw log bullet: the values a deployment hands its jobs are blanked out too, what was blanked out is said, and a console with no `.env` beside it says that it does not know the keys. Who may read a line is UNCHANGED, checked. |

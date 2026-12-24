@@ -710,7 +710,7 @@ async function run(argv, io) {
       if (read.file.tokens.length === 0 && kept.length === 0) io.out(`no tokens in ${config.tokensPath}; add one with pi-dispatch-console token add --name <name> --role operator`);
       for (const t of read.file.tokens) io.out(`${t.name}\t${t.role}\t${t.createdAt}`);
       // Issue #1191: the fleet chat's token, which its worker makes and withdraws, said as such.
-      for (const t of kept) io.out(`${t.name}\t${t.role} (${(m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role) ? "the fleet chat's, made and withdrawn by its worker" : "not known to this pi-dispatch-console: signs in nowhere here"})\t${t.createdAt}`);
+      for (const t of kept) io.out(`${t.name}\t${t.role} (${(m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role) ? "the Assistant's, made and withdrawn by its worker" : "not known to this pi-dispatch-console: signs in nowhere here"})\t${t.createdAt}`);
       return 0;
     }
     case "sessions end-all": {
@@ -1423,7 +1423,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     // Issue #1292: with the pages' own reads and renderers (`pages`, `pageDeps`), so its section reads and the page in view
     // read what each page reads for the person's role, never a read of their own.
-    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
+    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, plan: (action, body, { person, role, conv }) => m.consoleActions.planForCard({ actionDeps, config, now, fs, log, pageDeps, writePauseWindows: m.readModel.writePauseWindows }, action, body, { id: null, name: person, role }, { text: `fleet-chat:${conv}`, chat: conv }), heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
     // Issue #1360: what a paid preview's reserve is judged against, so a run's page names the figure its preview will.
     if (typeof m.consoleActions?.reserveInputsLive === "function") pageDeps.reserveInputs = () => m.consoleActions.reserveInputsLive({ a: actionDeps, fs, now });

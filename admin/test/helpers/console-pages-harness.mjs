@@ -120,7 +120,7 @@ export const SHOTS = Object.freeze([
   // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
   // manifest is canned: `ARTIFACT_SHOT`).
   ["artifact", "artifact", "id=gh-2f6a&name=report.html"],
-  // Issue #1191: the fleet chat's page over a canned chat service (`CHAT_SHOT`): the FleetChat card's conversation.
+  // Issue #1191: the fleet chat's page over a canned chat service (`CHAT_SHOT`): the WorkAssistantPage card's conversation.
   ["chat", "chat", "conv=c4f21a9e0d3b7c6e5a10"],
   // Issue #1193: the StarterGallery card, with one starter applied, and the StarterApply card for dev-team.
   ["starters", "starters", ""],

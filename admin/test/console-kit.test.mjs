@@ -746,7 +746,7 @@ test("slots: the Status card's dots, running, held and free in that order, as a 
   }
 });
 
-test("rowPill: CardsAndBanners' Needs you and In line rows, the old overview's Running rows (FleetChatOverlay's), and a write as a row's action", () => {
+test("rowPill: CardsAndBanners' Needs you and In line rows, a host's row, and a write as a row's action", () => {
   const needs = onCard("CardsAndBanners", `<ul class="rows">
     <li class="rowpill tone-parked"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg><span class="ptag">api</span><span class="code">gh-2f6a</span><a class="rowpill__act" href="#">Answer</a></li>
     <li class="rowpill tone-failed"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg><span class="ptag">web</span><span class="code">gh-f0c2</span><a class="rowpill__act" href="#">Re-run</a></li>
@@ -764,19 +764,9 @@ test("rowPill: CardsAndBanners' Needs you and In line rows, the old overview's R
   const inLine = onCard("CardsAndBanners", `<ul class="rows"><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot"/></svg><span>Free slot</span><span class="end"><b>1</b></span></li><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"/></svg><span>Another run</span><span class="end"><b>1</b></span></li><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg><span>Time or check</span><span class="end"><b>1</b></span></li><li class="rowpill"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Retry backoff</span><span class="end"><b>2</b></span></li></ul>`);
   const lineRows = [["slot", "Free slot", 1], ["chain", "Another run", 1], ["clock", "Time or check", 1], ["rerun", "Retry backoff", 2]].map(([icon, label, n]) => ui.rowPill({ icon, items: [label], end: n }));
   assert.equal(`<ul class="rows">${lineRows.map(out).join("")}</ul>`, fromCard(inLine));
-  // Running's rows: a host's name in bold, its slot dots (the kit's are a named image), and the held or the free.
-  const running = onCard("FleetChatOverlay", `<ul class="rows">
-    <li class="rowpill"><b>build3</b><span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span><span class="end tinted tone-attention"><b class="tinted">1 held</b></span></li>
-    <li class="rowpill"><b>mini1</b><span class="sls"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span><span class="end faint">2 free</span></li>
-    <li class="rowpill"><b>mini2</b><span class="sls"><i class="sl sl--run"></i><i class="sl"></i></span><span class="end faint">1 free</span></li>
-  </ul>`);
-  const runRows = [
-    ui.rowPill({ items: [html`<b>build3</b>`, ui.slots({ run: 1, hold: 1, free: 1, label: "build3" })], end: { text: "1 held", status: "attention" } }),
-    ui.rowPill({ items: [html`<b>mini1</b>`, ui.slots({ run: 2, free: 2, label: "mini1" })], end: { text: "2 free", faint: true } }),
-    ui.rowPill({ items: [html`<b>mini2</b>`, ui.slots({ run: 1, free: 1, label: "mini2" })], end: { text: "1 free", faint: true } }),
-  ];
-  const named = tight(running).split("<li").map((li, i) => (i === 0 ? li : slotsOf(li, ["build3", "mini1", "mini2"][i - 1]))).join("<li");
-  assert.equal(`<ul class="rows">${runRows.map(out).join("")}</ul>`, named);
+  // A host's row: its name in bold, its slot dots, and the held or the free.
+  assert.equal(out(ui.rowPill({ items: [html`<b>build3</b>`, ui.slots({ run: 1, hold: 1, free: 1, label: "build3" })], end: { text: "1 held", status: "attention" } })), `<li class="rowpill"><b>build3</b>${out(ui.slots({ run: 1, hold: 1, free: 1, label: "build3" }))}<span class="end tinted tone-attention"><b class="tinted">1 held</b></span></li>`);
+  assert.equal(out(ui.rowPill({ items: [html`<b>mini1</b>`, ui.slots({ run: 2, free: 2, label: "mini1" })], end: { text: "2 free", faint: true } })), `<li class="rowpill"><b>mini1</b>${out(ui.slots({ run: 2, free: 2, label: "mini1" }))}<span class="end faint">2 free</span></li>`);
   // An end as text or a fragment, and a write as the action: the form as it is, after the end.
   assert.equal(out(ui.rowPill({ items: ["x"], end: "longest 4m" })), `<li class="rowpill"><span>x</span><span class="end">longest 4m</span></li>`);
   assert.equal(out(ui.rowPill({ items: [], end: { text: "plain" } })), `<li class="rowpill"><span class="end">plain</span></li>`);

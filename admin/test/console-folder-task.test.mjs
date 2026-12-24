@@ -189,7 +189,7 @@ test("the lanes hold a task from its first second, where its own record puts it,
   for (const word of PRIVATE) assert.ok(!block.includes(word), `${word}: the lanes are read by every role`);
 });
 
-test("dispatch_work answers one by its reference for an agent and the fleet chat alike: where it stands, in closed words, and nothing of it", async () => {
+test("dispatch_work answers one by its reference for an agent and the Assistant alike: where it stands, in closed words, and nothing of it", async () => {
   const redis = { get: async () => null, mget: async (...keys) => keys.map(() => null), hgetall: async () => ({}) };
   const fleet = { work: makeWorkService({ redis, folderTask: async (item) => (item === ITEM ? task() : null) }) };
   const tool = CHAT_TOOLS.find((t) => t.name === "dispatch_work");

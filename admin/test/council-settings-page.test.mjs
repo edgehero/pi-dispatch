@@ -247,13 +247,14 @@ test("that no council starts on these settings stands on the card as long as it 
 
 test("the chat's line offers an Undo only for the act the console keeps one for, from the tool that makes that change, whatever a stream says", async () => {
   const { partView } = await import("../src/console/chat-parts.mjs");
-  const { doneHtml } = await import("../src/console/panels/chat.mjs");
-  const part = (over = {}, tool = "dispatch_council_narrow") => partView({ type: `tool-${tool}`, toolCallId: "k1", state: "output-available", input: {}, output: { kind: "done", action: "council-narrow", said: ["web's council: done"], undo: { action: "council-undo", body: { project: "web", add: ["scope"] }, note: "Undo." }, ...over } }).done;
+  const { drawMessage } = await import("./helpers/chat-draw.mjs");
+  const raw = (over = {}, tool = "dispatch_council_narrow") => ({ type: `tool-${tool}`, toolCallId: "k1", state: "output-available", input: {}, output: { kind: "done", action: "council-narrow", said: ["web's council: done"], undo: { action: "council-undo", body: { project: "web", add: ["scope"] }, note: "Undo." }, ...over } });
+  const part = (...args) => partView(raw(...args)).done;
   assert.deepEqual(part().undo, { action: "council-undo", body: { project: "web", add: ["scope"] }, note: "Undo." });
   for (const undo of [{ action: "council-settings", body: { project: "web" } }, { action: "setting-set", body: { key: "maxTurns", value: "99" } }, { action: "council-undo", body: "x" }, { action: "council-undo" }, null, "council-undo"]) assert.equal(part({ undo }).undo, null, JSON.stringify(undo));
   for (const tool of ["dispatch_set", "dispatch_council_notes", "read"]) assert.equal(part({}, tool).undo, null, tool);
-  assert.match(String(doneHtml(part(), "m:k1", { asked: "chat=c1d2e3f4&card=k1" })), /data-asked-by="chat=c1d2e3f4&(?:amp;)?card=k1"[^]*data-chat-undo>Undo</);
-  assert.doesNotMatch(String(doneHtml(part(), "m:k1")), /data-chat-undo>/, "a line whose call cannot be named offers no press");
+  assert.match(drawMessage({ id: "m", role: "assistant", parts: [raw()] }, { conv: "c1d2e3f4" }), /data-asked-by="chat=c1d2e3f4&(?:amp;)?card=k1"[^]*data-chat-undo>(?:<svg[^]*?<\/svg>)?Undo</);
+  assert.doesNotMatch(drawMessage({ id: "m", role: "assistant", parts: [raw()] }), /data-chat-undo>/, "a line whose call cannot be named offers no press");
 });
 
 test("the automations that leave it out are named, and what cannot be read is said so", async () => {
