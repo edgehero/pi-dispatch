@@ -72,6 +72,12 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    dropped, and the worker, the receiver and the poller do not start on such a file. Then decide whether a review's findings
    may go back to their job: where an automation's follow-ups are on, each is a paid job
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
+18. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
+   - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
+     it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
+   - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
+     ([the notes](#a-sandbox-that-waits-for-its-answer-1567));
+   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264)).
 
 ## The order
 
@@ -1476,6 +1482,7 @@ Nothing stored moves: the console reads what it read, so the order of the upgrad
 | Question records | No new field, and the same version. An answer to a run that waited names that run as the one that took it. |
 | Job directories | A run that waits keeps its folder in `PI_JOBS_DIR` for as long as it waits, asleep too: its clone and its conversation. The worker that made it removes it at the run's end, or at its next start. |
 | Host live rows | `w` on a job in the list of running jobs: it waits paused and holds no slot. An earlier console passes over it and counts it as running. |
+| Rolling back | Stop every worker with this release first, which closes the sandboxes that wait; their questions stay open. Then write each lock with `whilePaused` as its bare name again, or 5.8.1 refuses the file. By hand, lower `version` too: 5.8.1 refuses any file that still says 24. The console lowers it itself. |
 
 #### A council that decides (#1241)
 
@@ -1601,12 +1608,12 @@ an automation names the gate and the merge App has the permission Workflows, so 
 | Job data | NEW kind `protected-change`, a person's step for a worker, and `byChange` on the run that goes on after one, version 28. A worker of 5.8.1 leaves both (`newer-release`). |
 | Approvals | A request may hold a private `change`. Its record keeps its version, and a job of an automation with the gate is stamped 28. A worker of 5.8.1 beside an upgraded one would take a forge `/approve` on such a request for an ordinary approval: nothing would be committed. Upgrade every worker before an automation names the gate. |
 | Valkey keys | NEW `run:protected:*` ([backup](backup.md)): the changes of a branch for 180 days, who writes to it now for 2 minutes, and `run:protected:open`, the branches with a push whose end was not seen. It starts empty. |
-| Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. |
+| Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. NEW reasons, for every grant: `run-waits`, a run that ended on a question, a To do or an approval; `take-back`; and what else of the task is open right before the merge, `question-open`, `approval-open`, `change-open`, `todo-open`, `end-open` and `run-open` ([what the gate checks](merge-grant.md#what-the-gate-checks)). A worker of 5.8.1 looks at none of these and merges, so upgrade every worker first. |
 | Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this; `pi-dispatch doctor` warns where an automation names the gate and the App lacks it. |
 | Run reasons | NEW `protected-change-refused`, `approval-change-console` and `approval-target-pending` ([reasons](reasons.md)). The last one says what was recorded as `target-pending` with an untrue comment: another run of the item already waits for an approval. |
 | Console audit | NEW `change-approve` and `change-take-back`, and the worker's rows `change-applied` and `change-taken-back`. |
 | Job image | NEW capability `protectedChange`. A job with the gate on an older image is refused before it spends (`job-image-approval-gates-unsupported`). |
-| Rolling back | Let the proposed changes that wait be answered, then take the gate out of the triggers file. Commits stay on their branches. |
+| Rolling back | Let the proposed changes that wait be answered, then take the gate out of the triggers file, and by hand set `version` back to what the rest of the file needs ([the list](triggers.md#the-files-version)): 5.8.1 refuses any file that still says 24. Commits stay on their branches. |
 
 #### A task gets rounds, and then asks once how it should end (#1568)
 
@@ -1634,7 +1641,7 @@ write, which it has for its jobs. These are the forges' documented calls, and no
 | Run reasons | New `merge-review-same-change`, on a review that no container ran for. |
 | Audit log | `task-end` in place of `follow-up-again`. An older row still reads. |
 | Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
-| Rolling back | Put `maxTries` back to 3 or less first, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
+| Rolling back | Put `maxTries` back to 3 or less first, and by hand lower `version` too, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
 
 ### 5.8.1
 
@@ -4303,6 +4310,13 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 23 (a trigger with `run.repositoryLock`) is refused before 5.8.0: drain its jobs, put back
      the file from before the field and check it on every host before the readers go back
      ([5.8.0](#one-lock-chosen-by-repository-1394));
+   - a triggers file of version 24 (4 or 5 rounds a task, a lock with `whilePaused`, or the gate `protected-change`) is refused before the next release: take
+     each of them out ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568), [locks](#a-sandbox-that-waits-for-its-answer-1567),
+     [the gate](#a-change-to-a-protected-file-approved-in-the-console-1571));
+   - projects.json of version 5 (a council that decides) is refused before the next release: press **Back to shadow** and set it back to version 4
+     ([the council's notes](#a-council-that-decides-1241));
+   - whoever takes such a field out by hand also lowers `version` to what the rest of the file needs. A plain file that still says 24, or 5, is refused all the
+     same. The console lowers it itself;
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).
    Fix those by hand, or restore the copy you took before the upgrade. Restoring `triggers.json` re-arms the one-shots
    that fired since: keep the newer `on.disarmed` marks ([backup.md](backup.md#restoring)).
