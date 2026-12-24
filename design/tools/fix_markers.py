@@ -43,6 +43,8 @@ STATUS = {
     "WorkSpendDetail": (BUILT, "Built by #1361, part of #1352: the rest of Spend, five ranges and a project over the whole page."),
     "WorkSpendViews": (BUILT, "Built by #1361, part of #1352: Budget split, Capacity and Breakdown, the budget split with what the last snapshot said each project delivered (#1318)."),
     "WorkSpendSplit": (BUILT, "Built by #1361, part of #1352: the split's rows, history, priorities and envelope, and the portfolio manager set up and turned off from a form."),
+    "WorkModels": (BUILT, "Built by #1361, part of #1352: Spend > Models at /spend/models, with what each model delivered on the same work and pi's advice (#1313), every model in use and what waits on one."),
+    "WorkModelsEdit": (BUILT, "Built by #1361, part of #1352: a role, a pool's weights, the model lifecycle checks and a first canary, at /spend/models/edit, filled in from pi's advice (#1313)."),
     "WorkSpendCapacity": (BUILT, "Built by #1361, part of #1352: each machine hour by hour."),
     "WorkSpendBreakdown": (BUILT, "Built by #1361, part of #1352: every table, the plans and their form, and what if for one skill."),
     "WorkLive": (BUILT, "Built by #1356, part of #1352: every page's writes and live states, in the one shell."),

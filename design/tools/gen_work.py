@@ -2193,6 +2193,7 @@ MAP_PAGES = [
     ("Spend", "/spend/capacity", ["/insights/capacity"], "System &gt; Spend &gt; Capacity", "WorkSpendViews"),
     ("Spend", "/spend/breakdown", ["/insights/breakdown"], "System &gt; Spend &gt; Breakdown", "WorkSpendViews"),
     ("Models", "/spend/models", ["/models"], "System &gt; Spend &gt; Models", "WorkModels"),
+    ("Change models", "/spend/models/edit", [], "System &gt; Spend &gt; Models &gt; Change", "WorkModelsEdit"),
     ("Settings", "/settings", ["/config"], "System &gt; Settings &gt; General", "WorkSettings, WorkSettingsEdit"),
     ("Secrets", "/settings/secrets", ["/config/secrets"], "System &gt; Settings &gt; Secrets", "WorkSecurity"),
     ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsEdit"),

@@ -11,7 +11,6 @@ Cards:
 - WorkFleet: System > Fleet: machines with labels and versions, and what is in line with a lever each (#1321, #1336,
   #1338, #1339).
 - WorkSpend: System > Spend: what it cost and what it delivered, by project (#1308, #1318, #1312).
-- WorkModels: Spend > Models: models compared by delivered work, and cooldowns a person can clear (#1313, #1337).
 - WorkSettings: System > Settings: every setting a control, integrations, notifications (#1293, #1323, #1326, #1264,
   #1265, #1322).
 - WorkIssues: every open issue, and the card that shows it or why none does."""
@@ -461,48 +460,6 @@ def spend_page():
     return wshell("Spend", ["System", "Spend"], inner), heights
 
 
-# ---------------------------------------------------------------- WorkModels
-def models_page():
-    """Models (14 Dec): pools that mix plans and OpenRouter, drawn at random by weight when a run starts. Each plan in
-    its own unit, the key in dollars; delivered work compared at list price, which every draw has, and in dollars paid."""
-    def pool_rows(pool, shares_now):
-        total = sum(w for *_, w in POOLS[pool])
-        now = {"claude": "needs signing in again: left out of new draws", "chatgpt": "can run; reports no window",
-               "ultra": "can run; 44% of its month", "or": "can run; $31.60 of $50.00 left this month"}
-        draws = {"strong": [48, 31, 15, 14], "light": [61, 22, 25, 60]}[pool]
-        return [[code(m), PLANS[pl][0], f"{round(100 * w / total)}%", shares_now[k], now[pl], str(draws[k])] for k, (m, pl, w) in enumerate(POOLS[pool])]
-    head_ = [("Model", 0), ("On", 0), ("Share", 1), ("Share now", 1), ("Now", 0), ("Draws, 7 days", 1)]
-    pools = wcard("Pools", f"""<h3 class="wf-h4">strong <span class="muted">Fix frontend issues up to $5.00 a run on OpenRouter, Fix api issues up to $2.00; plans up to $20.00 at list price</span></h3>
-  {wt(head_, pool_rows("strong", ["left out", "50%", "25%", "25%"]))}
-  <h3 class="wf-h4">light <span class="muted">Triage new api issues, Answer @pi in comments; OpenRouter up to $1.00, plans up to $10.00 at list price</span></h3>
-  {wt(head_, pool_rows("light", ["left out", "25%", "25%", "50%"]))}""" +
-                  note("A run draws its model once, when it starts, by these shares among the models that can run then. One that drew a plan that then filled before it started draws again among the pool&#39;s other plans, never onto OpenRouter; a run that started keeps its model."),
-                  id_="p-wm2-pools", end=btn("Change a pool", "", "edit"))
-    plans = wcard("Plans and the key", wt([("", 0), ("Plan", 0), ("Use", 0), ("Resets", 0)], [
-        [mark("fix"), "Claude Max " + code("claude-team"), "needs signing in again since 15:31; last read 15:20: 5 hours 38%, week 61%", "5 hours 17:10, week Mon 00:00"],
-        ["", "ChatGPT Pro " + code("chatgpt-main"), "reports no window; a limit shows when one is met, none today", "said when met"],
-        ["", "Google AI Ultra " + code("ultra-main"), "44% of its month", "1 Jan"],
-        ["", "OpenRouter key", "$31.60 of $50.00 left this month, read 15:30 without a call; $15.04 of the $25.00 day cap paid", "the key: 1 Jan; the cap: 00:00 UTC"]]) +
-        note("Each in its own unit: a plan&#39;s window, the key&#39;s dollars. They are never added up."),
-        id_="p-wm2-plans", end='<a class="link" href="#">Connections</a>')
-    rows = [["claude-sonnet-5-5", "strong", "118", "81%", "70%", "on a plan", "$1.10"], ["gpt-6.2-sol", "strong", "64", "76%", "61%", "on a plan", "$0.96"],
-            ["gemini-4-neon", "strong", "30", "70%", "55%", "on a plan", "$0.84"], ["qwen3-coder", "strong", "29", "58%", "41%", "$0.94", "$0.94"],
-            ["claude-haiku-5-5", "light", "203", "88%", "84%", "on a plan", "$0.21"], ["deepseek-v3.2", "light", "120", "82%", "77%", "$0.09", "$0.09"],
-            ['<span class="muted">gpt-6-luna</span>', '<span class="muted">light</span>', '<span class="muted">6</span>', '<span class="muted">too few to compare</span>', "", "", ""],
-            ["claude-opus-5-5", "review", "35", "", "", "on a plan", "$0.48 a review"]]
-    cmp_ = wcard("Compared by what they delivered, 30 days", wt([("Model", 0), ("Pool or role", 0), ("Runs", 1), ("Merged", 1), ("First pass", 1), ("Paid per merged change", 1), ("At list price", 1)], rows) +
-                 note("List price is what every draw has, so models compare on it. Paid is what was billed: nothing on a plan."), id_="p-wm2-compare")
-    advice = wcard("pi&#39;s advice", f"""<div class="wf-rec">{pi_avatar("sm")}<div><b>Draw OpenRouter less in strong.</b> qwen3-coder merges 58% at $0.94 paid a change; the plans&#39; models merge 70 to 81% and bill nothing. Lower its weight from 1 to none, or keep it for when the plans are full. The same work went to each by the pool&#39;s draw, so the numbers compare.</div></div>
-  <p class="wf-sys__l">Advice only: nothing changes unless you make the change yourself.</p>""", id_="p-wm2-advice")
-    cool = wcard("Cooling down", f"""<ul class="wl2s"><li class="wl2">{sm("clock")}<span><b>openai/gpt-6-luna</b><small>ChatGPT Pro rate limited it at 15:30; cools down until 15:40. light leaves it out of new draws until then.</small></span><span>{btn("Clear cooldown", "")}</span></li></ul>""",
-                 id_="p-wm2-cool")
-    roles = wcard("Who does what", props([("strong", "a pool: " + pool_shares("strong")), ("light", "a pool: " + pool_shares("light")),
-                                          ("review", code("claude-opus-5-5") + " on Claude Max, one model: 3 reviews wait while it needs signing in again")]), id_="p-wm2-roles")
-    inner = (head("Models", "Which model does what, and which delivers") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") + pools +
-             f'<div class="wf-cols"><div class="wf-stack">{cmp_}{advice}</div><div class="wf-stack">{plans}{cool}{roles}</div></div>')
-    return wshell("Spend", ["System", "Spend", "Models"], inner)
-
-
 # ---------------------------------------------------------------- WorkSettings
 def settings_page():
     nav = ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "What jobs hold", "Updates", "Audit log", "Backup"]
@@ -841,24 +798,6 @@ README2 = {
 
 {FIX}
 """,
-"WorkModels": f"""Spend > Models: the pools that mix plans and OpenRouter, each plan's use and the key's dollars, how each model delivers, pi's advice, and cooldowns a person can clear.
-
-{P2}
-
-**How a person uses it.**
-- **Pools**: each pool's models with the plan or key each runs on, its share, its share now that one cannot run, what it can do now, and its draws. A run draws once, when it starts; a model that cannot run is left out and the rest keep their shares.
-- **Plans and the key**: each plan in its own unit (Claude Max's 5 hours and week, ChatGPT Pro's limit when met, Google AI Ultra's month) and the OpenRouter key in dollars, with resets. Never added up.
-- **Compared by what they delivered** (#1313): runs, merged, first pass, paid per merged change (nothing on a plan) and list price per merged change, which every draw has. Too few runs are greyed and not compared.
-- **pi's advice**: the numbers behind it, and that it changes nothing.
-- **Cooling down** (#1337): why, until when, what it leaves out, and Clear cooldown.
-- **Who does what**: the pools and the one-model roles.
-
-**Panels.** `p-wm2-pools`, `p-wm2-compare`, `p-wm2-advice`, `p-wm2-plans`, `p-wm2-cool`, `p-wm2-roles`.
-
-**The server provides.** Random pools with their weights and checks (docs/model-failover.md), subscription windows and the OpenRouter key's free read (docs/subscription-auth.md), outcomes by model (#1313), model roles, cooldowns (#1337).
-
-{FIX}
-""",
 "WorkSettings": f"""System > Settings: every setting as a control, with notifications, integrations, connections and backup.
 
 {P2}
@@ -922,7 +861,6 @@ CARDS2 = [
     ("WorkRun", 1200, 1440, "One attempt: outcome, what pi did, what the agent could read", "Attempt gh-4c2e", run_page),
     ("WorkFleet", 1000, 1440, "Fleet: machines with labels and versions, what is in line and its lever", "Fleet", fleet_page),
     ("WorkSpend", 1000, 1440, "Spend: what it cost and what it delivered, by day and project", "Spend", spend_page),
-    ("WorkModels", 1100, 1440, "Pools of plans and OpenRouter, each plan's use, models compared by delivered work", "Models", models_page),
     ("WorkSettings", 1500, 1440, "Settings: every setting a control, notifications, integrations", "Settings", settings_page),
     ("WorkIssues", 2000, 1440, "Every open issue, and the card that shows it", "Every open issue", issues_page),
 ]

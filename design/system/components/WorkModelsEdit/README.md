@@ -1,17 +1,20 @@
-Spend > Models as editors: a role with its diff and what it would refuse, random pools and their checks, subscription quota, proposals and canaries.
+Spend > Models > Change: a role with its diff and what it would refuse, a pool's weights, each plan's windows, the model lifecycle checks, and canaries.
 
-**Planned (#1352).** Not built. One of the eight largest carry-over items, drawn whole because the owner decided on 9 Dec that they get cards before the builds start. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback.
+**Built (#1361, #1313).** In the console at Spend > Models, light and dark, as this card draws it. Everything that changes something is a person's, with a preview and one Confirm; no tool and no agent token can.
 
 **How a person uses it.**
-- **Change a role**: the model, fallbacks, who uses it, project overrides; the diff; the queued jobs it would refuse; Undo.
-- **Random pools**: each candidate, its weight and whether it can run; a paid check behind its preview.
-- **Subscription quota**: the 5-hour and 7-day windows.
-- **Proposals and canaries**: Adopt and Run more.
+- **Change a role**: one role at a time, picked above the form; its model, its fallbacks or what each machine takes first. The preview has the diff, the jobs in line it would refuse, and what a ChatGPT sign-in does not offer.
+- **Pools**: one pool at a time, by its automation: each model's weight, its share, and whether it can run and how that was checked. The paid check is a fold.
+- **Plans**: each window, when it was read and what holds a run on it.
+- **Model lifecycle checks**: `model-proposals.json` as a form: whom doctor asks, through which proxy, how early it warns, and what you say replaces what.
+- **Proposals and canaries**: what doctor proposes, each kept canary beside the runs it replayed, Adopt it, Run more, and a first canary for any role, model and skill.
 
-**Panels.** `p-wme-role`, `p-wme-pools`, `p-wme-quota`, `p-wme-canary`.
+**Panels.** `p-wme-role`, `p-wme-pools`, `p-wme-quota`, `p-wme-watch`, `p-wme-canary`, `p-wme-states`.
 
-**The server provides.** Roles and pools in the triggers file (`models.mjs`), doctor's key reads, paid checks, quota reads, canaries.
+**The server provides.** Roles and pools in the triggers file, doctor's key reads, paid checks, plan reads, `model-proposals.json`, kept canaries, and each machine's worker, which runs a canary (#1393).
 
-**Why it works this way.** It keeps ModelsScreen and ModelPoolChecks whole as Models' editors.
+**Why it works this way.** An advice opens here with its change filled in, so the number and the edit are one step apart and a person still makes it.
+
+**Changed for #1361.** The card said that a canary waits for one that survives a worker's restart. Since #1393 a restart ends one cleanly, and its machine's worker runs it from this button. A first canary needed an earlier one; it has a form now.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
