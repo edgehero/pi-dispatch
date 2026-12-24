@@ -74,7 +74,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | RoadmapStates | WorkRoadmapRun | the roadmap in its other states |
 | RoadmapUpdate | WorkRoadmapRun | the whole page |
 | RunChatStates | WorkRunActions | Message pi, Inbox, when not offered |
-| RunEnded | WorkRun | the outcome |
+| RunEnded | WorkRun | the whole page; its actions on WorkRunActions |
 | RunLive | WorkRunLive | the whole page |
 | RunLivePhone | none | the phone is not designed now (#1352) |
 | RunLoaded | WorkRun | What it loaded |
@@ -82,7 +82,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | RunParked | WorkRunLive | needs you |
 | RunRecovered | WorkRunLive | recovering |
 | RunRefused | WorkRunLive | could not start |
-| RunSandboxed | WorkRunLive | in a sandbox |
+| RunSandboxed | WorkRun | what the agent could read, its sandbox and secrets; its lineage in the facts |
 | RunViewer | WorkRunLive | as a viewer |
 | RunWorkspace | WorkRunLive | ended, workspace kept |
 | RunWorkspaceStates | WorkRunLive | ended, workspace kept |

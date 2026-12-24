@@ -99,7 +99,7 @@ OTHER_RUNS = {
     "gh-91a0": ("waiting", "acme/api#140", None, None, None, "held"),
     "gh-6e1d": ("15:35", "acme/web#512", "fix", "mini2", "local", "awaiting"),   # an old card, gone with #1357
     "gh-5a02": ("14:31", "acme/web#498", "fix", None, None, "completed"),        # an old card, gone with #1357
-    "sb-3c1f": ("open", "acme/web", None, "mini1", "local", "sandbox"),          # proposed: SandboxesScreen
+    "sb-3c1f": ("open", "acme/web", None, "mini1", "local", "sandbox"),          # WorkSandboxes
     "gh-d40e": ("09:12", "acme/web#484", "fix", "mini1", "local", "failed"),     # RunWorkspaceStates, out of memory
     "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # proposed: LoadedStates, linear did not answer, retried
     "gh-6b0d": ("14:21", "acme/api#133", "triage", "mini1", "local", "refused"), # proposed: LoadedStates, linear could not be used, not retried

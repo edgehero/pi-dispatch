@@ -24,9 +24,10 @@ REPLACED_BY = {
     "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
     "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
     "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
-    # Runs
-    "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
-    "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRunLive", "in a sandbox"),
+    # Runs. #1360 built System, Zero touch, Runs, Kept pages, Sandboxes and an ended run's page, and deleted RunsScreen,
+    # RunEnded, RunSandboxed, SandboxesScreen, the Artifact and the ZeroTouch cards; where each went stays said here
+    "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the whole page; its actions on WorkRunActions"), "RunRefused": ("WorkRunLive", "could not start"),
+    "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRun", "what the agent could read, its sandbox and secrets; its lineage in the facts"),
     "RunChatStates": ("WorkRunActions", "Message pi, Inbox, when not offered"), "RunViewer": ("WorkRunLive", "as a viewer"), "ForkRun": ("WorkRunActions", "Fork"),
     "RunLoaded": ("WorkRun", "What it loaded"), "LoadedStates": ("WorkRun", "What it loaded"), "RunWorkspace": ("WorkRunLive", "ended, workspace kept"),
     "RunWorkspaceStates": ("WorkRunLive", "ended, workspace kept"), "RunMergeGate": ("WorkRunLive", "at the merge gate"), "CouncilRun": ("WorkCouncil", "the whole page"),

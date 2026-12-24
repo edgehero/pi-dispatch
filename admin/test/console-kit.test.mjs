@@ -330,10 +330,9 @@ test("tbl: a row id, held to the kit's id rule, so a link can open the page at a
   assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], klass: "x" }] }), /unknown row option "klass"/);
 });
 
-test("tbl: day rows, each the header of a body of its own, as the RunsScreen card groups its runs", () => {
+test("tbl: day rows, each the header of a body of its own, as the Locks tab groups each lock's line", () => {
   const rows = [{ group: "2026-10-08 UTC" }, [{ when: true, html: "15:30" }, { id: true, html: "gh-e9a0" }], [{ when: true, html: "15:25" }, { id: true, html: "gh-a91e" }], { group: "2026-10-07 UTC" }, [{ when: true, html: "23:59" }, { id: true, html: "gh-03a9" }]];
-  // The card's day row is `<tr class="runs-day"><td colspan="12" class="wide">Thursday 8 October</td></tr>` inside its
-  // one body: here it is a row header (`th scope="rowgroup"`) across every column, opening a body of its own, so the
+  // A group's row is a row header (`th scope="rowgroup"`) across every column, opening a body of its own, so the
   // header names its own rows and no other day's, and a stacked table labels no cell of it.
   const t = out(ui.tbl({ label: "Runs", heads: [{ label: "Ended", l: "" }, "Job"], rows, stack: true }));
   assert.equal(t, `<div class="tbl-wrap"><table class="tbl tbl--stack" aria-label="Runs"><thead><tr><th scope="col">Ended</th><th scope="col">Job</th></tr></thead>`
@@ -935,11 +934,11 @@ test("actForm: a write's form, its hidden fields typed as the script reads them,
 
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
-test("searchPill: the RunsScreen card's search pill", () => {
-  // The card's pill, its hidden word "Search" as the console names the field, with the field's id, name and value, and
+test("searchPill: the WorkRuns card's search pill", () => {
+  // The card's pill, its name "Search runs" as hidden words, with the field's id, name and value, and
   // its search left to the person (no autocomplete, no spell check).
-  const card = onCard("RunsScreen", `<label class="search runs-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">Search</span><input type="search" placeholder="Repository, target or job id"></label>`);
-  const want = fromCard(card).replace(" runs-search", "").replace(">Search<", ">Search runs<").replace(`<input type="search"`, `<input id="q" type="search" name="q" value="gh-2f6a"`).replace(`job id">`, `job id" autocomplete="off" spellcheck="false">`);
+  const card = onCard("WorkRuns", `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>`);
+  const want = fromCard(card).replace(`<input type="search"`, `<span class="sr">Search runs</span><input id="q" type="search" name="q" value="gh-2f6a"`).replace(` aria-label="Search runs">`, ` autocomplete="off" spellcheck="false">`);
   assert.equal(out(ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: "gh-2f6a" })), want);
   assert.equal(out(ui.searchPill({ id: "au-q", name: "q", label: "Search the log", placeholder: null })), `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span class="sr">Search the log</span><input id="au-q" type="search" name="q" autocomplete="off" spellcheck="false"></label>`, "any kit id, no value and no placeholder");
   // Issue #1449: one with no id is named by the label round it, and its bound is the field's own.
@@ -948,9 +947,8 @@ test("searchPill: the RunsScreen card's search pill", () => {
   assert.throws(() => ui.searchPill({ id: "s", name: "q", label: "" }), TypeError, "a search field is named");
 });
 
-test("fpill and fchip: the RunsScreen card's project chips and applied filters, as links a page opens without the script", () => {
-  // The card's project row is a segmented control of buttons (`.projseg`); the console's chips are links, each the runs
-  // page filtered to it, the current one marked by `aria-current` as well as its fill.
+test("fpill and fchip: a filter's pill and the WorkRuns card's applied filters, as links a page opens without the script", () => {
+  // Each pill is a link to the page filtered to it, the current one marked by `aria-current` as well as its fill.
   assert.equal(out(ui.fpill({ label: "All", count: 27, href: "/runs", on: true })), `<a class="fpill fpill--on" href="/runs" aria-current="page">All <b>27</b></a>`);
   assert.equal(out(ui.fpill({ label: ui.ptag("billing"), count: 1204, href: "/runs?project=billing" })), `<a class="fpill" href="/runs?project=billing"><span class="ptag">billing</span> <b>1,204</b></a>`);
   assert.equal(out(ui.fpill({ label: "Only problems", href: "/runs?problems=1" })), `<a class="fpill" href="/runs?problems=1">Only problems</a>`);

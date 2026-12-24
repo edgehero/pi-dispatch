@@ -1,4 +1,4 @@
-"""Run states on the Pulse kit: RunRecovered, RunSandboxed, RunChatStates, RunViewer (work package B)."""
+"""Run states on the Pulse kit: RunRecovered, RunChatStates, RunViewer (work package B)."""
 from pulse import *
 from common2 import ICONS, S
 from gen_runs import RUN_STYLE, run_path, run_title
@@ -212,102 +212,7 @@ def run_recovered_page():
     return shell("Runs", inner, run_title("gh-5d10-r2"), sub=sub, end=badge("running", "Recovering"), back="Runs", beside=run_path("acme/api#140"))
 
 # =====================================================================================
-# 2. RunSandboxed: an openshell-bind cron run with a secret bundle, a cost floor and chained children
-# =====================================================================================
-RULE_HOSTS = ["api.anthropic.com", "api.stripe.com", "github.com", "api.github.com", "registry.npmjs.org", "objects.githubusercontent.com",
-              "sentry.io", "o91.ingest.sentry.io"]
-
-def sb_facts():
-    pairs = [("Job", code("repeat:billing-sweep:1759932000000", True)), ("Target", '<span class="muted">local:billing-jobs</span>'),
-             ("Flow", "sweep"), ("Project", tag("billing")), ("Trigger", 'cron <span class="code">billing-sweep</span>, 14:00 daily'),
-             ("Host", "mini2"), ("Venue", venue("openshell-bind")), ("Attempt", "1"), ("Exit code", "0"), ("Queued", "14:00:00 UTC"),
-             ("Wait for a slot", "41s"), ("Started", "14:00:41 UTC"), ("Ended", "14:23:12 UTC"), ("Took", "22m 31s"),
-             ("Steering", "not armed: its trigger sets no run.steer"), ("Live transcript", "streamed, kept 24 hours after the end"),
-             ("Read from", "mini2's run history")]
-    return card("Run", facts(pairs, 2), id_="p-run")
-
-def sb_sandbox():
-    hosts = ", ".join(f'<span class="code">{E(h)}</span>' for h in RULE_HOSTS) + ', and <a class="link" href="#">4 more</a>'
-    body = f"""{facts([("Sandbox policy", "bind mode, 2 credential providers, 3 placeholders"),
-                      ("Credentials", "held by the OpenShell layer; the agent sees placeholders, never values"),
-                      ("Workspace", "not reopenable (openshell-bind has no sandbox shell)")], 1)}
-  <p class="rx-h3">12 rule hosts: what the sandbox may reach</p>
-  <p class="rx-hosts">{hosts}</p>"""
-    return card("Sandbox", body, sub="openshell-bind on mini2", end=f'<span class="tile tile--sm tone-idle">{ic("box", "ic ic--sm")}</span>', id_="p-sandbox")
-
-def sb_secrets():
-    vars_ = "".join(f'<li>{ic("key", "ic ic--sm")}<span class="code">{k}</span><span class="muted">{w}</span></li>'
-                    for k, w in [("BILLING_DB_URL", "placeholder"), ("STRIPE_TEST_KEY", "placeholder"), ("LEDGER_REGION", "value")])
-    body = f"""{facts([("Secrets profile", code("prod")), ("Secret bundle", f'{code("billing")}, project {tag("billing")}')], 1)}
-  <p class="rx-h3">Variables received from bundle billing</p>
-  <ul class="rx-vars">{vars_}</ul>
-  <p class="rx-note">{ic('attention', 'ic ic--sm')}<span><b>Shadowed by the trigger's own run.secrets:</b> <span class="code">SENTRY_DSN</span>. The trigger's value won; the bundle's was not passed.</span></p>
-  <p class="rx-foot">2 as placeholders, 1 as a value.</p>"""
-    return card("Secrets", body, id_="p-secrets")
-
-def sb_chain():
-    kids = "".join(f'<li class="rowpill">{ic("chain", "ic ic--sm")}<a href="#">{k}</a>{b}<span class="end"><span class="run-at">{t}</span></span></li>'
-                   for k, b, t in [("chain-4be1a07c9d2e3f10", badge("completed"), "ended 14:31 UTC"),
-                                   ("chain-91c0d5e2a7b84f36", badge("refused"), "ended 14:24 UTC")])
-    body = f"""{facts([("Parent", "none"), ("Depth", "0"), ("Refused chain requests", '1 <span class="muted">(at most 2 per job)</span>')], 1)}
-  <p class="rx-h3">Children, among the 300 newest runs</p>
-  <ul class="rx-children">{kids}</ul>"""
-    return card("Chain", body, sub="what this run queued from /outbox", id_="p-chain")
-
-def sb_actions():
-    body = f"""<div class="run-acts">
-  <div class="run-act"><div class="run-act__h"><p><b>Fire it again by hand.</b> A cron run is re-run from its trigger as the triggers file says now.</p>{btn("Preview a re-run", "paid", "rerun", sm=False)}</div></div>
-  <div class="run-act"><p class="rx-note">{ic('box', 'ic ic--sm')}<span><b>Its workspace is not reopenable</b> (openshell-bind has no sandbox shell).</span></p></div>
-  <div class="run-act"><p class="rx-note">{ic('terminal', 'ic ic--sm')}<span><b>No terminal chat.</b> This run's trigger keeps no session (no run.resume), so there is no transcript to fork.</span></p></div>
-</div>"""
-    return card("Actions", body, id_="p-actions")
-
-def sb_cost():
-    split = f"""<div class="rx-split"><p class="rx-h3">Tokens, of which other sessions and subprocesses</p>
-    <svg height="10" role="img" aria-label="Tokens: this run 380,412, other sessions 52,118, subprocesses 12,040">
-      <rect class="rx-split__seg" x="0" y="0" width="85.6%" height="10" rx="5"/>
-      <rect class="rx-split__seg--2" x="86%" y="0" width="11.3%" height="10"/>
-      <rect class="rx-split__seg--3" x="97.6%" y="0" width="2.4%" height="10"/></svg>
-    <p class="rx-split__key"><span><b>380,412</b> this run</span><span><b>52,118</b> other sessions</span><span><b>12,040</b> subprocesses, 1 not metered</span></p></div>"""
-    body = f"""<p class="rx-big"><b>&ge;$1.42</b><span>metered, a floor: the meter could not see all of it</span></p>
-  {meterrow("Job cap", "this run", 1.42 / 2, "&ge;$1.42", "$2.00")}
-  {split}
-  {facts([("Cost class", "metered, a floor"), ("Why a floor", "1 pi subprocess ran outside the meter"),
-          ("Reserved", "$2.00"), ("Settled", "$2.00 (floor): the window keeps the whole hold"),
-          ("Model window", "claude-sonnet-5-5, this week: $1.31 of $80.00"), ("Total tokens", "444,570"), ("Model calls", "43")], 1)}"""
-    return card("Tokens and dollars", body, id_="p-cost")
-
-def sb_models():
-    def mname(p, m):
-        return f'<span class="rx-model">{E(m)}<small>{E(p)}</small></span>'
-    tbl = mini_tbl([("Model", 0), ("Calls", 1), ("Input", 1), ("Output", 1), ("Cost", 1)],
-                   [[(mname("anthropic", "claude-sonnet-5-5"), ""), ("31", "num"), ("398,120", "num"), ("19,880", "num"), ("$1.31", "num")],
-                    [(mname("anthropic", "claude-haiku-5-5"), ""), ("12", "num"), ("14,760", "num"), ("1,522", "num"), ("$0.11", "num")]],
-                   "rx-tblsm")
-    return card("Model usage", tbl + '<p class="rx-foot">Cache reads 1,292,523 tokens, cache writes 96,204. Priced by pi-ai 1.0.3 at stream time; 0 calls unpriced, 0 with no model resolved.</p>', id_="p-models")
-
-def sb_resources():
-    body = f"""{meterrow("Peak memory", "of the size given", 3.1 / 4, "3.1 GiB", "4.0 GiB")}
-  {facts([("Size given", "4,096 MiB, 2 CPUs (default)"), ("Memory pressure", "some 1.2 s, full 0.0 s"), ("Peak swap", "0 MiB"),
-          ("CPU time", "18m 40s"), ("Throttled", "3.1 s over 42 periods"), ("Out-of-memory kills", "0"), ("Peak processes", "211"),
-          ("Host offered", "3 slots, 58.7 GiB, 15 of 16 CPUs")], 1)}"""
-    return card("Resources", body, id_="p-resources")
-
-def sb_session():
-    return card("Session and plan", facts([("Session", "fresh: its trigger sets no run.resume"),
-                                           ("Plan", "none")], 1), id_="p-session")
-
-def run_sandboxed_page():
-    sub = f'<span class="rx-meta">{tag("billing")}<span class="muted">local:billing-jobs</span><span class="faint">sweep on mini2, cron, ended 14:23 UTC</span></span>'
-    oc = outcome("completed", "Completed", "Finished in 22m on mini2, in an OpenShell sandbox",
-                 "It queued 2 runs from /outbox, and 1 more request was refused: a job may queue at most 2.",
-                 btn("Open the children", "primary", "chain", sm=False) + btn("Preview a re-run", "paid", "rerun", sm=False))
-    main = f'<div class="stack">{sb_facts()}{sb_sandbox()}{sb_secrets()}{sb_chain()}{sb_actions()}</div>'
-    side = f'<div class="stack">{sb_cost()}{sb_models()}{sb_resources()}{sb_session()}</div>'
-    return shell("Runs", oc + f'<div class="cols">{main}{side}</div>', run_title("billing-sweep"), sub=sub, end=badge("completed"), back="Runs")
-
-# =====================================================================================
-# 3. RunChatStates: the Chat and Inbox panels in every mode
+# 2. RunChatStates: the Chat and Inbox panels in every mode
 # =====================================================================================
 def status(tone, words):
     return f'<p class="rx-status tone-{tone}"><span class="dot"></span>This run is {words}.</p>'
@@ -447,7 +352,7 @@ def chat_states_page():
     return shell("Runs", inner, "Chat and inbox", sub="What a run's Chat and Inbox panels say in each state, and every message state.", back="Runs")
 
 # =====================================================================================
-# 4. RunViewer: a live run as a viewer sees it, plus three states a viewer meets
+# 3. RunViewer: a live run as a viewer sees it, plus three states a viewer meets
 # =====================================================================================
 def v_progress():
     steps = [("edit", "done", "ok", "-", "15:38"), ("bash", "failed", "error", "2.3 s", "15:38"), ("read", "done", "ok", "0.1 s", "15:37")]
@@ -560,53 +465,6 @@ README = {
 
 **Fixture note.** All of it is sample: gh-5d10-r2, its sibling gh-5d10-r1, acme/api#140, trigger 7 (pi:triage, which the fixture gives two replicas and recovery), the times, the checkpoint markers, the costs, and the earlier attempt on mini1. The sentences are the catalog's (`recovery-enqueued`, `recovery-failed`, `recovery-host-lost`, `recovery-cap`, `recovery-checkpoint-absent`, `recovery-unsafe-extensions`, `recovery-superseded`, `workspace-extensions`). The checkpoint markers' times are illustrative: the record keeps only counts.""",
 
-"RunSandboxed": """A completed run in an OpenShell sandbox, with a project secret bundle, a cost that is only a floor, per-model usage, and two chained children.
-
-**How a person uses it.**
-- A scheduled run names no issue, so its title has no short link.
-- The outcome says it finished and what it queued. Its actions open the children or preview a re-run (paid).
-- *Run* covers:
-  - the cron job id, which wraps rather than overflows;
-  - the queued time and the wait for a slot;
-  - steering and the live transcript, in words.
-- *Sandbox* shows:
-  - the policy (mode, credential providers, placeholders);
-  - who holds the credentials;
-  - that the workspace cannot be reopened;
-  - the rule hosts as a list of names, with the rest counted behind a link.
-- *Secrets* names the profile and the bundle, and lists the variables received, each marked placeholder or value. The shadowed name gets its own sentence.
-- *Chain* gives the parent, depth and refused requests, and lists the children found among the newest runs, each with its outcome badge.
-- *Actions* offers the re-run of a cron run, and says there is no sandbox shell and no terminal chat.
-- The side column:
-  - "≥$1.42" with its class ("metered, a floor") and why;
-  - the settled basis;
-  - the token split between this run, other sessions and subprocesses;
-  - per-model usage rows;
-  - resources, including memory pressure, swap and what the host offered at admission;
-  - the session.
-
-**Panels.** `p-outcome`, `p-run`, `p-sandbox`, `p-secrets`, `p-chain`, `p-actions`, `p-cost`, `p-models`, `p-resources`, `p-session`.
-
-**The server provides.**
-- The run record: `openshell {mode, ruleHosts, ruleHostCount, providers, placeholders}`, `privateEndpoints {ids, basis}`, `secretsProfile`, `bundle {id, variables, shadowed, placeholders, plain}`, `bundleSkipped`, `liveSkipped`, `steerSkipped`.
-- Tokens: the split keys, `unmeteredChildren`, `usage.models[]` and `dollars {reservedMicros, settledMicros, basis}`.
-- `resources`, `size`, `capacity`, `session`, `plan`, `parentJobId`, `chainDepth` and `chainRefused`.
-- The children, from a search of the newest runs.
-
-**Why it works this way.**
-- Secret names only: no secret value reaches a log, a record or this page.
-- The session is fresh because the trigger does not set run.resume, so the job did not continue a saved conversation.
-- On other runs the same Run rows say why a part was skipped, each with its token:
-  - Live transcript, none (`venue-copies`): its venue copies the job's files and does not stream the transcript back.
-  - Live transcript, none (`no-capability`): its venue streams the transcript only from a job image that declares transcriptStderr, and this one does not.
-  - Steering, skipped (`venue-copies`): its venue copies the job's files (no /inbox mount) and its job image does not declare steerStdin, so no message could reach the run.
-  - Steering, skipped (`no-exit-key`): its job image does not declare exitAuth, so no delivery could be verified.
-  - Bundle skipped (`fork`): a pull request from another repository, and the bundle does not set forkReviews.
-  - Bundle skipped (`chained`): a chained /outbox child, so it got no bundle: the grant was to the trigger, not to what its job queues.
-  - Rule hosts, no rule host: the sandbox reaches nothing.
-  - Private endpoints, on a local or podman run whose trigger granted some: the ids and what enforced the grant, "dev-board: the egress proxy held the grant for this run's network", or that nothing did when the egress policy was off.
-
-**Fixture note.** All of it is sample: the billing-sweep cron trigger, the billing-jobs folder as a billing member, the variable names, the rule hosts, the token and cost figures, and the two chain children. The skip sentences and the chain cap (2 per job) are the repo's.""",
 
 "RunChatStates": """The Chat and Inbox panels in every state a run can be in, so each sentence has a designed place.
 
@@ -672,13 +530,11 @@ README = {
 **Fixture note.** gh-b3d7's progress and steps are the fixture, as on RunLive. The inbox rows, the stale time, the failed run and the token `scope-cap-window` are sample.""",
 }
 
-HEIGHTS = {"RunRecovered": 2340, "RunSandboxed": 2570, "RunChatStates": 3230, "RunViewer": 1590}
+HEIGHTS = {"RunRecovered": 2340, "RunChatStates": 3230, "RunViewer": 1590}
 
 if __name__ == "__main__":
     write("RunRecovered", card_marker("Runs", HEIGHTS["RunRecovered"], 1440, "A durable run: attempt 1 lost, its checkpoints, and recovery 1 carrying it on"),
           "Run gh-5d10-r2, recovering", run_recovered_page(), STYLE)
-    write("RunSandboxed", card_marker("Runs", HEIGHTS["RunSandboxed"], 1440, "An OpenShell run: sandbox policy, rule hosts, secret bundle names, a cost floor and chained children"),
-          "Run billing-sweep, sandboxed", run_sandboxed_page(), STYLE)
     write("RunChatStates", card_marker("Runs", HEIGHTS["RunChatStates"], 1440, "Chat and Inbox in every state: modes, refusals, message states, withdraw and steer previews"),
           "Chat and inbox states", chat_states_page(), STYLE)
     write("RunViewer", card_marker("Runs", HEIGHTS["RunViewer"], 1440, "A live run as a viewer sees it: numbers only, operator parts named, no actions"),
