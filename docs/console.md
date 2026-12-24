@@ -4386,12 +4386,12 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, New task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, jobs, host, Always on, resident,
+The setup, Home, Tasks, task, New task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, jobs, host, Retire, Add a machine, Upgrade, Always on, resident,
 resident's Messages, resident's History, skills and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
-its Messages, its History and a project's council about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs and Needs you about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
+Sandboxes, runs, Needs you and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:

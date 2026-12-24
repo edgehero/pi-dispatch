@@ -98,7 +98,7 @@ export function addWait(view) {
   if (!s || hostsUnread(s) || registryReadInPart(s)) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Whether it is here is not known.</b> ${s && !hostsUnread(s) ? "Not every machine's row could be read." : HOSTS_UNREAD_TEXT}`) });
   return wfCard({
     title,
-    body: html`<ul class="wf-next">${said(ui.icon("clock", { size: "sm" }), "Not seen yet", ["this page looks again every few seconds"])}</ul>${note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:")}${ui.cmd([...THERE, "doctor"])}<ul class="wf-next">${said(null, "NOAUTH or WRONGPASS", ["the password in its .env is not Valkey's"])}${said(null, "ECONNREFUSED or a timeout", ["the address is wrong, or a firewall stands between"])}${said(null, "Nothing wrong there", [`its name in .env may not be ${name}. The machines here are ${rowsOf(view).map((r) => r.name).join(", ") || "none yet"}`])}</ul>`,
+    body: html`<ul class="wf-next">${said(ui.icon("clock", { size: "sm" }), "Not seen yet", ["this page looks again every few seconds"])}</ul>${note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:")}${ui.cmd([...THERE, "doctor"])}<ul class="wf-next">${said(null, "Valkey answers, and takes no password from it", ["the password in its .env is missing or not Valkey's"])}${said(null, "Valkey reachable, with a cross", ["the address is wrong, or a firewall stands between"])}${said(null, "Nothing wrong there", [`its name in .env may not be ${name}. The machines here are ${rowsOf(view).map((r) => r.name).join(", ") || "none yet"}`])}</ul>`,
   });
 }
 

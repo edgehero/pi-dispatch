@@ -1,7 +1,7 @@
 {
   "card": "WorkHostAdd",
   "pr": 1361,
-  "words": "186c99a4f6fcea767ae1dd473ddea682f37ac084ed094f23c50118e0d2726f5d",
+  "words": "0bde5e58172f064091e95a3d8eef74e73c23bad3b932b3648270f8a36a2d15d5",
   "elements": [
     {
       "el": "p-wha-valkey",
@@ -39,7 +39,7 @@
       ],
       "shows": [
         "Not seen yet",
-        "NOAUTH or WRONGPASS"
+        "Valkey answers, and takes no password from it"
       ]
     },
     {
@@ -100,7 +100,7 @@
       ],
       "shows": [
         "node --env-file=.env node_modules/.bin/pi-dispatch doctor",
-        "ECONNREFUSED or a timeout"
+        "Valkey reachable, with a cross"
       ]
     },
     {
