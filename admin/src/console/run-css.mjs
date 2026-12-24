@@ -7,7 +7,7 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .facts--1 { grid-template-columns: minmax(0, 1fr); }
 .fact { grid-template-columns: minmax(0, min(128px, 40%)) minmax(0, 1fr); }
 .wf-head h1 { overflow-wrap: anywhere; word-break: break-word; font-family: var(--font-mono); font-size: 26px; }
-/* Issue #882, the RunEnded card's: the short link on the id's line, after it, wrapping under the id when the line is full. */
+/* Issue #882: the short link on the id's line, after it, wrapping under the id when the line is full. */
 #p-wr-crumbs { display: contents; }
 #p-wr-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); row-gap: 2px; min-width: 0; }
 #p-wr-title h1 { min-width: 0; }

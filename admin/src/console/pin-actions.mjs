@@ -1,5 +1,5 @@
 /**
- * Pin and unpin (issue #1192, the ArtifactStates and OverviewPins cards): a run's kept file or a resident's page on
+ * Pin and unpin (issue #1192, the WorkKeptPage card): a run's kept file or a resident's page on
  * Overview, the same on every console, 8 in all (`INT-ARTIFACT-PINS-KEY`, the worker's `artifact-pins.mjs`). A person
  * pins from the console, an agent through `dispatch_artifact_pin`, by this same action; a resident pins its own pages
  * through its worker, never here.
@@ -24,7 +24,7 @@ import { residentNameRefusal } from "../residents-view.mjs";
 const NEEDS = Object.freeze(["pins", "fleet"]);
 const SHARED = `shared by people, agents and residents`;
 export const PINS_UNREAD = "the pins could not be read (is Valkey reachable?); nothing was changed";
-/** What a pin's preview says of where it shows, and an unpin's of a resident's hold (the ArtifactStates card's words). */
+/** What a pin's preview says of where it shows, and an unpin's of a resident's hold (issue #1192). */
 export const PIN_EVERY_CONSOLE = "Every console shows it, to every operator and viewer, until someone unpins it";
 export const unpinHoldLine = (resident) => `${resident} pinned it: it may not pin it again for 7 days`;
 export const PINS_FULL = `Overview holds ${ARTIFACT_PINS_MAX} pins, ${SHARED}: unpin one first; nothing was changed`;

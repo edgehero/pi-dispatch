@@ -1519,7 +1519,7 @@ function outcomeText(r) {
 export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
 
 /**
- * A run's outcome as a list cell (issue #737, the DataTable and RunsScreen cards): the outcome's badge, then for a run
+ * A run's outcome as a list cell (issue #737, the DataTable card): the outcome's badge, then for a run
  * that did not complete why, in one short sentence (`<span class="reason">`). The run page's chain and an automation's
  * History draw this one cell; the runs table says the same in words (`outcomeParts`).
  *   - A completed run is quiet: the badge in the idle tone with its check, and nothing more, so the runs that need a

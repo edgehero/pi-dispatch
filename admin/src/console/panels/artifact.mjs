@@ -76,8 +76,8 @@ export const ARTIFACT_ASK_VIEWER = "Only an operator can confirm this. Nothing w
 export const ARTIFACT_ASK_READ_ONLY = "This console is read-only, so nothing can be confirmed here. Nothing was sent.";
 
 /**
- * The box a page's ask fills where this console draws no preview (issue #1192, the ArtifactStates card's "A viewer
- * presses the same button"): hidden until the browser script fills what the page asked for, as text.
+ * The box a page's ask fills where this console draws no preview (issue #1192, the WorkKeptPage card's "As a
+ * viewer"): hidden until the browser script fills what the page asked for, as text.
  */
 function askedBox(view) {
   const says = view.role === "operator" && view.readOnly ? ARTIFACT_ASK_READ_ONLY : ARTIFACT_ASK_VIEWER;
