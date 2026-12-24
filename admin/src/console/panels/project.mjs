@@ -184,7 +184,7 @@ export function projectSizingChart(p) {
  * linked where one automation runs the flow for this project alone, said in words where a size would reach further.
  */
 function flowSizes(v, s) {
-  const unread = s?.flowsUnread === true ? note("The triggers file could not be read, so every run counts in the project's own figures and no flow is judged by itself.") : null;
+  const unread = s?.flowsUnread === true ? note("No flow is judged by itself, since the triggers file could not be read or does not load: every run counts in the project's own figures.") : null;
   const flows = flowSizesShown(s);
   if (flows.length === 0) return unread;
   const said = (f) => {
@@ -194,7 +194,7 @@ function flowSizes(v, s) {
     return f.memory.reason === "not-enough-runs" || f.cpu.reason === "not-enough-runs" ? `Not enough runs to judge it: ${memoryWords(f.memory.reason === "not-enough-runs" ? f.words.memory : f.words.cpu)}.` : "Its runs fit it.";
   };
   const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#p-wae-limits">Change its automation</a>` : null);
-  return html`<ul class="rows proj-flow-sizes">${flows.map((f) => html`<li class="rowpill"><b>${f.flow}</b>: ${sizeText(f.memory.current)} and ${formatCpus(f.cpu.current)} CPUs ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${f.words.refusal ? ` ${upperFirst(memoryWords(f.words.refusal))}.` : null}${f.words.byHand ? ` ${upperFirst(memoryWords(f.words.byHand))}.` : null}${open(f)}</li>`)}</ul>${unread}`;
+  return html`${flows.map((f) => html`<p class="proj-verdict"><b>Flow ${f.flow}:</b> ${sizeText(f.memory.current)} and ${formatCpus(f.cpu.current)} CPUs ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${f.words.refusal ? ` ${upperFirst(memoryWords(f.words.refusal))}.` : null}${f.words.byHand ? ` ${upperFirst(memoryWords(f.words.byHand))}.` : null}${open(f)}</p>`)}${unread}`;
 }
 const upperFirst = (text) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 

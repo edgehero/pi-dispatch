@@ -118,11 +118,11 @@ test("a project's suggestions come per flow: a trigger's size leaves the project
   // The pages that draw it.
   const draw = (sizing, role = "operator") => String(projectSizing({ role, readOnly: false, writable: true, data: { projectView: { state: "ready", id: "shop", now: NOW, size: { memMiB: 10240, cpuCenti: 400 }, sizing } } }));
   const card = draw(shop);
-  assert.match(card, /<b>review<\/b>: 10 GiB and 4 CPUs a job, set on its automation\. Its runs suggest [\d.]+ GiB of memory/);
-  assert.doesNotMatch(card, /<b>build<\/b>/, "a flow with no size of its own that suggests nothing is not named");
+  assert.match(card, /<b>Flow review:<\/b> 10 GiB and 4 CPUs a job, set on its automation\. Its runs suggest [\d.]+ GiB of memory/);
+  assert.doesNotMatch(card, /<b>Flow build:/, "a flow with no size of its own that suggests nothing is not named");
   assert.doesNotMatch(draw(shop, "viewer"), /Change its automation/);
   assert.match(draw({ ...shop, flows: [two] }), /Trigger #2 and trigger #3 run it, so set memory/);
-  assert.match(draw(broken.projects.shop), /no flow is judged by itself/);
+  assert.match(draw(broken.projects.shop), /No flow is judged by itself/);
   const section = sizingSectionHtml(normSizing({ projects: { shop }, hosts: { rows: [] }, windowDays: 30 }), [], NOW);
   assert.match(section, /flow <span class="pid">review<\/span>/);
   assert.ok(section.includes("<code>dispatch_trigger_edit {&quot;index&quot;:1"), "the call, escaped");
