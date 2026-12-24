@@ -293,6 +293,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
+  // Issue #1610: its jobs' own size, on the line and in the two boxes.
+  "automation-edit-size.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { memory: "6g", cpus: 1.5 } } }),
   "automation-labels-nobody.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
   "automation-labels-part.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD, part: true } }),
   "automation-new-labels.operator": () => drawNew({ state: { labels: LABELS_HELD } }),
