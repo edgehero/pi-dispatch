@@ -165,6 +165,7 @@ test("a refused run's viewer is told why it was refused, and the banner does not
 
 const UNREAD = async () => { throw new Error("ECONNREFUSED"); };
 const FAILED = { outcome: "failed", reason: "container-infra-exit" };
+const iso = (ms) => new Date(ms).toISOString();
 /** A key nobody wrote for 11 minutes, of a try that began after the records here ended (24 minutes ago). */
 const silent = (over = {}) => liveProgress({ updatedAt: NOW - 11 * 60_000, startedAt: NOW - 20 * 60_000, ...over });
 
@@ -182,12 +183,33 @@ test("a later try at work is known without the queue: the workspace is that run'
   const says = (progress, more = {}) => laterTryWorks({ ...data, progress, ...more });
   assert.deepEqual([says(liveProgress({ ended: true, outcome: "completed" })), says(liveProgress({ startedAt: NOW - 30 * 60_000 })), says(null), says({ unreachable: true }), says(liveProgress(), { run: { missing: true } }), laterTryWorks(null)], [false, false, false, false, false, false]);
   assert.equal(says(liveProgress({ updatedAt: NOW - 13 * 60_000 })), true);
+  for (const endedAt of [null, undefined, "x"]) assert.equal(says(liveProgress(), { run: { record: { ...data.run.record, endedAt } } }), false, "a record with no end tells of no later try");
   // A recovery's own key, where the queue does not name the recovery.
   const unread = (key) => recovering({ fleet: { jobStatus: UNREAD, progressOfRun: async () => ({ progress: key, continues: true, continuesAs: null }) } });
   const lost = (await liveData(unread(liveProgress({ startedAt: NOW - 8 * 60_000 })))).data;
   assert.deepEqual([lost.chat.unreachable, laterTryWorks(lost)], [true, true]);
   assert.match(cardText((await livePanels(unread(liveProgress({ startedAt: NOW - 8 * 60_000 }))))["p-workspace"]), /Opens when it ends\./);
   assert.equal(laterTryWorks((await liveData(unread(silent({ startedAt: NOW - 38 * 60_000 })))).data), false, "the lost attempt's own last word is no try at work");
+});
+
+test("a recovery that is over, whatever the lost attempt's key still says, is an ended run's page with its workspace", async () => {
+  // The lost attempt never said its end; its recovery was refused before it wrote, and the queue holds neither any more.
+  const over = recovering({ state: { found: true, state: "failed" }, fleet: { progressOfRun: async () => ({ progress: silent({ startedAt: NOW - 38 * 60_000 }), continues: true, continuesAs: null }) } });
+  delete over.state.continuesAs;
+  const panels = await livePanels(over);
+  assert.equal(panels["p-wrl-state"], "");
+  assert.notEqual(panels["p-wr-outcome"], "");
+  assert.doesNotMatch(cardText(panels["p-workspace"]), /Opens when it ends/);
+});
+
+test("a recovery whose machine's clock is behind the lost one's still shows its steps, and its silence", async () => {
+  const at = (key) => recovering({ fleet: { runLiveFacts: async () => liveFacts({ host: "mini2", queuedAt: iso(NOW - 25 * 60_000), startedAt: iso(NOW - 25 * 60_000) }), progressOfRun: async (id) => ({ progress: id === LIVE_ID ? null : key, continues: id === LIVE_ID, continuesAs: id === LIVE_ID ? `${LIVE_ID}.r1` : null }) } });
+  const live = await livePanels(at(liveProgress({ startedAt: NOW - 25 * 60_000 + 200 })));
+  assert.match(cardText(live["p-wrl-progress"]), /is at work\./);
+  const quiet = await livePanels(at(silent({ startedAt: NOW - 25 * 60_000 + 200 })));
+  assert.match(cardText(quiet["p-wrl-state"]), /No sign of life/);
+  const lost = await livePanels(at(silent({ startedAt: NOW - 38 * 60_000 })));
+  assert.doesNotMatch(cardText(lost["p-wrl-progress"]), /is at work\.|gave/, "the lost attempt's own key is never the recovery's");
 });
 
 test("the workspace speaks of steering only where a message can be sent, and says each purpose only of the run it is true of", async () => {

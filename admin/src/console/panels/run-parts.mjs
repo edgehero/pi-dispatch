@@ -292,8 +292,10 @@ export function runEnded(view) {
   if (chat?.jobState === "active" || (typeof chat?.jobState === "string" && QUEUED_STATES.includes(chat.jobState))) return false;
   if (recordReason(r) === "recovery-enqueued" && [chat?.activeJobId, chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId)) return false;
   const own = view.data?.progress;
-  // Of a run that went on as a recovery, a key that has not ended is that recovery's, or the lost attempt's last word while it waits.
-  if (view.data?.progressContinues ? isProgressSnapshot(own) && !own.ended : isProgressSnapshot(own) && own.startedAt > msOf(r.endedAt)) return false;
+  // Of a run that went on as a recovery, a key that has not ended is that recovery's, or the lost attempt's last word while it waits:
+  // so where the queue answered and holds no recovery any more, that word is over too.
+  const next = view.data?.progressContinues ?? null, mayGoOn = typeof next?.as === "string" || chat === null || Boolean(chat.unreachable);
+  if (next !== null ? mayGoOn && isProgressSnapshot(own) && !own.ended : isProgressSnapshot(own) && own.startedAt > msOf(r.endedAt)) return false;
   return !laterTryWorks(view.data);
 }
 

@@ -68,7 +68,10 @@ const cancelledBeforeStart = (r) => outcomeWord(r.outcome, recordReason(r)).word
  */
 function recoveryKey(view, r) {
   const g = view.data?.recoveryProgress?.progress ?? (view.data?.progressContinues ? view.data?.progress : null);
-  return isProgressSnapshot(g) && g.startedAt > msOf(r.endedAt) ? g : null;
+  if (!isProgressSnapshot(g)) return null;
+  // Its host's clock may be behind the lost one's: where the queue names it at work, its own start, by that same clock, says it.
+  const active = view.data?.chat?.activeJobId, began = idLike(active) && active !== r.jobId ? msOf(view.data?.recoveryLive?.startedAt) : Number.NaN;
+  return g.startedAt > msOf(r.endedAt) || g.startedAt >= began ? g : null;
 }
 
 /** The job a run goes on as: a recovery of it at work (`live`; `quiet` how long it wrote nothing, as `quietOf` says) or in line; null for a run that goes on under its own id or not at all. */
