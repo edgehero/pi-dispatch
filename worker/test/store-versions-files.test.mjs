@@ -233,6 +233,9 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.equal(healthSources, 24);
 	assert.equal(TRIGGERS_BLOCK_VALUE_VERSIONS.watchSources({ prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD" } }), 1);
 	assert.equal(TRIGGER_RUN_FIELD_VERSIONS.healthRepair, 24);
+	// Issue #1317: an answer's source, adopter, review age or folder, and the two switches.
+	const sourced = TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers([{ id: "a", sources: [] }]);
+	assert.deepEqual([sourced, TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers([{ id: "a", adoptedAt: "2026-12-01T10:00:00.000Z" }]), TRIGGER_RUN_FIELD_VERSIONS.knowledge, TRIGGER_RUN_FIELD_VERSIONS.proposeNotes], [24, 1, 24, 24]);
 	// Issue #1013: and a block value, a declared key on the zeroTouch block, needs the newest reader of all.
 	assert.deepEqual(versionTableProblems(Object.freeze({ ...TRIGGER_RUN_FIELD_VERSIONS, ...TRIGGERS_BLOCK_VERSIONS, followUp: TRIGGER_RUN_VALUE_VERSIONS.followUp({ maxTries: 4 }), on: TRIGGER_VALUE_VERSIONS.on({ closeActors: ["closer-app[bot]"] }), modelSelection: Math.max(TRIGGER_RUN_FIELD_VERSIONS.modelSelection, weightedPool), run: Math.max(TRIGGER_VALUE_VERSIONS.run({ kind: "github", flow: "review", awaitInput: true }), TRIGGER_VALUE_VERSIONS.run({ kind: "github", repository: "acme/web", flow: "tidy", task: "t" })), zeroTouch: TRIGGERS_BLOCK_VALUE_VERSIONS.zeroTouch({ capture: true, secrets: { OPENAI_API_KEY: "op://ci/openai" } }), watchSources: healthSources, residents: Math.max(TRIGGERS_BLOCK_VERSIONS.residents, residentsPool), modelRoles: candidateRoles, dispatchers: workflowDispatchers, maxTurns: TRIGGER_RUN_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: TRIGGER_RUN_VALUE_VERSIONS.maxCostUsd("none"), off: TRIGGER_VALUE_VERSIONS.off(true) }), { known: [...runKeys, ...blocks, "on", "run", "off"], version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGERS_BLOCK_VALUE_VERSIONS, { known: blocks, version: TRIGGERS_FILE_VERSION }), []);
@@ -242,7 +245,7 @@ test("triggers: the shipped tables hold the rule, against the run keys and block
 	assert.deepEqual(valueTableProblems(TRIGGER_VALUE_VERSIONS, { known: entryKeys, version: TRIGGERS_FILE_VERSION }), []);
 	assert.deepEqual(valueTableProblems(TRIGGER_RUN_VALUE_VERSIONS, { known: [...runKeys], version: TRIGGERS_FILE_VERSION }), []);
 	// Every value rule is named and probed; the close-actor probe above also participates in the maximum.
-	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["off", "on", "run", "modelSelection", "maxTurns", "maxCostUsd", "followUp", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "watchSources", "modelRoles"]);
+	assert.deepEqual([...Object.keys(TRIGGER_VALUE_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS), ...Object.keys(TRIGGERS_BLOCK_VALUE_VERSIONS)], ["off", "on", "run", "modelSelection", "maxTurns", "maxCostUsd", "followUp", "secretBundles", "answerRules", "zeroTouch", "residents", "dispatchers", "watchSources", "standingAnswers", "modelRoles"]);
 	// Issue #1359: an automation that is off needs 21, since every older loader drops the key and goes on starting it.
 	assert.deepEqual([true, false, null, "true"].map(TRIGGER_VALUE_VERSIONS.off), [21, 1, 1, 1]);
 	// Issue #917: a fresh-mode trigger (`run.awaitInput` without `run.resume`) needs 13; resume mode moves no file.

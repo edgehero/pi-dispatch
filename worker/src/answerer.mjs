@@ -4,6 +4,7 @@ import { PROJECT_ID_RE } from "./project-id.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { noLimitRefusal } from "./no-limit.mjs";
+import { answerAsCited, knowledgeFieldsProblem } from "./knowledge.mjs";
 
 export const ANSWER_CATEGORIES = Object.freeze(["convention", "how-to", "decided"]);
 export const ANSWER_CLASSIFICATIONS = Object.freeze([...ANSWER_CATEGORIES, "product", "security", "money", "scope", "approval", "uncovered"]);
@@ -32,10 +33,12 @@ export function answerApiRoot(value) {
 	} catch { return null; }
 }
 export const answerConfigDigest = v => createHash("sha256").update(JSON.stringify(v)).digest("hex");
-export const answerRuleConfig = (doc, rule) => ({ rule, standing: (doc.standingAnswers ?? []).filter(a => a.projects.some(p => rule.projects.includes(p))) });
+/** What a rule's draft jobs are bound to. Its answers as they are cited (`answerAsCited`, issue #1317): a re-confirm, which changes
+ * where an answer came from and never what it says, ends no draft under way. */
+export const answerRuleConfig = (doc, rule) => ({ rule, standing: (doc.standingAnswers ?? []).filter(a => a.projects.some(p => rule.projects.includes(p))).map(answerAsCited) });
 export const answerRuleConfigDigest = (doc, rule) => answerConfigDigest(answerRuleConfig(doc, rule));
 export function answerStandingSource(answer) {
-	const source = { kind: "standing", name: answer.title, revision: answerConfigDigest(answer) };
+	const source = { kind: "standing", name: answer.title, revision: answerConfigDigest(answerAsCited(answer)) };
 	return { id: answerConfigDigest(source), ...source };
 }
 const fail = message => { throw new Error(message); };
@@ -65,9 +68,12 @@ export function validateStandingAnswers(value) {
 	if (!Array.isArray(value) || value.length > 1000) fail("standingAnswers must be an array of at most 1000 reviewed answers");
 	const ids = new Set();
 	for (const a of value) {
-		if (!only(a, ["id", "title", "text", "projects", "repo", "adoptedAt"]) || !ANSWER_ID_RE.test(a.id ?? "") || ids.has(a.id) || !bounded(a.title, 160) || !a.title.trim() || !bounded(a.text, 8192) || !a.text.trim() || !projects(a.projects) || typeof a.repo !== "string" || !STANDING_REPO_RE.test(a.repo)) fail("standingAnswers requires unique ids, title, bounded text, project scope and a forge-qualified repository");
+		if (!only(a, ["id", "title", "text", "projects", "repo", "folder", "adoptedAt", "adopted", "sources", "reviewAfterDays"]) || !ANSWER_ID_RE.test(a.id ?? "") || ids.has(a.id) || !bounded(a.title, 160) || !a.title.trim() || !bounded(a.text, 8192) || !a.text.trim() || !projects(a.projects) || (a.repo !== undefined && (typeof a.repo !== "string" || !STANDING_REPO_RE.test(a.repo))) || (a.repo === undefined && a.folder === undefined)) fail("standingAnswers requires unique ids, title, bounded text, project scope and a folder or a forge-qualified repository");
 		if (a.adoptedAt !== undefined && (typeof a.adoptedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(a.adoptedAt) || !Number.isFinite(Date.parse(a.adoptedAt)) || new Date(a.adoptedAt).toISOString() !== a.adoptedAt)) fail("standingAnswers adoptedAt must be a canonical UTC instant");
 		if (/[\r\n\t]/.test(a.title)) fail("standingAnswers title must fit on one line");
+		// Issue #1317: where it came from, who agreed to it, when it is looked at again, and the folder it is about.
+		const problem = knowledgeFieldsProblem(a);
+		if (problem !== null) fail(problem);
 		ids.add(a.id);
 	}
 	if (Buffer.byteLength(JSON.stringify(value)) > 262144) fail("standingAnswers exceeds the 256 KiB reviewed corpus limit");

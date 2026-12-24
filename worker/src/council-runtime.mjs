@@ -78,7 +78,7 @@ const clean = (text, max) => (typeof text === "string" && text.trim() !== "" ? A
  * live check of a parked approval's declaration (`approvalPolicyOf`) and `questionPolicy(record)` that of the trigger a question
  * was asked under (`makeCheckQuestionPolicy`); `councilOff({ job, triggerIndex })` whether that trigger leaves the council out
  * (`makeCheckCouncilOff`); `roadmapRequests` the requests of a project's roadmap (`makeRoadmapRequests`, null where none are read);
- * `standingAnswers()` the reviewed answers of the triggers
+ * `standingAnswers()` the reviewed answers no source or review date holds back (issue #1317), of the triggers
  * file, throwing an error marked `newer` for a file a later release wrote; `mint(source)` and `remoteUrlFor(source)` a token that
  * reads the item's repository and its address; `readItem({ repo, type, number, signal })` the item with the worker's own
  * credential (`makeResidentForgeReader`) and `selfId(kind)` the account it has there; `resolveClassifier` the decision model as a job resolves it; `enqueue(reference,
@@ -302,7 +302,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 				return { result: policy(live.why) };
 			}
 			let answers;
-			try { answers = standingAnswers(); } catch (error) { if (error?.newer === true) return { newer: "the triggers file" }; throw new Error("council standing answers could not be read"); }
+			try { answers = await standingAnswers(); } catch (error) { if (error?.newer === true) return { newer: "the triggers file" }; throw new Error("council standing answers could not be read"); }
 			const { settings, view } = live;
 			const repo = `${view.source.kind}:${view.source.repo}`.toLowerCase();
 			// A class is the decision model's, resolved as the job resolves it, and only one the job can bound under its cap. Every
@@ -322,7 +322,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			Object.defineProperties(council, {
 				item: { value: view.item === null ? null : view.item.slice(view.item.indexOf(":") + 1) },
 				project: { value: record.project }, itemDigest: { value: record.itemDigest ?? null },
-				input: { value: { view, settings, baseSha: record.baseSha, decisionModel, standing: answers.filter((a) => a.projects.includes(record.project) && a.repo.toLowerCase() === repo).map((a) => ({ title: a.title, text: a.text })) } },
+				input: { value: { view, settings, baseSha: record.baseSha, decisionModel, standing: answers.filter((a) => a.projects.includes(record.project) && a.repo?.toLowerCase() === repo).map((a) => ({ title: a.title, text: a.text })) } },
 			});
 			const models = [...new Set([...settings.members.map((m) => m.model), ...(decisionModel ? [settings.decisionModel] : [])])];
 			const [main, ...others] = models;

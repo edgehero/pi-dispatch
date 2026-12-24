@@ -158,7 +158,7 @@ export function makeAnswerDraftRuntime({ store, triggersPath, enqueue, identity 
 			const declared = declaredKeyFields(rule, [model.provider, classifier.provider], providerKeyNames);
 			if (declared.withheld.length > 0) log("declared_key_withheld", { rule: rule.id, names: declared.withheld });
 			const answerDraft = { ...ref };
-			Object.defineProperty(answerDraft, "input", { value: { version: 1, rule: { id: rule.id, categories: rule.categories, confidence: rule.confidence, mode: rule.mode, decisionModel: classifier }, source: input.source, standing: (doc.standingAnswers ?? []).filter(a => a.projects.includes(input.project) && a.repo.toLowerCase() === `${input.source.kind}:${input.source.repo}`.toLowerCase()).map(a => ({ id: a.id, title: a.title, text: a.text, revision: answerConfigDigest(a) })) } });
+			Object.defineProperty(answerDraft, "input", { value: { version: 1, rule: { id: rule.id, categories: rule.categories, confidence: rule.confidence, mode: rule.mode, decisionModel: classifier }, source: input.source, standing: (doc.standingAnswers ?? []).filter(a => a.projects.includes(input.project) && a.repo?.toLowerCase() === `${input.source.kind}:${input.source.repo}`.toLowerCase()).map(a => ({ id: a.id, title: a.title, text: a.text, revision: answerConfigDigest(a) })) } });
 			Object.defineProperty(answerDraft, "configDigest", { value: input.configDigest });
 			Object.defineProperty(answerDraft, "project", { value: input.project });
 			await store.update(ref.runId, { status: "running" });
