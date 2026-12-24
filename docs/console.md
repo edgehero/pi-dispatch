@@ -2994,6 +2994,8 @@ updates by itself.
 - **Waits for its machine.** Its machine stopped answering, or its disk was full, while it ran. The same run goes
   [once more](sizing.md#when-docker-stops-while-a-job-runs), by itself, when that machine is well again. **Cancel** in the head stops
   that. Run again and Fork are not offered until it has ended or was cancelled, since each would start a second run beside it.
+  The queue decides this, and the run's record only where the queue does not answer. Where neither tells, the preview says so; where the
+  preview could tell and Confirm cannot, nothing is queued.
 - **Recovering.** An infrastructure fault ended the attempt, such as a lost machine, and the run goes on from its last checkpoint under another id
   ([durable runs](durable-runs.md)). The card leads to that run, and **Recovery**, an operator's, shows both attempts on one line with
   their checkpoints, each attempt with its own cost and never a sum. A recovery in line says how long it waits for its machine.
