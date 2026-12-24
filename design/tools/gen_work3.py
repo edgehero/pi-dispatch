@@ -543,7 +543,10 @@ def views_page():
         state_tile(None, "Read in part", "Counts say at least, and a cell of a matrix with none says none read."),
         state_tile(None, "A field nobody knows", "2 runs are left out because their model is not known."),
         state_tile(None, "The chosen view is gone", "The view this project opens with, lag, is no longer there, so this is the built-in board."),
-        state_tile(None, "Another release&#39;s view", "This release cannot draw this view: its layout must be one of the five. A person can change or delete it."),
+        state_tile(None, "Another release&#39;s view", "This release cannot draw this view: its layout must be one of the five. It is kept as it is. A person can delete it, or read it with the release that made it."),
+        state_tile(None, "Another release&#39;s proposal", "This release cannot draw this view. It is kept as it is, and an operator can look at it. An operator has Dismiss alone: it cannot be adopted here."),
+        state_tile(None, "A view of spend", "In all $4.10 in 12 runs, under the view: what Spend counts for the same filter. An estimate or a cost nobody knows is said beside it."),
+        state_tile(None, "A name in its filter", "A viewer reads a name the project has. Any other reads: a name an operator reads."),
         state_tile(None, "No proposals", "An agent, a job or an always-on automation may propose one. It is kept 30 days and shows nothing until a person adopts it."),
         state_tile(None, "A viewer reads", "The same rows by reference, without titles, a view&#39;s own words or an automation&#39;s; no Adopt, no Dismiss."),
         state_tile(None, "The repository was not read", "acme/api could not be read: the forge refused the credential. Whether it holds a view is not known.")]) + "</div>", id_="p-wv-states")
