@@ -2800,10 +2800,13 @@ meanwhile turns into it by itself:
   folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
   endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311). A run on a folder gets
   one only where its automation asks for it (`run.github`), and the page says that instead of claiming one.
+  The MCP servers its record holds are named; whether the job held an access token for one of them
+  ([Sign-in to a server](mcp.md#sign-in-to-a-server)) is not recorded, and the page says so.
   A run refused before its container started could read nothing: it says so, and offers no workspace, shell or chat.
 - **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
-- **About this attempt**, at the side: the task, the attempt, what started it (its automation's row, its schedule by name, the person who made
-  the task, another run, or pi-dispatch itself, and "not recorded" where neither the record nor the run's id says), how long it took, turns, model and cost, and
+- **About this attempt**, at the side: the task, the attempt, what started it (the person who made the task, a roadmap's drive, a follow-up and
+  what it went back for, an answer or a decision, a recovery, another run, its schedule by name, the console, pi-dispatch itself, or its
+  automation alone; the automation whose settings it ran with stands beside the others; "not recorded" where neither the record nor the run's id says), how long it took, turns, model and cost, and
   folded under them:
   - **Tokens and dollars**: calls, tokens and cache for each model, where the credential came from, the token split, the
     job's cap with a line at 70%, where the agent is warned, and what the cost settled on. A floor is written with ≥.
@@ -2815,10 +2818,10 @@ meanwhile turns into it by itself:
     and the raw log.
   - **What it loaded**, as [What a run loaded](#what-a-run-loaded) says.
 
-A viewer's page has nothing of this attempt's own cost and tokens, its dollar and time limits, its memory, its transcript and
+A viewer's page has nothing of this attempt's tokens and how its cost is made up, its dollar and time limits, its memory, its transcript and
 failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan,
 its parent and child runs and its raw log, nor the task's title or any action, and the banner at its top names each of them. **This work** is a viewer's as it is an operator's,
-what the whole task and each of its runs cost included, and so are the kept files. A part the console could not
+what the whole task and each of its runs cost included, this attempt's too, and so are the kept files. A part the console could not
 read says that, and is never drawn as empty. What an older record does not hold reads "not recorded", never "none". Old links to a panel of this page (`#p-cost`) lead to the part that holds it now.
 
 #### The raw log

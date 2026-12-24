@@ -903,7 +903,7 @@ export function runHost(view) {
 }
 
 /** What a viewer's page of an ended run leaves out, every part of it, and what of money and files it does not (issue #1360). */
-const ENDED_VIEWER_TEXT = "Operators only, for this attempt: its cost and tokens, its dollar and time limits, its memory, its transcript and failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan, its parent and child runs, its raw log, the task's title and every action. What the whole task cost and the files the run kept are shown to you too, where there are any.";
+const ENDED_VIEWER_TEXT = "Operators only, for this attempt: its tokens and how its cost is made up, its dollar and time limits, its memory, its transcript and failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan, its parent and child runs, its raw log, the task's title and every action. What each run of the task cost, this one too, stands under This work, and the files the run kept are shown to you too, where there are any.";
 
 export function runViewer(view) {
   return view.role !== "operator" ? ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body: runEnded(view) ? ENDED_VIEWER_TEXT : "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too." }) : html``;

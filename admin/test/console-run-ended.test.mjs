@@ -12,11 +12,27 @@ import { dataUnread } from "../src/console/panels/common.mjs";
 import { runEnded } from "../src/console/panels/run-parts.mjs";
 import { endedData, endedDeps, endedPanels, endedRecord } from "./helpers/run-ended-goldens.mjs";
 import { flush, runConsoleScript } from "./helpers/script-dom.mjs";
+import { loadedField } from "./helpers/loaded-samples.mjs";
+import * as workerQueue from "@edgehero/pi-dispatch/queue";
+import { schedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
+import { followUpDeliveryId } from "@edgehero/pi-dispatch/follow-up";
+import { folderTaskJobId } from "@edgehero/pi-dispatch/local-item";
+import { buildRecord } from "@edgehero/pi-dispatch/run-history";
+import { approvalExpiryJobId } from "../../worker/src/approval-runtime.mjs";
+import { folderTaskJobFields } from "../../worker/src/folder-task-taker.mjs";
+import { followUpJobFields } from "../../worker/src/follow-up-start.mjs";
+import { chainedJobId } from "../../worker/src/job-id.mjs";
+import { buildLocalEventJob, localEventJobId } from "../../worker/src/local-event.mjs";
+import { newTaskJobFields } from "../../worker/src/new-task-taker.mjs";
+import { continuationFields } from "../../worker/src/question-runtime.mjs";
+import { recoveryDataOf } from "../../worker/src/recovery-queue.mjs";
+import { driveJobFields } from "../../worker/src/roadmap-drive-start.mjs";
 
 /**
  * Issue #1360, the WorkRun card: when a run's page is an ended run's, that every part of the page agrees on it, and that a page
  * open while its run ends turns into it, over a real server and its real live stream.
  */
+const { enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
 const ENDED_AT = Date.parse(endedRecord().endedAt);
 const viewOf = (data) => ({ role: "operator", data });
 const snap = (over = {}) => ({ v: 1, turn: 3, steps: 2, failed: 0, interrupted: 0, running: [], recent: [], phase: null, phases: [], note: null, prior: null, startedAt: ENDED_AT - 60_000, updatedAt: ENDED_AT - 1_000, ended: false, outcome: null, ...over });
@@ -201,36 +217,118 @@ const rowOf = (html, name) => new RegExp(`<dt>${name}</dt><dd><span>(.*?)</span>
 const wordsOf = (html) => html.replace(/<[^>]+>/g, "").replaceAll("&#39;", "'");
 const without = (record, ...keys) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 
-test("what started a run is what its record or its id says, and not recorded where neither does: never a person or another run by default", async () => {
-  const none = { triggerIndex: null, triggerType: null };
-  const started = async (over, { role = "operator", drop = [] } = {}) => {
-    const record = without(endedRecord({ ...none, ...over }), ...drop);
+/** A queue that keeps what a builder adds to it, as the job the worker then takes: `{ id, name, data }`. */
+function heldQueue() {
+  const jobs = [];
+  return { jobs, name: "pi-jobs", add: async (name, data, opts) => { jobs.push({ id: opts.jobId, name, data: JSON.parse(JSON.stringify(data)), attemptsMade: 0 }); return { id: opts.jobId }; }, getJob: async (id) => jobs.find((j) => j.id === id) ?? null };
+}
+/** The job `build` puts in line. */
+const queued = async (build) => { const queue = heldQueue(); await build(queue); assert.equal(queue.jobs.length, 1); return queue.jobs[0]; };
+const forgeJob = (fields) => queued((q) => enqueueLateForgeJob(q, "github", fields));
+
+test("what started a run: every way the worker starts one, from the worker's own builders to the sentence, never a row or a person alone where the record or the id tells more", async () => {
+  const hex = (c, n) => c.repeat(n);
+  const RUN = { kind: "local", flow: "frontend-fix" };
+  const label = { on: { type: "label", any: ["pi:frontend"] }, run: { flow: "frontend-fix", maxTurns: 60, resume: true } };
+  const scope = { kind: "github", repo: "acme/web" };
+  const item = { title: "Sort exports by date", body: "", labels: ["pi:frontend"] };
+  const event = (deliveryId, over = {}) => ({ repo: "acme/web", target: { type: "issue", number: 516, title: "t", body: "" }, flow: "frontend-fix", trigger: { event: "issues", action: "labeled", deliveryId, sender: {}, matched: { index: 0, type: "label", label: "pi:frontend" }, ...over } });
+  const task = newTaskJobFields({ ask: { id: hex("a", 16), title: item.title, by: "rosa", project: "web", automation: { index: 0, labels: ["pi:frontend"] }, options: {} }, entry: label, base: label, scope, number: 516 });
+  const drive = driveJobFields({ trigger: label, index: 0, scope, number: 516, item, project: "web", roadmapId: hex("0", 16), deliveryId: "roadmap-drive-web-516-1" });
+  const followUp = (cause, n = 1) => followUpJobFields({ found: { entry: label, index: 0 }, made: { repo: "acme/web", matched: { index: 0, type: "label" } }, number: 516, item, policy: {}, followUp: { cause, try: n, of: 3, pullRequest: 523, head: hex("b", 40), checks: cause === "checks" ? [{ name: "test" }] : [], ...(cause === "conflict" ? { base: hex("a", 40) } : {}), ...(cause === "review" ? { findings: [{ key: "sort", line: "The list is sorted twice" }] } : {}) }, deliveryId: followUpDeliveryId("github:acme/web#516", 523, n) });
+  const asked = { id: hex("c", 64), generation: 1, kind: "github", continueJob: { kind: "github", ...task } };
+  const cron = { name: "local", schedulerId: "tidy", data: { kind: "local", folder: "/srv/notes", flow: "tidy", trigger: { id: "tidy", pattern: "0 3 * * *" } }, opts: {} };
+  const taken = await forgeJob(task);
+  const rerun = await forgeJob(event("console-0123456789abcdef"));
+  const recovery = (job) => ({ id: `${job.id}.r1`, name: job.name, attemptsMade: 0, data: recoveryDataOf(job.data, { runId: job.id, n: 1, recoverBy: 1 }) });
+  const at = "2026-10-16T13:00:00.000Z";
+  const approval = (decision, actorKind, actorId) => ({ approval: { requestId: hex("d", 64), action: "deploy", decision, actorKind, actorId, decidedAt: 1 } });
+  const question = (role) => ({ question: { id: asked.id, generation: 1, role, mode: "fresh", cue: "await" } });
+  const ROW = "row 1 (label)", WITH = `, with the settings of ${ROW}`;
+  const local = (purpose, over = {}) => ({ kind: "local", purpose, ...over });
+
+  // [ how, the job, its sentence, what its end adds to the record ]. A job of pi-dispatch's own is recorded from its reference (refused) and as it is resolved.
+  const ways = [
+    ["a label", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556666")), ROW],
+    ["a comment", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556667", { event: "issue_comment", matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi go" } })), "row 3 (comment)"],
+    ["New task", taken, `rosa, who made the task here${WITH}`],
+    ["a roadmap's drive", await forgeJob(drive), `a drive of its project's roadmap${WITH}`],
+    ["a follow-up for checks", await forgeJob(followUp("checks")), `pi-dispatch, which sent the work back for failed checks, round 1 of 3${WITH}`],
+    ["a follow-up for a conflict", await forgeJob(followUp("conflict", 2)), `pi-dispatch, which sent the work back for a conflict, round 2 of 3${WITH}`],
+    ["a follow-up for a review", await forgeJob(followUp("review")), `pi-dispatch, which sent the work back for a review's findings, round 1 of 3${WITH}`],
+    ["an answer, on a task a person made", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`, question("continue")],
+    ["the same, refused before its record held the question", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`],
+    ["an approval", await forgeJob(event("console-0123456789abcdef")), `a person, who approved what it asked for${WITH}`, approval("approved", "operator", hex("e", 64))],
+    ["a decline on the forge", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556668")), `a person, who declined what it asked for${WITH}`, approval("declined", "forge", hex("e", 64))],
+    ["a council's decision", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556669")), `its project's council, which approved what it asked for${WITH}`, approval("approved", "council", hex("e", 64))],
+    ["an approval's deadline", { ...(await forgeJob(event(`expiry-${hex("d", 64)}`))), id: approvalExpiryJobId(hex("d", 64)) }, `the deadline of an approval nobody answered${WITH}`, approval("declined", "system", "expiry")],
+    ["Run again in the console", rerun, `the console, to run it again or to answer it${WITH}`],
+    ["a recovery of a task a person made", recovery(taken), `a recovery of a run that was lost ${taken.id}${WITH}`],
+    ["a fork", { ...rerun, data: { ...rerun.data, fork: { id: hex("f", 32), fromJob: "gh-7", fromEntry: hex("f", 8), position: "at", sourceDigest: hex("f", 64), rootKey: hex("b", 32) } } }, `a fork of another run gh-7${WITH}`],
+    ["a schedule", { id: schedulerJobId("tidy", 1791000000000), name: "local", data: cron.data }, /^the schedule tidy, for .*UTC$/],
+    ["a schedule by hand", await queued((q) => enqueueTriggerRunReporting(q, cron, { now: new Date(at) })), "hand, from the schedule tidy"],
+    ["a roadmap that was due", { id: "roadmap-due:plan:1764903600000", name: "local", data: cron.data }, "its roadmap, which was due, from the schedule plan"],
+    ["a local event", { id: localEventJobId(hex("1", 32)), name: "local", data: buildLocalEventJob({ on: { id: "on-push", forge: "github", type: "label" }, run: { kind: "local", folder: "/srv/notes", command: "tidy", worker: "mini1" } }, hex("1", 32)) }, "the automation on-push (label)"],
+    ["a child run", await queued((q) => enqueueLocalJob(q, { folder: "/srv/notes", flow: "tidy", task: "t", parentJobId: "gh-parent", chainDepth: 1, jobId: chainedJobId({ parentJobId: "gh-parent", flow: "tidy", task: "t" }) })), "another run gh-parent"],
+    ["a run asked for in a terminal", await queued((q) => enqueueLocalJob(q, { folder: "/srv/notes", flow: "tidy", task: "t" })), "not recorded"],
+    ["a folder's task", await queued((q) => enqueueFolderTaskJob(q, folderTaskJobFields({ folder: "/srv/notes", flow: "tidy", item: "local:web#4", run: { n: 1 } }), folderTaskJobId("local:web#4", 1))), "a person, who made the task here"],
+    ["a folder's task again", await queued((q) => enqueueFolderTaskJob(q, folderTaskJobFields({ folder: "/srv/notes", flow: "tidy", item: "local:web#4", run: { n: 2 } }), folderTaskJobId("local:web#4", 2))), "a person, who had the task run again"],
+    ["a model canary", { id: "canary-0b7c1f7e-1111-4222-8333-444455556666", name: "local", data: { ...RUN, folder: "/tmp/x" } }, "a model canary, which runs an ended run's work again on another model"],
+  ];
+  const watch = (phase) => queued((q) => enqueueWatchJob(q, { id: hex("2", 64), ruleId: "errors" }, { phase }));
+  const own = [
+    ["a council", await queued((q) => enqueueCouncilJob(q, { id: hex("3", 64) }, `council-${hex("3", 40)}`)), "council", { council: { id: hex("3", 64) } }, "pi-dispatch: a council on a request of this project"],
+    ["a merge grant's review", await queued((q) => enqueueMergeReviewJob(q, { pullRequest: 523 }, { jobId: "merge-review-1" })), "merge-review", {}, "pi-dispatch: a merge grant's review"],
+    ["an answer's draft", await queued((q) => enqueueAnswerDraftJob(q, { runId: "gh-7", ruleId: "docs", draftRunId: `answer-draft-${hex("4", 40)}` })), "answer-draft", { answerDraft: { runId: "gh-7", ruleId: "docs" } }, "pi-dispatch: the answer rule, for a run that asks"],
+    ["a grouping of questions", await queued((q) => enqueueQuestionGroupJob(q, { runId: "gh-7", digest: hex("5", 64), configDigest: hex("5", 64) })), "zero-touch-grouping", { questionGrouping: { runId: "gh-7" } }, "pi-dispatch: to group the questions runs ask"],
+    ["a model pool's check", await queued((q) => enqueueModelPoolCheckJob(q, { index: 0, candidate: "openai/gpt-x", rowDigest: hex("6", 64), capMicros: 1000 }, { jobId: `model-pool-check-${hex("6", 16)}-0` })), "model-pool-check", { modelPoolCheck: { index: 0, candidate: "openai/gpt-x", rowDigest: hex("6", 64), capMicros: 1000 } }, "pi-dispatch: a check of a model pool"],
+    ["a dispatcher's decision", await queued((q) => enqueueDispatcherDecisionJob(q, { dispatcherId: "ops", eventId: hex("7", 64) })), "dispatcher-decision", { dispatcherDecision: { dispatcherId: "ops" } }, "pi-dispatch: a dispatcher that had to decide"],
+    ["a dispatcher's step", await queued((q) => enqueueWorkflowStepJob(q, { dispatcherId: "ops", wfId: hex("8", 32), step: 2 })), "dispatcher-step", { workflowStep: { dispatcherId: "ops" } }, "pi-dispatch: a step of a dispatcher's workflow"],
+    ["a task's draft", await queued((q) => enqueueTaskDraftJob(q, { id: hex("9", 16) })), "task-draft", { taskDraft: { id: hex("9", 16) } }, "pi-dispatch: a draft of a task"],
+    ["a watch rule", await watch("dispatch"), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors" } }, "a watch rule, for something it found"],
+    ["a watch rule's action", await watch("action"), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors" } }, "a watch rule, for something it found"],
+  ];
+  for (const [how, job, purpose, more, words] of own) ways.push([`${how}, refused`, job, words], [how, { ...job, data: local(purpose, { flow: null, ...more }) }, words]);
+
+  const drawn = async (job, end, role) => {
+    const record = buildRecord({ job, result: { outcome: "completed", exitCode: 0, turns: 3, budgetReserved: true, ...end }, startedAt: at, endedAt: "2026-10-16T13:05:00.000Z", host: "mini1", defaultBackend: "local" });
     return rowOf((await endedPanels({ role, id: record.jobId, record, work: { none: true }, fleet: { runTrigger: async () => null } }))["p-wr-props"], "Started by");
   };
-  const folder = { kind: "local", target: "/srv/notes" };
-  for (const [over, words] of [
-    [{ jobId: "repeat:nightly-report:1791000000000", ...folder }, /^the schedule nightly-report, for .*UTC$/],
-    [{ jobId: "manual:tidy:1764903600000", ...folder }, /^hand, from the schedule tidy$/],
-    [{ jobId: "roadmap-due:plan:1764903600000", ...folder }, /^its roadmap, which was due, from the schedule plan$/],
-    [{ jobId: "repeat:odd" }, /^not recorded$/],
-    [{ jobId: "gh-child", parentJobId: "gh-parent" }, /^another run gh-parent$/],
-    [{ jobId: "council-1a2b", purpose: "council", council: { id: "a".repeat(64) } }, /^pi-dispatch: a council on a request of this project$/],
-    [{ jobId: "gh-review", purpose: "merge-review" }, /^pi-dispatch: a merge grant's review$/],
-    [{ jobId: "gh-review", kind: "merge-review" }, /^pi-dispatch: a merge grant's review$/],
-    [{ jobId: "resident-news-1", ...folder }, /^not recorded$/],
-    [{ startedBy: "new-task", newTask: { project: "web", by: "rosa", options: [] } }, /^rosa, who made the task here$/],
-    [{ startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "autumn" } }, /^a drive of its project's roadmap$/],
-    [{ jobId: "gh-9.r1", recoveryOf: "gh-9" }, /^a recovery of a run that was lost gh-9$/],
-    [{ ...folder, localEvent: { id: "on-push", forge: "github", type: "label", digest: "a".repeat(64) } }, /^the automation on-push \(label\)$/],
-    [{}, /^not recorded$/],
-    [{ recoveryOf: "gh-1\"><b>", parentJobId: "a b", fork: { fromJob: "<i>" } }, /^not recorded$/],
-  ]) assert.match(await started(over), words, JSON.stringify(over));
-  assert.equal(await started({}, { drop: ["triggerIndex", "triggerType"] }), "not recorded", "a forge record without the field");
-  assert.match(await started({ triggerIndex: 4, triggerType: "comment" }), /^row 5 \(comment\)$/);
-  for (const purpose of ["answer-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision", "task-draft"]) assert.match(await started({ purpose }), /^pi-dispatch: /, purpose);
-  // A reader who is no operator learns neither a person's name nor another run's id.
-  assert.equal(await started({ startedBy: "new-task", newTask: { project: "web", by: "rosa", options: [] } }, { role: "viewer" }), "a person, who made the task here");
-  assert.equal(await started({ jobId: "gh-child", parentJobId: "gh-parent" }, { role: "viewer" }), "another run");
+  for (const [how, job, words, end = {}] of ways) {
+    const said = await drawn(job, end, "operator");
+    if (typeof words === "string") assert.equal(said, words, how); else assert.match(said, words, how);
+    // A reader who is no operator learns neither a person's name nor another run's id.
+    const viewer = await drawn(job, end, "viewer");
+    assert.equal(viewer, typeof words === "string" ? words.replace("rosa,", "a person,").replace(/ (?:gh-parent|gh-7|gh-console-task-[0-9a-f]+)(?=,|$)/, "") : said, `${how}, to a viewer`);
+  }
+  // Every builder that puts a paid run in line stands above: one that is added has to be given its sentence here.
+  const used = new Set(["enqueueLocalJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob"]);
+  // The same forge job under a window, and a step of the merge gate, which starts no container and writes no record.
+  const others = new Set(["enqueueForgeJob", "enqueueGitHubJob", "enqueueGitLabJob", "enqueueMergeGateJob"]);
+  assert.deepEqual(Object.keys(workerQueue).filter((name) => /^enqueue.*Job$/.test(name) && !used.has(name) && !others.has(name)), []);
+});
+
+test("a starter no record and no id tells is not recorded, and a value that is no run's id says nothing", async () => {
+  const none = { triggerIndex: null, triggerType: null };
+  const started = async (over, drop = []) => {
+    const record = without(endedRecord({ ...none, ...over }), ...drop);
+    return rowOf((await endedPanels({ id: record.jobId, record, work: { none: true }, fleet: { runTrigger: async () => null } }))["p-wr-props"], "Started by");
+  };
+  for (const over of [{}, { jobId: "repeat:odd" }, { jobId: "resident-news-1", kind: "local", target: "/srv/notes" }, { recoveryOf: "gh-1\"><b>", parentJobId: "a b", fork: { fromJob: "<i>" } }]) assert.equal(await started(over), "not recorded", JSON.stringify(over));
+  assert.equal(await started({}, ["triggerIndex", "triggerType"]), "not recorded", "a forge record without the field");
+  // The row in today's words, and still beside who started it.
+  const named = async (over) => rowOf((await endedPanels({ record: endedRecord(over) }))["p-wr-props"], "Started by");
+  assert.equal(await named({}), "Fix frontend issues row 1 (label), as the triggers file says now");
+  assert.equal(await named({ startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "autumn" } }), "a drive of its project's roadmap, with the settings of Fix frontend issues row 1 (label), as the triggers file says now");
+});
+
+test("the MCP servers a record holds are named, with what it does not tell: whether the job held an access token", async () => {
+  const could = async (loaded, over = {}) => wordsOf((await endedPanels({ record: endedRecord({ loaded, ...over }) }))["p-wr-could"]);
+  const servers = [{ name: "hubspot", state: "connected", tools: 4 }, { name: "playwright", state: "failed", tools: 0 }];
+  const said = "Its MCP servershubspot, playwright. Whether the job held an access token for one is not recorded";
+  assert.ok((await could(loadedField({ mcp: servers }))).includes(said));
+  for (const none of [loadedField({ mcp: [] }), loadedField({ mcp: null }), null, undefined]) assert.doesNotMatch(await could(none), /MCP|access token/, JSON.stringify(none)?.slice(0, 60));
+  assert.doesNotMatch((await endedPanels({ role: "viewer", record: endedRecord({ loaded: loadedField({ mcp: servers }) }) }))["p-wr-could"], /hubspot|access token/, "an operator's alone");
 });
 
 test("a run refused before its container offers nothing of one: no workspace, no shell, no chat, no sandbox", async () => {
@@ -287,7 +385,7 @@ test("a viewer's banner names what is held back, and each of it is: this attempt
   const banner = wordsOf(viewer["p-viewer"]);
   const rest = (panels) => Object.entries(panels).filter(([id]) => !["p-viewer", "p-wr-work"].includes(id)).map(([, html]) => html + wordsOf(html)).join("");
   for (const [named, held] of [
-    ["its cost and tokens", /Tokens and dollars|<dt>Used</], ["its dollar and time limits", /Limits it ran under/], ["its memory", /Memory and size/], ["failed tool calls", /sorts by created date/],
+    ["its tokens and how its cost is made up", /Tokens and dollars|<dt>Used</], ["its dollar and time limits", /Limits it ran under/], ["its memory", /Memory and size/], ["failed tool calls", /sorts by created date/],
     ["its chat", /pi-dispatch chat/], ["the secrets it could read", /EXPORT_API_KEY/], ["its sandbox and workspace", /pi-dispatch sandbox/], ["its session and plan", /<dt>Session</],
     ["its parent and child runs", /<dt>Parent</], ["its raw log", /data-run-log/], ["the task's title", /Sort exports by date/], ["every action", /data-act|name="csrf"|Preview a re-run/],
   ]) {
@@ -295,9 +393,11 @@ test("a viewer's banner names what is held back, and each of it is: this attempt
     assert.match(rest(operator), held, `an operator has ${named}`);
     assert.doesNotMatch(rest(viewer), held, `a viewer has not: ${named}`);
   }
-  // This work is a viewer's as it is an operator's, its cost too, and so are the kept files: the banner says that as well.
-  assert.match(banner, /What the whole task cost and the files the run kept are shown to you too/);
-  assert.match(viewer["p-wr-work"], /\$0\.71/);
+  // This work is a viewer's as it is an operator's, with what each run cost, this one too, and so are the kept files: the banner says
+  // that, and never that the cost of this attempt is held back.
+  assert.match(viewer["p-wr-work"], /this attempt[^]*\$0\.71/);
+  assert.match(banner, /What each run of the task cost, this one too, stands under This work, and the files the run kept are shown to you too/);
+  assert.doesNotMatch(banner, /its cost(?! is made up)/);
   assert.match(viewer["p-artifacts"], /exports-newest-first\.png/);
   assert.doesNotMatch(rest(viewer), /\$0\.71/);
 });

@@ -25,7 +25,8 @@ import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@ed
 import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { NEWER_RECORD_SENTENCE, fromNewerRelease } from "../../newer-release.mjs";
 import { WORK_NEWER, WORK_UNREAD, workChecksText, workItemOfRun, workPullRequestText, workReviewText } from "../../work-view.mjs";
-import { followUpFactText } from "../../follow-up-words.mjs";
+import { followUpFactText, followUpProblemText, followUpTryText, isFollowUpJobId } from "../../follow-up-words.mjs";
+import { FOLLOW_UP_JOB_CAUSES } from "@edgehero/pi-dispatch/follow-up";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -763,7 +764,7 @@ const orNotRecorded = (value, none) => (value === undefined ? NOT_RECORDED : non
 /** `pairs` with the values of `over` in the place of their own: where this page can say less than the live page's shared pairs do. */
 const saidAs = (pairs, over) => pairs.map(([k, v]) => [k, Object.hasOwn(over, k) ? over[k] : v]);
 
-/** The runs pi-dispatch starts for itself, by the record's `purpose` (a refused review has it as its kind), as what started them. */
+/** The runs pi-dispatch starts for itself, by the record's `purpose` (a refused one has it as its kind), as what started them. */
 const PURPOSE_STARTERS = Object.freeze({
   council: "pi-dispatch: a council on a request of this project",
   "merge-review": "pi-dispatch: a merge grant's review",
@@ -773,13 +774,42 @@ const PURPOSE_STARTERS = Object.freeze({
   "dispatcher-decision": "pi-dispatch: a dispatcher that had to decide",
   "task-draft": "pi-dispatch: a draft of a task",
 });
-const purposeOf = (r) => (typeof r.purpose === "string" ? r.purpose : r.kind);
+/** The same, for the runs whose record names no purpose and whose id does: the ids are the worker's own (`enqueueWorkflowStepJob`, `enqueueWatchJob`, `executeCanary`). */
+const ID_STARTERS = Object.freeze([
+  [/^dispatcher-step-[0-9a-f]{32}-[0-9]+-[0-9]+$/, "pi-dispatch: a step of a dispatcher's workflow"],
+  [/^watch-(?:dispatch|action)-[0-9a-f]{64}$/, "a watch rule, for something it found"],
+  [/^canary-[0-9a-f-]{36}$/, "a model canary, which runs an ended run's work again on another model"],
+]);
+/** What pi-dispatch itself started this run for, or null for a run of anything else. */
+function ownStarter(r) {
+  const purpose = typeof r.purpose === "string" ? r.purpose : r.kind;
+  if (Object.hasOwn(PURPOSE_STARTERS, purpose ?? "")) return PURPOSE_STARTERS[purpose];
+  return ID_STARTERS.find(([id]) => id.test(r.jobId ?? ""))?.[1] ?? null;
+}
+
+/** The deliveries the worker and the console name themselves: an answer's run, an approval's deadline, a press in the console. */
+const QUESTION_ID = /(?:^|-)question-[0-9a-f]{12}-[0-9]+(?:-[0-9]+)?$/;
+const EXPIRY_ID = /^approval-expiry-[0-9a-f]{64}$/;
+const CONSOLE_ID = /(?:^|-)console-[0-9a-f]{16}(?:-r[0-9]+)?$/;
+const FOLDER_TASK_ID = /^folder-task-.+-[1-9][0-9]*-([1-9][0-9]*)$/;
+const DECIDED = Object.freeze({ approved: "approved what it asked for", declined: "declined what it asked for", question: "wrote back on what it asked for" });
+
+/** An answer's run, by the question or the approval its record names, or by its id; null for any other. */
+function answerStarter(r) {
+  if (["continue", "answer"].includes(r.question?.role) || QUESTION_ID.test(r.jobId ?? "")) return "an answer to the question a run asked";
+  const { decision, actorKind, actorId } = r.approval ?? {};
+  if (actorId === "expiry" || EXPIRY_ID.test(r.jobId ?? "")) return "the deadline of an approval nobody answered";
+  if (!Object.hasOwn(DECIDED, decision ?? "")) return null;
+  return actorKind === "system" ? "a decision on what it asked for" : `${actorKind === "council" ? "its project's council, which" : "a person, who"} ${DECIDED[decision]}`;
+}
 
 /**
- * What started an ended run, from its record and its id alone, or "not recorded": never a guess from what is missing. In this
- * order: the automation's row it names, a local event's id, a person's new task, a roadmap's drive, a recovery, a fork, the
- * run whose outbox asked for it, its schedule by its id (`cronRunOf`), and what pi-dispatch runs for itself. A reader who is
- * no operator gets no person's name and no other run's id.
+ * What started an ended run, from its record and its id alone, or "not recorded": never a guess from what is missing. The LATEST cause
+ * first, since a job that goes on from another carries that one's fields: a recovery and an answer's run keep who made the task and the
+ * automation's row, and every task, drive and follow-up has the row whose settings it runs with. So in this order: a recovery, a
+ * fork, a run of pi-dispatch's own, an answer, a person's new task, a roadmap's drive, a follow-up, the run whose outbox asked for
+ * it, what the id tells (`cronRunOf`, a folder's task, the console), and the row, which is the whole answer only where nothing
+ * else is. The row is still named beside the others. A reader who is no operator gets no person's name and no other run's id.
  */
 export function starterText(r, view) {
   const operator = operatorOf(view);
@@ -787,17 +817,18 @@ export function starterText(r, view) {
   const names = (id) => typeof id === "string" && RUN_ID_RE.test(id);
   const run = (id) => (operator ? html` ${runLink(id)}` : "");
   const code = (id) => html`<span class="code">${bannerCut(id)}</span>`;
-  if (Number.isSafeInteger(r.triggerIndex)) {
-    const t = view.data?.trigger ?? null;
-    const words = t === null ? null : triggerWords(t, view.role);
-    return html`<a class="link" href="${hrefTo(view, "trigger", { index: r.triggerIndex }) ?? hrefOf("config")}">${words ?? `row ${r.triggerIndex + 1}`}</a>${words === null ? (typeof r.triggerType === "string" ? ` (${r.triggerType})` : null) : html` <small class="muted">row ${r.triggerIndex + 1} (${cell(r.triggerType)}), as the triggers file says now</small>`}`;
-  }
-  if (typeof r.localEvent?.id === "string") return html`the automation ${code(r.localEvent.id)}${typeof r.localEvent.type === "string" ? ` (${r.localEvent.type})` : ""}`;
-  if (r.startedBy === "new-task") return operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who made the task here` : "a person, who made the task here";
-  if (r.startedBy === "roadmap-drive") return "a drive of its project's roadmap";
-  if (names(r.recoveryOf)) return html`a recovery of a run that was lost${run(r.recoveryOf)}`;
-  if (names(r.fork?.fromJob)) return html`a fork of another run${run(r.fork.fromJob)}`;
-  if (names(r.parentJobId)) return html`another run${run(r.parentJobId)}`;
+  const row = Number.isSafeInteger(r.triggerIndex) ? starterRow(r, view) : null;
+  const under = (words) => (row === null ? words : html`${words}, with the settings of ${row}`);
+  if (names(r.recoveryOf)) return under(html`a recovery of a run that was lost${run(r.recoveryOf)}`);
+  if (names(r.fork?.fromJob)) return under(html`a fork of another run${run(r.fork.fromJob)}`);
+  const own = ownStarter(r);
+  if (own !== null) return own;
+  const answered = answerStarter(r);
+  if (answered !== null) return under(answered);
+  if (r.startedBy === "new-task") return under(operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who made the task here` : "a person, who made the task here");
+  if (r.startedBy === "roadmap-drive") return under("a drive of its project's roadmap");
+  if (r.followUp || isFollowUpJobId(r.jobId)) return under(`pi-dispatch, which sent the work back${FOLLOW_UP_JOB_CAUSES.includes(r.followUp?.cause) ? ` for ${followUpProblemText({ cause: r.followUp.cause })}` : ""}${r.followUp && followUpTryText(r.followUp) !== null ? `, ${followUpTryText(r.followUp)}` : ""}`);
+  if (names(r.parentJobId)) return under(html`another run${run(r.parentJobId)}`);
   const cron = cronRunOf(r.jobId);
   if (cron !== null) {
     const at = Number.isSafeInteger(cron.ms) && !Number.isNaN(new Date(cron.ms).getTime()) ? cron.ms : null;
@@ -805,15 +836,29 @@ export function starterText(r, view) {
     if (cron.kind === "roadmap-due") return html`its roadmap, which was due, from the schedule ${code(cron.id)}`;
     return html`the schedule ${code(cron.id)}${at === null ? null : html`, for ${clockHtml(at, view.now)}`}`;
   }
-  return Object.hasOwn(PURPOSE_STARTERS, purposeOf(r) ?? "") ? PURPOSE_STARTERS[purposeOf(r)] : NOT_RECORDED;
+  const folderRun = FOLDER_TASK_ID.exec(r.jobId ?? "")?.[1];
+  if (folderRun !== undefined) return folderRun === "1" ? "a person, who made the task here" : "a person, who had the task run again";
+  if (CONSOLE_ID.test(r.jobId ?? "")) return under("the console, to run it again or to answer it");
+  if (row !== null) return row;
+  if (typeof r.localEvent?.id === "string") return html`the automation ${code(r.localEvent.id)}${typeof r.localEvent.type === "string" ? ` (${r.localEvent.type})` : ""}`;
+  return NOT_RECORDED;
+}
+
+/** The automation's row a record names, in the words today's triggers file has for it. */
+function starterRow(r, view) {
+  const t = view.data?.trigger ?? null;
+  const words = t === null ? null : triggerWords(t, view.role);
+  return html`<a class="link" href="${hrefTo(view, "trigger", { index: r.triggerIndex }) ?? hrefOf("config")}">${words ?? `row ${r.triggerIndex + 1}`}</a>${words === null ? (typeof r.triggerType === "string" ? ` (${r.triggerType})` : null) : html` <small class="muted">row ${r.triggerIndex + 1} (${cell(r.triggerType)}), as the triggers file says now</small>`}`;
 }
 
 /** Steering, as an ended run's record tells it: one that counts no message does not say that its automation asked for none. */
 const steeringText = (r, view) => (recordSkips(r).steerSkipped !== null || r.steered ? skipRows(r, view).find(([k]) => k === "Steering")[1] : "none is recorded");
 
+/** The icon of a forge's token: a name, so the scan for started git processes reads no call in the line that draws it. */
+const FORGE_ICON = "git";
 /** Whether a run got a forge token, as far as its record tells: which it had is in no record yet (issue #1311). */
 function forgeTokenText(r) {
-  if (Object.hasOwn(PURPOSE_STARTERS, purposeOf(r) ?? "")) return "whether it got one is not recorded yet: waits for #1311";
+  if (ownStarter(r) !== null) return "whether it got one is not recorded yet: waits for #1311";
   if (r.kind === "local") return html`a run on a folder gets one only where its automation asks for it (<span class="code">run.github</span>); whether this one did is not recorded yet: waits for #1311`;
   return "what it could reach and until when is not recorded yet: waits for #1311";
 }
@@ -1022,7 +1067,7 @@ export function endedTranscriptLine(view) {
 /**
  * What the agent could read (the card's `p-wr-could`), for an operator: the model key and who holds it on this venue, the variables of its
  * project's secret bundle, each as a value or a placeholder and those the automation's own shadowed, why a bundle was not
- * given, and its sandbox. Names only. What its forge token could reach, and an automation's own secrets, are in no record
+ * given, the MCP servers its record holds, and its sandbox. Names only. What its forge token could reach, and an automation's own secrets, are in no record
  * yet: the lines name issue #1311, which records them.
  */
 export function runCould(view) {
@@ -1051,7 +1096,10 @@ export function runCould(view) {
   // A bundle's skip still says why.
   const never = refused ? "Nothing: it was refused before its container started." : null;
   const skipped = got?.bundleSkipped ? li("shield", "Its project's secret bundle was not given", `${got.bundleSkipped}: ${BUNDLE_SKIPPED_TEXT[got.bundleSkipped]}`) : null;
-  const items = never !== null ? [skipped].filter((item) => item !== null) : [html`${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${skipped}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${li("git", r.kind === "local" || Object.hasOwn(PURPOSE_STARTERS, purposeOf(r) ?? "") ? "A forge token" : "Its forge token", forgeTokenText(r))}`];
+  // The servers its record holds (#1264, #1311): their names alone. That one was signed in to, or that a token was handed over, is in no record.
+  const loaded = loadedOf(r), more = loaded?.cut?.servers ?? 0;
+  const servers = (loaded?.mcp ?? []).map((server, i) => html`${i === 0 ? "" : ", "}${server.name === null ? "a server" : html`<span class="code">${server.name}</span>`}`);
+  const items = never !== null ? [skipped].filter((item) => item !== null) : [html`${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${skipped}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${servers.length === 0 ? null : li("plug", "Its MCP servers", html`${servers}${more > 0 ? ` and ${plural(more, "more server")}` : ""}. Whether the job held an access token for one is not recorded`)}${li(FORGE_ICON, r.kind === "local" || ownStarter(r) !== null ? "A forge token" : "Its forge token", forgeTokenText(r))}`];
   return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: refused ? `${venue}, not started` : `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }
 

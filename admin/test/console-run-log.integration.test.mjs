@@ -187,8 +187,14 @@ test("a raw log reaches the operator who asked, and no other person, answer, fil
 
     // Neither this server's output nor any file it wrote (the audit log among them) holds a line, or a secret of it.
     assert.ok(!c.out().includes(MARK) && !c.out().includes(DEPLOYMENT_KEY), "the server's own output");
-    const kept = await inStore(async (redis) => JSON.stringify([await redis.keys("*"), await redis.lrange("console:audit", 0, -1)]));
-    assert.ok(kept.includes("console:audit") && !kept.includes(MARK) && !kept.includes(DEPLOYMENT_KEY), "the audit's mirror in Valkey");
+    // The mirror is written beside an answer, never before it, so a busy machine can still be writing it here.
+    let kept = "";
+    for (let tries = 0; tries < 100 && !kept.includes("console:audit"); tries += 1) {
+      if (tries > 0) await sleep(100);
+      kept = await inStore(async (redis) => JSON.stringify([await redis.keys("*"), await redis.lrange("console:audit", 0, -1)]));
+    }
+    assert.ok(kept.includes("console:audit"), "the audit's mirror in Valkey was written");
+    assert.ok(!kept.includes(MARK) && !kept.includes(DEPLOYMENT_KEY), "the audit's mirror in Valkey holds no line and no secret");
     for (const file of everyFile(dep.dir)) {
       if (/worker\.(?:out|log)$|\.env$|gh-(?:link|pipe)\.log$/.test(file)) continue;
       assert.ok(!readFileSync(file, "utf8").includes(MARK), file);

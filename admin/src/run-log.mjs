@@ -44,7 +44,9 @@ const GAP = String.raw`(?:\s|\\[nrt])`;
 const KEY_LINES = new RegExp(`[A-Za-z0-9+/]{40,}={0,2}(?:${GAP}+[A-Za-z0-9+/]{40,}={0,2})*(?:${GAP}+[A-Za-z0-9+/]{1,39}={0,2}(?=${GAP}|["']|$))?`, "g");
 /** The one line of a key that was cut right after it began, or whose end is all that was read: alone on its line. */
 const KEY_START = new RegExp(`^${GAP}+[A-Za-z0-9+/]{1,39}={0,2}(?=${GAP}*$|(?:[ \\t\\r]|\\\\[rt])*(?:\\n|\\\\n))`);
-const KEY_END = new RegExp(`(?:^|\\n|\\\\n)[ \\t]*[A-Za-z0-9+/]{1,39}={0,2}(?:[ \\t\\r]|\\\\[rt])*(?:\\n|\\\\n)[ \\t]*$`);
+/** A line that holds a key's line, and one that can only be the short last one. */
+const KEY_LINE = /[A-Za-z0-9+/]{40}/;
+const KEY_LAST = /^[ \t]*[A-Za-z0-9+/]{1,39}={0,2}[ \t]*$/;
 
 const logPath = (logsDir, jobId) => join(String(logsDir), `${sanitizeJobId(jobId)}.log`);
 
@@ -82,8 +84,8 @@ export function runLogSecrets({ dir, env = {}, fs = nodeFs, readEnvFile = readDe
 
 /**
  * `text` with its private keys taken out. A block with both its lines goes whole. Where one of them is missing, only what reads as a
- * key's lines goes: after a `BEGIN` that nothing ends (a key still being written, or the words alone in a sentence), and, in a
- * read that began past the file's start (`cut`), before an `END` whose beginning was not read. Everything else stays.
+ * key's lines goes: after a `BEGIN` that nothing ends (a key still being written, or the words alone in a sentence), and right before
+ * an `END` that nothing began (`beforeEnd`: `tail` of a key's file, or a read that began inside one). Everything else stays.
  */
 function withoutKeyBlocks(text, cut) {
   const marks = [...text.matchAll(KEY_MARK)];
@@ -95,8 +97,7 @@ function withoutKeyBlocks(text, cut) {
   for (let i = 0; i < marks.length; i += 1) {
     const mark = marks[i];
     const before = text.slice(at, mark.index);
-    const headless = cut && i === 0 && mark[1] === "END";
-    out += headless ? lines(before).replace(KEY_END, REDACTED) : open ? openKey(before, lines) : before;
+    out += open ? openKey(before, lines) : mark[1] === "END" ? beforeEnd(before, lines, cut && i === 0) : before;
     const next = marks[i + 1];
     const whole = mark[1] === "BEGIN" && next?.[1] === "END" && next.index - mark.index <= KEY_BLOCK_CHARS;
     const last = whole ? next : mark;
@@ -107,6 +108,26 @@ function withoutKeyBlocks(text, cut) {
   }
   const rest = text.slice(at);
   return out + (open ? openKey(rest, lines) : rest);
+}
+/**
+ * `part`, the text before an `END` without its `BEGIN`: from that line upwards every line that holds a key's line loses it, up to the first
+ * that holds none, so an `END` that only stands in a sentence takes nothing with it. The key's short last line goes with the line above it,
+ * and alone where the read began past the file's start (`cut`): the rest of its key can then be what was not read.
+ */
+function beforeEnd(part, lines, cut) {
+  // The lines and, at the odd places, what parts them, also as it stands in one line of JSON.
+  const bits = part.split(/(\r?\n|(?:\\r)?\\n)/);
+  let at = bits.length - 1;
+  const own = bits[at].trim() === "";
+  bits[at] = lines(bits[at]);
+  at -= 2;
+  while (at >= 0 && bits[at].trim() === "") at -= 2;
+  if (own && at >= 0 && KEY_LAST.test(bits[at]) && (cut || KEY_LINE.test(bits[at - 2] ?? ""))) {
+    bits[at] = REDACTED;
+    at -= 2;
+  }
+  for (; at >= 0 && KEY_LINE.test(bits[at]); at -= 2) bits[at] = lines(bits[at]);
+  return bits.join("");
 }
 const openKey = (part, lines) => lines(part.replace(KEY_START, REDACTED));
 

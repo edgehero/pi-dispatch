@@ -94,6 +94,25 @@ test("a private key that is cut goes whole at either end of the read, as it stan
   assert.deepEqual([went.lines.slice(-2), went.lines.join("\n").includes("QUJD")], [["npm test", "12 passed"], false]);
 });
 
+test("the end of a key without its beginning goes in a log read from its first byte too: what `tail` of a key's file prints", () => {
+  const redact = runLogRedactor([]);
+  const long = "QUJD".repeat(16);
+  for (const eol of ["\n", "\r\n"]) for (const tail of [`${long}${eol}${long}${eol}${long}${eol}`, `${long}${eol}${long}${eol}QUJDRA==${eol}`, `${long}${eol}`, `  ${long}${eol}  QUJDRA==${eol}`]) {
+    const got = read(`$ tail -4 id_rsa${eol}${tail}${END}${eol}after${eol}`, { redact });
+    assert.equal(got.cut, false);
+    assert.doesNotMatch(got.lines.join("\n"), /QUJD|PRIVATE KEY/, JSON.stringify(tail.slice(-20)));
+    assert.deepEqual([got.lines[0].trimEnd(), got.lines.at(-1).trimEnd(), runLogExtent(got)], ["$ tail -4 id_rsa", "after", "altered"]);
+  }
+  assert.doesNotMatch(read(`${JSON.stringify({ out: `${long}\n${long}\nQUJDRA==\n${END}\n` })}\n`, { redact }).lines.join("\n"), /QUJD/, "in one line of JSON");
+  // A second one, after a key that stood there whole.
+  assert.doesNotMatch(read(`${BEGIN}\n${KEY_BODY}${END}\nand again\n${KEY_BODY}${END}\n`, { redact }).lines.join("\n"), /QUJD/);
+  // Only what stands right before that END: a sum of a commit further up is no part of a key, in either read.
+  const sum = `commit ${"0123456789".repeat(4)}\nand then a word\n`;
+  for (const from of [read, late]) assert.equal(from(`${sum}found ${END}\nafter\n`, { redact }).lines.join("\n"), `${sum}found [redacted]\nafter`);
+  const inJson = JSON.stringify({ out: `${sum}found ${END}\nafter` });
+  assert.equal(read(`${inJson}\n`, { redact }).lines.join("\n"), inJson.replace(END, "[redacted]"), "nor in one line of JSON");
+});
+
 test("the words around a key alone take nothing else away, and what was taken is never called all of it", () => {
   const redact = runLogRedactor([]);
   const said = (text, over) => { const got = read(text, { redact, ...over }); return [got.lines.join("\n"), runLogExtent(got), runLogSaid(got)]; };

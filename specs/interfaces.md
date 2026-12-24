@@ -19566,12 +19566,13 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
 - **Cleaned, in this order**: a private key; the values below; the header, address and token shapes of `makeRedactor`; then the cut; then control,
   escape and text-direction characters become spaces.
   - **A private key** with both its lines goes whole, up to 32 KB between them. Where one line is missing, only what reads as a key's lines
-    goes (runs of 40 or more base64 characters, and the shorter one beside them): after a BEGIN that nothing ends, and before an END
-    in a read that began past the file's first byte. Any other text around such a line stays.
+    goes (runs of 40 or more base64 characters, and the shorter one beside them): after a BEGIN that nothing ends, and right before an END that nothing
+    began, in a read from the file's first byte too (`tail` of a key's file), up to the first line that holds none. The key's short last line goes with
+    the line above it, and alone in a read that began past the file's first byte. Any other text around such a line stays.
   - **The values** are `deploymentSecretValues`' (worker/src/redact-secrets.mjs) over the deployment's `.env`, read at each request, and the
     console's environment: every variable a `PI_FORWARD_ENV` there names, whatever it is called; every one under a name that holds KEY, TOKEN,
-    SECRET, PASS, PWD (never `PWD` or `OLDPWD` themselves), CREDENTIAL or AUTH or ends in _PAT; every URL with a password, and that password; none of
-    `NON_SECRET_ENV_KEYS`. It is held to what the live transcript's redactor takes of a job's env (`secretValuesOf`) by a test, so what a deployment hands
+    SECRET, PASS, PWD (never `PWD` or `OLDPWD` themselves), CREDENTIAL or AUTH or ends in _PAT; every URL with a password, and that password, a forge host's
+    too; nothing else of `NON_SECRET_ENV_KEYS`. It is held to what the live transcript's redactor takes of a job's env (`secretValuesOf`) by a test, so what a deployment hands
     a job is in both lists. A value of several lines, quoted over lines or with `\n`, is looked for whole and line by line.
   - **The floor**: a value, or a line of one, under 8 characters (`MIN_SECRET_LENGTH`) is not looked for and passes.
   - NOT caught: a secret only the job held (a bundle's) or one pi keeps in its `auth.json`, with no known shape, and one that was transformed.
@@ -23923,3 +23924,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, a run's raw log) | **`INT-CONSOLE-RUN-LOG` NEW**: the route's one parameter, what of the file is answered, what is taken out of it and in which order, the headers and the refusals. `INT-RUN-HISTORY-FILE-CONTRACT` is UNCHANGED, checked: the file and who writes it are as they were. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
 | 2026-12-24 (#1360, a run's raw log, after its review) | **`INT-CONSOLE-RUN-LOG` AMENDED**: which values are looked for (what `PI_FORWARD_ENV` names, names in PWD, a value of several lines by its lines), the 8 character floor, a key with a missing line takes only a key's lines with it, `X-Run-Log: altered` and `X-Run-Log-Said`, what is said where no `.env` is there, and the bound on its time. Who may read it, the refusals and the page's data are UNCHANGED, checked. |
+| 2026-12-24 (#1360, a run's raw log, after its recheck) | **`INT-CONSOLE-RUN-LOG` AMENDED**: the end of a private key without its beginning goes in every read, only the lines right before its END, and the password in a forge host's URL is looked for on its own. What is answered, to whom and how fast is UNCHANGED, checked. |
