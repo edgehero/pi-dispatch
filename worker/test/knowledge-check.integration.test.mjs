@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY_MS, freshnessOf, sourceKey } from "../src/knowledge.mjs";
 import { KNOWLEDGE_READS_A_DAY, makeKnowledgeCheck, RETRY_MS } from "../src/knowledge-check.mjs";
-import { KNOWLEDGE_ASK_MS, KNOWLEDGE_HOSTS_A_SOURCE, KNOWLEDGE_LOOKS_KEY, KNOWLEDGE_LOOKS_MAX, KNOWLEDGE_UNWANTED_MS, knowledgeClaimKey, knowledgeReadsKey, makeKnowledgeLooks } from "../src/knowledge-looks.mjs";
+import { KNOWLEDGE_ASK_MS, KNOWLEDGE_ASKS_KEY, KNOWLEDGE_CLAIM_MS, KNOWLEDGE_HOSTS_A_SOURCE, KNOWLEDGE_LOOKS_KEY, KNOWLEDGE_LOOKS_MAX, KNOWLEDGE_UNWANTED_MS, knowledgeClaimKey, knowledgeReadsKey, makeKnowledgeLooks } from "../src/knowledge-looks.mjs";
 
 // Issue #1317: the daily check against a real Valkey: which host reads what, how often, and what a failure leaves standing.
 // Gated on VALKEY_TEST_URL (required in CI).
@@ -16,11 +16,14 @@ const API = { repo: "gitlab:acme/api", path: "README.md" };
 const SHOP = { folder: "/srv/shop", path: "run.md" };
 const PROJECTS = [{ id: "web", members: ["github:acme/web", "gitlab:acme/api", "/srv/shop"] }];
 
+const OWN_KEYS = [KNOWLEDGE_LOOKS_KEY, KNOWLEDGE_ASKS_KEY, knowledgeClaimKey("*"), knowledgeReadsKey("*")];
+
 async function bench(t) {
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const redis = makeRedisClient(url, {});
 	const clear = async () => {
-		const keys = await redis.keys("knowledge:*");
+		// The check's own keys alone: the notes of a project (knowledge-notes.integration) stand beside them in one Valkey.
+		const keys = (await Promise.all(OWN_KEYS.map((pattern) => redis.keys(pattern)))).flat();
 		if (keys.length > 0) await redis.del(...keys);
 	};
 	await clear();
@@ -47,7 +50,7 @@ async function bench(t) {
 		});
 		return { ...check, reads, said };
 	};
-	const stands = async (source = WEB) => freshnessOf(answers().find((a) => sourceKey(a.sources[0]) === sourceKey(source)), await looks.read(), { now: clock.now });
+	const stands = async (source = WEB) => freshnessOf(answers().find((a) => sourceKey(a.sources[0]) === sourceKey(source)), await looks.read(), { now: clock.now, projects: PROJECTS });
 	return { redis, looks, world, host, clock, stands };
 }
 const opts = { skip, timeout: 30_000 };
@@ -79,7 +82,7 @@ test("a host with nothing to read claims nothing, and one that cannot read a rep
 	world.sources = [WEB, SHOP];
 	const none = host("none", { serves: [] });
 	await none.sweep();
-	assert.deepEqual([none.reads, await redis.keys("knowledge:*")], [[], []]);
+	assert.deepEqual([none.reads, (await Promise.all(OWN_KEYS.map((pattern) => redis.keys(pattern)))).flat()], [[], []]);
 	// A worker whose credential covers another repository of the same forge sweeps first.
 	const wrong = host("wrong", { over: { readRepository: async () => { throw Object.assign(new Error("no"), { status: 404 }); } } });
 	await wrong.sweep();
@@ -87,7 +90,7 @@ test("a host with nothing to read claims nothing, and one that cannot read a rep
 	const right = host("right", { folders: ["/srv/shop"] });
 	world.tip["github:acme/web"].files["package.json"] = B;
 	await right.sweep();
-	assert.deepEqual(right.reads.map((r) => r[0]), ["github:acme/web", "/srv/shop"]);
+	assert.deepEqual(right.reads.map((r) => r[0]).sort().reverse(), ["github:acme/web", "/srv/shop"]);
 	assert.deepEqual([(await stands()).why, (await stands(SHOP)).stale], [["changed"], false]);
 	clock.now += RETRY_MS;
 	await wrong.sweep();
@@ -144,18 +147,91 @@ test("sources nobody can read go to the back of the line (live Valkey)", opts, a
 test("a claim is let go with the sweep and ends with its worker, and a stopped read keeps nothing (live Valkey)", opts, async (t) => {
 	const { redis, looks, host } = await bench(t);
 	const one = host("mini1");
-	const release = await looks.claim("github");
+	const claim = await looks.claim("github");
 	assert.equal(await looks.claim("github"), null);
 	await one.sweep();
 	assert.equal(one.reads.length, 0);
 	assert.ok(Number(await redis.pttl(knowledgeClaimKey("github"))) > 0);
-	await release();
+	await claim.release();
 	let stop;
 	const stopping = host("mini2", { over: { readRepository: async () => { stop(); return { state: "read", commit: C1, files: new Map([["package.json", B]]) }; } } });
 	stop = () => stopping.close();
 	await stopping.sweep();
 	assert.equal((await looks.read()).size, 0);
 	assert.equal(await redis.exists(knowledgeClaimKey("github")), 0);
+});
+
+test("a forge that hangs delays its own lane alone: the others are read, its claim is renewed, and the next sweep does not wait for it (live Valkey)", opts, async (t) => {
+	const { redis, world, host, clock, looks } = await bench(t);
+	world.sources = [WEB, { ...WEB, repo: "github:acme/web2" }, API, SHOP];
+	let answer;
+	const hung = new Promise((resolve) => { answer = resolve; });
+	const read = [];
+	const gone = new Promise(() => {});
+	const slow = host("mini1", { serves: ["github", "gitlab"], over: {
+		projects: () => [{ id: "web", members: ["github:acme/web", "github:acme/web2", "gitlab:acme/api", "/srv/shop", "/mnt/gone"] }], renewMs: 20,
+		hasFolder: async () => true,
+		readRepository: async ({ kind, repo, paths }) => { read.push(`${kind}:${repo}`); if (kind === "github") await hung; return { state: "read", commit: C1, files: new Map(paths.map((p) => [p, A])) }; },
+	} });
+	const rowOf = async (source) => (await looks.read()).get(sourceKey(source))?.length ?? 0;
+	const until = async (what) => { for (let i = 0; i < 200 && !(await what()); i++) await new Promise((resolve) => setTimeout(resolve, 10)); assert.ok(await what(), String(what)); };
+	const sweep = slow.sweep();
+	await until(async () => (await rowOf(API)) === 1 && (await rowOf(SHOP)) === 1);
+	// The claim of the lane that hangs: about to end, and kept by its own worker.
+	await redis.pexpire(knowledgeClaimKey("github"), 60);
+	await until(async () => Number(await redis.pttl(knowledgeClaimKey("github"))) > KNOWLEDGE_CLAIM_MS - 5_000);
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	const other = host("mini2");
+	assert.equal(await other.sweep(), 0, "nobody else takes the lane under it");
+	clock.now += DAY_MS;
+	assert.equal(await slow.sweep(), 2, "the next sweep reads the other lanes and leaves that one");
+	assert.deepEqual(read.filter((r) => r.startsWith("github")), ["github:acme/web"]);
+	// Lost all the same (a worker that slept past its claim): it stops at its next repository.
+	await redis.set(knowledgeClaimKey("github"), "another worker's", "PX", 5_000);
+	await new Promise((resolve) => setTimeout(resolve, 60));
+	answer();
+	await sweep;
+	assert.deepEqual(read.filter((r) => r.startsWith("github")), ["github:acme/web"]);
+	assert.equal(await redis.get(knowledgeClaimKey("github")), "another worker's");
+	// A folder on a disk that hangs keeps no forge waiting, in a sweep or in an ask.
+	const disk = host("mini3", { over: { projects: () => [{ id: "web", members: ["github:acme/web", "/mnt/gone"] }], hasFolder: () => gone } });
+	await redis.del(knowledgeClaimKey("github"), KNOWLEDGE_LOOKS_KEY);
+	world.sources = [{ folder: "/mnt/gone", path: "x" }, WEB];
+	void disk.sweep();
+	await until(async () => (await rowOf(WEB)) === 1);
+});
+
+test("asks are read side by side: one repository that hangs keeps a person waiting for its own files alone (live Valkey)", opts, async (t) => {
+	const { host, looks } = await bench(t);
+	const read = [];
+	const one = host("mini1", { serves: ["github"], over: {
+		projects: () => [{ id: "web", members: ["github:acme/web", "github:acme/hangs"] }],
+		readRepository: async ({ repo, paths }) => { read.push(repo); if (repo === "acme/hangs") await new Promise(() => {}); return { state: "read", commit: C1, files: new Map(paths.map((p) => [p, A])) }; },
+	} });
+	const id = await looks.ask([{ ...WEB, repo: "github:acme/hangs" }, WEB]);
+	void one.answerAsks();
+	const row = async () => (await looks.read()).get(sourceKey(WEB))?.[0];
+	for (let i = 0; i < 200 && !(await row()); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.equal((await row())?.ask, id);
+	const next = await looks.ask([WEB]);
+	assert.equal(await one.answerAsks(), 1, "the next tick answers the next ask, and asks the one that hangs nothing twice");
+	assert.equal((await row()).ask, next);
+	assert.equal(read.filter((repo) => repo === "acme/hangs").length, 1);
+});
+
+test("an answer nobody can read whole is named once by its id, and again after it was mended and broken (live Valkey)", opts, async (t) => {
+	const { host } = await bench(t);
+	const held = [{ id: "byhand", title: "Tests?", text: "npm test\u{e0041}", projects: ["web"] }, { id: "fine", title: "Port?", text: "8080", projects: ["web"] }];
+	const one = host("mini1", { over: { answers: () => held } });
+	await one.sweep();
+	await one.sweep();
+	assert.deepEqual(one.said, [["standing_answer_hidden_character", { id: "byhand", character: "U+E0041" }]]);
+	held[0] = { ...held[0], text: "npm test" };
+	await one.sweep();
+	held[0] = { ...held[0], title: "Tests\u200b?" };
+	await one.sweep();
+	assert.deepEqual(one.said.at(-1), ["standing_answer_hidden_character", { id: "byhand", character: "U+200B" }]);
+	assert.equal(one.said.length, 2);
 });
 
 test("two copies of a folder: the one that differs holds the answer back (live Valkey)", opts, async (t) => {

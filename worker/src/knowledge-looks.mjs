@@ -33,7 +33,7 @@ export const KNOWLEDGE_UNWANTED_MS = 7 * 86_400_000;
 export const KNOWLEDGE_ASK_MS = 30_000;
 export const KNOWLEDGE_ASKS_MAX = 64;
 const ASK_KEEP_MS = 60_000;
-/** A claim outlives any one sweep, and ends by itself when its worker does. */
+/** A claim is renewed while its sweep goes on (knowledge-check.mjs), however long a forge takes, and ends by itself when its worker does. */
 export const KNOWLEDGE_CLAIM_MS = 10 * 60_000;
 
 const digest16 = (text) => createHash("sha256").update(String(text)).digest("hex").slice(0, 16);
@@ -67,8 +67,9 @@ function askOf(text) {
 	return isSourceRef(source) && source.sha === undefined ? { id, at, source } : null;
 }
 
-/** Take a lane, or let one go that is still this worker's. */
+/** Let a lane go that is still this worker's, or keep it for longer. */
 const RELEASE_SCRIPT = `if redis.call("GET",KEYS[1])==ARGV[1] then return redis.call("DEL",KEYS[1]) end; return 0`;
+const RENEW_SCRIPT = `if redis.call("GET",KEYS[1])==ARGV[1] then return redis.call("PEXPIRE",KEYS[1],ARGV[2]) end; return 0`;
 /** Count what a sweep means to read against the lane's day, and answer how much of it is left to it. */
 const RESERVE_SCRIPT = `local used=tonumber(redis.call("GET",KEYS[1]) or "0"); local take=math.max(0,math.min(tonumber(ARGV[1]),tonumber(ARGV[2])-used)); if take>0 then redis.call("INCRBY",KEYS[1],take); if used==0 then redis.call("PEXPIRE",KEYS[1],ARGV[3]) end end; return take`;
 /** Keep rows, but no new one past the most there may be. */
@@ -108,11 +109,14 @@ export function makeKnowledgeLooks({ redis, now = Date.now }) {
 			for (let i = 0; i < old.length; i += 500) await redis.hdel(KNOWLEDGE_LOOKS_KEY, ...old.slice(i, i + 500));
 			return old.length;
 		},
-		/** The lane's claim, as a function that lets it go, or null while another worker has it. */
+		/** The lane's claim, `{ release, renew }`, or null while another worker has it. `renew` answers whether it is still this worker's. */
 		async claim(lane) {
 			const token = randomBytes(8).toString("hex");
 			if ((await redis.set(knowledgeClaimKey(lane), token, "PX", KNOWLEDGE_CLAIM_MS, "NX")) !== "OK") return null;
-			return () => redis.eval(RELEASE_SCRIPT, 1, knowledgeClaimKey(lane), token);
+			return {
+				release: () => redis.eval(RELEASE_SCRIPT, 1, knowledgeClaimKey(lane), token),
+				renew: async () => Number(await redis.eval(RENEW_SCRIPT, 1, knowledgeClaimKey(lane), token, String(KNOWLEDGE_CLAIM_MS))) === 1,
+			};
 		},
 		/** How many of `wish` reads the lane may still make in its 24 hours. */
 		reserve: async (lane, wish, most, ms) => Number(await redis.eval(RESERVE_SCRIPT, 1, knowledgeReadsKey(lane), String(wish), String(most), String(ms))),
