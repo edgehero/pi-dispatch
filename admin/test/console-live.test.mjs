@@ -1938,7 +1938,7 @@ test("stateOf: the day's refusals beside its failures, each listed reason held t
 test("stateOf: the named fields only, numbers as numbers, no error text, no host path, and failedReason for an operator alone", () => {
   const op = stateOf(SNAPSHOT, "operator", { now: T0 });
   const viewer = stateOf(SNAPSHOT, "viewer", { now: T0 });
-  assert.deepEqual(Object.keys(op).sort(), ["active", "activeUnknown", "at", "budget", "councilsUnknown", "counts", "dollars", "failed", "failures24h", "failures24hFloor", "fleetDegraded", "fleetError", "hosts", "parked", "parkedUnknown", "paused", "queueErrors", "queues", "refusals24h", "registryReadInPart", "residents", "role", "schedulerStallMax", "schedulers", "schedulersReadInPart", "unreadHosts", "unreadHostsMore", "version", "work", "workers"]);
+  assert.deepEqual(Object.keys(op).sort(), ["active", "activeUnknown", "at", "budget", "councilsUnknown", "counts", "dollars", "failed", "failures24h", "failures24hFloor", "fleetDegraded", "fleetError", "goalDecisions", "hosts", "needsYou", "parked", "parkedUnknown", "paused", "queueErrors", "queues", "refusals24h", "registryReadInPart", "residents", "role", "schedulerStallMax", "schedulers", "schedulersReadInPart", "unreadHosts", "unreadHostsMore", "version", "work", "workers"]);
   assert.equal(op.version, 1, "the scripts' interface carries its version");
   assert.deepEqual(op.paused, { state: false, partial: true });
   assert.deepEqual(op.counts, { waiting: 3, active: 1, paused: 0, delayed: 2, failed: 4 });

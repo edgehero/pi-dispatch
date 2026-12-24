@@ -30,7 +30,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
-import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
@@ -756,7 +756,7 @@ function listSay(card, view, items) {
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
   const { item } = need;
   if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
-  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
+  if (!cardAsks(card)) return { text: html`${item.lead}<small>${groupedWordOf(item, !operatorOf(view))}${item.detail === null ? null : html`. ${item.detail}`}</small>`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const todo = isTodo(item.request?.question);
   const word = item.word ?? (approval ? "Approval" : todo ? "To do" : "Question");
@@ -764,7 +764,7 @@ function listSay(card, view, items) {
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const back = todo && item.request.question.returned !== undefined;
   const acts = todo && canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: todoHref(view, card.item, item.request.question, back ? "again" : "done"), kind: ["sm"], icon: back ? "rerun" : "done", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.more })}</div>` : canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? todoListText(item.request.question, view.now) : word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
+  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? html`${NEED_GROUPS.do} · ${todoListText(item.request.question, view.now)}` : groupedWordOf(item, !operatorOf(view))}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */

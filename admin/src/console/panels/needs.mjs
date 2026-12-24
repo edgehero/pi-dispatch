@@ -25,7 +25,7 @@ import { choicesShown, choiceShown } from "@edgehero/pi-dispatch/council-record"
 import { councilKindWord } from "../../council-view.mjs";
 import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, choiceHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, decideNowForm, isSet, keyWords, labelsOf, lastVotes, saidNoText, setAnswerText, settledBy, standsText, unshownText } from "../council-part.mjs";
 import { backText } from "../../council-door.mjs";
-import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_GROUP_WORDS, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
@@ -34,9 +34,10 @@ import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, waiti
 import { usd2 } from "../../panel.mjs";
 import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
-import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
+import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needTabsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
 import { QUESTION_EXPIRY_DAYS, expiryFromText, questionStateText, verdictOf } from "./parked.mjs";
 import { CHANGE_WORDS } from "../protected-change-part.mjs";
+import { decisionsNote, decisionsWait } from "./goal-decisions.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { TODO_WORDS, todoBackText, todoReportedText, todoReturnedHtml } from "../todo-part.mjs";
 
@@ -62,7 +63,9 @@ export const NEEDS_WORDS_OF_PAGE = Object.freeze({
   states: "Every state a request can be in",
   guide: "A reference opens the whole request on its task. An always-on automation's question is answered on its page, and Decide opens the project's roadmap.",
   viewer: "A reference opens its task. An operator decides each of these, and only an operator reads what a request says.",
+  unlisted: "None of these could be read here, so none is drawn.",
   emptyTitle: "Nothing needs you",
+  emptyElse: "Nothing else needs you",
   emptyRead: "Nothing that could be read waits for a person.",
   olderRunner: "No request fields: read it on its issue or run.",
   unread: "Its words could not be read just now.",
@@ -109,11 +112,14 @@ export function needsPageOf(view) {
   const need = needsOf(at, { now: view.now });
   const items = needsItemsOf(need, view, projectsByJob(s));
   const council = need.withCouncil.length === 0 ? [] : needsItemsOf(needsOf(at, { now: view.now, held: true }), view, projectsByJob(s)).filter((it) => it.withCouncil === true);
-  const parts = Math.max(1, Math.ceil(items.length / NEEDS_ROWS));
+  // Issue #1573: the list is one of the three at a time, and a page is a page of it. What a council has is beside all three.
+  const tab = needTabsOf(view, "parked", need, items);
+  const { listed } = tab;
+  const parts = Math.max(1, Math.ceil(listed.length / NEEDS_ROWS));
   const part = Math.min(parts, Number.isSafeInteger(view.query?.part) ? view.query.part : 1);
   const from = (part - 1) * NEEDS_ROWS;
   const hidden = need.questionsMore + Math.max(0, need.failedJobs - need.failedRows.length);
-  return { need, items, shown: items.slice(from, from + NEEDS_ROWS), from, part, parts, hidden, council };
+  return { need, items, tab, listed, shown: listed.slice(from, from + NEEDS_ROWS), from, part, parts, hidden, council };
 }
 
 /** What a load reads for the page it draws (`pages.mjs`): the requests among its rows, by run, by store and by automation. */
@@ -314,16 +320,16 @@ export function needsList(view) {
   const page = needsPageOf(view);
   if (page === null) return cardHtml(NEEDS_WORDS_OF_PAGE.needs, null, note(snapshotMissingText(view)));
   const s = view.data.snapshot;
-  const { need, items, shown, from, part, parts, hidden } = page;
+  const { need, items, tab, listed, shown, from, part, parts, hidden } = page;
   // What the list stands on and could not read: then its count is a floor, and an empty list says nothing of "nothing".
   const lanes = s.work?.read ?? null;
   const short = need.unread.length > 0 || lanes !== "whole";
   // The one number (`needsCountOf`), as Home, the badge and the board say it; none where the questions were not read.
   const counted = needsCountOf(need);
   const total = counted?.count ?? items.length + hidden;
-  const under = html`${answeringNote(view)}${needsNotes(s, view, need, items, items.length, { whole: true })}${answererNotes(view).map(note)}`;
+  const under = html`${decisionsNote(view)}${answeringNote(view)}${needsNotes(s, view, need, listed, listed.length, { whole: true, on: tab.on })}${answererNotes(view).map(note)}`;
   if (total === 0) {
-    const body = short ? note(NEEDS_WORDS_OF_PAGE.emptyRead) : tile(READY_MARK, NEEDS_WORDS_OF_PAGE.emptyTitle, `All clear. Nothing waits for a person${waitingTail(s, view)}.`);
+    const body = short ? note(NEEDS_WORDS_OF_PAGE.emptyRead) : tile(READY_MARK, decisionsWait(s) ? NEEDS_WORDS_OF_PAGE.emptyElse : NEEDS_WORDS_OF_PAGE.emptyTitle, `${decisionsWait(s) ? "Nothing else" : "All clear. Nothing"} waits for a person${waitingTail(s, view)}.`);
     return cardHtml(NEEDS_WORDS_OF_PAGE.needs, short ? "not known" : "0", html`${body}${under}`);
   }
   // One solid button a card: the most urgent row's Answer, on the first page.
@@ -331,11 +337,11 @@ export function needsList(view) {
   const rows = shown.map((it, i) => rowHtml(it, view, part === 1 && i === 0, shared));
   // The two heads with no words are named by attribute: hidden text in a cell stands outside the box that scrolls the table, and
   // pushed a phone's page 22 px aside.
-  const table = html`<div class="wt-wrap" role="region" aria-label="Everything that waits for a person" tabindex="0" data-slot-above><table class="wt"><thead><tr><th scope="col" aria-label="What it is"></th><th scope="col">Request</th><th scope="col">Priority</th><th scope="col">Blocks</th><th scope="col">Waiting</th><th scope="col" aria-label="What you can do"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  const to = (n) => (n < 1 || n > parts ? null : hrefTo(view, "parked", n === 1 ? null : { part: n }) ?? `/parked${n === 1 ? "" : `?part=${n}`}`);
-  const pager = parts === 1 ? null : html`<div class="wf-card__h"><span class="wf-card__sub">${count(from + 1)} to ${count(from + shown.length)} of ${count(items.length)}</span><span class="wf-card__end">${ui.pager({ newer: to(part - 1), older: to(part + 1), newerLabel: "More urgent", olderLabel: "Less urgent" })}</span></div>`;
+  const table = rows.length === 0 ? note(tab.inTab > 0 ? NEEDS_WORDS_OF_PAGE.unlisted : NEED_GROUP_WORDS[tab.on].none) : html`<div class="wt-wrap" role="region" aria-label="Everything that waits for a person" tabindex="0" data-slot-above><table class="wt"><thead><tr><th scope="col" aria-label="What it is"></th><th scope="col">Request</th><th scope="col">Priority</th><th scope="col">Blocks</th><th scope="col">Waiting</th><th scope="col" aria-label="What you can do"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const to = (n) => (n < 1 || n > parts ? null : hrefTo(view, "parked", { kind: tab.on, ...(n === 1 ? {} : { part: n }) }) ?? `/parked?kind=${tab.on}${n === 1 ? "" : `&part=${n}`}`);
+  const pager = parts === 1 ? null : html`<div class="wf-card__h"><span class="wf-card__sub">${count(from + 1)} to ${count(from + shown.length)} of ${count(listed.length)}</span><span class="wf-card__end">${ui.pager({ newer: to(part - 1), older: to(part + 1), newerLabel: "More urgent", olderLabel: "Less urgent" })}</span></div>`;
   const guide = !operatorOf(view) ? NEEDS_WORDS_OF_PAGE.viewer : canAct(view) ? NEEDS_WORDS_OF_PAGE.guide : `${NEED_READ_ONLY_TEXT} A reference opens its task.`;
-  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${plural(total, "request")}`, html`${table}${pager}${under}${note(guide)}`, NEEDS_YOU_HELP);
+  return cardHtml(NEEDS_WORDS_OF_PAGE.needs, counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${plural(total, "request")}`, html`${tab.tabs}${table}${pager}${under}${note(guide)}`, NEEDS_YOU_HELP);
 }
 
 /** Whether a project of the file has a council that votes; null where the file was not read, and an agent's copy says the mode alone. */

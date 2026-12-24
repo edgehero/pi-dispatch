@@ -37,9 +37,9 @@ function projectNow(scope, ctx) {
 }
 
 const QUOTED = 160;
-const quoted = (text) => { const chars = [...String(text).replace(/\s+/gu, " ").trim()]; return chars.length <= QUOTED ? chars.join("") : `${chars.slice(0, QUOTED - 1).join("").trimEnd()}…`; };
+export const quoted = (text) => { const chars = [...String(text).replace(/\s+/gu, " ").trim()]; return chars.length <= QUOTED ? chars.join("") : `${chars.slice(0, QUOTED - 1).join("").trimEnd()}…`; };
 /** What goes from the project's list for it, a line each: the question, the task it was answered on, and the answer. */
-const goneLine = (project) => ({ entry, why }) => `${why === "same" ? `This replaces project ${project}'s answer` : `Project ${project}'s list is full, so its oldest goes`}: "${quoted(entry.question)}" was answered "${quoted(entry.answer)}"${entry.item === undefined ? "" : ` on ${entry.item.replace(/^[a-z]+:/, "")}`}.`;
+export const goneLine = (project) => ({ entry, why }) => `${why === "same" ? `This replaces project ${project}'s answer` : `Project ${project}'s list is full, so its oldest goes`}: "${quoted(entry.question)}" was answered "${quoted(entry.answer)}"${entry.item === undefined ? "" : ` on ${entry.item.replace(/^[a-z]+:/, "")}`}.`;
 
 /**
  * What a person's tick keeps, for the answer's preview: `{ lines, keep }`, both empty without one, or a refusal. `asked` is the project

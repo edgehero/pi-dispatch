@@ -113,7 +113,14 @@ const QUESTION_STATE_WORDS = new Set(QUESTION_STATES);
 /** The status marks a list's row may hold for a person (`markOfItem`'s own, console/needs-you.mjs; a test holds the two together). */
 export const AGENT_MARKS = new Set(["ask", "decide", "todo", "fix"]);
 const agentMarks = (map) => Object.fromEntries(Object.entries(map !== null && typeof map === "object" ? map : {}).filter(([id, mark]) => ID.test(id) && AGENT_MARKS.has(mark)).slice(0, 5000));
-const agentParkedCount = (value) => ({ count: count(value.count), atLeast: value.atLeast === true, ...("runs" in value ? { runs: agentMarks(value.runs), projects: agentMarks(value.projects), ready: value.ready === true } : {}) });
+/** The number of what needs a person in its three (issue #1573), `{ decide, do, change }`, counts alone. */
+const agentNeedKinds = (kinds) => ({ decide: count(kinds.decide) ?? 0, do: count(kinds.do) ?? 0, change: count(kinds.change) ?? 0 });
+/**
+ * The decisions the projects' goals wait for (issue #1573), how many and since when: never one's question, choices or answer, which are the
+ * flow's words and a person's. A person alone decides one, so an agent is told that they wait and gets nothing to answer with.
+ */
+export const agentGoalDecisions = (value) => ({ rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).filter((r) => typeof r?.project === "string" && ID.test(r.project)).map((r) => ({ project: r.project, ...(r.unread === true ? { unread: true } : { open: Array.isArray(r.open) ? r.open.length : count(r.open) ?? 0, ...(count(r.since) === null ? {} : { since: count(r.since) }) }) })), ...(value?.unreadable ? { unreadable: AGENT_UNREAD_WORD } : {}) });
+const agentParkedCount = (value) => ({ count: count(value.count), atLeast: value.atLeast === true, ...(value.kinds !== null && typeof value.kinds === "object" ? { kinds: agentNeedKinds(value.kinds) } : {}), ...("runs" in value ? { runs: agentMarks(value.runs), projects: agentMarks(value.projects), ready: value.ready === true } : {}) });
 
 /**
  * A roadmap's lanes, forecasts, dependencies and waits, by reference: never the flow's reasons. A wait is whom for as a
@@ -328,6 +335,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1325: the one number of what waits for a person, with the mark of each run and project it counts, as closed words:
   // without them an agent's list of runs had an empty slot on every row, also where a person is being asked.
   if (key === "parkedCount" && value !== null && typeof value === "object" && !Array.isArray(value)) return agentParkedCount(value);
+  // Issue #1573: a snapshot's counts and a page's words go by this name, and both come out as counts.
+  if (key === "goalDecisions") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentGoalDecisions(value) : undefined;
+  if (key === "decisionTitles") return undefined;
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.
   if (key === "work") return agentWork(value);

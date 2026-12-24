@@ -9,6 +9,7 @@
  */
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { ROADMAP_LOG_MAX, makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
+import { answerBefore, answerOf, decisionDigest, openDecisions } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
 import { makePlans } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
@@ -34,6 +35,28 @@ function firstAskOf(p) {
   return move === null ? null : { ref: text(move.ref, 300), from: lane(move.from), to: lane(move.to), why: text(move.why, 600) };
 }
 
+/**
+ * Whether an item is open by a project's last whole read of its members, or null where that read was not whole: then nobody knows. A
+ * member that is a folder has no forge to read, and hides nothing.
+ */
+function openBy(facts) {
+  const repos = Array.isArray(facts?.repos) ? facts.repos.filter((r) => r?.state !== "not-a-repository") : [];
+  if (!Array.isArray(facts?.items) || facts.cut || repos.length === 0 || repos.some((r) => r?.state !== "read" || r.cut === true)) return null;
+  const refs = new Set(facts.items.map((i) => String(i?.ref).toLowerCase()));
+  return (ref) => refs.has(ref.toLowerCase());
+}
+
+/**
+ * A project's decisions as its goal's pages draw them (issue #1573): what is open, the one that holds up the most first, each with the
+ * digest its answer names and what a person decided before a fact changed; what a person decided; and what the last update left out.
+ */
+export function decisionsShown(record, facts = null) {
+  const open = openDecisions(record, openBy(facts) ?? undefined).map((d) => ({ ...d, digest: decisionDigest(d), before: answerBefore(record, d) }));
+  // How the roadmap words a decided one now, where that is otherwise than what the person read: its answer stands, and says so.
+  const now = (e) => record.list.find((d) => answerOf(record, d) === e && d.question !== e.question)?.question ?? null;
+  return { at: record.at, jobId: record.jobId, open, decided: record.decided.map((e) => ({ ...e, asksNow: now(e), stillAsked: record.list.some((d) => answerOf(record, d) === e), askedAgain: open.some((d) => d.before === e) })), left: record.left };
+}
+
 export function makeRoadmapService({ redis, logsDir, fs, host = "console", now = () => Date.now() }) {
   // A console with no logs directory reads the roadmap and refuses every write: an unrecorded change never applies.
   const audit = typeof logsDir === "string" && logsDir !== "" ? makeRoadmapAudit({ logsDir, ...(fs ? { fs } : {}) }) : { append() { throw Object.assign(new Error("no logs directory"), { code: "no-logs-dir" }); } };
@@ -47,11 +70,13 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   let nowKept = null;
   let placeKept = null;
   let waitingKept = null;
+  let decisionsKept = null;
   // Moved on by each change a person makes here, so a read of what waits begun before it is never kept after it.
   let waitingEpoch = 0;
   const forgetWaiting = () => {
     waitingEpoch += 1;
     waitingKept = null;
+    decisionsKept = null;
   };
   const guarded = async (fn) => {
     try {
@@ -115,6 +140,50 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       const value = await this.waiting(ids, { ids: true });
       if (!value.unreadable && epoch === waitingEpoch) waitingKept = { key, at, value };
       return value;
+    },
+    /**
+     * The decisions each project's goal waits for (issue #1573): `{ rows: [{ project, open, since }] }` for each with one open, in the
+     * order asked, counts and the day the oldest was asked, for every role; one whose record this release cannot read is `{ project,
+     * unread: true }`, never none. `words`, an operator's read alone, is `{ project, ...decisionsShown }` of every project asked about.
+     */
+    decisions(projects, { words = false } = {}) {
+      return guarded(async () => {
+        const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
+        const got = [];
+        for (let i = 0; i < ids.length; i += ROADMAP_WAITING_MAX) got.push(...(await Promise.all(ids.slice(i, i + ROADMAP_WAITING_MAX).map((p) => Promise.all([store.decisions(p), words ? store.items(p) : null])))));
+        return {
+          rows: ids.flatMap((project, i) => {
+            const [record, facts] = got[i];
+            if (!Array.isArray(record.list)) return [{ project, unread: true }];
+            if (words) return [{ project, ...decisionsShown(record, facts) }];
+            const open = openDecisions(record);
+            return open.length === 0 ? [] : [{ project, open: open.length, since: Math.min(...open.map((d) => d.since)) }];
+          }),
+        };
+      });
+    },
+    /** Those counts, kept as `waitingNow` keeps its own, for the badge and Home; a person's answer made here drops what is kept. */
+    async decisionsNow(projects) {
+      const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
+      if (ids.length === 0) return { rows: [] };
+      const key = ids.join("\n");
+      const at = now();
+      if (decisionsKept && decisionsKept.key === key && at >= decisionsKept.at && at - decisionsKept.at < ROADMAP_NOW_KEEP_MS) return decisionsKept.value;
+      const epoch = waitingEpoch;
+      const value = await this.decisions(ids);
+      if (!value.unreadable && epoch === waitingEpoch) decisionsKept = { key, at, value };
+      return value;
+    },
+    /** A person's answer to one, and taking it back (`roadmap-store.mjs` `decide`, `undecide`): the store's outcome, or `{ unreadable }`. */
+    async decide(project, fields) {
+      const got = await guarded(() => store.decide(project, { ...fields, now: now() }));
+      forgetWaiting();
+      return got;
+    },
+    async undecide(project, fields) {
+      const got = await guarded(() => store.undecide(project, { ...fields, now: now() }));
+      forgetWaiting();
+      return got;
     },
     /**
      * Every roadmap a page draws at once (the fleet's timeline): `{ rows: [{ project, read }] }` in the order asked, each

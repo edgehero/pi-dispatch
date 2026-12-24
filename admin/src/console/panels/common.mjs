@@ -616,6 +616,8 @@ const overlayUnread = (s) => {
 const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h === null || s.runsDay === null || s.runsDay?.partial === true || s.spendByHour === null);
 
 /** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
+/** Whether the decisions the goals wait for (issue #1573) were not read, whole or for one project, or an operator's words of them. */
+const decisionsUnread = (d) => Boolean(d.snapshot?.goalDecisions?.unreadable) || Boolean(d.goalDecisions?.unreadable) || (d.snapshot?.goalDecisions?.rows ?? []).some((r) => r?.unread === true);
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
 
 /**
@@ -683,7 +685,7 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
-  overview: (d) => d.homeSettled === null || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d) => d.homeSettled === null || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   // Issue #1583: and a read behind its Needs you lane's last line ("Not read: the doctor results, so more may wait for you."), which the

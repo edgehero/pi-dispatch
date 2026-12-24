@@ -76,8 +76,11 @@ import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
+import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
+import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
+import { rejectionStays } from "../review-part.mjs";
 import { waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needGroupOf, needItemHtml, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -561,7 +564,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #1309: and the tasks of the board's Needs you lane that nobody asked about, each one need (`raisedCardsOf`): a merge its
   // gate left and how a task ends are ones to decide, the others are to fix. A read that asked for no lanes (`work` absent) says nothing of them.
   const raised = raisedCardsOf(s, { questions: asked, failedRows });
-  const merges = raised.filter((card) => ["merge-left", "task-end", "task-ended"].includes(raisedKindOf(card))).length;
+  const merges = raised.filter((card) => NEED_KINDS[raisedKindOf(card)].of === "decide").length;
   const fix = failedJobs + failingHosts.length + residents.length + waits.length + raised.length - merges;
   // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
   // A snapshot without the field has no project that keeps one.
@@ -630,10 +633,15 @@ const andList = (items) => (items.length <= 1 ? items.join("") : `${items.slice(
  * sidebar's badge, under the board and on Needs you. Every item of the list is one, and so is what waits and no row can be drawn
  * for. `atLeast` where a part was not read, so more may wait. Null where the questions were not read: they are what a person
  * looks for first, and a number without them, or a 0, would say that nobody asks. The same for every role.
+ *
+ * `kinds` (issue #1573) is that number in its three: `{ decide, do, change }`, whose sum it is, by the one rule an item's tab and card
+ * follow (`needGroupOf`). What no row can be drawn for is of its kind too: a question past the ones read is one to decide, a failed job one to do.
  */
 export function needsCountOf(need) {
   if (need === null || !need.questionsKnown) return null;
-  return { count: need.questions.length + need.questionsMore + need.roadmaps.length + need.workflows.length + need.merges + need.fix, atLeast: need.unread.length > 0 };
+  const kinds = { decide: need.questionsMore + need.roadmaps.length + need.workflows.length + need.merges, do: need.fix, change: 0 };
+  for (const p of need.questions) kinds[needGroupOf({ kind: requestKindOf(p), request: p })] += 1;
+  return { count: kinds.decide + kinds.do + kinds.change, atLeast: need.unread.length > 0, kinds };
 }
 
 /**
@@ -724,6 +732,10 @@ export const slotOf = (view, kind) => ui.mark(kind, { you: view?.role === "opera
  * person, or that what does is not known ("The failed jobs could not be read, so what needs you is not known."), all
  * led by `NO_WORKER_TEXT` when no worker is online; else "Nothing needs you." (the day had a failure or a refusal, or
  * was not read whole, which Needs you's foot line says).
+ *
+ * Issue #1573: a goal's decisions stand before all of it and are counted apart ("web's goal waits for 2 decisions. Also needs you: 1
+ * question."): they hold up a goal, and are never in Needs you's number. While one is open, or whether one is could not be read, it is
+ * not "All clear".
  */
 export function overviewHeadline(view) {
   const s = view?.data?.snapshot;
@@ -733,14 +745,20 @@ export function overviewHeadline(view) {
   if (setup.applies) return html`${setup.lead}`;
   const need = needsOf(s, { now: view.now });
   const running = runningText(s);
-  if (need.clear) return html`All clear. ${capFirst(running)}, nothing needs you${waitingTail(s, view)}.`;
+  const goals = decisionsCount(s);
+  const waits = decisionsSentence(goals);
+  const first = waits === null ? "" : `${waits}. `;
+  const more = waits === null ? "" : " else";
+  const goalsUnread = goals?.atLeast === true ? "Whether a goal waits for a decision could not all be read. " : "";
+  if (need.clear && first === "" && goalsUnread === "") return html`All clear. ${capFirst(running)}, nothing needs you${waitingTail(s, view)}.`;
   // What was read, counted; a read that failed adds nothing here (its list is empty) and is said after.
   // A To do is no question a person answers (issue #1470), so it is counted by its own name.
   const todos = need.questions.filter((p) => isTodo(p.question)).length;
   const asked = need.questions.length - todos + need.questionsMore;
   const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(todos > 0 ? [plural(todos, "To do")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.workflows.length > 0 ? [`${plural(need.workflows.length, "workflow")} to decide`] : []), ...(need.merges > 0 ? [`${plural(need.merges, "merge")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
-  const lead = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `Needs you: ${andList(parts)}. ` : ""}`;
+  const own = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `${waits === null ? "Needs" : "Also needs"} you: ${andList(parts)}. ` : ""}`;
+  const lead = `${need.noWorker ? own.replace(NO_WORKER_TEXT, `${NO_WORKER_TEXT} ${first}`.trimEnd()) : `${first}${own}`}${goalsUnread}`;
   if (!need.read) {
     // A registry read in part (issue #1062) is said so, never among the reads that could not be read.
     const part = registryReadInPart(s) && need.unread.includes("registry");
@@ -750,7 +768,7 @@ export function overviewHeadline(view) {
     const said = [...(nouns.length > 0 ? [`${capFirst(andList(nouns))} could not be read`] : []), ...(part ? [`${nouns.length > 0 ? "the" : "The"} host registry was read in part`] : [])].join(" and ");
     return html`${lead}${said}, so ${parts.length > 0 ? "more may need you" : "what needs you is not known"}. ${older}${capFirst(running)}.`;
   }
-  return lead !== "" ? html`${lead}${capFirst(running)}.` : html`Nothing needs you. ${capFirst(running)}.`;
+  return own !== "" ? html`${lead}${capFirst(running)}.` : html`${lead}Nothing${more} needs you. ${capFirst(running)}${need.clear ? waitingTail(s, view) : ""}.`;
 }
 
 // ---- Needs you -------------------------------------------------------------------------------------------------------------
@@ -1150,16 +1168,51 @@ function homeSettledNote(view) {
   return html`<p class="wf-sys__l"><a class="link" href="${href}">${rows.length === 1 ? "A council settled 1 request" : `Councils settled ${count(rows.length)} requests`}</a> in the last 24 hours, with nobody asked: ${refs}${rows.length > 3 ? ` and ${count(rows.length - 3)} more` : ""}.</p>`;
 }
 
-export function needsNotes(s, view, need, items, shownCount, { whole = false } = {}) {
+/**
+ * What Needs you shows of its three (issue #1573, WorkHome and WorkRequests), for Home and for its own page: `{ on, listed, tabs }`, the
+ * tab open, its own items in their order, and the tabs with their counts as links, so they work with no script and a live page keeps
+ * the one open. The counts are `needsCountOf`'s own parts; where the questions were not read there is no number to say.
+ */
+export function needTabsOf(view, page, need, items) {
+  const listedBy = Object.fromEntries(Object.keys(NEED_GROUPS).map((g) => [g, items.filter((it) => needGroupOf(it) === g)]));
+  const kinds = needsCountOf(need)?.kinds ?? null;
+  const on = needTab(kinds ?? Object.fromEntries(Object.entries(listedBy).map(([g, list]) => [g, list.length])), view?.query?.kind);
+  // The rest of the page's address stands (Home's week and window); another tab starts at its first page.
+  const { part: _part, kind: _kind, ...rest } = view?.query ?? {};
+  const href = (g) => hrefTo(view, page, { ...rest, kind: g }) ?? `${page === "overview" ? "/" : "/parked"}?kind=${g}`;
+  return { on, inTab: kinds === null ? listedBy[on].length : kinds[on], listed: listedBy[on], tabs: ui.seg(Object.entries(NEED_GROUPS).map(([g, label]) => ({ label, href: href(g), on: g === on, count: kinds?.[g] ?? null })), { label: "What you do" }) };
+}
+
+/**
+ * The tasks whose review misses a test the pipeline can run and nothing else (issue #1573): no person's, so they are no need, and said
+ * beside the count, so that none stands still without a word. One nothing goes back for by itself is said apart: its card has why.
+ */
+function testsNote(s) {
+  const cards = s?.work?.cards;
+  if (cards === null || typeof cards !== "object") return [];
+  const waits = ["line", "work", "review", "merge"].flatMap((lane) => (Array.isArray(cards[lane]) ? cards[lane] : [])).filter(waitsForTest);
+  const rows = Array.isArray(s.triggers?.triggers) ? s.triggers.triggers : [];
+  const stays = waits.filter((card) => card.lane === "review" && rejectionStays(card.verdict, card.followUp, rows.find((t) => t?.index === card.last?.triggerIndex) ?? null) !== null).length;
+  const goes = waits.length - stays;
+  return [
+    ...(goes > 0 ? [html`<b>${plural(goes, "task waits", "tasks wait")} for a test.</b> pi runs ${goes === 1 ? "it" : "those"} itself, so ${goes === 1 ? "it is" : "they are"} not in your count.`] : []),
+    ...(stays > 0 ? [html`<b>${plural(stays, `${goes > 0 ? "more " : ""}task waits`, `${goes > 0 ? "more " : ""}tasks wait`)} for a test</b> that nothing sends back to pi by itself: ${stays === 1 ? "its card says why. It is" : "each card says why. They are"} not in your count.`] : []),
+  ];
+}
+
+/** `items` are the tab's own (`on`, one of `NEED_GROUPS`), so what a note says is past the rows is past that tab's. */
+export function needsNotes(s, view, need, items, shownCount, { whole = false, on = null } = {}) {
   const shown = items.slice(0, shownCount);
-  const fixHidden = (!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length;
+  const has = (group) => on === null || on === group;
+  const fixHidden = has("do") && ((!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length);
   const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : key === "lanes" && s.work?.read === "partial" ? UNREAD.lanesPart : UNREAD[key]);
   const notes = [
     // Past the rows shown here, everything is on Needs you; past the failed jobs the reader reads, only Fleet holds the rest.
-    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
-    ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
+    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked", on === null ? null : { kind: "do" }) ?? hrefTo(view, "parked")}">Needs you</a>.`)] : []),
+    ...testsNote(s).map(note),
+    ...(need.questionsMore > 0 && has("decide") ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
     ...(need.reported > 0 && !whole ? [note(`${plural(need.reported, "To do was", "To dos were")} reported: ${need.reported === 1 ? "its run is" : "their runs are"} in line.`)] : []),
     // Issue #1470: a To do somebody ordered or put off is no need until its day, and is not lost sight of meanwhile.
