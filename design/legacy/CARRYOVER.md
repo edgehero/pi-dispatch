@@ -159,8 +159,8 @@ No report found a gap on WorkNewTask.
 - [x] **Budget split detail.** WorkSpendViews: the Envelope card (window, floors, default weights, step, interval, plan length, file, digest per host); Why the plan says so (escaped agent text, operators only); allocation-cap and dollar-cap refusal counts; the states (changed outside, host differs, no envelope, no split, newer writer, queue silent, expected-key mismatch); the viewer rule. Source: `panels/insights.mjs` p-plan-reasons, p-split-counts, p-split-states, SpendBudgetSplit. Built: Budget split, Envelope, Why the plan says so, Refused, and plans, and its states (#1361).
 - [x] **Capacity per host.** WorkSpendViews: the hourly chart per host (bar, peak tick, slot line, hatched no data); average and peak slots, how often full, promised memory and CPU, CPU used, wait, projects by run time; the "Jobs only" banner; truncated history; Coverage counts; other states. Source: SpendCapacity. Built: Capacity, a card per machine, its key and its coverage (#1361).
 - [x] **Breakdown in full.** WorkSpendViews: only the top row per dimension. Draw the four numbers; daily spend with money marks and the cumulative line; daily by flow (top four, one scale); full tables by trigger, repository (no-project bucket, last folder) and model; plan rows with the dashed API-rate bar and plan verdicts; the provenance line (unmetered, unledgered, drifted rates, truncated ledgers); the money classes named (plan:id, $0 unrated, a dash for unknown, ~~ seeded); the Last folder or Full paths switch; the viewer rule; other states. Source: SpendBreakdown. Built: Breakdown, its days, skills, tables, plans, How money is shown and Where these numbers come from (#1361).
-- [ ] **Models in use.** WorkModels: per model the provider, failover price status, dollar windows, model-window spend, cap and state (a trigger-policy refusal among them). Source: ModelsScreen.
-- [ ] **Model and subscription waits.** WorkFleet, WorkJobs, WorkModels: a model wait naming each candidate tried, what holds it and when it frees; a role or pool giving way to the next model of the same billing class; the wait words for a paused dispatcher, a chained child and a recovery retry. Source: PR #1302, PR #1304, PR #1305.
+- [x] **Models in use.** WorkModels: per model the provider, failover price status, dollar windows, model-window spend, cap and state (a trigger-policy refusal among them). Source: ModelsScreen. Built: Spend, Models, Models in use (#1361, `panels/models-populated.operator`).
+- [x] **Model and subscription waits.** WorkFleet, WorkJobs, WorkModels: a model wait naming each candidate tried, what holds it and when it frees; a role or pool giving way to the next model of the same billing class; the wait words for a paused dispatcher, a chained child and a recovery retry. Source: PR #1302, PR #1304, PR #1305. Built: Fleet and Jobs (#1361); the Models half, a wait naming each model tried, what holds it and when it frees, under Cooling down on Spend, Models (#1361, `panels/models-populated.operator`).
 - [ ] **Machine list states and filters.** WorkFleet: late beat, row not read, read in part ("at least N beating"), no machine registered, consumer failed, shared jobs only, own queue paused; filters by label, venue, state and version. Source: admin/src/console/panels/fleet.mjs.
 - [ ] **A worker with no name.** WorkFleet, WorkHost: doctor warns routing is off and a recovery can land on a machine without its checkpoint; offer to set the name. Source: worker/src/doctor.mjs.
 - [ ] **Description is a new field.** WorkHostSettings draws a machine's description; the registry has none yet, so it is added. Source: worker/src/host-registry.mjs.
@@ -168,9 +168,9 @@ No report found a gap on WorkNewTask.
 - [x] **Window counter repair.** WorkSystem, WorkSpend: when doctor reports dollars.window-reset (a flushed Valkey reopens a cap), a button restores the counter instead of a valkey-cli command. Source: docs/costs.md. Built: Spend, Caps, Put it back; where an always-on automation has a day hold it says the way by hand instead (#1361).
 - [x] **Subscription plans.** WorkSpendViews (Breakdown): a form for subscriptions.json: price, counterfactual model, quota windows, plans only being considered. Source: docs/costs.md. Built: Breakdown, Plans, Add a plan and Change (#1361).
 - [x] **Portfolio manager setup.** WorkSpendViews (Budget split): set it up (folder, floor, priorities, report channel) and turn it off (stop the manager, stop every plan, remove the split). Source: docs/portfolio-manager.md. Built: Budget split, Portfolio manager (#1361).
-- [ ] **Model lifecycle checks.** WorkModelsEdit: a form for model-proposals.json (providers to check, notice days, replacements) and declared cheaper routes. Source: docs/model-proposals.md.
-- [ ] **Canary as a button.** WorkModelsEdit draws the canary form; today a canary runs only on the host because a worker restart would cut it off. Build the button once a canary survives a worker restart. Source: docs/canary.md, owner 9 Dec (buttons).
-- [ ] **A model a sign-in does not offer, on Models.** WorkModelsEdit: a role or pool's preview says the ChatGPT sign-in does not offer the chosen model, and the run's refusal names it, as an automation's and an always-on automation's Edit tabs say it since #1359. Source: PR #1272, moved from #1359's section.
+- [x] **Model lifecycle checks.** WorkModelsEdit: a form for model-proposals.json (providers to check, notice days, replacements) and declared cheaper routes. Source: docs/model-proposals.md. Built: Spend, Models, Change, Model lifecycle checks (#1361, `panels/models-edit-populated.operator`).
+- [x] **Canary as a button.** WorkModelsEdit draws the canary form; today a canary runs only on the host because a worker restart would cut it off. Build the button once a canary survives a worker restart. Source: docs/canary.md, owner 9 Dec (buttons). Built: Spend, Models, Change, Try a model first, on the canary each machine's worker runs since #1393 (#1361, `panels/models-edit-populated.operator`).
+- [x] **A model a sign-in does not offer, on Models.** WorkModelsEdit: a role or pool's preview says the ChatGPT sign-in does not offer the chosen model, and the run's refusal names it, as an automation's and an always-on automation's Edit tabs say it since #1359. Source: PR #1272, moved from #1359's section. Built: the previews on Spend, Models, Change, and Why it was refused on the run's page, which names the model (#1361, `panels/run-live-refused-model.operator`).
 
 ## #1362: Settings, security and sign-in
 
@@ -290,7 +290,7 @@ No report found a gap on WorkNewTask.
 - [ ] **Browser terminal.** WorkHost, WorkRunLive, WorkSandboxes: a per-host browser-terminal switch, and the ssh line folded as a fallback only. Source: #1293.
 - [ ] **Secret values and bindings.** WorkSecurity, WorkIntegrations, WorkProjectSettings: a write-only secret value form, and binding a bundle on the project page. Source: #1293.
 - [ ] **General and connections controls.** WorkSettings: a Run progress switch; kept-page switches (render HTML, scripts behind a danger confirm, max files); editable .env declarations with what each does; Generate secret for the receiver; Import pi packages. Source: #1293.
-- [ ] **Triggers-file fields.** WorkAutomationEdit, WorkModels, WorkWatchLearn, WorkTask, WorkSpendViews, WorkProjectSettings: image and skills-folder fields, pool weights, watch-rule add, change and delete, the person-only answer-rule form, Re-base, and the project-limits form behind Change. Source: #1293.
+- [ ] **Triggers-file fields.** WorkAutomationEdit, WorkModels, WorkWatchLearn, WorkTask, WorkSpendViews, WorkProjectSettings: image and skills-folder fields, pool weights, watch-rule add, change and delete, the person-only answer-rule form, Re-base, and the project-limits form behind Change. Source: #1293. Built so far: the pool weights, on Spend, Models, Change (#1361).
 - [ ] **Buttons that act on another machine.** WorkHost, WorkHostSettings, WorkFleet: decided 10 Dec: amend (g10). #1293's host requests already built host-doctor, host-restart, receiver-restart and egress-start; WorkHostSettings' other requests (slots, budget, labels, image pull, proxy rules, leftover containers) follow the same path. Source: docs/multi-host.md, docs/console.md, REQ (g10).
 
 ### #1308: run outcomes
@@ -319,8 +319,8 @@ No report found a gap on WorkNewTask.
 
 ### #1313: compare models
 
-- [ ] **Comparison groups.** WorkModels: one flat table. Draw a table per random pool and per role and flow, marked randomized or not, with completed share, reverted, checks failed after merge, median cost per run, turns, run time, touched share and sample counts; the 30 or 90 day window; partial and unreadable states. Source: #1313.
-- [ ] **Advice actions.** WorkModels: advice text only. Draw Adopt, which opens the role editor with the comparison's digest (a stale one asks to reload), pool weights to copy, and the bar. Source: #1313.
+- [x] **Comparison groups.** WorkModels: one flat table. Draw a table per random pool and per role and flow, marked randomized or not, with completed share, reverted, checks failed after merge, median cost per run, turns, run time, touched share and sample counts; the 30 or 90 day window; partial and unreadable states. Source: #1313. Built: Spend, Models, Compared by what they delivered (#1361, #1313, `panels/models-populated.operator`).
+- [x] **Advice actions.** WorkModels: advice text only. Draw Adopt, which opens the role editor with the comparison's digest (a stale one asks to reload), pool weights to copy, and the bar. Source: #1313. Built: Spend, Models, pi's advice, and Change opened from it (#1361, #1313, `panels/models-edit-role-advice.operator`).
 
 ### #1314: zero touch fixes
 
@@ -409,7 +409,7 @@ No report found a gap on WorkNewTask.
 
 ### #1337: clear a model's cooldown
 
-- [ ] **Clear cooldown.** WorkFleet, WorkModels: no `model-cooldown` wait row with Clear cooldown, its preview (model, when it would have ended, jobs waiting) and its audit. Source: #1337.
+- [x] **Clear cooldown.** WorkFleet, WorkModels: no `model-cooldown` wait row with Clear cooldown, its preview (model, when it would have ended, jobs waiting) and its audit. Source: #1337. Built: Fleet, Jobs (#1361) and Spend, Models, Cooling down (`panels/models-populated.operator`).
 
 ### #1338: size-never-fits
 

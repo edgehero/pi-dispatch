@@ -9,7 +9,7 @@ Spend > Models > Change: a role with its diff and what it would refuse, a pool's
 - **Model lifecycle checks**: `model-proposals.json` as a form: whom doctor asks, through which proxy, how early it warns, and what you say replaces what.
 - **Proposals and canaries**: what doctor proposes, each kept canary beside the runs it replayed, Adopt it, Run more, and a first canary for any role, model and skill.
 
-**Panels.** `p-wme-role`, `p-wme-pools`, `p-wme-quota`, `p-wme-watch`, `p-wme-canary`, `p-wme-states`.
+**Panels.** `p-wme-role`, `p-wme-pools`, `p-wme-canary`, `p-wme-quota`, `p-wme-watch`, `p-wme-states`.
 
 **The server provides.** Roles and pools in the triggers file, doctor's key reads, paid checks, plan reads, `model-proposals.json`, kept canaries, and each machine's worker, which runs a canary (#1393).
 

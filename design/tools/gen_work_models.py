@@ -163,7 +163,7 @@ README_MODELS = {
                      "- **pi's advice**: the two models, their numbers and the bar both passed. Adopt it and Open its weights open the editor with the change filled in. It writes nothing itself.\n"
                      "- **Cooling down** (#1337): why, until when, Clear cooldown, and each job that waits on a model with when it frees.\n"
                      "- **Who does what** and **Models in use**: each role with who uses it, and each model with its price, its caps and its state.",
-                     ["p-wm2-pools", "p-wm2-compare", "p-wm2-advice", "p-wm2-cool", "p-wm2-plans", "p-wm2-roles", "p-wm2-use", "p-wm2-states"],
+                     ["p-wm2-pools", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use", "p-wm2-states"],
                      "Pools with their weights and checks (docs/model-failover.md), the outcome records (#1308) joined with every machine's run records, plan windows and the OpenRouter key's free read (docs/subscription-auth.md), roles, cooldowns (#1337).",
                      "Two models are only compared on work that went to both. A share without its count, or a winner from six runs, costs money for months, so neither is drawn.\n\n"
                      "**Changed for #1361.** The card named its pools strong and light; pools have no names. It had one flat table over all work; it is one for each group now. It gained Models in use, the waits, the bar, the ranges and its states.", BUILT_M),
@@ -173,7 +173,7 @@ README_MODELS = {
                          "- **Plans**: each window, when it was read and what holds a run on it.\n"
                          "- **Model lifecycle checks**: `model-proposals.json` as a form: whom doctor asks, through which proxy, how early it warns, and what you say replaces what.\n"
                          "- **Proposals and canaries**: what doctor proposes, each kept canary beside the runs it replayed, Adopt it, Run more, and a first canary for any role, model and skill.",
-                         ["p-wme-role", "p-wme-pools", "p-wme-quota", "p-wme-watch", "p-wme-canary", "p-wme-states"],
+                         ["p-wme-role", "p-wme-pools", "p-wme-canary", "p-wme-quota", "p-wme-watch", "p-wme-states"],
                          "Roles and pools in the triggers file, doctor's key reads, paid checks, plan reads, `model-proposals.json`, kept canaries, and each machine's worker, which runs a canary (#1393).",
                          "An advice opens here with its change filled in, so the number and the edit are one step apart and a person still makes it.\n\n"
                          "**Changed for #1361.** The card said that a canary waits for one that survives a worker's restart. Since #1393 a restart ends one cleanly, and its machine's worker runs it from this button. A first canary needed an earlier one; it has a form now.", BUILT_M),

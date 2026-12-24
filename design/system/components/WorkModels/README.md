@@ -10,7 +10,7 @@ Spend > Models: each automation's pool, what each model delivered on the same wo
 - **Cooling down** (#1337): why, until when, Clear cooldown, and each job that waits on a model with when it frees.
 - **Who does what** and **Models in use**: each role with who uses it, and each model with its price, its caps and its state.
 
-**Panels.** `p-wm2-pools`, `p-wm2-compare`, `p-wm2-advice`, `p-wm2-cool`, `p-wm2-plans`, `p-wm2-roles`, `p-wm2-use`, `p-wm2-states`.
+**Panels.** `p-wm2-pools`, `p-wm2-compare`, `p-wm2-advice`, `p-wm2-roles`, `p-wm2-cool`, `p-wm2-plans`, `p-wm2-use`, `p-wm2-states`.
 
 **The server provides.** Pools with their weights and checks (docs/model-failover.md), the outcome records (#1308) joined with every machine's run records, plan windows and the OpenRouter key's free read (docs/subscription-auth.md), roles, cooldowns (#1337).
 
