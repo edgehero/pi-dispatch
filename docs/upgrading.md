@@ -1580,8 +1580,8 @@ Release numbers come from the git tags.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Host requests | NEW operation `counted-dollars`, a look: what a machine's own runs put into the dollar windows. A worker of an earlier release does not know it, and then the button that raises a lost counter names that machine and refuses. |
-| Valkey keys | `budget:usd:*` UNCHANGED, checked: a raised counter has the same value and lifetime a reserve gives it. |
+| Host requests | NEW operation `counted-dollars`, a look: what a machine's own runs put into the dollar windows. A worker of an earlier release does not know it, and then the button that raises a lost counter names that machine and refuses. Upgrade every machine before you use it: an earlier worker does not end a restore when a run settles, which is why it cannot take part. |
+| Valkey keys | NEW: `counter-restore:usd`, for 5 minutes while a counter is put back. An earlier release does not read it. `budget:usd:*` UNCHANGED, checked: a raised counter has the same value and lifetime a reserve gives it. |
 | `subscriptions.json`, `projects.json`, `envelope.json`, triggers file | UNCHANGED in format, checked. The console can now write a plan, and sets up the portfolio manager in the other three. |
 | `portfolio-manager/` beside the triggers file | NEW folder, only where the console set the manager up: its flow and your priorities. A set-up you made by hand stays as it is, and the console finds it. |
 | `alloc:plan`, `alloc:envelope:expected` | UNCHANGED in format, checked. A button can delete them once no machine names an envelope. |

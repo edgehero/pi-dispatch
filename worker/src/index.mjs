@@ -2278,7 +2278,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			capacity = capacityNow();
 			// This host runs the job from here on (issue #599, phase 2): its entry, at the same instant as `startedAt`, given
 			// back by `releaseAllHolds` on every exit. `add` is total, so this block still cannot throw.
-			runningKey = runningJobs.add({ id: job.id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, at: Date.parse(startedAt), holdMicros: 0, holdAt: Date.parse(startedAt) });
+			runningKey = runningJobs.add({ id: job.id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, at: Date.parse(startedAt), holdMicros: 0, holdAt: Date.parse(startedAt), counted: { moving: false, parts: [] } });
 			// Issue #1136: the attempt's `started` line, at the same instant, with the venue the job names or this worker's
 			// default and the record's attempt number (`attemptsMade + 1`). The feed never throws, so this block still cannot.
 			lifecycleFeed?.write("started", { jobId: job.id, venue: job.data?.backend ?? deps?.defaultVenue ?? null, attempt: (Number.isInteger(job.attemptsMade) && job.attemptsMade >= 0 ? job.attemptsMade : 0) + 1, ...lifecycleJobFields(job.data) });
@@ -2972,6 +2972,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				runningJobs: deps.runningJobs ?? runningJobs,
 				// Observability follows the actual reservation, never the configured cap before admission.
 				onDollarHold: (hold) => runningJobs.update?.(runningKey, { holdMicros: hold?.amountMicros ?? 0, holdAt: hold?.at ?? Date.parse(startedAt) }),
+				onDollarCounted: (counted) => runningJobs.update?.(runningKey, { counted }),
 				// Issue #1104: whether this processor removes a killed client's container before that job's retry can start, which
 				// its host budget's sweep does (`killedClient` above), and no other host can start it meanwhile. The hold is this
 				// host's process memory, so only a job no other host drains qualifies: one on this host's own queue, or any job

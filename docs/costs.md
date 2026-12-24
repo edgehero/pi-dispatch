@@ -664,17 +664,20 @@ and its fix:
 So there are four ways out for the rest of the window:
 
 - **Raise the counter from the console.** Spend's Caps panel names the counter and offers **Put it back**, to an
-  operator. Every machine's worker adds up its own runs in that window and what its running jobs hold; the preview names
-  each with its amount, and the Confirm raises the counter to the sum. It never lowers one.
+  operator. Every machine's worker adds up its own runs in that window and what its running and waiting jobs have in
+  it; the preview names each with its amount, and the Confirm raises the counter to the sum. It never lowers one.
   - It refuses, and says why, while a machine is missing: one that is off, that does not answer, that runs an earlier
     release, or that could not read some of its runs (records removed sooner than the window began, by
     `PI_LOG_RETENTION_DAYS`, among them). Start or upgrade that machine and press it again.
   - A machine that was renamed or retired in the window has runs only its old name answers for, so the button refuses
     until the window ends. Use one of the ways below.
-  - A run that ends or a job that starts between the preview and the Confirm changes the sum, so nothing is written and
-    you look again.
+  - A run that ends or a job that starts before the counter is written changes the sum, so nothing is written and you
+    look again. That holds for the moment of the write itself: a run that settles just then, Valkey losing its keys
+    again and a second console doing the same each end in no write.
+  - It refuses while an always-on automation may hold money in the window: it writes no run record, so nothing says how
+    much. Use one of the ways below, or wait until that window ends.
   - The sum is the least that was spent. It has no run of a machine that nothing names any more (a flush takes the
-    list of machines and the shared history too, so start every machine first), nothing a resident spent, and only the
+    list of machines and the shared history too, so start every machine first), nothing a resident spent before, and only the
     last attempt of a job that ran again.
 
 - **Put the spend back by hand.** `INCRBY` by the shortfall in micro-dollars, then `EXPIRE` with the window's own lifetime in

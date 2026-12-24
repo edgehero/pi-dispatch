@@ -22,7 +22,7 @@ import { makeModelPoolCheckRuntime } from "./model-pool-check-runtime.mjs";
 import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
-import { makeCountedDollars } from "./counted-dollars.mjs";
+import { makeCountedDollars, residentSpends } from "./counted-dollars.mjs";
 import { dollarWindowCaps, meteredMicros, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
@@ -5742,7 +5742,7 @@ export async function startWorker(
 				machine: machine.operations,
 				changing: machine.changing,
 				// Issue #1361: what this machine's own runs put into the dollar windows, for a counter that was lost.
-				countedDollars: makeCountedDollars({ host: config.workerName, logsDir: config.logsDir, valkey: valkeyEndpointTag(valkeyConn()), retentionDays: config.logRetentionDays, running: () => worker.runningJobs?.list?.() ?? [], now }),
+				countedDollars: makeCountedDollars({ host: config.workerName, logsDir: config.logsDir, valkey: valkeyEndpointTag(valkeyConn()), retentionDays: config.logRetentionDays, running: () => worker.runningJobs?.list?.() ?? [], spends: () => residentSpends(residentEntriesNow(), config.workerName), now }),
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this

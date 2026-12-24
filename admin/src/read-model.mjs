@@ -103,7 +103,7 @@ import { ENVELOPE_VERSION, envelopeDigest, parseEnvelope } from "@edgehero/pi-di
 import { OTHER, PLAN_VERSION, envelopeEntries, scopeRef } from "@edgehero/pi-dispatch/priorities";
 import { ALLOC_EXPECTED_KEY, ALLOC_LOG_KEY, ALLOC_PLAN_KEY, makeAllocationAudit, makeAllocationState, parseState } from "@edgehero/pi-dispatch/allocation";
 import { PORTFOLIO_EVIDENCE_KEY, parsePortfolioEvidence } from "@edgehero/pi-dispatch/portfolio-evidence";
-import { DOLLAR_KEY_PREFIX, raiseWindowCounter } from "@edgehero/pi-dispatch/dollar-budget";
+import { DOLLAR_KEY_PREFIX, beginCounterRestore as beginRestore, raiseWindowCounter } from "@edgehero/pi-dispatch/dollar-budget";
 import { removeHeldJob, requestCancel, withdrawCancel } from "@edgehero/pi-dispatch/cancel-state";
 import { makeRunBudgetLedger } from "@edgehero/pi-dispatch/run-budget-ledger";
 import { RECOVERY_CAP, recoveryJobId, runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
@@ -2343,13 +2343,14 @@ export async function rebaseExpected({ url, from, to, redisFn = makeRedisClient,
 
 /**
  * A lost deployment window counter, raised (issue #1361, `dollar-counter-restore`): the worker's `raiseWindowCounter`, which writes
- * over exactly the value the sum was made beside and never lowers. `{ ok }`, `{ invalid }`, or `writeClient`'s `valkeyNotSent`.
+ * over exactly the value the sum was made beside, only under the token `beginCounterRestore` put, and never lowers. `{ ok }`, `{ invalid }`, or `writeClient`'s `valkeyNotSent`.
  */
-export async function raiseCounter({ url, window, held, toMicros, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+export async function raiseCounter({ url, window, held, toMicros, token, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
   const redis = await writeClient(url, redisFn, connectTimeoutMs);
   try {
-    const { state } = await raiseWindowCounter(redis, { window, held, toMicros });
+    const { state } = await raiseWindowCounter(redis, { window, held, toMicros, token });
     if (state === "raised") return { ok: true };
+    if (state === "moved") return { invalid: "A run ended meanwhile, or another console is restoring a counter. Nothing was changed. Look again." };
     return { invalid: state === "enough" ? "The counter holds that much already. Nothing was changed." : "A job used this counter since it was read. Nothing was changed. Look again." };
   } catch (err) {
     if (err?.valkeyMayStillRun === true) return { invalid: "Valkey did not answer, so the counter may or may not be raised now. Look again before you try once more: it is never raised twice.", partial: true };
@@ -2399,6 +2400,20 @@ export async function removeRawSplit({ url, split, redisFn = makeRedisClient, pr
     if (err?.valkeyMayStillRun === true) return { invalid: "Valkey did not answer, so the split may or may not be removed now. Reload this page before you try again.", partial: true };
     if (refusedByValkey(err)) return { invalid: `Valkey refused the change (${boundedText(err?.message ?? String(err))}). Nothing was changed.` };
     throw err;
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** Put a restore's own token in Valkey, for the raise to find there (`beginCounterRestore`); a Valkey that does not answer throws. */
+export async function beginCounterRestore({ url, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    return await beginRestore(redis);
   } finally {
     try {
       redis?.disconnect();

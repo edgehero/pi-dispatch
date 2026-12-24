@@ -51,9 +51,9 @@ const restoreAction = {
       plan: { window, key: got.key, from: got.counterMicros, to: got.toMicros },
       summary: [
         `Raise ${its} spend counter from ${usd(got.counterMicros)} to ${usd(got.toMicros)}`,
-        ...got.machines.map((m) => `${m.name}: ${usd(m.settledMicros)} from ${plural(m.runs, "run")}${m.heldMicros > 0 ? `, and ${usd(m.heldMicros)} held for jobs that run now` : ""}`),
+        ...got.machines.map((m) => `${m.name}: ${usd(m.settledMicros)} from ${plural(m.runs, "run")}${m.heldMicros > 0 ? `, and ${usd(m.heldMicros)} for jobs that have not ended` : ""}`),
         left > 0 ? `The ${cap} cap of ${usd(got.capMicros)} then has ${usd(left)} left until ${endText(got.endMs)}.` : `The ${cap} cap of ${usd(got.capMicros)} is then used up, so no job starts until ${endText(got.endMs)}.`,
-        "This is the least that was spent. A machine that is not in this list, what a resident spent and an earlier try of a job that ran again are not in it. If another machine ran jobs, start it first.",
+        "This is the least that was spent. A machine that is not in this list, what residents spent and an earlier try of a job that ran again are not in it. If another machine ran jobs, start it first.",
         ...(got.uncounted > 0 ? [`${plural(got.uncounted, "run")} with a cost ${got.uncounted === 1 ? "is" : "are"} not in it either, because ${got.uncounted === 1 ? "its record does" : "their records do"} not say that this counter had it.`] : []),
         "It is only ever raised. If a run ends or a job starts before you confirm, nothing is written and you look again.",
         "Audited as dollar-counter-restore, with your name.",
@@ -63,7 +63,7 @@ const restoreAction = {
   async apply(entry, ctx) {
     const { window, digest } = entry.payload ?? {};
     if (!RESTORE_WINDOWS.includes(window) || typeof digest !== "string") return { invalid: `This confirmation holds no counter. ${NOTHING}` };
-    const got = await ctx.a.counterRestore.read(window);
+    const got = await ctx.a.counterRestore.read(window, { confirm: true });
     const refused = restoreRefusal(got, window);
     if (refused) return { invalid: refused.refusal };
     if (restoreDigest(got) !== digest) return { invalid: `The spend moved since this preview: a run ended, a job started, or the counter was raised already. ${NOTHING} Look again.` };

@@ -208,3 +208,15 @@ test("makeProcessor hands its tag to every job: the record's reservedIn names th
 	await make(undefined)(bullJob, undefined, new AbortController().signal);
 	assert.equal(Object.hasOwn(records[1].result.dollars, "reservedIn"), false, "no tag given, none written");
 });
+
+test("issue #1361: what a running job has in the counters, as it goes: held, then settled, each in the windows it was taken in", async () => {
+	const said = [];
+	const follow = async (overrides = {}) => { said.length = 0; await runJob(job, deps({ onDollarCounted: (c) => said.push(c), ...overrides }).deps).catch(() => {}); return said.map((c) => [c.moving, ...c.parts.map((p) => [p.micros, p.in])]); };
+	const held = [2 * USD, BOTH];
+	assert.deepEqual(await follow(), [[true], [false, held], [true, held], [false, [300_000, BOTH]]]);
+	assert.deepEqual((await follow({ dollarCaps: { day: null, week: null, month: 100 * USD } })).at(-1), [false, [300_000, { month: BOTH.day.slice(0, 7), valkey: TAG }]], "a cap that was not set when it started is not among them");
+	assert.deepEqual((await follow({ dollarCaps: { day: 1, week: null, month: null } })), [[true], [false]], "a refused reserve is in none");
+	assert.deepEqual((await follow({ runContainer: async () => ({ code: 125, aborted: false }) })).at(-1)[0], true, "given back, and its record follows at once");
+	assert.deepEqual((await follow({ redis: Object.assign(keyedRedis(), { incrby: async () => { throw new Error("down"); } }) })), [[true]], "nobody knows whether it was taken");
+	assert.deepEqual(await follow({ onDollarCounted: () => { throw new Error("no"); } }), [], "and an observer that throws changes nothing");
+});

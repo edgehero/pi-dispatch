@@ -6015,14 +6015,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Tests: `admin/test/portfolio-manager.test.mjs`, `admin/test/subscription-plans.test.mjs`.
 - **AMENDED 2026-12-24 (#1361): a lost spend counter.** `dollar-counter-restore` (`window`: `day`, `week` or `month`), a person's alone,
   raises the deployment's counter of that window to what the machines' own runs counted in it and their running jobs hold.
-  - It shall only ever raise. The write is one script that goes on only while the counter holds exactly what was read, and only up.
+  - It shall only ever raise. The write is one script that goes on only while the counter holds exactly what was read, and only up, and only
+    while nothing moved since the machines were asked: a run that settled or was refunded, a flush and another console's restore each
+    refuse it, also where the counter reads the same as before.
   - Every machine that a live row, a run record since the window began or an automation names shall answer. One that is off, does not
     answer, is of an earlier release, runs its clock in another window or could not read some of its runs refuses the whole window, by
     its name and with the reason. So does a machine list, a mirror, a triggers file, a cap or a counter that could not be read.
+  - The sum counts each run once, in the counters it was really taken in: a job that started before a cap was set is in none of that
+    cap's, and a run that waits for a person counts at what it settled. A machine where a job takes or settles money at that moment, or
+    where a resident may hold some, gives no sum.
   - The Confirm asks everybody again and writes only where every figure is the preview's: a second click, a run that ended, a job that
     started and midnight each end in no write.
   - The preview shall name each machine with its amount, and say that the sum is the least that was spent and what is not in it. There is
-    no Undo. Tests: `admin/test/counter-restore.test.mjs`, `worker/test/counted-dollars.test.mjs`.
+    no Undo. Tests: `admin/test/counter-restore.test.mjs`, `admin/test/counter-restore.valkey.test.mjs`, `worker/test/counted-dollars.test.mjs`.
 - **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Seventeen actions, a person's alone (no agent token, tool, fleet
   chat card or kept page; the machine's own worker refuses one without the person's Confirm):
   - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
@@ -15826,6 +15831,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 |---|---|
 | 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |
 | 2026-12-24 (#1361, plans, the portfolio manager and the split) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`, a person's alone. `REQ-DELEGATED-ALLOCATION` UNCHANGED, checked: the set-up writes through the envelope's one writer, and the split is only removed where no machine is governed by one. |
+| 2026-12-24 (#1361, after a review of the lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nothing is written where a run settled or was refunded, Valkey was flushed or another console did the same between the machines' answers and the write; and each run counts once, in the counters it was taken in |
 | 2026-12-24 (#1361, a lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `dollar-counter-restore`, a person's button that raises a counter Valkey lost to what every machine's own runs counted in it, never down, and refuses by name where a machine is missing |
 | 2026-12-24 (#1594) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: no job that finishes shortens how long another is kept. Until now a finished local, scheduled or watch job removed every delivery's job older than its own day or week, and a job with a count all but the newest 5,000 (a watch's, 10,000), so a delivery sent again after that ran and was paid again. The 31 days, a local job's day and week, the semantic window, the ids and `REQ-QUEUE-BURST-NO-DROP` are UNCHANGED, checked. |
 | 2026-12-22 (#1563, pi 1.11.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Typed overlay entries": an image or decision entry is never a job's main model and may be on its list; an entry on another type's api refuses its provider. `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED in two sentences: the Google AI Ultra plan's models, five since `gemini-helium`. `REQ-RESIDENT-SERVICES` names `nace-ai/drex-max-v2` in its example, pi 1.11.0 having removed `nace-ai/drex-max`. UNCHANGED, checked: `REQ-TRIGGER-SECRETS` (`POWERSHELL_TELEMETRY_OPTOUT` steers nothing, pinned with its reason) and every refusal class. |

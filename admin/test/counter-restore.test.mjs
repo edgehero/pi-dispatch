@@ -30,7 +30,9 @@ function fleet({ caps = { day: usd(10), week: usd(50), month: null } } = {}) {
     readRawCounter: async ({ key }) => { if (w.valkeyDown) throw new Error("down"); return w.counters[key] ?? null; },
     readHosts: async () => ({ hosts: w.rows, ...w.hosts }),
     readFleetRecords: async () => { if (w.recordsThrow) throw new Error("no"); return { records: w.records, unread: false, ...w.mirror }; },
-    async raiseCounter({ window, held, toMicros }) {
+    beginCounterRestore: async () => { if (w.valkeyDown) throw new Error("down"); w.begun = (w.begun ?? 0) + 1; return "a".repeat(32); },
+    async raiseCounter({ window, held, toMicros, token }) {
+      assert.equal(token, "a".repeat(32), "the write goes under the token this Confirm put");
       if ((w.counters[window.key] ?? null) !== held) return { invalid: "moved" };
       if (toMicros <= Number(held ?? 0)) return { invalid: "enough" };
       w.writes.push([window.key, toMicros, window.ttlSeconds]);
@@ -63,7 +65,7 @@ test("the counter is raised to what every machine's runs settled and hold, and t
   assert.deepEqual(out.plan, { window: "day", key: "budget:usd:2026-12-24", from: usd(1.2), to: usd(4.8 + 2.4 + 1) });
   assert.equal(out.summary[0], "Raise today's spend counter from $1.20 to $8.20");
   assert.equal(out.summary[1], "ada: $4.80 from 3 runs");
-  assert.equal(out.summary[2], "bob: $2.40 from 1 run, and $1.00 held for jobs that run now");
+  assert.equal(out.summary[2], "bob: $2.40 from 1 run, and $1.00 for jobs that have not ended");
   assert.equal(out.summary[3], "The daily cap of $10.00 then has $1.80 left until 2026-12-25 00:00 UTC.");
   assert.match(out.summary[4], /^This is the least that was spent\./);
   assert.match(out.summary[5], /^2 runs with a cost are not in it either/);
@@ -141,7 +143,7 @@ test("a machine that is on and cannot say it all refuses with its reason", async
   assert.match(await refused({ answer: { state: "unknown", reason: "host-did-not-answer" } }), /bob's worker did not answer/);
   assert.match(await refused({ short: ["runs-removed"] }), /bob removes its run records sooner than today began \(PI_LOG_RETENTION_DAYS\)/);
   assert.match(await refused({ short: ["runs-unread"] }), /bob has run records it could not read/);
-  assert.match(await refused({ short: ["holds-unknown"] }), /what a job running on bob has reserved is not known/);
+  assert.match(await refused({ short: ["holds-unknown"] }), /a job on bob is taking or settling money right now, or what it has in this counter is not known/);
   assert.match(await refused({ hostsMore: 2 }), /holds runs of more machines than it can name/);
   // A machine that goes off between the preview and the Confirm: not a smaller sum.
   const w = fleet().add("ada", { settled: 4 }).add("bob", { settled: 1 });

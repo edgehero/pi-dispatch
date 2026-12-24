@@ -18630,13 +18630,20 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   deployment's dollar windows that are open now, from its own run files: `{ valkey, windows, hosts, hostsMore }`, `valkey` the tag of the
   Valkey it counts in, and per window `day`, `week` and `month`:
   - `bucket`, and `settledMicros` with `runs`: the records' settled sum by the rule of doctor's check (`DES-DOLLAR-RESERVE-AND-SETTLE`).
-  - `heldMicros`: what the jobs it runs now reserved there. A job that settles later takes its reserve off the counter.
+  - `heldMicros`: what the jobs it runs now have there and no record says yet, each in the windows it was really taken in
+    (`deploymentWindowsOf` of its hold). A job that settles later takes its reserve off the counter, and a run that waits for a person has
+    settled long before its record. A job whose own record is there already counts by the record alone.
   - `uncounted`: runs with money that ended in the window whose record does not say that this Valkey's counter had them.
-  - `short`: why the sum is not whole, of `runs-removed` (its files are removed sooner than the window began), `runs-unread` and
-    `holds-unknown`. A machine never gives a short sum without its word.
+  - `short`: why the sum is not whole, of `runs-removed` (its files are removed sooner than the window began), `runs-unread`,
+    `holds-unknown` (a running job takes or settles money at this moment, or a step's answer never came) and `residents` (a resident of
+    this machine may hold money there, which no run record says). A machine never gives a short sum without its word.
   - `hosts` names at most 64 other machines whose runs are in its folder with when the last one ended, `hostsMore` counts the rest. A folder
     that does not list is refused `logs-unreadable`.
-  - Tests: `worker/test/counted-dollars.test.mjs`.
+  - **The key `counter-restore:usd`** goes with it: 32 random hex characters, a restore's own token, for 5 minutes. The console's Confirm sets
+    it before it reads the counter and asks a machine, `settle_key` deletes it in every settlement and give-back that moves money, and the
+    raise writes only while it is still its own and deletes it. A worker without `counted-dollars` does not delete it, and no sum is made
+    without that worker's answer.
+  - Tests: `worker/test/counted-dollars.test.mjs`, `worker/test/processor-reserved-in.test.mjs`, `admin/test/counter-restore.valkey.test.mjs`.
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines: `cron-fire`, `triggers-copy` and `resident-log` IMPLEMENTED**
   (`worker/src/host-elsewhere.mjs`, handed on by `host-operations.mjs`, wired in `start.mjs`; the console's
   `admin/src/console/elsewhere-actions.mjs`). Each asked of another machine's worker for what only that machine holds:
@@ -23562,6 +23569,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 |---|---|
 | 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a person's session alone. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |
 | 2026-12-24 (#1361, a plan from the console) | **`INT-SUBSCRIPTIONS-FILE-CONTRACT` AMENDED**: the console writes an entry of it. `INT-ENVELOPE-FILE-CONTRACT` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the portfolio manager's set-up writes what a person could. |
+| 2026-12-24 (#1361, after a review of the lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: `counted-dollars` counts what a run settled and no record says yet, each hold in the windows it was taken in, and has the word `residents`; the key `counter-restore:usd`. **`INT-RUN-BUDGET-LEDGER` UNCHANGED, checked**: its script carries `settle_key`, whose answers and moves are the same |
 | 2026-12-24 (#1361, a lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: the operation `counted-dollars`, a look at what a machine's own runs put into the open dollar windows, with why a sum is not whole. The record's `dollars.reservedIn` UNCHANGED, checked |
 | 2026-12-24 (#1312) | **NEW `INT-METRICS-FILE`**: `pi-dispatch metrics [--out <file>]`, its metrics, labels and bounds, the rule that missing evidence is no number, and the write by rename. `INT-CAPACITY-REPORT` and `INT-RUN-OUTCOME` UNCHANGED, checked: they are read as they are. |
 | 2026-12-22 (#1563, pi 1.11.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one sentence: a Google AI Ultra job runs on one of the plan's models, five since `gemini-helium`. `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT` and `INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked: no record field, job input or mount changes. |

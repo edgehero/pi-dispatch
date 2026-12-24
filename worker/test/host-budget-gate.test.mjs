@@ -773,6 +773,22 @@ test("`earlier` comes only from this job's own previous attempt's record, never 
 	assert.equal(careless.seen.records.at(-1).earlier, null);
 });
 
+// Issue #1361: the running entry says what the job has in the dollar counters, for a counter that was lost.
+test("a running job's entry holds its reservation, in the windows it was taken in", { skip }, async () => {
+	const kept = new Map();
+	const redis = { ...fakeRedis(), incrby: async (k, n) => (kept.set(k, (kept.get(k) ?? 0) + n), kept.get(k)), decrby: async () => 0, eval: async () => [0, 0] };
+	const runningJobs = mod.makeRunningJobs();
+	const settings = () => ({ ...SETTINGS(), maxCostUsd: 2, dailyCostUsd: 10, weeklyCostUsd: null, monthlyCostUsd: null });
+	const h = harness({ extra: { runningJobs, redis, getSettings: settings }, extraDeps: { valkeyTag: "0123456789abcdef" } });
+	const run = h.processor(ghJob("paid").job, "tok", signal());
+	await h.untilStarted(1);
+	const [entry] = runningJobs.list();
+	const [key] = [...kept.keys()].filter((k) => k.startsWith("budget:usd:"));
+	assert.deepEqual(entry.counted, { moving: false, parts: [{ micros: 2_000_000, in: { day: key.slice("budget:usd:".length), valkey: "0123456789abcdef" } }] });
+	h.releaseNext();
+	await run;
+});
+
 // Issue #599, phase 2: the jobs this host runs now, an entry per admitted pickup, gone on every exit.
 test("the running-jobs entry exists exactly while an admitted job runs, and is gone on completion, failure, abort and a refusal after admission (#599)", { skip }, async () => {
 	for (const hostBudget of [null, (await budgetOf()).b]) {
@@ -781,7 +797,7 @@ test("the running-jobs entry exists exactly while an admitted job runs, and is g
 		const run = h.processor(ghJob("ran").job, "tok", signal());
 		await h.untilStarted(1);
 		const [entry] = runningJobs.list();
-		assert.deepEqual({ ...entry, at: typeof entry.at, holdAt: typeof entry.holdAt }, { id: "ran", project: "shop", memMiB: 8192, cpuCenti: 200, at: "number", holdMicros: 0, holdAt: "number" });
+		assert.deepEqual({ ...entry, at: typeof entry.at, holdAt: typeof entry.holdAt }, { id: "ran", project: "shop", memMiB: 8192, cpuCenti: 200, at: "number", holdMicros: 0, holdAt: "number", counted: { moving: false, parts: [] } });
 		h.releaseNext();
 		assert.equal((await run).outcome, "completed");
 		assert.equal(entry.at, Date.parse(h.seen.records.at(-1).startedAt), "admitted at the record's startedAt");

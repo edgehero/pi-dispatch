@@ -23,7 +23,7 @@ Spend counts the pull requests merged in the range that runs worked on, on the d
 
 ## A dollar counter that Valkey lost
 
-Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it at zero, and the cap then lets more through than it says. Caps on Spend compares the deployment's counters with what every machine's runs put into them. Where a counter holds less, an operator sees **Put it back**: it asks each machine what its own runs counted, shows the sum, and after the confirm raises the counter to it. It never lowers one. It refuses, and says which machine, where one is off, was renamed or removed in that window, or runs an earlier release: a sum with a machine missing is not a total. The sum leaves out what an always-on automation spent and a run's earlier attempts, which the preview says. Jobs that run keep their holds.
+Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it at zero, and the cap then lets more through than it says. Caps on Spend compares the deployment's counters with what every machine's runs put into them. Where a counter holds less, an operator sees **Put it back**: it asks each machine what its own runs counted, shows the sum, and after the confirm raises the counter to it. It never lowers one. It refuses, and says which machine, where one is off, was renamed or removed in that window, runs an earlier release, or has an always-on automation that may hold money: a sum with something missing is not a total. A run that ends while you press it ends in no change, and you look again. The sum leaves out what an always-on automation spent before and a run's earlier attempts, which the preview says. Jobs that run keep their holds.
 
 ## The numbers for a dashboard of your own
 

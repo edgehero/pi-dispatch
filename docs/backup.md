@@ -269,6 +269,7 @@ behaves as before; the rest is state that a lost or older volume takes with it.
 |---|---|
 | `bull:*` | BullMQ's queue: every waiting, delayed and finished job (a forge job's data holds issue text for 31 days), the cron schedulers, the pause flag, and a delivery's job id, which is what refuses a redelivery |
 | `budget:*` | The spend counters: jobs per day, week and month (`budget:<day>`, `budget:w:`, `budget:m:`, and `budget:s:` per scoped-limits row), tokens per day (`budget:t:`), and dollars (`budget:usd:`, with `budget:usd:s:` for a repo, folder or project row and `budget:usd:mdl:` for a model row) |
+| `counter-restore:usd` | A spend counter being put back from Spend: that attempt's own mark, 5 minutes. Ephemeral: with it lost, nothing is written and a person looks again |
 | `run:budget:*` | Each durable run's dollar holds, so a recovery never reserves, settles or gives back one twice |
 | `roadmap-drive:stop` | Every project's roadmap drive stopped: no drive starts a run until a person resumes it. **Back it up**: a lost one lets drive start runs again that someone stopped |
 | `roadmap-due`, `roadmap-daily`, `roadmap-rested` | When a roadmap is due, the last daily hour it was updated for, and when its automation was last seen [switched off](triggers.md#a-name-and-switching-one-off) (issue #1359). Lost, the next event or the next day makes them again, and a daily hour that passed today while the automation was off is not known as one, so switching it on the same day may start one update |

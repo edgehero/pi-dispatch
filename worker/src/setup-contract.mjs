@@ -379,10 +379,10 @@ function hostPlanOk(op, plan) {
  * into the deployment's dollar windows that are open now, read from its own files (`counted-dollars.mjs`). Per window its bucket,
  * the micro-dollars settled and held in it, the runs behind them, the runs with money whose record does not say they counted
  * there (`uncounted`), and `short`, why the sum is not whole: its files are removed sooner than the window began, some were not
- * read, or what a running job reserved is not known. `hosts` are the other machines whose runs are in its folder.
+ * read, what a running job has in it is not known, or a resident of this machine may hold some of it. `hosts` are the other machines whose runs are in its folder.
  */
 export const COUNTED_WINDOWS = Object.freeze(["day", "week", "month"]);
-export const COUNTED_SHORT = Object.freeze(["runs-removed", "runs-unread", "holds-unknown"]);
+export const COUNTED_SHORT = Object.freeze(["runs-removed", "runs-unread", "holds-unknown", "residents"]);
 export const COUNTED_HOSTS_MAX = 64;
 const COUNTED_BUCKET = Object.freeze({ day: /^\d{4}-\d{2}-\d{2}$/, week: /^\d{4}-\d{2}-\d{2}$/, month: /^\d{4}-\d{2}$/ });
 function countedDollarsPlanOk(plan) {

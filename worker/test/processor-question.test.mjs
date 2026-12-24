@@ -1126,6 +1126,38 @@ test("issue #1567: a run that waits gives its unspent money back, reserves what 
 	assert.equal((await w.runtime.before({ ...w.enqueued[0].fields, id: w.enqueued[0].jobId }, {})).refused, "question-superseded", "the queued run finds nothing to go on with");
 });
 
+test("issue #1361: at every moment a run's own account of the counter equals the counter, through a wait and a wake, or it says money is moving", { skip }, async () => {
+	const follow = async (opts) => {
+		let last = null;
+		const seen = [];
+		const w = await waiting({ ...opts, over: { valkeyTag: "0123456789abcdef", onDollarCounted: (counted) => {
+			last = counted;
+			if (counted.moving) return;
+			// Compared after the run: what an observer throws is dropped on purpose.
+			const sum = counted.parts.reduce((n, p) => n + (typeof p.in.month === "string" ? p.micros : 0), 0);
+			seen.push([sum / USD, w.redis.month() / USD]);
+		} } });
+		for (const step of ["incrby", "decrby", "eval"]) {
+			const real = w.redis[step];
+			w.redis[step] = function (...args) {
+				if (String(step === "eval" ? args[2] : args[0]).startsWith("budget:usd")) assert.equal(last?.moving, true, `${step} is announced before it is sent`);
+				return real.apply(this, args);
+			};
+		}
+		await w.go();
+		assert.equal(last.moving, false);
+		for (const [said, holds] of seen) assert.equal(said, holds, "what the run says it has in the counter is what is in it");
+		return seen.map(([said]) => said);
+	};
+	assert.deepEqual(await follow({ during: async (at) => { if ((await at.store.read(at.id)).record.state === "open") await at.answer(); } }), [2, 0.2, 2, 0.5], "held, settled for the wait, held again, settled at its end");
+	assert.deepEqual(await follow({}), [2, 0.2], "nobody answered");
+	assert.deepEqual(await follow({ during: async (at) => {
+		if ((await at.store.read(at.id)).record.state !== "open") return;
+		at.redis.full = true;
+		await at.answer();
+	} }), [2, 0.2, 0.2], "an answer the window has no room for");
+});
+
 test("issue #1567: a day's token cap that was reached while it waited closes it before a dollar is reserved", { skip }, async () => {
 	const w = await waiting({ over: { tokenCap: 1000 }, during: async (at) => {
 		if ((await at.store.read(at.id)).record.state !== "open") return;

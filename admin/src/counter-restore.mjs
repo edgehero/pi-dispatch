@@ -6,12 +6,18 @@
  * (`counted-dollars`, worker/src/counted-dollars.mjs); this file adds the machines up, and says no where one is missing.
  *
  * THE RULES. (1) Only up: the amount is a lower bound of what was spent, and the write is `raiseWindowCounter`'s, which never
- * lowers and only writes over exactly the value read here. (2) Every machine or none: a machine that is off, did not answer, is
+ * lowers. It writes only where nothing moved since the machines were asked: the counter still holds exactly the value read here,
+ * AND the token this restore put in Valkey before it read anything is still its own. The value alone is not enough, since a job
+ * that settles into a missing counter, or into one that is clamped at 0, leaves the value as it was while its money is no longer
+ * what its machine answered. Every settlement that moves money removes the token in its own script (`settle_key`), a flush takes it
+ * along, and another console's restore puts its own over it, so each of them refuses the write. A worker from before the token
+ * would not remove it, and does not answer the question either, so rule 2 refuses for it. (2) Every machine or none: a machine that is off, did not answer, is
  * from an older release, or could not read some of its runs refuses the window by name, never a smaller sum. (3) What cannot be
  * known is said: a machine no record, row or automation names any more, and runs whose records do not say where they counted.
  *
  * The preview and the Confirm both ask everybody, and the Confirm goes on only where every figure is the same: a run that ended
- * meanwhile, a second click and midnight each change one, and then nothing is written.
+ * meanwhile, a second click and midnight each change one, and then nothing is written. Only the Confirm puts a token: what changes
+ * between the two is found by the figures, what changes after the Confirm's own answers by the token.
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
@@ -27,7 +33,8 @@ export const WINDOW_WORDS = Object.freeze({
 const SHORT_WORDS = Object.freeze({
   "runs-removed": (name, w) => `${name} removes its run records sooner than ${w.began} (PI_LOG_RETENTION_DAYS), so some of them are gone`,
   "runs-unread": (name) => `${name} has run records it could not read`,
-  "holds-unknown": (name) => `what a job running on ${name} has reserved is not known`,
+  "holds-unknown": (name) => `a job on ${name} is taking or settling money right now, or what it has in this counter is not known`,
+  residents: (name) => `${name} has a resident that may hold money in this counter, and no run record says how much`,
 });
 
 /**
@@ -91,15 +98,18 @@ export const restoreDigest = (j) => createHash("sha256").update(JSON.stringify({
  * Ask everybody and judge `window`: a judgement, or `{ unread }` with why nothing could be asked. `deps`: `caps()` the deployment's
  * `{ day, week, month }`, `counter(key)` the raw value, `fleet(sinceMs)` `{ rows, records }` or `{ unread }`, `pinned()` the names
  * automations are pinned to, and `ask(host)` one machine's answer. The counter is read BEFORE the machines are asked, so a job that
- * reserves or settles while they answer is found by the write.
+ * reserves while they answer is found by the write, and `begin()`, the Confirm's alone, puts the token before the counter is read, so
+ * a job that settles is found too. The judgement carries that `token`.
  */
-export async function readCounterRestore({ window, now, caps, counter, fleet, pinned, ask }) {
+export async function readCounterRestore({ window, now, caps, counter, fleet, pinned, ask, begin = null }) {
   const nowMs = Number(now());
   const at = deploymentWindowsAt(nowMs);
   let capMicros;
   try { capMicros = caps()?.[window] ?? null; } catch { return { unread: "the deployment's caps could not be read" }; }
   if (capMicros === null) return { noCap: true };
   let held;
+  let token = null;
+  try { if (begin !== null) token = await begin(); } catch { return { unread: "Valkey did not answer" }; }
   try { held = await counter(at[window].key); } catch { return { unread: "Valkey did not answer" }; }
   const seen = await fleet(at[window].startMs);
   if (seen.unread) return { unread: seen.unread };
@@ -118,23 +128,24 @@ export async function readCounterRestore({ window, now, caps, counter, fleet, pi
   // The clock again: a counter read before midnight says nothing of the window that began since.
   const endMs = Number(now());
   if (deploymentWindowsAt(endMs)[window].key !== at[window].key) return { unread: `a new ${window} began while the machines were asked` };
-  return judgeWindow({ window, nowMs: endMs, capMicros, held, machines: list(), answers });
+  return { ...judgeWindow({ window, nowMs: endMs, capMicros, held, machines: list(), answers }), token };
 }
 
 /**
- * The console's own, over its readers: `{ read(window), raise(judgement) }`. A mirror or a registry that did not answer in full
+ * The console's own, over its readers: `{ read(window, { confirm }), raise(judgement) }`, `raise` for a judgement a Confirm read. A mirror or a registry that did not answer in full
  * refuses, since a machine may be missing from it; a deployment with no mirror was read whole.
  */
 export function makeCounterRestore({ rm, paths, env, hostRequests, triggersPath = null, fs = nodeFs, now = Date.now }) {
-  // The machines this console's own triggers file sends work to. No file is no automations; one that does not read throws.
+  // The machines this console's own triggers file sends work to, a resident's included. No file is no automations; one that does not read throws.
   const pinned = () => {
     let text;
     try { text = fs.readFileSync(triggersPath, "utf8"); } catch (error) { if (error?.code === "ENOENT") return []; throw error; }
-    return [...new Set(parseTriggersDocument(text, triggersPath).triggers.flatMap((t) => (typeof t?.run?.worker === "string" && t.off !== true ? [t.run.worker] : [])))];
+    const { triggers, residents } = parseTriggersDocument(text, triggersPath);
+    return [...new Set([...triggers.flatMap((t) => (typeof t?.run?.worker === "string" && t.off !== true ? [t.run.worker] : [])), ...Object.values(residents ?? {}).flatMap((r) => (Number(r.dayHoldMicros) > 0 ? [r.worker] : []))])];
   };
   return {
-    read: (window) => readCounterRestore({
-      window, now,
+    read: (window, { confirm = false } = {}) => readCounterRestore({
+      window, now, begin: confirm ? () => rm.beginCounterRestore({ url: paths.valkeyUrl }) : null,
       caps: () => rm.deploymentCaps({ settingsFile: paths.settingsFile, env }),
       counter: (key) => rm.readRawCounter({ url: paths.valkeyUrl, key }),
       async fleet(sinceMs) {
@@ -146,6 +157,6 @@ export function makeCounterRestore({ rm, paths, env, hostRequests, triggersPath 
       pinned: triggersPath === null ? () => [] : pinned,
       ask: (host) => hostRequests.askHost({ host, op: "counted-dollars", phase: "plan", input: {}, by: "console" }),
     }),
-    raise: (j) => rm.raiseCounter({ url: paths.valkeyUrl, window: { key: j.key, ttlSeconds: j.ttlSeconds }, held: j.held, toMicros: j.toMicros }),
+    raise: (j) => rm.raiseCounter({ url: paths.valkeyUrl, window: { key: j.key, ttlSeconds: j.ttlSeconds }, held: j.held, toMicros: j.toMicros, token: j.token }),
   };
 }

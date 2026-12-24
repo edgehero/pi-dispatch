@@ -1199,6 +1199,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		resetTrustPaths = resetTrustPathsDefault,
 		runningJobs = null,
 		onDollarHold = () => {},
+		onDollarCounted = () => {},
 		hostName = null,
 		// `({ runId, pointer, attempt }) => { seq } | { skipped }` (start.mjs): a salvage checkpoint from a crashed attempt's
 		// job directory still on this host, asked for a recovery job before its manifest is read. Null takes none.
@@ -1312,6 +1313,13 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	let dollarHold = null;
 	// A reporting failure must never change admission, settlement or the result of a paid run.
 	const publishDollarHold = (hold) => { try { onDollarHold(hold); } catch {} };
+	// Issue #1361: what this run has in the deployment's counters while no record says it (`counted-dollars.mjs` adds it up for a
+	// counter that was lost): `parts`, `{ micros, in }` each, `in` the windows it was really taken in, the last one what is held or
+	// settled last. `moving` is true from before a step that moves money until its answer is known, and stays true where the
+	// answer never says, so a sum is never made beside a reservation nobody can place.
+	const countedParts = [];
+	const publishCounted = (moving) => { try { onDollarCounted({ moving, parts: countedParts.map((p) => ({ ...p })) }); } catch {} };
+	const heldIn = (hold) => deploymentWindowsOf(hold, { applied: 0, target: hold.amountMicros, recorded: hold.amountMicros, valkey: valkeyTag }) ?? {};
 	let dollars = null;
 	// Issue #596: what the container used (`resources` off its exit line), null until a container ran and reported it.
 	let resources = null;
@@ -3402,6 +3410,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("dollar_unreserved", { models: refs.length, ...(verdict.zeroRated ? {} : { notional: true }) });
 			} else {
 				let reservation;
+				publishCounted(true);
 				try {
 					// Issue #645: an armed run never runs a container without a DURABLE record of its hold (run-budget-ledger.mjs's
 					// contract), so a recovery after a crash can see it and settle it exactly once. Issue #1149: it reserves and
@@ -3440,6 +3449,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					throw new InfraRetry("the run's dollar hold could not be reserved and recorded", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 				}
 				if (!reservation.allowed) {
+					publishCounted(false);
 					// Refused, and every dollar key it touched given back, best effort per key (the departure from the job-count
 					// rule, see dollar-budget.mjs; a key that could not be is logged and the record says floor). Every held
 					// job-count slot goes back too, last first: a ledger that did not issue the refusal gives back, the rule
@@ -3487,6 +3497,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// the ledger's compare-and-set.
 				if (armed) holdRecorded = true;
 				publishDollarHold({ amountMicros: dollarHold.amountMicros, at: new Date(now).getTime() });
+				countedParts.push({ micros: dollarHold.amountMicros, in: heldIn(dollarHold) });
+				publishCounted(false);
 				// Issue #761: every key holds the whole reservation until a settle or a release moves it, so every deployment
 				// window the hold reserved in holds what this record states (`deploymentWindowsOf`). Each later path below
 				// replaces `dollars`, with the windows that hold what IT states.
@@ -3523,6 +3535,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// have run whole, so the record names no window as holding it (`unanswered`), as an unanswered reserve's does.
 			let ledgerMoved = true;
 			let unanswered = false;
+			publishCounted(true);
 			if (holdRecorded) {
 				const moved = await runBudgetLedger.settleHold(runId, holdSeq, dollarHold, { deltas: holdDeltas(dollarHold, (prefix) => (jobCostPrefixes.has(prefix) ? settledMicros : models.get(prefix)?.m.settledMicros ?? null)) });
 				ledgerMoved = moved?.moved === true;
@@ -3558,6 +3571,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			dollars = dollarsRecord({ reservedMicros, settledMicros: paid.micros, basis: kept ? "floor" : basis, modelBasis, reservedIn: paid.holds === 1 ? reservedIn : null });
 			dollarHold = null;
 			publishDollarHold(null);
+			// Until the record says it: a run that waits for a person has none for as long as it waits.
+			countedParts.splice(-1, 1, { micros: kept ? heldMicros : settledMicros, in: reservedIn ?? {} });
+			publishCounted(unanswered);
 			log("dollar_settled", { reservedMicros: dollars.reservedMicros, settledMicros: dollars.settledMicros, basis: dollars.basis, ...(modelBasis !== null ? { modelBasis } : {}) });
 		};
 
@@ -3799,21 +3815,31 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 						const seq = await runBudgetLedger.nextSeq(runId);
 						if (!Number.isSafeInteger(seq) || seq < 1) return { wait: true };
 						holdSeq = seq;
+						publishCounted(true);
 						reservation = await runBudgetLedger.reserveHold(runId, seq, { ledgers, amountMicros: left, now: at });
 						if (typeof reservation?.allowed !== "boolean") {
 							// It may have run whole: given back by the hold's own step where it did, and asked for again.
-							if (reservation?.hold) await runBudgetLedger.releaseHold(runId, seq, reservation.hold);
+							const back = reservation?.hold ? await runBudgetLedger.releaseHold(runId, seq, reservation.hold) : null;
+							if (back === null || back === "not-held" || back?.moved === true) publishCounted(false);
 							return { wait: true };
 						}
-					} else reservation = await reserveDollars(redis, { ledgers, amountMicros: left, now: at, log });
+					} else {
+						publishCounted(true);
+						reservation = await reserveDollars(redis, { ledgers, amountMicros: left, now: at, log });
+					}
 				} catch (error) {
 					log("dollar_reserve_error", { code: typeof error?.code === "string" ? error.code : "error" });
 					return { wait: true };
 				}
-				if (!reservation.allowed) return { why: "budget" };
+				if (!reservation.allowed) {
+					publishCounted(false);
+					return { why: "budget" };
+				}
 				dollarHold = reservation.hold;
 				holdRecorded = armed;
 				publishDollarHold({ amountMicros: left, at: at.getTime() });
+				countedParts.push({ micros: left, in: heldIn(dollarHold) });
+				publishCounted(false);
 				return { ok: true };
 			},
 			async unreserve({ ran = false } = {}) {
@@ -3821,7 +3847,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const hold = dollarHold;
 				dollarHold = null;
 				publishDollarHold(null);
+				publishCounted(true);
 				const back = ran ? false : holdRecorded ? (await runBudgetLedger.releaseHold(runId, holdSeq, hold))?.moved === true : (({ applied, of }) => applied === of)(await releaseDollars(redis, hold, { log }));
+				if (back) countedParts.pop();
+				if (back || ran) publishCounted(false);
 				if (back) return;
 				// Nobody can say it went back, or that nothing of it was used (`ran`), so it is spent: the floor every other failed give-back keeps.
 				paid.micros += hold.amountMicros;
@@ -4457,6 +4486,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (dollarHold !== null) {
 			const hold = dollarHold;
 			dollarHold = null;
+			publishCounted(true); // Until the record, which follows at once: this run has ended.
 			if ((e?.piDispatchConfig === true && !containerRan) || isNeverStartedRetry(e)) {
 				// Issue #645: a RECORDED hold is given back only by the call that moves it `held` -> `released` in the run's
 				// ledger; any other answer means someone else finished it or the ledger cannot say, and giving it back again

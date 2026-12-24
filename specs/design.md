@@ -8414,6 +8414,18 @@ decision model is still refused under a cap as `unboundable`.
        host's doctor sees its own records only), lower the cap by what was already spent, or
        `pi-dispatch pause` and resume once the window ends (its end printed, UTC). A counter lowered on purpose is named
        until its window ends.
+     - **Put back from the console** (#1361, `counted-dollars`, `admin/src/counter-restore.mjs`). The counter is raised to what every
+       machine's records settled in it and what its running jobs have in it with no record yet: `processor.mjs` tells the running entry
+       (`onDollarCounted`) what it holds and what it settled, each in the windows of its own hold, and says `moving` from before a step
+       that moves money until its answer is known. **Why the write needs more than the value it was compared with**: a settlement into a
+       missing key changes nothing, one into a key at 0 is clamped back to 0, and a reserve with its refund in between ends where it began,
+       so the counter reads the same while the sum, which holds that job's reservation, is too high. So the Confirm puts a random token at
+       `counter-restore:usd` before it reads anything, `settle_key` deletes that key whenever its delta is not 0, and
+       `RAISE_COUNTER_SCRIPT` writes only while the token is its own and the value is the one read. A flush takes the token along and a
+       second restore replaces it. A settlement at exactly the reservation deletes nothing, since the sum holds that amount already. A
+       refused reserve's own give-back (`giveBack`, no script) needs no token: its job says `moving`. REJECTED: writing first and taking
+       it back where a run turned out to have settled, since the button would then lower a counter. A resident may hold money that no run
+       record says (`resident:budget:*` has no window names a sum could use), so its machine answers `residents` and nothing is raised.
      - **Not checked**: the job-count windows and the token counter (no record says which of their windows it counted
        in), the scoped, project, `_other` and model dollar windows (each key a hash per ledger), and a deployment
        window whose only cap is an allocation envelope's total (the caps are read from the settings alone).
@@ -27805,7 +27817,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
-| 2026-12-24 (#1361, a lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a deployment window that lost its history is raised by one compare-and-raise script (`raiseWindowCounter`), to what the machines settled in it and their running jobs still hold. The reserve and settle scripts UNCHANGED, checked |
+| 2026-12-24 (#1361, after a review of the lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: the raise goes under a token of its own, which every settlement and give-back that moves money deletes (`settle_key`), since a counter that is missing or clamped reads the same after a run settled into it |
+| 2026-12-24 (#1361, a lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a deployment window that lost its history is raised by one compare-and-raise script (`raiseWindowCounter`), to what the machines settled in it and their running jobs still hold. The reserve script UNCHANGED, checked |
 | 2026-12-24 (#1312) | **`DES-COST-FOLD-BY-SCAN` AMENDED**: the cost fold and Spend's sums live in the worker, so the metrics file and Spend add money up with one function; what was paid is a sum apart from what plans carried; from when on the records hold every machine's runs is one rule (`recordsWholeFrom`). `DES-SUBSCRIPTIONS-ARE-COUNTERFACTUAL-ONLY` UNCHANGED, checked: no plan's price is billed or capped by this. |
 | 2026-12-24 (#1594) | **`DES-QUEUE-BULLMQ-OVER-CUSTOM` AMENDED**: NEW bullet "A finished job is kept by its own time, never by another's": the forge `age` on every add and at every finish, a job's own time as `own`, and a paced removal by id in the worker, with what was rejected. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: the rule is in the job's options, not its data, and an older worker reads it without harm. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked: this sweep reads no file and no setting. |
 | 2026-12-22 (#1563, pi 1.11.0) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**, the write guard's resolution: since pi 1.11.0 a `write` opens its path as written and an `edit` the first of `readCandidates` that names an entry, so the guard judges every place an edit may open and, beside it, the rule before 1.11.0 for a host pi older than the pin (the extension loads there with an advisory, #96). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED** in three sentences: the plan's models, five since `gemini-helium`; its sign-in files re-read and their pins moved. `DES-DOLLAR-RESERVE-AND-SETTLE` (the notional twin, every plan model with a priced twin under `google`), `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` (the composer's image and classifier registry fallbacks are the composed provider's own methods, which the runtime half counts once), `DES-RECOVERY-REPLAY-CLASSES` (replay runs only a tool the turn has, so `missingToolError` never applies) and `DES-RESIDENT-SUPERVISOR` (its example names `nace-ai/drex-max-v2`) UNCHANGED, checked. |
