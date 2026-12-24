@@ -79,12 +79,12 @@ export const UNSIGNED_CONNECTION_FIELDS = CONNECTION_TEXT_FIELDS;
  * Whether `value` is text a row may carry: one line, 1 to `max` characters as a reader counts them, no space around it and
  * nothing in it that a reader does not see: the rule of every name a person types here (`outOfSight`, automation-name.mjs).
  */
-const connectionText = (value, max) => typeof value === "string" && value !== "" && value === value.trim() && [...value].length <= max && !/[\r\n\u0085\u2028\u2029]/.test(value) && outOfSight(value) === null;
+export const connectionText = (value, max) => typeof value === "string" && value !== "" && value === value.trim() && [...value].length <= max && !/[\r\n\u0085\u2028\u2029]/.test(value) && outOfSight(value) === null;
 /**
  * Two names a person reads as one are one: `Work` and `work`, a letter with its accent written in two ways, one space or two,
  * and an emoji with or without the selector of its colour form. Not letters of two alphabets that look alike.
  */
-const nameKey = (name) => name.normalize("NFKC").replace(/[\ufe0e\ufe0f]/g, "").replace(/\s+/g, " ").toLowerCase();
+export const nameKey = (name) => name.normalize("NFKC").replace(/[\ufe0e\ufe0f]/g, "").replace(/\s+/g, " ").toLowerCase();
 
 /**
  * Issue #1397: the operator's own Google OAuth client for a Desktop app, `{ "id", "secret" }`. Bounded, so a row cannot

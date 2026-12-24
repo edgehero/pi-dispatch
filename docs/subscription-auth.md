@@ -111,6 +111,29 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   either may run the job.
 - **An API key** pays for a job only where nothing was chosen and there is no default.
 
+### Changing the logins of a machine
+
+On the machine that keeps them, in its deployment folder:
+
+```sh
+pi-dispatch auth add chatgpt-two openai --name "Personal" --plan "ChatGPT Plus"
+pi-dispatch auth login chatgpt-two
+pi-dispatch auth edit chatgpt-two --name "Home" --no-plan
+pi-dispatch auth default chatgpt-two
+pi-dispatch auth next openai chatgpt-main chatgpt-two --accept-terms
+pi-dispatch auth next openai --off
+pi-dispatch auth remove chatgpt-two
+```
+
+Each says what it would change and asks; `--yes` answers for you. The worker reads the file at each use, so nothing restarts.
+
+- A new login is nobody's default, and no work uses it until you choose it.
+- A Claude login (`anthropic`) takes the reviewed package this machine's other Claude login uses, or the only one [staged](#claude-community-compatibility) here.
+- A Google login (`google-ai-ultra`) needs `--client pi`, or the id of a login here whose client it takes, and `--accept-terms`
+  ([its terms](#googles-unpaid-services-terms)).
+- A login that is a default, on a list, chosen by a project, an automation or a resident, or used by a job in line or at work is not
+  removed, and the command names what uses it. Sign it out first too (`pi-dispatch auth logout`).
+
 ### Going on with the next login
 
 When a login is at its plan's limit, its jobs wait. You can let new jobs go on with another login instead, in an order you give:

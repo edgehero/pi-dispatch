@@ -53,7 +53,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 	// one JSON line per frame, its answers from stdin, and its outcome as a last frame.
 	const frames = command === "login" && rest.length === 1 && rest[0] === "--frames";
 	if (!["status", "login", "logout", "usage", "trial"].includes(command) || (rest.length > 0 && !frames) || (command === "status" ? id !== undefined : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id ?? ""))) {
-		writeErr("usage: pi-dispatch auth status | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
+		writeErr("usage: pi-dispatch auth status | add | edit | default | next | remove | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
 		return 2;
 	}
 	const send = (frame) => write(`${JSON.stringify(frame)}\n`);

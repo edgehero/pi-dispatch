@@ -34,6 +34,7 @@ import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispa
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
+import { LOGIN_ACTION_NAMES } from "../src/console/login-actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
 import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
@@ -413,6 +414,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
+    "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-remove": "host-auth-remove", "login-choose": "login-choose",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -540,6 +542,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
+    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan"], "host-auth-default": ["host", "connection"], "host-auth-next": ["host", "provider", "logins", "terms"], "host-auth-remove": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -609,7 +612,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 223 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 229 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -621,7 +624,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-default", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -783,6 +786,16 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1", before: null, input: { digest: "b".repeat(64) } } }, twice("build3 had no triggers file before: take it out on that machine to go back"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
     ["triggers-put-back", { target: "build3", payload: { host: "build3" } }, twice("Copy this console's triggers file to build3 again"), { action: "triggers-copy", body: { host: "build3" } }, "Put build3's file back", "build3's worker put its own triggers file back; schedules install again once every machine agrees"],
     ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
+    // Issue #1605: a machine's logins, and which one work runs on. A list that was there is written again by a person, never by one step.
+    ["host-auth-add", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Remove it again, signed out"), { action: "host-auth-remove", body: { host: "mini1", connection: "gpt-b" } }, "Add the login", "Added gpt-b on mini1; sign it in before work uses it"],
+    ["host-auth-edit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: { name: "Old", plan: null }, after: { name: "New", plan: "Plus" } } } }, twice("Put its name and plan back"), { action: "host-auth-edit", body: { host: "mini1", connection: "gpt-b", name: "Old", plan: "" } }, "Change it", "Changed what people read of gpt-b on mini1"],
+    ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: "gpt-a" } } }, twice("Make gpt-a the default again"), { action: "host-auth-default", body: { host: "mini1", connection: "gpt-a" } }, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
+    ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: null } } }, twice("No page takes a default away: do that in the connections file on that machine"), null, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
+    ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: null, after: ["a", "b"] } } }, twice("Take the list away again"), { action: "host-auth-next", body: { host: "mini1", provider: "openai", logins: "" } }, "Use the list", "New jobs on mini1 go on with the next login at a limit"],
+    ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: ["a", "b"], after: null } } }, twice("Write the list again, and say again that the plans allow it"), null, "Take the list away", "Jobs on mini1 wait for their own login again"],
+    ["host-auth-remove", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Add it again and sign it in"), null, "Remove the login", "Removed gpt-b from mini1"],
+    ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
+    ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no login for openai any more"],
     ["egress-allow", { plan: { level: "automation", index: 2, row: "trigger row 3", list: "allow", change: "add", names: ["pkg.example.com"], after: "d".repeat(64) } }, twice("Take pkg.example.com off the list again"), { action: "egress-remove", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), names: ["pkg.example.com"], list: "allow" } }, "Allow 1 host", "Allowed pkg.example.com for trigger row 3"],
     ["egress-block", { plan: { level: "everyone", list: "block", change: "add", names: ["a.example.com", ".b.example.com"] }, payload: { undo: { host: "mini1" } } }, twice("Take the 2 hosts off the list again"), { action: "egress-remove", body: { level: "everyone", host: "mini1", names: ["a.example.com", ".b.example.com"], list: "block" } }, "Block 2 hosts", "Blocked a.example.com and .b.example.com for everyone"],
     ["egress-remove", { plan: { level: "project", project: "web", list: "block", change: "remove", names: ["ads.example.com"] } }, twice("Block ads.example.com again"), { action: "egress-block", body: { level: "project", project: "web", names: ["ads.example.com"] } }, "Take 1 host off", "Took ads.example.com off the block list of web"],
@@ -9543,6 +9556,84 @@ test("an egress action refuses what no list may hold, never repeating the name, 
     assert.equal(actionAgentPolicy(name).mode, "person");
   }
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+/** A connections status as the console reads it: which machine has which login. */
+const loginStatus = (hosts) => async () => ({ connections: [], hosts: Object.fromEntries(Object.entries(hosts).map(([host, ids]) => [host, { bound: {}, logins: Object.fromEntries(ids.map((id) => [id, { provider: "openai", ownerHost: host }])) }])) });
+
+test("a person chooses the login of a project and of an automation, one provider at a time, and one Undo puts it back (#1605)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }) } });
+  const pageDigest = triggerDigest(paths);
+  const mine = await c.both("login-choose", { level: "automation", index: 0, pageDigest, provider: "openai", login: "gpt-b" });
+  assert.equal(mine.confirm.status, 200, mine.confirm.text);
+  const entry = JSON.parse(read(paths.triggersPath)).triggers[0];
+  assert.deepEqual([entry.run.logins, JSON.parse(read(paths.triggersPath)).version, entry.run.secrets.TOKEN], [{ openai: "gpt-b" }, 24, "op://vault/secret-ref-canary"]);
+  assert.deepEqual([mine.preview.danger, mine.preview.agent.mode], [true, "person"]);
+  assert.ok(mine.preview.summary.some((l) => /its plan pays.*No other login and no API key takes its place/.test(l)), mine.preview.summary.join("\n"));
+  assert.ok(mine.preview.summary.includes("mini1 has this login, so the jobs run there"));
+  assert.ok(mine.preview.summary.some((l) => /A job that started stays on the login it has/.test(l)));
+  const undo = mine.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "login-choose", body: { level: "automation", index: 0, pageDigest: triggerDigest(paths), provider: "openai", login: "" } });
+  assert.equal((await c.both("login-choose", undo.body)).confirm.status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.logins, undefined);
+  assert.equal((await c.act("login-choose", { level: "automation", index: 0, pageDigest: "0".repeat(64), provider: "openai", login: "gpt-b" })).status, 409, "a page drawn before another change");
+
+  for (const [provider, login] of [["openai", "gpt-b"], ["anthropic", "claude-a"]]) assert.equal((await c.both("login-choose", { level: "project", project: "web", provider, login })).confirm.status, 200);
+  const stored = JSON.parse(read(paths.projectsFile));
+  assert.deepEqual([stored.version, stored.projects.find((p) => p.id === "web").logins], [5, { openai: "gpt-b", anthropic: "claude-a" }], "the other provider's choice stays");
+  assert.match((await c.act("login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-b" })).text, /web runs on gpt-b already; nothing was changed/);
+  for (const [body, why] of [[{ provider: "nobody", login: "a" }, /provider must be one of/], [{ provider: "openai", login: "../a" }, /login must be the id of a login/], [{ provider: "openai", login: { a: 1 } }, /login must be the id of a login/]]) assert.match((await c.act("login-choose", { level: "project", project: "web", ...body })).text, why);
+  assert.ok((await c.act("login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-x" })).json().summary.some((l) => /^No machine that runs now says it has gpt-x/.test(l)));
+
+  const before = [read(paths.triggersPath), read(paths.projectsFile)];
+  for (const body of [{ provider: "nobody", login: "a" }, { provider: "openai", login: "../a" }, { provider: "openai", login: { a: 1 } }, { provider: "openai", login: "a", level: "host" }, { provider: "openai", login: "a", project: "nope" }]) assert.equal((await c.act("login-choose", { level: "project", project: "web", ...body })).status, 400, JSON.stringify(body));
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+test("a machine's logins are changed by its own worker, as a person confirmed it, and by nobody else (#1605)", async () => {
+  const { paths } = deployment();
+  const plan = { connection: "gpt-b", provider: "openai", adapter: "openai-chatgpt", from: "built-in", after: { name: "Home of Ada", plan: null }, defaultNow: "gpt-a", alsoOn: [], rewrites: true };
+  const planned = (got) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: got });
+  const uses = { connection: "gpt-b", provider: "openai", uses: [{ kind: "project", name: "web" }], usesMore: 0, unread: [] };
+  const asks = elsewhereFake({
+    "auth-add:plan": () => planned(plan), "auth-add:apply": { state: "applied", reason: "ready" },
+    "auth-remove:plan": () => ({ state: "refused", reason: "login-in-use", plan: uses }),
+    "auth-edit:plan": () => ({ state: "refused", reason: "unsupported", version: "5.8.1" }),
+    "auth-next:plan": () => planned({ provider: "openai", before: null, after: ["gpt-a", "gpt-b"], away: [], rewrites: false }), "auth-next:apply": { state: "refused", reason: "plan-stale" },
+    "auth-default:plan": (req) => planned({ connection: req.input.connection === "gpt-b" ? "somebody-else" : req.input.connection, provider: "openai", defaultNow: null, state: "connected", rewrites: false }),
+  });
+  const c = await start({ paths, a: { hostRequests: asks } });
+  const added = await c.both("host-auth-add", { host: "mini1", connection: "gpt-b", provider: "openai", name: "Home of Ada", plan: "" });
+  assert.equal(added.confirm.status, 200, added.confirm.text);
+  assert.deepEqual(asks.asked.map((r) => [r.host, r.op, r.phase, r.input, r.expected ?? null]), [["mini1", "auth-add", "plan", { connection: "gpt-b", provider: "openai", name: "Home of Ada" }, null], ["mini1", "auth-add", "apply", { connection: "gpt-b", provider: "openai", name: "Home of Ada" }, HOST_DIGEST]]);
+  assert.ok(added.preview.summary.some((l) => /gpt-a stays the default/.test(l)) && added.preview.summary.some((l) => /refuses it whole/.test(l)), added.preview.summary.join("\n"));
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target], ["host-auth-add", "mini1/gpt-b"]);
+  assert.doesNotMatch(JSON.stringify(row), /Ada/, "the audit holds no name a person typed");
+  assert.match((await c.act("host-auth-remove", { host: "mini1", connection: "gpt-b" })).json().error, /gpt-b is used by project web/);
+  assert.match((await c.act("host-auth-edit", { host: "mini1", connection: "gpt-b", name: "" })).json().error, /5\.8\.1/);
+  assert.deepEqual(asks.asked.at(-1).input, { connection: "gpt-b", name: null }, "an empty name takes it away");
+  assert.equal((await c.act("host-auth-default", { host: "mini1", connection: "gpt-b" })).status, 409, "a plan of another login");
+  const moved = (await c.act("host-auth-default", { host: "mini1", connection: "gpt-c" })).json();
+  assert.deepEqual([moved.danger, moved.summary.some((l) => /An API key pays for that work today/.test(l))], [true, true], JSON.stringify(moved));
+  assert.equal((await c.act("host-auth-next", { host: "mini1", provider: "openai", logins: ["gpt-a", "gpt-b"], terms: true })).status, 200);
+  const list = await c.both("host-auth-next", { host: "mini1", provider: "openai", logins: "gpt-a, gpt-b", terms: "true" });
+  assert.deepEqual([list.preview.danger, asks.asked.at(-1).input], [true, { provider: "openai", logins: ["gpt-a", "gpt-b"], terms: true }]);
+  assert.match(list.confirm.json().error, /changed meanwhile/);
+
+  const count = asks.asked.length;
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const body of [{ connection: "../x" }, { host: "a b" }, { provider: "nobody" }, { terms: "yes" }]) assert.equal((await c.act("host-auth-add", { host: "mini1", connection: "gpt-c", provider: "openai", ...body })).status, 400, JSON.stringify(body));
+  for (const terms of ["yes", "false", 1, "1"]) assert.equal((await c.act("host-auth-next", { host: "mini1", provider: "openai", logins: "gpt-a gpt-b", terms })).status, 400, `only a tick is a person's word: ${JSON.stringify(terms)}`);
+  assert.equal(asks.asked.length, count);
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const name of LOGIN_ACTION_NAMES) {
+    assert.equal((await c.act(name, { host: "mini1", connection: "gpt-b", provider: "openai", logins: "", level: "project", project: "web", login: "gpt-b" }, agent)).status, 403, name);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), name);
+    assert.equal(actionAgentPolicy(name).mode, "person", name);
+  }
+  assert.equal(asks.asked.length, count, "nothing of these reached a machine");
 });
 
 test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {

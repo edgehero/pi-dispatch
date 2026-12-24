@@ -330,7 +330,8 @@ import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
 import { finishLoginPin, keepLoginPin } from "./login-pins.mjs";
-import { makeKeptLogins, makeLoginDeps } from "./login-runs.mjs";
+import { makeKeptLogins, makeLoginDeps, makeSourceOf } from "./login-runs.mjs";
+import { wireLoginOperations } from "./login-wiring.mjs";
 
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
@@ -5775,6 +5776,15 @@ export async function startWorker(
 							try { await q.resume(); } finally { await q.close().catch(() => {}); }
 						}
 					},
+				}),
+				// Issue #1605: a person's changes to this host's logins, in its own connections file, read again at every use.
+				hostLogins: wireLoginOperations({
+					config, redis, auth: subscriptions?.auth ?? null, queues: everyJobQueue, now: () => Number(now()),
+					sourceOf: makeSourceOf({ approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo }),
+					fleet: () => readLiveHosts(redis, { now, prune: false }),
+					lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
+					// What this machine keeps is on its row and in its published status, for the machines that place work by it.
+					changed: async () => { await keptLogins.read(); await Promise.all([registry.publish(), publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime)]); },
 				}),
 				// Issue #1416: everyone's egress lists in this deployment folder, and its proxies told to read them.
 				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }) }),

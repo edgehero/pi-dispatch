@@ -1,0 +1,70 @@
+/**
+ * A change of a host's logins in a person's words (issue #1605): what a plan would do, and why one was refused, the same for the
+ * console and for `pi-dispatch auth`. `host` is the machine's name. The words say who pays, since that is what these change.
+ */
+import { subscriptionRoute } from "./subscription-routes.mjs";
+
+const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+const planOf = (provider) => subscriptionRoute(provider).name ?? provider;
+const REWRITES = "The connections file becomes version 2: a worker or console from before this release refuses it whole, and with it every subscription on this machine";
+const JOBS_STAY = "Jobs that already started keep the login they are on";
+const textLine = (word, before, after) => (before === after ? [] : [after === null ? `Its ${word} is taken away` : `Its ${word} becomes ${after}`]);
+
+/** The lines of a plan that would change something. */
+export function loginPlanLines(op, plan, { host }) {
+	const about = op === "auth-next" ? planOf(plan.provider) : `${plan.connection} (${planOf(plan.provider)})`;
+	const more = plan.rewrites ? [REWRITES] : [];
+	switch (op) {
+		case "auth-add": return [
+			`Add ${about} on ${host}, signed out`,
+			...textLine("name", null, plan.after.name), ...textLine("plan", null, plan.after.plan),
+			...(plan.from === "login" ? ["It signs in the way this machine's other login of that provider does"] : plan.from === "staged" ? [`It signs in with ${plan.adapter}, the reviewed package staged on this machine`] : []),
+			plan.defaultNow === null ? "No work uses it yet: choose it for a project or an automation, or make it the default" : `No work uses it yet: ${plan.defaultNow} stays the default`,
+			...(plan.alsoOn === null ? ["Whether another machine has a login of this id could not be read"] : plan.alsoOn.length > 0 ? [`${listed(plan.alsoOn)} ${plan.alsoOn.length === 1 ? "has" : "have"} a login of this id too: work that chooses it runs on either, so sign both in to the same account`] : []),
+			...more,
+		];
+		case "auth-edit": return [`Change what people read of ${about} on ${host}`, ...textLine("name", plan.before.name, plan.after.name), ...textLine("plan", plan.before.plan, plan.after.plan), "No job changes login by it", ...more];
+		case "auth-default": return [
+			`Make ${about} the default on ${host}`,
+			plan.defaultNow === null ? `Work that chose no login runs on it from now on. An API key pays for that work today` : `Work that chose no login runs on it from now on, and not on ${plan.defaultNow}`,
+			...(plan.state === "connected" ? [] : ["It is not signed in, so that work waits or is refused until it is"]),
+			JOBS_STAY, ...more,
+		];
+		case "auth-next": return [
+			...(plan.after === null
+				? [`Take away the list of next logins of ${about} on ${host}`, "A job whose login is at its limit waits for it again"]
+				: [`New jobs on ${host} go on with the next login of ${about}, in this order: ${listed(plan.after)}`, "They do when the login they would run on is one of these and is at its plan's limit", "You say that you read the terms of these plans and that they allow it. A provider may close accounts that are used to get past a limit"]),
+			...(plan.away.length > 0 ? [`${listed(plan.away)} ${plan.away.length === 1 ? "is" : "are"} another machine's: a job that goes on with ${plan.away.length === 1 ? "it" : "one of them"} runs there`] : []),
+			JOBS_STAY, ...more,
+		];
+		case "auth-remove": return [`Take ${about} off ${host}`, "Nothing names it. To use it again, add it and sign it in", ...more];
+		default: return [];
+	}
+}
+
+const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, job: (name) => `job ${name}`, machine: (name) => `the default or the list on ${name}` };
+const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", machines: "the other machines" };
+
+/** What uses a login, in one sentence, from a refused removal's plan. */
+export const loginUsesLine = (plan) => listed([...(plan?.uses ?? []).map(({ kind, name }) => USE[kind]?.(name) ?? name), ...(plan?.usesMore > 0 ? [`${plan.usesMore} more`] : [])]);
+
+/** Why a change was refused, or null for a reason that is not one of these. */
+export function loginReasonWords(reason, { host, connection = null, plan = null } = {}) {
+	const it = connection ?? "the login";
+	return {
+		"login-exists": `${host} already has a login called ${it}. Give the new one another id.`,
+		"login-name-taken": "Another login on this machine has that name. Choose another one.",
+		"login-file-full": `The connections file on ${host} holds as much as it can. Remove a login first.`,
+		"login-file-invalid": `The connections file on ${host} is not one the worker takes, so nothing is written over it. Repair it there: pi-dispatch doctor says what is wrong.`,
+		"login-file-unsafe": `The connections file on ${host} is a link, is open to others, or belongs to another account, so it is not written. Make it the worker's own closed file.`,
+		"login-package-missing": `${host} has no reviewed Claude package to sign in with. Stage one there (docs/subscription-auth.md) and add the login again.`,
+		"login-package-unclear": `${host} has more than one reviewed Claude package, so which one is meant is not known. Keep one, or write the login in the file by hand.`,
+		"login-client-missing": "Say which Google client signs it in: pi, or a login of this machine whose client it takes. A client of your own that no login uses yet is written in the file by hand.",
+		"login-terms-missing": "Read the terms first, and say that you did and that they allow it.",
+		"login-in-use": plan ? `${it} is used by ${loginUsesLine(plan)}. Give that work another login first.` : `${it} is used.`,
+		"login-use-unread": `Whether ${it} is still used is not known: ${listed((plan?.unread ?? []).map((word) => UNREAD[word])) || "something"} could not be read. Nothing was removed.`,
+		"login-signed-in": `${it} is not signed out on ${host}. Sign it out first, so that its credentials go too.`,
+		"auth-connection-unknown": `${host}'s connections file has no such login.`,
+		"auth-other-host": `${it} belongs to another machine. Change it there.`,
+	}[reason] ?? null;
+}

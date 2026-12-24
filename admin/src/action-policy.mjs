@@ -285,6 +285,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-auth-logout": rule("person", "Signing a subscription out stops the jobs that need it; only a person decides it."),
   "host-auth-usage": rule("person", "Reading a subscription's usage on its host is asked by a person, from its page."),
   "host-auth-trial": rule("person", "Authorizing a quota trial lets a paid pickup through; only a person grants it."),
+  // Issue #1605: whose plan pays for work. An agent that could change one could spend another account's limit, or a person's money.
+  "host-auth-add": rule("person", "A login is added to a machine by a person, who signs it in."),
+  "host-auth-edit": rule("person", "What a login is called is a person's to say, so nobody else can make one look like another."),
+  "host-auth-default": rule("person", "The default login decides which plan pays for work that chose none; only a person sets it."),
+  "host-auth-next": rule("person", "Going on with another login at a limit needs a person who read those plans' terms."),
+  "host-auth-remove": rule("person", "Removing a login stops the work that would use it; only a person does it."),
+  "login-choose": rule("person", "Which login work runs on decides which plan pays; only a person chooses it."),
   // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.
   "host-mcp-login": rule("person", "Signing in to an MCP server gives jobs the use of a person's account; only a person does it."),
   "host-mcp-logout": rule("person", "Signing out of an MCP server stops the jobs that need it; only a person decides it."),

@@ -100,6 +100,8 @@
     "./egress-allowlist": "./src/egress-allowlist.mjs",
     "./egress-names": "./src/egress-names.mjs",
     "./login-choice": "./src/login-choice.mjs",
+    "./login-contract": "./src/login-contract.mjs",
+    "./login-words": "./src/login-words.mjs",
     "./login-pins": "./src/login-pins.mjs",
     "./egress-refusals": "./src/egress-refusals.mjs",
     "./egress": "./src/egress.mjs",

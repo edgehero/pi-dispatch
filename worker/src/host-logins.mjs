@@ -1,0 +1,119 @@
+/**
+ * A person's changes to the logins of this host (issue #1605, `INT-HOST-REQUESTS`, `REQ-WORK-LOGINS`): add one, its name and plan,
+ * which one is a provider's default, the list of next logins, and taking one away. Asked from the console and done by the worker
+ * whose file it is, or by `pi-dispatch auth` on that machine: the same plan and the same apply for both.
+ *
+ * Each is a plan and an apply bound to the plan's digest, which holds every byte of the file, so what a person confirms is what is
+ * written. An apply plans again under the deployment's setup lock. The worker reads the file at each use, so it needs no restart.
+ *
+ * THESE DECIDE WHO PAYS, so none happens by itself: adding a login makes it nobody's default, and taking one away is refused while
+ * anything names it, or while something that could was not read. No credential is in an input, a plan, a result or a log line: a
+ * Claude login takes the reviewed package this host has, a Google one pi's client or the client of a login this host already has.
+ */
+import { createHash } from "node:crypto";
+import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
+import { HOST_LOGIN_OPERATIONS, LOGIN_USES_LISTED } from "./login-contract.mjs";
+import { editLogins, loginFileDigest, readLoginFile, writeLoginFile } from "./login-file.mjs";
+import { AUTH_STATES } from "./setup-contract.mjs";
+
+const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
+const GOOGLE = "google-ai-ultra";
+
+/**
+ * `path` is the connections file (null where this host is set up for none), `stagedAdapters()` the reviewed packages staged here,
+ * each `{ adapter, root, digest }`, `stateOf(id)` a login's sign-in as this host's status says it, `usesOf` login-uses.mjs',
+ * `alsoOn(id)` the other machines that keep a login of that id, `changed()` publishes what this host keeps after a write.
+ */
+export function makeLoginOperations({ host, path = null, stagedAdapters = () => [], stateOf = async () => "unknown", usesOf, alsoOn = async () => null, lock, changed = async () => {}, fs, uid }) {
+	const io = { ...(fs ? { fs } : {}), ...(uid === undefined ? {} : { uid }) };
+
+	/** The row a new login of `provider` gets, or what is missing for one. */
+	function rowFor(input, rows) {
+		const base = { id: input.connection, provider: input.provider };
+		const mine = rows.filter((row) => row.provider === input.provider && row.ownerHost === host);
+		if (input.provider === GOOGLE) {
+			if (input.terms !== true) return refused("login-terms-missing");
+			if (input.client === undefined) return refused("login-client-missing");
+			const like = input.client === "pi" ? null : mine.find((row) => row.id === input.client);
+			if (like === undefined) return refused("login-client-missing");
+			return { row: { ...base, adapter: GOOGLE, ownerHost: host, client: like === null ? "pi" : like.client, acceptsGoogleUnpaidServicesTerms: true }, from: like === null ? "built-in" : "login" };
+		}
+		const own = Object.keys(COMMUNITY_AUTH_ADAPTERS).find((name) => COMMUNITY_AUTH_ADAPTERS[name].provider === input.provider && !COMMUNITY_AUTH_ADAPTERS[name].community);
+		if (own !== undefined) return { row: { ...base, adapter: own, ownerHost: host }, from: "built-in" };
+		// A package: the one this host's logins of the provider use, else the one reviewed package staged here. Two are no answer.
+		const packages = (list) => [...new Map(list.map((one) => [`${one.adapter} ${one.root} ${one.digest}`, { adapter: one.adapter, root: one.root, digest: one.digest }])).values()];
+		const used = packages(mine);
+		const found = used.length > 0 ? used : packages(stagedAdapters().filter((one) => COMMUNITY_AUTH_ADAPTERS[one.adapter]?.provider === input.provider));
+		if (found.length !== 1) return refused(found.length === 0 ? "login-package-missing" : "login-package-unclear");
+		return { row: { ...base, adapter: found[0].adapter, ownerHost: host, root: found[0].root, digest: found[0].digest }, from: used.length > 0 ? "login" : "staged" };
+	}
+
+	const text = (row) => ({ name: row.name ?? null, plan: row.plan ?? null });
+	const signIn = async (id) => { const state = await stateOf(id); return AUTH_STATES.includes(state) ? state : "unknown"; };
+
+	/** `{ edit, plan }` for the operation, a refusal, or nothing to do. */
+	async function asked(op, input, read) {
+		const rows = read.parsed.connections;
+		if (op === "auth-next") {
+			const list = read.parsed.next?.[input.provider]?.logins ?? null;
+			const away = input.logins.filter((id) => rows.some((row) => row.id === id && row.ownerHost !== host));
+			return { edit: { op: "next", provider: input.provider, logins: input.logins, terms: input.terms }, plan: { provider: input.provider, before: list, after: input.logins.length === 0 ? null : input.logins, away } };
+		}
+		if (op === "auth-add") {
+			const got = rowFor(input, read.doc.connections);
+			if (got.state === "refused") return got;
+			const { row } = got;
+			return { edit: { op: "add", row, name: input.name, plan: input.plan }, plan: { connection: row.id, provider: row.provider, adapter: row.adapter, from: got.from, after: { name: input.name ?? null, plan: input.plan ?? null }, defaultNow: read.parsed.bindings[row.provider] ?? null, alsoOn: await alsoOn({ provider: row.provider, id: row.id }) } };
+		}
+		const row = rows.find((one) => one.id === input.connection);
+		if (!row) return refused("auth-connection-unknown");
+		if (row.ownerHost !== host) return refused("auth-other-host");
+		const base = { connection: row.id, provider: row.provider };
+		if (op === "auth-edit") return { edit: { op: "edit", id: row.id, name: input.name, plan: input.plan }, plan: { ...base, before: text(row), after: { name: input.name === undefined ? row.name ?? null : input.name, plan: input.plan === undefined ? row.plan ?? null : input.plan } } };
+		if (op === "auth-default") return { edit: { op: "default", id: row.id }, plan: { ...base, defaultNow: read.parsed.bindings[row.provider] ?? null, state: await signIn(row.id) } };
+		// auth-remove
+		const { uses, unread } = await usesOf({ provider: row.provider, id: row.id }, read.parsed);
+		if (uses.length > 0 || unread.length > 0) return refused(uses.length > 0 ? "login-in-use" : "login-use-unread", { plan: { ...base, uses: uses.slice(0, LOGIN_USES_LISTED), usesMore: Math.max(0, uses.length - LOGIN_USES_LISTED), unread } });
+		// Its credential goes with its sign-out, which tells the provider too: a row taken away over it would leave it lying here.
+		const state = await signIn(row.id);
+		if (state !== "disconnected") return refused("login-signed-in");
+		return { edit: { op: "remove", id: row.id }, plan: { ...base, uses: [], usesMore: 0, unread: [] } };
+	}
+
+	async function planned(op, input) {
+		if (!HOST_LOGIN_OPERATIONS.includes(op)) return refused("unsupported");
+		if (path === null) return refused("auth-unconfigured");
+		const read = readLoginFile(path, io);
+		if (read.refusal) return refused(read.refusal);
+		let got;
+		try { got = await asked(op, input, read); } catch { return refused("unavailable"); }
+		if (got.state === "refused") return got;
+		const edited = editLogins(read.doc, got.edit);
+		if (edited.refusal) return refused(edited.refusal);
+		if (edited.unchanged) return { state: "unchanged", reason: "ready", plan: { ...got.plan, rewrites: false } };
+		const plan = { ...got.plan, rewrites: edited.rewrites };
+		return { read, doc: edited.doc, plan, digest: hash({ op, host, input, file: loginFileDigest(read), doc: edited.doc, plan }) };
+	}
+
+	return {
+		async plan(op, input) {
+			const got = await planned(op, input);
+			return got.digest === undefined ? got : { state: "planned", reason: "ready", digest: got.digest, plan: got.plan };
+		},
+		async apply(op, input, expected) {
+			const held = lock();
+			if (held?.refusal) return refused(held.refusal);
+			let done;
+			try {
+				const got = await planned(op, input);
+				if (got.digest === undefined) return got;
+				if (got.digest !== expected) return refused("plan-stale");
+				done = { ...writeLoginFile(path, got.read, got.doc, io), plan: got.plan };
+			} finally { held?.release?.(); }
+			if (done.state !== "applied") return refused(done.reason);
+			await Promise.resolve().then(changed).catch(() => {});
+			return { ...done, effects: ["write-logins"] };
+		},
+	};
+}

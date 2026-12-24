@@ -1,0 +1,76 @@
+/**
+ * Which login a project's or an automation's work runs on (`logins` in projects.json, `run.logins` in triggers.json), planned and
+ * not written (issue #1605, REQ-WORK-LOGINS): one provider at a time, chosen by the login's id or taken away. The file is judged by
+ * its own loader. It decides who pays, so it is a person's alone: no tool plans one (`action-policy.mjs`).
+ */
+import * as nodeFs from "node:fs";
+import { LOGIN_ID_RE, storedLogins } from "@edgehero/pi-dispatch/login-choice";
+import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
+import { confirmOf, triggerEntryDigest } from "./trigger-edit-core.mjs";
+import { projectAt, projectPlan, projectsPlanned, triggerToMark } from "./write-plans.mjs";
+
+const planName = (provider) => subscriptionRoute(provider).name;
+
+/** What a form asks, `{ provider, login }` with null for no choice, or a refusal. */
+export function loginChoiceOf({ provider, login }) {
+  if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return { refusal: `provider must be one of ${SUBSCRIPTION_ROUTE_PROVIDERS.join(", ")}. Nothing was changed.`, status: 400 };
+  if (login === "" || login === null) return { provider, login: null };
+  if (typeof login !== "string" || !LOGIN_ID_RE.test(login)) return { refusal: "login must be the id of a login, or empty for no choice. Nothing was changed.", status: 400 };
+  return { provider, login };
+}
+
+/** `held` with the choice made, or null where it is so already. */
+function chosen(held, { provider, login }) {
+  const before = held?.[provider] ?? null;
+  if (before === login) return null;
+  const { [provider]: _was, ...others } = held ?? {};
+  return { before, logins: storedLogins(login === null ? others : { ...others, [provider]: login }) };
+}
+
+const same = (whose, { provider, login }) => ({ unchanged: login === null ? `${whose} chooses no ${planName(provider)} login; nothing was changed` : `${whose} runs on ${login} already; nothing was changed` });
+const title = (whose, { provider, login }) => (login === null ? `Take away the ${planName(provider)} login ${whose} chose` : `Run ${whose} on ${login}`);
+const said = (jobs, { provider, login }, behind) => [
+  login === null ? `${jobs} use ${behind} for ${planName(provider)} again` : `${jobs} run on ${login}, and its plan pays, where they use ${planName(provider)}. No other login and no API key takes its place: where it cannot be used they wait or are refused`,
+  "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+];
+
+/** Plan project `params.id`'s choice: `{ plan }`, `{ unchanged }` or `{ refusal }`. */
+export function planProjectLogin({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const { cur } = at;
+  const edit = chosen(cur.logins, params);
+  if (edit === null) return same(cur.id, params);
+  const { logins: _was, ...kept } = cur;
+  const mutate = (rows) => rows.map((p) => (p.id === cur.id ? { ...kept, ...(edit.logins ? { logins: edit.logins } : {}) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned, fs, title: title(cur.id, params),
+    message: [...said(`The jobs of ${cur.id}`, params, "their machine's default login, or an API key where it has none,"), "An automation that chose a login of its own keeps it"].join("\n"),
+    extra: { level: "project", project: cur.id, provider: params.provider, login: params.login, before: edit.before },
+  });
+}
+
+/** Plan automation `params.index`'s own choice, which wins over its project's. */
+export function planTriggerLogin({ params, paths, fs = nodeFs }) {
+  const { index, pageDigest } = params;
+  const found = triggerToMark({ index, pageDigest, paths, surface: "console", fs });
+  if (found.refusal) return found;
+  const { entry, row, expect } = found;
+  const edit = chosen(entry.run?.logins, params);
+  if (edit === null) return same(row, params);
+  const marked = (t) => {
+    const { logins: _was, ...run } = t.run ?? {};
+    return { ...t, run: edit.logins ? { ...run, logins: edit.logins } : run };
+  };
+  return {
+    plan: {
+      level: "automation", index, row, provider: params.provider, login: params.login, before: edit.before,
+      after: triggerEntryDigest(marked(entry)),
+      mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
+      target: paths.triggersPath, expect,
+      ...confirmOf(title(row, params), said(`The jobs of ${row}`, params, "their project's login, or their machine's default,").join("\n")),
+    },
+  };
+}
