@@ -48,7 +48,14 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 			w.valkey = { password: opts.env.VALKEY_PASSWORD, image: args.find((a) => a.includes("valkey/valkey:")), labels: { [DEPLOYMENT_LABEL]: dir }, binds: next, running: !next.some(([ip]) => busy.includes(ip)), id: `c${calls.length}` };
 			return { code: w.valkey.running ? 0 : 125, stdout: "" };
 		}
-		if (what === "restart") { const up = !publishes().some(([ip]) => busy.includes(ip)); w.valkey.running = up; return { code: up ? 0 : 1, stdout: "" }; }
+		if (what === "daemon-reload") w.onReload?.();
+		if (what === "restart") {
+			// Podman reads the unit's own file at this start: the last line of it, a space or a tab in front of one or not.
+			w.valkey.password = readFileSync(join(dir, ".config", "pi-dispatch", "valkey.env"), "utf8").split("\n").map((l) => l.trimStart()).filter((l) => l.startsWith("VALKEY_PASSWORD=")).at(-1)?.slice(16) ?? "";
+			w.valkey.binds = publishes();
+			w.valkey.running = !w.valkey.binds.some(([ip]) => busy.includes(ip));
+			return { code: w.valkey.running ? 0 : 1, stdout: "" };
+		}
 		if (what === "exec") return { code: w.valkey?.running ? 0 : 1, stdout: "" };
 		return { code: 0, stdout: "" };
 	};
@@ -239,6 +246,32 @@ test("the Quadlet Valkey starts with a file of its own: where that has another p
 	const got = await w.finish();
 	assert.deepEqual([got.state, got.listen, w.unit()], ["back", null, unit]);
 	assert.match(got.why, /is not the one Valkey's unit starts with: run `pi-dispatch service install --force`$/);
+});
+
+test("the Quadlet Valkey that comes up without a password after all is closed again, and no such end is applied", async () => {
+	const unit = template.replace("127.0.0.1:6379:6379", "127.0.0.1:6400:6379");
+	const file = (w) => join(w.dir, ".config", "pi-dispatch", "valkey.env");
+	const cut = (w) => writeFileSync(join(w.dir, VALKEY_LISTEN_JOURNAL), JSON.stringify({ v: 1, lock: "", carrier: "podman", port: 6400, from: null, to: LAN, image: null }), { mode: 0o600 });
+	// The file is emptied between the look at it and the start.
+	const w = world({ platform: "linux", unit });
+	cut(w);
+	w.onReload = () => writeFileSync(file(w), "");
+	const got = await w.finish();
+	assert.deepEqual([got.state, got.listen, w.unit(), w.valkey.binds], ["back", null, unit, [["127.0.0.1", "6400"]]]);
+	// The same in the change itself, which nothing had cut.
+	const asked = world({ platform: "linux", unit });
+	asked.onReload = () => writeFileSync(file(asked), "");
+	assert.notEqual((await asked.change(LAN)).state, "applied");
+	assert.deepEqual(asked.valkey.binds, [["127.0.0.1", "6400"]]);
+	// A later line that only Podman read is read here too, and starts nothing on the address.
+	for (const lead of [" ", "\t"]) {
+		const odd = world({ platform: "linux", unit });
+		writeFileSync(file(odd), `VALKEY_PASSWORD=${PASSWORD}\n${lead}VALKEY_PASSWORD=\n`);
+		assert.equal((await odd.ask("plan", LAN)).reason, "valkey-no-password");
+	}
+	const good = world({ platform: "linux", unit });
+	cut(good);
+	assert.deepEqual([(await good.finish()).state, good.valkey.binds.length], ["applied", 2]);
 });
 
 test("a change that ended between its lock and its journal is not in the way of the next one", async () => {

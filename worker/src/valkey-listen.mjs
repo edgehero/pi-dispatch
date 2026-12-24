@@ -94,7 +94,7 @@ export async function planValkeyListen({ value, unset }, ctx) {
 /** Whether the Quadlet Valkey would start with another password than this one: it reads a file of its own (`valkeyEnvPath`), by the last line of it. */
 function startsWithAnother(carrier, password, { fs, home }) {
 	if (carrier !== "podman") return false;
-	try { return [...String(fs.readFileSync(valkeyEnvPath(home), "utf8")).matchAll(new RegExp(`^${VALKEY_PASSWORD_KEY}=(.*)$`, "gm"))].at(-1)?.[1] !== password; } catch { return true; }
+	try { return [...String(fs.readFileSync(valkeyEnvPath(home), "utf8")).matchAll(new RegExp(`^[ \\t]*${VALKEY_PASSWORD_KEY}=(.*)$`, "gm"))].at(-1)?.[1] !== password; } catch { return true; }
 }
 /** Why no address may be given to the Valkey this starts, or null: its password, as it is now, by the one rule. */
 const passwordProblem = (j, password, ctx) => {
@@ -163,7 +163,12 @@ async function standsAt(j, listen, password, ctx) {
 	if (j.carrier === "podman") {
 		if (!unitSays(j, listen, password, ctx)) return false;
 		// Asked again even where the file was right already: whether the one that runs was made from it is not told.
-		return (await run("systemctl", ["--user", "daemon-reload"])).code === 0 && (await run("systemctl", ["--user", "restart", UNIT])).code === 0 && (await answers());
+		if ((await run("systemctl", ["--user", "daemon-reload"])).code !== 0 || (await run("systemctl", ["--user", "restart", UNIT])).code !== 0 || !(await answers())) return false;
+		if (listen === null) return true;
+		// The unit starts with a file of its own, read again at this very start: what runs is asked, not that file. One without a good
+		// password is no answer, so the caller closes the address.
+		const started = await run("podman", ["container", "inspect", NAME]);
+		return started.code === 0 && guarded(JSON.parse(started.stdout)[0]);
 	}
 	const seen = await run("docker", ["container", "inspect", NAME]);
 	if (seen.code === 0) {
