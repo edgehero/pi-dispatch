@@ -756,7 +756,13 @@ const PAGE_UNREAD = Object.freeze({
   system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || systemUnread(d.snapshot),
   // Issue #1361: Machines draws the line and doctor's counts; Jobs the queues, the held, delayed and failed jobs and the
   // schedules, and says of each that it was not read ("The held jobs could not be read.").
-  fleet: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0,
+  // Who changes and the upgrade are an operator's line there; a viewer's page says nothing of a read that failed.
+  fleet: (d, operator) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || (operator && (d.changes?.unread === true || d.fleetUpgrade?.unread === true)),
+  // The pages that change the fleet, each by what it says it could not read: what is bound and whether an upgrade is open, Valkey's
+  // address, and of the upgrade its record, then the runs it left over, or, where one may be started, who else changes.
+  "host-retire": (d) => d.leaving?.unread === true || d.fleetUpgrade?.unread === true,
+  "host-add": (d) => d.valkeyAt?.unread === true,
+  upgrade: (d) => d.fleetUpgrade?.unread === true || d.fleetUpgrade?.left?.unread === true || d.fleetUpgrade?.left?.short === true || (mayStartUpgrade(d) && d.changes?.unread === true),
   jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || pausesNotRead(d),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
   // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
@@ -888,6 +894,9 @@ const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === 
  */
 const systemUnread = (s) => residentsUnread(s) || Boolean(s?.pauseWindows?.unreadable) || Boolean(s?.scopedLimits?.unreadable) || Boolean(s?.dollars?.unreachable) || (Number.isInteger(s?.settings?.overlay?.softHoldPct) && s.softHoldToday === null);
 
+/** Upgrade offers a start, the one place it draws the machines' rows: none is open, and its record is one this console reads. */
+const mayStartUpgrade = (d) => d.fleetUpgrade !== undefined && d.fleetUpgrade?.unread !== true && d.fleetUpgrade?.unreadable !== true && !["running", "stopped"].includes(d.fleetUpgrade?.record?.state);
+
 const PAGE_PARTS = Object.freeze({
   // Issue #1356: the running jobs are Running's (the System page's) and the timeline's (the Timeline page's) now; the
   // overview's headline counts them as a floor or not known, which is no read it says failed.
@@ -904,6 +913,9 @@ const PAGE_PARTS = Object.freeze({
   fleet: ["registry"],
   jobs: ["registry", "active"],
   host: ["registry", "active"],
+  "host-retire": ["registry"],
+  "host-add": ["registry"],
+  upgrade: ["registry"],
   setup: ["registry"],
   parked: ["parked", "registry"],
   run: [],
@@ -936,15 +948,19 @@ const refusedRunOf = (data) => {
  *   - host: where its row is one that read did not reach, or it has no row and that read did not read it or may
  *     not have (`hostPartCase`). A host whose row was read is drawn as read now, and one the read names as none of
  *     the rows it missed has gone: neither page says anything of another host's row.
+ *   - host-retire: as host. host-add: where the machine it waits for has no row that read reached. upgrade: where it offers a start.
  *   - run: where the host a refused run was on has no row that read reached.
  */
 function registryUnreadOn(page, data, s) {
   if (!s.queue?.fleetDegraded) return false;
+  if (page === "upgrade") return mayStartUpgrade(data);
+  if (page === "host-add" && typeof data.hostName !== "string") return false;
   if (s.queue.registryReadInPart !== true || ["overview", "fleet", "jobs"].includes(page)) return true;
   const rows = Array.isArray(s.hostBudgets) ? s.hostBudgets : [];
   const reached = (name) => rows.some((h) => h?.name === name && h.notRead !== true);
   if (page === "setup") return !rows.some((h) => h?.notRead !== true && beatFresh(h));
-  if (page === "host") {
+  if (page === "host-add") return !reached(data.hostName);
+  if (page === "host" || page === "host-retire") {
     // A row that read did not reach is drawn as last seen; with no row, the page says so only where this host's row
     // is one that read did not read, or may be (`hostPartCase`): a host it names as none of them has gone.
     const name = typeof data.hostName === "string" && data.hostName !== "" ? data.hostName : typeof data.host?.name === "string" ? data.host.name : null;

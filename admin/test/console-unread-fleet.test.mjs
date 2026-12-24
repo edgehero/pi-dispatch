@@ -330,7 +330,10 @@ const READ = Object.freeze({
   system: { snapshot: SNAP },
   "task-new": { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, newTask: { projects: [], project: null } },
   timeline: { snapshot: SNAP },
-  fleet: { snapshot: SNAP },
+  fleet: { snapshot: SNAP, changes: { changing: [], ended: [] }, fleetUpgrade: { record: null } },
+  "host-retire": { snapshot: SNAP, hostName: "build3", leaving: { live: true, bound: [] }, fleetUpgrade: { record: null } },
+  "host-add": { snapshot: SNAP, valkeyAt: { host: "10.0.0.5" } },
+  upgrade: { snapshot: SNAP, changes: { changing: [], ended: [] }, fleetUpgrade: { record: null } },
   setup: { snapshot: SNAP },
   parked: { snapshot: SNAP, answerer: { state: "ok", partial: false, rows: [] }, parkedChecks: {} },
   runs: { runsPage: { runs: [], next: null, mirror: "ok", truncated: false, examined: 0 }, runsWindow: { partial: false, floor: false } },
@@ -400,6 +403,20 @@ const MARKS = Object.freeze({
   fleet: [
     ["the waiting jobs", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
+    ["who is renamed or retired", { changes: { unread: true } }],
+    ["the upgrade", { fleetUpgrade: { unread: true } }],
+  ],
+  // Issue #1361: the pages that change the fleet.
+  "host-retire": [
+    ["what is bound", { leaving: { unread: true } }],
+    ["whether an upgrade is open", { fleetUpgrade: { unread: true } }],
+  ],
+  "host-add": [["where Valkey listens", { valkeyAt: { unread: true } }]],
+  upgrade: [
+    ["the upgrade", { fleetUpgrade: { unread: true } }],
+    ["the runs it left over", { fleetUpgrade: { record: { state: "done" }, left: { unread: true } } }],
+    ["some of the runs it left over", { fleetUpgrade: { record: { state: "ended" }, left: { runs: [], claimed: 0, short: true } } }],
+    ["who is renamed or retired, where one may be started", { fleetUpgrade: { record: null }, changes: { unread: true } }],
   ],
   // Issue #1136: the residents' Valkey reads, and a resident's own files on its host.
   residents: [
@@ -582,7 +599,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "jobs", "overview", "parked", "project-skills", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "host-add", "host-retire", "jobs", "overview", "parked", "project-skills", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

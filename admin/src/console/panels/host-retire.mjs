@@ -193,6 +193,6 @@ export function retireGone(view) {
   const left = list(got.bound).map(({ what, count }) => `${count} ${BOUND_WORDS[what][count === 1 ? 0 : 1]}`);
   return wfCard({
     title,
-    body: html`${says("attention", ui.mark("fix"), html`<b>${no.title}.</b> ${no.body}${left.length > 0 ? ` What is left: ${listed(left)}.` : null}`)}${note(`If ${name} is only switched off, leave it: it comes back under its own name. If it was leaving the fleet itself and stopped half way, run this in its deployment folder instead.`)}${operatorOf(view) ? ui.cmd(["npx", "pi-dispatch", "machine", "finish"]) : null}${list(got.cut).length > 0 ? note(html`Begun there and never ended: ${list(got.cut).slice(0, 5).map((id, i) => html`${i > 0 ? ", " : null}${runLink(id)}`)}. Look at what they did before you start them again.`) : null}${acts([jobs])}`,
+    body: html`${says("attention", ui.mark("fix"), html`<b>${no.title}.</b> ${no.body}${left.length > 0 ? ` What is left: ${listed(left)}.` : null}`)}${note(`If ${name} is only switched off, leave it: it comes back under its own name.`)}${note("If it was leaving the fleet and stopped half way, run this in its deployment folder instead.")}${operatorOf(view) ? ui.cmd(["npx", "pi-dispatch", "machine", "finish"]) : null}${list(got.cut).length > 0 ? note(html`Begun there and never ended: ${list(got.cut).slice(0, 5).map((id, i) => html`${i > 0 ? ", " : null}${runLink(id)}`)}. Look at what they did before you start them again.`) : null}${acts([jobs])}`,
   });
 }

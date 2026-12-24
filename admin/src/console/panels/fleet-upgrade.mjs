@@ -149,7 +149,7 @@ export function upgradeAfter(view) {
   if (r === null || upgradeIsOpen(got)) return wfCard({ title, body: html`${note("Jobs that were in line may be refused for want of a field the new release expects. They are listed here once it is over, to run again.")}${yours}` });
   const left = got.left ?? { unread: true };
   const runs = list(left.runs);
-  const byHand = r.machines.flatMap((m) => [...(m.notes.includes("console-by-hand") ? [`Restart the console on ${m.name}.`] : []), ...(m.notes.includes("receiver-by-hand") ? [`Upgrade the receiver on ${m.name}: it is not this deployment's service.`] : []), ...(m.notes.includes("doctor-silent") ? [`Doctor on ${m.name} did not answer: run it from its page.`] : [])]);
+  const byHand = r.machines.flatMap((m) => [...(m.notes.includes("console-by-hand") ? [`Restart the console on ${m.name}.`] : []), ...(m.notes.includes("receiver-by-hand") ? [`Upgrade the receiver on ${m.name}: it is not this deployment's service.`] : []), ...(m.notes.includes("doctor-silent") ? [`Doctor gave no result on ${m.name}: run it from its page.`] : [])]);
   const again = left.unread ? note("Which jobs were refused could not be read. This page looks again by itself.")
     : html`${runs.length === 0 ? says(null, ui.mark(left.short ? undefined : "ready"), html`<b>${left.short ? "No refused job was found, and not every run could be read." : "No job was refused for want of a field."}</b>`)
       : html`${says("attention", ui.mark("fix"), html`<b>${plural(runs.length, "job")} ${runs.length === 1 ? "was" : "were"} refused for want of a field.</b> ${runs.length === 1 ? "It" : "Each"} can run again, and spends then.`)}${note(html`${runs.slice(0, 5).map((id, i) => html`${i > 0 ? ", " : null}${runLink(id)}`)}${runs.length > 5 ? ` and ${runs.length - 5} more` : null}${left.short ? ". Not every run could be read, so there may be more." : null}`)}${acts([act(view, "fleet-upgrade-rerun", `Run ${runs.length === 1 ? "it" : "them"} again`, [], { kind: "paid", icon: "rerun" })])}`}${left.claimed > 0 ? note(`${plural(left.claimed, "job")} refused then ${left.claimed === 1 ? "was" : "were"} asked to run again already.`) : null}`;
@@ -169,6 +169,6 @@ export function upgradeBack(view) {
     return [linkHost(m.name), why === null ? `to ${m.from}` : why, why === null ? act(view, "fleet-upgrade-back", "Put it back", [["host", m.name]], { kind: "ghost", icon: "rerun" }) ?? "" : ""];
   });
   return wfCard({
-    title, body: html`${tableOf("Which machine can go back", ["Machine", "Back", { name: "Put it back" }], rows)}${note("Each gets the job image and exactly the packages it had. The preview asks the machine first: it refuses where a file was written that the old release cannot read, and names it.")}`,
+    title, body: html`${tableOf("Which machine can go back", ["Machine", "Back", { name: "Put it back" }], rows)}${note("Each gets the job image and exactly the packages it had.")}${note("The preview asks the machine first. It is refused where a file was written that the old release cannot read, and names it.")}`,
   });
 }

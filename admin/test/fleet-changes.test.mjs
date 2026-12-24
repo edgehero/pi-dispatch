@@ -11,6 +11,7 @@ import { makeGoneMachines } from "../src/gone-machines.mjs";
 import { ENDED_SHOWN_MS, makeFleetChangeReads, valkeyPlace } from "../src/console/fleet-changes-read.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { FLEET_DRAW } from "./helpers/fleet-goldens.mjs";
+import { dataUnread } from "../src/console/panels/common.mjs";
 import { upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
 import { retired, upgradeRead, upgradeRecord } from "./helpers/fleet-change-fixture.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
@@ -194,4 +195,22 @@ test("Fleet: a viewer sees that the fleet changes, with no link, no reason and n
 
 test("a machine that is gone: its page links an operator to its retirement", async () => {
   assert.match(await drawn("host-gone.operator"), /fleet\/host\/retire\?name=/);
+});
+
+test("the live pill: Not live only where the page says what it could not read", () => {
+  const rows = (names) => names.map((name) => ({ name, staleMs: 0 }));
+  const cut = (over = {}) => ({ hostBudgets: rows(["m1"]), queue: { fleetDegraded: "registry", registryReadInPart: true }, ...over });
+  // Add waits for one machine: the others' rows are none of its page's, and before it has a name nothing of the registry is.
+  assert.equal(dataUnread({ page: "host-add", snapshot: cut() }), false);
+  assert.equal(dataUnread({ page: "host-add", hostName: "m1", snapshot: cut() }), false);
+  assert.equal(dataUnread({ page: "host-add", hostName: "m2", snapshot: cut() }), true);
+  assert.equal(dataUnread({ page: "host-add", hostName: "m1", snapshot: cut({ hostBudgets: [], queue: { fleetDegraded: "registry" } }) }), true);
+  // Upgrade draws the machines' rows and who changes only where one may be started.
+  const at = (fleetUpgrade, over = {}) => dataUnread({ page: "upgrade", fleetUpgrade, snapshot: cut(), ...over });
+  assert.equal(at({ record: null }), true);
+  assert.equal(at({ record: { state: "running" } }, { changes: { unread: true } }), false);
+  assert.equal(at({ record: null, unreadable: true }), false);
+  // A viewer's Fleet says nothing of a read behind an operator's line.
+  const fleet = { page: "fleet", changes: { unread: true }, snapshot: { hostBudgets: [], queue: { fleetDegraded: null } } };
+  assert.deepEqual([dataUnread(fleet, "fleet", "operator"), dataUnread(fleet, "fleet", "viewer")], [true, false]);
 });
