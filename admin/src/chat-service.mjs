@@ -1208,20 +1208,21 @@ export async function fleetChatState({ residents, now = Date.now(), staleMs = 60
   const entry = { models: Array.isArray(fields.models) ? fields.models.slice(0, 8) : [], dayHoldUsd: typeof fields.dayHoldUsd === "string" ? fields.dayHoldUsd : null, worker: typeof fields.worker === "string" ? fields.worker : null };
   const read = await residents.read([name], { spendFor: [name] });
   const state = fleetChatStateOf(read?.residents?.[0] ?? null, name, now, staleMs);
-  return { ...state, ...(state.spend === undefined ? daySpendOf(read?.residents?.[0], fields.dayHoldMicros) : {}), entry };
+  return { ...state, ...daySpendOf(read?.residents?.[0], fields.dayHoldMicros), entry };
 }
 
 /**
- * Issue #1292: today's spend of a fleet chat that is not running (its header says it in every state), from the day's
- * ledger the same read holds (`readResidents`' `spend`), as the worker counts it in a status (`todayMicros`, settled and
- * held): `{ spend: { todayMicros, holdMicros } }`, `todayMicros` null where the ledger could not be read; nothing
- * without a hold. A running chat's spend is its status's own.
+ * Issue #1292: today's spend of the Assistant (its header says it in every state), from the day's ledger the same read
+ * holds (`readResidents`' `spend`): `{ spend: { todayMicros, heldMicros, holdMicros } }`, `todayMicros` what is settled and held
+ * together and `heldMicros` the part set aside, both null where the ledger could not be read; nothing without a hold. Issue #1364: a
+ * running one is read here too and not from its status, which has the two in one number: its container sets aside all that is left of
+ * the day when it starts, so that number is the whole hold whatever was used.
  */
 function daySpendOf(row, holdMicros) {
   if (!Number.isSafeInteger(holdMicros)) return {};
   const s = row?.spend;
   const known = s && !s.unreadable && !s.unknown && Number.isSafeInteger(s.settledMicros) && Number.isSafeInteger(s.heldMicros);
-  return { spend: { todayMicros: known ? s.settledMicros + s.heldMicros : null, holdMicros } };
+  return { spend: { todayMicros: known ? s.settledMicros + s.heldMicros : null, heldMicros: known ? s.heldMicros : null, holdMicros } };
 }
 
 function fleetChatStateOf(row, name, now, staleMs) {
@@ -1240,7 +1241,7 @@ function fleetChatStateOf(row, name, now, staleMs) {
   if (status.state === "refused" && status.reason === "provider-unconfigured") return { running: false, state: "no-login", name, reason: status.reason, sentence: "the Assistant has no model sign-in yet: add a key or sign in to a subscription on Setup" };
   if (status.state === "starting") return { running: false, state: "starting", name, sentence: "the Assistant's container is starting: write once it is ready" };
   if (status.state !== "running") return { running: false, state: status.state === "refused" ? "refused" : "stopped", name, reason: status.reason ?? null, sentence: `the Assistant is ${status.state}${status.reason ? ` (${status.reason})` : ""}` };
-  return { running: true, state: "running", name, ...(status.spend ? { spend: { todayMicros: status.spend.todayMicros ?? null, holdMicros: status.spend.holdMicros ?? null } } : {}) };
+  return { running: true, state: "running", name };
 }
 
 /** The operate-pi-dispatch skill's text, shipped beside the console's code (`admin/skills`), or null. */

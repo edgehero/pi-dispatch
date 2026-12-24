@@ -238,9 +238,11 @@ were. On `/chat` the same keys go to its box. At its head you choose where it st
 - **New** starts a new conversation, which stops an answer still coming. Close leaves a small button in the corner, with a
   count of the cards that wait for you across your conversations (none at zero).
 
-Under its name it says its state and today's money against its limit (*Ready · $0.42 of its $3.00 today*). A message sent
-beside a page carries that page (*About: Check an event*), which the Assistant reads first and which you can take away;
-your message stays as you typed it.
+Under its name it says its state and today's money against its limit (*Ready · up to $3.00 today*). While it runs, the
+rest of the day's money is set aside for it, and what it used since its container started is not settled yet; after a
+restart on the same day it says what it surely spent (*at least $0.42 of its $3.00 today*). A message sent beside a
+page carries that page (*About: Check an event*), which the Assistant reads first and which you can take away; your
+message stays as you typed it.
 
 On a window narrower than 1,440 px it waits as the small button until you open it, then opens over the page, and on a phone
 it takes the whole screen. While it stands beside the page, a page in two columns stands in one until the window is 1,700 px

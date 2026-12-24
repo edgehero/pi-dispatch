@@ -92,19 +92,21 @@ test("dispatch_residents keeps the Assistant's entry, marked, so the chat may re
   assert.deepEqual(await residentsForChat({ residents: { block: () => ({ entries: {} }), read: async () => ({ unreadable: "ETIMEDOUT" }) } }), { unreadable: "ETIMEDOUT" });
 });
 
-test("the Assistant's state carries today's spend against its hold in every state, from the day's ledger where it does not run", async () => {
+test("the Assistant's state carries today's spend against its hold in every state, from the day's ledger, with what is only set aside apart", async () => {
   const at = new Date(1_000_000).toISOString();
   const block = { entries: { "fleet-chat": { console: true, side: "model", dayHoldMicros: 3_000_000 } } };
   const state = (r) => fleetChatState({ residents: { block: () => block, read: async () => ({ residents: [r] }) }, now: 1_001_000 });
-  assert.deepEqual((await state({ status: null, paused: { kind: "person" }, spend: { day: "x", settledMicros: 1_000_000, heldMicros: 250_000 } })).spend, { todayMicros: 1_250_000, holdMicros: 3_000_000 });
-  assert.deepEqual((await state({ status: null, paused: null, spend: { day: "x", unreadable: "ETIMEDOUT" } })).spend, { todayMicros: null, holdMicros: 3_000_000 }, "a ledger not read is not known, never 0");
-  assert.deepEqual((await state({ status: { state: "running", at, spend: { todayMicros: 42, holdMicros: 3_000_000 } }, paused: null, spend: { day: "x", settledMicros: 9, heldMicros: 9 } })).spend, { todayMicros: 42, holdMicros: 3_000_000 }, "a running chat's spend is its status's own");
+  assert.deepEqual((await state({ status: null, paused: { kind: "person" }, spend: { day: "x", settledMicros: 1_000_000, heldMicros: 250_000 } })).spend, { todayMicros: 1_250_000, heldMicros: 250_000, holdMicros: 3_000_000 });
+  assert.deepEqual((await state({ status: null, paused: null, spend: { day: "x", unreadable: "ETIMEDOUT" } })).spend, { todayMicros: null, heldMicros: null, holdMicros: 3_000_000 }, "a ledger not read is not known, never 0");
+  assert.deepEqual((await state({ status: { state: "running", at, spend: { todayMicros: 3_000_000, holdMicros: 3_000_000 } }, paused: null, spend: { day: "x", settledMicros: 0, heldMicros: 3_000_000 } })).spend, { todayMicros: 3_000_000, heldMicros: 3_000_000, holdMicros: 3_000_000 }, "a running one sets the whole day aside, and its status cannot tell that from spent");
   const noHold = await fleetChatState({ residents: { block: () => ({ entries: { "fleet-chat": { console: true } } }), read: async () => ({ residents: [{ status: null, paused: null }] }) }, now: 1_001_000 });
   assert.equal(noHold.spend, undefined);
 });
 
 test("the header's words: each state a tone and a word, today's spend against its day hold, never a reason code", () => {
   assert.deepEqual(chatStateLine({ running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 420_000, holdMicros: 3_000_000 } }), { tone: "ok", word: "Ready", money: "$0.42 of its $3.00 today", name: "fleet-chat" });
+  const money = (settled, held) => chatStateLine({ running: true, state: "running", spend: { todayMicros: settled + held, heldMicros: held, holdMicros: 3_000_000 } }).money;
+  assert.deepEqual([money(0, 3_000_000), money(420_000, 2_580_000), money(3_000_000, 0)], ["up to $3.00 today", "at least $0.42 of its $3.00 today", "$3.00 of its $3.00 today"]);
   assert.deepEqual(chatStateLine({ running: false, state: "paused", reason: "crash-loop" }), { tone: "attention", word: "Paused", money: null, name: null });
   assert.equal(chatStateLine({ running: false, state: "something-new" }).word, "Not known", "a state this console does not know is never Running");
   assert.equal(chatStateLine({ running: false, state: "stopped" }).word, "Stopped");

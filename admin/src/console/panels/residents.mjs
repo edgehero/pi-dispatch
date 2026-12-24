@@ -669,7 +669,7 @@ export function fleetChatSettingsLine(view) {
   const [tone, , word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
   const s = r.spend;
   const today = s && !s.unknown && Number.isSafeInteger(s.settledMicros) && Number.isSafeInteger(s.heldMicros) ? s.settledMicros + s.heldMicros : null;
-  const money = chatMoneyText(today, s?.holdMicros);
+  const money = chatMoneyText(today, s?.holdMicros, s?.heldMicros);
   const at = said ? `Last said: ${word.toLowerCase()}` : r.state === "running" ? "Ready" : word;
   return html`<ul class="setl" data-fleet-chat-line><li class="setr"><span><b>Assistant</b><small>${ui.dot(said ? "attention" : tone)} ${at}${money === null ? null : ` · ${money}`}. It stands in no list of always-on automations: <a class="link" href="${residentHref(r.name)}">its settings</a>.</small></span>${ui.btn({ kind: ["sm"], label: "Open", href: hrefOf("chat") })}</li></ul>`;
 }

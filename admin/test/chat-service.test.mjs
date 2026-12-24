@@ -253,7 +253,7 @@ test("the Assistant's state for the console: none declared, paused, quiet, the k
     assert.deepEqual([waiting.state, waiting.running, waiting.reason], ["waiting", false, reason]);
     assert.match(waiting.sentence, /answers again/);
   }
-  assert.deepEqual(await state({ state: "running", reason: null, at, spend: { todayMicros: 120_000, holdMicros: 3_000_000 } }), { running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 120_000, holdMicros: 3_000_000 }, entry: { models: [], dayHoldUsd: null, worker: null } });
+  assert.deepEqual(await state({ state: "running", reason: null, at, spend: { todayMicros: 120_000, holdMicros: 3_000_000 } }), { running: true, state: "running", name: "fleet-chat", entry: { models: [], dayHoldUsd: null, worker: null } });
   // Its entry's model, day hold and worker, for the page's resident panel.
   const declared = await fleetChatState({ residents: { block: () => block({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }), read: async () => ({ residents: [{ status: null, paused: null }] }) }, now: 1_000_000 });
   assert.deepEqual([declared.state, declared.entry], ["stopped", { models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" }]);

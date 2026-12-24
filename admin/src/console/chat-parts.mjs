@@ -550,11 +550,14 @@ const counted = (v) => Number.isSafeInteger(v) && v >= 0;
 
 /**
  * Today's spend against the day hold, in words (issue #1292): "$0.42 of its $2.00 today", "at most $2.00 a day,
- * today's spend not known" where the day's ledger could not be read, or null without a hold. One sentence for the chat's
- * header and the line under Settings, so the two say it alike.
+ * today's spend not known" where the day's ledger could not be read, or null without a hold. `heldMicros` is the part of today's that
+ * is only set aside, as it is while its container runs: "up to $2.00 today", or "at least $0.42 of its $2.00 today" once a run of
+ * it settled, never what is set aside as if it were spent. One sentence for the chat's header and the line under Settings, so the
+ * two say it alike.
  */
-export function chatMoneyText(todayMicros, holdMicros) {
+export function chatMoneyText(todayMicros, holdMicros, heldMicros = 0) {
   if (!counted(holdMicros)) return null;
+  if (counted(todayMicros) && counted(heldMicros) && heldMicros > 0) return todayMicros > heldMicros ? `at least ${usd(todayMicros - heldMicros)} of its ${usd(holdMicros)} today` : `up to ${usd(holdMicros)} today`;
   return counted(todayMicros) ? `${usd(todayMicros)} of its ${usd(holdMicros)} today` : `at most ${usd(holdMicros)} a day, today's spend not known`;
 }
 
@@ -568,7 +571,7 @@ export function chatStateLine(state) {
   if (!isObject(state)) return null;
   const [tone, word] = state.running === true ? CHAT_STATE_WORDS.running : CHAT_STATE_WORDS[state.state] ?? CHAT_STATE_WORDS.unknown;
   const spend = isObject(state.spend) ? state.spend : {};
-  return { tone, word, money: chatMoneyText(spend.todayMicros, spend.holdMicros), name: typeof state.name === "string" && state.name !== "" ? state.name : null };
+  return { tone, word, money: chatMoneyText(spend.todayMicros, spend.holdMicros, spend.heldMicros), name: typeof state.name === "string" && state.name !== "" ? state.name : null };
 }
 
 /** What a screen reader says for the rail's count: "1 approval waiting", "3 approvals waiting". */
