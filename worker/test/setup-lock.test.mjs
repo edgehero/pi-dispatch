@@ -88,3 +88,32 @@ test("a lock that says who took it is freed by its own kind once that process is
 	fs.writeFileSync(path, `${first.text.slice(0, -8)}${"0".repeat(8)}`, { mode: 0o600 });
 	assert.equal(take("setup").refusal, "setup-busy");
 });
+
+test("of two that find the same dead lock at once, one takes it, and the later never takes away what the earlier has since", () => {
+	const dir = tempDir("setup-lock-race-");
+	const path = join(dir, ".pi-dispatch-setup.lock");
+	const gone = 2147483646;
+	acquireSetupLock(dir, { by: "worker", pid: gone });
+	let other;
+	// The other process (the parent's pid stands in for it: one that runs) comes between the look and the unlink of this one.
+	const between = new Proxy(fs, { get: (t, k) => (k !== "lstatSync" ? t[k] : (p, ...rest) => {
+		const seen = t.lstatSync(p, ...rest);
+		if (p.endsWith("setup.lock") && other === undefined) other = acquireSetupLock(dir, { by: "worker", pid: process.ppid });
+		return seen;
+	}) });
+	const mine = acquireSetupLock(dir, { by: "worker", fs: between });
+	assert.equal(other.refusal, "setup-busy");
+	assert.equal(fs.readFileSync(path, "utf8"), mine.text);
+	mine.release();
+	assert.deepEqual(fs.readdirSync(dir), [], "nothing is left beside it");
+	// One that was ended while it removed a dead lock is in nobody's way; one that runs is waited for.
+	const word = "a".repeat(32);
+	for (const [pid, taken] of [[gone, true], [process.ppid, false]]) {
+		const dead = acquireSetupLock(dir, { by: "worker", pid: gone });
+		fs.writeFileSync(`${path}.free`, `${pid}:${word}`, { mode: 0o600 });
+		const got = acquireSetupLock(dir, { by: "worker" });
+		assert.equal(got.text !== undefined, taken, String(pid));
+		if (taken) got.release();
+		else assert.equal(fs.readFileSync(path, "utf8"), dead.text);
+	}
+});

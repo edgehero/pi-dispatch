@@ -35,7 +35,7 @@ export function acquireSetupLock(deployment, { fs = nodeFs, uid = process.geteui
 	const word = random(16).toString("hex");
 	const text = `${pid}:${by === null ? word : `${word.slice(0, 24)}${markOf(by, word.slice(0, 24))}`}`;
 	const take = () => { try { fs.writeFileSync(path, text, { flag: "wx", mode: 0o600 }); return true; } catch { return false; } };
-	if (!take() && !(freeOwnSetupLock(deployment, by, { fs, uid, alive, self: null }) && take())) return { refusal: "setup-busy" };
+	if (!take() && !(freeOwnSetupLock(deployment, by, { fs, uid, alive, self: null, pid }) && take())) return { refusal: "setup-busy" };
 	// A dead process does not prove the file still belongs to that process: two reap callers
 	// could unlink a new winner's lock. Leave crash recovery to a host operator instead, but for the one holder a record
 	// names (issue #1322: a backup or restore run's own pid, `removeSetupLockIfHolds`; issue #1361: a machine's journal, which
@@ -109,10 +109,29 @@ export function acquireSetupLockNamingStale(deployment, { alive = pidLive, ...op
  * Remove the lock a record names by its whole text, where the process that took it is gone (issue #1361: a worker that was ended
  * in the middle of a rename or a retirement). True where it went. This process's own pid is a dead holder's too: a pid comes again.
  */
-export function removeDeadSetupLock(deployment, text, { alive = pidLive, self = process.pid, ...opts } = {}) {
+export function removeDeadSetupLock(deployment, text, { alive = pidLive, self = process.pid, pid = process.pid, ...opts } = {}) {
 	const holder = isSetupLockText(text) ? setupLockHolder(deployment, opts) : null;
 	if (holder?.text !== text || (holder.pid !== self && alive(holder.pid))) return false;
-	return removeSetupLockIfHolds(deployment, text, opts);
+	return aloneWith(deployment, { alive, pid, ...opts }, () => removeSetupLockIfHolds(deployment, text, opts));
+}
+
+/**
+ * One process at a time removes a dead lock: `unlinkIfHolds` looks and then unlinks, so of two that found the same dead one the later
+ * could take away the lock the earlier has taken since. Who is refused here takes no lock, and asks again. A process that was ended
+ * in this very moment left its file, which goes with its pid.
+ */
+function aloneWith(deployment, { fs = nodeFs, uid = process.geteuid?.(), alive, pid }, act) {
+	const path = join(deployment, `${SETUP_LOCK_FILE}.free`);
+	const mine = `${pid}:${randomBytes(16).toString("hex")}`;
+	const take = () => { try { fs.writeFileSync(path, mine, { flag: "wx", mode: 0o600 }); return true; } catch { return false; } };
+	if (!take()) {
+		let left;
+		try { left = fs.readFileSync(path, "utf8"); } catch { return false; }
+		const by = isSetupLockText(left) ? Number(left.split(":")[0]) : null;
+		// No line of this waits, so one of this very pid is a dead process's too.
+		if (by === null || (by !== pid && alive(by)) || !unlinkIfHolds(path, left, { fs, uid }) || !take()) return false;
+	}
+	try { return act(); } finally { unlinkIfHolds(path, mine, { fs, uid }); }
 }
 
 /** Free the deployment of a lock that one of the caller's own kind took and was ended with. True where one went. */
