@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "bd704bec021f89cfa3fcd77fd9cc1be681db0e25cb38b557d3b7be2427b216a2";
+export const PULSE_CSS_SHA256 = "9126283e1474fadf90761e06ee38c33c58b6cd855c82fe40966f0609449b2ebc";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1729,7 +1729,7 @@ input.cst-n { width: 76px; }
 .wdc-more > summary { width: max-content; padding: 4px 0; font-size: 14px; line-height: 20px; cursor: pointer; }
 .wdc-more[open] > summary { margin-bottom: 8px; }
 .wdc-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }
-.wdc .wq-why { overflow-wrap: anywhere; }
+.wdc { overflow-wrap: anywhere; }
 .wdc .wq-why .wq-opts { flex: none; }
 .wdc .wq-why .wdc-ans { min-height: 0; background: var(--surface); }
 .wdc .wq-why .wdc-ans:has(:checked) { background: var(--parked-tint); }
