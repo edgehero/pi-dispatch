@@ -5937,15 +5937,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
     child (`--host-setup`); refused for any other machine, and for one that has a name.
   - `valkey-listen` (`address`, empty for 127.0.0.1 alone), destructive, with an Undo: only in a console on Valkey's own machine, through the
     setup child, never a host request. One IPv4 address of that machine on a private network, only with a password; the preview says who
-    can then do what, and that nothing on the way is encrypted. Where Valkey does not come up on it, the old address shall be put back.
+    can then do what, and that nothing on the way is encrypted. Where Valkey does not come up on it, the old address shall be put back. Without a good
+    password Valkey shall listen on 127.0.0.1 alone, whoever starts it and whenever, and that shall be said with the reason.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
-  - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, each
-    with its reserve, each through `rerun`. One that ran again already is left out and named, a second confirm shall start nothing twice, and one that
+  - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, of jobs that were in line before it ended (told by
+    when each was queued, else by its refusal and ten minutes more), each with its reserve, each through `rerun`. One that ran again already is left out and named, a second confirm shall start nothing twice, and one that
     fails leaves the others alone.
   - A rename and a retirement shall be refused on the machine that holds Valkey and while a job, an always-on automation, a sign-in (a plan's or an
     MCP server's) or kept work is bound to the machine, each named with what settles it. A preview shall name the running jobs it cuts or waits for, what it leaves, and
-    that it cannot be undone where that is so.
+    that it cannot be undone where that is so. A retirement shall be refused too for an automation in this console's own triggers file that names the machine,
+    whether the machine is live or gone.
   - The upgrade's preview shall ask every machine whether it could, and refuse before anything is paused where one cannot. A stopped
     upgrade shall say why, and leave the queues paused until a person goes on or ends it. A machine is put back only where no store was
     written in a shape its old release does not read; else the refusal names the store. That is told by the machine's own files; where it cannot be told, it is
@@ -16211,4 +16213,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: `fleet-upgrade-rerun`, what an upgrade says while it waits and at its end, what tells whether a machine can go back, and when the proxy's rules are left alone. |
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: a sign-in to an MCP server binds a machine too. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**, one line: the same delivery after its machine was retired. |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: Valkey on a network address only with a good password, whoever starts it; a retirement is refused for this console's own triggers file too; which refused runs an upgrade may run again. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |

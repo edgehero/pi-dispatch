@@ -27429,8 +27429,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   change, expires by itself, kept. A test reads every key and queue the code builds from a name and fails for one that is not in
   the table, so a new key cannot be forgotten.
 - **A name is taken in one step** (AMENDED 2026-12-24): of two machines that ask for it one gets it, before anything is written. Before the worker is seen under
-  it, it looks again for a worker connected to that name's queue or a row that beats on. Where there is one, the old name goes back into `.env` and it goes on
-  under that. Valkey itself says who is connected, so a row somebody deleted hides no machine.
+  it, it looks again for a worker connected to that name's queue or a row that beats on. Where there is one at its first start under the name, the old name goes
+  back into `.env` and it goes on under that. Valkey itself says who is connected, so a row somebody deleted hides no machine.
 - **A job moves in one step, and a queue goes in one** (AMENDED 2026-12-24, `machine-queue.mjs`): a job is on the old queue or on the new one, so it runs once,
   and a queue is removed by the same script that finds it empty. First the machine's row goes, so nobody places a job there; then the queue is emptied,
   and once more after the longest a sender keeps the row it read. REJECTED: a mark on a job that moved (it would have to outlive every retention there is).
@@ -27450,9 +27450,17 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   worker that starts has the new name, and it goes on every 15 seconds until nothing is left under the old one. Refused while anything
   is bound, so there is nothing to divide; a job that comes in line in between is moved, and the old queue is removed only once
   it is empty.
+- **From its first start under the new name a rename only goes forward** (AMENDED 2026-12-24). The journal says `on`, on the disk, before the worker is seen
+  under the name and before a job or a key moves; where that cannot be written it does not go on. From then the old name is never put back, since jobs may lie
+  on the new queue. After a power cut Valkey may still hold this machine's own old connection, which looks like another worker. So the worker takes no job,
+  says in its log and in the journal (`waits`) what it waits for, and looks again: a dead connection ends by itself. Doctor fails with the same words
+  and the command that ends it. Where another machine really has the name, a person renames or stops that one; a reservation that is another's ends within a day, or
+  at once by `pi-dispatch machine finish`, which never goes past a live worker. REJECTED: telling the old connection from another's by its address
+  (behind a container's network they are the same); going back with the jobs (two directions, each cut short in its own way).
 - **The journal names the setup lock its writer held.** A worker killed there leaves it behind, and the next start could then
-  neither go on nor take any other setup step (found in the lab). Only the lock with that very text goes, and only where its process is gone; for any other the
-  worker's log and `pi-dispatch machine finish` say which file is in the way.
+  neither go on nor take any other setup step (found in the lab). Only the lock with that very text goes, and only where its process is gone. One ended before it
+  had a journal is known by the lock itself (AMENDED 2026-12-24): it carries a mark of the kind of process that took it, and the next of that kind frees it. For
+  any other the worker's log and `pi-dispatch machine finish` say which file is in the way.
 - **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
   keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
   ended: the worker takes work again beside the job that runs, and its queue is as a person had it (written down before the first pause, or there is none). It is called off too where something came in line
@@ -27487,7 +27495,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Whether a machine can go back is told by its own files**, as its worker says them now, never by the console's: each machine has its own. Not told is no.
 - **An image nobody can prove is the official one is left**, and an upgrade that leaves a machine on an old image ends saying so.
 - **Going on once the queues ran again** pauses the fleet first, as a Start does.
-- **The runs refused as `trigger-skew` or `wait-skew` since the upgrade began** run again by one Confirm (AMENDED 2026-12-24; was: never one button for all),
+- **The runs refused as `trigger-skew` or `wait-skew` of jobs that were in line before the upgrade ended** run again by one Confirm (AMENDED 2026-12-24; was: never one button for all),
   which lists each with its reserve. Each goes through the console's own `rerun`, planned again at the confirm, once: it is written down before it is asked.
 - **REJECTED**: a driver on a worker (each one restarts in its turn); going on past a doctor that fails anew.
 
@@ -28484,4 +28492,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: the ids of finished deliveries and a waiting job's duplicate window go along with a retirement, an MCP server's sign-in is bound to the machine that holds it, and the fields of files that name a machine are held to the table. **UNCHANGED, checked**: `DES-MCP-HOST-SIGN-IN` (its grant is bound to the host's name, which is why a rename is refused). |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: from its first start under the new name a rename only goes forward, and waits in words; a setup lock says what kind of process took it. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the runs to run again are those of jobs in line before the upgrade ended. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |

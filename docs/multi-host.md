@@ -223,7 +223,8 @@ refused the whole worker, taking every unrelated trigger down with it.
 
 The Valkey that `pi-dispatch up` or `service install` started listens on 127.0.0.1 alone. A console on that machine, started with
 `--host-setup`, can add one address of the machine on a private network (`PI_VALKEY_LISTEN`), and take it off again. Valkey starts again for it,
-which takes a few seconds, and keeps its queue. It has to have a password.
+which takes a few seconds, and keeps its queue. It has to have a good password (16 characters or more). If `VALKEY_PASSWORD` is gone from `.env` or no good one
+the next time Valkey is started, it listens on 127.0.0.1 alone, and `pi-dispatch up` says why.
 
 Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
 encrypted. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
@@ -248,7 +249,9 @@ refusal names each with what settles it. A job in line that only this machine ma
 live machine has) is named too: cancel it, or change what it asks for. Neither starts while a fleet upgrade is open.
 
 **A rename** writes the new name into the machine's `.env`, restarts its worker, and moves its queue, with its pause, to the new name. The name must be free: where
-another machine turns out to have it when the worker starts, the old name is put back and the worker goes on under that.
+another machine turns out to have it when the worker first starts, the old name is put back and the worker goes on under that. After that first start the
+rename only goes forward. If the machine loses its power then, Valkey may hold its old connection for some minutes, and the worker takes no job until that is gone.
+`pi-dispatch doctor` says what it waits for and which command ends it.
 Automations that name the machine in a triggers file are counted in the preview and not changed: give them the new name yourself. Runs it
 did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.

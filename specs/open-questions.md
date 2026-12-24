@@ -3301,7 +3301,8 @@ adversarial passes did.
     impossible: a name is taken in Valkey, and looked at again at the start. A writer can remove the reservation and a row, but not that a live worker
     is connected to its queue, and that is looked at too. What stays open: a machine that is switched off is seen by nobody, so its name can be taken, and
     it comes back beside the new one; a reservation ends a day after the machine that made it was last up; and a worker that lost its connection for the 20 seconds
-    of the look is not seen. Doctor and the console then show one row whose facts change with each beat. Give one of the two another name in its `.env`.
+    of the look is not seen. A writer that keeps taking the reservation, or stands under the name as a worker, keeps a machine whose rename went on once from
+    taking any job (AMENDED 2026-12-24): it waits in words rather than read a queue that may be another's. Doctor and the console then show one row whose facts change with each beat. Give one of the two another name in its `.env`.
   - `retire`: the worker's service, proxy, timer and queue of a machine gone, never Valkey's machine, never with a job ended, and its folder left. This is the
     most one request can do. A person installs the service again on that machine. A writer can also take the mark of a machine that changes away
     (`host:changing:<host>`), so a fleet upgrade begins beside it: the upgrade then stops at that machine, with the queues paused and its reason said.
@@ -3601,3 +3602,4 @@ adversarial passes did.
 | 2026-12-23 (#1321, machine labels) | **`OQ-032` AMENDED** (it stays CLOSED): a venue and labels are placed by the same rule and abstentions, a mixed fleet leaves the venue out, the upgrade order, and the jobs a worker makes itself, placed by the same function with the queue kept on their claim, which closes the same gap for a secret or wait profile. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: what a writer of Valkey gains with each of the eight new operations, and that the fleet upgrade's record starts nothing. |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: "never one in use" said a name could not be taken twice; what holds that and the three gaps that stay are written out, and what a writer gains with the mark of a machine that changes and with the fleet upgrade's record. |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can keep a machine that is being renamed from taking jobs. |
