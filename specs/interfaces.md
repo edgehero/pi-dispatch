@@ -12231,6 +12231,22 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   fails `worker/test/fault-reasons.test.mjs`, which also holds the table of `docs/reasons.md` to the code.
 - **Traces to**: `INT-REASON-CATALOG`, `CONST-RETRY-INFRA-ONLY`.
 
+## INT-FAULTS-KEY
+
+- **Status**: issue #1580 (2026-12-25).
+- **Contract** (`worker/src/fault-store.mjs`, the steps in `worker/src/fault-judge.mjs`): one hash `faults` for the whole fleet, `n` its
+  revision and `body` its value as JSON, `PEXPIRE` 30 days at every change. A change reads both, takes one pure step and writes only while
+  `n` is still the one read, so that of two workers one writes and the other takes its step again.
+- **The value** is `{ v: 1, ends, faults }`. `ends`, the newest 200: `{ at, startedAt, run, job, queue, task, fault: { cause, group } | null,
+  reason, good, facts, began, cost, said, of? }`, one per job's last attempt, `of` the fault it was counted to. `facts` holds `machine`,
+  `automation`, `forge`, `provider`, `payer`, `image` and `secrets`, each a name or an id and never a value of a secret. `faults`, the
+  newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, said, runs, tries, trying,
+  nextTryAt, closedAt, closedBy }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, backAt }`, a `tries` row
+  `{ run, at, endedAt, said }` with `said` one of `fault`, `good`, `unclear`, `waited`, `doctor`.
+- **`said`**, what a provider or a machine said, is data: cleaned of secrets, at most 500 characters, for an operator's page alone.
+- **A reader that cannot read it** (Valkey does not answer in 2 seconds, or another `v`) holds nothing, starts no try and writes nothing.
+- **Traces to**: `INT-FAULT-REASONS`, `INT-DEFER-REASON-KEY`.
+
 ## INT-CAPACITY-REPORT
 
 **AMENDED 2026-10-29 (#749)**: The full report adds `fleet: { busyPerMille, peak, peakAtMs, waits: { n, p50Ms, p95Ms }, promisedMemPerMille, busiestHourMs, incomplete }`. Ratios use integer per mille, unknown amounts null, instants integer ms. Busy weights slot time; peak is simultaneous, waits pool eligible original observations, and memory names the busiest integrated slot-hour. `incomplete` names insufficient coverage/capacity. Single-host projections omit the fleet field. The 24h console view uses one-hour buckets.
@@ -24831,4 +24847,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`INT-STEER-INBOX-CONTRACT` AMENDED**: the key `run:steer:asks:<hex32>`; the final close and `unregisterLive` clear it. **`INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked**. |
-| 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
+| 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **NEW `INT-FAULTS-KEY`**: what the fleet keeps of its faults. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
