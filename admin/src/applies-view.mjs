@@ -122,13 +122,15 @@ const rowsOf = (view, key) => (Array.isArray(view?.[key]) ? view[key] : view?.mi
  */
 export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoints = null, overlay = null, builtinModel = catalogModel, fs = nodeFs, now }) {
   if (!Number.isSafeInteger(now)) throw new TypeError("appliesFacts needs the caller's clock");
-  let document = null, reserves = [], sizes = [], fileVersion = 1;
+  let document = null, reserves = [], credits = [], sizes = [], fileVersion = 1;
   try {
     const text = fs.readFileSync(triggersPath, "utf8");
     document = parseTriggersDocument(text, "triggers file");
     // `run.quotaReserve` is the live file's alone: the loader checks it and carries it nowhere, so it is read as the worker reads it.
     const raw = JSON.parse(text);
     reserves = raw.triggers.map((entry) => entry?.run?.quotaReserve === true);
+    // Issue #1606: and so is `run.planCredit`.
+    credits = raw.triggers.map((entry) => entry?.run?.planCredit === true);
     // Issue #1610: and so is a size of its own.
     sizes = raw.triggers.map((entry) => triggerSizeShown(entry?.run));
     fileVersion = Number.isSafeInteger(raw.version) ? raw.version : 1;
@@ -144,7 +146,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     now,
     triggers: document?.triggers ?? null,
     modelRoles: document?.modelRoles ?? {},
-    reserves,
+    reserves, credits,
     sizes,
     // What a worker must read of the files every job meets, by the registry's own fields (issue #761): as declared, or as needed.
     versions: { triggersVersion: fileVersion, settingsVersion: read === null || read.invalid ? 1 : settingsVersionFor(read.overlay ?? {}), pauseWindowsVersion: pauseWindowsVersionFor(rowsOf(snapshot?.pauseWindows, "windows") ?? []) },
@@ -193,7 +195,7 @@ function subjectOf(facts, { index, event = null, place = null }) {
   const scope = asked !== null ? { kind: asked.kind ?? entry.run.kind, repo: asked.repo } : automationScope(entry);
   const repository = entry.run.kind === "local" || scope === null ? null : { kind: scope.kind, repo: scope.repo, from: event !== null ? "event" : asked !== null ? "asked" : "file" };
   const differ = entry.on.type === "cron" ? scheduleFilesDiffer(facts.snapshot?.hostBudgets) : null;
-  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
+  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, planCredit: facts.credits?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
 }
 
 /** Its run as a job carries it: the logins it chose (issue #1605) under the name a producer puts them. */
@@ -484,7 +486,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit === true,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,

@@ -36,7 +36,9 @@ const over = (under, map) => ({ ...under, ...(map ?? {}) });
  * Answers `{ logins, why, chosen, pinned, from }`: `logins` for `withLogins` (a provider to an id, or to null where the pin says an
  * API key paid), null for nothing to say; `why` who chose each; `chosen` what a child of this job inherits; `pinned` whether a run
  * decided it; `own` where that is this very job, `from` the other run it is, `parked` where a conversation says so, `host` the machine
- * that wrote it, `moved` what the list of next logins took it from while no container was asked for. `goesOnWith` in place of
+ * that wrote it, `moved` what the list of next logins took it from while no container was asked for. `payers` what is decided of who
+ * pays at each login, its plan or its credit (issue #1606): nothing for new work, and for a run that goes on what that run used, which
+ * is the plan for every provider where its pin does not say or a release before pins ran it. `goesOnWith` in place of
  * `sourceOf`, null for new work, for a job whose conversation is known now (`makeSettleLogins`): its own pin is not asked then.
  *
  * `listsOf(host)` the lists of next logins of a machine, `{ provider: [id] }`, none where it says nothing, null where that cannot be read.
@@ -47,7 +49,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		const pin = await readLoginPin(redis, runId, options);
 		return pin?.newer ? { newer: true } : pin?.invalid ? { refused: "login-pin-missing" } : pin;
 	};
-	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, pinned: true, from: null, host: pin.host, ...more });
+	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, pinned: true, from: null, host: pin.host, ...more });
 
 	// A connections file the worker refuses whole refuses the job by the file's own reason, as its check would, and costs no attempt.
 	return async function loginsOf(job, options) {
@@ -110,7 +112,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		const logins = over(host, chosen);
 		const why = Object.fromEntries(Object.keys(logins).map((provider) => [provider, Object.hasOwn(automation.logins ?? {}, provider) ? "automation" : Object.hasOwn(chosen, provider) ? "project" : "default"]));
 		// A run of a release before this one, gone on with: no list of next logins is asked for it (login-next.mjs).
-		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, pinned: false, from: null, ...(source ? { goesOn: true } : {}) };
+		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, payers: source ? onPlans() : {}, pinned: false, from: null, ...(source ? { goesOn: true } : {}) };
 	}
 
 	async function automationLogins(data, queuedAt) {
@@ -136,12 +138,17 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
  */
 export const wholeLogins = (logins, admitted = null) => Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => [provider, admitted?.[provider] ?? logins?.[provider] ?? null]));
 
+/** Every provider on the plan of its login: a run of which nothing says that a credit paid. */
+const onPlans = () => Object.fromEntries(SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => [provider, "plan"]));
+
 /** What the run record says of a job's logins: the id and who chose it, for each provider it may call that has one. */
 export const recordedLoginsOf = (job, { logins, why }) => [...new Set(subscriptionRoutes(job).map((ref) => ref.provider))].filter((provider) => typeof logins?.[provider] === "string")
 	.map((provider) => ({ provider, id: logins[provider], why: why?.[provider] ?? "default" }));
 
 /** Whether two answers put a job on the same logins. */
 export const sameLogins = (a, b) => JSON.stringify(wholeLogins(a)) === JSON.stringify(wholeLogins(b));
+/** And, where both have a login, on the same of its two payers. */
+const samePayers = (a, b) => SUBSCRIPTION_ROUTE_PROVIDERS.every((provider) => (a.logins?.[provider] ?? null) === null || (a.payers?.[provider] === "credit") === (b.payers?.[provider] === "credit"));
 
 /**
  * Once the workspace is prepared and before anything is spent: the conversation a run resumes is known for certain, and it may not be
@@ -151,23 +158,29 @@ export const sameLogins = (a, b) => JSON.stringify(wholeLogins(a)) === JSON.stri
  *
  * A job the list of next logins moved, and that resumes any conversation, was moved in error: a run that resumes keeps its login. It
  * goes back to the one of the run that parked, or else to its own, and that is written without `moved`, so nothing moves it again.
+ *
+ * What pays is settled the same way (issue #1606): `source.payers` is what this attempt was admitted on. A conversation nobody can say
+ * the payer of goes on on the plan, and one that is not resumed after all is new work, which asks the plan first.
  */
 export function makeSettleLogins({ redis, loginsOf, host = null }) {
 	return async function settleLogins(job, source, session, { project = null } = {}) {
 		const parked = session?.resume === true && session.parkedSource?.todo !== true ? session.parkedSource?.runId ?? null : null;
 		// An approval and an answer name the run that asked themselves, whatever the conversation says of itself.
 		const back = Boolean(source.moved) && session?.resume === true;
-		if (!back && (source.own === true || (source.from !== null && source.parked !== true) || parked === source.from || (parked === null && source.parked !== true))) return false;
-		const right = await loginsOf(job, { project, goesOnWith: parked === null ? null : { runId: parked, at: session.parkedSource.at } });
-		if (right.newer || right.refused || right.wait) return right;
-		if (sameLogins(right.logins, source.logins)) return false;
+		const unknown = session?.resume === true && parked === null;
+		const onCredit = Object.values(source.payers ?? {}).includes("credit");
+		if (!back && !(unknown && onCredit && source.own !== true && source.from === null) && (source.own === true || (source.from !== null && source.parked !== true) || parked === source.from || (parked === null && source.parked !== true))) return false;
+		const asked = await loginsOf(job, { project, goesOnWith: parked === null ? null : { runId: parked, at: session.parkedSource.at } });
+		if (asked.newer || asked.refused || asked.wait) return asked;
+		const right = unknown ? { ...asked, payers: onPlans() } : asked;
+		if (sameLogins(right.logins, source.logins) && samePayers(right, source)) return false;
 		await writeLoginPin(redis, pinOfSource(job, { ...right, logins: wholeLogins(right.logins) }, host));
 		return true;
 	};
 }
 
 /** The pin of `job` on what its pickup decided. */
-export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved });
+export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }) });
 
 /** The providers whose login a list of next logins chose, by who chose each: what `withLogins` holds inside its plan. */
 export const nextOnes = (source) => Object.entries(source?.why ?? {}).filter(([provider, why]) => why === "next" && typeof source.logins?.[provider] === "string").map(([provider]) => provider);

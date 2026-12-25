@@ -9,7 +9,7 @@ import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTIO
 import { SUBSCRIPTION_LIMIT_KINDS } from "./subscription-limit.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
 import { SIGN_IN_NEEDED, signedOutWait } from "./subscription-wait.mjs";
-import { loginOf, onPlanOnly, pinLogins, snapshotLogin } from "./job-logins.mjs";
+import { loginOf, onPlanOnly, payerOf, pinLogins, snapshotLogin } from "./job-logins.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
@@ -39,6 +39,13 @@ export function quotaReserveBlock(status, percent, at) {
 	if (over.length === 0) return null;
 	return { windows: over, resetAt: over.every((row) => Number.isSafeInteger(row.resetAt)) ? Math.max(...over.map((row) => row.resetAt)) : null };
 }
+
+/**
+ * Whether an admission found the plan FULL: its own limit, read and standing, under the sign-in it was read for. The one meaning of the
+ * word for the list of next logins (login-next.mjs) and for the credit that comes with a plan (issue #1606): not a plan that is not
+ * read, not the part its owner keeps back, not a retest that is due, and not paid extra usage, which goes on before either.
+ */
+export const planIsFull = (answer) => answer?.ok !== true && answer?.wait === "subscription-quota" && answer.status?.state === "exhausted" && answer.status.bindingValid !== false;
 
 // Lifecycle errors remain precise on the host terminal; run records use the closed operator catalog.
 function recordRefusal(value) {
@@ -90,8 +97,11 @@ function auxiliaryRoute(job, ref) {
  * answers whether the job's trigger sets `run.quotaReserve: true` (triggers-file.mjs `makeCheckQuotaReserve`, a read of
  * the reviewed file), asked only for a job the reserve would hold. Its default grants nothing, so an unwired caller
  * holds every job above the reserve, the direction that spends nothing.
+ *
+ * `credits` answers for the credit that comes with a login's plan (issue #1606, plan-credit-runtime.mjs): `look`, and what the start,
+ * the settlement and a refusal by the provider need of it. Null by default: then no job of this runtime ever goes on with one.
  */
-export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = builtinModel, packageRootFor = () => null, defaultBackend = "local", isPrivateStoreExposed = () => false, quotaReservePercent = null, reserveGranted = () => false } = {}) {
+export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Date.now, lookup = builtinModel, packageRootFor = () => null, defaultBackend = "local", isPrivateStoreExposed = () => false, quotaReservePercent = null, reserveGranted = () => false } = {}) {
 	/**
 	 * Issue #1605: the connection check of one look at a job, `checkRef(ref)`: the job's own login for each provider, and one
 	 * login a provider for the whole look. Several routes of a job share a provider, and a default that moves between two of
@@ -150,7 +160,30 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		}
 		return managed && unmanaged && !job.modelSelection ? { ok: false, managed: true, reason: "auth-mixed-billing" } : { ok: true, managed, bindings, classes };
 	}
-	async function check(job, { attemptId = null, consumeTrial = false, onLogin = () => {} } = {}) {
+	/**
+	 * Whether `job` may start now, and on what: `{ ok: true, managed }`, one row a login, or the wait or refusal that keeps it.
+	 *
+	 * Issue #1606 (`REQ-PLAN-CREDIT`): THE one place the credit that comes with a plan is asked for. Only of a job that may use one at all
+	 * (`payerOf`), and only where the plan was found full (`planIsFull`) or where the run started on the credit and is held to it. Then
+	 * the job is judged again as a job on the credit: by everything this check asks but the plan's room, and by `creditVerdict`, over every
+	 * model it may call. Its row then says `onCredit: true`, with `planUntil` when the plan has room again. Else the plan's wait stands, and
+	 * `credit` says why the credit does not help. A run held to its plan stays there.
+	 */
+	async function check(job, options = {}) {
+		const held = subscriptionRoutes(job).map((ref) => ref.provider).find((provider) => payerOf(job, provider) === "credit");
+		if (held !== undefined) return admitted(job, options, held);
+		const onPlan = await admitted(job, options);
+		const payer = planIsFull(onPlan) ? payerOf(job, onPlan.provider) : null;
+		if (payer === null || credits === null) return onPlan;
+		const onCredit = payer === "plan" ? await creditLook(job, onPlan.provider, onPlan.connection) : await admitted(job, options, onPlan.provider);
+		if (payer === "plan") return { ...onPlan, credit: onCredit.why === "none" ? "none" : "held-to-plan" };
+		if (onCredit.ok) return { ...onCredit, managed: onCredit.managed.map((row) => (row.onCredit === true ? { ...row, planUntil: Number.isSafeInteger(onPlan.status.until) ? onPlan.status.until : null } : row)) };
+		// What stopped it was the credit, and the plan's own wait is what ends it; anything else is this job's, whoever pays.
+		return onCredit.credit === undefined ? onCredit : { ...onPlan, credit: onCredit.credit, until: onCredit.set ? Math.min(onPlan.until, now() + QUOTA_RESERVE_RECHECK_MS) : onPlan.until };
+	}
+	const creditLook = (job, provider, id) => credits === null ? { ok: false, why: "none", until: null, set: false } : credits.look({ job, provider, routes: subscriptionRoutes(job), id });
+	/** The admission of `check`, with `credit` the provider whose calls the credit of its login pays for. */
+	async function admitted(job, { attemptId = null, consumeTrial = false, onLogin = () => {} } = {}, credit = null) {
 		if (job.auxiliaryModels !== undefined && (auxiliaryModelsProblem(job.auxiliaryModels, job.models) !== null || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros <= 0)) return { ok: false, managed: true, reason: "auth-route-unbounded" };
 		try {
 			if (await isPrivateStoreExposed(job)) return { ok: false, managed: true, reason: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
@@ -187,13 +220,20 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 				if (!staged) return withRoot({ ok: false, managed: true, reason: "auth-adapter-unavailable" });
 				if (staged.refused) return withRoot({ ok: false, managed: true, reason: staged.refused });
 			}
+			// Issue #1606: the credit pays, on an API key of its own. The plan is neither asked nor tried, and nothing of it is spent.
+			if (credit === ref.provider) {
+				if (managed.some((entry) => entry.provider === row.provider)) continue;
+				const look = await creditLook(job, ref.provider, row.connectionId);
+				if (look.ok) { managed.push({ ...row, needsUsage: false, onCredit: true }); continue; }
+				return withRoot({ ok: false, managed: true, wait: "subscription-quota", credit: look.why, set: look.set, provider: ref.provider, connection: row.connectionId ?? null, until: now() + QUOTA_RESERVE_RECHECK_MS, resetAt: look.until });
+			}
 			const paid = Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0;
 			if (paid && (!Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > row.extraUsageCreditMicros)) return withRoot({ ok: false, managed: true, reason: "auth-credit-cap-required" });
 			// Named before the quota is asked, since the asking is what claims a trial: whoever gives it back knows whose it was.
 			if (consumeTrial) onLogin({ provider: ref.provider, connectionId: row.connectionId });
 			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, ...(onPlanOnly(job, ref.provider) ? { extraUsagePastLimit: false } : {}), maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: route.quota.extraUsage });
 			const needsUsage = route.quota.needsUsage && (available.requiresUsage === true || available.status?.fresh === false && available.status?.state !== "exhausted");
-			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000, connection: row.connectionId ?? null } : { ...available, managed: true });
+			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000, connection: row.connectionId ?? null, ...(payerOf(job, ref.provider) === null ? {} : { provider: ref.provider }) } : { ...available, managed: true });
 			// Issue #1008, the deployment quota reserve: AFTER admission, so an exhausted window keeps its own wait and its
 			// reselection rule, and only on a route whose windows carry percentages (`quota.reserve`: Claude's; a ChatGPT
 			// reading has none to judge).
@@ -238,7 +278,10 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		if (!checked.ok) return checked;
 		job = pinLogins(job, checked.managed);
 		const snapshots = [];
+		let credit = null;
 		for (const row of checked.managed) {
+			// Issue #1606: nothing of the plan goes with a job on the credit. Its key is read right before its container (plan-credit-start.mjs).
+			if (row.onCredit === true) { credit = { provider: row.provider, connectionId: row.connectionId ?? row.id }; continue; }
 			const prepared = await auth.prepareSnapshot(row.provider, { login: loginOf(job, row.provider), deadlineAt, signal, renewable });
 			if (!prepared.ok) return (await signedOutNow(job, row)) ?? recordRefusal(prepared);
 			if (!prepared.snapshot) return { ok: false, managed: true, reason: "auth-binding-changed" };
@@ -260,7 +303,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			if (notionalConnection(row) && typeof row.bindingSignature === "string" && prepared.snapshot.bindingSignature === row.bindingSignature) snapshot.notional = true;
 			snapshots.push(snapshot);
 		}
-		return { ok: true, snapshots };
+		return { ok: true, snapshots, ...(credit === null ? {} : { credit }) };
 	}
 	/**
 	 * Whether each snapshot is still the stored credential, right before the container. The sign-in is not compared: the
@@ -434,6 +477,11 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		if (lost(written) && written.status?.fresh === true) return { kind: "observation", reason: written.reason, quota: written.status };
 		return { kind: written.ok ? "observation" : "unavailable", reason: written.reason ?? null, quota: written.status };
 	}
+	/** Issue #1606: the credit of a login this host keeps, as everybody may see it (`view`: amounts, days and closed words, never where its key is). */
+	const creditSaid = async (row) => {
+		const said = credits === null || row.state === "other-host" ? null : await credits.view(row.connectionId ?? row.id);
+		return said === null ? {} : { credit: said };
+	};
 	async function status() {
 		const rows = await auth.status();
 		// Issue #1008: the reserve on each connection this host owns whose route it holds (`quota.reserve`, Claude's), the
@@ -441,7 +489,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		// host publishes.
 		const reserved = (row) => quotaReservePercent !== null && subscriptionRoute(row.provider).quota.reserve && row.state !== "other-host";
 		const next = typeof auth.next === "function" ? Object.entries(await auth.next()).map(([provider, { logins }]) => [provider, logins]) : [];
-		return { state: "ready", partial: false, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }), connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}) }))) };
+		return { state: "ready", partial: false, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }), connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}), ...(await creditSaid(row)) }))) };
 	}
 	/**
 	 * Issue #888, part 3: a running job's snapshot renewed, its deadline moved to `deadlineAt` (the credential

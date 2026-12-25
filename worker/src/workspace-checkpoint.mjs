@@ -51,6 +51,7 @@
  *         cp-<seq>/transcript.jsonl
  */
 import { checkpointFloor } from "./disk-marks.mjs";
+import { billingValid } from "./billing-class.mjs";
 import { modelSelectionProblem } from "./model-ref.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -102,8 +103,7 @@ export const CHECKPOINT_MODEL_SELECTION_VERSION = 1;
 const selectionAnnotation = (value) => value && typeof value === "object" && !Array.isArray(value)
 	&& Object.keys(value).length === 3 && ["ref", "billing", "binding"].every((key) => Object.hasOwn(value, key))
 	&& modelSelectionProblem({ strategy: "random", candidates: [value.ref] }) === null
-	&& [null, "api", "subscription"].includes(value.billing)
-	&& (value.billing === "subscription" ? /^[a-f0-9]{64}$/.test(value.binding) : value.binding === null);
+	&& billingValid(value.billing, value.binding);
 
 
 /**

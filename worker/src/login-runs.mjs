@@ -45,14 +45,14 @@ export function makeSourceOf({ approvals = () => null, questions = null, readPar
 const USAGE_READ_MS = 15_000;
 
 /** The check of another machine for a job, from what it publishes and by the rules it runs itself; null where it cannot take the job. */
-export function makeElsewhere({ redis, readFleet = async () => null, reserveGranted, now = Date.now, lookup = builtinModel }) {
+export function makeElsewhere({ redis, readFleet = async () => null, reserveGranted, creditMarked, now = Date.now, lookup = builtinModel }) {
 	return async function elsewhere(job, host) {
 		const fleet = await Promise.resolve().then(readFleet).catch(() => null);
 		const row = fleet?.unreachable ? undefined : (fleet?.hosts ?? []).find((one) => one?.name === host && Number(one.staleMs) <= ROUTE_FRESH_MS);
 		if (row === undefined || !servesJob(row, job.data)) return null;
 		const status = await readSubscriptionStatus(redis, [host]).catch(() => null);
 		if (status === null || !status.hosts?.[host]) return null;
-		return publishedCheck(status, host, { now, lookup, reserveGranted });
+		return publishedCheck(status, host, { now, lookup, reserveGranted, creditMarked });
 	};
 }
 
@@ -73,7 +73,7 @@ export function makeListsOf({ redis, host, auth }) {
 /** A host with no connections file: it has no login and no default, and a job one was chosen for does not run here on a key. */
 export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async () => [], ownerOf: async () => null, next: async () => ({}) });
 
-export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, runtime = null, reserveGranted, now = Date.now, log = () => {} }) {
+export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, runtime = null, reserveGranted, creditMarked, now = Date.now, log = () => {} }) {
 	const loginSource = makeLoginSource({
 		redis, projects, now, host,
 		listsOf: makeListsOf({ redis, host, auth }),
@@ -91,7 +91,7 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 		nextLogins: runtime === null || typeof auth.next !== "function" ? null : makeNextLogins({
 			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
 			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",
-			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, now }),
+			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, creditMarked, now }),
 			drawn: async (job) => job.data?.modelSelection !== undefined && (await readModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName }))) !== null,
 			giveUp: async (job, providers) => {
 				const id = identityForModelSelection(job, { queueName: job.queueName });

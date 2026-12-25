@@ -31,7 +31,8 @@ import { selectRandomModelJob } from "./model-selection.mjs";
 import { modelSelectionKey } from "./model-selection-state.mjs";
 import { hostCredentialProviders } from "./provider-key.mjs";
 import { providerKeyNames } from "./provider-key-names.mjs";
-import { billedModelRows, candidateWindowReservation, notionalProvidersOf, reserveVerdict } from "./reserve-estimate.mjs";
+import { publishedCredits } from "./plan-credit-runtime.mjs";
+import { billedModelRows, candidateWindowReservation, notionalProvidersOf, paidByCredit, reserveVerdict } from "./reserve-estimate.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
@@ -89,7 +90,7 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  * candidate drawn first (null without a pool) and whether a model server's slot is free. `data` is a new job's data as its
  * trigger makes it. `facts` are the deployment's:
  *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `limits` (null when unread), `quotaReserve`
- *     (`run.quotaReserve`);
+ *     (`run.quotaReserve`), `planCredit` (`run.planCredit`, issue #1606);
  *   - `endpoints`, and `overlay()`, the overlay models.json (a throw is its own answer, as at a pickup);
  *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread, for an API key, and
  *     `loginCooldowns`, ref to a map of a login's id to its end (issue #1605); `spentOf(ref, window)`,
@@ -98,20 +99,22 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  *     for each host's default, awaited. Never `data`'s own.
  * `host` is `{ name, venue, credProviders, reservePercent }`, `credProviders` null where it says nothing.
  *
- * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`,
- * `refuses` with `reason`, or `unread` with `missing`. `left` is each model the walk passed over with the worker's reason.
+ * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`
+ * (and `credit`, why the credit of a full plan does not help, plan-credit.mjs `CREDIT_WHYS`), `refuses` with `reason`, or `unread` with `missing`. `left` is each model the walk passed over with the worker's reason.
  * `usage` is missing where the plan's own reading is the fact that is old. A job that goes on also has `gate` (its model gates' refusal or null), `keyless` (the providers it holds no key for,
- * null where the host does not say) and `reserve`: `{ billed, amountMicros, rows }`, the model windows it would hold in.
+ * null where the host does not say) and `reserve`: `{ billed, amountMicros, rows }`, the model windows it would hold in. One of its `plans`
+ * says `credit: true` where that login's credit would pay, and then it holds in none.
  */
 export async function readModelStep(data, facts, at) {
-	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false } = facts;
+	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false, planCredit = false } = facts;
+	const creditMarked = async () => planCredit;
 	const limits = facts.limits ?? [];
 	const { host } = at;
 	// As the pickup resolves them: the ones it chose, and for every other provider the host's default by its id.
 	const own = loginsAtPickup((await facts.jobLogins?.(data, { project: at.project })) ?? null, publishedDefaults(status, host.name));
 	// Where a person's list lets a job go on with the next login (login-next.mjs), a new job would.
 	const base = settings === null || settings === undefined ? null : effectiveJobOf(data, settings, allowedModels);
-	const logins = base === null ? own : await nextPublished({ logins: own, status, host: host.name, base, asked: modelsAsked(base, { modelRoles, project: at.project }), now: () => now, lookup, reserveGranted: async () => quotaReserve });
+	const logins = base === null ? own : await nextPublished({ logins: own, status, host: host.name, base, asked: modelsAsked(base, { modelRoles, project: at.project }), now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked });
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();
@@ -137,7 +140,7 @@ export async function readModelStep(data, facts, at) {
 		const redis = storeOf({ ...facts, limits }, unread);
 		const published = publishedSubscriptions(status, host.name, { now: clock, unread });
 		const runtime = makeSubscriptionRuntime({
-			...published, now: clock, lookup, defaultBackend: host.venue ?? "local", quotaReservePercent: host.reservePercent ?? null, reserveGranted: async () => quotaReserve,
+			...published, credits: publishedCredits({ viewOf: (id) => status?.connections?.find((row) => row.id === id && row.ownerHost === host.name)?.credit ?? null, marked: creditMarked }), now: clock, lookup, defaultBackend: host.venue ?? "local", quotaReservePercent: host.reservePercent ?? null, reserveGranted: async () => quotaReserve,
 			// A connected row's adapter is the verified one its host loaded (auth-connections.mjs `safe`).
 			packageRootFor: () => ({ root: "published" }),
 		});
@@ -158,11 +161,11 @@ export async function readModelStep(data, facts, at) {
 		if (scopeHasCandidates(modelRoles, at.project)) needLimits();
 		const roles = await pickupModelRoles(data, {
 			settings, allowedModels, readRoles: () => modelRoles, project: at.project, log,
-			holds: makeRoleHolds({ job: withLogins(data, logins), models: overlay, endpoints, credential, subscriptionCheck, lookup }),
+			holds: makeRoleHolds({ job: withLogins(data, logins, { payers: {} }), models: overlay, endpoints, credential, subscriptionCheck, lookup }),
 			limited: makeRoleLimited({ redis, limits, now: clock, logins, endpoints, overlay, builtinModel: lookup }),
 		});
 		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
-		let job = withLogins(roles.job, logins);
+		let job = withLogins(roles.job, logins, { payers: {} });
 		if (modelPickedLater(job)) {
 			needLimits();
 			const models = overlay();
@@ -193,7 +196,7 @@ export async function readModelStep(data, facts, at) {
 		if (!checked.ok) {
 			const until = checked.wait ? soonest([checked.status?.until, checked.resetAt], now) : null;
 			left.set(ref, { ref, reason: checked.wait ?? checked.reason, freeAt: until });
-			return answer(checked.wait ? { state: "holds", why: checked.wait, until } : { state: "refuses", reason: checked.reason });
+			return answer(checked.wait ? { state: "holds", why: checked.wait, until, ...(checked.credit === undefined ? {} : { credit: checked.credit }) } : { state: "refuses", reason: checked.reason });
 		}
 		const gates = await pickupModelGates(job, { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: overlay }) });
 		if (gates.unavailable) return unread("models-file");
@@ -210,11 +213,12 @@ export async function readModelStep(data, facts, at) {
 		const reread = (Array.isArray(checked.managed) ? checked.managed : []).filter((row) => row.needsUsage === true);
 		if (reread.length > 0 && !gates.refused && !(keyless?.length > 0)) return unread("usage");
 		const notional = notionalProvidersOf(checked);
-		const billed = reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
+		const onCredit = paidByCredit(checked);
+		const billed = !onCredit && reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
 		return answer({
-			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider })),
+			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider, ...(row.onCredit === true ? { credit: true } : {}) })),
 			gate: gates.refused ? { reason: gates.refused, why: gates.why ?? null } : null, keyless,
-			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
+			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: onCredit ? [] : billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
 		});
 	} catch (error) {
 		if (missing.size > 0) return answer({});

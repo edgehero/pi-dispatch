@@ -12,6 +12,9 @@
  *   - `host`: the machine that wrote it, which kept those logins then;
  *   - `moved`: only until its first container is asked for, for each provider whose login that machine's list of next logins chose:
  *     `{ from, why }`, the login it would have been and who had chosen that one. While it stands the list may still take it back.
+ *     `credit: true` with it where it moved for that login's credit, no plan of the list having room (issue #1606);
+ *   - `payers`: for each provider with a login, `plan` or `credit`, whichever a container was asked for on. A provider that is not in
+ *     it is undecided: no container of this run started yet. Without the field, a run of the plan, as all were before there was one.
  *
  * A STORE OF ITS OWN, not the model choice's. That one is written for a random pool alone, names the queue in its key, so a job
  * that moves to another machine's queue loses it, and its shape is closed, so an older worker would refuse a field more. A
@@ -38,6 +41,7 @@ export const LOGIN_WHYS = Object.freeze(["automation", "project", "default", "ne
 
 export const loginPinKey = (runId) => `dispatch:job-logins:${createHash("sha256").update(String(runId)).digest("hex")}`;
 
+const PAYERS = ["plan", "credit"];
 const PROVIDER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -52,9 +56,10 @@ export function parseLoginPin(raw) {
 		|| !mapOf(row.logins, (id) => id === null || (typeof id === "string" && LOGIN_ID_RE.test(id)))
 		|| !mapOf(row.why, (why) => LOGIN_WHYS.includes(why))
 		|| !mapOf(row.chosen, (id) => typeof id === "string" && LOGIN_ID_RE.test(id))
-		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why)))
+		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why) && (one.credit === undefined || one.credit === true)))
+		|| !(row.payers === undefined || mapOf(row.payers, (payer) => PAYERS.includes(payer)))
 		|| !(row.host === null || (typeof row.host === "string" && HOST.test(row.host)))) return { invalid: true };
-	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null };
+	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }) };
 }
 
 /**
@@ -71,8 +76,8 @@ export async function readLoginPin(redis, runId, { queuedAt = null } = {}) {
 }
 
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
-export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null }) {
-	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }) });
+export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null, payers = null }) {
+	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }) });
 	if (parseLoginPin(raw).invalid) throw new Error("invalid login pin");
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }

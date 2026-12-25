@@ -22,7 +22,7 @@ export function signInHold({ held, last, now, recovery = false }) {
 
 /** Host-only control flow for a determinate, free subscription admission delay. Never queued authority. */
 export class SubscriptionWait extends Error {
-	constructor({ wait, until, status = null, auxiliary = false, resetAt = null, connection = null }) {
+	constructor({ wait, until, status = null, auxiliary = false, resetAt = null, connection = null, credit = null }) {
 		if (!["subscription-auth", "subscription-quota", "subscription-owner", "subscription-reserve", "subscription-usage", LOGIN_SIGNED_OUT_WAIT].includes(wait) || !Number.isSafeInteger(until) || until < 0 || until > 253_402_300_799_999) throw new TypeError("invalid subscription admission wait");
 		super("subscription admission must wait");
 		this.name = "SubscriptionWait";
@@ -37,5 +37,7 @@ export class SubscriptionWait extends Error {
 		this.auxiliary = auxiliary === true;
 		// Issue #1298: the subscription connection's id, which the wait's record names (the record's rule judges it).
 		this.connection = typeof connection === "string" ? connection : null;
+		// Issue #1606: why the credit that comes with the full plan does not help, a closed word (plan-credit.mjs `CREDIT_WHYS`).
+		this.credit = typeof credit === "string" ? credit : null;
 	}
 }

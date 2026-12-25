@@ -120,7 +120,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "credit", "n"]);
 
 /** `size-never-fits` on the only machine with the login chosen for the job (issue #1605): the record names it in `connection`. */
 export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the only machine with the login it runs on";
@@ -139,6 +139,7 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  *     `subscription-auth`, where one connection's check made the job wait, and for `subscription-usage`, whose reading
  *     failed (absent where the reading named none), and for `login-signed-out`, the login to sign in to. On `size-never-fits` the
  *     login chosen for the job where only this host keeps it (issue #1605): then no other host may take it (`DEFER_SIZE_LOGIN_SENTENCE`).
+ *   - `credit`: on a `subscription-quota` wait, why the credit that comes with the plan does not help (`DEFER_CREDIT_WHYS`, issue #1606).
  *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
@@ -164,7 +165,27 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  *   - `place`: the job's place in the lock's line, 1 for the first;
  *   - `giveUpAt`: the instant it gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first met the lock).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "credit"]);
+
+/**
+ * Why a full plan's job does not go on with the credit that comes with the plan (issue #1606), each word with what a page says of it. The
+ * words are plan-credit.mjs' `CREDIT_WHYS`, copied because this leaf imports nothing and pinned to them by a test.
+ */
+export const DEFER_CREDIT_WHYS = Object.freeze({
+	"other-provider": "The job may call a model of another provider, so the plan's included credit cannot pay for all of it",
+	"not-for-this-work": "This kind of work never spends a plan's included credit",
+	"held-to-plan": "This run started on the plan, and a run never changes what pays for it",
+	none: "No included credit is set up for this login",
+	"not-marked": "The included credit is for automations that are marked for it, and this is none",
+	"no-limit": "The run has no dollar limit of its own, which the included credit needs",
+	"count-unknown": "What was spent of the included credit is not known, so it is closed until a person sets it",
+	"key-missing": "The included credit's key is not stored on the login's machine",
+	"key-shared": "The included credit's key is in another variable of that machine too",
+	"key-refused": "The provider refused the included credit's key",
+	"provider-closed": "The provider says the included credit is used up, sooner than was counted",
+	"used-up": "The included credit is used up until its next cycle",
+	"too-little-left": "Less is left of the included credit than this run may spend",
+});
 
 /** The dimension of a job's size that does not fit (issue #1338). */
 export const DEFER_FIT_DIMS = Object.freeze(["memory", "cpu"]);
@@ -301,6 +322,7 @@ const FIELD_RULES = Object.freeze({
 	window: (v) => textOf(v, DEFER_DIGEST_RE),
 	connection: (v) => textOf(v, DEFER_CONNECTION_RE),
 	owner: (v) => textOf(v, DEFER_HOST_RE),
+	credit: (v) => (typeof v === "string" && Object.hasOwn(DEFER_CREDIT_WHYS, v) ? v : null),
 	streak: (v) => intIn(v, 1, 1000),
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),

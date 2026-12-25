@@ -3,7 +3,9 @@ import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { modelsAsked, waitForFirst } from "./login-next.mjs";
-import { heldLogin, loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
+import { heldLogin, loginsAtPickup, payerOf, pinLogins, withLogins } from "./job-logins.mjs";
+import { creditNeedsPerson } from "./plan-credit.mjs";
+import { storedBilling } from "./billing-class.mjs";
 import { nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { LOGIN_SIGNED_OUT_WAIT, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
 import { limitMayRepeatTools } from "./subscription-limit.mjs";
@@ -31,7 +33,7 @@ import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, councilSaid, runJob, checkDraftAnswerSource } from "./processor.mjs";
 import { answersOnly } from "./question-runtime.mjs";
-import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, LOGIN_SIGN_IN_EXPIRED, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, SUBSCRIPTION_USAGE_UNREAD, lockWaitExpiredComment } from "./comment-tables.mjs";
+import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, LOGIN_SIGN_IN_EXPIRED, PLAN_CREDIT_CLOSED, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, SUBSCRIPTION_USAGE_UNREAD, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
@@ -1823,6 +1825,20 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (typeof connection === "string" && provider !== null) loginsRan = [{ provider, id: connection, why: loginSource?.why?.[provider] ?? "default" }];
 			return Object.assign(new UnrecoverableError(`nobody signed in to ${connection ?? "its login"} for seven days, which this job waited for`), { reason: LOGIN_SIGN_IN_EXPIRED, provider, model: at?.model ?? null, budgetReserved: false });
 		};
+		/** The same for a run held to the credit that comes with a plan (issue #1606), where a person and no new cycle is what opens it again. */
+		const creditExpired = async (waiting) => {
+			if (!Object.values(loginSource?.payers ?? {}).includes("credit") || !creditNeedsPerson(waiting)) return null;
+			const ended = await signInExpired(waiting.connection ?? null);
+			return ended === null ? null : Object.assign(new UnrecoverableError(`the included credit of ${waiting.connection ?? "its login"} stayed closed for seven days, which this run is held to`), { reason: PLAN_CREDIT_CLOSED, provider: ended.provider, model: ended.model, budgetReserved: false });
+		};
+		/** Whether the job would start at its next look, on the credit of a plan that was found full at its start: asked as that look will. */
+		const creditOpens = async (waiting) => {
+			const provider = Object.keys(loginSource?.logins ?? {}).find((one) => loginSource.logins[one] === waiting.connection);
+			if (provider === undefined || !selectedEffective || payerOf({ payers: loginSource.payers }, provider) !== undefined) return false;
+			return (await Promise.resolve(deps.subscriptionRuntime?.check({ ...selectedEffective, payers: loginSource.payers })).catch(() => null))?.ok === true;
+		};
+		// Issue #1606: the payer this attempt wrote into its pin, until the container it wrote it for proves to have never started.
+		let payerWritten = false;
 		let failoverSnapshot = null;
 		let chosenModel = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
@@ -1868,12 +1884,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				const logins = loginSource === null ? loginsAtPickup(null, await deps?.subscriptionRuntime?.defaults?.()) : loginSource.logins;
 				const planOnly = nextOnes(loginSource);
+				// Issue #1606: what is decided of who pays at each login. Null where no login was asked for: then no credit is open to the job.
+				const payers = loginSource === null ? null : loginSource.payers ?? null;
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
 				// Issue #1193: a role of candidates takes the first one this host holds (role-holds.mjs), asked only when the
 				// scope lists one. An overlay this build cannot use refuses as the failover walk does.
 				const roleHolds = makeRoleHolds({
-					job: withLogins(job.data, logins, { planOnly }),
+					job: withLogins(payers === null ? job.data : { ...job.data, maxCostMicros: effectiveJobOf(job.data, settings, deps?.allowedModels ?? null).maxCostMicros }, logins, { planOnly, payers }),
 					models: () => {
 						try { return overlayModels(); }
 						catch (error) {
@@ -1890,7 +1908,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
-				let effective = withLogins(roleStep.job, logins, { planOnly });
+				let effective = withLogins(roleStep.job, logins, { planOnly, payers });
 				// Issue #1605: a login lives on one machine. Asked once the job's model is known and before any is drawn or any key is
 				// judged: elsewhere the job is handed back at no cost, and only the machine that keeps the login starts it.
 				if (loginSource !== null && deps?.loginPlace) {
@@ -2055,6 +2073,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Its end is an ending like any other, reported by the record and release try below.
 			selectionError = await signInExpired(selectionWait.connection ?? null);
 			if (selectionError !== null) selectionWait = null;
+		} else if (!priorRecordNewer && selectionWait) {
+			selectionError = await creditExpired(selectionWait);
+			if (selectionError !== null) selectionWait = null;
 		}
 		if (priorRecordNewer || selectionWait) {
 			await releaseAllHolds();
@@ -2065,7 +2086,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			selectionWait = waitForFirst(selectionWait, loginFrees, now(), { own: Boolean(loginSource?.moved) });
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...named });
+			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...named });
 		}
 
 		// THE MODEL ENDPOINT GATE (issue #503, INT-MODEL-ENDPOINTS-FILE-CONTRACT). A declared local model server
@@ -2869,7 +2890,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				} : {}),
 				// Issue #1605: whether the logins above are still the right ones now that the conversation this run resumes is known, which a
 				// pull request's is only after the mint. Else they are written down as they should be and the job is taken up again.
-				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, loginSource, session, { project }) } : {}),
+				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers }, session, { project }) } : {}),
 				...(Object.keys(loginSource?.chosen ?? {}).length > 0 ? { chosenLogins: loginSource.chosen } : {}),
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
@@ -2928,12 +2949,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const goesOn = ctx.waking !== null && ctx.waking !== undefined;
 					// Issue #1605: what every later attempt and every run that goes on with this one is held to, before anything is paid for.
 					if (loginSource !== null && deps?.writeLoginPin && !goesOn) {
-						try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins) }); }
+						// Issue #1606: and what pays there. Before the write, since one that failed may have been made all the same.
+						const payers = { ...loginSource.payers, ...selectedEffective?.payers };
+						payerWritten = JSON.stringify(payers) !== JSON.stringify(loginSource.payers ?? {});
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), payers }); }
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}
 					if (randomSelection && !goesOn) {
-						const armed = await armModelSelection(redis, randomSelectionId, randomSelection, { attempt: attemptsBefore + 1, now });
+						const armed = await armModelSelection(redis, randomSelectionId, randomSelection, { attempt: attemptsBefore + 1, billing: storedBilling(selectedEffective?.modelSelectionBilling ?? randomSelection.billing, payerOf(selectedEffective, selectedEffective?.provider)) });
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
 						randomSelection = armed.state;
 					} else if (chosenModel && !goesOn) {
@@ -3253,6 +3277,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// spawn fault, or a pre-start gate after the prepare). The verdict is the one the dollar and slot refunds trust
 			// (processor.mjs `isNeverStartedRetry`): nothing ran, so the provider was never asked.
 			if (retryable && error.reason === "container-never-started") await releaseUnstartedTrial();
+			// Issue #1606: nor is anything paid for yet, so what pays is decided again: the plan first. A write that fails leaves the payer
+			// this attempt had, which can only make the run wait for it.
+			if (retryable && error.reason === "container-never-started" && payerWritten) {
+				try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), payers: loginSource.payers ?? {} }); }
+				catch (cause) { deps?.log?.("login_payer_kept", { jobId: job.id, reason: typeof cause?.code === "string" ? cause.code : "error" }); }
+			}
 			if (await operatorCancelled({ readPending: retryable || error instanceof SubscriptionWait || error instanceof LocalEventWait })) return await endCancelled({ retryable });
 			if (error instanceof LocalEventWait) {
 				await releaseAllHolds();
@@ -3260,7 +3290,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			// Issue #1605: signed out at the pickup (its end comes here), at its token or at the last check: the same wait, and the same end.
 			const signedOut = error?.signedOutHold === true || (error instanceof SubscriptionWait && error.wait === LOGIN_SIGNED_OUT_WAIT);
-			const expired = error?.reason === LOGIN_SIGN_IN_EXPIRED ? error : signedOut ? await signInExpired(error.connection ?? null) : null;
+			const expired = [LOGIN_SIGN_IN_EXPIRED, PLAN_CREDIT_CLOSED].includes(error?.reason) ? error : signedOut ? await signInExpired(error.connection ?? null) : error instanceof SubscriptionWait && error.credit !== null ? await creditExpired(error) : null;
 			if (expired !== null) {
 				await releaseUnstartedTrial();
 				await settleSteer({ error: expired });
@@ -3289,7 +3319,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
 				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection, ...named });
-				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider || (loginSource !== null && (await deps?.nextLogins?.stands(job, loginSource, error.connection))) ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, ...named });
+				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider || (loginSource !== null && ((await deps?.nextLogins?.stands(job, loginSource, error.connection)) || (await creditOpens(error)))) ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: error.credit, ...named });
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1605: a retest this attempt claimed goes back, since the plan was never asked: kept, it held the job for hours
 				// after the sign-in it waited for.

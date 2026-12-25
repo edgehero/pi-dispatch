@@ -3,6 +3,7 @@ import { connectionRouteProblem } from "./subscription-catalog.mjs";
 import { publishedAdmission } from "./subscription-quota.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { CONNECTION_TEXT_FIELDS } from "./auth-policy.mjs";
+import { creditSaid } from "./plan-credit.mjs";
 
 // One maximum quota record per connection plus its bounded safe projection fields.
 export const SUBSCRIPTION_STATUS_BYTES = SUBSCRIPTION_CONNECTION_LIMIT * (SUBSCRIPTION_QUOTA_BYTES + 16_384);
@@ -49,6 +50,9 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 			if (value.partial !== false) partial = true;
 			for (const published of value.connections) {
 				const row = text || published === null || typeof published !== "object" ? published : Object.fromEntries(Object.entries(published).filter(([field]) => !CONNECTION_TEXT_FIELDS.includes(field)));
+				// Issue #1606: the credit that comes with the plan, as its machine counts it, or nothing where it does not say.
+				const credit = creditSaid(row?.credit ?? null);
+				if (row && row.credit !== undefined) { if (credit === null) delete row.credit; else row.credit = credit; }
 				if (!row || !SAFE_HOST.test(row.ownerHost) || !SAFE_HOST.test(row.id)) { partial = true; continue; }
 				if (row.active === true && SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider)) bound[row.provider] = { id: row.id, ownerHost: row.ownerHost };
 				logins[row.id] = { provider: row.provider, ownerHost: row.ownerHost };

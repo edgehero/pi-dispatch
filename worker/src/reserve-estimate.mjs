@@ -78,15 +78,19 @@ export function notionalProvidersOf(checked) {
 	return new Set(checked.managed.filter((row) => notionalConnection(row) && typeof row.provider === "string").map((row) => row.provider));
 }
 
+/** Whether a subscription check let its job start on the credit that comes with its login's plan (issue #1606): the whole job then, and no window is its. */
+export const paidByCredit = (checked) => checked?.ok === true && Array.isArray(checked.managed) && checked.managed.some((row) => row?.onCredit === true);
+
 /**
  * What a pickup candidate's model windows are judged against (index.mjs's `reservationFor`, model-selection.mjs and
  * model-failover.mjs `modelWindowHasRoom`): 0, so no window is checked, for a zero-rated candidate and (issue #1008)
  * for one whose own provider its subscription check admitted on a notional connection, since the reserve step drops
- * that provider's model rows (`billedModelRows`); its cap otherwise. `checked` is the candidate's `check` result, or
+ * that provider's model rows (`billedModelRows`), and (issue #1606) for one the credit that comes with its plan pays for, which has a
+ * count of its own (`paidByCredit`); its cap otherwise. `checked` is the candidate's `check` result, or
  * null when no subscription check ran, which keeps the window.
  */
 export function candidateWindowReservation(candidate, checked = null, { modelEndpoints = null, builtinModel = () => null } = {}) {
-	if (notionalProvidersOf(checked).has(candidate?.provider)) return 0;
+	if (paidByCredit(checked) || notionalProvidersOf(checked).has(candidate?.provider)) return 0;
 	return zeroRatedFor(candidate, { modelEndpoints, builtinModel }).zeroRated ? 0 : candidate.maxCostMicros;
 }
 

@@ -2827,6 +2827,12 @@ Stopped before starting: the subscription connection policy lets work go on with
 
 What to do: Read the terms of the plans on that list. Where they allow it, set `acceptsNextLoginTerms: true` beside its `logins`; else take the list out of `next`.
 
+### auth-policy-credit
+
+Stopped before starting: the subscription connection policy has a login whose included credit is not one (auth-policy-credit), so it cannot authorize any job on this host. No container was started and nothing was spent.
+
+What to do: Give that login's `credit` its `usd`, `renews`, `nextBilling`, a `key` no other login names and `confirmsNoPaidCredits: true`. Only a Claude or a ChatGPT login has one. Else take `credit` out.
+
 ### auth-policy-unpaid-terms
 
 Stopped before starting: the subscription connection policy has a Google AI Ultra row that does not accept Google's Unpaid Services terms (auth-policy-unpaid-terms), so it cannot authorize any job on this host. No container was started and nothing was spent.
@@ -2975,6 +2981,15 @@ record, which also names the login.
 
 What to do: sign in to that login on the machine that keeps it, in the console or with `pi-dispatch auth login <connection>`. Then run the job again: Retry
 on its run, or the work anew. It has seven days again. See [which work uses which login](subscription-auth.md#which-work-uses-which-login).
+
+### plan-credit-closed
+
+This run started on the [API credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), and a run never changes what pays for
+it. Since then the credit was closed in a way only a person can end: it is no longer set up or no longer for this work, its key is gone or was refused, or
+what was spent of it is not known. Nobody opened it for seven days, so the run was not started again. The wait itself cost nothing.
+
+What to do: look at what the earlier try left. Then look at the credit of the login in the run's record, on the machine that keeps it
+(`pi-dispatch auth credit`). Retry goes on with the credit alone; the work anew asks the plan first.
 
 ### subscription-usage-unread
 
@@ -3185,6 +3200,7 @@ then longer, at most a minute apart.
 | `auth-policy-invalid` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid `client`, which stops every subscription on its host, this resident's included. | Set the row's `client` to "pi" or your own Google client ([subscription authentication](subscription-auth.md#which-client-signs-in)). |
 | `auth-policy-next-terms` | The connections file has a list of next logins without the word that a person read the plans' terms, which stops every subscription on its host, this resident's included. | Set `acceptsNextLoginTerms: true` beside the list's `logins`, or take the list out ([going on with the next login](subscription-auth.md#going-on-with-the-next-login)). |
+| `auth-policy-credit` | The connections file has a login whose included credit is not one, which stops every subscription on its host, this resident's included. | Correct the login's `credit`, or take it out ([the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan)). |
 | `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host, this resident's included. | Set `acceptsGoogleUnpaidServicesTerms: true` on the row, or take the row out ([subscription authentication](subscription-auth.md#googles-unpaid-services-terms)). |
 | `auth-model-unverified` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-capability-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |

@@ -126,7 +126,7 @@ export async function resolveRoleCandidates({ entries, requested = null, own = n
 	const moved = [];
 	let main = null;
 	let cls = null;
-	const limitOf = async (ref, h) => h?.limited ?? (typeof limited === "function" ? await limited(ref) : null) ?? null;
+	const limitOf = async (ref, h) => h?.limited ?? (typeof limited === "function" ? await limited(ref, h) : null) ?? null;
 	// The candidate after `first` (index `at`) in `refs` that this host holds, is not limited and is of `first`'s class.
 	const slackFor = async (role, refs, at, first) => {
 		const why = await limitOf(refs[at], first);
@@ -286,7 +286,7 @@ export async function pickupModelRoles(data, { settings, allowedModels = null, r
 			const keeps = base.resume === true || base.parkedReply === true || Boolean(base.approvalRequestId) || Boolean(base.recoveryOf);
 			// The seam is asked about each candidate with the EFFECTIVE job (`base`), which carries the cost cap a dollar
 			// window is judged against; queued job data carries only `maxCostUsd`.
-			choice = await resolveRoleCandidates({ entries, requested, own, holds: keeps ? stillHolds(holds) : holds, limited: keeps || typeof limited !== "function" ? null : (ref) => limited(ref, base) });
+			choice = await resolveRoleCandidates({ entries, requested, own, holds: keeps ? stillHolds(holds) : holds, limited: keeps || typeof limited !== "function" ? null : (ref, hold) => limited(ref, base, hold) });
 		}
 		return { pass: true, job: resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice }), ...(choice?.moved?.length ? { moved: choice.moved } : {}) };
 	} catch (error) {

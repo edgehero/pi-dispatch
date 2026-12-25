@@ -7,6 +7,8 @@
  * `job.logins` maps a provider to the id. The WORKER sets it, on the job it hands its own steps (`loginsAtPickup`,
  * `withLogins`, `pinLogins`). A map in a queued job's data is never read: whoever writes the queue would choose who pays.
  *
+ * `job.payers` is the same for what pays at that login (issue #1606): its plan, or the API credit that comes with it (`payerOf`).
+ *
  * It imports nothing.
  */
 
@@ -30,8 +32,27 @@ export function loginOf(job, provider) {
 	return typeof logins[provider] === "string" || logins[provider] === null ? logins[provider] : NO_SUCH_LOGIN;
 }
 
-/** The id of the login `job` is on for `provider`, or null for none: the payer a cooldown is kept by (model-cooldowns.mjs). */
-export const heldLogin = (job, provider) => { const login = loginOf(job, provider); return typeof login === "string" ? login : null; };
+/** What a job can be paid by at its login (issue #1606). */
+export const PAYERS = Object.freeze(["plan", "credit"]);
+/**
+ * What pays for `job` at its login for `provider`: `plan` or `credit` where that is decided, undefined where new work has it still to
+ * decide (the plan first, then the credit), and null where nobody asked: no map at all, as of a canary or an always-on automation, or
+ * one that says something else. Null opens no credit.
+ */
+export function payerOf(job, provider) {
+	const payers = job?.payers;
+	if (!plainMap(payers)) return null;
+	if (!Object.hasOwn(payers, provider)) return undefined;
+	return PAYERS.includes(payers[provider]) ? payers[provider] : null;
+}
+
+/** The payer a login's credit is cooled by: a word no login's id can be (`LOGIN_ID_RE` has no colon), so neither is ever read as the other. */
+export const creditPayer = (login) => `credit:${login}`;
+/**
+ * The payer a cooldown is kept by (model-cooldowns.mjs): the id of the login `job` is on for `provider`, that login's credit where the
+ * credit pays, or null for an API key. A plan at its limit says nothing of the credit, nor the credit of the plan.
+ */
+export const heldLogin = (job, provider) => { const login = loginOf(job, provider); return typeof login !== "string" ? null : payerOf(job, provider) === "credit" ? creditPayer(login) : login; };
 
 /** The login a private snapshot was taken of. One that names none is a login no host has, never the default. */
 export const snapshotLogin = (snapshot) => (typeof snapshot?.connectionId === "string" ? snapshot.connectionId : NO_SUCH_LOGIN);
@@ -50,13 +71,14 @@ export function loginsAtPickup(named, defaults) {
 
 /**
  * `job` with the worker's own `logins`, and without any it carried. With none it has no such field, as before there were any.
- * `planOnly` names the providers whose login the list of next logins chose (login-next.mjs): such a job runs inside the plan alone.
+ * `planOnly` names the providers whose login the list of next logins chose (login-next.mjs): such a job spends no paid extra usage.
+ * `payers` what is decided of who pays at each login (`payerOf`), `{}` for new work; without it no credit is open to the job.
  */
-export function withLogins(job, logins = null, { planOnly = [] } = {}) {
+export function withLogins(job, logins = null, { planOnly = [], payers = null } = {}) {
 	if (job === null || typeof job !== "object") return logins === null || logins === undefined ? job : { logins };
-	const { logins: _queued, planOnly: _too, ...rest } = job;
-	if (logins === null || logins === undefined) return Object.hasOwn(job, "logins") || Object.hasOwn(job, "planOnly") ? rest : job;
-	return { ...rest, logins, ...(planOnly.length > 0 ? { planOnly: [...planOnly] } : {}) };
+	const { logins: _queued, planOnly: _too, payers: _nor, ...rest } = job;
+	if (logins === null || logins === undefined) return ["logins", "planOnly", "payers"].some((field) => Object.hasOwn(job, field)) ? rest : job;
+	return { ...rest, logins, ...(planOnly.length > 0 ? { planOnly: [...planOnly] } : {}), ...(plainMap(payers) ? { payers: { ...payers } } : {}) };
 }
 
 /** Whether `job` may use no more than the plan of its login for `provider`: a next login, which spends no paid extra usage of its owner's. */
@@ -64,10 +86,15 @@ export const onPlanOnly = (job, provider) => Array.isArray(job?.planOnly) && job
 
 /**
  * `job` held to the logins it was admitted on: `managed` is the admission's own list, one row a provider. A provider that
- * was not on a subscription then stays as it was. A job admitted on none is the same object, unchanged.
+ * was not on a subscription then stays as it was. A job admitted on none is the same object, unchanged. What pays at each is
+ * decided with it: the credit on a row that says `onCredit` (subscription-runtime.mjs `check`), else the plan.
  */
 export function pinLogins(job, managed) {
 	const rows = (Array.isArray(managed) ? managed : []).filter((row) => typeof row?.provider === "string" && typeof row.connectionId === "string");
 	if (rows.length === 0) return job;
-	return { ...job, logins: { ...(plainMap(job.logins) ? job.logins : {}), ...Object.fromEntries(rows.map((row) => [row.provider, row.connectionId])) } };
+	return {
+		...job,
+		logins: { ...(plainMap(job.logins) ? job.logins : {}), ...Object.fromEntries(rows.map((row) => [row.provider, row.connectionId])) },
+		...(plainMap(job.payers) ? { payers: { ...job.payers, ...Object.fromEntries(rows.map((row) => [row.provider, row.onCredit === true ? "credit" : "plan"])) } } : {}),
+	};
 }

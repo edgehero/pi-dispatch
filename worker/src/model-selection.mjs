@@ -1,8 +1,9 @@
 import { randomInt as cryptoRandomInt } from "node:crypto";
 import { drawnModels, modelSelectionProblem, modelSelectionWeight, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
-import { modelWindowHasRoom } from "./model-failover.mjs";
+import { modelWindowHasRoom, payerCooled } from "./model-failover.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
-import { heldLogin } from "./job-logins.mjs";
+import { billingValid, classOf } from "./billing-class.mjs";
+import { heldLogin, payerOf } from "./job-logins.mjs";
 import { MODEL_RECHECK_MS, readModelCooldown } from "./model-cooldowns.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
@@ -81,7 +82,7 @@ function waiting(blockers, at, states = []) {
 	// An unknown alternative may clear earlier, but cannot erase another candidate's observed reset.
 	const resetAt = known.length ? Math.min(...known) : null;
 	// The connection of the subscription whose check named the wait, so the record says which account holds the job.
-	return { wait: blockers[0].wait, until: Math.min(at + MODEL_RECHECK_MS, ...known), resetAt, strategy: "random", models: states, ...(typeof blockers[0].connection === "string" ? { connection: blockers[0].connection } : {}) };
+	return { wait: blockers[0].wait, until: Math.min(at + MODEL_RECHECK_MS, ...known), resetAt, strategy: "random", models: states, ...(typeof blockers[0].connection === "string" ? { connection: blockers[0].connection } : {}), ...(blockers[0].credit === undefined ? {} : { credit: blockers[0].credit }) };
 }
 
 /** Issue #1298: the reasons a drawn model's own limit lets its never-armed choice move to another candidate. */
@@ -134,8 +135,12 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 	// alone included, needs no cap, as before.
 	if (new Set(candidates.map((ref) => classes[ref]).filter((value) => value !== undefined)).size > 1 && !triggerCapped(job)) return { refused: "auth-route-unbounded" };
 	if (continuity) {
-		if (continuity.ref !== locked || ![null, "api", "subscription"].includes(continuity.billing) || continuity.billing !== (classes[locked] ?? null) || !(continuity.billing === "subscription" ? typeof continuity.binding === "string" && /^[a-f0-9]{64}$/.test(continuity.binding) : continuity.binding === null)) return { refused: "model-selection-continuation-unavailable" };
+		if (continuity.ref !== locked || !billingValid(continuity.billing, continuity.binding) || classOf(continuity.billing) !== (classes[locked] ?? null)) return { refused: "model-selection-continuation-unavailable" };
 		if (Object.hasOwn(bindings, locked) && bindings[locked] !== continuity.binding) return { refused: "auth-binding-changed" };
+		// Issue #1606: what was stored with the model and what the run's own logins say paid for it are one fact. Where they differ nobody
+		// can tell which key it ran on.
+		const payer = payerOf(job, splitModelEntry(locked).provider);
+		if (classOf(continuity.billing) === "subscription" && (payer === "credit") !== (continuity.billing === "credit")) return { refused: "model-selection-continuation-unavailable" };
 	}
 	for (let pass = 0; pass < 4; pass++) {
 		let state = await readModelSelection(redis, id);
@@ -144,8 +149,8 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		if (state && (state.policyDigest !== modelSelectionPolicyDigest(candidates) || !candidates.includes(state.ref) || locked && state.ref !== locked)) return { refused: "model-selection-policy-changed" };
 		// The committed ref's CURRENT class against the one it was drawn under: a class change of a candidate the run never
 		// drew is nothing to this run, and does not refuse it.
-		if (state && (state.billing !== null && (classes[state.ref] ?? null) !== state.billing || state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding)) return { refused: "auth-binding-changed" };
-		if (state && continuity && (state.billing !== continuity.billing || state.binding !== continuity.binding)) return { refused: "model-selection-continuation-unavailable" };
+		if (state && (state.billing !== null && (classes[state.ref] ?? null) !== classOf(state.billing) || state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding)) return { refused: "auth-binding-changed" };
+		if (state && continuity && (classOf(state.billing) !== classOf(continuity.billing) || state.binding !== continuity.binding)) return { refused: "model-selection-continuation-unavailable" };
 		if (state) {
 			const reused = await reuseModelSelection(redis, id, state, { attempt, locked: !!locked });
 			if (!reused.ok) continue;
@@ -169,7 +174,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		const redrawOthers = (why) => {
 			if (!redraw || redrawn || !REDRAW_ON.includes(why)) return;
 			redrawn = true;
-			const others = candidates.filter((ref) => ref !== state.ref && (classes[ref] ?? null) === state.billing && freeOf(ref) === freeOf(state.ref));
+			const others = candidates.filter((ref) => ref !== state.ref && (classes[ref] ?? null) === classOf(state.billing) && freeOf(ref) === freeOf(state.ref));
 			if (others.length === 0) return;
 			order.push(...(job.modelSelection.weights === undefined ? shuffledModels(others, randomInt) : weightedModels({ ...job.modelSelection, candidates: others }, randomInt)));
 		};
@@ -186,11 +191,11 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			// passed over before any auth read of it, keeping the permutation (and so the number of random draws) as it
 			// was, and in a weighted pool the class's own weights decide among its candidates (issue #996); when every
 			// same-class candidate is blocked the job waits, and never crosses to the other class.
-			if (reselect && state.billing !== null && classes[ref] !== state.billing) { held(ref, "other-class"); log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" }); continue; }
+			if (reselect && state.billing !== null && classes[ref] !== classOf(state.billing)) { held(ref, "other-class"); log("model_candidate_skipped", { model: ref, reason: "auth-mixed-billing" }); continue; }
 			// The class this attempt is pinned to: a continuation's, the committed choice's, or (a first draw or a
 			// reselection) the candidate's own. `pinned` falls back to the candidate's class only for a choice an unwired
 			// pickup committed with no class, as the whole pool's class did before.
-			const expected = continuity ? continuity.billing : state && !reselect ? state.billing : classes[ref] ?? null;
+			const expected = classOf(continuity ? continuity.billing : state && !reselect ? state.billing : classes[ref] ?? null);
 			const pinned = expected ?? classes[ref] ?? null;
 			const candidate = { ...candidateJob(job, ref), modelSelectionBilling: expected, modelSelectionBinding: bindings[ref] ?? null };
 			if (continuity) candidate.modelSelectionBinding = continuity.binding;
@@ -209,7 +214,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 					if (subscription.wait) {
 						const resetAt = subscription.status?.until ?? subscription.resetAt ?? null;
 						const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, candidate.provider) });
-						blockers.push({ wait: subscription.wait, resetAt: resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0), connection: subscription.connection ?? null });
+						blockers.push({ wait: subscription.wait, resetAt: resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0), connection: subscription.connection ?? null, credit: subscription.credit });
 						held(ref, subscription.wait, resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0));
 					} else held(ref, "unavailable");
 					log("model_candidate_skipped", { model: ref, reason: subscription.wait ?? subscription.reason ?? "auth-unavailable" });
@@ -227,7 +232,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			if (pinned === "subscription" && !(typeof candidate.modelSelectionBinding === "string" && /^[a-f0-9]{64}$/.test(candidate.modelSelectionBinding))) return { refused: "auth-binding-changed" };
 			const bad = await checkCandidate(candidate);
 			if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
-			const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, candidate.provider) });
+			const cooldown = await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) });
 			if (cooldown) { blockers.push({ wait: "model-cooldown", resetAt: cooldown.until }); held(ref, "cooldown", cooldown.until); log("model_candidate_skipped", { model: ref, reason: "cooldown" }); continue; }
 			const reservationJob = { ...candidate, maxCostMicros: reservationFor(candidate, checked) };
 			if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }

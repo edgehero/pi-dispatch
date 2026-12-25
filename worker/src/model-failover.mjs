@@ -15,7 +15,8 @@ export function failoverEgressRequired(job, { egress = false, defaultBackend = "
 }
 
 import { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, loginCooldownsKey, modelCooldownKey, readModelCooldown, readModelCooldowns } from "./model-cooldowns.mjs";
-import { heldLogin } from "./job-logins.mjs";
+import { heldLogin, pinLogins } from "./job-logins.mjs";
+import { paidByCredit } from "./reserve-estimate.mjs";
 import { FAILOVER_PRICED_APIS, failoverModelView, failoverPriceEligible } from "./model-status.mjs";
 export { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, modelCooldownKey, readModelCooldown, readModelCooldowns };
 export { FAILOVER_PRICED_APIS, failoverModelView };
@@ -93,6 +94,9 @@ export async function modelWindowHasRoom(redis, ref, job, limits, at) {
 	return true;
 }
 
+/** The payer whose cooldown holds a candidate: its login's credit where `checked` let it start on that (issue #1606), else its login or key. */
+export const payerCooled = (candidate, checked) => heldLogin(paidByCredit(checked) ? pinLogins(candidate, checked.managed) : candidate, candidate.provider);
+
 /** Only opt-in jobs enter here. Every candidate keeps its root and declared auxiliaries beneath the reviewed ceiling. */
 export async function selectFailoverJob(job, { redis, id, retry = false, recoveryModel = null, retryNeverStarted = false, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} } = {}) {
 	if (!failoverListUsable(job)) return { refused: "model-failover-no-candidate" };
@@ -105,6 +109,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
 	let wait = null;
 	let connection = null;
+	let credit;
 	// The earliest known reset among the candidates a subscription wait blocked (an exhausted window's, or the quota
 	// reserve's holding windows', issue #1008), carried to the defer record as the random pool's `waiting` carries it.
 	// An alternative with no known reset may clear sooner, but cannot erase another's observed one.
@@ -136,7 +141,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 				const known = subscription.wait ? subscription.status?.until ?? subscription.resetAt : null;
 				if (Number.isSafeInteger(known) && known > now()) resets.push(known);
 				// Issue #1298: the connection of the subscription whose check names the wait, for the record.
-				if (subscription.wait && wait === null) connection = subscription.connection ?? null;
+				if (subscription.wait && wait === null) { connection = subscription.connection ?? null; credit = subscription.credit; }
 				if (subscription.wait) wait ??= subscription.wait;
 				held(ref, subscription.wait ?? "unavailable", subscription.wait ? known : null);
 				log("model_candidate_skipped", { model: ref, reason: subscription.wait ?? subscription.reason ?? "auth-unavailable" });
@@ -147,7 +152,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 		if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
 		if (needsLarger && (!Number.isFinite(largerThan) || !(modelView(ref)?.contextWindow > largerThan))) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "context-too-small" }); continue; }
 		if (!locked) {
-			const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, split.provider) });
+			const cooldown = await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) });
 			const failedHere = previous?.safe === true && previous.ref === ref && previous.failure?.kind !== "context-overflow";
 			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere) wait ??= "model-cooldown"; held(ref, cooldown ? "cooldown" : "unavailable", cooldown?.until ?? null); log("model_candidate_skipped", { model: ref, reason: failedHere ? "previous-attempt" : "cooldown" }); continue; }
 		}
@@ -157,5 +162,5 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref };
 	}
-	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}) } : { refused: "model-failover-no-candidate" };
+	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: "model-failover-no-candidate" };
 }
