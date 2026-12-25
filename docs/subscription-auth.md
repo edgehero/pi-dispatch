@@ -199,7 +199,10 @@ This shows what it will write and asks. Then put the key in this machine's `.env
 - **`usd`** is what your plan gives for one cycle. There is no default: read it on the provider's page. The amount above is an example.
 - **`renews`** is `monthly` or `yearly`. Anthropic gives a plan that is paid by the year its credit every month: choose `monthly`. OpenAI
   gives a Business workspace that is billed by the year all of it at once: choose `yearly`.
-- **`nextBilling`** is a billing day. The cycle starts there at 00:00 UTC. The last day of a month stays the last day of every month.
+- **`nextBilling`** is a billing day: the day on the provider's page, and in doubt a day earlier, never later. A cycle that starts later here
+  than at the provider spends the new credit on the old cycle's count. The cycle starts at 00:00 UTC on that day of every month, or
+  of that month every year. For a plan that renews on the 29th, 30th or 31st, write a date in a month that has that day: a shorter month then
+  has it on its last day.
 - **`usedBy`** is `marked` (the default: only automations with `"planCredit": true` in their `run`) or `every`.
 
 **Which jobs.** A job goes on with the credit when all of this is true:
@@ -243,7 +246,7 @@ need you:
 
 - A provider that refuses for a short time without saying when it opens again reads as "used up". Set the count to open the credit.
 - Anthropic's credit arrives shortly after your payment. A job that starts on the billing day before that is refused, and closes the new
-  cycle. Set the count to open it, or write a `nextBilling` one day later.
+  cycle. Set the count to open it.
 
 **Where you see it.** The run's record says how much of the credit it took. It is in no dollar window, and Spend counts it neither as paid nor
 as a plan's use ([costs](costs.md#the-credit-that-comes-with-a-plan)). `pi-dispatch auth credit-stop claude-main` takes the credit away

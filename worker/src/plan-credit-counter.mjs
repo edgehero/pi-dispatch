@@ -3,7 +3,12 @@
  * cycle. It is in Valkey, where a reserve is decided, and the same document is in a private file of the login's host, the journal.
  * The provider offers no read of what is left, so this count is the only one there is, and A LOST COUNT IS NEVER ZERO.
  *
- *   { v: 1, id, host, epoch, seq, at, cycles: [{ start, end, spent, holds: { <attempt>: micros } }], closed }
+ *   { v: 1, id, host, epoch, seq, at, cycles: [{ start, end, spent, late, holds: { <attempt>: micros } }], settled: [<mark>], closed }
+ *
+ * A run that is at work when a cycle ends keeps its hold in the old one, and what it cost is that one's: `late`, `{ at, micros }`, is the part
+ * of `spent` that was settled after the end, and when. The provider may have taken it from either, so the cycle that holds now counts every open
+ * hold and what was settled since it began, too (`creditView`). `settled` marks the attempts that are over, so a second settlement of one
+ * changes nothing.
  *
  * `seq` goes up by one with every change and `epoch` with every count a person sets, so of two copies the later one is known, whichever
  * was lost, restored from a backup or cut off between the two writes. A change goes: the file's lock, both copies read, the later one
@@ -27,7 +32,10 @@ export const PLAN_CREDIT_KEY_PREFIX = "dispatch:plan-credit:";
 export const planCreditKey = (id) => `${PLAN_CREDIT_KEY_PREFIX}${createHash("sha256").update(String(id)).digest("hex")}`;
 /** The journal's folder, in the host's private store. */
 export const PLAN_CREDIT_DIR = "plan-credit";
-const CYCLES_KEPT = 6;
+/** A yearly cycle counts every monthly one it lies over, so they stay as long as one could. */
+const CYCLES_KEPT = 48;
+const CYCLES_KEPT_MS = 400 * 86_400_000;
+const SETTLED_KEPT = 256;
 const HOLDS_MAX = 512;
 const TRIES = 40;
 
@@ -40,15 +48,22 @@ const HOLD_RE = /^[A-Za-z0-9._:@#/-]{1,300}$/;
 const MARK_RE = /^[a-f0-9]{16}$/;
 const CLOSED = Object.freeze(["provider-closed", "key-refused"]);
 
+const settledMark = (hold) => createHash("sha256").update(hold).digest("hex").slice(0, 16);
+const lateOf = (one) => one === null || (object(one) && whole(one.at) && whole(one.micros));
+
 /** The document as it was written, or null for anything that is not one. */
 export function creditDocument(value, id = null) {
 	if (!object(value) || value.v !== PLAN_CREDIT_VERSION || typeof value.id !== "string" || (id !== null && value.id !== id) || typeof value.host !== "string" || value.host === "") return null;
 	if (![value.epoch, value.seq, value.at].every(whole) || !Array.isArray(value.cycles) || value.cycles.length > 64) return null;
-	if (!value.cycles.every((one) => object(one) && whole(one.start) && whole(one.end) && one.end > one.start && whole(one.spent) && object(one.holds) && Object.keys(one.holds).length <= HOLDS_MAX && Object.entries(one.holds).every(([hold, micros]) => HOLD_RE.test(hold) && whole(micros)))) return null;
+	if (!value.cycles.every((one) => object(one) && whole(one.start) && whole(one.end) && one.end > one.start && whole(one.spent) && lateOf(one.late) && object(one.holds) && Object.keys(one.holds).length <= HOLDS_MAX && Object.entries(one.holds).every(([hold, micros]) => HOLD_RE.test(hold) && whole(micros)))) return null;
+	if (!Array.isArray(value.settled) || value.settled.length > SETTLED_KEPT || !value.settled.every((mark) => MARK_RE.test(mark))) return null;
 	const { closed } = value;
 	if (closed !== null && !(object(closed) && CLOSED.includes(closed.why) && [closed.at, closed.end, closed.counted].every(whole) && (closed.mark === null || MARK_RE.test(closed.mark)))) return null;
 	return value;
 }
+
+/** Two amounts settled after a cycle's end as one, at the later moment: a cycle after that counts both or neither. */
+const lateSum = (one, two, of) => one === null || two === null ? one ?? two : { at: Math.max(one.at, two.at), micros: of(one.micros, two.micros) };
 
 /** Of two copies the later one. The same step written twice, which only a lost copy can bring, counts the higher of each. */
 export function laterCopy(a, b) {
@@ -59,9 +74,9 @@ export function laterCopy(a, b) {
 	for (const one of b.cycles) {
 		const same = cycles.find((row) => row.start === one.start && row.end === one.end);
 		if (same === undefined) cycles.push({ ...one, holds: { ...one.holds } });
-		else { same.spent = Math.max(same.spent, one.spent); for (const [hold, micros] of Object.entries(one.holds)) same.holds[hold] = Math.max(same.holds[hold] ?? 0, micros); }
+		else { same.spent = Math.max(same.spent, one.spent); same.late = lateSum(same.late, one.late, Math.max); for (const [hold, micros] of Object.entries(one.holds)) same.holds[hold] = Math.max(same.holds[hold] ?? 0, micros); }
 	}
-	return { ...a, at: Math.max(a.at, b.at), cycles, closed: a.closed ?? b.closed };
+	return { ...a, at: Math.max(a.at, b.at), cycles, settled: [...new Set([...a.settled, ...b.settled])].slice(-SETTLED_KEPT), closed: a.closed ?? b.closed };
 }
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -71,13 +86,15 @@ const nowOf = (doc, at) => Math.max(at, doc.at);
 
 /**
  * What the count says of `credit` at `at`: `{ amount, start, end, spent, reserved, left, closed, counted }`, in micro-dollars. Every
- * cycle that overlaps the one of now counts, so another billing day or a year in place of a month never gives an amount twice.
+ * cycle that overlaps the one of now counts, so another billing day or a year in place of a month never gives an amount twice. So does a run
+ * of an older one that was still at work when this one began, from its hold to what it cost.
  */
 export function creditView(doc, credit, at) {
 	const cycle = creditCycle(credit, nowOf(doc, at));
 	const rows = doc.cycles.filter((one) => overlaps(one, cycle));
-	const spent = sum(rows.map((one) => one.spent));
-	const reserved = sum(rows.flatMap((one) => Object.values(one.holds)));
+	const late = doc.cycles.filter((one) => !rows.includes(one) && one.late !== null && one.late.at >= cycle.start);
+	const spent = sum(rows.map((one) => one.spent)) + sum(late.map((one) => one.late.micros));
+	const reserved = sum(doc.cycles.flatMap((one) => Object.values(one.holds)));
 	const amount = creditMicros(credit);
 	const closed = doc.closed === null || (doc.closed.why === "provider-closed" && doc.closed.end <= cycle.start) ? null : doc.closed;
 	return { amount, ...cycle, spent, reserved, left: amount - spent - reserved, closed: closed?.why ?? null, counted: closed?.why === "provider-closed" ? closed.counted : null };
@@ -112,39 +129,53 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 	async function change(id, edit, { undo = false } = {}) {
 		return store.transaction(id, async (saved, write) => {
 			const journal = creditDocument(saved?.count ?? null, id);
+			const onDisk = async ({ next, base, text }) => {
+				try { await write(row(next)); }
+				catch (error) {
+					// Best effort: a step that stays counts too much, never too little.
+					if (undo && base !== null) await redis.eval(CAS_LUA, 1, planCreditKey(id), text, JSON.stringify({ ...base, seq: next.seq + 1 }), PLAN_CREDIT_TTL_MS).catch(() => {});
+					throw error;
+				}
+			};
+			let sent = null;
 			for (let tries = 0; tries < TRIES; tries++) {
 				const { raw, doc: kept } = await inValkey(id);
+				// This very step stands there already: the client sent it again after an answer that was lost, and the second one did not match.
+				if (sent !== null && raw === sent.text) { await onDisk(sent); return sent.answer; }
 				const base = laterCopy(kept, journal);
 				const at = base === null ? now() : nowOf(base, now());
 				const got = edit(base, at);
 				if (got.next === null) return got.answer;
-				const cycles = got.next.cycles.filter((one) => Object.keys(one.holds).length > 0 || one.end > at - 40 * 86_400_000).sort((a, b) => a.start - b.start);
-				const next = { v: PLAN_CREDIT_VERSION, id, host: got.next.host, epoch: got.next.epoch, seq: (base?.seq ?? 0) + 1, at, cycles: cycles.filter((one, i) => Object.keys(one.holds).length > 0 || i >= cycles.length - CYCLES_KEPT), closed: got.next.closed };
+				const cycles = got.next.cycles.filter((one) => Object.keys(one.holds).length > 0 || one.end > at - CYCLES_KEPT_MS).sort((a, b) => a.start - b.start);
+				const next = { v: PLAN_CREDIT_VERSION, id, host: got.next.host, epoch: got.next.epoch, seq: (base?.seq ?? 0) + 1, at, cycles: cycles.filter((one, i) => Object.keys(one.holds).length > 0 || i >= cycles.length - CYCLES_KEPT), settled: got.next.settled.slice(-SETTLED_KEPT), closed: got.next.closed };
 				if (creditDocument(next, id) === null) throw new Error("the count of a plan's credit would not be one");
-				if (Number(await redis.eval(CAS_LUA, 1, planCreditKey(id), raw, JSON.stringify(next), PLAN_CREDIT_TTL_MS)) !== 1) {
+				sent = { text: JSON.stringify(next), next, base, answer: got.answer };
+				if (Number(await redis.eval(CAS_LUA, 1, planCreditKey(id), raw, sent.text, PLAN_CREDIT_TTL_MS)) !== 1) {
 					// Another process of this host was first. A little apart, so that several do not meet again at each try.
 					await new Promise((resolve) => { setTimeout(resolve, Math.floor(Math.random() * 10 * (tries + 1))); });
 					continue;
 				}
-				try { await write(row(next)); }
-				catch (error) {
-					// Best effort: a step that stays counts too much, never too little.
-					if (undo && base !== null) await redis.eval(CAS_LUA, 1, planCreditKey(id), JSON.stringify(next), JSON.stringify({ ...base, seq: next.seq + 1 }), PLAN_CREDIT_TTL_MS).catch(() => {});
-					throw error;
-				}
+				await onDisk(sent);
 				return got.answer;
 			}
 			throw Object.assign(new Error("the count of a plan's credit changed at every try"), { code: "plan-credit-busy" });
 		}, { replaceInvalid: true });
 	}
 
-	const copied = (doc) => ({ host: doc.host, epoch: doc.epoch, closed: doc.closed, cycles: doc.cycles.map((one) => ({ ...one, holds: { ...one.holds } })) });
+	const copied = (doc) => ({ host: doc.host, epoch: doc.epoch, closed: doc.closed, settled: [...doc.settled], cycles: doc.cycles.map((one) => ({ ...one, holds: { ...one.holds } })) });
 	/** The cycle of `next` that `credit` is in at `at`, made where it has none. */
 	const cycleIn = (next, credit, at) => {
 		const { start, end } = creditCycle(credit, at);
 		let found = next.cycles.find((one) => one.start === start && one.end === end);
-		if (found === undefined) next.cycles.push(found = { start, end, spent: 0, holds: {} });
+		if (found === undefined) next.cycles.push(found = { start, end, spent: 0, late: null, holds: {} });
 		return found;
+	};
+	/** `micros` of the attempt `hold` is spent in the cycle `one`, and it is over. */
+	const spend = (next, one, hold, micros, at) => {
+		delete one.holds[hold];
+		one.spent += micros;
+		if (at >= one.end) one.late = lateSum(one.late, { at, micros }, (a, b) => a + b);
+		next.settled = [...next.settled.filter((mark) => mark !== settledMark(hold)), settledMark(hold)];
 	};
 	const mine = (doc) => doc !== null && doc.host === host;
 
@@ -166,16 +197,16 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 				if (next.closed?.why === "key-refused") next.closed = null;
 				return { next, answer: { made: false } };
 			}
-			const next = { host, epoch: 0, closed: null, cycles: [] };
+			const next = { host, epoch: 0, closed: null, settled: [], cycles: [] };
 			cycleIn(next, credit, at).spent = spent;
 			return { next, answer: { made: true } };
 		}),
 		/** A person says what was spent this cycle. What runs at work set aside stays, and a credit the provider closed is open again. */
 		set: (id, credit, spent) => change(id, (doc, at) => {
-			const next = doc === null ? { host, epoch: 0, closed: null, cycles: [] } : { ...copied(doc), host, epoch: doc.epoch + 1 };
+			const next = doc === null ? { host, epoch: 0, closed: null, settled: [], cycles: [] } : { ...copied(doc), host, epoch: doc.epoch + 1 };
 			if (next.closed?.why === "provider-closed") next.closed = null;
 			const cycle = creditCycle(credit, at);
-			for (const one of next.cycles) if (overlaps(one, cycle)) one.spent = 0;
+			for (const one of next.cycles) { one.late = null; if (overlaps(one, cycle)) one.spent = 0; }
 			cycleIn(next, credit, at).spent = spent;
 			return { next, answer: { ok: true } };
 		}),
@@ -191,23 +222,26 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			if (view.closed !== null) return no(view.closed, view.closed === "provider-closed" ? view.end : null);
 			if (!whole(micros) || micros === 0 || view.left < micros) return no(view.left <= 0 ? "used-up" : "too-little-left", micros > view.amount ? null : view.end);
 			const next = copied(doc);
+			if (next.cycles.some((one) => Object.hasOwn(one.holds, hold))) throw new Error("this attempt set some of the credit aside already");
+			next.settled = next.settled.filter((mark) => mark !== settledMark(hold));
 			const cycle = cycleIn(next, credit, at);
-			if (Object.hasOwn(cycle.holds, hold)) throw new Error("this attempt set some of the credit aside already");
 			cycle.holds[hold] = micros;
 			return { next, answer: { ok: true, start: cycle.start, end: cycle.end } };
 		}, { undo: true }),
 		/**
-		 * The attempt `hold` is over and cost `micros`, in the cycle it was set aside in. A hold that is not there any more is one a person's new
-		 * count, after both copies were lost, does not know: what it cost is counted all the same.
+		 * The attempt `hold` is over and cost `micros`, in the cycle it was set aside in. Said again, or of one that was taken over as spent, it
+		 * changes nothing. A hold nobody marked is one a person's new count, after both copies were lost, does not know: what it cost is counted
+		 * all the same.
 		 */
-		settle: (id, hold, micros, { start, end }) => change(id, (doc) => {
+		settle: (id, hold, micros, { start, end }) => change(id, (doc, at) => {
 			// Neither copy is there: the credit is closed until a person says what was spent, which is this too.
 			if (doc === null) return { next: null, answer: { ok: false } };
 			const next = copied(doc);
-			let cycle = next.cycles.find((one) => Object.hasOwn(one.holds, hold)) ?? next.cycles.find((one) => one.start === start && one.end === end);
-			if (cycle === undefined) next.cycles.push(cycle = { start, end, spent: 0, holds: {} });
-			delete cycle.holds[hold];
-			cycle.spent += micros;
+			let cycle = next.cycles.find((one) => Object.hasOwn(one.holds, hold));
+			if (cycle === undefined && next.settled.includes(settledMark(hold))) return { next: null, answer: { ok: true } };
+			cycle ??= next.cycles.find((one) => one.start === start && one.end === end);
+			if (cycle === undefined) next.cycles.push(cycle = { start, end, spent: 0, late: null, holds: {} });
+			spend(next, cycle, hold, micros, at);
 			return { next, answer: { ok: true } };
 		}),
 		/** Nothing of `hold` was spent, since its container never started: all of it back. */
@@ -228,11 +262,11 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			return { next: { ...copied(doc), closed: { why, at, end: view.end, counted: view.spent, mark } }, answer: { ok: true } };
 		}),
 		/** Every hold of a worker that is gone is spent: nobody will say it cost less. Answers how many there were. */
-		takeOver: (id) => change(id, (doc) => {
+		takeOver: (id) => change(id, (doc, at) => {
 			const left = mine(doc) ? doc.cycles.flatMap((one) => Object.values(one.holds)) : [];
 			if (left.length === 0) return { next: null, answer: { holds: 0, micros: 0 } };
 			const next = copied(doc);
-			for (const one of next.cycles) { one.spent += sum(Object.values(one.holds)); one.holds = {}; }
+			for (const one of next.cycles) for (const [hold, micros] of Object.entries(one.holds)) spend(next, one, hold, micros, at);
 			return { next, answer: { holds: left.length, micros: sum(left) } };
 		}),
 	};

@@ -187,23 +187,75 @@ it("a process that ended leaves its reserve, and the worker that starts after it
 	assert.deepEqual(await w.counter.takeOver(w.id), { holds: 0, micros: 0 });
 });
 
-it("a new cycle starts at nothing, and a run of the old one ends in the old one", async () => {
+it("a new cycle starts at nothing but for a run still at work, which counts in it too and is the old one's in the record", async () => {
 	const w = world({ clock: { at: at("2027-02-09T23:59:59Z") } });
 	await w.counter.setUp(w.id, CREDIT);
 	const old = await w.take("late", 15);
 	await w.cost(await w.take("x", 5) && "x", 5, old);
 	assert.equal((await w.seen()).left, 0);
 	w.clock.at = at("2027-02-10T00:00:00Z");
-	assert.deepEqual(await w.seen(), { spent: 0, reserved: 0, left: 20, closed: null });
-	assert.equal((await w.take("new", 20)).start, at("2027-02-10"));
+	assert.deepEqual(await w.seen(), { spent: 0, reserved: 15, left: 5, closed: null }, "what the run at work may still take of the new credit");
+	assert.equal((await w.take("new", 6)).why, "too-little-left");
+	assert.equal((await w.take("new", 5)).start, at("2027-02-10"));
 	await w.cost("late", 9, old);
-	assert.deepEqual(await w.seen(), { spent: 0, reserved: 20, left: 0, closed: null }, "what it cost is not in this one");
+	assert.deepEqual(await w.seen(), { spent: 9, reserved: 5, left: 6, closed: null }, "and so does what it cost");
 	const doc = await w.counter.kept(w.id);
 	assert.deepEqual(doc.cycles.map((one) => [one.start, one.spent]), [[at("2027-01-10"), 14 * M], [at("2027-02-10"), 0]]);
 	// A clock set back opens nothing that was over.
 	w.clock.at = at("2027-01-20T00:00:00Z");
-	assert.equal((await w.seen()).left, 0);
-	assert.equal((await w.take("back", 1)).ok, false);
+	assert.equal((await w.seen()).left, 6);
+	assert.equal((await w.take("back", 7)).ok, false);
+	// The cycle after that has neither of it.
+	await w.cost("new", 1, { start: at("2027-02-10"), end: at("2027-03-10") });
+	w.clock.at = at("2027-03-10T00:00:00Z");
+	assert.deepEqual(await w.seen(), { spent: 0, reserved: 0, left: 20, closed: null });
+});
+
+it("a run over the edge whose worker is killed is spent whole in both, and a person's count takes the place of it", async () => {
+	const w = world({ clock: { at: at("2027-02-09T23:59:59Z") } });
+	await w.counter.setUp(w.id, CREDIT);
+	await w.take("late", 15);
+	w.clock.at = at("2027-02-10T06:00:00Z");
+	await w.counter.takeOver(w.id);
+	assert.deepEqual(await w.seen(), { spent: 15, reserved: 0, left: 5, closed: null });
+	await w.counter.set(w.id, CREDIT, 2 * M);
+	assert.deepEqual(await w.seen(), { spent: 2, reserved: 0, left: 18, closed: null });
+	assert.equal((await w.counter.kept(w.id)).cycles[0].spent, 15 * M);
+});
+
+it("a yearly plan that was monthly before counts every month of its year", async () => {
+	const w = world({ clock: { at: at("2027-01-15") } });
+	await w.counter.setUp(w.id, CREDIT);
+	for (let month = 1; month <= 12; month++) {
+		w.clock.at = at(`2027-${String(month).padStart(2, "0")}-15`);
+		const got = await w.take(`m${month}`, 1);
+		await w.cost(`m${month}`, 1, got);
+	}
+	assert.equal((await w.seen(creditOf({ ...CREDIT, renews: "yearly", nextBilling: "2028-01-10" }))).spent, 12);
+});
+
+it("an attempt is settled once, and a step the client sent twice stands once", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const got = await w.take("a", 5);
+	for (let i = 0; i < 3; i++) assert.deepEqual(await w.counter.settle(w.id, "a", 2 * M, got), { ok: true });
+	assert.deepEqual(await w.seen(), { spent: 2, reserved: 0, left: 18, closed: null });
+	// One taken over as spent was counted whole, and its worker was not gone after all.
+	const other = await w.take("b", 5);
+	await w.counter.takeOver(w.id);
+	await w.counter.settle(w.id, "b", 1 * M, other);
+	assert.deepEqual(await w.seen(), { spent: 7, reserved: 0, left: 13, closed: null });
+	// The same attempt id may set aside again, and is then settled anew.
+	await w.cost("a", 3, await w.take("a", 4));
+	assert.equal((await w.seen()).spent, 10);
+	const client = Object.assign(Object.create(redis), { get: (key) => redis.get(key), eval: async (...args) => { await redis.eval(...args); return redis.eval(...args); } });
+	const twice = w.again({ client });
+	const again = await twice.take("c", 4);
+	assert.equal(again.ok, true, "the second one did not match, and it is this very step that stands there");
+	assert.deepEqual(await w.seen(), { spent: 10, reserved: 4, left: 6, closed: null });
+	await twice.cost("c", 1, again);
+	assert.deepEqual(await w.seen(), { spent: 11, reserved: 0, left: 9, closed: null });
+	assert.deepEqual(JSON.parse(await redis.get(w.key)), JSON.parse(fs.readFileSync(w.file, "utf8")).count, "and the journal has it");
 });
 
 it("another amount keeps what was spent, and another billing day or a year gives nothing twice", async () => {
@@ -280,12 +332,12 @@ it("one machine counts a login: another that has its id spends nothing until a p
 });
 
 test("of two copies the later one is known, and of the same step the higher of each", () => {
-	const doc = (epoch, seq, spent, holds = {}) => ({ v: 1, id: "a", host: "h", epoch, seq, at: 5, cycles: [{ start: 1, end: 9, spent, holds }], closed: null });
+	const doc = (epoch, seq, spent, holds = {}) => ({ v: 1, id: "a", host: "h", epoch, seq, at: 5, cycles: [{ start: 1, end: 9, spent, late: null, holds }], settled: [], closed: null });
 	assert.equal(laterCopy(null, null), null);
 	assert.equal(laterCopy(doc(0, 3, 5), null).seq, 3);
 	assert.equal(laterCopy(doc(0, 9, 5), doc(1, 2, 0)).epoch, 1, "a person's count wins over a longer history without it");
 	assert.equal(laterCopy(doc(0, 3, 5), doc(0, 4, 1)).seq, 4);
-	assert.deepEqual(laterCopy(doc(0, 3, 5, { a: 1 }), doc(0, 3, 2, { a: 4, b: 2 })).cycles[0], { start: 1, end: 9, spent: 5, holds: { a: 4, b: 2 } });
+	assert.deepEqual(laterCopy(doc(0, 3, 5, { a: 1 }), doc(0, 3, 2, { a: 4, b: 2 })).cycles[0], { start: 1, end: 9, spent: 5, late: null, holds: { a: 4, b: 2 } });
 	for (const bad of [null, [], {}, { ...doc(0, 1, 1), v: 2 }, { ...doc(0, 1, 1), host: "" }, doc(0, 1, -1), doc(0, 1, 1.5), doc(0, 1, 1, { "a b": 1 }), { ...doc(0, 1, 1), closed: { why: "x" } }]) assert.equal(creditDocument(bad), null, JSON.stringify(bad));
 	assert.equal(creditDocument(doc(0, 1, 1), "other"), null, "a file under another login's name");
 });

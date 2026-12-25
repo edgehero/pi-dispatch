@@ -22464,7 +22464,8 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
 
 ```json
 { "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1, "seq": 14, "at": 1800000000000,
-  "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "holds": { "<attempt>": 3000000 } }],
+  "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "late": null, "holds": { "<attempt>": 3000000 } }],
+  "settled": ["9f86d081884c7d65"],
   "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null } }
 ```
 
@@ -22478,9 +22479,11 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
   release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
   operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change.
   Residual: both copies restored from one backup are the count of that day.
-- **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing. A worker's first reserve of a login
-  counts every hold it finds there as spent, whole, since the process that made them is gone.
-- A cycle that ends keeps its open holds, which settle in it. Another amount changes no count; another day or renewal moves the current count and
+- **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that
+  are over, taken over ones too. A step that the client sent twice stands once. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
+- A cycle that ends keeps its open holds, which settle in it: `late` is the part of its `spent` that was settled after its end, and when. Every
+  cycle counts the holds open in it and what was settled since it began, whichever cycle they are of, since the provider may have taken it
+  from the new credit. A cycle stays for 400 days, which a yearly one that lies over it needs. Another amount changes no count; another day or renewal moves the current count and
   its holds into the cycle that is current by the new setting.
 
 ## INT-MODEL-COOLDOWN-KEY

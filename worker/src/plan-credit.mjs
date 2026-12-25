@@ -81,13 +81,13 @@ export const creditUsdOf = (micros) => Number(formatMicros(micros));
 
 /**
  * The cycle `at` (ms) is in: `{ start, end }`, ms, the end not in it. It starts at 00:00 UTC on the billing day, a day of every month or
- * of one month a year. A day that is the last of its month stays the last of every month: a 31st is the 30th in April and the 28th or
- * 29th in February. So a plan that renews on the 28th, set in February, has its cycle some days late in March until the day is set
- * again: late and never early, since a new cycle that opens before the provider's own would spend the old one twice.
+ * of one month a year, and it is the day a person wrote: 28 February is the 28th of every month. A shorter month has a 29th, 30th or
+ * 31st on its last day, so a plan of the 31st is written with a day in a month that has one. It may never start later than the provider's
+ * own: until it did, what the old one had left would be spent from the new credit. In doubt a person writes a day earlier.
  */
 export function creditCycle(credit, at) {
 	const anchor = dayOf(credit.nextBilling);
-	const day = anchor.day === lastDay(anchor.year, anchor.month) ? 31 : anchor.day;
+	const { day } = anchor;
 	const yearly = credit.renews === "yearly";
 	const step = yearly ? 12 : 1;
 	const starts = (index) => {

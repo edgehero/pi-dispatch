@@ -39,7 +39,7 @@ test("the credit is outside the login's signature, so setting one changes no job
 	assert.notEqual(authBindingSignature(gpt("a")), authBindingSignature(gpt("a", { ownerHost: "x" })));
 });
 
-test("a cycle starts on the billing day in UTC, on the last day of a shorter month, and one month or one year long", () => {
+test("a cycle starts on the day that was written, in UTC, on the last day of a month without it, and one month or one year long", () => {
 	assert.deepEqual(span(credit(), day("2027-01-09")), ["2026-12-10", "2027-01-10"]);
 	assert.deepEqual(span(credit(), day("2027-01-10") - 1), ["2026-12-10", "2027-01-10"], "the last millisecond is the old cycle's");
 	assert.deepEqual(span(credit(), day("2027-01-10")), ["2027-01-10", "2027-02-10"]);
@@ -49,7 +49,12 @@ test("a cycle starts on the billing day in UTC, on the last day of a shorter mon
 	assert.deepEqual(span(last, day("2027-04-30")), ["2027-04-30", "2027-05-31"]);
 	assert.deepEqual(span(last, day("2028-02-29")), ["2028-02-29", "2028-03-31"], "a leap year's 29th");
 	assert.deepEqual(span(credit({ nextBilling: "2027-01-30" }), day("2027-02-28")), ["2027-02-28", "2027-03-30"]);
-	assert.deepEqual(span(credit({ nextBilling: "2027-02-28" }), day("2027-03-29")), ["2027-02-28", "2027-03-31"], "a month's last day is read as the last day: later and never earlier");
+	// Never later than the provider's own: a day is the day as written, also where it is the last one of its month.
+	assert.deepEqual(span(credit({ nextBilling: "2027-02-28" }), day("2027-03-29")), ["2027-03-28", "2027-04-28"]);
+	assert.deepEqual(span(credit({ nextBilling: "2028-02-29" }), day("2028-03-30")), ["2028-03-29", "2028-04-29"]);
+	assert.deepEqual(span(credit({ nextBilling: "2028-02-29" }), day("2027-03-10")), ["2027-02-28", "2027-03-29"]);
+	assert.deepEqual(span(credit({ nextBilling: "2027-04-30" }), day("2027-05-30")), ["2027-05-30", "2027-06-30"]);
+	assert.deepEqual(span(credit({ renews: "yearly", nextBilling: "2027-02-28" }), day("2028-02-28")), ["2028-02-28", "2029-02-28"], "no 29th in a leap year for a plan of the 28th");
 	const yearly = credit({ renews: "yearly", nextBilling: "2028-02-29" });
 	assert.deepEqual(span(yearly, day("2027-06-01")), ["2027-02-28", "2028-02-29"]);
 	assert.deepEqual(span(yearly, day("2028-02-28")), ["2027-02-28", "2028-02-29"]);

@@ -49,7 +49,7 @@ export function loginPlanLines(op, plan, { host }) {
 				before === null ? `Use the API credit that comes with ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}` : `Change the included credit of ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}${amountOf(before) === amountOf(after) ? "" : `, not ${amountOf(before)}`}`,
 				"It is spent only while the plan is full, and never past that amount",
 				USED_BY[after.usedBy],
-				`It starts again on the billing day, next on ${after.nextBilling}`,
+				`It starts again on the billing day, next on ${after.nextBilling}: the day on the provider's page, and in doubt a day earlier, never later`,
 				plan.counted ? `${usd(plan.spent)} of it is counted as spent this cycle, and that stays` : `${usd(plan.spent)} of it counts as spent this cycle so far`,
 				"You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
 				`${KEY_SAYS[plan.keyState]} ${after.key} in the .env of ${host}`,
