@@ -113,13 +113,13 @@ def host_page():
     restart = pv("p-who-restart", "Restart says what it closes", confirm("danger", "Restart build3&#39;s worker", ["It takes no new job and waits up to 30 minutes for the 1 that runs", "<b>1 sandbox that waits for an answer closes.</b> Its question stays open, and an answer then starts a new run"], "what a restart closed stays closed.", "Restart", undoable=False))
     states = wcard("This machine in its other states", tile_row(
         state_tile("ready", "Nothing is wrong", "Its worker beats, its queues are served and doctor found nothing that fails.", ""),
-        state_tile("fix", "Late", "build3 last beat 3m ago; a beat is due within a minute.", btn("Pause pi-jobs@build3", "danger", "pause")),
+        state_tile("fix", "Late", "build3 last beat 3m ago; a beat is due within a minute. Until it is back, another machine takes the jobs that any may run, and those for build3 alone wait in its line.", btn("Pause pi-jobs@build3", "danger", "pause")),
         state_tile("fix", "Its worker stopped taking jobs", "It still beats, but takes nothing from its queue. Its worker needs a restart.", btn("Restart", "", "rerun")),
         state_tile("fix", "Takes no new job: its disk is nearly full", "Docker&#39;s disk has 9 GB left; jobs start again at 13 GB. It closed 2 sandboxes that waited, and their questions stay open.", btn("Free space now", "", "clock")),
         state_tile("fix", "Docker has no image left", "So how full its disk is cannot be measured, and the hold stays. Pull the job image: the next look measures it again.", btn("Pull the job image", "", "rerun")),
         state_tile("fix", "It has no name", "It goes by its computer&#39;s, so no job is sent to it by name, and a recovery can land on a machine without its files.", btn("Set its name", "", "edit")),
         state_tile(None, "Its row was not read", "It is drawn as it was last seen. Its beat, slots and jobs are not known.", ""),
-        state_tile(None, "It is gone", "No row, so it stopped beating. Its last runs and its doctor result still show.", ""),
+        state_tile(None, "It is gone", "No row, so it stopped beating. Its last runs and its doctor result still show, and the jobs for it alone wait in its line.", ""),
         state_tile(None, "It retired", "It left the fleet on 20 Dec, by ops. What it could not take along is named.", ""),
         state_tile(None, "No machine of that name", "No worker published it, and no run names it.", ""),
         state_tile("fix", "Its clock is off", "build3&#39;s clock is 4 minutes ahead of this console&#39;s. A token with a short life can fail there.", ""),
@@ -202,7 +202,7 @@ def hostsettings_page():
 README21 = {
     "WorkHost": rd("One machine in full: what is wrong now and its one action, its jobs, its room, its week, its disk, where jobs run on it, its labels and what it published, and doctor.",
                    "- **Now** leads: the worst thing in a sentence with its one action, which the machine's own worker carries out (#1293), then whatever else is wrong. The command for the machine itself is folded.\n"
-                   "- **Jobs on it**: what runs, waits for an answer or waits in line with the size it asks for (or its automation's own, where which one queued it is not known), each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped.\n"
+                   "- **Jobs on it**: what runs, waits for an answer or waits in line with the size it asks for (or its automation's own, where which one queued it is not known), each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped. After three missed heartbeats a sentence there says who takes the shared jobs and what waits for this machine alone.\n"
                    "- **Room**: slots, and memory and CPU as promised to jobs, kept by a sandbox that waits, held by a leftover, and free. What the sandboxes that wait keep, and what closes them. How the budget is set is folded.\n"
                    "- **Last 7 days**: slots in use, the most at once and the wait for one, by six hours; time with no history is drawn as such, never as idle.\n"
                    "- **Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it: where Docker has no image left that is a pull of the job image, or the way to Settings where the machine publishes no release.\n"

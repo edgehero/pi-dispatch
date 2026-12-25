@@ -4,7 +4,7 @@ One machine in full: what is wrong now and its one action, its jobs, its room, i
 
 **How a person uses it.**
 - **Now** leads: the worst thing in a sentence with its one action, which the machine's own worker carries out (#1293), then whatever else is wrong. The command for the machine itself is folded.
-- **Jobs on it**: what runs, waits for an answer or waits in line with the size it asks for (or its automation's own, where which one queued it is not known), each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped.
+- **Jobs on it**: what runs, waits for an answer or waits in line with the size it asks for (or its automation's own, where which one queued it is not known), each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped. After three missed heartbeats a sentence there says who takes the shared jobs and what waits for this machine alone.
 - **Room**: slots, and memory and CPU as promised to jobs, kept by a sandbox that waits, held by a leftover, and free. What the sandboxes that wait keep, and what closes them. How the budget is set is folded.
 - **Last 7 days**: slots in use, the most at once and the wait for one, by six hours; time with no history is drawn as such, never as idle.
 - **Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it: where Docker has no image left that is a pull of the job image, or the way to Settings where the machine publishes no release.
