@@ -2050,7 +2050,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// verdict for a provider that may be keyless. Retried, never refused: a refusal is permanent and public, and the
 				// next attempt may read the file. The code is a fixed errno token, never file text.
 				log("provider_credential_unavailable", { provider: credentialJob.provider ?? null, reason: credential.unavailable });
-				throw new InfraRetry("the provider credential could not be decided", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				throw new InfraRetry("the provider credential could not be decided", { fault: "provider", reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			if (!credential.ok) {
 				// The PROVIDER is named and the message is not. The provider is operator-authored config, already
@@ -2094,7 +2094,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// reason stays `container-never-started`.
 					const token = (value) => typeof value === "string" && RECORD_REASON_RE.test(value);
 					const why = token(preparedAuth.why) ? ` (usage: ${preparedAuth.why})` : token(preparedAuth.reason) ? ` (${preparedAuth.reason})` : "";
-					throw new InfraRetry(`subscription authentication unavailable${why}`, { reason: "container-never-started", budgetReserved: false });
+					throw new InfraRetry(`subscription authentication unavailable${why}`, { fault: "provider", reason: "container-never-started", budgetReserved: false });
 				}
 				return { outcome: "policy", reason: preparedAuth.reason ?? "subscription-quota", exitCode: null, budgetReserved: false };
 			}
@@ -2742,7 +2742,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			const recheck = await checkProviderCredential(declaredJob, { modelEndpoints, secrets });
 			if (recheck.unavailable) {
 				log("provider_credential_unavailable", { provider: declaredJob.provider ?? null, reason: typeof recheck.unavailable === "string" ? recheck.unavailable : recheck.reason ?? null });
-				throw new InfraRetry("the provider credential could not be decided", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				throw new InfraRetry("the provider credential could not be decided", { fault: "provider", reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			if (recheck.managed || subscriptionAuth.some((snapshot) => snapshot.provider === declaredJob.provider)) {
 				await comment(job, reservedBindingComment(declared));
@@ -2759,7 +2759,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// resolver and before any mint, clone or reservation, so missing panel credentials cannot burn a job.
 		for (const { provider, model } of credentialRoutes(job).auxiliary) {
 			const credential = await checkProviderCredential({ ...job, provider, model }, { modelEndpoints, secrets });
-			if (credential.unavailable) throw new InfraRetry("auxiliary provider credentials could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			if (credential.unavailable) throw new InfraRetry("auxiliary provider credentials could not be read", { fault: "provider", reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
 			// Issue #999: an auxiliary provider is held to the main provider's rule, so its declared API key is refused when
 			// the provider is bound to a subscription here (the service answers managed, or the access snapshot taken since
 			// the pickup covers it), as the main re-check above refuses it: the snapshot would replace the key, silently.
@@ -2970,7 +2970,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				head = (await resolvePullRequestHead(job, token)) ?? {};
 			} catch (error) {
 				const status = headReadStatus(error);
-				if (headReadRateLimited(error) || (status !== 401 && status !== 403 && status !== 404)) throw new InfraRetry("the pull request's head could not be read to find the run a reply answers", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+				if (headReadRateLimited(error) || (status !== 401 && status !== 403 && status !== 404)) throw new ForgeRetry("the pull request's head could not be read to find the run a reply answers", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			if (!isParked(job, head)) return await switchedOffRefusal();
 		}
@@ -2986,7 +2986,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// determinate "you cannot see this pull request", so it RETRIES like any other transient answer.
 					const rateLimited = headReadRateLimited(error);
 					log("secret_bundle_head_unreadable", { kind: job.kind ?? null, status, rateLimited });
-					if (rateLimited || (status !== 401 && status !== 403 && status !== 404)) throw new InfraRetry("the pull request's head could not be read to decide whether it is a fork", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
+					if (rateLimited || (status !== 401 && status !== 403 && status !== 404)) throw new ForgeRetry("the pull request's head could not be read to decide whether it is a fork", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 					unverified = true;
 				}
 			}
@@ -3772,7 +3772,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			checkpointArgs = { runId, attempt: durable.seq, baseSha, branch: null, secretValues, meta: { piVersion, imageDigest: img.imageDigest ?? null, venue: resolveBackendName(job, blessedBackends[0]), provider: job.provider ?? null, model: job.model ?? null, ...(job.modelSelection ? { modelSelection: { ref: `${job.provider}/${job.model}`, billing: job.modelSelectionBilling ?? null, binding: job.modelSelectionBinding ?? null } } : {}) } };
 		}
 		if (job.watch?.stage === "decision") await deps.watchRuntime?.started(job);
-		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) throw new InfraRetry("subscription binding changed before container start", { reason: "container-never-started", budgetReserved: true });
+		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) throw new InfraRetry("subscription binding changed before container start", { fault: "provider", reason: "container-never-started", budgetReserved: true });
 		// Issue #800: the commit the repository's part of this run came from, beside the image's facts. Noted here, the last
 		// thing before the container, and not at the prepare above: a refusal between the two loaded nothing, so it has nothing
 		// to point at, and its record stays byte-identical to what it was. Every way out from here keeps it, a retried attempt's too.
@@ -3827,7 +3827,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				try {
 					renewed = await renewedForStart(args.credentialRefresh);
 				} catch (cause) {
-					throw new InfraRetry("the credentials of a run that goes on could not be renewed", { cause, reason: "container-never-started", budgetReserved: true });
+					throw new InfraRetry("the credentials of a run that goes on could not be renewed", { fault: "provider", cause, reason: "container-never-started", budgetReserved: true });
 				}
 				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
 			}
@@ -4814,7 +4814,7 @@ function isNeverStartedRetry(e) {
 }
 
 export class InfraRetry extends Error {
-	constructor(message, { cause, reason, exitCode, turns, tokens, session, usage, provider, model, budgetReserved, dollars, resources, loaded, cutShort } = {}) {
+	constructor(message, { cause, fault, reason, exitCode, turns, tokens, session, usage, provider, model, budgetReserved, dollars, resources, loaded, cutShort } = {}) {
 		super(message, cause ? { cause } : undefined);
 		this.name = "InfraRetry";
 		this.piDispatchRetry = true;
@@ -4846,6 +4846,15 @@ export class InfraRetry extends Error {
 		if (loaded !== undefined && loaded !== null) this.loaded = loaded;
 		// Issue #1422: the worker itself stopped the container while it still ran. Absent otherwise.
 		if (cutShort === true) this.cutShort = true;
+		// Issue #1580: what kind of thing was broken (`FAULT_CAUSES`), where the reason alone does not say it.
+		if (fault !== undefined) this.faultCause = fault;
+	}
+}
+
+/** The forge did not answer, or not as it does (issue #1580): retried as any infrastructure failure is, and told apart from a runtime that failed. */
+export class ForgeRetry extends InfraRetry {
+	constructor(message, options = {}) {
+		super(message, { ...options, fault: "forge" });
 	}
 }
 

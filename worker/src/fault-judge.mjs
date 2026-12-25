@@ -14,6 +14,8 @@ import { FAULT_CAUSES } from "./fault-reasons.mjs";
 export const FAULT_LIMITS = Object.freeze({ ends: 200, faults: 20, runs: 100, tries: 60 });
 /** Stops further apart than this are not in a row, and a fault that closed longer ago is another one when it comes back. */
 export const FAULT_WINDOW_MS = 24 * 3600_000;
+/** `PI_FAULT_RUNS`, `PI_FAULT_FIRST_TRY_MINUTES` and `PI_FAULT_TRY_EVERY_MINUTES`, where nobody set them. */
+export const FAULT_RUNS_DEFAULT = 3, FAULT_FIRST_TRY_MINUTES_DEFAULT = 30, FAULT_TRY_EVERY_MINUTES_DEFAULT = 60;
 /** From a day on it is tried this seldom: whoever has to mend it has been asked for a day. */
 export const FAULT_SLOW_TRY_MS = 6 * 3600_000;
 
@@ -52,8 +54,11 @@ function streak(ends, newest) {
 	return { shared, runs: runs.reverse() };
 }
 
-/** A stopped run as its fault keeps it: `backAt` once it is in line again. */
-const runOf = ({ run, job, queue, task, at, reason, began, cost }) => ({ run, job, queue, task, at, reason, began, cost, backAt: null });
+/** A stopped run as its fault keeps it: `backAt` once it is in line again, and what its item was told, which outlives a try that failed. */
+const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts }, before = []) => {
+	const { told, comment } = before.find((one) => one.run === run) ?? {};
+	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, ...(told && { told }), ...(comment && { comment }), backAt: null };
+};
 const saidOf = (end, before = null) => (typeof end.said === "string" && end.said !== "" ? { text: end.said, at: end.at } : before);
 /** When it is tried next, `from` the last try or the opening. */
 const nextTry = (fault, from, { everyMs }) => from + (from - fault.openedAt >= FAULT_WINDOW_MS ? Math.max(everyMs, FAULT_SLOW_TRY_MS) : everyMs);
@@ -88,7 +93,7 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 		for (const fault of openFaults({ faults }).filter((one) => one.group === end.fault.group)) {
 			const shared = both(fault.shared, end.facts);
 			if (none(shared)) continue;
-			swap({ ...fault, shared, said: saidOf(end, fault.said), runs: last([...fault.runs.filter((run) => run.run !== end.run), runOf(end)], FAULT_LIMITS.runs) });
+			swap({ ...fault, shared, said: saidOf(end, fault.said), runs: last([...fault.runs.filter((run) => run.run !== end.run), runOf(end, fault.runs)], FAULT_LIMITS.runs) });
 			end.of = did.joined = fault.id;
 			break;
 		}
@@ -99,7 +104,7 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 				const fault = {
 					id: before?.id ?? newId(), group: end.fault.group, cause: end.fault.cause, shared, cleared: {}, since: runs[0].at, openedAt: end.at, again: before === null ? 0 : before.again + 1,
 					goodAt: ends.filter((one) => one.good && one.at < runs[0].at && !none(both(one.facts, shared))).at(-1)?.at ?? null,
-					said: runs.reduce((said, run) => saidOf(run, said), null), runs: runs.map(runOf), tries: [], trying: null, nextTryAt: end.at + firstMs, closedAt: null, closedBy: null,
+					said: runs.reduce((said, run) => saidOf(run, said), null), runs: runs.map((run) => runOf(run, before?.runs)), tries: [], trying: null, checking: null, checkedAt: 0, doctor: null, nextTryAt: end.at + firstMs, closedAt: null, closedBy: null,
 				};
 				faults = last([...faults.filter((one) => one.id !== fault.id), fault], FAULT_LIMITS.faults);
 				for (const run of runs) run.of = fault.id;

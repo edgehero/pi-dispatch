@@ -54,6 +54,33 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
 
+### What happens when several runs stop for one fault
+
+When a network, a provider, a job image or a machine breaks, every job that needs it would stop, one after another. After three in a row
+the worker treats that as **one fault**:
+
+1. **Jobs that would hit it wait.** Only those that use everything the stopped runs had in common, such as one machine or one key. They
+   cost nothing while they wait, and take no slot. Another machine can take them where the fault is one machine's own, and a
+   [model pool](model-failover.md) draws a model that the fault does not touch.
+2. **You are asked once.** `PI_ON_FAILURE` runs once, and the console shows one request.
+3. **One job tries**, after half an hour and then every hour. First `pi-dispatch doctor` looks on that machine. If it finds what is broken, no
+   job is started for nothing in the first day.
+4. **Everything goes on by itself** when a run gets through, the oldest first. The runs that were stopped go again too, and need no new
+   label. A run that had begun is told that an earlier one was cut off, and to look at its branch and pull request first.
+
+A stopped task's issue gets one comment that says it waits, and the comment changes when the task goes on.
+
+**What does not go again by itself**: a run you already started again, a [recovery](durable-runs.md), a run that an answer started, and one that
+somebody approved. Each ends as failed, and you start it again if you want it.
+
+| Setting in `.env` | What it does | If you leave it out |
+|---|---|---|
+| `PI_FAULT_RUNS` | how many stopped runs in a row are one fault; `0` switches all of this off | `3` |
+| `PI_FAULT_FIRST_TRY_MINUTES` | how long until one job tries | `30` |
+| `PI_FAULT_TRY_EVERY_MINUTES` | how long between tries; from the second day on at least six hours | `60` |
+
+**What a try costs**: one real run each time, under the job's own limits. That is at most 24 in the first day, and 4 a day after it.
+
 ## Stopped while running
 
 ### worker-abort

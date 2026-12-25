@@ -26,7 +26,7 @@
 import { configError } from "./config.mjs";
 import { commentOf, FORGE_COMMENT_PAGES_MAX, FORGE_COMMENTS_MAX, forgeTimeOf } from "./forge-comments.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
-import { InfraRetry } from "./processor.mjs";
+import { ForgeRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
 import { fetchFailureReason } from "./gitlab-identity.mjs";
 import { isDeterminateFetchFailure } from "./transient.mjs";
@@ -55,19 +55,19 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`gitlab-host: GET ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`gitlab-host: GET ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`gitlab-host: GET ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (res.status === 404 && notFound !== undefined) return notFound;
 		if (!res.ok) {
 			// Status only, never the body: a GitLab error body can echo the request, and the request
 			// carried the token. The status rides the error too, for a caller that tells a gone item from a blip.
-			throw Object.assign(new InfraRetry(`gitlab-host: GET ${path} returned ${res.status}`), { status: res.status });
+			throw Object.assign(new ForgeRetry(`gitlab-host: GET ${path} returned ${res.status}`), { status: res.status });
 		}
 		let body;
 		try {
 			body = await res.json();
 		} catch (err) {
-			throw new InfraRetry(`gitlab-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
+			throw new ForgeRetry(`gitlab-host: GET ${path} returned unparseable JSON (${err?.message ?? "unknown"})`);
 		}
 		return withHeaders ? { body, headers: res.headers } : body;
 	}
@@ -89,7 +89,7 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		const data = await get(`/projects/${id}/repository/branches/${encodeURIComponent(branch)}`, token);
 		const sha = data?.commit?.id;
 		if (typeof sha !== "string" || sha === "") {
-			throw new InfraRetry(`gitlab-host: project ${id} branch ${branch} returned no commit id`);
+			throw new ForgeRetry(`gitlab-host: project ${id} branch ${branch} returned no commit id`);
 		}
 		return { branch, sha };
 	}
@@ -114,7 +114,7 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		if (typeof branch !== "string" || branch === "") return false;
 		const rules = await get(`/projects/${id}/protected_branches`, token);
 		if (!Array.isArray(rules)) {
-			throw new InfraRetry(`gitlab-host: project ${id} protected_branches returned a non-array`);
+			throw new ForgeRetry(`gitlab-host: project ${id} protected_branches returned a non-array`);
 		}
 		return rules.some((rule) => matchesBranch(rule?.name, branch));
 	}
@@ -149,10 +149,10 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`gitlab-host: POST ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`gitlab-host: POST ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`gitlab-host: POST ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw new InfraRetry(`gitlab-host: POST ${path} returned ${res.status}`);
+			throw new ForgeRetry(`gitlab-host: POST ${path} returned ${res.status}`);
 		}
 		// The created note's id, for the status commenter (issue #644). Read after the 2xx and never thrown on: the
 		// note exists, and a retry would post a second one.
@@ -187,10 +187,10 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 			if (isDeterminateFetchFailure(err)) {
 				throw configError(`gitlab-host: PUT ${path} failed (${fetchFailureReason(err)})`);
 			}
-			throw new InfraRetry(`gitlab-host: PUT ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`gitlab-host: PUT ${path} failed (${fetchFailureReason(err)})`);
 		}
 		if (!res.ok) {
-			throw Object.assign(new InfraRetry(`gitlab-host: PUT ${path} returned ${res.status}`), { status: res.status });
+			throw Object.assign(new ForgeRetry(`gitlab-host: PUT ${path} returned ${res.status}`), { status: res.status });
 		}
 	}
 
@@ -227,9 +227,9 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 				redirect: "error",
 			});
 		} catch (err) {
-			throw new InfraRetry(`gitlab-host: PUT ${path} failed (${fetchFailureReason(err)})`);
+			throw new ForgeRetry(`gitlab-host: PUT ${path} failed (${fetchFailureReason(err)})`);
 		}
-		if (!res.ok) throw new InfraRetry(`gitlab-host: PUT ${path} returned ${res.status}`);
+		if (!res.ok) throw new ForgeRetry(`gitlab-host: PUT ${path} returned ${res.status}`);
 	}
 
 	/**
@@ -268,7 +268,7 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		let page = 1;
 		for (let asked = 0; asked < FORGE_COMMENT_PAGES_MAX && page !== null && out.length < FORGE_COMMENTS_MAX; asked++) {
 			const { body, headers } = await get(`/projects/${id}/${collection}/${encodeURIComponent(target?.number)}/notes?activity_filter=only_comments&sort=desc&order_by=created_at&per_page=${NOTES_PER_PAGE}&page=${page}`, token, { withHeaders: true });
-			if (!Array.isArray(body)) throw new InfraRetry(`gitlab-host: project ${id} notes came back without a list`);
+			if (!Array.isArray(body)) throw new ForgeRetry(`gitlab-host: project ${id} notes came back without a list`);
 			for (const note of body) {
 				if (note?.system === true) continue;
 				if (out.length < FORGE_COMMENTS_MAX) out.push(commentOf(note?.author?.username, note?.created_at, note?.body, { by: note?.author?.id, editedAt: note?.updated_at, file: note?.position?.new_path ?? note?.position?.old_path, line: note?.position?.new_line ?? note?.position?.old_line }));

@@ -3826,6 +3826,43 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   has a `df` starts no hold.
 - **For issue #1567**: closing sleeping sandboxes belongs where a hold begins (`disk-guard.mjs` `look`).
 
+## DES-ONE-FAULT-ONE-REQUEST
+
+- **Decision (#1580, 2026-12-25)**: several stopped runs are one fault where they stopped for one cause and have what it can be about in
+  common (`fault-judge.mjs`, over the one value of `INT-FAULTS-KEY`). `PI_FAULT_RUNS` in a row (3; 0 switches all of it off), of two tasks or
+  more. A refusal about the deployment's own setup counts as a stopped run does.
+- **What they share is what is held.** A run's facts are its machine, its venue and image on that machine, its automation, its forge, its secret
+  profile, its provider and who pays (`factsOf`, the one place that says who pays). The fault keeps what all its runs share, less what a
+  run that ended well has used since the first of them. A job is held where it uses ALL of that, so a job that needs less goes on, and how
+  it ends narrows the fault further. A fact that is not known is no match: the job goes on.
+- **One way to wait.** A held job is a delayed job of the queue, with the reason `fault` (`INT-DEFER-REASON-KEY`). It is asked right after the
+  pause window, with what is known then, and again once its model is chosen, each time before anything is reserved. In a pool or a fallback
+  list, a model behind a fault is not drawn while another is free. A cancel, a pause window and every other gate judge a held job as they do any.
+- **A run it stopped goes back in line by itself.** It ends as any job does in the queue, and the queue's own `retry` puts the same job back at
+  once: a new attempt for every counter, which its pickup then holds as the others. Its end sets off nothing that cannot be taken back:
+  no final outcome, no failure comment, no lifecycle `ended`, no page. The runs that ended before anybody could know (the first two) did all of
+  that, and go back in line too. *Not*: a run whose task has a later run or another job in line, a job that is gone or was retried by a person,
+  a recovery, the run an answer started and an approved one, since each used up a word that cannot be used twice. Those count and end as ever.
+- **It is told that it was cut off.** The new run's prompt starts with it where the stopped one had begun: look at what that left first, its
+  branch and its pull request, and go on from there. A follow-up's round is given back.
+- **One try at a time**, `PI_FAULT_FIRST_TRY_MINUTES` (30) after the fault was seen and then every `PI_FAULT_TRY_EVERY_MINUTES` (60), every six hours
+  from the second day on. First the doctor looks, on the fault's own machine and in its own process. Where it fails a check that fits the cause, no
+  job is paid for in the first day; after it a finding holds nothing back, since it can be an old one. Else one job takes the try,
+  atomically and under a lease that it renews (16 minutes), under all of its own limits: the oldest that has not tried yet, so that a task
+  with a trouble of its own does not keep the others.
+- **It is over** when a run that began after the fault was seen, and used all that it is about, gets past it; when a person lets its jobs go; when its machine has
+  not looked for a day; or with the setting off. All its jobs go on, the oldest first. The same fault within a day is the same one, opened again.
+- **Beside the machine's own rule** (`DES-HOST-FAULT-IS-NOT-THE-TASKS`): a job that waits for its machine counts, and stays under that rule. When
+  the machine is proven well, the fault's try is due at once.
+- **Every worker does this**, each for the queues it serves, once at the queue's own word of an end and once a minute. Every step is claimed in
+  Valkey and may be cut short anywhere: a job put back before that was written is found in line by the next pass.
+- **Without Valkey** nothing is held and no try is taken: every run ends as it does with the setting off.
+- **Held and counted**: a task or a schedule on a repository or a folder. A council, a merge review, a grouping, a roadmap's job, a local event, a
+  replica and a model check have rules of their own.
+- **Cost**: each try is one real run under its own limits, at most 24 on the first day and then 4 a day. What a stopped run spent stays counted.
+- **Accepted**: a worker of an earlier release holds nothing, so it takes a held job from the shared queue when its wait is over.
+- **Traces to**: `REQ-ONE-FAULT-ONE-REQUEST`, `INT-FAULT-REASONS`, `INT-FAULTS-KEY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
+
 ## DES-HOST-FAULT-IS-NOT-THE-TASKS
 
 - **Decision (#1422, 2026-12-23)**: a job's last failure is asked of its machine before anything says that it ended
@@ -29302,3 +29339,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`DES-PROJECT-KNOWLEDGE` AMENDED**: the run that asked stands on the kept answer, not on the form. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
+| 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |

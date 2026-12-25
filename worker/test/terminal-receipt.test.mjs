@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ENDED_RECEIPT_SENTENCE, endedReceipt, terminalReceipt } from "../src/terminal-receipt.mjs";
+import { ENDED_RECEIPT_SENTENCE, HELD_RECEIPT_SENTENCE, endedReceipt, heldReceipt, queueReceipt, terminalReceipt } from "../src/terminal-receipt.mjs";
 import { REASONS } from "../src/reason-catalog.mjs";
 import { WORKER_ERROR } from "../src/record-reason.mjs";
 
@@ -229,4 +229,17 @@ test("receipt feed is worker-only and the bounded record contains no job payload
 		{ target: { ...target, repo: "github:project" } }, { finishedAt: "2026-02-31T12:00:00.000Z" }, { end: "other" }, { finishedAt: null }, { reason: "secret" }]) {
 		assert.equal(lifecycleLineOf({ ...line, ...bad }), null);
 	}
+});
+
+test("a job that a fault stopped gets the held receipt: its marker, the token its attempt ended with, and no other line (#1580)", () => {
+	const held = heldReceipt({ job: job(), reason: "container-never-started" });
+	assert.equal(held.text, `<!-- pi-dispatch-ended:v1 job=gh-poll-e1234 end=held reason=container-never-started -->\n${HELD_RECEIPT_SENTENCE}`);
+	assert.equal(heldReceipt({ job: job(), reason: "not-a-reason" }).text.split("\n")[0], "<!-- pi-dispatch-ended:v1 job=gh-poll-e1234 end=held -->");
+	const other = job();
+	other.data.replica = 1;
+	assert.equal(heldReceipt({ job: other, reason: null }), null);
+	const mirrored = [];
+	const feed = { append: (...args) => mirrored.push(args) };
+	assert.equal(queueReceipt({ job: job(), result: undefined, error: undefined, held: "container-never-started" }, { feed }), held.text);
+	assert.match(queueReceipt({ job: job(), result: { outcome: "policy", reason: "job-image-missing", budgetReserved: false }, error: undefined }, {}), /end=refused reason=job-image-missing/, "a later end says how it ended");
 });

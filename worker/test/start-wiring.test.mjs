@@ -3075,7 +3075,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 27 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 28 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3529,7 +3529,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 23 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 24 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3556,7 +3556,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 24 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 25 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3740,7 +3740,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 23 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 24 + await sandboxControlClosers(second.captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -10122,4 +10122,111 @@ test("issue #1422, BY SHAPE: every read of the jobs in line that decides whether
 	for (const [from, to] of [["const roadmapRunPending = async (schedule) => {", "\n\t};"], ["already: async (id) =>", "latch:"]]) assert.match(part(from, to), /lostJobsOf\)?\(?/, from);
 	assert.match(part("isJobLive: async (id, queueName) => {", "\n\t\t\t},"), /return jobIsLive\(/);
 	assert.match(readFileSync(new URL("../src/roadmap-drive.mjs", import.meta.url), "utf8"), /const lists = await Promise\.all\([^\n]*lostJobsOf\(q\)\]\)\);/, "the one reader of drive, a repair and an update (issue #1363)");
+});
+
+// Issue #1580: what the worker hands the hold, and what its listeners leave undone for a run that goes back in line.
+test("issue #1580: a run that a fault stopped sets off nothing that an end does, and the failure command runs once for the fault", { skip }, async () => {
+	const { InfraRetry } = await import("../src/processor.mjs");
+	const { makeWorkStore } = await import("../src/work-record.mjs");
+	const { FAULT_HELD_COMMENT, FAULT_OVER_COMMENT } = await import("../src/comment-tables.mjs");
+	const feed = feedRecorder();
+	const posted = [], edits = [];
+	const host = fakeHost({ postStatusComment: async (_job, _target, text) => (posted.push(text), { id: "7" }), editStatusComment: async (_job, _target, id, text) => void edits.push([id, text]) });
+	const repo = `acme/fault-${process.pid}`, secret = "sk-verysecretvalue-123456";
+	let hold = null, sweeps = 0;
+	const makeFaultHold = (opts) => {
+		hold = opts;
+		return { facts: () => null, start: () => {}, close: async () => {}, sweep: async () => void (sweeps += 1) };
+	};
+	await runStart({
+		env: { PI_LOGS_DIR: tempDir("pi-fault-"), PI_ON_FAILURE: "/nope/pi-notify-does-not-exist", PI_WORKER_NAME: "mini1", OPENROUTER_API_KEY: secret, PI_FAULT_RUNS: "4", PI_FAULT_FIRST_TRY_MINUTES: "5" },
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => host, makeLifecycleFeed: feed.makeLifecycleFeed, durable: { makeFaultHold },
+		whileRunning: async ({ captured, handlers, deps }) => {
+			const work = makeWorkStore({ redis: captured.redis });
+			const back = (opened) => ({ faultWait: { id: "0123456789abcdef", opened } });
+			const at = new Date(LOST_LOCK_CREATED + 60_000).toISOString();
+			const job = (id) => ({ id, name: "github", queueName: "pi-jobs", timestamp: LOST_LOCK_CREATED, attemptsMade: 2, opts: { attempts: 2 }, finishedOn: 9, data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 7 } } });
+			const lines = async (act) => {
+				const from = bootLines.length;
+				act();
+				await settleDurable();
+				return parseLines(bootLines.slice(from)).map((l) => l.event).filter((event) => ["job_failed", "job_completed", "on_failure", "job_stopped_by_fault"].includes(event)).sort();
+			};
+			const gone = (opened) => Object.assign(new InfraRetry("gone", { reason: "container-exit-unknown", budgetReserved: true }), back(opened));
+			assert.deepEqual([deps.faults.sweep !== undefined, hold.host, hold.settings()], [true, "mini1", { runs: 4, firstMs: 300_000, everyMs: 3_600_000 }]);
+
+			captured.recordRun({ job: { ...job("f-1"), attemptsMade: 1 }, error: gone(true), startedAt: at, endedAt: at });
+			assert.deepEqual(await lines(() => handlers.failed(job("f-1"), gone(true))), ["job_stopped_by_fault"]);
+			assert.deepEqual(await lines(() => hold.page(job("f-1"), "container-exit-unknown")), ["on_failure"], "once, for the fault");
+			assert.deepEqual(await lines(() => handlers.failed(job("f-2"), gone(false))), ["job_stopped_by_fault"]);
+			assert.deepEqual(await lines(() => handlers.completed(job("f-3"), { outcome: "policy", reason: "job-image-missing", ...back(false) })), ["job_stopped_by_fault"]);
+			assert.equal(sweeps, 3, "each goes back in line at once");
+			const run = async () => (await work.read(`github:${repo}#7`)).record?.runs?.[0];
+			for (let i = 0; i < 50 && !(await run()); i++) await new Promise((r) => setTimeout(r, 20));
+			assert.equal((await run()).final, false, "its work goes on");
+			assert.deepEqual([posted, edits, feed.lines.filter(([event]) => event === "ended")], [[], [], []]);
+			assert.deepEqual(await lines(() => handlers.failed(job("f-4"), Object.assign(new InfraRetry("gone", { reason: "container-exit-unknown" }), { hostWait: null }))), ["job_failed", "on_failure"], "one that no fault stopped ends as ever");
+
+			posted.length = 0;
+			assert.equal(await hold.tellHeld(job("f-1"), { reason: "container-exit-unknown" }), "7");
+			await hold.tellAgain(job("f-1"), { comment: "7" });
+			assert.deepEqual([posted, edits], [[FAULT_HELD_COMMENT], [["7", FAULT_OVER_COMMENT]]]);
+			assert.equal(await hold.tellHeld({ ...job("f-5"), data: { kind: "local", folder: "/srv/x" } }, {}), null, "a folder has no item to tell");
+			const label = { ...job("gh-poll-e41"), data: { ...job("x").data, trigger: { event: "issues", action: "labeled", deliveryId: "poll-e41", matched: { type: "label", label: "fix" } } } };
+			await hold.tellHeld(label, { reason: "container-exit-unknown" });
+			await settleDurable();
+			assert.match(posted.at(-1), /^<!-- pi-dispatch-ended:v1 job=gh-poll-e41 end=held reason=container-exit-unknown -->/);
+
+			const said = hold.saidOf(null, Object.assign(new Error(`refused ${secret}\n at https://u:pw@example.com/x`), { cause: new Error("y".repeat(900)) }));
+			assert.equal(said.length, 500);
+			assert.doesNotMatch(said, /verysecret|pw@|\n/);
+			assert.equal(hold.saidOf({ outcome: "policy" }, null), null);
+		},
+	});
+});
+
+test("issue #1580: the hold sees this machine's own doctor of now, reopens a run's inbox, gives a round back and sees that a person was first", { skip }, async () => {
+	const { DOCTOR_RECORD_VERSION, doctorKey } = await import("../src/doctor-results.mjs");
+	const { inboxKeys } = await import("../src/steer-inbox.mjs");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const { emptyWorkRecord, workFactsKey, workRecordKey } = await import("../src/work-record.mjs");
+	const host = `fault-${process.pid}`, repo = `acme/hold-${process.pid}`, item = `github:${repo}#12`;
+	let hold = null, publish = async () => {};
+	const makeFaultHold = (opts) => {
+		hold = opts;
+		return { facts: () => null, start: () => {}, close: async () => {}, sweep: async () => {} };
+	};
+	await runStart({
+		env: { PI_WORKER_NAME: host }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(), durable: { makeFaultHold },
+		makeDoctorSpawner: () => ({ start() {}, isRunning: () => false, close: async () => {}, runOnce: async ({ onEnd }) => { await publish(); onEnd({}); } }),
+		whileRunning: async ({ captured }) => {
+			const { redis } = captured;
+			const record = (at) => redis.set(doctorKey(host), JSON.stringify({ v: DOCTOR_RECORD_VERSION, at, counts: { ok: 0, warn: 0, fail: 1 }, checks: [{ id: "docker.answers", level: "fail", label: "no answer" }] }), "PX", 60_000);
+			const job = { id: `gh-hold-${process.pid}`, timestamp: 5, attemptsMade: 1, queueName: "pi-jobs", data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 12 }, steer: true, followUp: {} } };
+			const closed = inboxKeys(job.id).closed;
+			const shared = makeQueue(parseConnection(VALKEY_URL), { name: "pi-jobs" });
+			try {
+				await record(1);
+				assert.equal(await hold.doctor(), null, "a look that wrote nothing says nothing, whatever an earlier one found");
+				publish = () => record(Date.now() + 5);
+				assert.deepEqual((await hold.doctor()).map((check) => check.id), ["docker.answers"]);
+
+				await redis.set(closed, "1", "PX", 60_000);
+				await redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, 1), gen: 1, type: "issue", followUps: { made: { repo, flow: "fix" }, pushed: null, sent: [{ sig: "s", cause: "checks", pr: 40, head: "a".repeat(40), try: 1, jobId: job.id, at: 1, queued: true, passed: true }] } }), "PX", 60_000);
+				await hold.beforeRetry(job);
+				assert.equal(await redis.exists(closed), 0);
+				assert.equal(JSON.parse(await redis.get(workRecordKey(item))).followUps.sent[0].fault, true);
+
+				assert.equal(await hold.startedAgain(job), false);
+				await shared.add("github", { ...job.data, steer: undefined }, { jobId: `${job.id}-2`, delay: 60_000 });
+				assert.equal(await hold.startedAgain(job), true);
+				assert.equal(await hold.startedAgain({ ...job, data: { kind: "local", folder: "/srv/x" } }), false);
+			} finally {
+				await shared.remove(`${job.id}-2`);
+				await shared.close();
+				await redis.del(closed, doctorKey(host), workRecordKey(item), workFactsKey(item));
+			}
+		},
+	});
 });

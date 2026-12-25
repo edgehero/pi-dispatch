@@ -408,6 +408,8 @@ export const WAIT_REASONS = Object.freeze({
 	"workspace-orphan": { short: "waiting for an old container to let go of its folder", selfClears: true, levers: hostPage },
 	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
+	// Issue #1580: what stopped other runs would stop these too. It is tried by itself, and the request on Needs you says what it is.
+	fault: { short: "waiting for a fault to be over", selfClears: true, levers: () => [page("See the fault", "parked")] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
 	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
 	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other machines", "fleet")] },

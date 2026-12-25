@@ -174,7 +174,7 @@ const FIELD_RULES = Object.freeze({
 	trigger: (v) => (Number.isSafeInteger(v) && v >= 0 ? v : typeof v === "string" && TRIGGER_ID_RE.test(v) ? v : null),
 	target: targetOf,
 	finishedAt: timeOf,
-	end: (v) => own(["completed", "failed", "refused", "stopped"], v) ? v : null,
+	end: (v) => own(["completed", "failed", "refused", "stopped", "held"], v) ? v : null,
 	windowEndsAt: timeOf,
 	until: timeOf,
 	why: (v) => (typeof v === "string" && Object.hasOwn(DEFER_WHYS, v) ? v : null),

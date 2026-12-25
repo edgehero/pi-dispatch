@@ -35,6 +35,7 @@ import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawn
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS } from "./wait-for.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
+import { FAULT_FIRST_TRY_MINUTES_DEFAULT, FAULT_RUNS_DEFAULT, FAULT_TRY_EVERY_MINUTES_DEFAULT } from "./fault-judge.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { HOST_LIMITS } from "./setup-contract.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
@@ -257,6 +258,9 @@ const ENTRIES = {
 	PI_WAIT_AFTER_MAX_MS: key(W, "How far out a trigger's wait for a time may reach.", { parse: on((env) => positiveInt(env, "PI_WAIT_AFTER_MAX_MS", WAIT_AFTER_MAX_DEFAULT_MS)), exact: true }),
 	PI_DEFERRED_START_MAX_MS: key(W, "How far out a dated request may ask to start.", { parse: on((env) => positiveInt(env, "PI_DEFERRED_START_MAX_MS", DEFERRED_START_MAX_DEFAULT_MS)), exact: true }),
 	PI_LOCK_WAIT_MAX_MS: key(W, "How long a job may wait for a named lock before it gives up.", { parse: on((env) => positiveInt(env, "PI_LOCK_WAIT_MAX_MS", LOCK_WAIT_MAX_DEFAULT_MS)), exact: true }),
+	PI_FAULT_RUNS: key(W, "How many stopped runs in a row count as one fault. 0 switches it off.", { parse: on((env) => nonNegativeInt(env, "PI_FAULT_RUNS", FAULT_RUNS_DEFAULT)), exact: true }),
+	PI_FAULT_FIRST_TRY_MINUTES: key(W, "How long after a fault was seen one job tries it again.", { parse: on((env) => positiveInt(env, "PI_FAULT_FIRST_TRY_MINUTES", FAULT_FIRST_TRY_MINUTES_DEFAULT)), exact: true }),
+	PI_FAULT_TRY_EVERY_MINUTES: key(W, "How long until the next try of a fault.", { parse: on((env) => positiveInt(env, "PI_FAULT_TRY_EVERY_MINUTES", FAULT_TRY_EVERY_MINUTES_DEFAULT)), exact: true }),
 	PI_WAIT_MAX_CHECKS: key(W, "How many wait checks one job may have.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_CHECKS", 96)), exact: true }),
 	PI_WAIT_MAX_FAULTS: key(W, "How many unclear answers in a row end a job's wait.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_FAULTS", 5)), exact: true }),
 	PI_ON_FAILURE: key(W, "The command run when a job that spent money ends wrong.", { parse: (value) => parseOnFailure(value), exact: true, ...local("names a program this host runs; from another host it could make it run anything") }),

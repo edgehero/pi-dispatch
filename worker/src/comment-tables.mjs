@@ -461,6 +461,10 @@ export const FAILED_COMMENT = "Failed: an error stopped this job and it will not
 // Issue #1422: the machine's failure, not the task's (host-outage.mjs). No label, no retry and no operator is asked for: it
 // goes again by itself, once, and a second failure is an ordinary one with its own comment.
 export const HOST_FAULT_COMMENT = "Interrupted by the machine it ran on, not by this task: Docker did not answer there, or its disk had no room. When the machine is well again it runs once more by itself, if the machine did cut it short. If that cannot be shown, a comment here says so.";
+// Issue #1580: one fault stopped this run and others, so it waits and goes again by itself (fault-hold.mjs). The second takes the place of the
+// first, in the same comment, once it goes on. Which fault it is stands in the console: an issue's reader can do nothing about it.
+export const FAULT_HELD_COMMENT = "Stopped by a fault that stopped other tasks too, and by nothing in this one. It waits in line and goes on by itself when the fault is over: nothing here has to be started again.";
+export const FAULT_OVER_COMMENT = "The fault that stopped this task is over, and the task is in line again. It starts as soon as a machine has room.";
 /** How a job that waited for its machine ended without another run, by the word for why (host-outage.mjs `HOST_WAIT_ENDS`). */
 export const HOST_WAIT_COMMENTS = Object.freeze({
 	"host-wait-expired": "Failed: the machine this job ran on was not well again within a day, so the job did not run once more. Run the work again when you want it.",

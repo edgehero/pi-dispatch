@@ -1664,6 +1664,10 @@ passing, on the record — issue #80.)
   attempt neither repeats nor loses a withdrawal. Every question refusal at pickup (`question-already-answered`,
   `question-superseded`, `question-policy-changed`, `question-state-unavailable`) is RETURNED before any spend; only a
   question store that does not answer throws.
+  **One fault behind several runs (#1580):** where one fault stopped several runs of more than one task, each may go again when the fault
+  is over (`DES-ONE-FAULT-ONE-REQUEST`), past its two attempts, and so may a refusal about the deployment's own setup. That is no retry of an
+  answer: what ended the run was not its task. One job at a time tries, every bound is asked again for each run, and a run that
+  concluded anything is never one of them.
 - **Why**: A completed agent run is a determinate outcome. Blind-retrying it pays twice for the same
   answer — and agent runs are the expensive part. The distinction must be encoded in the runner's
   throw-versus-return behaviour so it is a code contract rather than a convention someone forgets at
@@ -2374,3 +2378,4 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: a wait spends no attempt, and its end is thrown as one that is not retried. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the reading is before the first reservation, and nothing starts without it. |
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |
 | 2026-12-25 (#1363, pi 1.12.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.12.0 artifact, and both changed files were read again before their content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model is refused at pickup before anything is reserved), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
+| 2026-12-25 (#1580, one fault behind several stopped runs) | **`CONST-RETRY-INFRA-ONLY` AMENDED**: a run that one fault stopped with others may go again when that is over, a refusal about the setup too. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: a held job reserved nothing, and every try and every job that goes on is asked all bounds again. |

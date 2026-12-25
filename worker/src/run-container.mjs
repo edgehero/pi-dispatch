@@ -444,7 +444,7 @@ export function makeRunContainer({
 		};
 		if (renewableAuth.length > 0 && (credentialsDir === null || typeof credentialRefresh?.extend !== "function" || typeof requestStop !== "function")) {
 			removeCredentials();
-			throw new InfraRetry("subscription credential renewal could not be armed", { reason: "container-never-started" });
+			throw new InfraRetry("subscription credential renewal could not be armed", { fault: "provider", reason: "container-never-started" });
 		}
 		// Issue #1264: the same for an MCP server's token, which serves for minutes at the least: without the drop the job would pay to stop.
 		if (mcpGrants.some(mcpGrantEnds) && (credentialsDir === null || typeof requestStop !== "function")) {
@@ -973,7 +973,7 @@ export function makeRunContainer({
 			removeCredentials();
 			dropGrant();
 			if (network) await removeJobNetwork(spawnFn, { network, proxy: egressProxy, bin });
-			throw new InfraRetry("a renewable credential ran short before container start", { reason: "container-never-started" });
+			throw new InfraRetry("a renewable credential ran short before container start", { fault: "provider", reason: "container-never-started" });
 		}
 
 		// Issue #643: the live transcript publisher, opened only beside a transcript file, an opener and a job id. Its

@@ -594,12 +594,15 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		let mine = false;
 		await write(workItemOf(data.kind, data.repo, data.target), null, (g) => {
 			mine = g.sent.some((s) => s.jobId === jobId);
-			return mine ? { ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, passed: true } : s)) } : null;
+			return mine ? { ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, passed: true, fault: undefined } : s)) } : null;
 		});
 		if (!mine) throw Object.assign(new Error("the follow-up has no claim"), { code: "unclaimed" });
 	}
 
-	return { consider, afterRun, checkPickup, noteStarted };
+	/** A follow-up that a fault stopped (issue #1580): its round is not used, until its container starts again. */
+	const stoppedByFault = (data, jobId) => write(workItemOf(data.kind, data.repo, data.target), null, (g) => (g.sent.some((s) => s.jobId === jobId) ? { ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, fault: true } : s)) } : null));
+
+	return { consider, afterRun, checkPickup, noteStarted, stoppedByFault };
 }
 
 /**

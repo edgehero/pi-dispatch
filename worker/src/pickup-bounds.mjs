@@ -154,6 +154,7 @@ export function firstPickupBound(stateOf) {
 export const PICKUP_NOT_BOUNDS = Object.freeze({
 	holds: Object.freeze({
 		"local-event-debounce": "a command a forge event starts collects events first",
+		fault: "one fault that stopped several runs, which the job would hit too (issue #1580)",
 		"dispatcher-paused": "a dispatcher's own step, paused by a person",
 		chained: "a job another run started, waiting for that run's folder: the folder row in its own words",
 		"item-busy": "a follow-up behind another job of its issue",

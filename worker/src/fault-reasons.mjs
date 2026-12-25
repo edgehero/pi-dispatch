@@ -10,8 +10,8 @@
  * it, or jobs would wait that nothing keeps. `image` and `secrets` are of one machine: the same tag, or the same profile, may be sound on another.
  */
 export const FAULT_CAUSES = Object.freeze({
-	runtime: Object.freeze(["machine", "image", "automation"]),
-	network: Object.freeze(["machine"]),
+	runtime: Object.freeze(["machine", "venue", "image", "automation"]),
+	network: Object.freeze(["machine", "venue"]),
 	image: Object.freeze(["image"]),
 	provider: Object.freeze(["machine", "provider", "payer"]),
 	secrets: Object.freeze(["machine", "secrets", "automation"]),

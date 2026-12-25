@@ -12287,7 +12287,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   answers `{ cause, group }`, or null for an end that is no fault, which `container-infra-exit` with a `context-overflow` is too: that is
   about the one request.
 - **The causes** (`FAULT_CAUSES`) are closed: `runtime`, `network`, `image`, `provider`, `secrets`, `forge`, `setup`, `unknown`. Each names
-  what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `image` (a tag on one machine),
+  what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `venue` (a venue on one machine), `image` (a tag on one machine),
   `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `forge` and `automation`. A place that ends a run may give a
   more exact cause than its reason has by itself. A word that is not one of these is read as none.
 - **The group** is what may be one fault: the cause, and for `setup` the reason too. A setup refusal is about what an automation asks for,
@@ -12303,12 +12303,16 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   revision and `body` its value as JSON, `PEXPIRE` 30 days at every change. A change reads both, takes one pure step and writes only while
   `n` is still the one read, so that of two workers one writes and the other takes its step again.
 - **The value** is `{ v: 1, ends, faults }`. `ends`, the newest 200: `{ at, startedAt, run, job, queue, task, fault: { cause, group } | null,
-  reason, good, facts, began, cost, said, of? }`, one per job's last attempt, `of` the fault it was counted to. `facts` holds `machine`,
-  `automation`, `forge`, `provider`, `payer`, `image` and `secrets`, each a name or an id and never a value of a secret. `faults`, the
+  reason, good, facts, began, cost, said, goes, born, attempts, of? }`, one per job's last attempt, `of` the fault it was counted to. `facts` holds `machine`,
+  `venue`, `automation`, `forge`, `provider`, `payer`, `image` and `secrets`, each a name or an id and never a value of a secret. `faults`, the
   newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, said, runs, tries, trying,
-  nextTryAt, closedAt, closedBy }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, backAt }`, a `tries` row
+  nextTryAt, checking, checkedAt, doctor, closedAt, closedBy }`. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
+  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, backAt, gone?, told?, comment?, edited? }`: `goes` whether it
+  goes again by itself, `born` and `attempts` the queue's own `timestamp` and `attemptsMade` that say it is still that run, `gone` that it did not go,
+  and `told`, `comment` and `edited` what its item was told, a `tries` row
   `{ run, at, endedAt, said }` with `said` one of `fault`, `good`, `unclear`, `waited`, `doctor`.
 - **`said`**, what a provider or a machine said, is data: cleaned of secrets, at most 500 characters, for an operator's page alone.
+- **On the job** (`faultAgain`, optional, no version moves): `{ id, began, at }`, set as it goes back in line, for the new run's prompt.
 - **A reader that cannot read it** (Valkey does not answer in 2 seconds, or another `v`) holds nothing, starts no try and writes nothing.
 - **Traces to**: `INT-FAULT-REASONS`, `INT-DEFER-REASON-KEY`.
 
@@ -21190,7 +21194,7 @@ pi-dispatch ended this job without completing it. The label that started it stay
   request route and target, a positive safe integer `finishedOn`, no `recoveryOf`, `recovery`, `replica` or
   `replicas`, never an answer draft, and the same phrase collision guard. One function holds that binding for both
   receipts (`worker/src/terminal-receipt.mjs`).
-- `<END>` is one of three words:
+- `<END>` is one of four words, three for a job that ended and `held` (below), for one that did not:
   - `refused`: the completed event's returned result is `outcome: "policy"` with `budgetReserved: false`, a refusal
     before spend;
   - `stopped`: the same with `budgetReserved: true`, a paid stop (`cost-cap`, `max-minutes`, a cancel mid-run);
@@ -21230,6 +21234,18 @@ after the retry's own. No try changes
 the outcome. No new credential,
 permission, queue field, run-record field or store is introduced; the body is under 512 ASCII bytes and holds no input
 text, model text, path, host or provider message.
+
+**Held (AMENDED 2026-12-25, #1580).** `end=held` says that one fault stopped this job and others, that it waits in line, and that it runs again by itself
+(`DES-ONE-FAULT-ONE-REQUEST`). Its `reason` is the token that attempt ended with, and the sentence under the marker is another one:
+
+```text
+<!-- pi-dispatch-ended:v1 job=gh-poll-e<ID> end=held reason=<REASON> -->
+A fault that stopped other jobs too stopped this one. pi-dispatch holds it and runs it again by itself when the fault is over, so leave the label where it is. A later receipt for this job says how it ended.
+```
+
+A consumer keeps waiting: a `failed` or `refused` receipt of the same job from before it is out of date. It is posted once for each
+time the job goes back in line, tried again only while the job has not ended, and never for a job that did not start. A consumer
+that knows only the three words reads an ended receipt with an unknown word, and the later one then says how it ended.
 
 **Supersession.** A failed job can be retried by an operator under the same id, after which it may end again with a
 later receipt (an ended one or a completion). The newest receipt for a job id, by its comment's creation time, is that
@@ -21769,6 +21785,9 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     place       optional, on `lock-busy`: the job's place in that lock's line, 1 for the first, 1 to 10000
     giveUpAt    optional epoch ms, on `lock-busy`: when the job gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first
                 met the lock)
+    fault       optional, on `fault`: the id of the fault it waits for (`INT-FAULTS-KEY`), 16 hex
+    faultCause  optional, on `fault`: what kind of fault it is, one of `DEFER_FAULT_CAUSES`, the keys of `FAULT_CAUSES`
+                (`INT-FAULT-REASONS`)
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 
@@ -21825,6 +21844,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `pause-window` | pause | a scoped pause window, until its end; when the worker reloads a pause windows file whose windows changed, it promotes every job its queues hold under this reason whose record matches its delayed score (the latest due first, at most 5000 a queue, and again five seconds later), so an edited or deleted window lets them go at once (#1298, `releasePausedJobs`) |
   | `dispatcher-paused` | pause | a workflow dispatcher a person paused (#1298), its own pause and never a pause window; `dispatcher` is its id; asks again every five minutes |
   | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take |
+  | `fault` | check | one fault stopped several runs and the job uses what it broke (issue #1580, `DES-ONE-FAULT-ONE-REQUEST`); `fault` and `faultCause` say which, `until` is when it asks again, and it goes on by itself when the fault is over |
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
   | `scope-folder`, `scope-repo` | slot | a folder's or a repository's concurrent limit, in process or the fleet lease |
@@ -25249,3 +25269,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`INT-STEER-INBOX-CONTRACT` AMENDED**: the key `run:steer:asks:<hex32>`; the final close and `unregisterLive` clear it. **`INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked**. |
 | 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **NEW `INT-FAULTS-KEY`**: what the fleet keeps of its faults. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
+| 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |

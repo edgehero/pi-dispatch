@@ -125,9 +125,25 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 - **Its item is being worked while it waits**: a dated start, drive, a follow-up, a repeating start and an approval treat such a job as one in
   line, until a person cancels it.
 - **A person may cancel it** with `pi-dispatch cancel` or in the console; it then never runs once more.
+- **Several jobs at once** (#1580): "once" is the rule for one lost job. Where such failures are one fault, `REQ-ONE-FAULT-ONE-REQUEST` holds the jobs
+  that would follow, and a job that fails once more after its machine was well goes back in line under that rule.
 - **And**: a job this queue calls failed whose container still runs on this machine has that container stopped, unless this
   worker itself saw the stall and waits for its processor.
 - **Traces to**: `DES-HOST-FAULT-IS-NOT-THE-TASKS`, `INT-HOST-DISK`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
+
+## REQ-ONE-FAULT-ONE-REQUEST
+
+- **Statement (#1580, NEW 2026-12-25)**: where one fault stops several runs of more than one task, the worker shall hold the jobs that would hit
+  it, ask for a person once, and start everything it stopped or held again by itself when it is over.
+- **Acceptance**: three stopped runs in a row that share what their cause can be about are one fault, of two tasks or more; one task that fails
+  three times is none, and neither are three stops with a good run between them that used the same. A job that does not use what
+  the fault is about is not held. While it is held a job reserves nothing and takes no slot. One job at a time tries. No task is lost or run
+  twice at once by a worker that dies at any step, or by two that act at the same moment.
+- **What a person sees of it**: `PI_ON_FAILURE` once when the fault is seen. On the item of a run it stopped, one comment, edited when the
+  task goes again, and for a program the `held` receipt (`INT-FORGE-ENDED-RECEIPT`). A job that never started says nothing on its item.
+- **A person may** cancel a held job as any other, have one try now, have the doctor look, or let all of them go on.
+- **Off**: with `PI_FAULT_RUNS=0` every run ends as it did before this rule.
+- **Traces to**: `DES-ONE-FAULT-ONE-REQUEST`, `INT-FAULT-REASONS`, `CONST-RETRY-INFRA-ONLY`, `REQ-JOB-STATUS-COMMENTS`.
 
 ## REQ-QUEUE-BURST-NO-DROP
 
@@ -17490,3 +17506,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`REQ-STEER-RUNNING-JOB` AMENDED**: a run that waits paused for an answer takes no message. A comment on its issue or pull request is the answer to its question, and the console, the panel and the command line refuse a message to it and name the question. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |
+| 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `REQ-ONE-FAULT-ONE-REQUEST`**. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: "once" is for one lost job. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a follow-up that a fault stopped gives its round back, as one that did not run does. |
