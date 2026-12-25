@@ -82,6 +82,21 @@ test("it waits while a job runs and touches no machine, and a fleet somebody res
   assert.equal(r.state, "done");
 });
 
+test("a machine that restarts and does not come back is written down once, by when it was first seen without a row, and forgotten when it reports", async () => {
+  const w = worldOf(["m1"]);
+  const ask = w.ask;
+  w.ask = async (name, op, phase, input) => { const got = await ask(name, op, phase, input); if (op === "upgrade" && phase === "apply") { w.m.m1.version = FROM; w.m.m1.down = true; } return got; };
+  let r = await run(begin(["m1"]), w, { max: 6 });
+  assert.equal(r.machines[0].step, "worker");
+  const { silent, asked } = r.machines[0];
+  assert.ok(silent > asked);
+  r = await run(r, w, { max: 5 });
+  assert.equal(r.machines[0].silent, silent);
+  w.m.m1.down = false;
+  r = await run(r, w, { max: 1 });
+  assert.equal(r.machines[0].silent, undefined);
+});
+
 test("counts that could not be read whole are never taken as no job running", async () => {
   const w = worldOf(["m1"]);
   w.counts = async () => null;

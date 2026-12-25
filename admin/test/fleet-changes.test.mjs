@@ -16,8 +16,12 @@ import { dataUnread } from "../src/console/panels/common.mjs";
 import { upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
 import { retired, upgradeRead, upgradeRecord, valkeyAt } from "./helpers/fleet-change-fixture.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
+import { clockHtml } from "../src/console/when.mjs";
 
 const AT = 1_800_000_000_000;
+/** The words as they are read, a tag no space. */
+const plain = (html) => String(html).replace(/<[^>]*>/g, "");
+const clock = (ms) => plain(clockHtml(ms, AT));
 /** Redis as the reader uses it, over a Map, with what was asked of it. */
 function mapRedis(entries = {}) {
   const kept = new Map(Object.entries(entries)), asked = [];
@@ -177,12 +181,45 @@ test("Upgrade: each state's own buttons, and none where a newer console keeps it
 test("Upgrade: Podman's units are said of a machine that runs Podman alone, a kept image as kept, and no next machine after the last", () => {
   const viewOf = (record) => ({ now: AT, role: "operator", session: { role: "operator" }, readOnly: false, data: { fleetUpgrade: upgradeRead(record), snapshot: { hostBudgets: [] } } });
   const at = (podman) => viewOf(upgradeRecord({}, { build3: { step: "units", state: "going", podman } }));
-  assert.match(upgradeLine(at(true)).text, /its Podman units/);
+  assert.match(plain(upgradeLine(at(true)).text), /its Podman units/);
   assert.match(wordsOf(String(upgradeOrder(at(true)))), /its units are yours/);
   assert.doesNotMatch(`${upgradeLine(at(false)).text} ${wordsOf(String(upgradeOrder(at(false))))}`, /Podman|units/);
   const all = (over) => viewOf(upgradeRecord({}, Object.fromEntries(["mini2", "build3", "mini1"].map((n) => [n, { state: "done", step: "doctor", ...over }]))));
   assert.equal(upgradeLine(all({})).text, "Every machine is done.");
   assert.match(wordsOf(String(upgradeOrder(all({ back: true, notes: ["image-kept"] })))), /left as it is/);
+});
+
+test("Upgrade: a machine that does not report at its step says since when, by its heartbeat or by when it was seen gone, and never why", () => {
+  const MIN = 60_000;
+  const step = { step: "worker", state: "going", asked: AT - 10 * MIN };
+  const viewOf = (hostBudgets, over = {}, more = {}) => ({ now: AT, role: "operator", session: { role: "operator" }, readOnly: false, data: { fleetUpgrade: upgradeRead(upgradeRecord({}, { build3: { ...step, ...over } })), snapshot: { hostBudgets, ...more } } });
+  const line = (...at) => { const got = upgradeLine(viewOf(...at)); return [got.fix, plain(got.text)]; };
+  const beat = (staleMs) => [{ name: "build3", staleMs }];
+  assert.deepEqual(line(beat(5_000)), [false, "build3 now: its packages, then its receiver and worker start again."]);
+  // 45 minutes from when it was asked, on both.
+  assert.deepEqual(line(beat(80_000)), [true, `build3 now: its packages, then its receiver and worker start again. build3 does not report since ${clock(AT - 80_000)}. If that stays so, this stops by itself at ${clock(AT + 35 * MIN)}.`]);
+  assert.deepEqual(line([], { silent: AT - 4 * MIN }), [true, `build3 now: its packages, then its receiver and worker start again. build3 does not report since ${clock(AT - 4 * MIN)}. If that stays so, this stops by itself at ${clock(AT + 35 * MIN)}.`]);
+  assert.equal(line([], { silent: AT - 10_000 })[0], false, "a restart has no row for a moment");
+  assert.match(line([], { step: "doctor" })[1], /build3 does not report now\. If that stays so/);
+  // A registry that was not read says nothing of it, and one that stands still has its own words.
+  for (const queue of [{ fleetDegraded: "registry" }, { fleetDegraded: "registry", registryReadInPart: true }]) assert.doesNotMatch(line([], { silent: AT - 4 * MIN }, { queue })[1], /does not report/);
+  assert.doesNotMatch(String(upgradeLine({ ...viewOf([]), data: { ...viewOf([]).data, fleetUpgrade: upgradeRead(upgradeRecord({ state: "stopped", reason: "timed-out" }, { build3: step })) } }).text), /does not report/);
+});
+
+test("Upgrade: whose console drives and which are a person's, on every console; and a machine that was put back is never under done", () => {
+  const drawnBy = (record, self) => plain(upgradeOrder({ now: AT, role: "operator", session: { role: "operator" }, readOnly: false, data: { fleetUpgrade: upgradeRead(record, { self }), snapshot: { hostBudgets: [] } } }));
+  const running = upgradeRecord({}, { build3: { console: true } });
+  assert.match(drawnBy(running, "mini1"), /yours to restart.*This console runs on mini1 and starts again there\. This page comes back by itself\./);
+  assert.match(drawnBy(running, "build3"), /The console on mini1 does this, and starts again there\./);
+  assert.doesNotMatch(drawnBy(running, "build3"), /This page comes back/);
+  const over = (machines) => upgradeRecord({ state: "done", phase: "resume", endedAt: AT - 60_000 }, Object.fromEntries(["mini2", "build3", "mini1"].map((n) => [n, { state: "done", step: "doctor", ...machines[n] }])));
+  assert.match(drawnBy(over({}), "mini1"), /The upgrade to 5\.9\.0 is done,/);
+  const one = drawnBy(over({ build3: { back: true } }), "mini1");
+  assert.match(one, /The upgrade to 5\.9\.0 is over, 1m ago\. Put back: build3 to 4\.3\.1\./);
+  assert.doesNotMatch(one, /is done|No machine runs/);
+  const back = { back: true };
+  assert.match(drawnBy(over({ mini2: back, build3: back, mini1: back }), "mini1"), /is over, 1m ago\. Put back: mini2 to 4\.3\.1, build3 to 4\.3\.1, mini1 to 4\.3\.1\. No machine runs 5\.9\.0 by it\./);
+  assert.match(drawnBy({ ...over({ build3: back }), state: "ended" }, "mini1"), /was ended early, 1m ago\. Put back: build3 to 4\.3\.1\. A machine that was not done/);
 });
 
 test("Fleet: a viewer sees that the fleet changes, with no link, no reason and no way out; unread is said", async () => {

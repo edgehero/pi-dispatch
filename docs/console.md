@@ -1139,6 +1139,8 @@ For an operator, from Fleet's head. **Start an upgrade** takes one exact release
 [the order](upgrading.md#the-order); the preview names what stops, what restarts and how many sandboxes that wait for an answer it closes.
 
 - **The order** shows the four steps and a line for each machine. Any operator's console shows the same, and one that restarts in the middle comes back to it.
+  Go on from any of them: a console restarts only itself, and each other one reads "yours to restart". A machine that does not report says since when, and
+  when the upgrade stops by itself. One that was put back is named when it is over.
 - **Stop it** ends no job. It stands still at its next step, and by itself where a step fails or doctor finds something new. **Go on** tries that step again.
   **End it and resume** leaves the machines as they are and starts the queues, and the jobs in them spend.
   While the deployment cannot be read, only **Stop it** is offered.

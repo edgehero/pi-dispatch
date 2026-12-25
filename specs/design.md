@@ -27895,7 +27895,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Each step looks before it asks**, and what is about to be asked is written down first. So a console that restarts, or dies between the two, asks
   nothing twice, and a step a person did by hand counts. One that cannot move says why while it waits. What changed is told by the machine's own row and results, never by comparing
   two machines' clocks.
-- **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on.
+- **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on. A person may go on with it from another
+  console (AMENDED 2026-12-25): the order stays, that console restarts itself where its own machine comes, and the one that began it is that machine's to restart, by name.
 - **A worker from before `image-pull`** gets its image after its own upgrade and starts once more on it. That is the documented order turned round, and
   safe only because the queues are paused and nothing runs.
 - **Doctor's failures are compared by their words**, any number in them aside: a check's derived id is its place in that release's list, and the

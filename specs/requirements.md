@@ -5139,7 +5139,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
         password, only where it stands; its first beat; and its release, image, clock, triggers file, projects, caps and keys beside the others'. That a worker
         is refused or cannot reach Valkey cannot be seen from here, and the page shall say how to tell on the machine.
       - **Upgrade** (`/fleet/upgrade`): the driver's record (`INT-FLEET-UPGRADE`) as the page, with the buttons of its state alone; a record a newer console
-        wrote, one not read and none are three things. The five things that stay a person's stand on it always.
+        wrote, one not read and none are three things. The five things that stay a person's stand on it always. AMENDED 2026-12-25: a machine at its step that does not
+        report shall be said so with since when and when the upgrade stops by itself, never that it failed; a console of another machine than the one that drives
+        shall never read as done; and an upgrade that is over shall name each machine that was put back. The previews of Start, Go on and Put back shall say how many sandboxes that wait they
+        close, or that it could not be read.
       - **Fleet** says that a machine is being renamed or leaves, how a retirement of the last 24 hours ended, and that an upgrade is open; to a viewer
         without a reason, a link or a way out. A live tick shall not scan the keyspace for them.
     - **Venues** (`/fleet/venues`, one in full with `?name=` in `BACKEND_NAMES`; `/fleet/venue?name=` answers with it):

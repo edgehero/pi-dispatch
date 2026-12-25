@@ -33,7 +33,7 @@ export function stoppedWords(record) {
     "resume-failed": "Every machine is done, and not every queue could be resumed.",
     "resumed-meanwhile": "Somebody resumed a queue before every job was done. Go on pauses everything again.",
     "units-by-hand": `${host} runs jobs on Podman. If its services are Quadlet units, run pi-dispatch service install --force there now, then go on.`,
-    "console-by-hand": `This console could not restart itself into ${record.to}. Restart it on ${host}, then go on.`,
+    "console-by-hand": `The console on ${host} could not restart itself into ${record.to}. Restart it there, then go on.`,
     "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join("; ")}. Its page says what settles it; go on takes it as it is.`,
     "doctor-silent": `No doctor result came back from ${host}. Go on leaves it at that.`,
     "timed-out": `${host} did not finish ${STEP_WORDS[m?.step] ?? "its step"} in time. Look at its page.`,
@@ -102,7 +102,7 @@ const start = {
     const images = await Promise.all(take.map(async (m) => ({ m, got: await svc.planImage(m.name, version, byOf(ctx)).catch(() => null) })));
     const kept = images.filter(({ got: a }) => leftImage(a?.plan)).map(({ m, got: a }) => `${m.name} (${a.plan.setting.value})`);
     const untold = images.filter(({ got: a }) => !a?.plan).map(({ m }) => m.name);
-    const record = newFleetUpgrade({ to: version, by: byOf(ctx), at: nowOf(ctx), pausedBefore: queues.filter((q) => q.paused).map((q) => q.queue), machines: answers.map(({ m, got: a }) => ({ ...m, stores: a.plan.stores ?? null })) });
+    const record = newFleetUpgrade({ to: version, by: byOf(ctx), at: nowOf(ctx), pausedBefore: queues.filter((q) => q.paused).map((q) => q.queue), machines: answers.map(({ m, got: a }) => ({ ...m, console: a.plan.console === true, stores: a.plan.stores ?? null })) });
     const active = queues.reduce((n, q) => n + q.active, 0);
     const consoles = answers.filter(({ m, got: a }) => a.plan.console === true && !m.own).map(({ m }) => m.name);
     const receivers = answers.filter(({ got: a }) => a.plan.receiver === "not-ours").map(({ m }) => m.name);
@@ -181,6 +181,11 @@ export function onWords(record) {
   if (left[0]?.back) return [`It goes on putting ${left[0].name} back to ${left[0].from}, from this console. Nothing else is touched meanwhile.`];
   return [`It goes on to ${record.to} with ${left.map((m) => m.name).join(", ") || "resuming the queues"}, from this console.`, "At the end the queues run again, and jobs that waited start and spend."];
 }
+/** The consoles that `self`'s console leaves to a person when it goes on with `record`: a console restarts only itself. */
+const consolesLeft = (record, self) => {
+  const left = record.machines.filter((m) => m.state !== "done");
+  return (left[0]?.back ? [] : left).filter((m) => m.name !== self && (m.console || m.own)).map((m) => m.name);
+};
 /**
  * The machines whose worker this record still stops, as registry rows, null for one that was not read. A machine that runs the release
  * it goes to is not stopped again, but for the late restart after an image it could only take on the new release.
@@ -202,9 +207,10 @@ const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   if (queues === null) return { refusal: "The queues could not be read just now, so nothing was changed. Try again.", status: 503 };
   const paused = queues.filter((q) => q.paused).map((q) => q.queue);
   const stops = stillStops(r, await ctx.a.fleetUpgrade.rows().catch(() => null));
+  const consoles = consolesLeft(r, ctx.a.fleetUpgrade.self());
   return {
   next: (record) => (got.stranded ? record : goOn(record, pauses ? { paused } : {})), danger: false,
-  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r), ...pausedCloseLines(stops.map((s) => s.row), `on ${stops.map((s) => s.name).join(", ")}`)],
+  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r), ...(consoles.length > 0 ? [`Restart the console on ${consoles.join(", ")} yourself afterwards.`] : []), ...pausedCloseLines(stops.map((s) => s.row), `on ${stops.map((s) => s.name).join(", ")}`)],
   };
 });
 const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
@@ -245,7 +251,7 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
       `It gets the job image of ${m.from} (an image of your own stays as it is), then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,
       ...(row.version === m.from ? [] : pausedCloseLines([row], "there")),
       ...(older.length > 0 ? [`${older.join(", ")} ${older.length === 1 ? "stays" : "stay"} on ${r.to}. A job queued there with something new waits until ${host} is upgraded again, or another machine takes it.`] : []),
-      ...(m.own ? ["This console runs there and goes on with its newer code until you restart it. End this upgrade first: the older console does not know it."] : []),
+      ...(m.own || m.console ? [`${svc.self() === host ? "This console runs there and" : `The console on ${host}`} goes on with its newer code until you restart it. End this upgrade first: the older console does not know it.`] : []),
       r.resumedAt === null ? "The queues stay paused, and the upgrade stands still again after it." : "Jobs on the other machines go on.",
     ],
   };

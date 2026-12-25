@@ -18558,8 +18558,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   reason, tries, waits, pausedBefore, resumedAt, machines }`. `state`: `running`, `stopped`, `done`, `ended`. `phase`: `pause`,
   `wait`, `machines`, `resume`. `pausedBefore`: the queues that stay paused at the end. `waits`: null, or `{ why, about, since }`, why one that
   runs does not move: `jobs` (the queues that run one), `gone` (the machines that are not there any more and whose run still counts), `unread`.
-  `resumedAt`: when the queues ran again, null while it holds them. A machine: `{ name, from, own, podman, reads, stores, failing, state, step, asked,
-  back, notes, passed }`, `stores` the versions its own files had at the start (`upgrade`'s plan) or null, `step` one of `image`, `worker`, `late-image`, `late-restart`, `units`, `console`, `doctor`, `notes` closed
+  `resumedAt`: when the queues ran again, null while it holds them. A machine: `{ name, from, own, console, podman, reads, stores, failing, state, step, asked,
+  back, notes, passed, silent? }`, `own` the machine of the console that drives now, `console` whether a console is known to run there, `silent` since when a machine
+  that restarts has no row (AMENDED 2026-12-25), `stores` the versions its own files had at the start (`upgrade`'s plan) or null, `step` one of `image`, `worker`, `late-image`, `late-restart`, `units`, `console`, `doctor`, `notes` closed
   words (`image-custom`, `image-unproven`, `image-kept` for one of the two on a machine that goes back, `console-by-hand`, `receiver-by-hand`, `doctor-silent`). `reason` is a host request's closed reason, or the
   upgrade's own: `asked`, `put-back`, `pause-failed`, `resume-failed`, `resumed-meanwhile`, `units-by-hand`, `console-by-hand`,
   `doctor-failed`, `doctor-silent`, `timed-out`, `install-broken` (npm left the packages half there), `not-started`, `nothing-to-put-back`, and on one that is `done`, `old-image`: a machine's jobs still run the image they had. A record this release does not read drives
@@ -18572,7 +18573,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **`fleet:upgrade:reruns`** (hash by job id, 30 days): `asked` before a refused run is run again, `done` after. An id that is there is never run again from
   the upgrade; one whose request sent nothing is taken out.
 - **`.pi-dispatch-fleet-upgrade.json`** in that console's deployment folder (0600, whole or not at all): `{ v: 1, id, rev, digest }`, the digest over
-  the id, the release, who and when, `pausedBefore` and each machine's name and release. A console drives only the upgrade its own
+  the id, the release, who and when, `pausedBefore` and each machine's name, release, `own` and `podman`. Whoever sets it going drives it: a Go on or a Put back moves `own` to that
+  console's machine, so another console's file confirms it no longer. A console restarts only itself; each other one gets `console-by-hand` on its own machine, never "done". A console drives only the upgrade its own
   file names, and removes the file once that upgrade stands still, so a record set running again in Valkey starts nothing. One that runs and
   that no console goes on with is read as `stranded`; a person's Go on, on any console, writes the file.
 - **Traces to**: `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, `INT-HOST-REQUESTS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-063`.
