@@ -1,11 +1,12 @@
 /**
- * A machine's health probes (issue #1316, the WorkHost card's `p-who-probes`, on the machine's page as it is today): which names it
+ * A machine's health probes (issue #1316, the WorkHost card's `p-who-probes`): which names it
  * declares, and on this console's own machine which script answers to each, with add, change and remove. Each is a person's
  * `host-env-set` or `host-env-unset` of `PI_HEALTH_PROBES`, the whole value at once with the one the page was drawn from: the preview names
  * what is added, changed or removed, and refuses where the file moved since (`probe-change.mjs`).
  *
  * WHO SEES WHAT. A name is a closed word every reader has: the machine's row advertises it. A path is a path of that machine: an
- * operator's, and this machine's only (`fleet.healthProbes`). Another machine's paths are asked of nobody, and its probes are set there.
+ * operator's, and this machine's only (`fleet.healthProbes`). Another machine's paths are asked of nobody, and no
+ * other machine's request changes them: the key names scripts its host runs, so `env-registry.mjs` keeps it to that host, as PI_WAIT_PROFILES.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -19,7 +20,7 @@ export const HOST_PROBE_WORDS = Object.freeze({
   none: "This machine declares no probe.",
   unknown: "Not known: its worker publishes no list of what it can do.",
   rowUnread: "Not known: its row could not be read this time.",
-  elsewhere: "Which script answers is that machine's own: set PI_HEALTH_PROBES in its settings there, then restart its worker.",
+  elsewhere: "Which script answers is said on that machine alone: on the page of its own console, or as PI_HEALTH_PROBES in its .env. Restart its worker after a change.",
   ownUnread: "Which script answers to each is not known this time. Reload to try again.",
   noGrant: "This console was not given the right to change its own machine, so a probe is set there: PI_HEALTH_PROBES, as name:/absolute/path, then restart its worker.",
   readOnly: "This console is read-only, so it changes no machine's settings.",

@@ -1243,7 +1243,7 @@
       "golden": [
         "panels/host-probes-elsewhere.operator"
       ],
-      "shows": "set PI_HEALTH_PROBES in its settings there"
+      "shows": "on the page of its own console, or as PI_HEALTH_PROBES in its .env"
     },
     {
       "el": "host-probes-unread.operator",

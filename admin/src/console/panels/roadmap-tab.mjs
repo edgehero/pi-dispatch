@@ -18,8 +18,8 @@
  * (`goal-part.mjs`), and the form that sets it (`project-goal-actions.mjs`); under it the words the flow steers by, the
  * roadmap's `goals`, which are another thing.
  *
- * WHAT THE CARD DRAWS AND THIS DOES NOT: other projects' items that wait on this one. A forecast is the flow's; one from what each
- * kind of task took waits for #1308.
+ * WHAT THE CARD DRAWS AND THIS DOES NOT: other projects' items that wait on this one. A forecast is the flow's own: none is
+ * made from what each kind of task took.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
