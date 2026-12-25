@@ -11,7 +11,10 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { PROBES_KEY, probesText } from "../probe-change.mjs";
-import { canAct, deploymentUnread, editor, hostAskBlocked } from "./common.mjs";
+import { wfCard } from "./automation-page.mjs";
+import { canAct, deploymentUnread, hostAskBlocked } from "./common.mjs";
+import { acts, note } from "./fleet-parts.mjs";
+import { fold, said, says } from "./machine-parts.mjs";
 
 export const HOST_PROBE_WORDS = Object.freeze({
   title: "Health probes",
@@ -36,7 +39,7 @@ export const probeNamesOf = (row) => (Array.isArray(row?.caps) && row.capsSeen !
 
 const box = ({ id, name, label, value = null, hint }) => ui.field({ label, id, hint, control: ui.input({ id, name, type: "text", value, code: true, describedBy: `${id}-hint` }) });
 /** One probe as the form sends it: its name, its script and the others as they are, joined by the page's script to the one value. */
-const probeForm = ({ host, seen, rest, probe = null, at, label }) => html`<form class="act" data-action="host-env-set" data-structured="probe" autocomplete="off"><input type="hidden" name="host" value="${host}"><input type="hidden" name="key" value="${KEY}"><input type="hidden" name="rest" value="${probesText(rest)}" data-sends-empty><input type="hidden" name="seen" value="${probesText(seen)}" data-sends-empty>${probe === null ? box({ id: `${at}-name`, name: "name", label: "Name", hint: "Letters, digits, dots, dashes and underscores, as a health target names it." }) : html`<input type="hidden" name="name" value="${probe.name}">`}${box({ id: `${at}-path`, name: "path", label: "Script", value: probe?.path ?? null, hint: "Its absolute path on this machine. It prints one number." })}${ui.btn({ type: "submit", kind: ["sm"], icon: "eye", label })}</form>`;
+const probeForm = ({ host, seen, rest, probe = null, at, label }) => html`<form class="act wf-cardform" data-action="host-env-set" data-structured="probe" autocomplete="off"><input type="hidden" name="host" value="${host}"><input type="hidden" name="key" value="${KEY}"><input type="hidden" name="rest" value="${probesText(rest)}" data-sends-empty><input type="hidden" name="seen" value="${probesText(seen)}" data-sends-empty>${probe === null ? box({ id: `${at}-name`, name: "name", label: "Name", hint: "Letters, digits, dots, dashes and underscores, as a health target names it." }) : html`<input type="hidden" name="name" value="${probe.name}">`}${box({ id: `${at}-path`, name: "path", label: "Script", value: probe?.path ?? null, hint: "Its absolute path on this machine. It prints one number." })}${acts([ui.btn({ type: "submit", kind: ["sm"], icon: "eye", label })])}</form>`;
 
 function changeForms(host, probes) {
   const others = (name) => probes.filter((p) => p.name !== name);
@@ -45,8 +48,8 @@ function changeForms(host, probes) {
     return ui.actForm({ action: rest.length === 0 ? "host-env-unset" : "host-env-set", hidden: [["host", host], ["key", KEY], ...(rest.length === 0 ? [] : [["value", probesText(rest)]]), ["seen", probesText(probes)]], label: `Remove ${p.name}` });
   };
   return {
-    of: (p, i) => html`${editor(`Change ${p.name}`, probeForm({ host, seen: probes, rest: others(p.name), probe: p, at: `ho-probe-${i + 1}`, label: "Preview the change" }))}${remove(p)}`,
-    add: html`<p class="sect-h">Add a probe</p>${probeForm({ host, seen: probes, rest: probes, at: "ho-probe-new", label: "Preview the new probe" })}`,
+    of: (p, i) => html`${fold(`Change ${p.name}`, null, probeForm({ host, seen: probes, rest: others(p.name), probe: p, at: `ho-probe-${i + 1}`, label: "Preview the change" }))}${acts([remove(p)])}`,
+    add: fold("Add a probe", null, probeForm({ host, seen: probes, rest: probes, at: "ho-probe-new", label: "Preview the new probe" })),
   };
 }
 
@@ -56,18 +59,17 @@ export function hostProbes(v) {
   const W = HOST_PROBE_WORDS;
   const names = probeNamesOf(v.data.host);
   const own = v.role === "operator" && v.data.hostProbes?.host === host ? v.data.hostProbes : null;
-  const card = (body) => ui.card({ title: W.title, sub: W.sub, body: html`<p class="hd-p muted">${W.what}</p>${body}` });
-  if (own === null) return card(html`${names === null ? html`<p class="hd-p">${v.data.host.notRead === true ? W.rowUnread : W.unknown}</p>` : names.length === 0 ? html`<p class="hd-p">${W.none}</p>` : html`<ul class="plain hd-p">${names.map((n) => html`<li class="mono">${n}</li>`)}</ul>`}${v.role === "operator" ? html`<p class="hd-p muted">${v.data.snapshot?.doctorSelf === host ? W.ownUnread : W.elsewhere}</p>` : null}`);
+  const card = (body) => wfCard({ title: W.title, sub: W.sub, body: html`${body}${note(W.what)}` });
+  if (own === null) return card(html`${names === null ? note(v.data.host.notRead === true ? W.rowUnread : W.unknown) : names.length === 0 ? note(W.none) : html`<ul class="wf-next">${names.map((n) => said(null, n))}</ul>`}${v.role === "operator" ? note(v.data.snapshot?.doctorSelf === host ? W.ownUnread : W.elsewhere) : null}`);
   const why = !canAct(v) ? W.readOnly : deploymentUnread(v) ? W.unread : hostAskBlocked(v, host) !== null || v.data.setupGranted !== true ? W.noGrant : null;
   // A value the worker refuses is not taken apart here: a form that sent the rest of it back would drop what it could not read.
-  if (own.state !== "read") return card(html`<p class="hd-p tinted tone-failed">${W.refused} ${own.why}. Change it whole in ${KEY}, on the machine.</p>`);
+  if (own.state !== "read") return card(says("failed", ui.mark("fix"), html`${W.refused} ${own.why}. Change it whole in ${KEY}, on the machine.`));
   const forms = why === null ? changeForms(host, own.probes) : null;
-  const late = (p) => (names !== null && !names.includes(p.name) ? html`<br><span class="muted">${W.waits}</span>` : null);
+  const late = (p) => (names !== null && !names.includes(p.name) ? W.waits : null);
   const gone = names === null ? [] : names.filter((n) => !own.probes.some((p) => p.name === n));
-  const row = (name, words, acts = null) => html`<p class="sect-h">${name}</p><p class="hd-p">${words}</p>${acts === null ? null : html`<div class="hd-p">${acts}</div>`}`;
   const rows = [
-    ...own.probes.map((p, i) => row(p.name, html`<span class="mono">${p.path}</span>${late(p)}`, forms === null ? null : forms.of(p, i))),
-    ...gone.map((n) => row(n, html`<span class="muted">not declared any more: ${W.stays}</span>`)),
+    ...own.probes.map((p, i) => html`<ul class="wf-next">${said(null, p.name, [html`<span class="code">${p.path}</span>`, late(p)])}</ul>${forms === null ? null : forms.of(p, i)}`),
+    ...(gone.length === 0 ? [] : [html`<ul class="wf-next">${gone.map((n) => said(null, n, [`not declared any more: ${W.stays}`]))}</ul>`]),
   ];
-  return card(html`${rows.length === 0 ? html`<p class="hd-p">${W.none}</p>` : rows}${forms === null ? html`<p class="hd-p muted">${why}</p>` : forms.add}`);
+  return card(html`${rows.length === 0 ? note(W.none) : rows}${forms === null ? note(why) : forms.add}`);
 }

@@ -15,7 +15,7 @@ const A = { name: "error-rate", path: "/srv/probes/error-rate.sh" };
 const B = { name: "coverage", path: "/srv/probes/coverage.sh" };
 const view = (over = {}, data = {}) => ({ role: "operator", readOnly: false, query: { name: "mini1" }, data: { snapshot: { doctorSelf: "mini1", hostBudgets: [] }, host: { name: "mini1", caps: ["b:local", "h:error-rate"], capsSeen: true }, setupGranted: true, hostProbes: { host: "mini1", state: "read", probes: [A, B] }, ...data }, ...over });
 const draw = (...a) => String(hostProbes(view(...a))).replaceAll("&#39;", "'");
-const formsOf = (page) => [...page.matchAll(/<form class="act" data-action="([a-z-]+)".*?<\/form>/gs)].map((m) => ({ action: m[1], fields: Object.fromEntries([...m[0].matchAll(/<input[^>]*name="([a-z]+)"[^>]*?(?: value="([^"]*)")?[^>]*>/g)].map((f) => [f[1], f[2] ?? ""])) }));
+const formsOf = (page) => [...page.matchAll(/<form class="act[^"]*" data-action="([a-z-]+)".*?<\/form>/gs)].map((m) => ({ action: m[1], fields: Object.fromEntries([...m[0].matchAll(/<input[^>]*name="([a-z]+)"[^>]*?(?: value="([^"]*)")?[^>]*>/g)].map((f) => [f[1], f[2] ?? ""])) }));
 const refusalOf = async (value) => (await HOST_SETTING_ACTIONS.find((a) => a.name === "host-env-set").preview({ host: "mini1", key: "PI_HEALTH_PROBES", value }, { a: { hostRequests: { askHost: async () => { throw new Error("asked"); } } }, session: { name: "ops" } })).refusal;
 
 test("this machine's probes for an operator: each with its script, a change that keeps the others, a remove, and one more", () => {
@@ -36,7 +36,7 @@ test("this machine's probes for an operator: each with its script, a change that
 test("what its worker has not read yet, or still has, is said beside each", () => {
   const page = draw({}, { host: { name: "mini1", caps: ["h:error-rate", "h:old"], capsSeen: true } });
   assert.equal(page.split(HOST_PROBE_WORDS.waits).length - 1, 1);
-  assert.match(page, /old<\/p>.*?not declared any more/s);
+  assert.match(page, /<b>old<\/b><small>not declared any more/);
   // A row that says nothing of what it can do is not one that has read nothing.
   assert.ok(!draw({}, { host: { name: "mini1", caps: [], capsSeen: false } }).includes(HOST_PROBE_WORDS.waits));
 });
