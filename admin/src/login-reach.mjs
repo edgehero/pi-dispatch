@@ -36,6 +36,24 @@ export function creditOfRow(row, hosts) {
 /** Why a credit is not known, after its login's name. */
 export const unsaidWords = ({ host, unsaid }) => (unsaid === "away" ? `${host} is away` : `${host} does not say`);
 
+/**
+ * What stops a job on a login's plan now, or null where it starts there: `{ code, text, until? }`, over the login as `subscriptionAuthView` gives it.
+ * `marked` is whether its automation may use the last percent. Only `plan-window-full` is a plan a credit takes the place of.
+ */
+export function planStopOf(conn, { now, marked = false }) {
+  if (!conn) return null;
+  if (conn.state === "reauth-required" || conn.expired === true) return { code: "plan-reauth", text: "Plan needs signing in again" };
+  if (conn.state === "disconnected") return { code: "plan-disconnected", text: "Plan disconnected" };
+  if (conn.state === "refresh-uncertain") return { code: "plan-refresh", text: "Plan refresh uncertain" };
+  if (conn.state === "adapter-unavailable") return { code: "plan-adapter", text: "Plan adapter unavailable" };
+  if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full", until: conn.quota.until };
+  // The worker's own rule (`quotaReserveBlock`): held at or above the percent, by a window whose reset is ahead; a job of a trigger with
+  // `run.quotaReserve` is not. Only the whole account's windows count here, since a scoped one may not be this model's.
+  const over = marked || !Number.isInteger(conn.reservePercent) ? [] : (conn.quota?.windows ?? []).filter((w) => w.scope === "account" && w.usedPercent !== null && w.usedPercent >= conn.reservePercent && (w.resetAt === null ? conn.quota.fresh === true : w.resetAt > now));
+  if (over.length > 0) return { code: "plan-reserve", text: "Plan quota reserve reached", until: over.every((w) => w.resetAt !== null) ? Math.max(...over.map((w) => w.resetAt)) : null };
+  return null;
+}
+
 /** An automation as a page's row holds it, in the file's own shape, as far as this asks. */
 export const automationOfRow = (t) => ({ on: { type: t.type }, run: { ...t, kind: t.runKind ?? t.forge ?? (t.type === "cron" ? "local" : undefined) } });
 

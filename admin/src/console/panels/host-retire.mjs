@@ -87,7 +87,7 @@ function itsLogins(view) {
   const m = loginsOf(view), kept = m.logins.filter((l) => l.host === nameOf(view));
   if (kept.length === 0) return null;
   const credit = (l) => (l.creditUnsaid !== null ? "Whether its plan comes with an included credit is not known." : l.credit === null ? null : html`Included credit: ${creditLine(l.credit, view.now)}${l.credit.reserved > 0 ? `, ${spentText(l.credit.reserved)} set aside for runs at work` : null}.`);
-  return html`<h3 class="wf-h3">Its logins</h3><ul class="wf-next">${kept.map((l) => said(null, planOf(m, l), [usedWords(m, l), credit(l)].filter(Boolean)))}</ul>${note(`A login, and the count of its credit, stay with the machine that signed in. Where the credit is set up again, it goes on from what was spent.${isGone(view) ? " Once this machine is retired, a job that needs one of them waits about ten minutes and then ends: give that work another login." : ""}`)}`;
+  return html`<h3 class="wf-h3">Its logins</h3><ul class="wf-next">${kept.map((l) => said(null, planOf(m, l), [usedWords(m, l), credit(l)].filter(Boolean)))}</ul>${note(`A login, and the count of its credit, stay with the machine that signed in. Where the credit is set up again, it goes on from what was spent.`)}${isGone(view) ? note("Once this machine is retired, a job that needs one of them waits about ten minutes and then ends: give that work another login.") : null}`;
 }
 
 export function retireBound(view) {

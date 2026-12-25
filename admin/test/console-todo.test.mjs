@@ -405,8 +405,9 @@ test("report, tick, hold and release: planned from the record the person saw, re
   redis.on("error", () => {});
   const now = () => TASKS_NOW;
   const repo = `acme/todo-${randomBytes(6).toString("hex")}`;
+  const asker = `gh-ups-${randomBytes(6).toString("hex")}`;
   const store = makeQuestionStore({ redis, now });
-  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: "gh-ups1", at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], neededBy: { date: "2026-10-20", why: "the UPS is down" }, report: { reference: "the order number", date: true, note: true } } }, ...over });
+  const ask = (over = {}) => ({ kind: "github", repo, target: { type: "pull_request", number: 16 }, flow: "triage", key: "ups", cue: "action", options: "todo", mode: "resume", sessionKey: "a".repeat(32), host: "mini1", sessionUntil: TASKS_NOW + 14 * DAY, runId: asker, at: TASKS_NOW, text: "Buy two batteries?", continueJob: { kind: "github", repo, flow: "triage", maxCostUsd: "1.00", provider: "anthropic", model: "m", trigger: { deliveryId: "d" } }, queue: "pi-jobs", request: { todo: { steps: ["Buy them", "Swap them"], neededBy: { date: "2026-10-20", why: "the UPS is down" }, report: { reference: "the order number", date: true, note: true } } }, ...over });
   const id = questionId(ask());
   const at = { url, id, generation: 1 };
   try {
@@ -508,6 +509,7 @@ test("report, tick, hold and release: planned from the record the person saw, re
     await store.publish(question);
     assert.match((await planTodoChange({ ...at, now, id: questionId(question), change: "tick", steps: [1] })).refusal, /no To do/);
   } finally {
+    await redis.del(loginPinKey(asker));
     for (const key of ["ups", "q", "again"]) await store.withdraw({ id: questionId(ask({ key })), cause: "operator", by: "h" });
     await redis.quit();
   }

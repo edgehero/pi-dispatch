@@ -9,7 +9,7 @@
 import { foldCosts, hasLedger, matchesGlob, meteredRunMicros, recordCreditMicros, recordInProject, recordNotionalMicros, recordNotionalProviders, refusedBeforeSpend } from "./cost-fold.mjs";
 import { deploymentWindowsAt, meteredMicros, reservedInOf } from "./dollar-budget.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
-import { readableRecords } from "./run-history.mjs";
+import { readableRecords, recordedLogins } from "./run-history.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const safeAmount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -183,6 +183,9 @@ export function moneyByModel(record, micros, { notional = false } = {}) {
  *
  * A run on the credit that comes with a plan (issue #1606) is no plan's: `credits` is then `[{ key, host, creditMicros }]`, its login by
  * id and the machine that keeps it, which is the one that ran it, and each model has its part of that amount as `creditMicros`.
+ *
+ * `logins` is there where the record names the logins it ran on (issue #1605) and a plan carried a call of one's provider: `[{ provider, key,
+ * host, listMicros }]`, that login's part of the list price. A run from before logins were recorded has none, and is on no login's row.
  */
 export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const paid = recordPaidOf(record, { subscriptions, pricing });
@@ -193,7 +196,7 @@ export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const credited = paid.creditMicros !== undefined;
 	const rows = (hasLedger(record) ? record.usage.models.filter((row) => row !== null && typeof row === "object" && !Array.isArray(row)) : [own]).map((row) => {
 		const sub = owned.find((s) => s.provider === row.provider && s.models?.some((glob) => matchesGlob(row.model, glob)));
-		return { key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: credited ? null : sub?.id ?? (named?.has(row.provider) ? row.provider : null) };
+		return { provider: row.provider, key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: credited ? null : sub?.id ?? (named?.has(row.provider) ? row.provider : null) };
 	});
 	const split = (total, among, keyOf, rest) => {
 		const parts = new Map();
@@ -209,12 +212,15 @@ export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const listBy = split(paid.listMicros, onPlan, (row) => row.key, onPlan[0]?.key ?? ownKey);
 	const planBy = split(paid.listMicros, onPlan, (row) => row.plan, onPlan[0]?.plan ?? own.provider ?? null);
 	const creditBy = split(paid.creditMicros ?? 0, rows, (row) => row.key, ownKey);
+	const listOf = split(paid.listMicros, onPlan, (row) => row.provider, onPlan[0]?.provider ?? own.provider ?? null);
+	const logins = (recordedLogins(record?.logins) ?? []).filter((at) => onPlan.some((row) => row.provider === at.provider));
 	// A model that ran and cost nothing is still a row of it, and so is a plan whose calls had no price.
 	const models = new Set([...rows.map((row) => row.key), ...paidBy.keys(), ...listBy.keys()]);
 	const plans = new Set([...onPlan.map((row) => row.plan), ...planBy.keys()]);
 	return {
 		models: [...models].map((key) => ({ key, paidMicros: paid.paidMicros === null ? null : paidBy.get(key) ?? 0, listMicros: listBy.get(key) ?? 0, ...(credited ? { creditMicros: creditBy.get(key) ?? 0 } : {}) })),
 		plans: [...plans].map((key) => ({ key, listMicros: planBy.get(key) ?? 0 })),
+		...(logins.length === 0 ? {} : { logins: logins.map((at) => ({ provider: at.provider, key: at.id, host: typeof record.host === "string" ? record.host : null, listMicros: listOf.get(at.provider) ?? 0 })) }),
 		...(credited ? { credits: [{ key: typeof record.planCredit.login === "string" ? record.planCredit.login : null, host: typeof record.host === "string" ? record.host : null, creditMicros: paid.creditMicros }] } : {}),
 	};
 }

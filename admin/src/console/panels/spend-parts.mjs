@@ -144,7 +144,7 @@ export function daysChart(days, { capMicros = null, held = true, label = "Paid b
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "17 Dec", a UTC day: the counters' own day. */
 export const dayName = (date) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
-export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.mergedNotFollowed ? ["merges not known"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
+export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.creditRuns > 0 ? [creditOf(d.creditMicros)] : []), ...(d.mergedNotFollowed ? ["merges not known"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
 /** On a phone the numbers under the bars have no room for their word, so the key says it there (`.sp-nw`); null where none is drawn. */
 export const mergedKey = (days) => (days.length <= DENSE_DAYS && days.some((d) => d.merged !== null) ? [null, "Under each day: how many were merged"] : null);
 const mergedOf = (d) => `${d.mergedAtLeast ? "≥" : ""}${d.merged}`;

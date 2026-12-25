@@ -29,6 +29,8 @@
     {"el":"An older machine","kind":"state","status":"new","panel":"p-subscription-auth","source":"admin/src/console/panels/logins.mjs#connectionsSubscriptionAuth","golden":["panels/connections-logins-older.operator"],"shows":["earlier release"]},
     {"el":"Remove one that is used","kind":"state","status":"illustrative","reason":"the login's own machine refuses it in the preview, by name (login-words.mjs, console-actions.test.mjs)"},
     {"el":"A read-only console","kind":"state","status":"new","panel":"p-subscription-auth","source":"admin/src/console/panels/logins.mjs#connectionsSubscriptionAuth","golden":["panels/connections-logins-readonly.operator"]},
-    {"el":"Every login in the list is full, the reserve, from the Assistant","kind":"state","status":"illustrative","reason":"what a waiting job says: built by part 5 of the round on Tasks (#1605)"}
+    {"el":"Every login in the list is full, the reserve, from the Assistant","kind":"state","status":"illustrative","reason":"what a waiting job says: built by part 5 of the round on Tasks (#1605)"},
+    {"el":"Its machine is retired: its logins, who uses them and their credit","kind":"state","status":"new","panel":"p-whr-bound","source":"admin/src/console/panels/host-retire.mjs#retireBound","golden":["panels/host-retire-logins.operator"],"shows":["Its logins","stay with the machine that signed in"]},
+    {"el":"Its machine is gone, and work still names its login","kind":"state","status":"new","panel":"p-whr-bound","source":"admin/src/console/panels/host-retire.mjs#retireBound","golden":["panels/host-retire-logins-gone.operator"],"shows":["Nothing that would hold it back.","waits about ten minutes and then ends"]}
   ]
 }

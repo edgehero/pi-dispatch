@@ -25,7 +25,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
-import { creditOfDraw, loginsOfWork } from "./login-reach.mjs";
+import { creditOfDraw, loginsOfWork, planStopOf } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
@@ -223,19 +223,6 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
   const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
   const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
-  const subBlockerOf = (conn, marked) => {
-    if (!conn) return null;
-    if (conn.state === "reauth-required" || conn.expired === true) return { code: "plan-reauth", text: "Plan needs signing in again" };
-    if (conn.state === "disconnected") return { code: "plan-disconnected", text: "Plan disconnected" };
-    if (conn.state === "refresh-uncertain") return { code: "plan-refresh", text: "Plan refresh uncertain" };
-    if (conn.state === "adapter-unavailable") return { code: "plan-adapter", text: "Plan adapter unavailable" };
-    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full", until: conn.quota.until };
-    // The worker's own rule (`quotaReserveBlock`): held at or above the percent, by a window whose reset is ahead; a job of a trigger with
-    // `run.quotaReserve` is not. Only the whole account's windows count here, since a scoped one may not be this model's.
-    const over = marked || !Number.isInteger(conn.reservePercent) ? [] : (conn.quota?.windows ?? []).filter((w) => w.scope === "account" && w.usedPercent !== null && w.usedPercent >= conn.reservePercent && (w.resetAt === null ? conn.quota.fresh === true : w.resetAt > now));
-    if (over.length > 0) return { code: "plan-reserve", text: "Plan quota reserve reached", until: over.every((w) => w.resetAt !== null) ? Math.max(...over.map((w) => w.resetAt)) : null };
-    return null;
-  };
   const coolingOf = (ref, login) => { const row = observedCooldowns.find((one) => one.ref === ref && one.login === login); return row === undefined ? null : { code: "cooling-down", text: "Cooling down", until: row.until }; };
   const candidateBlockerOf = (ref, state, check, entry, work, capMicros) => {
     const marked = entry.run.quotaReserve === true;
@@ -253,7 +240,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
     // Each machine signs in for itself, and a list goes on with the next: a model is stopped only where none of its logins can use it.
     const { provider } = splitModelEntry(ref);
     const plans = work.logins.map((at) => {
-      const stop = subBlockerOf(subAuth.connections.find((conn) => conn.provider === provider && conn.id === at.id && conn.ownerHost === at.host), marked) ?? coolingOf(ref, at.id);
+      const stop = planStopOf(subAuth.connections.find((conn) => conn.provider === provider && conn.id === at.id && conn.ownerHost === at.host), { now, marked }) ?? coolingOf(ref, at.id);
       // Issue #1606: a login whose plan is full keeps its model in the draw while its credit could pay for the run.
       const credit = stop?.code !== "plan-window-full" ? null : creditOfDraw({ status: snapshot.subscriptionAuth, run: entry.run, deployment, at, provider, ref, capMicros, priced: status(ref).priced === true });
       return stop === null ? null : { ...stop, at, ...(credit === null ? {} : credit.ok ? { onCredit: true } : credit.unsaid ? { creditUnsaid: credit.unsaid } : credit.why === "none" ? {} : { creditWhy: credit.why, ...(Number.isSafeInteger(credit.until) ? { creditUntil: credit.until } : {}) }) };

@@ -446,12 +446,12 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 
 test("every Spend state is evidenced by its card ledger with visible state-specific facts", () => {
-  const cards = ["WorkSpend", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"];
+  const cards = ["WorkSpend", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkPlanCredit"];
   const represented = new Set(ELEMENTS.filter(({ card, e }) => cards.includes(card) && e.kind === "state" && e.shows).flatMap(({ e }) => e.golden ?? []));
   assert.deepEqual(SPEND_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), []);
 });

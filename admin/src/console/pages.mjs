@@ -3185,10 +3185,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         data.pricedModels = [];
       }
       // Issue #1361: what each plan has left, and the metrics file's switch, on Spend itself and never in an agent's copy.
-      if (name === "insights" && who?.role !== "agent") {
+      if (["insights", "insights-breakdown"].includes(name) && who?.role !== "agent") {
         const asked = async (read) => { try { return (await read?.()) ?? null; } catch { return null; } };
         // What a person called each login is an operator's to read (issue #1605).
-        [data.subscriptionAuth, data.metricsFile, data.loginText] = await Promise.all([asked(deps.fleet?.subscriptionAuth), asked(deps.metricsFile), who?.role === "operator" ? asked(deps.loginText) : undefined]);
+        [data.subscriptionAuth, data.metricsFile, data.loginText] = await Promise.all([asked(deps.fleet?.subscriptionAuth), name === "insights" ? asked(deps.metricsFile) : undefined, who?.role === "operator" ? asked(deps.loginText) : undefined]);
       }
       if (typeof q.whatif === "string") {
         if (typeof deps.whatIf !== "function") data.whatIf = { model: q.whatif, flow: q.flow, unreachable: "the what-if reader is not wired" };

@@ -7,6 +7,7 @@
  * than there is.
  */
 import { DEFER_CREDIT_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { creditShut } from "@edgehero/pi-dispatch/plan-credit";
 import { html } from "../html.mjs";
 import { clockHtml, dayText } from "../when.mjs";
 
@@ -17,13 +18,7 @@ export const spentText = (micros) => (Number.isSafeInteger(micros) && micros >= 
 /** What is left, never more than there is; below nothing is nothing. */
 export const leftText = (micros) => (!Number.isSafeInteger(micros) ? "not known" : micros > 0 && micros < CENT ? "under $0.01" : dollars(Math.floor(Math.max(0, micros) / CENT)));
 
-/** Why nothing is spent of it now, as `DEFER_CREDIT_WHYS` names it, or null while it can be used. */
-export function creditShut(credit) {
-  if (credit.left === null) return "count-unknown";
-  if (credit.key !== "ok") return `key-${credit.key}`;
-  if (credit.closed !== null) return credit.closed;
-  return credit.left > 0 ? null : "used-up";
-}
+export { creditShut };
 
 /** The one short line of a credit: what is left of it, or what it waits for. `now` is the page's clock; `whole: false` where the whole amount stands beside it. */
 export function creditLine(credit, now, { whole = true } = {}) {
@@ -49,16 +44,16 @@ export const creditRenews = (credit, now) => `every ${credit.renews === "yearly"
 
 /**
  * A credit's bar: what was spent, and what runs at work set aside behind it, of the whole amount. With a count nobody knows there is no
- * level to draw, so the bar is empty and says so. `name` is the login's, `plan` what a person calls it or null.
+ * level to draw, so the bar is empty and says so. `name` is the login's, `plan` what a person calls it or null, `after` what follows its line.
  */
-export function creditMeter({ name, plan = null, credit, now }) {
+export function creditMeter({ name, plan = null, credit, now, after = null }) {
   const known = credit.left !== null;
   const part = (micros) => `${Math.min(100, (100 * micros) / credit.amount).toFixed(1)}%`;
   const label = known ? `${name}: ${spentText(credit.spent)} of ${spentText(credit.amount)} spent, ${spentText(credit.reserved)} set aside` : `${name}: what was spent of ${spentText(credit.amount)} is not known`;
   const bar = known
     ? html`<svg class="pbar tone-${creditStatus(credit) === "attention" ? "attention" : "ok"}" height="10" role="meter" aria-valuenow="${Math.min(100, Math.round((100 * credit.spent) / credit.amount))}" aria-valuemin="0" aria-valuemax="100" aria-label="${label}"><rect class="pbar__bed" width="100%" height="10" rx="5"/>${credit.reserved > 0 ? html`<rect class="pbar__aside" width="${part(credit.spent + credit.reserved)}" height="10" rx="5"/>` : null}${credit.spent > 0 ? html`<rect class="pbar__fill" width="${part(credit.spent)}" height="10" rx="5"/>` : null}</svg>`
     : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
-  return html`<div class="crm"><p><span><b>${name}</b>${plan === null ? null : html` <small>${plan}</small>`}</span><span>${known ? html`<b>${spentText(credit.spent)}</b> of ${spentText(credit.amount)}` : "not known"}</span></p>${bar}<p><small>${creditLine(credit, now)}${known && credit.reserved > 0 ? `, ${spentText(credit.reserved)} set aside for runs at work` : null}</small><small>${credit.end === null ? null : `renews ${dayText(credit.end, now)}`}</small></p></div>`;
+  return html`<div class="crm"><p><span><b>${name}</b>${plan === null ? null : html` <small>${plan}</small>`}</span><span>${known ? html`<b>${spentText(credit.spent)}</b> of ${spentText(credit.amount)}` : "not known"}</span></p>${bar}<p><small>${creditLine(credit, now)}${known && credit.reserved > 0 ? `, ${spentText(credit.reserved)} set aside for runs at work` : null}${after === null ? null : `, ${after}`}</small><small>${credit.end === null ? null : `renews ${dayText(credit.end, now)}`}</small></p></div>`;
 }
 
 /** The first two days of a cycle, where the last one's spending counts too; null outside them. */

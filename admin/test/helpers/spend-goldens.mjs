@@ -6,6 +6,8 @@ import { attributeRunsToTriggers } from "../../src/read-model.mjs";
 import { buildGraphModel } from "../../src/graph-model.mjs";
 import { paidOf } from "@edgehero/pi-dispatch/spend-money";
 import { paidByDay, paidTables } from "../../src/spend-data.mjs";
+import { loginSpend } from "./spend-logins.mjs";
+import { creditFixture } from "./logins-fixture.mjs";
 import { fleetBudget, fleetDelivered, fleetMetrics, fleetPayload, fleetRecords, fleetSubscriptions } from "./spend-fleet.mjs";
 import { assembleInsightsView, capacityViewOf, spendSummaryOf, spendChartsOf } from "../../src/insights-assembly.mjs";
 import { computeCapacity } from "@edgehero/pi-dispatch/capacity";
@@ -122,6 +124,19 @@ function longNames() {
   const long = "a-very-long-name-of-a-skill-that-somebody-really-gave-it-in-a-re";
   return fleetRecords().map((r, i) => ({ ...r, ...(i % 6 === 1 ? { flow: long, target: `acme/${"a-repository-with-a-name-that-does-not-end".repeat(2)}#1`, model: "a-model/with-a-name:that-goes-on-and-on-2026-10-08-preview-long-context", usage: r.usage && { ...r.usage, models: r.usage.models.map((m) => ({ ...m, model: "a-model/with-a-name:that-goes-on-and-on-2026-10-08-preview-long-context" })) } } : i % 6 === 2 ? { flow: "<script>alert(1)</script>" } : {}) }));
 }
+/** The first plan is full with its credit used up, the second's machine is away, and nobody knows what a third spent. */
+function creditsShut(s, { row, now }) {
+  row("claude-team").credit = creditFixture(now, { spent: 100_000_000, reserved: 0, left: 0 });
+  row("claude-own").state = "other-host"; delete s.hosts.mini2;
+  Object.assign(row("chatgpt-main").credit, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown" });
+}
+function twelveLogins(s, { row }) {
+  for (let i = 1; i <= 8; i += 1) {
+    const id = `claude-${i}${i === 1 ? "x".repeat(50) : ""}`;
+    s.connections.push({ ...row("claude-own"), id, name: i === 1 ? "Claude for the whole platform team and its night shift, two" : `Claude, team ${i}`, plan: null });
+    s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
+  }
+}
 const states = {
   "spend-no-dollar-window.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("paid") }),
   "spend-partial-money.viewer": () => drawSpend("insights", { role: "viewer", payload: recordMoneyState("partial") }),
@@ -129,6 +144,16 @@ const states = {
   "spend-plan-model.viewer": () => { const p = spendFixture(); p.paid24h = [...p.paid24h, { ...p.paid24h[0], key: "plan-provider/plan-model", runs: 1, planRuns: 1, paidMicros: 0, paidUnpriced: 0, planListMicros: 1_250_000, planListUnknown: 0 }]; p.triggersByModel = { "plan-provider/plan-model": ["row 2"] }; return drawSpend("insights", { role: "viewer", payload: p }); },
   "spend-whatif-runs.viewer": () => drawSpend("insights", { role: "viewer", query: "range=7d&whatif=acme/model-2&runs=24h", whatIf: { runSet: { class: "estimated", usd: .3, originalUsd: .6, runs: 3, excluded: 1, coverage: .75, ratesVersion: "fixture", planId: "work" } } }),
   "spend-whatif-flow.viewer": () => drawSpend("insights-breakdown", { role: "viewer", query: "range=7d&whatif=acme/model-2&flow=fix", whatIf: { result: { class: "estimated", usd: .4, perRun: .2, windowRuns: 2, coverage: 1, excluded: 0, ratesVersion: "fixture" } } }),
+  // Issues #1605 and #1606: two logins of one provider and three credits, as each reads it; then what a full plan with no credit left, a
+  // machine that is away, many logins and long names look like, and runs on a credit where nobody could read the logins now.
+  "spend-credit.operator": async () => drawSpend("insights", await loginSpend()),
+  "spend-credit.viewer": async () => drawSpend("insights", await loginSpend({ role: "viewer" })),
+  "spend-credit-agent.viewer": async () => drawSpend("insights", await loginSpend({ role: "agent" })),
+  "spend-credit-shut.viewer": async () => drawSpend("insights", await loginSpend({ role: "viewer", change: creditsShut })),
+  "spend-credit-twelve.operator": async () => drawSpend("insights", await loginSpend({ change: twelveLogins })),
+  "spend-credit-unread.viewer": async () => drawSpend("insights", { ...await loginSpend({ role: "viewer" }), plans: null }),
+  "spend-breakdown-credit.operator": async () => drawSpend("insights-breakdown", await loginSpend({ view: "breakdown" })),
+  "spend-breakdown-credit.viewer": async () => drawSpend("insights-breakdown", await loginSpend({ view: "breakdown", role: "viewer" })),
   "spend-populated.operator": () => drawSpend("insights", { payload: fleetPayload() }),
   "spend-populated.viewer": () => drawSpend("insights", { role: "viewer", query: "range=7d&paths=full", payload: fleetPayload("spend", { role: "viewer" }) }),
   // Issue #1361: a console that takes no changes; one project; ninety days whose first half no machine kept; and a deployment that ran nothing.

@@ -127,6 +127,14 @@ export function creditSaid(value) {
 	return { ...said, spent, reserved, left, before, sure, start, end, closed: value.closed, opens: value.opens, counted };
 }
 
+/** Why nothing is spent of a published credit now, one word (`DEFER_CREDIT_WHYS` has its sentence), or null while it can be used. */
+export function creditShut(said) {
+	if (said.left === null) return "count-unknown";
+	if (said.key !== "ok") return `key-${said.key}`;
+	if (said.closed !== null) return said.closed;
+	return said.left > 0 ? null : "used-up";
+}
+
 /** A job's own dollar limit in micro-dollars, or null: the deployment's does not count, since nobody chose it for this work. */
 export function ownCapMicros(job) {
 	if (job?.maxCostUsd === undefined || job.maxCostUsd === null || isNoLimit(job.maxCostUsd)) return null;
