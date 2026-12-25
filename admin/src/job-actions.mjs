@@ -40,7 +40,7 @@ import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract"
 import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
-import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
+import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dispatch/question-pause";
 import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
@@ -4030,6 +4030,8 @@ export async function planSteer({
     const open = await steerInbox.isOpen({ redis, runId: found.runId });
     const why = steerNotTaken({ ...facts, open });
     if (why !== null) {
+      // Issue #1622: a run that waits paused reads nothing until its question is answered.
+      if (why === "not-open" && (await runAsks({ redis, runId: found.runId }))) return { refusal: `Nothing was sent: ${RUN_ASKS_TEXT}` };
       if (why === "not-open") return { refusal: "Nothing was sent: the run is not accepting messages; it is not steer-armed, not running, or its venue cannot deliver" };
       // A read refused before it was sent (`refused`, a run id the inbox does not take) says its own reason, as the
       // withdraw plan does, and stays 400; a read Valkey failed is Valkey's refusal (issue #965), 503.

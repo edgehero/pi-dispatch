@@ -1207,7 +1207,11 @@ export function makeRunContainer({
 					log("question_pause_failed", { container: name, reason: froze?.reason ?? "unknown" });
 					pausing.skipped?.("venue");
 				}
-				if (froze?.ok === true) frozenOn = line;
+				if (froze?.ok === true) {
+					frozenOn = line;
+					// Issue #1622: before the question is published, so that no reply to it, however quick, goes to a run that reads nothing.
+					await relay?.pause?.();
+				}
 				return froze?.ok === true;
 			},
 			// Its fresh credentials and then the answer are in place before anything in it runs again.
@@ -1229,6 +1233,7 @@ export function makeRunContainer({
 					return "thaw-failed";
 				}
 				if (backstop !== null) startBackstop();
+				void relay?.resume?.();
 				return null;
 			},
 			// SIGKILL, never a stop: a stop's SIGTERM would wait in the frozen container and be the first thing a thaw runs.

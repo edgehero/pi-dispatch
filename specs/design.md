@@ -13027,6 +13027,16 @@ A run that asked a person waits in its own frozen container, and goes on there w
     same target is live it shortens the key a held member sits in; if that run then stops refreshing without a hold
     (its worker died), the key expires 60 s later and takes the held member with it before its 15 minutes. A comment
     then falls through to an enqueue, which the held run's window can swallow inside its ten minutes.
+  - **A run that waits paused for an answer takes no message (AMENDED 2026-12-25, #1622, `DES-QUESTION-PAUSE`).** Its container is frozen,
+    so nobody reads its inbox, and a comment on its item is the answer to its question. Between the freeze and the publishing of the question
+    the relay stops refreshing and `askLive` removes the open key and the target member and names the run in `run:steer:asks:<hex32>`, the
+    target's key of the same digest. The receiver reads that key first: while any run of the target asks, a phrase comment is steered into
+    none, another live run included, and is enqueued as the reply it would be without steering. The word stands 5 minutes and is said again
+    every 15 seconds while the wait lasts, asleep too, when there is no relay. The next registration, the final close and `unregisterLive`
+    end it. What was sent before the freeze stays queued for the thaw. The freeze comes first, so a reply sent the moment the question is
+    out finds it. Rejected: asking the question's record in the receiver, which has it by question and not by target, and is written only
+    after the comment is posted. **Residual**: a freeze waits at most 2 seconds for Valkey to take the word, and the wait's own refresh says
+    it again; a worker before this release never says it.
   - Several runs on one target (replicas, or parallel armed jobs) are several members; a message is meant to fan out
     to each live one (comment routing). A #645 recovery keeps its run id, so it re-registers the same member; a
     BullMQ retry keeps its job id.
@@ -29181,3 +29191,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
+| 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |

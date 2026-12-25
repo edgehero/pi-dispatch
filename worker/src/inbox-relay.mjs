@@ -18,6 +18,11 @@ import * as inboxModule from "./steer-inbox.mjs";
  * At its stop it HOLDS the liveness keys for STEER_HOLD_TTL_MS rather than dropping them (`holdLive`), so the run still
  * takes messages until its settle closes the inbox or its next attempt registers again.
  *
+ * WHILE THE RUN WAITS PAUSED FOR AN ANSWER (issue #1622) its container is frozen and reads nothing, and a comment on its item is the
+ * answer. So from `pause()`, which run-container.mjs asks for right after the freeze and before the question is published, until
+ * `resume()` after the thaw, the relay neither refreshes nor writes, the run takes no messages, and a stop in between holds nothing
+ * open (`askLive`). What was sent before stays queued and is written once the run goes on.
+ *
  * MARK BEFORE RENAME, not after. A `queued` message's withdrawal is promised as GUARANTEED (steer-inbox.mjs), so a file
  * the runner can read must never exist for a message that could still be withdrawn as `queued`. Marking `written` first
  * and renaming only when that compare and set succeeded makes the promise true: a withdraw that wins the race leaves
@@ -81,6 +86,8 @@ export async function resetClosedInbox({ redis, runId, inbox = inboxModule } = {
 }
 
 const defaultFs = { writeFileSync, renameSync, unlinkSync };
+/** How long a freeze waits for the word that its run takes no messages: a Valkey that is away must not hold a container's freeze. */
+const PAUSE_SAY_MS = 2_000;
 const codeOf = (e) => (typeof e?.code === "string" && e.code !== "" ? e.code : typeof e?.error === "string" ? e.error : "error");
 
 /** The inbox file's name for the entry at list position `index` (0-based): the runner reads them in name order. */
@@ -129,6 +136,7 @@ export function makeInboxRelay({ redis, runId, jobId = runId, inboxDir, targetKe
 	let timer = null;
 	let started = false;
 	let stopped = false;
+	let paused = false; // from the freeze to the thaw (issue #1622)
 	let baselined = false;
 	let rebaseline = null; // the prior ids, until the first tick after the baseline has applied them
 	let priorAcked = new Set(); // ids whose prior transcript line carries an ack verified under this attempt's key (F5)
@@ -298,7 +306,7 @@ export function makeInboxRelay({ redis, runId, jobId = runId, inboxDir, targetKe
 		// Review round 1, L6: nothing before `start` has reset a closed inbox and registered the run. The stdin transport
 		// releases the baseline at the spawn, which can come before `start`'s reset resolves: a pass then would read, and
 		// write into, the previous run's closed inbox. `start` runs the pass this skipped once it is ready.
-		if (!ready) return;
+		if (!ready || paused) return;
 		const r = await inbox.refreshLive({ redis, runId, targetKey, host, now });
 		if (r?.error) fault("refresh", codeOf(r));
 		if (!baselined || stopped) return;
@@ -348,7 +356,7 @@ export function makeInboxRelay({ redis, runId, jobId = runId, inboxDir, targetKe
 			rebaseline = null;
 		}
 		for (let i = 0; i < read.entries.length; i++) {
-			if (stopped) return;
+			if (stopped || paused) return;
 			const entry = read.entries[i];
 			const st = state[entry.id];
 			if (st === "withdrawn" || st === "delivered" || st === "late") {
@@ -421,6 +429,25 @@ export function makeInboxRelay({ redis, runId, jobId = runId, inboxDir, targetKe
 		},
 		tick,
 		/**
+		 * The container froze on a question: no messages until `resume()`. A pass in flight is not waited for: what it asked of Valkey went
+		 * down this same connection first, so this has the last word, and it may wait on a pipe the frozen container does not read. Bounded
+		 * by `PAUSE_SAY_MS`; never rejects.
+		 */
+		async pause() {
+			if (paused || stopped || !started) return;
+			paused = true;
+			let timer;
+			const said = inbox.askLive({ redis, runId, targetKey, now }).then((r) => void (r?.error && fault("pause", codeOf(r))), (e) => fault("pause", codeOf(e)));
+			await Promise.race([said, new Promise((resolve) => { timer = setTimeout(resolve, PAUSE_SAY_MS); })]);
+			clearTimeout(timer);
+		},
+		/** It thawed and works again: messages are taken from here, and what waited is written. Never rejects. */
+		async resume() {
+			if (!paused || stopped) return;
+			paused = false;
+			await tick();
+		},
+		/**
 		 * Stop for good: the timer, a pass in flight, then HOLD the liveness keys (review round 1, F3; steer-inbox.mjs
 		 * `holdLive`). Not an unregister: until the settle closes the inbox (or the next attempt's relay re-registers the
 		 * run), a comment must still land in it rather than fall through to an enqueue the run's semantic window swallows.
@@ -437,7 +464,8 @@ export function makeInboxRelay({ redis, runId, jobId = runId, inboxDir, targetKe
 				await running;
 			} catch {}
 			endSink();
-			if (started) {
+			// One stopped as it waits for its answer has nobody to take a message before its next container registers it.
+			if (started && !paused) {
 				try {
 					const r = await inbox.holdLive({ redis, runId, targetKey, host, now });
 					if (r?.error) fault("hold", codeOf(r));

@@ -12421,6 +12421,12 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-STEER-RUNNING-JOB
 
+- **AMENDED 2026-12-25 (#1622), a run that waits paused for an answer.** It takes no message. A comment on its issue or pull request shall
+  reach its question as the answer, with the trigger's phrase or without, from the moment the question is out, by webhook and by the
+  poller alike, and steer no run there. The console, the panel and the command line shall refuse a message to it and name the question.
+  Tests: `receiver/test/steer.test.mjs`, `worker/test/steer-flow.integration.test.mjs`, `worker/test/run-container-pause.test.mjs`,
+  `worker/test/question-pause-wakes.test.mjs` (each "issue #1622").
+
 - **AMENDED 2026-12-24 (#1603), who sent it and when pi read it.** The inbox shall keep both beside a message's state, and the run's own
   key after it (`INT-RUN-MESSAGES-KEY`). An operator's page shows them, a forge's writer by the number the forge knows them by. No list
   holds a message's text, as before.
@@ -17185,3 +17191,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
+| 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`REQ-STEER-RUNNING-JOB` AMENDED**: a run that waits paused for an answer takes no message. A comment on its issue or pull request is the answer to its question, and the console, the panel and the command line refuse a message to it and name the question. |

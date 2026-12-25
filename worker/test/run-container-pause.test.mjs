@@ -296,3 +296,32 @@ test("issue #1603: what a run has spent is handed over from its signed lines alo
 		assert.equal((await w.result).code, 0);
 	}
 });
+
+test("issue #1622: the run takes no message from before its question is out until its container works again, and one that could not freeze goes on taking them", { skip }, async () => {
+	const armed = (pauseSays) => {
+		const said = [];
+		const w = attempt({ bag: { job: { ...JOB, steer: true } }, over: {
+			openLiveTranscript: () => ({ start() {}, finish: async () => {}, stop: async () => {} }),
+			openInboxRelay: () => ({ start: async () => {}, afterBaseline() {}, delivered: async () => {}, stop: async () => {}, pause: async () => void said.push(["pause", [...w.did]]), resume: async () => void said.push(["resume", [...w.did]]) }),
+		} });
+		w.pauseSays = pauseSays;
+		return { w, said };
+	};
+	const { w, said } = armed();
+	await w.started;
+	w.writer().writeWaiting(WAITING_EVENT, WAIT, FACTS);
+	const { box } = await w.waits;
+	assert.equal(await box.freeze(), true);
+	assert.deepEqual(said, [["pause", ["pause"]]], "said before the freeze answers, so before anything is published");
+	assert.equal(await box.thaw({ waitedMs: 5, text: "go left", settled: null, last: async () => true }), null);
+	assert.deepEqual(said.at(-1), ["resume", ["pause", "unpause"]]);
+	w.child.emit("close", 0);
+	await w.result;
+	const stuck = armed({ ok: false });
+	await stuck.w.started;
+	stuck.w.writer().writeWaiting(WAITING_EVENT, WAIT, FACTS);
+	assert.equal(await (await stuck.w.waits).box.freeze(), false);
+	assert.deepEqual(stuck.said, []);
+	stuck.w.child.emit("close", 0);
+	await stuck.w.result;
+});

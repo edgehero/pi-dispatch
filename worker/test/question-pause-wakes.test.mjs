@@ -413,3 +413,18 @@ test("issue #1567: a backup's drain and the canary read which active jobs only w
 		await queue.close();
 	}
 });
+
+test("issue #1622: a run that takes messages says it waits for an answer while its sandbox sleeps too, when no relay says it", { skip }, async () => {
+	const w = await pickup({ job: { steer: true } });
+	const said = () => w.sent.filter(([name, key]) => name === "zadd" && key.startsWith("run:steer:asks:")).map((c) => c.at(-1));
+	await asleep(w);
+	await until("it is said", () => said().length > 0);
+	assert.deepEqual([...new Set(said())], [w.job.id]);
+	await w.answer();
+	await w.result;
+	const quiet = await pickup();
+	await asleep(quiet);
+	assert.equal(quiet.sent.some(([, key]) => String(key).startsWith("run:steer:")), false, "an unarmed run has nothing to say");
+	await quiet.answer();
+	await quiet.result;
+});

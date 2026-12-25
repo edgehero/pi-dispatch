@@ -73,13 +73,13 @@ export const until = async (what, ready) => {
  * does. `councilBack` is its runtime's, `ask` what it asks and `job` its data over the one here, on the item `repo`; `ahead` moves the clock from the start. The job stands in Valkey as BullMQ keeps it, over once this pickup is.
  */
 export async function pickup({ budget = true, timeoutMs = 60_000, settings = {}, redis: seen = valkey, over = () => ({}), deps = {}, rule = {}, worker = {}, councilBack = null, repo = `org/wiring-${randomBytes(6).toString("hex")}`, id = `gh-${randomBytes(6).toString("hex")}`, ask = { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, job: more = {}, ahead = 0 } = {}) {
-	const w = { ahead, settledFor: [], fleet: false, restarting: false, waiting: [], reads: true, did: [], stops: [], left: [], enqueued: [], comments: [], heard: [], second: () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: null, turns: 2 }), controller: new AbortController(), settings: { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 1, softHoldPct: null, ...settings } };
+	const w = { ahead, sent: [], settledFor: [], fleet: false, restarting: false, waiting: [], reads: true, did: [], stops: [], left: [], enqueued: [], comments: [], heard: [], second: () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: null, turns: 2 }), controller: new AbortController(), settings: { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 1, softHoldPct: null, ...settings } };
 	const now = () => Date.now() + w.ahead;
 	const queueName = `q-${id}`;
 	const store = makeQuestionStore({ redis: seen, now, prefix: questionsOf(id) });
 	const pauses = makeQuestionPauseStore({ redis: seen, now });
-	// Its trigger as the file has it: what `job` says of a cap is the trigger's own word.
-	const entry = more.maxCostUsd === undefined ? ENTRY : { ...ENTRY, run: { ...ENTRY.run, maxCostUsd: more.maxCostUsd } };
+	// Its trigger as the file has it: what `job` says of a cap or of steering is the trigger's own word.
+	const entry = { ...ENTRY, run: { ...ENTRY.run, ...(more.maxCostUsd !== undefined ? { maxCostUsd: more.maxCostUsd } : {}), ...(more.steer !== undefined ? { steer: more.steer } : {}) } };
 	const runtimeOf = (of, waits) => makeQuestionRuntime({
 		store: of, now, host: "h", pauses: waits, councilBack, checkPolicy: () => ({ ok: true, entry, index: 0 }), comment: async (_job, said) => void w.comments.push(said),
 		enqueueContinuation: async (record, fields) => (w.enqueued.push({ ...fields, id: questionContinuationJobId(record) }), { jobId: questionContinuationJobId(record) }),
@@ -93,7 +93,7 @@ export async function pickup({ budget = true, timeoutMs = 60_000, settings = {},
 	const kept = new Map();
 	const add = (key, by) => (kept.set(key, (kept.get(key) ?? 0) + by), kept.get(key));
 	const redis = {
-		multi: () => new Proxy({}, { get: (_t, name) => (name === "exec" ? async () => [] : () => redis.multi()) }),
+		multi: () => new Proxy({}, { get: (_t, name) => (name === "exec" ? async () => [] : (...args) => (w.sent.push([name, ...args]), redis.multi())) }),
 		incr: async (key) => add(key, 1), decr: async (key) => add(key, -1), incrby: async (key, by) => add(key, by), decrby: async (key, by) => add(key, -by),
 		expire: async () => 1, get: async (key) => kept.get(key) ?? null, set: async () => "OK", del: async () => 0, eval: async () => [0, 0], zcard: async () => 0,
 	};
