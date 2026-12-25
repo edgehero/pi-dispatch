@@ -194,7 +194,9 @@ with it when the plan is full. pi-dispatch spends it up to the amount you write 
 
 On Connections, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
 under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
-**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under Its login and included credit.
+**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under Its login and included credit. That part names
+each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. A credit for
+every automation is used with the switch off too, and it says so. For a machine that is away it says that the credit is not known.
 
 Or on the machine that keeps the login:
 
@@ -222,6 +224,8 @@ This shows what it will write and asks. Then put the key in this machine's `.env
     day before that.
   - **The last day of a month**, as 28 February, may be the day before a 1st. In a longer month the old cycle then counts until two days after the
     last of that month. For a plan that renews on the 28th or the 30th, a date from another month is shorter.
+- **`key`** is a variable of this login alone. The command names one after the login's id. Where another login has that one already, as two long
+  ids that begin alike do, choose your own with `--key-slot PI_PLAN_CREDIT_KEY_<NAME>`.
 - **`usedBy`** is `marked` (the default: only automations with `"planCredit": true` in their `run`) or `every`.
 
 **Which jobs.** A job goes on with the credit when all of this is true:

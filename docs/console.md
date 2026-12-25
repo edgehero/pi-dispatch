@@ -5009,7 +5009,8 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 
 Five parts keep forms of their own, after the one form, each with its own preview: **Its login and included credit** (the
 [login](subscription-auth.md#which-work-uses-which-login) its jobs run on for each provider, and whether they go on with
-[the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) when it is full, which needs dollars a run; a person's
+[the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) when it is full, which needs dollars a run, with each
+credit named that they use whatever the switch says; a person's
 alone, and there only with a second login of a provider or a credit; the preview names its jobs in line and the machine they go to), **Its chain** (issue #1310: Plan, Build, Checks,
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
