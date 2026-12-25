@@ -18650,7 +18650,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   the upgrade; one whose request sent nothing is taken out.
 - **`.pi-dispatch-fleet-upgrade.json`** in that console's deployment folder (0600, whole or not at all): `{ v: 1, id, rev, digest }`, the digest over
   the id, the release, who and when, `pausedBefore` and each machine's name, release, `own` and `podman`. Whoever sets it going drives it: a Go on or a Put back moves `own` to that
-  console's machine, so another console's file confirms it no longer. A console restarts only itself; each other one gets `console-by-hand` on its own machine, never "done". A console drives only the upgrade its own
+  console's machine, so another console's file confirms it no longer. A console restarts only itself; each other one gets `console-by-hand` on its own machine, never "done". So does the one that takes it up where its own machine is past its console step and it does not run the release that machine has. A console drives only the upgrade its own
   file names, and removes the file once that upgrade stands still, so a record set running again in Valkey starts nothing. One that runs and
   that no console goes on with is read as `stranded`; a person's Go on, on any console, writes the file.
 - **Traces to**: `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, `INT-HOST-REQUESTS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-063`.
@@ -18693,8 +18693,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     The last 8 of the 32 hex of any setup lock may be a mark of who took it (`worker`, `setup`, `console`) over the other 24; its shape is as it was.
     **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
     `off` why one that was called off is off: `deadline`, `machine-bound`, `bound-unread`, `job-interrupted`, `journal`.
-    **`host:renamed:<host>`** (AMENDED 2026-12-25, 30 days): `{ v: 1, to, at }` under the name a machine had, which name it has now. Written as the rename
-    ends, read for that name's page alone and trusted for nothing else. A worker of an older release writes none.
+    **`host:renamed:<host>`** (AMENDED 2026-12-25, 30 days): `{ v: 1, went: [{ to, at }], taken? }`, the last 8 names that machines called so went to, the oldest
+    first. Written as a rename ends; `taken` is set by the worker that goes by that name next, at its start or as its own rename ends. A reader goes on from name to
+    name only by an entry later than the one it came by, 16 at most, so it ends at the name that machine has and never at another's. Read for that name's page
+    alone and trusted for nothing else. A worker of an older release writes none.
   - **`host:changing:<host>`** (24 hours, `rename` or `retire`): set before that machine looks for a fleet upgrade, gone with the change.
     **`host:name:<name>`** (24 hours, a word only the rename's journal has): who takes the name, set only where nobody has, and held on at the start under it.
   - `upgrade` takes `stores: true` in a plan: its plan then has `stores: { triggers, settings, pauseWindows, projects }`, the version of each of that machine's
@@ -24765,3 +24767,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
+| 2026-12-25 (#1361, the pages that change the fleet, after a second review) | **`INT-HOST-REQUESTS` AMENDED**: `host:renamed:<host>` holds the names in order and is marked where a machine goes by the name again. **`INT-FLEET-UPGRADE` AMENDED**: `console-by-hand` for a console that takes an upgrade up after its own machine was done. |

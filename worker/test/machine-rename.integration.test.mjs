@@ -7,7 +7,7 @@ import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { diskHeldKey } from "../src/disk-guard.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
 import { hostKey } from "../src/host-registry.mjs";
-import { MACHINE_JOURNAL_FILE, hostRenamedKey, readJournal, readRenamed } from "../src/machine-journal.mjs";
+import { MACHINE_JOURNAL_FILE, hostRenamedKey, nameInUseAgain, readJournal, readRenamed, writeRenamed } from "../src/machine-journal.mjs";
 import { NAME_KEYS, NAME_QUEUES, boundInValkey, claimName, freeName, jobsOn, nameClaimKey, nameKnown, nameTaken, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce, makeRename, ownName, renameAtStart } from "../src/machine-rename.mjs";
 import { runMachineFinish } from "../src/machine-wiring.mjs";
@@ -39,7 +39,7 @@ after(async () => {
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
 	// Other suites read every machine there is on this Valkey, so none of these stays.
 	for (const name of names) for (const { of, set } of NAME_KEYS) if (typeof of === "function") { await redis.del(of(name)); if (set) await redis.srem(set, name); }
-	for (const name of names) await redis.del(nameClaimKey(name));
+	for (const name of names) await redis.del(nameClaimKey(name), hostRenamedKey(name));
 	redis.disconnect();
 });
 
@@ -91,7 +91,10 @@ test("a rename: planned, applied, restarted, and nothing goes by the old name; a
 	await own.close();
 	assert.equal(renameAtStart({ dir: m.dir, workerName: m.to, env: m.env(), fs }), "go-on");
 	const told = [];
+	await writeRenamed(redis, { from: m.to, to: "elsewhere", at: 1 });
 	assert.equal(await finishRenameOnce({ again, dir: m.dir, redis, open, fs, afterwards: async (j) => told.push(j.to) }), true);
+	assert.equal(await readRenamed(redis, m.to), null, "it goes by that name now, whoever had it before");
+	await redis.del(hostRenamedKey(m.to));
 	await nothingLeft(m);
 	assert.deepEqual(told, [m.to]);
 	// The page of the name it had says which it has now, for a month.
@@ -106,6 +109,43 @@ test("a rename: planned, applied, restarted, and nothing goes by the old name; a
 	assert.equal(await redis.exists(diskHeldKey(m.to)), 1);
 	await redis.del(diskHeldKey(m.to));
 	await now.close();
+});
+
+test("a name a machine had leads to the one it has now, over any number of renames, and never to another machine's", { skip }, async () => {
+	const t = `t${process.pid}x${++n}`;
+	const [a, b, c, d, m, x] = ["a", "b", "c", "d", "m", "x"].map((s) => `chain-${s}-${t}`);
+	for (const name of [a, b, c, d, m, x]) names.add(name);
+	const went = async (from, to, when) => { await writeRenamed(redis, { from, to, at: when }); await nameInUseAgain(redis, to); };
+	const now = async (host) => (await readRenamed(redis, host))?.to ?? null;
+	await went(a, b, 100);
+	await went(b, c, 200);
+	assert.deepEqual([await now(a), await now(b), await now(c)], [c, c, null]);
+	assert.equal((await readRenamed(redis, a)).at, 100, "when it left the name that is asked for");
+	// A new machine takes the name in between, and then gets another name itself.
+	await nameInUseAgain(redis, b);
+	assert.ok(await redis.ttl(hostRenamedKey(b)) > 29 * 86_400, "its month is not forgotten, and not begun anew");
+	assert.deepEqual([await now(a), await now(b)], [c, null]);
+	await went(b, d, 300);
+	assert.deepEqual([await now(a), await now(b)], [c, d], "each its own machine");
+	// Another machine left this name before this one came to it.
+	await went(d, m, 400);
+	await went(c, d, 500);
+	assert.deepEqual([await now(a), await now(d)], [d, null], "where it is, and not where the one before it went");
+	await redis.del(hostRenamedKey(m));
+	// There and back.
+	await went(m, x, 100);
+	await went(x, m, 200);
+	assert.deepEqual([await now(m), await now(x)], [null, m]);
+	await went(m, x, 300);
+	assert.deepEqual([await now(m), await now(x)], [x, null]);
+	// The last step done again after a cut is the same rename.
+	await writeRenamed(redis, { from: m, to: x, at: 400 });
+	assert.equal((await readRenamed(redis, m)).at, 300);
+	// A record nobody wrote so: it ends.
+	await redis.set(hostRenamedKey(a), JSON.stringify({ v: 1, went: [{ to: a, at: 1 }] }));
+	assert.equal(await readRenamed(redis, a), null);
+	await redis.set(hostRenamedKey(a), "{");
+	assert.equal(await readRenamed(redis, a), null);
 });
 
 test("no rename while a fleet upgrade is on; and no job begins between its look and its restart", { skip }, async () => {

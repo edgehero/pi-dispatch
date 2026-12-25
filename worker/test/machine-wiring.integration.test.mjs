@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { makeConsumerSupervisor } from "../src/consumer-supervision.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
-import { readJournal, writeJournal } from "../src/machine-journal.mjs";
+import { hostRenamedKey, readJournal, readRenamed, writeJournal, writeRenamed } from "../src/machine-journal.mjs";
 import { machineBeforeWorker, wireMachine } from "../src/machine-wiring.mjs";
 import { makeQuestionStore } from "../src/question-record.mjs";
 import { hostQueueName, makeQueue } from "../src/queue.mjs";
@@ -176,6 +176,15 @@ test("no image is pulled while this machine's jobs are held for a full disk: the
 			assert.equal(got.reason === "disk-held", held, JSON.stringify(got));
 		} finally { await m.close(); }
 	}
+});
+
+test("a machine that starts under a name another one had takes that name's page back", opts, async () => {
+	const m = await machine();
+	try {
+		await writeRenamed(redis, { from: m.host, to: "elsewhere", at: 1 });
+		m.wired.start();
+		await until(async () => (await readRenamed(redis, m.host)) === null, "its page does not say that it went");
+	} finally { await redis.del(hostRenamedKey(m.host)); await m.close(); }
 });
 
 test("a machine as `init` leaves it, with no PI_TRIGGERS_FILE and nothing bound, can be renamed and retired", opts, async () => {
