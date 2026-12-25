@@ -1494,12 +1494,18 @@ export function validateProgressFlags(run, at, path, { onType }) {
  * as it picks the job up (`makeFindKnowledge`), so what a file no longer says no queued job still has.
  *
  * Refused beside `run.command`, whose prompt is one `/name args` line with nowhere to name a file and no model to propose. A near
- * miss of either is refused, since the loader drops an unknown key and the file would read as though the switch were on.
+ * miss of either is refused, since the loader drops an unknown key and the file would read as though the switch were on; and so is
+ * one of `run.proposeViews` (issue #1328) and `run.healthRepair` (issue #1316), here because every kind of trigger passes here.
  */
+const KNOWN_SLIPS = Object.freeze({
+	...Object.fromEntries(["proposenotes", "proposenote", "notepropose", "notespropose", "proposesnotes"].map((slip) => [slip, "proposeNotes"])),
+	...Object.fromEntries(["proposeviews", "proposeview", "viewpropose", "viewspropose", "proposesviews"].map((slip) => [slip, "proposeViews"])),
+	...Object.fromEntries(["healthrepair", "healthrepairs", "repairhealth", "repairshealth"].map((slip) => [slip, "healthRepair"])),
+});
 function validateKnowledgeFlags(run, at, path) {
 	for (const key of Object.keys(run)) {
 		const folded = key.replace(/[^a-z]/gi, "").toLowerCase();
-		const meant = ["knowledge", "projectknowledge", "readknowledge"].includes(folded) ? "knowledge" : ["proposenotes", "proposenote", "notepropose", "notespropose", "proposesnotes"].includes(folded) ? "proposeNotes" : null;
+		const meant = ["knowledge", "projectknowledge", "readknowledge"].includes(folded) ? "knowledge" : Object.hasOwn(KNOWN_SLIPS, folded) ? KNOWN_SLIPS[folded] : null;
 		if (meant !== null && key !== meant) throw configError(`${at}: run.${key} is not a field -- did you mean run.${meant}?: ${path}`);
 	}
 	const out = {};

@@ -704,7 +704,7 @@ Evidence convention as in `constitution.md`.
   (`done_means_file_refused`). `done_means` joins `LOADED_JOB_TOOLS`. The run's exit reason on a park is `awaiting-input` in both modes;
   the worker reads the mode from the job it armed. `withdraw_question` joins `LOADED_JOB_TOOLS`, so the `loaded` field's
   worst `full` form is 4,309 characters and the record's worst `loaded` 21,342 bytes (4,354 and 21,387 since the
-  roadmap's job tools joined it, #1286; 4,367 and 21,400 since `done_means` did, #1568; 4,382 and 21,415 since `note_propose` did, #1317).
+  roadmap's job tools joined it, #1286; 4,367 and 21,400 since `done_means` did, #1568; 4,382 and 21,415 since `note_propose` did, #1317; 4,397 and 21,430 since `view_propose` did, #1328).
   **AMENDED 2026-11-30 (#1165)**: under `PI_QUESTION_CHOICE=1` (`INT-CONTAINER-JOB-INPUTS`) the tool also offers
   `options: "choice"` with `choices`, 2 to 4 `{ key, label }` (a key `^[a-z][a-z0-9-]{0,23}$`, distinct; a label of 1 to
   40 characters once trimmed, on one line, with no control or bidirectional character), `choices` beside `choice` and
@@ -1278,7 +1278,7 @@ refactor apart.
   **Bounded, in three forms.** Caps: 16 `packages` rows, 8 servers, 16 overlay names, 24 extension tool names overall. A
   row's first five counts clamp at 999 and its last three at 99, `active` and a server's tools at 9999. Anything over a
   cap raises `cut`. `fitLoaded` makes three forms, largest first, and the writer takes the largest that keeps the whole line within `EXIT_LINE_LOADED_MAX_BYTES` (below):
-  `full` (the earlier fixture without optional hashes measured 4,382 characters); `compact`, no `packages`, overlay names, own or job tools or `extTools` (1,170 without hashes); two non-null prompt hashes add 177 bytes to either form. `minimal`,
+  `full` (the earlier fixture without optional hashes measured 4,397 characters); `compact`, no `packages`, overlay names, own or job tools or `extTools` (1,170 without hashes); two non-null prompt hashes add 177 bytes to either form. `minimal`,
   only `v`, `at`, `pi`, `flow`, the `failed` and `dropped` totals, `mcpBad` (servers that failed or timed out) and `cut` (232). Tool names go first. Past
   `minimal` the writer cuts `message`, then drops the field and says so: a line that goes without a noted `loaded` carries `loadedCut: true`, on every fallback below too, so it never reads like an older image's silence. A test pins those three sizes. The record never stops a job:
   a throw while reading what loaded keeps the last note and logs `loaded_unavailable` with the stage alone.
@@ -10653,7 +10653,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   image's three facts, with no runner part if the container never reported, and from the moment the container is about to start `baseSha` beside them. Before that, on a preflight that found none,
   and on every record of an older worker, there is no key, and the record is byte-identical to what it was.
   **Bounded**, 24 KiB at most (`LOADED_RECORD_MAX_BYTES`, 16 KiB until issue #800's lists): with every list and name at its cap, every count at its bound and every tool name on an overlay row, where a name costs the most, the worst case measures
-  21,415 bytes (`worker/test/loaded-record.test.mjs`), including two non-null prompt-addition hashes. Past the bound `recordedLoaded`, which rebuilds it on its way into the record,
+  21,430 bytes (`worker/test/loaded-record.test.mjs`), including two non-null prompt-addition hashes. Past the bound `recordedLoaded`, which rebuilds it on its way into the record,
   reads it as `cut` and keeps the worker's facts, a few KiB at most, so the key never vanishes for its size. No line reaches that today; a cap that grows would. `LOADED_STAGES` and the rest of the runner's vocabulary are restated in the leaf,
   because the worker cannot import the image, and that test holds them to the runner's.
   **`resources` (issue #596) is additive, nullable, an explicit literal rebuilt by the worker, and TAIL position**
@@ -25186,3 +25186,5 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1363, one report of what was delivered) | **`INT-PROJECT-VIEW` AMENDED**: a view of `outcomes` reads the report of the Outcomes page itself, and an agent's copy of its rows has no task, repository or pull request, by `leftOut`. The spec, its fields and the stored views are UNCHANGED. |
 | 2026-12-25 (#1363, one meaning of paid) | **`INT-PROJECT-VIEW` AMENDED**: the figures of a view of `spend` are Spend's own sums of the same runs, with a run of unknown cost counted and a plan's use beside them. The spec and the stored views are UNCHANGED. Test: `admin/test/project-view-spend.test.mjs`. |
 | 2026-12-25 (#1363, a machine's name in what a project knows) | **`INT-PROJECT-KNOWLEDGE` AMENDED**: `knowledge:looks` follows a rename. The shape of a row, the other keys and their lifetimes are UNCHANGED. |
+| 2026-12-25 (#1328, #1316, a near miss of two new fields) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a near miss of `run.proposeViews` or `run.healthRepair` is refused, as one of `run.proposeNotes` is, so `triggers check` names it before an upgrade. The file's version, 24, and every field are UNCHANGED. Test: `worker/test/knowledge.test.mjs`. |
+| 2026-12-25 (#1328, the job's own view tool is named as its own) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `view_propose` joins `LOADED_JOB_TOOLS` in the runner and the worker, so a run's record names it among the job's own tools, and `run.excludeExtensionTools` does not take the name. The worst `full` form is 4,397 characters and the record's worst `loaded` 21,430 bytes. Tests: `image/runner/test/loaded.test.mjs`, `worker/test/loaded-record.test.mjs`. |

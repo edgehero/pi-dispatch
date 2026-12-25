@@ -73,6 +73,9 @@ test("the two switches are booleans of an agent's run, on every trigger that sta
 	const label = { type: "label", any: ["x"] };
 	assert.throws(() => load(label, { ...flow, proposesNotes: true }), /did you mean run.proposeNotes/);
 	assert.throws(() => load(label, { ...flow, Knowledge: true }), /did you mean run.knowledge/);
+	// Issues #1328 and #1316: the two other switches of this release that would be dropped in silence.
+	for (const [slip, meant] of [["proposeView", "proposeViews"], ["propose_views", "proposeViews"], ["healthrepair", "healthRepair"], ["health_repair", "healthRepair"]]) assert.throws(() => load(label, { ...flow, [slip]: true }), new RegExp(`run\\.${slip} is not a field -- did you mean run\\.${meant}\\?`));
+	assert.doesNotThrow(() => load(label, { ...flow, constructor: true }), "a key no slip is like");
 	assert.throws(() => load({ type: "cron", id: "a", pattern: "0 3 * * *" }, { kind: "local", folder: "/srv/shop", command: "hi", knowledge: true }), /cannot be set beside run.command/);
 });
 
