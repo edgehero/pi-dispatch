@@ -26,6 +26,7 @@ import { DRIVE_BLOCKERS_MAX, DRIVE_LINKS_UNREAD, DRIVE_STARTED_BY, DRIVE_STOP_KE
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
+import { queuedByOf } from "./trigger-identity.mjs";
 import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { positionsOf } from "./roadmap-plan.mjs";
@@ -96,6 +97,7 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
 		target: { type: "issue", number, title: item.title, body: item.body },
 		...driveRunFields(trigger.run, trigger.on, scope.repo),
 		...(deferredStart !== undefined && { deferredStart }),
+		queuedBy: queuedByOf(trigger),
 		trigger: { event: LABEL_EVENT[scope.kind], action: DRIVE_STARTED_BY, deliveryId, sender: {}, matched: { index, type: "label" } },
 		startedBy: DRIVE_STARTED_BY,
 		roadmapDrive: { project, roadmap: roadmapId },

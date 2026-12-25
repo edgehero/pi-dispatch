@@ -922,6 +922,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		checkSwitchedOff = async () => ({ ok: true }),
 		// Issue #230. Admit-everything by default, like checkOnceSpent above and for its reason: an
 		// unwired seam must not refuse, and the wiring is what turns the check on.
+		checkAutomationGone = async () => ({ ok: true }),
 		checkWaitSkew = async () => ({ ok: true }),
 		// An unwired worker must never authorize an opted-in job from queue data alone.
 		checkMergePolicy = async () => ({ refused: "merge-policy-unavailable" }),
@@ -1387,6 +1388,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("refused_once_already_spent", { triggerIndex: job.trigger?.matched?.index ?? null });
 				return { outcome: "policy", reason: "once-already-spent", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
+		}
+
+		// Issue #1542: a job may wait for hours, and its automation be deleted meanwhile. Free, and before anything of the job's is
+		// judged against another entry. After the question and the approval above, which close what waits for an answer first.
+		const gone = await checkAutomationGone(job);
+		if (gone?.newer === true) throw new NewerReleaseHold("the triggers file");
+		if (gone?.gone === true) {
+			await comment(job, REFUSAL_COMMENTS["automation-gone"]);
+			log("refused_automation_gone", { triggerIndex: job.trigger?.matched?.index ?? null });
+			return { outcome: "policy", reason: "automation-gone", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 
 		// Issue #1359: a receiver that does not read the switch goes on by the rules it had, and a schedule fires on while another

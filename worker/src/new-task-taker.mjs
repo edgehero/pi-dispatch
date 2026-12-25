@@ -34,7 +34,7 @@ import { forgeDeliveryJobId } from "./job-id.mjs";
 import { makeRefused, newItemRef } from "./roadmap-asks.mjs";
 import { LABEL_EVENT, driveRunFields, driveScopeOf } from "./roadmap-drive-start.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
-import { isForgeTriggerOf } from "./trigger-identity.mjs";
+import { isForgeTriggerOf, queuedByOf } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { workItemOf } from "./work-record.mjs";
 
@@ -62,6 +62,7 @@ export function newTaskJobFields({ ask, entry, base, scope, number }) {
 		target: { type: "issue", number, title: ask.title, body: ask.body ?? "" },
 		...run,
 		...(mayMerge === true && options.length === 0 && { mayMerge, mayMergePolicy }),
+		queuedBy: queuedByOf(base),
 		trigger: { event: LABEL_EVENT[scope.kind], action: NEW_TASK_STARTED_BY, deliveryId: newTaskDeliveryId(ask.id), sender: {}, matched: { index: ask.automation.index, type: "label", label: ask.automation.labels[0] } },
 		startedBy: NEW_TASK_STARTED_BY,
 		newTask: { project: ask.project, by: ask.by, ...(options.length > 0 && { options }), ...(ask.options.flow !== undefined && { flow: base.run.flow }) },
@@ -85,6 +86,7 @@ export const makeLabelJob = ({ readTriggers, queueFor, enqueue }) => async (data
 		...(data.azure !== undefined && { azure: data.azure }),
 		target: data.target,
 		...driveRunFields(found.entry.run, found.entry.on, data.repo),
+		queuedBy: queuedByOf(found.entry),
 		trigger: { event, action: "labeled", deliveryId: `${deliveryId}-label`, sender: {}, matched: { index: found.index, type: "label", label: matched.label } },
 	};
 	return enqueue(data.kind, fields, await queueFor(data.kind, fields));

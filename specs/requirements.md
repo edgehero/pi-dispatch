@@ -3464,7 +3464,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   line it deletes, name the tasks in line it cancels, each held to the entry that queued it, what each cancel ends and the runs
   waiting on a person whose question or approval ends with it, and its Confirm shall refuse a page drawn over another entry,
   a file changed since or a line that holds another job than the preview listed, write the file, then cancel each task
-  through the queued cancel's own check and say how many it cancelled. An add's Undo shall be this Delete, held to the entry it
+  through the queued cancel's own check and say how many it cancelled (**AMENDED 2026-12-25 (#1542)**: a job is held to what it
+  says queued it, `INT-JOB-QUEUED-BY`, so of two automations alike each Delete cancels its own; one it cannot place is named and
+  kept). An add's Undo shall be this Delete, held to the entry it
   added, and the tool and the fleet chat shall delete nothing and say where a person does. Start now on a schedule another machine serves, and
   pasting a deleted automation's lines on New automation, shall be tiles that name #1359's work on other machines and #1456.
 - **AMENDED 2026-12-20 (#1359, row 5), New automation and an automation's Edit tab.** Both shall be drawn from the
@@ -17487,3 +17489,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1316, a machine with a probe, read by an agent) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: an agent's copy of a machine keeps the names of its health probes and none of its labels and profiles, and the machine's page says "not in an agent's read" of those whether it declares a probe or not. Test: `admin/test/console-values-said.test.mjs`. |
 | 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`REQ-STEER-RUNNING-JOB` AMENDED**: a run that waits paused for an answer takes no message. A comment on its issue or pull request is the answer to its question, and the console, the panel and the command line refuse a message to it and name the question. |
+| 2026-12-25 (#1542, a job of a deleted automation) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: an automation's Delete holds each job in line to what the job says queued it. |

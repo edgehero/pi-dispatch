@@ -1823,7 +1823,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (job.data.modelSelection !== undefined && deps?.checkModelSelectionPolicy) {
 					const policy = await deps.checkModelSelectionPolicy(job.data, { queueJobId: job.id });
 					if (policy?.newer) throw new NewerReleaseHold("the random model policy");
-					if (policy?.refused) { const error = new Error("the reviewed random policy changed"); error.modelSelectionReason = policy.refused; throw error; }
+					if (policy?.refused) {
+						// Issue #1542: the pool is read off the automation, so one that was deleted is why, and is said.
+						const gone = await deps.checkAutomationGone?.(job.data, { queuedAt: job.timestamp });
+						const error = new Error("the reviewed random policy changed");
+						error.modelSelectionReason = gone?.gone === true ? "automation-gone" : policy.refused;
+						throw error;
+					}
 				}
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
@@ -3044,6 +3050,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// this one no options today, so there is nothing to lose yet -- and the day it does, a
 				// replacing wrapper would lose it in the same silence.
 				...(deps.checkOnceSpent ? { checkOnceSpent: (j, opts) => deps.checkOnceSpent(j, { ...opts, queueJobId: job.id }) } : {}),
+				...(deps.checkAutomationGone ? { checkAutomationGone: (j) => deps.checkAutomationGone(j, { queuedAt: job.timestamp }) } : {}),
 				...(deps.checkSwitchedOff ? { checkSwitchedOff: (j) => deps.checkSwitchedOff(j, { queuedAt: job.timestamp, queueJobId: job.id }) } : {}),
 				// Issue #645: a recovery is enqueued from the REAL BullMQ job (its `.id` is the run id of an original, its `.name`
 				// the add's name, its `.data` what the recovery copies), which only this scope holds; runJob's effectiveJob has

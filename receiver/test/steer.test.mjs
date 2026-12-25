@@ -734,7 +734,9 @@ test("poller parity: the same comment steers a live run exactly as the webhook d
 	const hook = await deliver("github", { redis: fakeRedis({ members: ["r1"] }), cfg: cfgWith(commentRule({ index: 0, resume: undefined })) });
 	const strip = (e) => ({ ...e, id: "x", deliveryId: "x", at: 0 });
 	assert.deepEqual(strip(steer.pushes[0].entry), strip(hook.redis.pushes[0].entry));
-	const stripJob = (j) => ({ ...j, jobId: "x", trigger: { ...j.trigger, deliveryId: "x" } });
+	// The webhook's rule here is made by hand and no entry of a file, so it says nothing of what queued it (issue #1542).
+	assert.equal(typeof steer.fallbacks[0].job.queuedBy?.digest, "string");
+	const stripJob = ({ queuedBy: _by, ...j }) => ({ ...j, jobId: "x", trigger: { ...j.trigger, deliveryId: "x" } });
 	assert.deepEqual(stripJob(steer.fallbacks[0].job), stripJob(hook.redis.fallbacks[0].job));
 });
 

@@ -11413,6 +11413,18 @@ What became of a run's work is read from the forge in a few looks that a worker 
   and the verdict is not); and a worker outage longer than a hold's own TTL loses that job's `since` and
   check count, so its budget silently restarts from the next granted check.
 
+- **A job whose automation was deleted (issue #1542, 2026-12-25)**: the pickup asks, after the one-shot check and before any check that
+  judges the job against an entry, whether the entry that queued it is still in the file (`checkAutomationGone`, `INT-JOB-QUEUED-BY`), and
+  refuses it free as `automation-gone` where it is not. After the question and the approval checks, which close what waits for an answer
+  under their own reasons; a random pool, judged before `runJob`, gives this reason too. Edited or switched off is not deleted: the job goes
+  on as it was queued (the owner, 25 Dec), since refusing after every edit would end work in line each time somebody corrects a setting.
+  GONE ONLY IN A FILE WRITTEN AFTER THE JOB WAS ASKED FOR (its mtime against the job's time, a kept comment's own time or the first attempt's
+  where they are older): a machine that shares the queue may hold an older copy of the file, to which a new automation was never there, and
+  refusing would end good work. What is left is a job a receiver queued by rules it had not read again yet, after the row was gone: it
+  runs, as it did. The gate stands in `PICKUP_FILE_GATES` as `gone`, so a preview says it. REJECTED: the row number and the job's own data alone, which find the entry
+  that moved onto the row; refusing on any digest that is not found, which is every edit; a shared memory of every entry that ever stood in
+  the file, to tell a rewritten entry from a new one, for the one case a name solves.
+
 - **One trigger identity for every pre-spend check (issue #933, 2026-11-18)**: the skew check confirms that the entry at
   `trigger.matched.index` is the trigger that queued the job before it refuses anything, and it used to do so with a
   reading of its own, strict on `on.type` and on flow. Two shapes the receiver produces every day failed it: a GitLab
@@ -29289,3 +29301,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1363, what of a project carries a machine's name) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` UNCHANGED, checked**: its table gains `knowledge:looks` as moved, the claims of a project's knowledge and views as expiring, and a view narrowed to a machine as kept. Test: `worker/test/machine-moves.integration.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`DES-PROJECT-KNOWLEDGE` AMENDED**: the run that asked stands on the kept answer, not on the form. |
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
+| 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |

@@ -5212,16 +5212,17 @@ would get, with Delete at its foot. In order:
   card, an add's Undo opens its preview held to the entry it added, and the pi tool and the Assistant say where it is and
   delete nothing.
   It has no Undo, so its preview holds every line it deletes, with Copy, and names the tasks in line it cancels (each held to
-  the entry that queued it, never only to its row's number; a job another automation alike matches as well is named and
-  kept, and may still run, as is a job no automation in the file matches), what each cancel ends, the runs waiting on a
+  the entry that queued it, never only to its row's number; a job that may be another automation's as well is named and
+  kept, and may still run), what each cancel ends, the runs waiting on a
   person whose question or approval ends with it, the rows it renumbers, that the later rows' questions and approvals end
   too, and its merge grant, audited as `trigger-delete`. A page drawn over another entry, a file changed since the preview, or a line that
   holds another job than the preview listed is refused before anything is written. Its Confirm writes the file, then cancels
-  each task through the queued cancel's own check, and says how many of how many it cancelled: one it could not cancel may
-  still run, since a worker does not refuse a job whose row is gone. Pasting its lines on New automation waits for #1456.
-  One case is left: of two automations alike, one whose rule was edited after its job was queued no longer matches that
-  job, so the other, now its only match, takes it, and that one's Delete cancels it. A job in line carries nothing that
-  tells the two apart; the preview names every job it cancels, so the person reads it there.
+  each task through the queued cancel's own check, and says how many of how many it cancelled. One it could not cancel is
+  refused when a worker takes it (`automation-gone`, [reasons](reasons.md#automation-gone)), unless a worker took it in that
+  moment or an earlier release queued it: that one may still run. Pasting its lines on New automation waits for #1456.
+  A job in line says which entry queued it, so of two automations alike each Delete cancels its own jobs. Two kinds are named
+  and kept instead, since nothing says whose they are: a job an earlier release queued that both match, or that no automation in
+  the file matches, and a job whose own automation was edited since, while another alike matches it too.
 
 A viewer reads the runs, their outcomes and costs and every row of what its jobs get, with no reason code, title or button.
 An agent token reads ids, outcomes, times and counts, and no row of what its jobs get. A read-only console draws no button.

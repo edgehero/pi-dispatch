@@ -49,7 +49,7 @@ import { makeFolderTaskService } from "./folder-task-view.mjs";
 import { itemOfFolderJob, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
-import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
+import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
@@ -182,7 +182,7 @@ import { FORGES, RUN_KINDS, isForgeKind, parseSemanticItem, semanticItemOfId } f
 import { hasControls, scrubControls } from "./panel.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE, parseRunFilter, runMatches, runVenueOf, triggerFilterValueOf, triggerValueOf } from "./run-filter.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
-import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
+import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, queuedByRows, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
@@ -4359,6 +4359,8 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
   // A schedule's jobs carry its id and no matched index (`localRunData` beside `trigger: { id }` in the worker's
   // schedules), which is how the pool check finds their entry; the skew check answers `ok` for every one of them.
   const cronId = entries[index]?.on?.type === "cron" && typeof entries[index].on.id === "string" ? entries[index].on.id : null;
+  let written = null;
+  if (byEntry) try { written = queuedByEntries(fs.readFileSync(triggersPath, "utf8"), triggersPath); } catch { return { rows: [], incomplete: true }; }
   const judge = makePickupFileGates({ triggersPath, fs, allowedModels, parseTriggers, questionStore, approvalStore });
   // One end for the whole read, a job's lookup and its judging alike (a question job's are Valkey reads), so the read ends
   // inside the caller's time and says for itself that it was incomplete.
@@ -4379,7 +4381,7 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       // queued it, and the worker checks it against this trigger, so its request is read, inside the same end.
       // A delete's read (`byEntry`, issue #1359 row 4) finds the entry's jobs by what queued them, wherever their row
       // number now points (`entrysJob`); every other read by the row, as the worker's pickup does.
-      const ours = await withTimeout(byEntry ? entrysJob(job.data, { entries, index, cronId, approvalStore }) : isTriggersJob(job.data, { index, cronId, approvalStore: approvalStore ? { read: approvalStore.read } : null }), Math.max(0, endsAt - Date.now()), null);
+      const ours = await withTimeout(byEntry ? entrysJob(job.data, { entries, written, index, cronId, approvalStore }) : isTriggersJob(job.data, { index, cronId, approvalStore: approvalStore ? { read: approvalStore.read } : null }), Math.max(0, endsAt - Date.now()), null);
       if (ours === null) { incomplete = true; return; }
       if (!ours) return;
       // Issue #1359 row 4: whether the entry at this row is still the one that queued the job, by the worker's own identity
@@ -4413,6 +4415,7 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
 /**
  * Whether a job in line is the entry at `index`'s, by what queued it (a delete's read, issue #1359 row 4): `"own"`; `{ alike }`
  * for one this entry and another in the file both match, the rows of all that do, which may be either's (two entries alike, or one moved by hand);
+ * and since issue #1542 what the job itself says queued it decides first (`queuedByRows`), over the loader's entries `written`;
  * `"other"` for one this row's number matched that another entry queued (one that stood here before a row above it was
  * deleted, or this entry before an edit); `"orphan"` for a forge job no entry in the file matches (its entry deleted, or
  * edited since it was queued), which every delete names, since nothing else will; false for another entry's; null where a
@@ -4422,7 +4425,7 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
  * the comment chose (a flow another rule routed may be gone). A schedule's job is found by its id (`isCronTriggerOf`), and a
  * reply to an approval by the job its request resumes.
  */
-async function entrysJob(data, { entries, index, cronId, approvalStore }) {
+async function entrysJob(data, { entries, written, index, cronId, approvalStore }) {
   const entry = entries[index] ?? null;
   const owns = (e, d) => {
     const why = forgeTriggerMismatch(entries, e, d);
@@ -4431,6 +4434,13 @@ async function entrysJob(data, { entries, index, cronId, approvalStore }) {
   const claims = (d) => {
     const m = d?.trigger?.matched;
     if (m === null || typeof m !== "object" || !Number.isSafeInteger(m.index)) return false;
+    // Issue #1542: a job that says what queued it is found by that. Its entry as it stands, on any row, or as it was edited; one
+    // whose entry is gone is no other's, and the worker refuses it.
+    const by = written === null ? null : queuedByRows(written, d);
+    if (by !== null) {
+      const rows = by.same.length > 0 ? by.same : by.edited;
+      return !rows.includes(index) ? false : rows.length === 1 ? "own" : { alike: rows };
+    }
     const owners = entries.flatMap((e, i) => (owns(e, d) ? [i] : []));
     if (owners.length === 0) return "orphan";
     if (!owners.includes(index)) return m.index === index ? "other" : false;

@@ -470,6 +470,7 @@ export const PICKUP_REFUSAL_WHY = Object.freeze({
   "approval-policy-changed": "its approval policy",
   "once-already-spent": "a one-shot already spent",
   "merge-policy-changed": "its merge permission",
+  "automation-gone": "its automation, which is deleted",
   "private-endpoint-withdrawn": "its private endpoints",
 });
 

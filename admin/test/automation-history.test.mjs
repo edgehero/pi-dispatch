@@ -190,6 +190,27 @@ test("the skew read holds each job in line to the entry that queued it: after a 
   assert.equal(Object.hasOwn(read.queued[1], "own"), false, "a row that is its own keeps its shape");
 });
 
+test("Delete's read finds a job by the entry that queued it: its own alone, one that may be either's named, and one whose entry is gone in no row (#1542)", async () => {
+  const { readTriggerSkew } = await import("../src/read-model.mjs");
+  const { queuedByOf } = await import("@edgehero/pi-dispatch/trigger-identity");
+  const { parseTriggers } = await import("@edgehero/pi-dispatch/triggers");
+  const fix = (more = {}) => ({ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", ...more } });
+  const [first, second, third] = [fix(), fix({ maxTurns: 9 }), { on: { type: "label", any: ["pi:c"] }, run: { kind: "github", flow: "c-fix" } }];
+  const before = parseTriggers(JSON.stringify({ triggers: [first, second, third] }), "/t.json");
+  const job = (row, label) => ({ kind: "github", flow: before[row].run.flow, queuedBy: queuedByOf(before[row]), trigger: { matched: { index: row, type: "label", label } } });
+  const { queuedBy: _none, ...older } = job(1, "pi:fix");
+  const jobs = { "gh-1": job(0, "pi:fix"), "gh-2": job(1, "pi:fix"), "gh-3": job(2, "pi:c"), "gh-old": older };
+  const read = async (index, triggers) => {
+    const got = await readTriggerSkew({ index, byEntry: true, waiting: { rows: Object.keys(jobs).map((jobId) => ({ jobId, queue: "pi-jobs" })) }, triggersPath: "/t.json", fs: { readFileSync: () => JSON.stringify({ triggers }) }, allowedModels: null, lookupJob: async (_q, id) => ({ data: jobs[id] }) });
+    assert.equal(got.incomplete, false);
+    return Object.fromEntries(got.queued.map((r) => [r.jobId, r.own !== false ? "own" : r.alike ? "alike" : r.orphan ? "orphan" : "other"]));
+  };
+  assert.deepEqual(await read(1, [first, second, third]), { "gh-2": "own", "gh-old": "alike" }, "two alike: its own job alone, and the one an older release queued is named");
+  assert.deepEqual(await read(1, [fix({ maxTurns: 40 }), second, third]), { "gh-1": "alike", "gh-2": "own", "gh-old": "alike" }, "the other was edited since: its job may be either's, so it is named and stays");
+  assert.deepEqual(await read(0, [third, second]), { "gh-3": "own" }, "a row that moved is still its own, and the first one's job, whose entry is gone, falls to the one alike");
+  assert.deepEqual(await read(0, [third]), { "gh-3": "own", "gh-old": "orphan" }, "a job whose entry is gone is the worker's to refuse, and in no other's line");
+});
+
 // ---- what the old trigger page's Other kinds, Runs and Before you change it said, held on the History tab (#1359 row 4) -----
 
 const historyPanels = () => import("../src/console/panels/automation-history.mjs");

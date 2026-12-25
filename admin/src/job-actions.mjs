@@ -52,7 +52,7 @@ import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { jobLockFields, asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { makeCheckQuestionPolicy, withTriggerNow } from "@edgehero/pi-dispatch/pickup-file-gates";
-import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
+import { entryTypeMatches, forgeTriggerMismatch, queuedByOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
@@ -663,6 +663,8 @@ function runFieldsOf(entry, flow, repo) {
     ...(run.statusComment === true ? { statusComment: true } : {}),
     ...(run.recover === true ? { recover: true } : {}),
     ...(run.steer === true ? { steer: true } : {}),
+    // Issue #1542: the entry that queues it, as the filters say it, so a delete of the automation finds this job too.
+    queuedBy: queuedByOf(entry),
     ...(run.replicas !== undefined ? { replicas: run.replicas } : {}),
   };
 }

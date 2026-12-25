@@ -30,10 +30,12 @@
  * queued before: a caller that holds the loader's entries passes them as the file has them (`entriesAsWritten`), and a raw
  * entry already says so itself.
  */
+import { createHash } from "node:crypto";
+import { automationNameProblem } from "./automation-name.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { targetSeparator } from "./forges.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
-import { DISARMED_TYPE } from "./triggers.mjs";
+import { DISARMED_TYPE, asWritten } from "./triggers.mjs";
 
 const list = (value) => Array.isArray(value) ? value : [];
 
@@ -45,6 +47,63 @@ const list = (value) => Array.isArray(value) ? value : [];
 export function automationMark(entry) {
 	const { kind = null, flow = null, command = null } = entry?.run ?? {};
 	return fingerprint({ on: entry?.on ?? null, name: entry?.name ?? null, kind, flow, command });
+}
+
+const ordered = (value) => (Array.isArray(value) ? value.map(ordered) : value !== null && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value);
+const digestOf = (value) => createHash("sha256").update(JSON.stringify(ordered(JSON.parse(JSON.stringify(value))))).digest("hex");
+const runMark = (run) => digestOf(run ?? {}).slice(0, 16);
+/** What starts an entry's jobs, in one value: its event, on its forge and, where the entry names one, its repository. */
+const onMark = ({ on, run }) => digestOf({ on: on ?? null, kind: run?.kind ?? null, repository: run?.repository ?? null }).slice(0, 16);
+
+/** An automation as the triggers file holds it now, in one value: its event and its run, and nothing of where it stands. */
+export const automationDigest = (entry) => digestOf({ on: entry.on, run: entry.run });
+
+/**
+ * What a job carries of the entry that queued it (issue #1542), beside the row it matched: `digest`, that entry in one value
+ * (`automationDigest`); `on` and `run`, what starts it and what it runs in one value each, so an entry of which one was edited is
+ * known again by the other; and its `name` where it has one. `entry` as the loader gives it, on or off: an automation that is
+ * switched off is the one it was. At job level and never inside `trigger`, which the agent reads.
+ */
+export function queuedByOf(entry) {
+	const written = asWritten(entry);
+	return { digest: automationDigest(written), on: onMark(written), run: runMark(written.run), ...(typeof entry.name === "string" && { name: entry.name }) };
+}
+
+/** A job's `queuedBy` in its closed shape, or null for anything else: what a builder may put into durable job data. */
+export function queuedByField(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+	const { digest, on, run, name } = value;
+	if (!/^[a-f0-9]{64}$/.test(digest ?? "") || ![on, run].every((mark) => /^[a-f0-9]{16}$/.test(mark ?? "")) || (name !== undefined && automationNameProblem(name) !== null)) return null;
+	return { digest, on, run, ...(name !== undefined && { name }) };
+}
+
+/**
+ * The rows of `entries` now (the loader's, a spent one-shot as it was before) that are the automation which queued a forge `job`:
+ * `{ same, edited }`, `same` the rows with its digest, wherever they moved to, and `edited`, asked only where there is none, those
+ * that are it all the same. Both empty: it is gone. Null for a job that does not say what queued it.
+ *
+ * EDITED, by what a person would call the same automation: the one with its name, and where none has it, the entries the job's own
+ * data still fits (`isForgeTriggerOf`), those that start on exactly what it started on, and the one on its row that has its event
+ * and runs exactly what it ran.
+ *
+ * TWO LIMITS. A deleted automation that leaves a look-alike reads as edited, so its jobs go on. One with no name, whose event and
+ * run were both rewritten in one edit, reads as gone: nothing in the file says that it was this one.
+ */
+export function queuedByRows(entries, job) {
+	const by = queuedByField(job?.queuedBy);
+	if (by === null) return null;
+	const all = list(entries).map(asWritten);
+	const rows = (test) => all.flatMap((entry, at) => (test(entry, at) ? [at] : []));
+	const same = rows((entry) => automationDigest(entry) === by.digest);
+	if (same.length > 0) return { same, edited: [] };
+	const named = by.name === undefined ? [] : rows((entry) => entry.name === by.name);
+	if (named.length > 0) return { same, edited: named };
+	const row = job.trigger?.matched?.index;
+	const alike = (entry, at) => {
+		if (onMark(entry) === by.on || forgeTriggerMismatch(all, entry, job) === null) return true;
+		return at === row && entry.run?.kind === job.kind && entryTypeMatches(entry, job) && runMark(entry.run) === by.run;
+	};
+	return { same, edited: rows(alike) };
 }
 
 /**

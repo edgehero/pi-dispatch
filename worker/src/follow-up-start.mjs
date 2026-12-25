@@ -29,7 +29,7 @@ import { openedForOf } from "./new-task-job.mjs";
 import { parseWorkItem } from "./pr-look.mjs";
 import { isTodo } from "./question-todo.mjs";
 import { driveRunFields } from "./roadmap-drive-start.mjs";
-import { isForgeTriggerOf } from "./trigger-identity.mjs";
+import { isForgeTriggerOf, queuedByOf } from "./trigger-identity.mjs";
 import { workItemOf } from "./work-record.mjs";
 
 /** The most one start's reads may take together; past it nothing starts, and the next look asks again. */
@@ -64,6 +64,7 @@ export function followUpJobFields({ found, made, number, item, policy, followUp,
 		target: { type: "issue", number, title: item.title, body: item.body },
 		...run,
 		...(policy.cap !== undefined && { maxCostUsd: policy.cap }),
+		queuedBy: queuedByOf(found.entry),
 		trigger: { event: "issues", action: "follow-up", deliveryId, sender: {}, matched: { ...made.matched } },
 		followUp,
 	};

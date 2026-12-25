@@ -991,8 +991,9 @@ function askingRunsOf(ctx, snapshot, at) {
  *
  * Its Confirm reads the line again before it writes, and refuses where it differs from what the preview listed, then writes the
  * file and cancels each listed job through the queued cancel's own confirm (`cancelQueuedJob`, held to what the preview found),
- * and says how many it cancelled. A job left in line is NOT refused by its worker once its row is gone (the skew check answers
- * ok for an entry it cannot find), so one that could not be cancelled may still run, and the banner says so.
+ * and says how many it cancelled. A job left in line is refused by its worker once its automation is gone (issue #1542), but not one a
+ * worker takes before it reads the file again, nor one an older release queued or takes: so one that could not be cancelled may
+ * still run, and the banner says so.
  */
 function automationDeleteAction() {
   return {

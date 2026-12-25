@@ -332,6 +332,8 @@ export const REFUSAL_COMMENTS = Object.freeze({
 	// Issue #1359: a start an earlier release's receiver still made of an automation a person switched off, or a comment with its
 	// phrase where nothing waits for one.
 	"automation-off": "Refused: this automation was switched off when this request came in, so nothing was started and nothing was spent. Not run.",
+	// Issue #1542: its automation was deleted while the job waited.
+	"automation-gone": "Refused: the automation that asked for this was deleted from the triggers file while the job waited, so nothing was started and nothing was spent. Not run.",
 	"auth-route-unbounded": "Refused: subscription routes require a finite model allowlist; auxiliary models also require an explicit positive cost cap and exact entries in that allowlist, and a random model pool that mixes subscription and API-key candidates requires the trigger's own positive cost cap, or its explicit \"none\". No container was started and nothing was spent.",
 	"secret-files-placement-unsafe": "Refused: the jobs directory overlaps a local workspace, skills source or global pi overlay. Keep PI_JOBS_DIR disjoint from every job-visible source. Nothing was spent.",
 	"secret-file-name-invalid": "Refused: a file secret has an unsafe or unsupported file name. Use a portable environment name of at most 128 characters, excluding reserved device names. Not run.",

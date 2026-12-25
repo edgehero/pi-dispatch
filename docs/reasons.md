@@ -476,6 +476,19 @@ was spent.
 What to do: switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and
 restart the receiver or poller that does. Where a schedule or another machine does, switch it off in each machine's file.
 
+### automation-gone
+
+The automation that asked for this run was deleted from `triggers.json` while the job waited, so nothing was started.
+Nothing was spent. A job remembers the automation that queued it, also when its row moved. An automation that was only
+edited, or switched off, does not end the jobs it queued before: they go on with the settings they were queued with.
+
+Two limits. Where a look-alike automation is left in the file, the job counts as an edited one's and goes on. Where an
+automation has no name, and both what starts it and what it runs were rewritten in one edit, the job counts as a deleted
+one's. A [name](triggers.md#a-name-and-switching-one-off) prevents the second.
+
+What to do: nothing, if you deleted it on purpose. To have the work done, add the automation again, or start the run from
+another one.
+
 ### duplicate-request
 
 The same request (the same flow on the same issue or pull request) reached an earlier job less than 10 minutes before,

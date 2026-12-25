@@ -11,7 +11,8 @@ import { makeCheckModelSelectionPolicy } from "../src/model-selection-policy.mjs
 import { isTriggersJob, makeParkedApprovalJudge, makePickupFileGates, PICKUP_FILE_GATES, PICKUP_FILE_REFUSALS } from "../src/pickup-file-gates.mjs";
 import { makeQuestionStore } from "../src/question-record.mjs";
 import { continuationFields, decideQuestionPickup, makeCheckQuestionPolicy, makeQuestionRuntime, questionConfigDigest, questionContinuationJobId } from "../src/question-runtime.mjs";
-import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew, makeFindLocks } from "../src/triggers-file.mjs";
+import { queuedByOf } from "../src/trigger-identity.mjs";
+import { makeCheckAutomationGone, makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew, makeFindLocks } from "../src/triggers-file.mjs";
 import { isFreshAskRun, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -121,7 +122,11 @@ const EDITS = {
 	models: (run) => { run.models = [...POOL]; },
 	// A trigger that stops asking, which the question check reads and the pool and skew checks do not.
 	unasked: (run) => { delete run.awaitInput; },
+	// Issue #1542: the entry deleted, and another automation on its row.
+	deleted: (_run, entry) => { entry.on = { type: "label", any: ["pi:other"] }; entry.run = { kind: "github", flow: "other" }; delete entry.name; },
 };
+/** The job as today's receivers queue it: with the entry that queued it, on a forge job (issue #1542). */
+const queuedByNow = (job) => job.data.trigger?.matched === undefined ? job : { ...job, data: { ...job.data, queuedBy: queuedByOf(loaded(job.data.trigger.matched.index)) } };
 
 function fileText(entries) {
 	return `${JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: entries }, null, 2)}\n`;
@@ -166,6 +171,7 @@ async function deployment() {
 				checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath, allowedModels }),
 				checkWaitSkew: makeCheckWaitSkew({ triggersPath }),
 				checkOnceSpent: makeCheckOnceSpent({ triggersPath }),
+				checkAutomationGone: makeCheckAutomationGone({ triggersPath }),
 				checkMergePolicy: makeCheckMergePolicy({ triggersPath }),
 				checkPrivateEndpoints: makeCheckPrivateEndpoints({ triggersPath }),
 				questionRuntime: makeQuestionRuntime({ store, checkPolicy: makeCheckQuestionPolicy({ triggersPath, parseTriggers }), now, enqueueContinuation: async (record) => ({ jobId: questionContinuationJobId(record) }) }),
@@ -315,19 +321,19 @@ const judgeSaid = (said) => (said.pass ? "run" : typeof said.refused === "string
  * list is set: the skew check reads the `models` a job arrived with, never the ones the pickup fills from that list.
  */
 const MATRIX = {
-	continuation: { none: "run", flow: "question-policy-changed", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew", unasked: "question-policy-changed" },
+	continuation: { none: "run", deleted: "question-policy-changed", flow: "question-policy-changed", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew", unasked: "question-policy-changed" },
 	// A pull request trigger's flow is part of who it is, so the pool check refuses the continuation before the question check.
 	pooledContinuation: { none: "run", flow: "model-selection-policy-changed", maxCostUsd: "trigger-skew", pool: "model-selection-policy-changed", unasked: "question-policy-changed" },
-	forgeAnswer: { none: "settled:question", flow: "settled:question", maxCostUsd: "settled:question", pool: "settled:question", models: "settled:question" },
-	forgeNonAnswer: { none: "run", flow: "run", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew" },
-	plainComment: { none: "run", flow: "run", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew" },
+	forgeAnswer: { none: "settled:question", deleted: "settled:question", flow: "settled:question", maxCostUsd: "settled:question", pool: "settled:question", models: "settled:question" },
+	forgeNonAnswer: { none: "run", deleted: "automation-gone", flow: "run", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew" },
+	plainComment: { none: "run", deleted: "automation-gone", flow: "run", maxCostUsd: "trigger-skew", pool: "trigger-skew", models: "trigger-skew" },
 	// A comment rule's job may name another forge trigger's flow, so a flow edit leaves its pool's authority whole, and the rule
 	// is still the one that asked: its questions are found by what it matched, as its jobs are.
-	pooledAnswer: { none: "settled:question", flow: "settled:question", maxCostUsd: "settled:question", pool: "model-selection-policy-changed" },
-	cli: { none: "run", flow: "run", maxCostUsd: "run", pool: "run" },
-	schedule: { none: "run", flow: "model-selection-policy-changed", maxCostUsd: "run", pool: "model-selection-policy-changed" },
+	pooledAnswer: { none: "settled:question", deleted: "automation-gone", flow: "settled:question", maxCostUsd: "settled:question", pool: "model-selection-policy-changed" },
+	cli: { none: "run", deleted: "run", flow: "run", maxCostUsd: "run", pool: "run" },
+	schedule: { none: "run", deleted: "automation-gone", flow: "model-selection-policy-changed", maxCostUsd: "run", pool: "model-selection-policy-changed" },
 	// The job cap is part of the approval digest; a model, a server and a flow are not, and only the server is narrowing.
-	gatedJob: { none: "run", maxCostUsd: "approval-policy-changed", model: "run", mcp: "trigger-skew", flow: "run" },
+	gatedJob: { none: "run", deleted: "approval-policy-changed", maxCostUsd: "approval-policy-changed", model: "run", mcp: "trigger-skew", flow: "run" },
 	// A reply is checked against the parked job's trigger as well as its own, and goes on as that job's flow.
 	approvalReply: { none: "run", maxCostUsd: "approval-policy-changed", model: "run", mcp: "run", flow: "run" },
 	approvalReplyOtherFlow: { none: "run", mcp: "trigger-skew" },
@@ -335,10 +341,10 @@ const MATRIX = {
 	replyAfterAnotherDecided: { none: "settled:approval", mcp: "settled:approval" },
 	replyPastDeadline: { none: "settled:approval", mcp: "settled:approval" },
 	// The merge digest is the whole entry: any card edit withdraws the permission.
-	mergeJob: { none: "run", maxCostUsd: "merge-policy-changed", model: "merge-policy-changed", mcp: "merge-policy-changed", flow: "merge-policy-changed" },
-	oneShot: { none: "run", disarm: "once-already-spent", disarmOwn: "run", maxCostUsd: "trigger-skew" },
+	mergeJob: { none: "run", deleted: "automation-gone", maxCostUsd: "merge-policy-changed", model: "merge-policy-changed", mcp: "merge-policy-changed", flow: "merge-policy-changed" },
+	oneShot: { none: "run", deleted: "automation-gone", disarm: "once-already-spent", disarmOwn: "run", maxCostUsd: "trigger-skew" },
 	// A flow edit makes the entry another rule's, which grants nothing.
-	privateJob: { none: "run", withdraw: "private-endpoint-withdrawn", flow: "private-endpoint-withdrawn", maxCostUsd: "trigger-skew" },
+	privateJob: { none: "run", deleted: "automation-gone", withdraw: "private-endpoint-withdrawn", flow: "private-endpoint-withdrawn", maxCostUsd: "trigger-skew" },
 };
 
 test("the matrix holds every kind of job in line", () => {
@@ -349,7 +355,9 @@ for (const [kind, edits] of Object.entries(MATRIX)) {
 	for (const [edit, expected] of Object.entries(edits)) {
 		test(`${kind} under a ${edit} edit: the preview's gates answer ${expected}, the reason the real pickup records`, { skip }, async () => {
 			const d = await deployment();
-			const { index, job } = await KINDS[kind](d);
+			const built = await KINDS[kind](d);
+			const { index } = built;
+			const job = queuedByNow(built.job);
 			const allowedModels = edit === "models" ? [...POOL] : null;
 			// The preview reads the job as the job in line of the trigger this edit touches (`isTriggersJob`): one it queued,
 			// a schedule's, or a reply to an approval it parked (approvalReply: queued by the comment rule, 9, read at 5).
@@ -393,8 +401,10 @@ const PAIRS = {
 	// one-shot check alone.
 	"approval>once-spent": { cases: [{ kind: "oneShot", edits: ["disarm"], gate: "once-spent" }, { kind: "gatedOneShot", edits: ["maxCostUsd"], gate: "approval" }, { kind: "gatedOneShot", edits: ["disarm"], gate: "approval" }],
 		later: async (triggersPath, job) => Boolean((await makeCheckOnceSpent({ triggersPath })(job.data, { queueJobId: job.id })).refused) },
-	// The one-shot check finds its entry by flow as well, so the merge permission is changed here by the cap.
-	"once-spent>merge": { cases: [{ kind: "mergeOneShot", edits: ["maxCostUsd"], gate: "merge" }, { kind: "mergeOneShot", edits: ["disarm"], gate: "once-spent" }, { kind: "mergeOneShot", edits: ["disarm", "maxCostUsd"], gate: "once-spent" }],
+	// A one-shot's row that another automation took is no spent one-shot, so the two meet in a file no edit makes: the order is held
+	// by the reader list below.
+	"once-spent>gone": null,
+	"gone>merge": { cases: [{ kind: "mergeOneShot", edits: ["maxCostUsd"], gate: "merge" }, { kind: "oneShot", edits: ["deleted"], gate: "gone" }, { kind: "mergeOneShot", edits: ["deleted"], gate: "gone" }],
 		later: (triggersPath, job) => makeCheckMergePolicy({ triggersPath })(job.data, { queueJobId: job.id }).refused === "merge-policy-changed" },
 	// The merge digest is the whole entry, so an entry that stops granting the endpoint changes it too: the grant alone is
 	// withdrawn for a job that names an endpoint the unchanged entry never granted.
@@ -403,7 +413,7 @@ const PAIRS = {
 	"private-endpoints>skew": { cases: [{ kind: "privateJob", edits: ["maxCostUsd"], gate: "skew" }, { kind: "privateJob", edits: ["withdraw"], gate: "private-endpoints" }, { kind: "privateJob", edits: ["withdraw", "maxCostUsd"], gate: "private-endpoints" }],
 		later: async (triggersPath, job) => (await makeCheckWaitSkew({ triggersPath })(job.data)).skewed === true },
 };
-const GATE_REASON = { pool: "model-selection-policy-changed", question: "question-policy-changed", approval: "approval-policy-changed", "once-spent": "once-already-spent", merge: "merge-policy-changed", "private-endpoints": "private-endpoint-withdrawn", skew: "trigger-skew" };
+const GATE_REASON = { pool: "model-selection-policy-changed", question: "question-policy-changed", approval: "approval-policy-changed", "once-spent": "once-already-spent", gone: "automation-gone", merge: "merge-policy-changed", "private-endpoints": "private-endpoint-withdrawn", skew: "trigger-skew" };
 /** The pairs' own kinds of job: a gated one-shot (10), a one-shot that may merge (11), a rule that may merge with an endpoint (12). */
 const PAIR_KINDS = {
 	async gatedOneShot(d) {
@@ -431,7 +441,8 @@ for (const [pair, held] of Object.entries(PAIRS)) {
 		for (const [n, { kind, edits, extraEndpoint, gate }] of held.cases.entries()) {
 			const d = await deployment();
 			const built = await (KINDS[kind] ?? PAIR_KINDS[kind])(d);
-			const job = extraEndpoint ? { ...built.job, data: { ...built.job.data, privateEndpoints: [...built.job.data.privateEndpoints, "other-device"] } } : built.job;
+			const made = queuedByNow(built.job);
+			const job = extraEndpoint ? { ...made, data: { ...made.data, privateEndpoints: [...made.data.privateEndpoints, "other-device"] } } : made;
 			d.write(built.index, edits, { jobId: job.id });
 			const previewed = judgeSaid(await d.judge(job));
 			const recorded = workerSaid(await d.pickup(job));
@@ -475,6 +486,7 @@ const FILE_READERS = {
 	makeFindQuestionPause: { not: "how long a question's sandbox may wait paused (issue #1567), read once a run asks: it judges a run that lives, never a job in line, and a wait it does not allow is a run that ends as it always did" },
 	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
 	makeCheckOnceSpent: { gate: "once-spent", call: ["processor.mjs", "checkOnceSpent(job)"] },
+	makeCheckAutomationGone: { gate: "gone", call: ["processor.mjs", "checkAutomationGone(job)"] },
 	makeCheckMergePolicy: { gate: "merge", call: ["processor.mjs", "checkMergePolicy(job,"] },
 	makeCheckPrivateEndpoints: { gate: "private-endpoints", call: ["processor.mjs", "checkPrivateEndpoints(job,"] },
 	makeCheckWaitSkew: { gate: "skew", call: ["processor.mjs", "checkWaitSkew(job)"] },

@@ -1,8 +1,8 @@
 /** The receiver's exact rule grouping, shared with read-only hypothetical matching (#750). */
 import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
-import { FORGE_KINDS, PR_CLOSE_ACTIONS, asWritten, isOff, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
+import { DISARMED_TYPE, FORGE_KINDS, PR_CLOSE_ACTIONS, asWritten, isOff, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
-import { routableFlows } from "@edgehero/pi-dispatch/trigger-identity";
+import { queuedByOf, routableFlows } from "@edgehero/pi-dispatch/trigger-identity";
 
 export function groupTriggers(parsed, { watchSources = {} } = {}) {
 	// Every forge gets a group whether or not the file names it, so the filter can read
@@ -22,6 +22,8 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 
 	for (const [index, entry] of parsed.entries()) {
 		const { on, run } = asWritten(entry);
+		// Issue #1542: what a job of this entry says of it, by the row the job matches, so every filter's one builder adds it.
+		if (isForgeKind(run.kind) && on.type !== "cron" && on.type !== "watch" && on.type !== DISARMED_TYPE) groups[run.kind].queuedBy[index] = queuedByOf(entry);
 		if (isOff(entry)) {
 			// Issue #1359: what is off joins no list a filter matches. Its forge counts it, so a deployment whose last GitHub
 			// automation is off keeps serving GitHub and switching it on again needs no restart. A comment automation stays as
@@ -80,5 +82,5 @@ function commentRule(index, on, run) {
 }
 
 function emptyGroup() {
-	return { label: [], comment: null, pullRequest: [], issue: [], prClose: [] };
+	return { label: [], comment: null, pullRequest: [], issue: [], prClose: [], queuedBy: {} };
 }

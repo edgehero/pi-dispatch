@@ -45,6 +45,7 @@
 	"auth-policy-unpaid-terms",
 	"auth-route-unbounded",
 	"auth-venue-unsupported",
+	"automation-gone",
 	"automation-off",
 	"await-input-shadowed",
 	"await-input-without-session",

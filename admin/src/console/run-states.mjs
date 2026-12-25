@@ -155,6 +155,7 @@ export const REASON_FAMILIES = Object.freeze([
   family("model", "The model", /^(model-|thinking-level)/, to("Open Models", "models")),
   family("tools", "What its automation asks of its agent", /^(await-input-|report-progress-shadowed$|note-propose-shadowed$|exclude-tool-not-loaded$|steer-)/, to("Open the automation", "trigger-edit")),
   family("date", "The date it was held for", /^deferred-start-/),
+  family("automation-gone", "Its automation, which was deleted", /^automation-gone$/),
   family("automation", "Its automation", /^(trigger-skew|automation-off|once-|wait-|lock-|skills-dir-|merge-policy-|package-canary-|local-event-)/, to("Open the automation", "trigger-edit")),
   family("task", "Its task moved on", /^(item-closed|task-|follow-up-|duplicate-request|folder-task-moved-on$)/, to("Open the task", "task")),
   family("folder", "The folder or the repository", /^(folder-|local-|pi-|repository-altered|unprotected-branch|branch-protection|sha-gone|resident-folder)/),
