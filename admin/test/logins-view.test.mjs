@@ -1,7 +1,7 @@
 /** The logins of a deployment and who uses each (issue #1605): the closed view, who may read a name, and Connections' cards. */
 import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "../src/console/panels/automation-login.mjs";
 import { loginsOf } from "../src/console/panels/logins.mjs";
-import { AUTOMATION_DRAW } from "./helpers/automation-page-goldens.mjs";
+import { AUTOMATION_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { subscriptionAuthView } from "../src/subscription-auth-view.mjs";
@@ -284,7 +284,10 @@ test("an automation's Edit tab: a login for each provider, one form a choice, an
   assert.match(forms[0], /<select[^>]*name="login"[^>]*data-sends-empty/, "Same as everyone is sent, as no choice");
   assert.match(forms[0], /<option value="claude-own" selected>Claude, own, claude-own<\/option>/);
   assert.match(text(part), /The default is Claude, work/);
-  assert.match(part, /<form class="act" data-action="plan-credit-use"[^]*name="on" value="false"[^]*aria-checked="true"/);
+  // A mark on the default login, whose credit is for marked automations alone, is a switch that is on; a credit open to every one is none.
+  const marked = loginPart(await drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", planCredit: true } } }));
+  assert.match(marked, /<form class="act" data-action="plan-credit-use"[^]*name="on" value="false"[^]*aria-checked="true"/);
+  assert.doesNotMatch(part, /data-action="plan-credit-use"/);
   assert.doesNotMatch(text(part), /Claude, work: /, "only the credit of the login it chose");
   assert.match(text(loginPart(await edit("login-gone.operator"))), /No machine has claude-gone: its jobs wait, and are refused after ten minutes/);
 });
