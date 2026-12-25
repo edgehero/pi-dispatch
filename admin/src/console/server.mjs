@@ -122,6 +122,8 @@ import { themeOf } from "./theme.mjs";
 import { TRANSCRIPT_FORMATS } from "./transcript.mjs";
 import { gatewayApi, gatewayLanding } from "./gateway.mjs";
 import { ENDED_OF_DEVICE_REASON, REMEMBER_FRESH_MS, bindingFailure } from "./device-trust.mjs";
+import { outcomesApi } from "../outcomes-view.mjs";
+import { spendApi, zeroTouchApi } from "../spend-view.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { streamEndOf } from "./session-ends.mjs";
 import { MAX_DEVICES_PER_NAME, REMEMBER_ROLES, deviceIdOf, deviceLabelOf } from "@edgehero/pi-dispatch/console-devices";
@@ -926,10 +928,10 @@ async function postRememberDevice(ctx) {
  * for a browser's navigation as the error page, which says the refusal (the parser's sentence names a parameter and
  * its rule, never a value) and links to the page without its query.
  */
-function pageQueryOr400(ctx, name, searchParams) {
+function pageQueryOr400(ctx, name, searchParams, words = (refusal) => refusal) {
   const parsed = ctx.deps.pages.parsePageQuery(name, searchParams);
   if (parsed?.refusal || !parsed || !("query" in parsed)) {
-    const refusal = `${parsed?.refusal ?? "this page's query is not valid"}`;
+    const refusal = words(`${parsed?.refusal ?? "this page's query is not valid"}`);
     sendFailure(ctx, 400, refusal, { page: { kind: "bad-query", sentence: refusal, page: name } });
     return null;
   }
@@ -1074,6 +1076,40 @@ async function getListBoard(ctx) {
   const all = await pages.pagePanels("projects-lists", { query: parsed.query, session: { name: ctx.session.name, role: ctx.session.role }, data, readOnly: who.readOnly });
   return sendJson(ctx.res, 200, { panels: all.filter((p) => LIST_BOARD_PANELS.includes(p.id)) });
 }
+
+/**
+ * `GET /api/spend`, `/api/zero-touch` and `/api/outcomes` (issue #1312): the numbers of the three pages as JSON, for a dashboard that reads with a
+ * session. The page's own load, query rules and role; no route of the console takes a bearer header. A session signed in with an agent
+ * token gets the viewer's copy, loaded and written as a viewer's from the start, so there is no third body to keep apart. A page whose
+ * data could not be put together is a 503, never a body of zeros.
+ */
+async function dashboardJson(ctx, name, { keys, query, body, words }) {
+  const role = ctx.session.role === "operator" ? "operator" : "viewer";
+  const given = [...ctx.searchParams.keys()];
+  if (given.some((key) => !keys.includes(key)) || new Set(given).size !== given.length) return sendJson(ctx.res, 400, { error: `this takes only ${keys.join(" and ")}, each once` });
+  const parsed = pageQueryOr400(ctx, name, query(ctx.searchParams), words);
+  if (!parsed) return;
+  const { pages, pageDeps, config } = ctx.deps;
+  const data = await pages.loadPageData(name, parsed.query, pageDeps, { role, readOnly: Boolean(config.readOnly), person: ctx.session.name, dashboard: true });
+  const answer = body(data, role, parsed.query);
+  return answer === null ? sendJson(ctx.res, 503, { error: "the numbers could not be read; try again" }) : sendJson(ctx.res, 200, answer);
+}
+const getSpendApi = (ctx) => dashboardJson(ctx, "insights", {
+  keys: ["range", "project"], query: (given) => given,
+  body: (data) => (data.insights ? spendApi(data.insights) : null),
+});
+/** Two of the pages call their range `days`; a dashboard's three routes call it the same. */
+const rangeAsDays = (given) => { const own = new URLSearchParams(); if (given.has("range")) own.set("days", given.get("range")); if (given.has("project")) own.set("project", given.get("project")); return own; };
+/** And a refusal names it as the reader gave it. */
+const daysAsRange = (refusal) => refusal.replace(/^days\b/, "range");
+const getZeroTouchApi = (ctx) => dashboardJson(ctx, "zero-touch", {
+  keys: ["range", "project"], query: rangeAsDays, words: daysAsRange,
+  body: (data, role) => (data.zeroTouch ? zeroTouchApi(data.zeroTouch, { role }) : null),
+});
+const getOutcomesApi = (ctx) => dashboardJson(ctx, "outcomes", {
+  keys: ["range", "project"], query: rangeAsDays, words: daysAsRange,
+  body: (data, _role, asked) => (data.outcomes ? outcomesApi(data.outcomes, { nowMs: data.now, project: asked.project ?? null }) : null),
+});
 
 /**
  * The sign-in page's address for a person who asked for a page and is not signed in (issue #849): why they are here, and where they were
@@ -1414,6 +1450,10 @@ export const ROUTES = Object.freeze([
   // Issue #1294: the Roadmap tab's board drawn again after a move, for the page's own roles (`getRoadmapBoard`).
   { method: "GET", path: "/api/roadmap/board", auth: "viewer", write: false, handler: getRoadmapBoard },
   { method: "GET", path: "/api/roadmap/list-board", auth: "viewer", write: false, handler: getListBoard },
+  // Issue #1312: Spend's, Zero touch's and Outcomes' numbers for a dashboard, by a session alone (`dashboardJson`).
+  { method: "GET", path: "/api/spend", auth: "viewer", write: false, handler: getSpendApi },
+  { method: "GET", path: "/api/zero-touch", auth: "viewer", write: false, handler: getZeroTouchApi },
+  { method: "GET", path: "/api/outcomes", auth: "viewer", write: false, handler: getOutcomesApi },
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
   // times, counts and closed codes, and an agent's through the agent projection.
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },

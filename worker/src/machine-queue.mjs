@@ -6,11 +6,14 @@
  * queue goes only in the moment nothing is in it. A job takes its whole record along: its id, attempts and stall mark. It goes on as
  * a delayed one that is due when it was due, or now, and BullMQ's own next look puts it in line, by its priority and paused or not.
  * Its duplicate window goes along, unless another job has one there. One whose delivery has ended there already is dropped, as BullMQ
- * itself does not take an id it knows: it would be paid for twice.
+ * itself does not take an id it knows: it would be paid for twice. The word that a job waited paused for an answer goes in the same
+ * step as its job (question-pause-store.mjs `pausedRunKey`), for a word on another job of that id would end that one, lost, on this
+ * one's question, and its failure would be told to nobody.
  *
  * The keys and fields are BullMQ's (bullmq-internals.mjs, pinned against the installed one by machine-queue's test).
  */
 import { DELAYED_SCORE_SHIFT, JOB_FIELD, QUEUE_KEY, isSchedulerJobId, queueKey, semanticWindowKeyOf } from "./bullmq-internals.mjs";
+import { pausedRunKey } from "./question-pause-store.mjs";
 
 /** A queue's keys all begin with its key of no type. */
 const NO_TYPE = "";
@@ -20,7 +23,7 @@ const WINDOW = semanticWindowKeyOf({ toKey: (type) => type }, "");
 const REST = ["events", "delay", "stalled-check", "stalled", "id", "pc", "marker", "meta", "limiter", "metrics:completed", "metrics:completed:data", "metrics:failed", "metrics:failed:data"];
 const JOB_REST = [":logs", ":dependencies", ":processed", ":failed", ":unsuccessful"];
 
-// KEYS: from's base, to's base. ARGV: id, data ("" as it is), why it ends ("" where it goes on), now, "1" where the same id is the same run.
+// KEYS: from's base, to's base, the word that this job waited paused on each. ARGV: id, data ("" as it is), why it ends ("" where it goes on), now, "1" where the same id is the same run.
 const MOVE = `-- machine-move
 local from, to, id = KEYS[1], KEYS[2], ARGV[1]
 local job, there = from .. id, to .. id
@@ -47,9 +50,11 @@ local rest = { '${JOB_REST.join("', '")}' }
 if same then
   redis.call('DEL', job)
   for _, r in ipairs(rest) do redis.call('DEL', job .. r) end
+  redis.call('DEL', KEYS[3])
   return 'moved'
 end
 redis.call('RENAME', job, there)
+if redis.call('EXISTS', KEYS[3]) == 1 then redis.call('RENAME', KEYS[3], KEYS[4]) end
 for _, r in ipairs(rest) do if redis.call('EXISTS', job .. r) == 1 then redis.call('RENAME', job .. r, there .. r) end end
 redis.call('HDEL', there, '${JOB_FIELD.schedulerKey}')
 local window = redis.call('HGET', there, '${JOB_FIELD.dedupId}')
@@ -107,7 +112,7 @@ return 0`;
 const base = (queue) => (typeof queue?.toKey === "function" ? queue.toKey(NO_TYPE) : queueKey(queue?.name, NO_TYPE));
 
 /** One job in line, or one whose worker is gone, from `from` to `to`: `moved`, `gone`, `ended`, `locked` (somebody runs it) or `taken`. */
-export const moveOne = (redis, from, to, id, { data = null, over = "", now = Date.now(), sameRun = false } = {}) => redis.eval(MOVE, 2, base(from), base(to), id, data === null ? "" : JSON.stringify(data), over, String(now), sameRun ? "1" : "0");
+export const moveOne = (redis, from, to, id, { data = null, over = "", now = Date.now(), sameRun = false } = {}) => redis.eval(MOVE, 4, base(from), base(to), pausedRunKey(from.name, id), pausedRunKey(to.name, id), id, data === null ? "" : JSON.stringify(data), over, String(now), sameRun ? "1" : "0");
 
 /** The schedules of a queue nobody reads any more, each with its next run. */
 export async function endSchedules(queue) {

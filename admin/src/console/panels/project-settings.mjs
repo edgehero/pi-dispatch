@@ -38,6 +38,7 @@ import { acts, card, cell, code, h4, note, opens, PROJECT_ROWS_SHOWN, projectOf,
 import { projectSlot } from "./overview.mjs";
 import { inLineFloor, worstRunOf } from "./project.mjs";
 import { hostsNotRead } from "./project-size.mjs";
+import { NETWORK_WORDS, networkHref } from "./network-parts.mjs";
 
 /** The words of the card's own panels, in one place: the ledger cites them, and a test holds the page to them. */
 export const PROJECT_SETTINGS_WORDS = Object.freeze({
@@ -48,8 +49,7 @@ export const PROJECT_SETTINGS_WORDS = Object.freeze({
   runsNote: "A forge's events come from any member that sends them. A schedule runs here when its folder is a member.",
   networkTitle: "Network",
   networkNote: "Beyond everyone's list, for every job of the project. A block here wins over every allow.",
-  networkTile: "Change them in projects.json",
-  networkText: "A page that changes a project's lists comes with #1416.",
+  networkChange: "Change on Fleet > Network",
   networkUnread: "What was refused could not be read.",
   membersTitle: "Members",
   allocTitle: "Share of the budget",
@@ -236,9 +236,9 @@ export function projectNetwork(v) {
   };
   const r = got.refused;
   const unreadHosts = hostsNotRead(v);
-  const words = r?.read !== "whole" ? "not known" : `${r.more ? "at least " : ""}${r.requests === 0 ? NONE_REFUSED[r.recorded] ?? "nothing" : `${plural(r.requests, "request")}, to ${plural(r.hosts, "host")}`}`;
+  const words = r?.read !== "whole" ? "not known" : r.requests === 0 && r.more ? "none that was listed" : `${r.more ? "at least " : ""}${r.requests === 0 ? NONE_REFUSED[r.recorded] ?? "nothing" : `${plural(r.requests, "request")} to ${plural(r.hosts, "host")}`}`;
   const top = operator && r?.read === "whole" && Array.isArray(r.top) && r.top.length > 0 ? foldHtml("The hosts it was refused", wt("Hosts refused in the last 7 days", [["Host"], ["Requests", true]], r.top.map((row) => [cell(code(row.host), row.last === null ? null : html`last ${clockHtml(row.last, v.now)}`), String(row.count)])), { sub: r.hosts > r.top.length ? `${r.top.length} of ${r.hosts}` : String(r.hosts) }) : null;
-  return card({ title: w.networkTitle, body: html`${props([["Allows", ...list("allow")], ["Blocks", ...list("block")], ["Refused, last 7 days", words]])}${r?.read !== "whole" ? note(w.networkUnread) : Object.hasOwn(RECORDED_NOTES, r.recorded) ? note(RECORDED_NOTES[r.recorded]) : null}${unreadHosts.length === 0 ? null : note(`Not read: ${listed(unreadHosts)}. What ${unreadHosts.length === 1 ? "it refuses" : "they refuse"} may be missing here.`)}${top}${note(w.networkNote)}${tile(w.networkTile, w.networkText)}` });
+  return card({ title: w.networkTitle, body: html`${props([["Allows", ...list("allow")], ["Blocks", ...list("block")], ["Refused in 7 days", words]])}${r?.read !== "whole" ? note(w.networkUnread) : Object.hasOwn(RECORDED_NOTES, r.recorded) ? note(RECORDED_NOTES[r.recorded]) : null}${unreadHosts.length === 0 ? null : note(`Not read: ${listed(unreadHosts)}. What ${unreadHosts.length === 1 ? "it refuses" : "they refuse"} may be missing here.`)}${top}${operator ? acts(ui.btn({ kind: ["ghost", "sm"], icon: "chev-r", label: canAct(v) ? w.networkChange : NETWORK_WORDS.open, href: networkHref({ list: `project-${p.id}` }, "#p-wnet-edit") })) : null}${note(w.networkNote)}` });
 }
 
 /** Words of the project that the file holds with a character nobody sees in them (issue #1242): which, and that no reader is given it. */

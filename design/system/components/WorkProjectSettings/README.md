@@ -12,7 +12,7 @@ A project's Settings tab: its council, health targets, job size, what its runs l
 - **Runs and triggers here**: the last 24 hours, the worst run by name, and the triggers that ran here.
 - **Defaults this project opts out of**: follow-ups is a switch; the relay (#1311), Draft a fix (#1314), numbers for an own view (#1329) and merging back to shadow (#1315) are a tile each until they are built, never a switch that does nothing.
 - **Settled for the whole project** (#1568): the answers a person kept for all its tasks with the box beside an answer, the newest first, with when and on which task each was given. Let pi ask again takes one off: one preview, free. The task it was given on keeps it. A viewer reads how many.
-- **Network** (#1416): what the project allows and blocks beyond everyone's list, and what was refused in the last 7 days. A viewer reads how many hosts, never which.
+- **Network** (#1416): what the project allows and blocks beyond everyone's list, and what was refused in the last 7 days. A viewer reads how many hosts, never which. Change opens its list on Fleet > Network.
 - **Members**: Edit opens the members and the name people read, each previewed with the lines of the projects file it changes.
 - **Share of the budget**, **Limits**, **Secrets**, and **Delete** with everything that refuses it.
 

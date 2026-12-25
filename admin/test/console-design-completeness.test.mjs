@@ -12,43 +12,27 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ConceptMap: "A guide to the existing services, not an application route.",
   SampleStory: "The sample deployment's story, not an application route.",
   JourneySetup: "A storyboard; browser setup remains proposed in SetupScreen under #774.",
-  FleetPhone: "The built FleetScreen route at phone width (#748), covered by its family ledger and browser sweep.",
-  FleetViewer: "The built FleetScreen route as a viewer (#748), covered by its family ledger and role tests.",
   SandboxWorkbench: "#754 maintained-library standalone gateway workbench, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxTerminalRun: "#793 authorized per-terminal run context in the gateway, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxWatch: "#792 standalone read-only observer surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxTerminal: "#754 standalone gateway surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
-  WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
   WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
   WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
-  WorkLocks: "Built on today's pages by #1394 (Fleet's Locks tab, /fleet/locks, its panels the card's p-wlk ids; the lock on a waiting run; One at a time with on a trigger's page); the one-layout card and its ledger arrive with the shell (#1356).",
-  WorkDisk: "Planned by #1422, in the one layout of #1352: a machine's disk; a part of WorkHost, its ledger arrives when it is built.",
   WorkLogins: "Planned by #1605, in the one layout of #1352: several logins of one provider; a part of WorkConnectionsEdit, WorkProjectSettings and WorkAutomationEdit, whose ledgers take it.",
   WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
   WorkFault: "Planned by #1580, in the one layout of #1352: one request when several runs stop for the same cause; it stands on Needs you, its ledger arrives when it is built.",
   WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
-  WorkNetwork: "Planned by #1416, in the one layout of #1352: what the egress proxy refused and the lists for everyone, a project and an automation; its ledger arrives when it is built.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
   WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
-  WorkOutcomes: "Planned by #1308: outcomes and #1327's delivered work; its ledger arrives when it is built.",
-  WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
-  WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
+  WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
   WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
-  WorkModelsEdit: "Planned by #1361, part of #1352: model roles and pools as editors; its ledger arrives when it is built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
-  WorkHostAdd: "Planned by #1361, part of #1352: adding a machine to the fleet; its ledger arrives when it is built.",
-  WorkHostSettings: "Planned by #1361, part of #1352: a machine's settings, carried out by its worker; its ledger arrives when it is built.",
-  WorkHostRetire: "Planned by #1361, part of #1352: retiring or renaming a machine; its ledger arrives when it is built.",
-  WorkUpgrade: "Planned by #1361, part of #1352: upgrading the fleet in order; its ledger arrives when it is built.",
   WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkFleet: "Planned by #1361, part of #1352: Fleet in the new shell; its ledger arrives when it is built.",
-  WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
-  WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",
   WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
@@ -74,9 +58,11 @@ const folderOf = (card) => (existsSync(new URL(`${card}/`, COMPONENTS)) ? COMPON
 const dirs = (root) => readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 const CARDS = Object.freeze({
-  ModelsScreen: { page: "models", path: "/spend/models" },
+  WorkModels: { page: "models", path: "/spend/models" },
+  WorkModelsEdit: { page: "models-edit", path: "/spend/models/edit" },
   WorkSandboxes: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
   WorkZeroTouch: { page: "zero-touch", path: "/runs/zero-touch" },
+  WorkOutcomes: { page: "outcomes", path: "/runs/outcomes" },
   WorkRuns: { page: "runs", path: "/runs", live: true },
   WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
   WorkKeptPage: { page: "artifact", path: "/runs/kept" },
@@ -119,8 +105,8 @@ test("the published design holds no legacy: no old bar, and every old card names
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
-  // Issue #1359 deleted DispatcherScreen, the first example: WorkNetwork names #1352 beside its owner, #1416.
-  for (const [card, prerequisite] of [["WorkNetwork", "#1352"]]) {
+  // Issue #1416 built WorkNetwork, the example before this one: WorkFault names #1352 beside its owner, #1580.
+  for (const [card, prerequisite] of [["WorkFault", "#1352"]]) {
     const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");

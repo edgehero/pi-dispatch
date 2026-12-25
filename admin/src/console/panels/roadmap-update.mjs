@@ -66,7 +66,7 @@ export const ROADMAP_SNAPSHOT_WORDS = Object.freeze([
   ["roadmap", "the id of the roadmap in force, which the plan names as its basis; null for none yet"],
   ["mode", "off, advise, keep or drive"],
   ["goals", "the words a person wrote for the flow to steer by"],
-  ["goal", "the project's goal, its name and its day, or null"],
+  ["goal", "the project's goal, its name and its day, where it has one"],
   ["decisionNotes", "the project's council's decision notes, once it keeps them (empty now)"],
   ["limits", "how many items Now holds, and how many moves one update may make"],
   ["alone", "what the flow may change alone"],

@@ -446,7 +446,9 @@ refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. 
 `PI_REQUEST_QUESTIONS` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. What a person
 [settled](questions.md#what-is-settled) (issue #1568) needs none either: the runner refuses a question on it, and offers `changed`,
 only when its worker also writes `PI_REQUEST_SETTLED` (`1`, refused without `PI_REQUEST_FIELDS`). It reads the list from `settled` in
-`/job/event.json`; an older runner ignores both.
+`/job/event.json`; an older runner ignores both. [Hosts a question asks to reach](questions.md#hosts-it-asks-to-reach) (issue #1416)
+need none either: the runner offers `egressHosts` on `await_human_input` only when its worker also writes `PI_REQUEST_EGRESS` (`1`, refused
+without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
 
 The lines a task is [done by](work.md#when-a-task-is-done) (issue #1568) need none either: the runner offers its tool `done_means` only when
 its worker also writes `PI_DONE_MEANS` (`1`, only beside a session file and an exit key), on an issue where nobody wrote them. pi calls it once with 1 to 8

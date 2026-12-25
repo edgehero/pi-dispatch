@@ -450,7 +450,7 @@ at another daemon is invisible to it, and only the rules above protect it.
   remove is a directory holding a PINNED run whose name was taken when it was put back: the sweep puts it back once
   the name is free, so do not remove it.
 
-## Retained workspaces on the host page
+## Kept sandboxes on a machine's page
 
 The console's `/fleet/host?name=<worker-name>` lists that worker's retained workspaces, newest first (up to 32,
 with the remainder counted), their venue, deadline and pin. The worker refreshes this inventory at most once a

@@ -190,7 +190,7 @@ APPLIES = [
         ("Project web", "1 of 3 at a time", "web > Settings")]),
     ("Models", [
         ("Allowed", "this deployment's list, 9 models; the 4 of strong are on it", "Settings > General"),
-        ("Its pool", "strong draws one when a run starts. Claude Max is left out until it signs in again", "Settings > Connections")]),
+        ("Its pool", "it draws one when a run starts. Claude Max is left out until it signs in again", "Settings > Connections")]),
     ("Room on a machine", [
         ("Machines", "mini1 or mini2, the first with room for 4 GiB and 2 CPUs. Both have it", "Fleet")]),
     ("Who must agree", [
@@ -263,9 +263,9 @@ def chain_strip(stages):
 
 CHAIN = [
     ("flag", "Plan", "Not set: a goal on New task plans its tasks", '<a class="link" href="#">Plan a goal</a>', False),
-    ("bolt", "Build", "the skill frontend-fix, on a model from strong", '41 started · <a class="link" href="#">2 went to you</a> · $7.10 paid', True),
+    ("bolt", "Build", "the skill frontend-fix, on a model from its pool", '41 started · <a class="link" href="#">2 went to you</a> · $7.10 paid', True),
     ("done", "Checks", "the repository's own CI", "36 passed first time", True),
-    ("eye", "Review", "after the checks: the skill review, on a model from strong, $0.30 at most", '35 reviewed · <a class="link" href="#">1 sent to you</a> · $2.40 paid', True),
+    ("eye", "Review", "after the checks: the skill review, on a model from its pool, $0.30 at most", '35 reviewed · <a class="link" href="#">1 sent to you</a> · $2.40 paid', True),
     ("rerun", "Repair", "follow-ups, back to checks: at most 3 a pull request", "3 sent · 2 turned green · $0.80 paid", True),
     ("pr", "Land", "a person merges; the merge grant is in shadow", "33 merged", True)]
 CHAIN_UNSET = [
@@ -385,7 +385,8 @@ def automation_page():
                    help_=("Follow-ups", "Each is a run that starts by itself, in the same session and on the model its task drew: at most 3 rounds a task, $6.00 paid in all. A start lost to a crash may cost that again. "
                           "Put in shadow and Turn off apply at once, with an Undo: they only stop new runs. Change shows what it may cost first. "
                           "On GitLab and Azure DevOps they stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing.", "docs/follow-ups.md"))
-    tiles = two(waits("Delivered, 30 days", "#1308", "Merged, first pass and paid per merged change show here once outcomes land. How many ran and what they cost is under History.", "p-wa1-delivered"),
+    tiles = two(wcard("Delivered, 30 days", props([("Merged", "18, 3 closed unmerged, 2 open"), ("First pass", "78%, 14 of 18 merged"), ("Merged with no touch", "13 of 18 merged: no person in any of its runs"), ("Reverted", "0 of 18 merged"), ("Completed, no change", "3 of 41 completed runs"),
+                                                 ("Paid, each merged", "$1.16, every run on it"), ("Paid, all its runs", "$24.80, 41 runs"), ("On plans, all its runs", "$9.40 at list price, not paid")]) + note("Of the 23 pull requests its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation."), id_="p-wa1-delivered", end='<a class="link" href="#">The runs behind them</a>'),
                 waits("What its jobs hold", "#1311 and #1320", "Which keys a job holds and until when, and what its agent guarantees, show here once those land. What its jobs get is under History.", "p-wa1-hold"))
     page = auto_head("Overview") + cols2(you + chain + applies, follow + merging) + tiles
 
@@ -438,7 +439,7 @@ def states_part(states):
 def merging_part():
     grant = wcard("Its merge grant", props([("Mode", badge("held", "In shadow")), ("Covers", "runs its label starts"), ("Paths", code("docs/**") + " " + code("src/export/**")),
                                             ("At most", "10 files and 300 lines"), ("Manifests and lockfiles", "never: on the floor"), ("Merges with", "the repository's default, squash"),
-                                            ("Waits for checks", "up to 120 minutes"), ("A second agent's review", "the skill review, on a model from strong with no packages, up to $0.30")]) +
+                                            ("Waits for checks", "up to 120 minutes"), ("A second agent's review", "the skill review, on a model from its pool with no packages, up to $0.30")]) +
                   acts(btn("Turn shadow off", "danger", ""), btn("Change the grant", "", "edit")) + note("The worker merges, never the job: each condition is checked at the pull request's exact head commit."),
                   id_="p-wa1-grant", help_=("A merge grant", "A person's permission for the worker to merge this automation's pull requests, under conditions it checks itself. In shadow it records what it would do and merges nothing. No tool and no agent token can write or widen one.", "docs/merge-grant.md"))
     dec = wcard("Its decisions", stats([("Would merge", "10", "in shadow"), ("You agreed", "8", "of the 9 you decided", "ok"), ("Left to you", "14", "with the reason named"), ("Waiting", "1", "for its checks")]) +
@@ -746,7 +747,7 @@ def chain_body():
     # Only Review and Repair are this form's to switch; the others say what sets them.
     chain = "".join(f'<li class="ae-st{" ae-st--off" if on is False else ""}">{switch(n, on) if on is not None else ic(g)}<span><b>{n}</b><small>{d}</small></span></li>'
                     for g, n, d, on in [("flag", "Plan", "not set: a goal on New task splits into tasks, and each starts here", None), ("bolt", "Build", "the skill fix, always", None), ("done", "Checks", "the repository's own CI", None),
-                                        ("eye", "Review", "after the checks: the skill review, on a model from strong, $0.30 at most", True), ("rerun", "Repair", "not set: it would go on in its session, and billing's keys rule one out", False), ("pr", "Land", "a person merges; a merge grant is on its Merging tab", None)])
+                                        ("eye", "Review", "after the checks: the skill review, on a model from its pool, $0.30 at most", True), ("rerun", "Repair", "not set: it would go on in its session, and billing's keys rule one out", False), ("pr", "Land", "a person merges; a merge grant is on its Merging tab", None)])
     return f'<ul class="ae-sts">{chain}</ul>' + props([("Reviewed by", inp("review", "The review's skill") + why("a skill of the default branch, never the change's own")), ("A review at most", short("$0.30", "A review at most") + why("it carries this automation's model, venue and time limits; no packages, no keys, no forge token")),
                                                         ("Rounds a task", inp("3", "Rounds a task", "number") + why("1 to 5, for checks, conflicts and findings together. Then you say how the task ends"))])
 
@@ -789,7 +790,7 @@ def new_parts(ids=True, opened=False):
     return [
         ("p-wae-name", "edit", "Called", "Fix refund issues, on as soon as it is saved", name_body, ""),
         ("p-wae-start", "tag", "Starts when", f"an issue gets {code('pi:fix-refund')}, {EVERYWHERE}", start_body, START_HELP),
-        ("p-wae-runs", "bolt", "Runs", "billing's skill fix, on a model from strong, in podman on build3", runs_body, ""),
+        ("p-wae-runs", "bolt", "Runs", "billing's skill fix, on a model from its pool, in podman on build3", runs_body, ""),
         ("p-wae-limits", "spend", "Limits", "$3.00 a run on OpenRouter, $30.00 at list price on a plan, 60 turns", limits_body, NOLIMIT_HELP),
         ("p-wae-chain", "chain", "Its chain", "a review after the checks, $0.30 at most. You merge", chain_body, CHAIN_HELP),
         ("p-wae-council", "fleet", "When it asks", "it waits up to 4 hours for an answer, and billing's council looks first", council_body, ""),
@@ -816,7 +817,7 @@ def edit_parts():
     return [
         p("", "edit", "Called", "Fix frontend issues", props([("Name", inp("Fix frontend issues", "Name"))])),
         p("", "tag", "Starts when", f"an issue gets {code('pi:frontend')}, {EVERYWHERE}", props([("Labels, any of", inp("pi:frontend", "Labels"))])),
-        p("", "bolt", "Runs", "the skill frontend-fix, on a model from strong, on mini1 and mini2", props([("Skill", inp("frontend-fix", "Skill"))]) + weights_table()),
+        p("", "bolt", "Runs", "the skill frontend-fix, on a model from its pool, on mini1 and mini2", props([("Skill", inp("frontend-fix", "Skill"))]) + weights_table()),
         p("p-wae-turns", "spend", "Limits", "$5.00 a run on OpenRouter, $20.00 at list price on a plan, no limit on turns", props([
             ("Dollars a run, on OpenRouter", limit("Dollars a run", "$5.00")), ("List price a run, on a plan", limit("List price a run", "$20.00")), ("Turns a run", limit("Turns a run", "", none=True, small="was 60"))]), open_=True, changed=True),
         p("", "chain", "Its chain", "a review after the checks, $0.30 at most. You merge", props([("Reviewed by", inp("review", "The review's skill"))])),
@@ -905,7 +906,7 @@ def autoedit_page():
   {fold("Its lines in the file", yaml_block(f'<span class="ae-add">{json_html(ENTRY_NEW, "+")}</span>', "Lines added to triggers.json"), sub="1 entry")}
   <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Save automation", "primary", "done", sm=False)}</div>
 </aside>"""
-    tiles = two(waits("May reach", "#1416", "Hosts for this automation alone show here once that lands. Until then its jobs reach everyone's list, under Fleet > Network.", "p-wae-reach"),
+    tiles = two(wcard("May reach", say("Its jobs reach everyone's list and its project's. Save it first; hosts for this automation alone are added on its Edit tab or on Fleet > Network.") + acts(btn("Open Fleet > Network", "ghost", "chev-r")), id_="p-wae-reach"),
                 wcard("Machine labels", say("Its jobs run on any machine that runs its venue. To keep them to some machines, save it, then name the labels a machine must hold on its Edit tab, under Image, skills folder, locks, labels.") + say("Held now: gpu (mini2), arch:arm64 (mini1, mini2)."), id_="p-wae-labels"))
     page = (head("New automation", "Say it in a sentence or fill it in; you see the change before it is saved.") +
             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{sentence}{form}</div><div class="wf-stack">{preview}</div></div>' + tiles)
@@ -950,7 +951,7 @@ CSS12 = """
 # Issue #1359: the page this card draws, in the console.
 B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310, "
         "Review among them from a review of its own (`run.review`) or its grant's, reviewed, rejected and the same findings twice. Not yet in the console: "
-        "Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
+        "What its jobs hold (#1311, #1320), a tile that names its issues. Delivered beside what it paid by #1308. "
         "Its Edit tab is WorkAutomationEdit's.")
 # Issue #1359 row 4: the History tab, in the console.
 B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it, "
@@ -959,7 +960,7 @@ B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and d
 # Issue #1359 rows 5 and 6: New automation and the Edit tab, in the console, the watch and learning forms with them.
 B12E = ("**Built (#1359)**, at `/automation/triggers/new`, each kind at its `?starts=`, and `/automation/triggers/<row>/edit`, light and dark. "
         "The watch form also changes a source at `?starts=watch&source=<id>` and a watch rule on its own Edit tab, and the learning form changes one at `?starts=learning&dispatcher=<id>`: that page is titled Change and its name, with no sentence, and a source's and a rule's form has its Delete. "
-        "Its chain's review of its own (`run.review`) by #1310. Machine labels by #1321: Only on a machine with, on the Edit tab beside the locks, and the labels live machines hold on New automation. Not yet in the console: May reach (#1416), a tile that names it. "
+        "Its chain's review of its own (`run.review`) by #1310. Machine labels by #1321: Only on a machine with, on the Edit tab beside the locks, and the labels live machines hold on New automation. May reach by #1416: on the Edit tab, the hosts of this automation alone, each with Take off, and a box to allow more; on New automation, where to add them once it is saved. "
         "Drawn otherwise than here: Its chain, Follow-ups, When it asks and the image, skills folder, how long it waits for an answer and its locks are parts after the bar, each its own preview, and a Confirm of one reloads the tab, which says so; "
         "in Its chain, Repair is changed under Follow-ups and has no switch of its own, and under a merge grant the review reads only, set on the Merging tab; "
         "Starts when reads on the Edit tab, since another start is a new automation; the model's way is a list; on New, an empty list-price box is no limit, so it has no No limit of its own; "
@@ -992,7 +993,7 @@ README12 = {
         "- **Follow-ups** (#1309): as built, with the longer definition behind its ?. Put in shadow and Turn off apply at once, with an Undo, for they only stop new runs.\n"
         "- **Merging tab**: today's grant and its facts, the gate's decisions against yours, Stop all merging, the floor and the branch rules it stands on, both folded. After a press: the danger preview of Turn shadow off with the change to the file and what doctor says of each worker's merge identity; the banner that names who stopped merging, with Resume merging. A branch that asks for a code owner's review is not ready as a whole (`branch-not-ready`): every pull request is left to a person, not only those in one folder.\n"
         "- **On a schedule's page**: the banner when machines disagree on the triggers file, the machine that differs named, and Copy the triggers file with its preview; the same for a time zone; a schedule no machine serves; one another machine serves.\n"
-        "- **Delivered** and **What its jobs hold** come last: tiles that name the issues whose data they need (#1308, #1311, #1320). **Classes, by what a change touches** waits for #1315 on the Merging tab; WorkMerging draws it.",
+        "- **Delivered, 30 days** (#1308): what its runs merged, first pass, no touch, reverted and no change beside what they paid, plan use apart, with the way to the runs behind them on Outcomes. **What its jobs hold** comes last: a tile that names the issues whose data it needs (#1311, #1320). **Classes, by what a change touches** waits for #1315 on the Merging tab; WorkMerging draws it.",
         ["p-wa1-you", "p-wa1-chain", "p-wa1-applies", "p-wa1-follow", "p-wa1-merge", "p-wa1-delivered", "p-wa1-hold", "p-wa1-tasks", "p-wa1-grant", "p-wa1-decisions", "p-wa1-stop", "p-wa1-branch", "p-wa1-floor", "p-wa1-classes", "p-wa1-off",
          "p-wa1-applies-held", "p-wa1-applies-refused", "p-wa1-applies-unread", "p-wa1-unset", "p-wa1-unset-folder", "p-wa1-grant-on", "p-wa1-stopped", "p-wa1-branch-unready", "p-wa1-held", "p-wa1-unserved", "p-wa1-viewer", "p-wa1-agent", "p-wa1-states"],
         "The automation's entry in the triggers file with the deployment's defaults; the requests that wait from its tasks and on it; its work records and their counts (#1309); the bounds the worker checks, as one ordered list (the queue, pause windows, scoped limits, models, room on a machine, gates, venues, images, branch rules, tokens, jobs, dollars); the merge grant, its journal and the stop every worker reads; the default branch's rules; doctor's merge identity per machine; each machine's triggers file fingerprint and time zone, and which machine serves a schedule's folder.",
@@ -1037,7 +1038,7 @@ README12 = {
         "The Assistant's draft of the fields, each forge's action words and which forges are set up, the skills a repository declares (#1355), the pools with their weights, the venues blessed here, each machine's loads, the triggers file writer with its refusals and its digest of the entry the page drew, the preview's count of jobs in line it would refuse, the audit log.",
         "It starts from a sentence, since that is what a person has, and ends with the change in words, since that is what they confirm; the file's own lines are one press further. One form draws one kind, so it never shows a field that does not apply.\n\n"
         "**Who sees what.** A person sets every field. The Assistant and an agent token may propose the skill, venue, model, turns and the four run options; a person confirms, and anything else is refused as a person's. A viewer has the tab as **Settings**: Every field and Who and what it trusts, with their values and nothing to change.\n\n"
-        "**Added on 15 Dec**, from the carry-over list: editing one you have, changing what its jobs get, every kind and its fields, run fields and file-only settings, the trust model, a model a sign-in does not offer, learning and watch as forms, agent tokens, image, skills folder and pool weights (#1293); name and the switch; No limit (#1456). May reach waits for #1416, a tile. Machine labels are a card of their own (#1321). Applying a starter has its own page, drawn with the starters.\n\n"
+        "**Added on 15 Dec**, from the carry-over list: editing one you have, changing what its jobs get, every kind and its fields, run fields and file-only settings, the trust model, a model a sign-in does not offer, learning and watch as forms, agent tokens, image, skills folder and pool weights (#1293); name and the switch; No limit (#1456). May reach by #1416, a card of its own on the Edit tab. Machine labels are a card of their own (#1321). Applying a starter has its own page, drawn with the starters.\n\n"
         "**Where a newer decision changed the old words.** The old editor sent a person to the file for the job limit, models, servers and more; all of them are controls here (#1293). It named turns *a turn budget* with a number always; a person may now choose No limit (#1456). The form had a Repository box on a label rule and a count of runs at a time; the file has neither.", B12E),
 }
 

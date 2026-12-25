@@ -29,7 +29,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
-import { readJournal, removeJournal, writeJournal } from "./machine-journal.mjs";
+import { nameInUseAgain, readJournal, removeJournal, writeJournal, writeRenamed } from "./machine-journal.mjs";
 import { moveClaims } from "./machine-claims.mjs";
 import { AGAIN_MS, claimName, clearNameKeys, emptyName, freeName, hostChangingKey, moveJobs, nameInUse } from "./machine-names.mjs";
 import { carryFinished } from "./machine-queue.mjs";
@@ -238,6 +238,8 @@ export async function finishRenameOnce({ dir, redis, open, fs, again, dropClaims
 	if (!(await emptyName(redis, journal.from, { open, settle, ...(again ? { again } : {}) }))) return false;
 	await clearNameKeys(redis, journal.from, { to: journal.to });
 	if (!(await dropClaims(journal.from))) return false;
+	await writeRenamed(redis, { from: journal.from, to: journal.to, at: Date.now() });
+	await nameInUseAgain(redis, journal.to);
 	await afterwards(journal);
 	removeJournal(dir, { fs });
 	if (journal.token) await freeName(redis, journal.to, journal.token);

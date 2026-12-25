@@ -440,7 +440,7 @@ test("Network gives an operator the hosts and everyone else how many, in the pag
   const net = (role, data) => projectNetwork(view(fixture(), { role }, { projectNetwork: data }));
   assert.equal(fact(net("operator", got(true)), "Allows"), "api.stripe.com");
   assert.equal(fact(net("viewer", got(false)), "Allows"), "1 host");
-  assert.equal(fact(net("viewer", got(false)), "Refused, last 7 days"), "12 requests, to 2 hosts");
+  assert.equal(fact(net("viewer", got(false)), "Refused in 7 days"), "12 requests to 2 hosts");
 });
 
 test("a viewer's load is given how many hosts, and never one by name", async () => {
@@ -454,13 +454,13 @@ test("a viewer's load is given how many hosts, and never one by name", async () 
 
 test("a refusal nobody read, or that no machine records, is never said as none refused", () => {
   const net = (refused, projects = { projects: [{ id: "billing" }] }) => projectNetwork(view(fixture(), {}, { projectNetwork: projectNetworkOf({ id: "billing", projects, refused }) }));
-  assert.equal(fact(net(null), "Refused, last 7 days"), "not known");
-  assert.equal(fact(net({ counts: { read: "unreadable" } }), "Refused, last 7 days"), "not known");
+  assert.equal(fact(net(null), "Refused in 7 days"), "not known");
+  assert.equal(fact(net({ counts: { read: "unreadable" } }), "Refused in 7 days"), "not known");
   assert.equal(fact(net(REFUSED, null), "Allows"), "not known");
-  assert.match(words(net({ ...REFUSED, rows: [], counts: { ...REFUSED.counts, recorded: "none" } })), /Refused, last 7 days not known .*No machine records what its proxy refuses/);
-  assert.equal(fact(net({ ...REFUSED, rows: [], counts: { ...REFUSED.counts, recorded: "some" } }), "Refused, last 7 days"), "none on record");
-  assert.equal(fact(net({ ...REFUSED, rows: [] }), "Refused, last 7 days"), "nothing");
-  assert.match(fact(net({ ...REFUSED, more: 3 }), "Refused, last 7 days"), /^at least 12 requests/);
+  assert.match(words(net({ ...REFUSED, rows: [], counts: { ...REFUSED.counts, recorded: "none" } })), /Refused in 7 days not known .*No machine records what its proxy refuses/);
+  assert.equal(fact(net({ ...REFUSED, rows: [], counts: { ...REFUSED.counts, recorded: "some" } }), "Refused in 7 days"), "none on record");
+  assert.equal(fact(net({ ...REFUSED, rows: [] }), "Refused in 7 days"), "nothing");
+  assert.match(fact(net({ ...REFUSED, more: 3 }), "Refused in 7 days"), /^at least 12 requests/);
 });
 
 // ---- who reads what ----------------------------------------------------------------------------------------------------------
@@ -581,7 +581,7 @@ test("each read that failed costs its own panel, which says so, and none of them
   assert.match(said("health"), /not known/);
   assert.match(said("size"), /not known: its settings could not be read/);
   assert.match(said("loads"), /could not be read/);
-  assert.match(said("network"), /Allows not known Blocks not known Refused, last 7 days not known/);
+  assert.match(said("network"), /Allows not known Blocks not known Refused in 7 days not known/);
   assert.match(said("settled"), /could not be read/);
   assert.match(said("bundle"), /is unknown/);
   assert.match(said("limits"), /are not known/);

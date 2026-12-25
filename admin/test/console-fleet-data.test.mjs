@@ -9,19 +9,20 @@ const AT = Date.UTC(2026, 9, 28, 12);
 test("host and venue queries are strict closed routes and round trip without echoing rejected values", () => {
   assert.equal(PAGES.host.path, "/fleet/host");
   assert.equal(PAGES.host.live, true);
-  assert.equal(PAGES.venue.path, "/fleet/venue");
-  assert.equal(PAGES.venue.live, false);
-  for (const [page, name] of [["host", "build3"], ["venue", "openshell-bind"]]) {
+  assert.equal(PAGES.venues.path, "/fleet/venues");
+  assert.equal(PAGES.venues.live, false);
+  for (const [page, name] of [["host", "build3"], ["venues", "openshell-bind"]]) {
     const result = parsePageQuery(page, new URLSearchParams({ name }));
     assert.deepEqual(result.query, { name });
     assert.equal(pageQueryString(page, result.query), `name=${name}`);
-    for (const query of ["", "name=", `name=${name}&name=${name}`, `name=${name}&extra=1`, "name=%3Ccanary-secret%3E"]) {
+    for (const query of [...(page === "host" ? ["", "name="] : []), `name=${name}&name=${name}`, `name=${name}&extra=1`, "name=%3Ccanary-secret%3E"]) {
       const refusal = parsePageQuery(page, new URLSearchParams(query)).refusal;
       assert.ok(refusal, `${page}: ${query}`);
       assert.ok(!refusal.includes("canary-secret"));
     }
   }
-  assert.ok(parsePageQuery("venue", new URLSearchParams("name=new-venue")).refusal);
+  for (const none of ["", "name="]) assert.deepEqual(parsePageQuery("venues", new URLSearchParams(none)).query, {}, "with no name the view compares them all");
+  assert.ok(parsePageQuery("venues", new URLSearchParams("name=new-venue")).refusal);
 });
 
 test("Fleet asks for waiting jobs and rechecks the kill-switch plan on every load without carrying connection credentials", async () => {
@@ -50,7 +51,7 @@ test("host history is filtered, host capacity is requested once initially and om
   assert.ok(initial.hostCapacity);
   assert.equal(live.hostCapacity, undefined);
   const panels = await pagePanels("host", { query: { name: "build3" }, data: live, session: { role: "viewer" } });
-  assert.ok(!panels.some((panel) => panel.id === "p-hostcap"));
+  assert.ok(!panels.some((panel) => panel.id === "p-who-week"));
 });
 
 test("the two-Valkey resume command strips userinfo, query and fragment and shell-quotes its argument", () => {
@@ -69,23 +70,28 @@ test("the pause preview names queues and says which work keeps running and which
   assert.match(lines, /3 running jobs keep running/);
   assert.match(lines, /7 delayed jobs and 1 held job waits until a resume/);
   assert.match(lines, /Audited as fleet-pause/);
-  assert.doesNotMatch(lines, /Undo:/, "the bar draws the undo line, once");
+  assert.doesNotMatch(lines, /Undo:/, "the confirm draws the undo line, once");
 });
 
 
 test("host title names the selected host and its live headline updates published facts", async () => {
   const query = { name: "build3" };
-  const ctx = { query, session: { role: "viewer" }, data: { now: AT, host: { name: "build3", version: "4.3.1", concurrency: "3", jobsMore: 0, jobs: [{ id: "gh-a" }], staleMs: 2000, backends: { blessed: ["local", "podman"], default: "local" } }, snapshot: {} } };
+  const ctx = { query, session: { role: "viewer" }, data: { now: AT, host: { name: "build3", version: "4.3.1", concurrency: "3", jobsMore: 0, jobs: [{ id: "gh-a" }], staleMs: 2000, ttlAgeMs: 2000, backends: { blessed: ["local", "podman"], default: "local" } }, snapshot: {} } };
   const page = await renderPage("host", ctx);
   assert.match(String(page.html), /<h1>build3<\/h1>/);
   assert.match(String(page.html), /<nav class="wf-crumbs" aria-label="Where you are"><span>System<\/span> <span aria-hidden="true">\/<\/span> <a href="\/fleet">Fleet<\/a> <span aria-hidden="true">\/<\/span> <span aria-current="page">build3<\/span><\/nav>/, "its crumbs lead back to Fleet");
   let panels = await pagePanels("host", ctx);
-  assert.match(panels.find((p) => p.id === "p-headline").html, /local \(default\), podman · worker 4.3.1 · 1 of 3 slots taken/);
+  assert.match(panels.find((p) => p.id === "p-headline").html, /local, podman · pi-dispatch 4\.3\.1/);
+  // Issue #1361: its slots are the Room card's, live as the headline is.
+  const room = () => panels.find((p) => p.id === "p-who-room").html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(room(), /Slots 1 of 3 taken/);
   ctx.data.host.jobs.push({ id: "gh-b" });
+  ctx.data.host.version = "5.8.1";
   ctx.data.live = true;
   panels = await pagePanels("host", ctx);
-  assert.match(panels.find((p) => p.id === "p-headline").html, /2 of 3 slots taken/);
-  assert.ok(!panels.some((p) => p.id === "p-hostcap"));
+  assert.match(panels.find((p) => p.id === "p-headline").html, /pi-dispatch 5\.8\.1/);
+  assert.match(room(), /Slots 2 of 3 taken/);
+  assert.ok(!panels.some((p) => p.id === "p-who-week"));
 });
 
 test("pause preview reports a truncated held count as a floor and an unread held count as unknown", async () => {
@@ -105,19 +111,23 @@ test("a two-Valkey resume refusal renders a copy control in its preview without 
   assert.match(response.body.html, /Nothing was changed/);
   for (const role of ["viewer", "operator"]) {
     const panels = await pagePanels("fleet", { session: { role }, data: { now: AT, snapshot: { queueCounts: [] }, killSwitch: { disagreement: "Two Valkeys", resumeArgv } } });
-    assert.equal(panels.find((p) => p.id === "p-fleetbar").html.includes("data-copy"), role === "operator");
+    assert.equal(panels.find((p) => p.id === "p-wf-state").html.includes("data-copy"), role === "operator");
+    const jobs = await pagePanels("jobs", { session: { role }, data: { now: AT, snapshot: { queueCounts: [] }, killSwitch: { disagreement: "Two Valkeys", resumeArgv } } });
+    assert.equal(jobs.find((p) => p.id === "p-wj-pause").html.includes("data-copy"), role === "operator");
   }
 });
 
 
-test("a host headline never turns a missing overflow count or unreadable inventory into an exact occupied count", async () => {
+test("a machine's Room never turns a missing overflow count or unreadable inventory into an exact occupied count", async () => {
   for (const [inventory, expected] of [
-    [{ jobs: [{ id: "gh-a" }], jobsMore: null }, /at least 1 occupied slot listed; total not known/],
-    [{ jobs: [{ id: "gh-a" }], jobsMore: undefined }, /at least 1 occupied slot listed; total not known/],
-    [{ jobs: null, jobsMore: 0, jobsUnreadable: true }, /occupied slots not known/],
-    [{ jobs: [{ id: "gh-a" }], jobsMore: 2 }, /3 of 4 slots taken/],
+    [{ jobs: [{ id: "gh-a" }], jobsMore: null }, /how many are free is not known: its list of jobs was not published whole\. At least 1 taken/],
+    [{ jobs: [{ id: "gh-a" }], jobsMore: undefined }, /At least 1 taken/],
+    [{ jobs: null, jobsMore: 0, jobsUnreadable: true }, /how many are free is not known/],
+    [{ jobs: [{ id: "gh-a" }], jobsMore: 2 }, /At least 1 taken/],
   ]) {
-    const panels = await pagePanels("host", { query: { name: "build3" }, session: { role: "viewer" }, data: { now: AT, host: { name: "build3", concurrency: "4", staleMs: 1000, ...inventory }, snapshot: {} } });
-    assert.match(panels.find((p) => p.id === "p-headline").html, expected);
+    const panels = await pagePanels("host", { query: { name: "build3" }, session: { role: "viewer" }, data: { now: AT, host: { name: "build3", concurrency: "4", staleMs: 1000, ttlAgeMs: 1000, ...inventory }, snapshot: {} } });
+    const room = panels.find((p) => p.id === "p-who-room").html;
+    assert.match(room, expected);
+    assert.doesNotMatch(room, /\d of 4/);
   }
 });

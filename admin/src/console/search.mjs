@@ -10,6 +10,7 @@
  * opened would say what it holds. A project's own name is no agent's to read (`agent-read.mjs` leaves it out of its copy), so an agent's
  * words find a project by its id alone: opened by its name, the redirect would confirm a guess of it.
  */
+import { BACKEND_NAMES } from "@edgehero/pi-dispatch/backends";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { cardItems } from "./task-board.mjs";
 import { parseRunFilter } from "../run-filter.mjs";
@@ -84,6 +85,17 @@ function projectOf(snapshot, words, byNames) {
 /** Whether the runs page's own search takes these words (`run-filter.mjs`): a link to it is drawn only then, never one it would refuse. */
 export const runsTake = (words) => parseRunFilter({ q: words }).filter?.q === words;
 
+/** Issue #1361: the words that name one of Fleet's views whole. */
+const FLEET_VIEWS = Object.freeze({ fleet: "fleet", machines: "fleet", jobs: "jobs", queues: "jobs", locks: "locks", network: "network", venues: "venues" });
+/** The machine, the venue or the view of Fleet that `words` name whole, as a page and its query, or null. */
+function fleetPlaceOf(snapshot, words) {
+  const name = folded(words);
+  const machine = (Array.isArray(snapshot?.hostBudgets) ? snapshot.hostBudgets : []).find((h) => typeof h?.name === "string" && folded(h.name) === name);
+  if (machine) return { page: "host", query: { name: machine.name } };
+  if (BACKEND_NAMES.includes(name)) return { page: "venues", query: { name } };
+  return Object.hasOwn(FLEET_VIEWS, name) ? { page: FLEET_VIEWS[name], query: {} } : null;
+}
+
 /**
  * Where `words` lead, `{ page, query }` for `pageHref`: the run of that id, the project of that id or name, the task that alone has that number, else
  * Tasks as a list, filtered by them. A number is a task's before it is a run's. What could not be read finds nothing and stops nothing: Tasks
@@ -109,5 +121,9 @@ export async function resolveSearch(fleet, words, role = null) {
   if (tasks.length === 1 && snapshot.work.read === "whole") return { page: "task", query: { item: tasks[0].item } };
   if (tasks.length === 0 && run !== null) return run;
   if (tasks.length === 0 && project !== undefined) return { page: "project-home", query: { id: project } };
+  if (tasks.length === 0) {
+    const place = fleetPlaceOf(snapshot, words);
+    if (place !== null) return place;
+  }
   return { page: "tasks", query: { view: "list", q: words } };
 }

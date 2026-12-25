@@ -4,76 +4,51 @@ import { FLEET_DRAW } from "./helpers/fleet-goldens.mjs";
 import { cardDocument } from "./helpers/card-structure.mjs";
 
 // Read production-rendered HTML, not PAGE_LAYOUT source. A panel can exist and still be in the wrong column.
-const column = (node) => node.ancestors.findLast((parent) => parent.classes.includes("cols"));
-const stackIn = (node, cols) => node.ancestors.find((parent) => parent.ancestors.at(-1) === cols);
 const panel = (doc, id) => { const node = doc.byId.get(id); assert.ok(node, `${id} rendered`); return node; };
 
-test("Fleet keeps the active table and venue comparison full width around its wide sidebar layout", async () => {
-  const doc = cardDocument(await FLEET_DRAW["fleet-running.operator"]());
-  const bar = panel(doc, "p-fleetbar");
-  const active = panel(doc, "p-active");
-  const venues = panel(doc, "p-venues");
-  assert.equal(column(bar), undefined);
-  assert.equal(column(active), undefined, "running jobs need the full-width table from FleetScreen");
-  assert.equal(column(venues), undefined, "the venue feature/declaration comparison spans the page");
-  const queues = panel(doc, "p-queues");
-  const cols = column(queues);
-  assert.ok(cols?.classes.includes("cols--wide-side"), "the card uses its wide sidebar proportions");
-  assert.ok(bar.start < active.start && active.end < cols.start && cols.end < venues.start);
-  const main = stackIn(queues, cols);
-  for (const id of ["p-held", "p-failed", "p-delayed", "p-schedules"]) assert.equal(stackIn(panel(doc, id), cols), main, `${id} belongs beside hosts, not below the whole page`);
-  const side = stackIn(panel(doc, "p-hosts"), cols);
-  assert.notEqual(side, main);
-  assert.equal(stackIn(panel(doc, "p-doctor"), cols), side);
-});
-
-test("Venue declares first, serves beside it, and compares all four venues below both columns", async () => {
-  const doc = cardDocument(await FLEET_DRAW["venue-openshell.operator"]());
-  const properties = panel(doc, "p-venue-props");
-  const serves = panel(doc, "p-venue-serves");
-  const compare = panel(doc, "p-venue-compare");
-  const cols = column(properties);
-  assert.ok(cols, "properties stand in the main column");
-  assert.equal(column(serves), cols);
-  assert.notEqual(stackIn(properties, cols), stackIn(serves, cols), "serving features stay in the side column");
-  assert.ok(properties.start < serves.start, "the property table leads the document's main content");
-  assert.equal(column(compare), undefined, "four venue columns cannot be squeezed into the main column");
-  assert.ok(cols.end < compare.start);
-});
-
-test("Host state leads the wide jobs/budget/history column and the registry/doctor sidebar", async () => {
-  const doc = cardDocument(await FLEET_DRAW["host-stale.operator"]());
-  const state = panel(doc, "p-hoststate");
-  const jobs = panel(doc, "p-hostjobs");
-  const cols = column(jobs);
-  assert.ok(cols?.classes.includes("cols--wide-side"));
-  assert.equal(column(state), undefined);
-  assert.ok(state.end < cols.start);
-  const main = stackIn(jobs, cols);
-  for (const id of ["p-hostsandboxes", "p-hostbudget", "p-hostcap"]) assert.equal(stackIn(panel(doc, id), cols), main);
-  const side = stackIn(panel(doc, "p-hostrow"), cols);
-  assert.notEqual(side, main);
-  assert.equal(stackIn(panel(doc, "p-hostdoctor"), cols), side);
+test("a machine's page: what is wrong now leads the wide column with its jobs, disk, venues and sandboxes; its room, week, versions and doctor stand beside it", async () => {
+  const doc = cardDocument(await FLEET_DRAW["host-fresh.operator"]());
+  const main = ["p-who-now", "p-who-jobs", "p-wdk-now", "p-who-venues", "p-who-kept"], side = ["p-who-room", "p-who-week", "p-who-labels", "p-who-doctor"];
+  const parent = (id) => panel(doc, id).ancestors.at(-1);
+  for (const ids of [main, side]) {
+    assert.equal(new Set(ids.map((id) => parent(id).start)).size, 1, `${ids.join(", ")}: one column`);
+    const at = ids.map((id) => panel(doc, id).start);
+    assert.deepEqual(at, [...at].sort((a, b) => a - b), ids.join(", "));
+  }
+  assert.notEqual(parent(main[0]).start, parent(side[0]).start);
+  assert.ok(panel(doc, main[0]).start < panel(doc, side[0]).start, "on a phone what is wrong comes first");
 });
 
 test("the same card layouts retain their facts and fixes for viewers without mutation or command controls", async () => {
-  for (const key of ["fleet-running.viewer", "host-fresh.viewer", "venue-openshell.viewer"]) {
+  for (const key of ["fleet-running.viewer", "jobs-running.viewer", "locks-one.viewer", "host-fresh.viewer", "venues-openshell.viewer"]) {
     const doc = cardDocument(await FLEET_DRAW[key]());
     assert.equal(doc.nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false, `${key}: no mutation form`);
     assert.equal(doc.nodes.some((node) => Object.hasOwn(node.attrs, "data-copy")), false, `${key}: no operator command copy control`);
-    assert.ok(doc.byId.has(key.startsWith("fleet") ? "p-venues" : key.startsWith("host") ? "p-hostdoctor" : "p-venue-props"), `${key}: facts remain visible`);
+    assert.ok(doc.byId.has({ fleet: "p-wf-machines", jobs: "p-wj-queues", locks: "p-wlk-list", host: "p-who-doctor", venues: "p-wvn-one" }[key.split("-")[0]]), `${key}: facts remain visible`);
   }
 });
 
-test("venue navigation and description belong to the page's head, and a read-only operator gets no mutation form", async () => {
-  const venue = cardDocument(await FLEET_DRAW["venue-openshell.operator"]());
-  const switcher = venue.nodes.find((node) => node.attrs["aria-label"] === "Venues" && node.classes.includes("seg"));
-  assert.ok(switcher, "the four venues have a segmented switch");
-  assert.ok(switcher.ancestors.some((node) => node.classes.includes("wf-head")), "the switch leads the page, not an unrelated side card");
-  assert.equal(venue.descendants(switcher).filter((node) => node.tag === "a").length, 4);
-  assert.equal(venue.descendants(switcher).filter((node) => node.attrs["aria-current"] === "page").length, 1);
-  const title = switcher.ancestors.find((node) => node.classes.includes("wf-head"));
-  assert.match(venue.within(title), /OpenShell sandbox/);
-  const readOnly = cardDocument(await FLEET_DRAW["fleet-read-only.operator"]());
-  assert.equal(readOnly.nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false);
+test("a read-only console draws Fleet's pages for an operator with no form", async () => {
+  for (const key of ["fleet-read-only.operator", "jobs-read-only.operator", "host-read-only.operator", "host-settings-read-only.operator", "host-retire-read-only.operator", "upgrade-read-only.operator"]) assert.equal(cardDocument(await FLEET_DRAW[key]()).nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false, key);
+});
+
+// Issue #1361: the four pages' panels in the order the cards draw them, one under the other, each head's tabs naming the page.
+test("Fleet's pages draw their panels in the cards' order, under the tab of the page they are", async () => {
+  const orders = {
+    "fleet-states.operator": ["Machines", ["p-wf-state", "p-wf-filter", "p-wf-machines", "p-wf-line"]],
+    "jobs-part-paused.operator": ["Jobs", ["p-wj-state", "p-wj-active", "p-wj-queues", "p-wj-held", "p-wj-failed", "p-wj-pause", "p-wj-sched"]],
+    "locks-one.operator": ["Locks", ["p-wlk-list", "p-wlk-line", "p-wlk-held", "p-wlk-how"]],
+    "host-settings.operator": ["Settings", ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-terminal", "p-wdk-alone", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image", "p-whs-images", "p-whs-valkey", "p-whs-console"]],
+    "host-retire.operator": ["Settings", ["p-whr-bound", "p-whr-gone", "p-whr-steps", "p-whr-rename"]],
+    "host-add-joined.operator": ["Machines", ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks"]],
+    "upgrade-stopped.operator": ["Machines", ["p-wup-order", "p-wup-after", "p-wup-what", "p-wup-back"]],
+    "venues.operator": ["Venues", ["p-wvn-list", "p-wvn-compare", "p-wvn-one", "p-wvn-serves", "p-wvn-floors", "p-wvn-gateway"]],
+  };
+  for (const [key, [tab, ids]] of Object.entries(orders)) {
+    const doc = cardDocument(await FLEET_DRAW[key]());
+    const at = ids.map((id) => panel(doc, id).start);
+    assert.deepEqual(at, [...at].sort((a, b) => a - b), `${key}: ${ids.join(", ")}`);
+    const current = doc.nodes.filter((node) => node.tag === "a" && node.attrs["aria-current"] === "page").map((node) => doc.within(node).replace(/<[^>]*>/g, "").trim());
+    assert.ok(current.includes(tab), `${key}: ${tab} is the open tab (${current.join(", ")})`);
+  }
 });

@@ -1,0 +1,1271 @@
+{
+  "card": "WorkHost",
+  "pr": 1361,
+  "words": "63e37652266f069f2dcd6f26047df749aa1edfa7e03f4e4fe92726e6b4f55fe3",
+  "elements": [
+    {
+      "el": "p-who-now",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "1 slot held by a job that ended"
+      ]
+    },
+    {
+      "el": "p-who-jobs",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Jobs on build3",
+        "Working",
+        "Not seen to stop",
+        "In line"
+      ]
+    },
+    {
+      "el": "p-who-room",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "promised of 24 GiB"
+      ]
+    },
+    {
+      "el": "p-who-week",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-room.mjs#hostWeek",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "In use on average",
+        "no history"
+      ]
+    },
+    {
+      "el": "p-wdk-now",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "96 GB free",
+        "pi-dispatch may remove"
+      ]
+    },
+    {
+      "el": "p-who-venues",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostVenues",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "nonRoot=enforced",
+        "allowed, the default"
+      ]
+    },
+    {
+      "el": "p-who-kept",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostKept",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Kept until",
+        "pinned, until"
+      ]
+    },
+    {
+      "el": "p-who-labels",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostLabels",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Labels and versions",
+        "What it published"
+      ]
+    },
+    {
+      "el": "p-who-doctor",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "1 failing, 1 warning, 40 passing",
+        "33 parts"
+      ]
+    },
+    {
+      "el": "p-who-head",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host.mjs#hostHead",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Run doctor",
+        "Pause its own queue"
+      ],
+      "reason": "The page's head beside its name, where Run doctor and the pause stand; the card draws them there without a panel id of their own."
+    },
+    {
+      "el": "p-who-pause",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's preview of the pause: the console draws every preview in the one confirm slot (WorkConfirm, issue #1356), and console-actions.test.mjs holds its words."
+    },
+    {
+      "el": "p-who-run",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's preview of Run doctor: drawn in the one confirm slot, as every preview is."
+    },
+    {
+      "el": "p-who-restart",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's preview of the restart: drawn in the one confirm slot; what it closes and leaves open is held by console-actions.test.mjs."
+    },
+    {
+      "el": "p-who-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
+    },
+    {
+      "el": "**Now** leads: the worst thing in a sentence with its one action, which the machine's own worker carries out (#1293), then whatever else is wrong. The command for the machine itself is folded.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Its container was not seen to stop, so the slot stays taken until it is freed.",
+        "Free the slot",
+        "Or on the host"
+      ]
+    },
+    {
+      "el": "**Jobs on it**: what runs, waits for an answer or waits in line, each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Who takes its jobs",
+        "Cancel",
+        "Remove"
+      ]
+    },
+    {
+      "el": "**Room**: slots, and memory and CPU as promised to jobs, kept by a sandbox that waits, held by a leftover, and free. What the sandboxes that wait keep, and what closes them. How the budget is set is folded.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-asks.operator"
+      ],
+      "shows": [
+        "2 sandboxes wait for an answer",
+        "Their questions stay open either way."
+      ]
+    },
+    {
+      "el": "**Last 7 days**: slots in use, the most at once and the wait for one, by six hours; time with no history is drawn as such, never as idle.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-week",
+      "source": "admin/src/console/panels/host-room.mjs#hostWeek",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "full for 21% of the time known",
+        "where history is known"
+      ]
+    },
+    {
+      "el": "**Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it: where Docker has no image left that is a pull of the job image, or the way to Settings where the machine publishes no release.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-full.operator"
+      ],
+      "shows": [
+        "No new job starts here.",
+        "jobs start again at 13 GB",
+        "Free space now"
+      ]
+    },
+    {
+      "el": "**Where jobs run here**: each venue, whether it is allowed, what the machine asks of it and when it was checked for real.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-venues",
+      "source": "admin/src/console/panels/host.mjs#hostVenues",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Checked for real",
+        "falls below it"
+      ]
+    },
+    {
+      "el": "**Kept sandboxes**, with what each keeps, Open and Pin.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-kept",
+      "source": "admin/src/console/panels/host.mjs#hostKept",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Each keeps the run's clone, prompt.md and event.json",
+        "Open",
+        "Pin"
+      ]
+    },
+    {
+      "el": "**Labels and versions** (#1321), Upgrade where this console runs a newer release, and the machine's whole row folded.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-labels",
+      "source": "admin/src/console/panels/host.mjs#hostLabels",
+      "golden": [
+        "panels/host-upgrade.operator"
+      ],
+      "shows": [
+        "Upgrade to 5.7.0"
+      ]
+    },
+    {
+      "el": "**Doctor**: what fails and warns, each with its fix and command, and the 33 parts it looked at.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Set the host CPU quota, then run doctor again.",
+        "What it looked at"
+      ]
+    },
+    {
+      "el": "**Run doctor** and **Pause its own queue** stand in the head, each with its preview. The **Settings** tab is WorkHostSettings.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-head",
+      "source": "admin/src/console/panels/host.mjs#hostHead",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Run doctor",
+        "Pause its own queue"
+      ]
+    },
+    {
+      "el": "The machine's registry row with its budget, its disk, its venues and the state of each queue consumer, its running and waiting jobs, its capacity history, the disk record, the kept sandboxes and doctor's published result.",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-who-labels",
+      "source": "admin/src/console/panels/host.mjs#hostLabels",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "Triggers file",
+        "process 4242"
+      ]
+    },
+    {
+      "el": "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "The card's sample deployment, never a value of the console's."
+    },
+    {
+      "el": "host-restart-needed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-restart-needed.operator"
+      ],
+      "shows": [
+        "Runs with older settings",
+        "PI_CONCURRENCY and PI_JOB_IMAGE"
+      ]
+    },
+    {
+      "el": "host-restart-needed.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-restart-needed.viewer"
+      ],
+      "shows": [
+        "Its settings changed since its worker started."
+      ]
+    },
+    {
+      "el": "host-doctor-pending.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-pending.operator"
+      ],
+      "shows": [
+        "Doctor was asked to run at"
+      ]
+    },
+    {
+      "el": "host-restart-asked.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-restart-asked.operator"
+      ],
+      "shows": [
+        "A restart was asked at",
+        "its worker has not come back yet"
+      ]
+    },
+    {
+      "el": "host-no-requests.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-no-requests.operator"
+      ],
+      "shows": [
+        "takes no requests from the console"
+      ]
+    },
+    {
+      "el": "host-upgrade.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-labels",
+      "source": "admin/src/console/panels/host.mjs#hostLabels",
+      "golden": [
+        "panels/host-upgrade.operator"
+      ],
+      "shows": [
+        "Upgrade to 5.7.0"
+      ]
+    },
+    {
+      "el": "host-upgrade-asked.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-labels",
+      "source": "admin/src/console/panels/host.mjs#hostLabels",
+      "golden": [
+        "panels/host-upgrade-asked.operator"
+      ],
+      "shows": [
+        "An upgrade to 5.7.0 was asked at"
+      ]
+    },
+    {
+      "el": "host-fresh.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-fresh.operator"
+      ],
+      "shows": [
+        "The job image is missing on this host"
+      ]
+    },
+    {
+      "el": "host-labels.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-labels",
+      "source": "admin/src/console/panels/host.mjs#hostLabels",
+      "golden": [
+        "panels/host-labels.operator"
+      ],
+      "shows": [
+        "arch:arm64",
+        "gpu"
+      ]
+    },
+    {
+      "el": "host-consumer-failed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-consumer-failed.operator"
+      ],
+      "shows": [
+        "Its worker stopped taking jobs.",
+        "Restart"
+      ]
+    },
+    {
+      "el": "host-consumer-idle.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-consumer-idle.viewer"
+      ],
+      "shows": [
+        "Responding"
+      ]
+    },
+    {
+      "el": "host-capacity-missing.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-week",
+      "source": "admin/src/console/panels/host-room.mjs#hostWeek",
+      "golden": [
+        "panels/host-capacity-missing.operator"
+      ],
+      "shows": [
+        "No history is kept here for this machine."
+      ]
+    },
+    {
+      "el": "host-capacity-truncated.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-week",
+      "source": "admin/src/console/panels/host-room.mjs#hostWeek",
+      "golden": [
+        "panels/host-capacity-truncated.operator"
+      ],
+      "shows": [
+        "In use on average"
+      ]
+    },
+    {
+      "el": "host-budget-off.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-budget-off.operator"
+      ],
+      "shows": [
+        "Off",
+        "nothing is counted"
+      ]
+    },
+    {
+      "el": "host-budget-unknown.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-budget-unknown.operator"
+      ],
+      "shows": [
+        "its worker does not publish the budget, or not yet"
+      ]
+    },
+    {
+      "el": "host-budget-unseeded.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-budget-unseeded.operator"
+      ],
+      "shows": [
+        "could not be looked for on podman"
+      ]
+    },
+    {
+      "el": "host-fresh.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-fresh.viewer"
+      ],
+      "shows": [
+        "1 failing, 1 warning, 40 passing"
+      ]
+    },
+    {
+      "el": "host-stale.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-stale.operator"
+      ],
+      "shows": [
+        "Late.",
+        "Pause pi-jobs@build3"
+      ]
+    },
+    {
+      "el": "host-gone-machine.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-gone-machine.operator"
+      ],
+      "shows": [
+        "Retire moves them",
+        "Retire it"
+      ]
+    },
+    {
+      "el": "host-gone.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-gone.operator"
+      ],
+      "shows": [
+        "It is gone.",
+        "Its last run here ended"
+      ]
+    },
+    {
+      "el": "host-no-snapshot.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-no-snapshot.operator"
+      ],
+      "shows": [
+        "It was not read."
+      ]
+    },
+    {
+      "el": "host-outage.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-outage.viewer"
+      ],
+      "shows": [
+        "It was not read."
+      ]
+    },
+    {
+      "el": "host-registry-never-read.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-registry-never-read.viewer"
+      ],
+      "shows": [
+        "Nothing here says whether build3 is live, late or gone."
+      ]
+    },
+    {
+      "el": "host-unknown.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-unknown.viewer"
+      ],
+      "shows": [
+        "No machine of that name."
+      ]
+    },
+    {
+      "el": "host-retention-off.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-kept",
+      "source": "admin/src/console/panels/host.mjs#hostKept",
+      "golden": [
+        "panels/host-retention-off.operator"
+      ],
+      "shows": [
+        "This machine keeps no sandbox of a run that ended."
+      ]
+    },
+    {
+      "el": "host-sandboxes-unreadable.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-kept",
+      "source": "admin/src/console/panels/host.mjs#hostKept",
+      "golden": [
+        "panels/host-sandboxes-unreadable.operator"
+      ],
+      "shows": [
+        "Not known: its worker did not publish a list of kept sandboxes."
+      ]
+    },
+    {
+      "el": "host-sandboxes-more.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-kept",
+      "source": "admin/src/console/panels/host.mjs#hostKept",
+      "golden": [
+        "panels/host-sandboxes-more.operator"
+      ],
+      "shows": [
+        "12 more kept sandboxes, not listed here."
+      ]
+    },
+    {
+      "el": "host-waits-size.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-waits-size.operator"
+      ],
+      "shows": [
+        "It asks for 6 GiB, 2 cores.",
+        "PI_CONCURRENCY",
+        "Short of its project's share",
+        "or its automation"
+      ]
+    },
+    {
+      "el": "host-orphan-digest.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-digest.operator"
+      ],
+      "shows": [
+        "where it came from is not known",
+        "Remove all leftovers"
+      ]
+    },
+    {
+      "el": "host-orphan-legacy.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-legacy.operator"
+      ],
+      "shows": [
+        "Left from before its worker started"
+      ]
+    },
+    {
+      "el": "host-orphan-no-venue.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-no-venue.operator"
+      ],
+      "shows": [
+        "did not publish which container it is"
+      ]
+    },
+    {
+      "el": "host-orphan-local.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-local.operator"
+      ],
+      "shows": [
+        "docker rm -f pi-job-gh-4a7e"
+      ]
+    },
+    {
+      "el": "host-orphan-podman.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-podman.operator"
+      ],
+      "shows": [
+        "podman rm -f pi-job-gh-4a7e"
+      ]
+    },
+    {
+      "el": "host-orphan-openshell.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-openshell.operator"
+      ],
+      "shows": [
+        "openshell sandbox delete"
+      ]
+    },
+    {
+      "el": "host-orphan-openshell-bind.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-orphan-openshell-bind.operator"
+      ],
+      "shows": [
+        "openshell sandbox delete"
+      ]
+    },
+    {
+      "el": "host-reserve-held.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-held.operator"
+      ],
+      "shows": [
+        "held: every job runs under one slice"
+      ]
+    },
+    {
+      "el": "host-reserve-no-parent.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-no-parent.operator"
+      ],
+      "shows": [
+        "no parent group"
+      ]
+    },
+    {
+      "el": "host-reserve-unmanaged.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-unmanaged.operator"
+      ],
+      "shows": [
+        "this venue holds none"
+      ]
+    },
+    {
+      "el": "host-reserve-budget-unknown.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-budget-unknown.operator"
+      ],
+      "shows": [
+        "not checked"
+      ]
+    },
+    {
+      "el": "host-reserve-unreadable.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-unreadable.operator"
+      ],
+      "shows": [
+        "the machine could not look at its quota"
+      ]
+    },
+    {
+      "el": "host-reserve-unset.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-unset.operator"
+      ],
+      "shows": [
+        "no quota is set"
+      ]
+    },
+    {
+      "el": "host-reserve-differs.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-room",
+      "source": "admin/src/console/panels/host-room.mjs#hostRoom",
+      "golden": [
+        "panels/host-reserve-differs.operator"
+      ],
+      "shows": [
+        "the slice's quota is not this budget"
+      ]
+    },
+    {
+      "el": "host-doctor-stale.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-stale.operator"
+      ],
+      "shows": [
+        "This result is old."
+      ]
+    },
+    {
+      "el": "host-doctor-manual.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-manual.operator"
+      ],
+      "shows": [
+        "It took the place of its worker's own run"
+      ]
+    },
+    {
+      "el": "host-doctor-more.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-more.operator"
+      ],
+      "shows": [
+        "not published; Run doctor on the machine itself"
+      ]
+    },
+    {
+      "el": "host-doctor-passing.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-passing.operator"
+      ],
+      "shows": [
+        "Every check passed."
+      ]
+    },
+    {
+      "el": "host-doctor-unreadable.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-unreadable.operator"
+      ],
+      "shows": [
+        "Its published result cannot be read"
+      ]
+    },
+    {
+      "el": "host-doctor-missing.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-doctor-missing.operator"
+      ],
+      "shows": [
+        "Doctor has not run on build3"
+      ]
+    },
+    {
+      "el": "host-disk-full.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-full.operator"
+      ],
+      "shows": [
+        "No new job starts here."
+      ]
+    },
+    {
+      "el": "host-disk-full.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-full.viewer"
+      ],
+      "shows": [
+        "8.0 GB free"
+      ]
+    },
+    {
+      "el": "host-disk-no-image.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-no-image.operator"
+      ],
+      "shows": [
+        "Pull the job image"
+      ]
+    },
+    {
+      "el": "host-disk-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-unread.operator"
+      ],
+      "shows": [
+        "could not be read"
+      ]
+    },
+    {
+      "el": "host-disk-unpublished.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-unpublished.operator"
+      ],
+      "shows": [
+        "does not publish its disk"
+      ]
+    },
+    {
+      "el": "host-disk-part.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-part.operator"
+      ],
+      "shows": [
+        "not measured"
+      ]
+    },
+    {
+      "el": "host-asks.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-asks.operator"
+      ],
+      "shows": [
+        "Waits for your answer",
+        "It sleeps on disk"
+      ]
+    },
+    {
+      "el": "host-asks.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-asks.viewer"
+      ],
+      "shows": [
+        "Waits for an answer"
+      ]
+    },
+    {
+      "el": "host-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-doctor",
+      "source": "admin/src/console/panels/host.mjs#hostDoctor",
+      "golden": [
+        "panels/host-read-only.operator"
+      ],
+      "shows": [
+        "This console is read-only, so it changes nothing here."
+      ]
+    },
+    {
+      "el": "host-row-part.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-row-part.operator"
+      ],
+      "shows": [
+        "It is drawn as it was last seen."
+      ]
+    },
+    {
+      "el": "host-retired.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-retired.operator"
+      ],
+      "shows": [
+        "It retired.",
+        "Its worker could not take down its network proxy"
+      ]
+    },
+    {
+      "el": "host-renamed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-renamed.operator"
+      ],
+      "shows": [
+        "It has another name now",
+        "goes by attic"
+      ]
+    },
+    {
+      "el": "host-long.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-long.operator"
+      ],
+      "shows": [
+        "60 in line"
+      ]
+    },
+    {
+      "el": "After three missed heartbeats a sentence there says who takes the shared jobs and what waits for this machine alone.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-stale.operator"
+      ],
+      "shows": [
+        "It has missed three heartbeats",
+        "shared jobs wait"
+      ]
+    },
+    {
+      "el": "host-disk-held-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-held-unread.operator"
+      ],
+      "shows": [
+        "The free space of Docker's own disk could not be measured at the last look.",
+        "Free space now"
+      ]
+    },
+    {
+      "el": "host-no-release.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-no-release.operator"
+      ],
+      "shows": [
+        "Pull the job image: the next look measures it again.",
+        "Its job image, in Settings"
+      ]
+    },
+    {
+      "el": "p-who-probes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes.operator"
+      ],
+      "shows": [
+        "Health probes",
+        "/srv/pi/probes/error-rate.sh",
+        "Change error-rate",
+        "Remove error-rate",
+        "Add a probe"
+      ]
+    },
+    {
+      "el": "host-probes.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes.operator"
+      ],
+      "shows": [
+        "its worker does not know this yet: restart it",
+        "its worker still has it until it restarts"
+      ]
+    },
+    {
+      "el": "host-probes.viewer",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes.viewer"
+      ],
+      "shows": "error-rate"
+    },
+    {
+      "el": "host-probes-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-read-only.operator"
+      ],
+      "shows": "This console is read-only, so it changes no machine"
+    },
+    {
+      "el": "host-probes-no-grant.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-no-grant.operator"
+      ],
+      "shows": "This console was not given the right to change its own machine"
+    },
+    {
+      "el": "host-probes-elsewhere.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-elsewhere.operator"
+      ],
+      "shows": "set PI_HEALTH_PROBES in its settings there"
+    },
+    {
+      "el": "host-probes-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-unread.operator"
+      ],
+      "shows": "is not known this time. Reload to try again."
+    },
+    {
+      "el": "host-probes-refused.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-probes",
+      "source": "admin/src/console/panels/host-probes.mjs#hostProbes",
+      "golden": [
+        "panels/host-probes-refused.operator"
+      ],
+      "shows": "needs an ABSOLUTE path to its script"
+    }
+  ]
+}

@@ -8,8 +8,10 @@
  * The file is written on first use, and the temp folder helper is loaded then: a module that imports it at its top starts the
  * test runner in a process that only draws.
  */
+import { missedRun, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { networkReads } from "./network-goldens.mjs";
 // Imported with this module, so its root hook removes the folders when the file ends, and not after the first test that made one.
 import { tempDir } from "./temp-dir.mjs";
 import { dirname, join } from "node:path";
@@ -201,10 +203,10 @@ const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "o
  * Issue #1310: what its chain counted over 30 days, as `chainTotals` answers it: the card's numbers for Fix frontend issues, with a
  * merge grant's review counted where it has one.
  */
-export const CHAIN = Object.freeze({ checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
+export const CHAIN = Object.freeze({ checks: { prs: 38, passedFirst: 36 }, review: { reviewed: 35, toPerson: 0, paidMicros: 2_400_000 }, repair: { sent: 3, green: 2, toPerson: 1, paidMicros: 800_000 }, land: { merged: 33 } });
 /** Issue #1310: the same over an automation with a review of its own (`run.review`): what it rejected, and the same findings twice to a person. */
 export const CHAIN_REVIEW = Object.freeze({ ...CHAIN, review: { reviewed: 35, rejected: 4, toPerson: 1, paidMicros: 2_400_000 } });
-export const CHAIN_EMPTY = Object.freeze({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
+export const CHAIN_EMPTY = Object.freeze({ checks: { prs: 0, passedFirst: 0 }, review: { reviewed: 0, toPerson: 0, paidMicros: 0 }, repair: { sent: 0, green: 0, toPerson: 0, paidMicros: 0 }, land: { merged: 0 } });
 
 /** What the follow-ups card counts of Fix frontend issues over 30 days (`followUpTotals`). */
 const FOLLOW_UP_TOTALS = Object.freeze({ sent: 3, green: 2, would: { checks: 0, conflict: 0 }, wouldWeek: { checks: 0, conflict: 0 }, stopped: { "follow-up-repeat": 1 }, partial: false });
@@ -213,18 +215,26 @@ const FOLLOW_UP_TOTALS = Object.freeze({ sent: 3, green: 2, would: { checks: 0, 
  * Issue #1310: the chain's totals as the story's own records give them: Fix frontend issues' three runs on web, of which two opened
  * a pull request, one passed its checks first time, both were reviewed and one merged; the follow-ups as its card counts them.
  */
-export const CHAIN_STORY = Object.freeze({ checks: { prs: 2, passedFirst: 1 }, review: { reviewed: 2, paidMicros: 600_000 }, repair: { sent: 1, green: 1, toPerson: 0, paidMicros: 300_000 }, land: { merged: 1 } });
+export const CHAIN_STORY = Object.freeze({ checks: { prs: 2, passedFirst: 1 }, review: { reviewed: 2, toPerson: 0, paidMicros: 600_000 }, repair: { sent: 1, green: 1, toPerson: 0, paidMicros: 300_000 }, land: { merged: 1 } });
 
 /** Issue #1310: the plans of web, the project whose goals Fix frontend issues works on, as its chain's Plan counts them. */
 export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d3c4b5a6978", state: "open", tasks: [{ n: 1, state: "made" }, { n: 2, state: "made" }, { n: 3, state: "made" }] }] });
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false } = {}) {
+/** What Spend's read answers of 30 days: what the runs of row 1 paid and carried on plans. */
+const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
+const SPENT = Object.freeze(spentOn());
+
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [] } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
   const deps = {
-    fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain },
+    // Issue #1416: the lists as this file holds them, and what the proxies refused.
+    fleet: { ...tasksFleet(snapshot), ...networkReads({ entries: JSON.parse(readFileSync(path, "utf8")).triggers ?? null, ...network }), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain, outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) } },
+    // Issue #1308: what its runs delivered, and what all of them cost, as Spend's read answers it.
+    outcomes,
+    insights: async () => { if (spent instanceof Error) throw spent; return spent; },
     now: () => NOW,
     chainPlans: async () => chainPlans,
     deployment: { folder: "pi-dispatch" },
@@ -294,6 +304,10 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
+  // Issue #1416: the hosts of this automation alone, with one, without one, and where the file with the lists was not read.
+  "automation-edit-reach.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { egress: { allow: ["storybook.js.org", ".chromatic.com"] } } } }),
+  "automation-edit-reach-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true, file: { run: { egress: { allow: ["storybook.js.org"] } } } }),
+  "automation-edit-reach-unread.operator": () => drawAutomation({ page: "trigger-edit", network: { entries: null } }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   // Issue #1610: its jobs' own size, on the line and in the two boxes.
   "automation-edit-size.operator": async () => {
@@ -351,6 +365,11 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-schedule-held.operator": () => drawAutomation({ index: 0, state: { apart: true, zones: true, installed: true } }),
   // Issue #1310: its chain with no run in 30 days, and with its counts not read.
   "automation-chain-empty.operator": () => drawAutomation({ chain: CHAIN_EMPTY }),
+  // Issue #1308: Delivered in part, where nothing of it was read, not followed yet, and with a run of its own nobody could price.
+  "automation-delivered-part.operator": () => drawAutomation({ outcomes: outcomesOver(outcomeWorld({ now: NOW, extra: [missedRun(2.5, { triggerIndex: 1 }, NOW)] }), { followedHere: false }), spent: spentOn({ paidUnpriced: 2, runs: 43 }) }),
+  "automation-delivered-unread.viewer": () => drawAutomation({ role: "viewer", outcomes: async () => { throw new Error("ECONNREFUSED"); }, spent: new Error("ECONNREFUSED") }),
+  "automation-delivered-not-started.operator": () => drawAutomation({ outcomes: outcomesOver(outcomeWorld({ now: NOW }), { state: "not-started" }) }),
+  "automation-delivered-agent.viewer": () => drawAutomation({ role: "agent" }),
   // Its project's plans counted on Plan.
   "automation-chain-plans.operator": () => drawAutomation({ chain: CHAIN_STORY, chainPlans: CHAIN_PLANS, followUps: { ...FOLLOW_UP_TOTALS, sent: 1, green: 1, stopped: {} } }),
   // A schedule on a repository: Checks says its pull requests are not counted, Review and Land stand blank.

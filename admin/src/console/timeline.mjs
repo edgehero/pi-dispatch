@@ -106,7 +106,7 @@
 import { todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "./html.mjs";
 import { icon, ptag, schedulerRunOf, svgNum } from "./kit.mjs";
-import { outcomeWord } from "../words.mjs";
+import { listedWord, outcomeWord } from "../words.mjs";
 
 /**
  * The zooms (`?zoom=`): how far back the window reaches, how far ahead, and the axis's tick. Now sits at
@@ -175,7 +175,7 @@ export const TIMELINE_WAIT_WORDS = Object.freeze({
   check: Object.freeze({ glyph: "clock", short: "held on a check", word: "check", long: "waits on a time or a check" }),
   retry: Object.freeze({ glyph: "rerun", short: "retry backoff", word: "retry", long: "waits to retry" }),
   pause: Object.freeze({ glyph: "pause", short: "pause window", word: "window", long: "waits out a pause window" }),
-  ready: Object.freeze({ glyph: "hourglass", short: "host getting ready", word: "not ready", long: "waits for its host to get ready" }),
+  ready: Object.freeze({ glyph: "hourglass", short: "machine getting ready", word: "not ready", long: "waits for its machine to get ready" }),
   paused: Object.freeze({ glyph: "queue", short: "queue paused", word: "paused", long: "its queue is paused" }),
   due: Object.freeze({ glyph: "bell", short: "due, not taken", word: "due", long: "due, and no worker has taken it" }),
   unknown: Object.freeze({ glyph: "tag", short: "unknown reason", word: "unknown", long: "a reason this console does not know" }),
@@ -195,12 +195,12 @@ export const PARKED_TAIL_TEXT = "waiting for you";
 export const NO_PROJECT_TEXT = "no project";
 
 /** The row of the jobs in the shared queue, which any host may take, last in the host grouping. */
-export const ANY_HOST_TEXT = "any host";
+export const ANY_HOST_TEXT = "any machine";
 
 /**
  * The row of what ran or runs on a host the record or the registry did not name, when it is not only shared-queue work.
  */
-export const HOST_NOT_KNOWN_TEXT = "host not known";
+export const HOST_NOT_KNOWN_TEXT = "machine not known";
 
 // ---- geometry -------------------------------------------------------------------------------------------------------
 
@@ -543,7 +543,8 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
     const word = endedWord(r);
     // The pill's kind by the word, as its title says it: a recovery end is a failure's pill, not a refusal's circle.
     const kind = word === TIMELINE_WORDS.completed || word === TIMELINE_WORDS.cancelled ? "ok" : word === TIMELINE_WORDS.refused ? "refused" : "failed";
-    out.push({ kind, ...base, word, ...(kind === "refused" ? { startAt: endAt } : {}) });
+    // One that changed nothing says so where its row was marked (`markUnchanged`, issue #1308).
+    out.push({ kind, ...base, word: r.noChange === true && word === TIMELINE_WORDS.completed ? listedWord(r) : word, ...(kind === "refused" ? { startAt: endAt } : {}) });
   }
 
   // A park the day's records do not reach: still waited on, so drawn, from its instant, by what its row says. Issue #917:
@@ -576,6 +577,8 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
       // A row whose bucket rests on a paused flag that was not read (issue #1036, the reader's `pausedUnknown`): it is
       // in `unknown`, and that bucket's long words are false of it (the job recorded no reason).
       pausedUnknown: w.pausedUnknown === true,
+      // Issue #1361: the machine it is for alone, where that is gone: it waits for no slot of it.
+      goneHost: str(w.goneHost),
       why: str(w.why),
       known: w.known === true,
       dueAt: ms(w.dueAt),
@@ -912,7 +915,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
       s.bare = own(null);
       if (s.variants.length === 0) s.variants.push(s.bare);
     }
-    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", host not known"}`;
+    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", machine not known"}`;
   } else if (i.kind === "parked") {
     if (i.recorded) {
       s.variants = [own(inner(12 + labelPx(id) + 8) ? { text: id, sub: null, side: "in" } : null)];
@@ -995,7 +998,8 @@ const WAIT_PAUSED_UNKNOWN = Object.freeze({ short: "slot or pause", long: "waits
 function waitTitle(i, now) {
   const w = TIMELINE_WAIT_WORDS[i.bucket];
   let what;
-  if (i.pausedUnknown) what = WAIT_PAUSED_UNKNOWN.long;
+  if (i.goneHost) what = `is for ${i.goneHost} alone, which is not in the registry`;
+  else if (i.pausedUnknown) what = WAIT_PAUSED_UNKNOWN.long;
   else if (i.bucket === "unknown" && i.why !== null) what = `${i.why}, no explanation yet`;
   else if (i.bucket === "due" && i.dueAt !== null) what = `due since ${whenText(i.dueAt, now)} UTC; no worker has taken it`;
   else if (i.bucket === "slot") what = i.host !== null ? `waits for a free slot on ${i.host}` : w.long;
@@ -1025,7 +1029,8 @@ function waitLabel(s, now) {
   const i = s.src;
   const w = TIMELINE_WAIT_WORDS[i.bucket];
   let sub;
-  if (s.dep === "arrow") sub = i.bucket === "slot" ? "needs this slot" : "after this run";
+  if (i.goneHost) sub = "its machine is gone";
+  else if (s.dep === "arrow") sub = i.bucket === "slot" ? "needs this slot" : "after this run";
   else if (i.scheduled !== null && i.scheduled.at !== null) sub = `${hhmm(i.scheduled.at)} run`;
   else if (i.pausedUnknown) sub = WAIT_PAUSED_UNKNOWN.short;
   else if (i.bucket === "unknown" && i.why !== null) sub = i.why;
@@ -1036,7 +1041,7 @@ function waitLabel(s, now) {
   else if (i.bucket === "pause" && (i.untilAt ?? i.dueAt) !== null) sub = `paused until ${hhmm(i.untilAt ?? i.dueAt)}`;
   else if (i.bucket === "check" && i.dueAt !== null && i.dueAt > now) sub = `checks again in ${durText(i.dueAt - now)}`;
   else sub = w.short;
-  const lines = s.moved ? [dueLine(i, now)] : [sub, w.short, w.word];
+  const lines = i.goneHost ? [sub, "gone"] : s.moved ? [dueLine(i, now)] : [sub, w.short, w.word];
   const whole = waitNameOf(i);
   // The pill's width as `shape` set it, with a rounding's worth of room: a pill placed to hold its label just holds it.
   const width = s.x1 - s.x0 + 1e-9;

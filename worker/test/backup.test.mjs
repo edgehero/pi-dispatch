@@ -61,6 +61,9 @@ function seed(d) {
 	put(join(d.cwd, "model-endpoints.conf"), "# rendered\n");
 	put(join(d.cwd, "egress-private", "endpoint-grant"), "#!/bin/sh\n", OLD, 0o755);
 	put(join(d.cwd, "triggers.json"), `${JSON.stringify({ triggers: [{ on: { type: "issue", action: ["closed"], number: 40, once: true }, run: { kind: "github", flow: "deploy" } }] })}\n`);
+	// Issue #1361: the flow the portfolio manager's schedule names, and the priorities a person wrote.
+	put(join(d.cwd, "portfolio-manager", "skills", "portfolio-manager", "SKILL.md"), "# flow\n");
+	put(join(d.cwd, "portfolio-manager", "skills", "portfolio-manager", "priorities.md"), "# Priorities\n");
 	put(join(d.state, "settings.json"), '{"dailyCap":5}\n');
 	put(join(d.state, "logs", "job-1.json"), '{"jobId":"job-1","outcome":"completed"}\n', OLD);
 	put(join(d.state, "logs", "job-2.json"), '{"jobId":"job-2","outcome":"infra"}\n', OLD + 60_000);
@@ -243,6 +246,7 @@ test("backup then restore into a clean deployment keeps the run records with the
 		assert.equal(got.mtimeMs, e.mtimeMs, `${e.name} keeps its modification time`);
 	}
 	assert.equal(statSync(join(clean.state, "logs", "job-1.json")).mtimeMs, OLD);
+	assert.equal(readFileSync(join(clean.cwd, "portfolio-manager", "skills", "portfolio-manager", "priorities.md"), "utf8"), "# Priorities\n");
 	assert.equal(readFileSync(join(clean.cwd, ".env"), "utf8"), "PI_JOB_IMAGE=pi-job:ci\n");
 	assert.equal(statSync(join(clean.cwd, ".env")).mode & 0o777, statSync(join(d.cwd, ".env")).mode & 0o777);
 });

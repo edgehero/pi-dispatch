@@ -1,5 +1,7 @@
 import { SETUP_PANEL_STATES } from "./helpers/setup-goldens.mjs";
 import { HOME_WORDS } from "../src/console/panels/home.mjs";
+import { NETWORK_PANEL_STATES } from "./helpers/network-goldens.mjs";
+import { OUTCOMES_PANEL_STATES } from "./helpers/outcome-goldens.mjs";
 import { MODELS_PANEL_STATES } from "./helpers/models-goldens.mjs";
 import { ANSWERER_PANEL_STATES, AGENT_OVERVIEW_DRAW } from "./helpers/answerer-goldens.mjs";
 import { SANDBOX_PANEL_STATES } from "./helpers/sandbox-goldens.mjs";
@@ -68,7 +70,8 @@ import { LIVE_NOTES, READ_ONLY_TITLE } from "../src/console/shell.mjs";
 import { RESTART_TITLE } from "../src/console/restart-notice.mjs";
 import { UNDO_SENTENCES } from "../src/console/actions.mjs";
 import { PERSON_CHANGED } from "../src/console/server.mjs";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKETS } from "@edgehero/pi-dispatch/defer-reasons";
+import { WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
 import { FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT } from "../src/console/panels/overview.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
@@ -105,14 +108,14 @@ test("the panel goldens are the states the cards name, by name: the ledgers and 
   // Issue #1356: and Needs you with an operator's request texts, and as a viewer reads it.
   // Issue #1356: and Home's Last 7 days on Today.
   // Issue #1360: and System with its problems, for both roles and on a read-only console, paused, and with reads that failed.
-  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "needs-you-images.operator", "needs-you-images.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-today.operator", "system-problems.operator", "system-problems.viewer", "system-readonly.operator", "system-paused.operator", "system-pauses-on.operator", "system-none-scheduled.viewer", "system-disk-held.operator", "system-unread.operator", "system-unread.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident-request.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
+  const overview = ["needs-you-texts.operator", "needs-you-texts.viewer", "needs-you-images.operator", "needs-you-images.viewer", "overview-all-clear.operator", "overview-all-clear.viewer", "overview-week-merged.operator", "overview-week-merged-part.viewer", "overview-week-merged-early.operator", "overview-week-not-started.operator", "overview-week-not-followed.viewer", "overview-week-unread.operator", "overview-week-today.operator", "system-problems.operator", "system-problems.viewer", "system-readonly.operator", "system-paused.operator", "system-pauses-on.operator", "system-none-scheduled.viewer", "system-disk-held.operator", "system-unread.operator", "system-unread.viewer", "system-all-clear.operator", "system-all-clear.viewer", "overview-question.operator", "overview-question.viewer", "overview-question-resident.operator", "overview-question-resident-request.operator", "overview-question-resident.viewer", "setup-nothing-ready.operator", "setup-partial.operator", "setup-partial.viewer", ...DEFER_BUCKETS.map((b) => `waitlist-${b}.operator`), "system-host-skew.operator", "system-host-no-expiry.operator", "overview-host-long-names.operator", "system-host-long-names.operator", "overview-running-unread.operator", "overview-no-snapshot.operator", "system-no-snapshot.operator", "overview-snapshot-error.operator"];
   // The runs page's footer states, the run-not-found page for both roles and for a
   // short link (issue #882: none found, and a queue that could not be read), and three
   // more bars: a preview the fleet did not answer in time, a resume over a scan that did not finish, and one over more
   // paused queues than a sentence names.
-  const runs = ["runs-mirror-off.operator", "runs-full.operator", "runs-full.viewer", "runs-readonly.operator", "runs-asks-none.operator", "runs-asks-not-started.operator", "runs-asks-part.operator", "runs-asks-unread.operator", "runs-touched.operator", "runs-mirror-degraded.operator", "runs-truncated.operator", "runs-unreadable.viewer", "runs-empty.viewer", "runs-unknown-reason.viewer", "runs-outage.viewer"];
+  const runs = ["runs-mirror-off.operator", "runs-full.operator", "runs-full.viewer", "runs-delivered-part.operator", "runs-delivered-not-started.viewer", "runs-delivered-off.operator", "runs-delivered-unread.viewer", "runs-delivered-none.operator", "runs-no-change.operator", "runs-no-change.viewer", "runs-readonly.operator", "runs-asks-none.operator", "runs-asks-not-started.operator", "runs-asks-part.operator", "runs-asks-unread.operator", "runs-touched.operator", "runs-mirror-degraded.operator", "runs-truncated.operator", "runs-unreadable.viewer", "runs-empty.viewer", "runs-unknown-reason.viewer", "runs-outage.viewer"];
   const more = ["run-not-found.operator", "run-not-found.viewer", "run-path-not-found.operator", "run-path-unknown.operator", "confirm-refused-timeout.operator", "confirm-preview-resume-incomplete.operator", "confirm-preview-many-queues.operator"];
-  assert.deepEqual([...PANEL_STATES], [...SETUP_PANEL_STATES, ...ANSWERER_PANEL_STATES, ...Object.keys(AGENT_OVERVIEW_DRAW), ...SANDBOX_PANEL_STATES, ...UPDATES_PANEL_STATES, ...UPDATES_CONFIRM_STATES, ...DEVICES_PANEL_STATES, ...WORKSPACE_PANEL_STATES, ...LOADED_PANEL_STATES, ...TRIGGER_GETS_PANEL_STATES, ...TRIGGER_GETS_CONFIRM_STATES, ...MODELS_PANEL_STATES, ...MODEL_ROLE_CONFIRM_STATES, ...FILE_FORM_CONFIRM_STATES, ...ZERO_TOUCH_PANEL_STATES, ...CONFIGURATION_PANEL_STATES, ...TRIGGER_LIST_PANEL_STATES, ...EVENT_CHECK_PANEL_STATES, ...MAP_PANEL_STATES, ...TRIGGER_PANEL_STATES, ...SPEND_PANEL_STATES, ...FLEET_PANEL_STATES, ...RESIDENTS_PANEL_STATES, ...ARTIFACT_PANEL_STATES, ...Object.keys(KEPT_DRAW), ...Object.keys(RUN_ENDED_DRAW), ...Object.keys(RUN_ACTIONS_DRAW), ...Object.keys(RUN_LIVE_DRAW), "artifact-ask-preview.operator", "artifact-ask-viewer.viewer", "overview-pins-unpin.operator", ...CHAT_PANEL_STATES, "chat-ask-preview.operator", "chat-answer-refused.operator", ...MARKS_PANEL_STATES, ...ROADMAP_PANEL_STATES, ...ROADMAP_UPDATE_PANEL_STATES, ...TIMELINE_PANEL_STATES, ...SKILLS_PANEL_STATES, ...WATCH_PANEL_STATES, ...DISPATCHER_PANEL_STATES, ...COUNCIL_PANEL_STATES, ...COUNCIL_REQUEST_STATES, ...LISTS_PANEL_STATES, ...PROJECT_VIEW_PANEL_STATES, ...PROJECT_PAGE_STATES, ...PROJECT_KNOWLEDGE_STATES, ...PROJECT_VIEWS_STATES, ...CHAT_VIEW_STATES, ...TASKS_PANEL_STATES, ...TASK_PAGE_STATES, ...Object.keys(FOLLOW_DRAW), "trigger-follow-up-preview.operator", "project-follow-ups-preview.operator", "task-end-preview.operator", "task-end-close-preview.operator", "task-question-preview.operator", "task-approval-preview.operator", ...TODO_ACTS_PANEL_STATES, "task-todo-report-preview.operator", "task-todo-order-preview.operator", ...QUESTION_SET_PANEL_STATES, ...COUNCIL_SET_PANEL_STATES, "task-set-keep-preview.operator", "task-set-preview.operator", ...CHANGE_PANEL_STATES, "task-change-preview.operator", "task-change-back-preview.operator", ...PAUSE_PANEL_STATES, "task-pause-keep-preview.operator", ...FINISH_PANEL_STATES, ...END_PANEL_STATES, ...CHAIN_PANEL_STATES, "task-finish-preview.operator", ...SETTLED_PANEL_STATES, "task-settled-preview.operator", "project-settled-preview.operator", ...PROJECT_SETTINGS_PANEL_STATES, ...PROJECT_SETTINGS_CONFIRM_STATES, "dispatcher-resume-preview.operator", "workflow-cancel-preview.operator", "workflow-resume-preview.operator", "workflow-resume-refused.operator", ...NEEDS_PANEL_STATES, ...DECISIONS_PANEL_STATES, "overview-decisions-preview.operator", "tasks-meanwhile.operator", "needs-meanwhile.operator", "overview-meanwhile.operator", "overview-meanwhile.viewer", "overview-health.operator", "overview-health.viewer", "overview-health-unread.operator", "overview-follow-ups.operator", "overview-follow-ups.viewer", ...COUNCIL_SETTINGS_PANEL_STATES, "project-council-preview.operator", "project-council-decide-preview.operator", "project-council-first-preview.operator", "project-council-at-once.operator", ...NEW_TASK_PANEL_STATES, ...GOAL_PANEL_STATES, "plan-create-preview.operator", "plan-create-drive-preview.operator", "plan-close-preview.operator", ...FOLDER_TASK_PANEL_STATES, ...AUTOMATION_PANEL_STATES, "automation-edit-preview.operator", "automation-edit-stale.operator", "automation-edit-refused.operator", "automation-new-preview.operator", "run-no-limit.operator", "automation-new-paste.operator", "automation-grant-on.operator", ...STARTERS_PANEL_STATES, "starter-upgrade-preview.operator", "starter-back-preview.operator", "starter-apply-preview.operator", "starter-apply-two-preview.operator", "starter-apply-refused.operator", "starters-outside-preview.operator", "starters-outside-refused.operator", "automation-grant-shadow.operator", "automation-history-delete.operator", "automation-history-delete-none.operator", "automation-history-fired.operator", ...ELSEWHERE_CONFIRM_STATES, ...RUN_PANEL_STATES, ...confirm, ...live, "read-only.operator", "read-only.viewer", "restart-needed.operator", "restart-needed.viewer", "restart-needed-managed.operator", "audit-damaged.operator", "audit-not-verified.operator", "audit-machines.operator", "audit-always-on.operator", "audit-message.operator", "audit-no-match.operator", "audit-machines-unread.operator", "audit-machines-damaged.operator", "audit-newer.operator", ...overview, ...runs, ...more, ...signIn, ...link]);
+  assert.deepEqual([...PANEL_STATES], [...SETUP_PANEL_STATES, ...ANSWERER_PANEL_STATES, ...Object.keys(AGENT_OVERVIEW_DRAW), ...SANDBOX_PANEL_STATES, ...UPDATES_PANEL_STATES, ...UPDATES_CONFIRM_STATES, ...DEVICES_PANEL_STATES, ...WORKSPACE_PANEL_STATES, ...LOADED_PANEL_STATES, ...TRIGGER_GETS_PANEL_STATES, ...TRIGGER_GETS_CONFIRM_STATES, ...MODELS_PANEL_STATES, ...OUTCOMES_PANEL_STATES, ...NETWORK_PANEL_STATES, ...MODEL_ROLE_CONFIRM_STATES, ...FILE_FORM_CONFIRM_STATES, ...ZERO_TOUCH_PANEL_STATES, ...CONFIGURATION_PANEL_STATES, ...TRIGGER_LIST_PANEL_STATES, ...EVENT_CHECK_PANEL_STATES, ...MAP_PANEL_STATES, ...TRIGGER_PANEL_STATES, ...SPEND_PANEL_STATES, ...FLEET_PANEL_STATES, ...RESIDENTS_PANEL_STATES, ...ARTIFACT_PANEL_STATES, ...Object.keys(KEPT_DRAW), ...Object.keys(RUN_ENDED_DRAW), ...Object.keys(RUN_ACTIONS_DRAW), ...Object.keys(RUN_LIVE_DRAW), "artifact-ask-preview.operator", "artifact-ask-viewer.viewer", "overview-pins-unpin.operator", ...CHAT_PANEL_STATES, "chat-ask-preview.operator", "chat-answer-refused.operator", ...MARKS_PANEL_STATES, ...ROADMAP_PANEL_STATES, ...ROADMAP_UPDATE_PANEL_STATES, ...TIMELINE_PANEL_STATES, ...SKILLS_PANEL_STATES, ...WATCH_PANEL_STATES, ...DISPATCHER_PANEL_STATES, ...COUNCIL_PANEL_STATES, ...COUNCIL_REQUEST_STATES, ...LISTS_PANEL_STATES, ...PROJECT_VIEW_PANEL_STATES, ...PROJECT_PAGE_STATES, ...PROJECT_KNOWLEDGE_STATES, ...PROJECT_VIEWS_STATES, ...CHAT_VIEW_STATES, ...TASKS_PANEL_STATES, ...TASK_PAGE_STATES, ...Object.keys(FOLLOW_DRAW), "trigger-follow-up-preview.operator", "project-follow-ups-preview.operator", "task-end-preview.operator", "task-end-close-preview.operator", "task-question-preview.operator", "task-approval-preview.operator", ...TODO_ACTS_PANEL_STATES, "task-todo-report-preview.operator", "task-todo-order-preview.operator", ...QUESTION_SET_PANEL_STATES, ...COUNCIL_SET_PANEL_STATES, "task-set-keep-preview.operator", "task-set-preview.operator", ...CHANGE_PANEL_STATES, "task-change-preview.operator", "task-change-back-preview.operator", ...PAUSE_PANEL_STATES, "task-pause-keep-preview.operator", ...FINISH_PANEL_STATES, ...END_PANEL_STATES, ...CHAIN_PANEL_STATES, "task-finish-preview.operator", ...SETTLED_PANEL_STATES, "task-settled-preview.operator", "project-settled-preview.operator", ...PROJECT_SETTINGS_PANEL_STATES, ...PROJECT_SETTINGS_CONFIRM_STATES, "dispatcher-resume-preview.operator", "workflow-cancel-preview.operator", "workflow-resume-preview.operator", "workflow-resume-refused.operator", ...NEEDS_PANEL_STATES, ...DECISIONS_PANEL_STATES, "overview-decisions-preview.operator", "tasks-meanwhile.operator", "needs-meanwhile.operator", "overview-meanwhile.operator", "overview-meanwhile.viewer", "overview-health.operator", "overview-health.viewer", "overview-health-unread.operator", "overview-follow-ups.operator", "overview-follow-ups.viewer", ...COUNCIL_SETTINGS_PANEL_STATES, "project-council-preview.operator", "project-council-decide-preview.operator", "project-council-first-preview.operator", "project-council-at-once.operator", ...NEW_TASK_PANEL_STATES, ...GOAL_PANEL_STATES, "plan-create-preview.operator", "plan-create-drive-preview.operator", "plan-close-preview.operator", ...FOLDER_TASK_PANEL_STATES, ...AUTOMATION_PANEL_STATES, "automation-edit-preview.operator", "automation-edit-stale.operator", "automation-edit-refused.operator", "automation-new-preview.operator", "run-no-limit.operator", "automation-new-paste.operator", "automation-grant-on.operator", ...STARTERS_PANEL_STATES, "starter-upgrade-preview.operator", "starter-back-preview.operator", "starter-apply-preview.operator", "starter-apply-two-preview.operator", "starter-apply-refused.operator", "starters-outside-preview.operator", "starters-outside-refused.operator", "automation-grant-shadow.operator", "automation-history-delete.operator", "automation-history-delete-none.operator", "automation-history-fired.operator", ...ELSEWHERE_CONFIRM_STATES, ...RUN_PANEL_STATES, ...confirm, ...live, "read-only.operator", "read-only.viewer", "restart-needed.operator", "restart-needed.viewer", "restart-needed-managed.operator", "audit-damaged.operator", "audit-not-verified.operator", "audit-machines.operator", "audit-always-on.operator", "audit-message.operator", "audit-no-match.operator", "audit-machines-unread.operator", "audit-machines-damaged.operator", "audit-newer.operator", ...overview, ...runs, ...more, ...signIn, ...link]);
   // `<state>.<role>`, the role one the width check knows (`console-width-check.mjs` `GOLDEN_ROLES`).
   for (const state of PANEL_STATES) assert.match(state, /^[a-z0-9][a-z0-9-]*\.(?:operator|viewer|anonymous)$/, state);
 });
@@ -151,20 +154,20 @@ const notesShown = (page) => [...page.matchAll(/<div data-live-note="([a-z]+)">/
 test("the confirm states: the slot open right after the wrapper of the card that asked, never inside a panel, holding that state's bar", async () => {
   const pages = await rendered;
   const want = {
-    "confirm-previewing": ["p-fleetbar", '<span data-slot-title>Previewing: Pause the fleet</span>'],
+    "confirm-previewing": ["p-wj-state", '<span data-slot-title>Previewing: Pause everything</span>'],
     "confirm-preview": ["cf-settings", '<p class="confirm__undo">'],
-    "confirm-preview-paid": ["p-failed", '<div class="confirm confirm--paid">'],
-    "confirm-preview-danger": ["p-fleetbar", '<div class="confirm confirm--danger">'],
+    "confirm-preview-paid": ["p-wj-failed", '<div class="confirm confirm--paid">'],
+    "confirm-preview-danger": ["p-wj-state", '<div class="confirm confirm--danger">'],
     "confirm-unchanged": ["cf-settings", '<div class="confirm confirm--none">'],
-    "confirm-bulk-preview": ["p-failed", '<div class="confirm confirm--paid">'],
-    "confirm-bulk-results": ["p-failed", '<ul class="confirm__results">'],
+    "confirm-bulk-preview": ["p-wj-failed", '<div class="confirm confirm--paid">'],
+    "confirm-bulk-results": ["p-wj-failed", '<ul class="confirm__results">'],
     "confirm-refused-preview": ["cf-settings", "The change was refused"],
-    "confirm-refused-confirm": ["p-failed", "This confirmation cannot be used"],
+    "confirm-refused-confirm": ["p-wj-failed", "This confirmation cannot be used"],
     "confirm-preview-long-line": ["cf-pause-windows", '<ul class="confirm__list">'],
-    "confirm-refused-partial": ["p-fleetbar", "The change did not finish"],
-    "confirm-refused-person": ["p-queues", "This browser is now signed in as someone else"],
-    "confirm-preview-cancel-queued": ["p-queues", "build3 has no free job slot"],
-    "confirm-refused-started": ["p-queues", "started since the preview; nothing was changed"],
+    "confirm-refused-partial": ["p-wj-state", "The change did not finish"],
+    "confirm-refused-person": ["p-wj-queues", "This browser is now signed in as someone else"],
+    "confirm-preview-cancel-queued": ["p-wj-queues", "build3 has no free job slot"],
+    "confirm-refused-started": ["p-wj-queues", "started since the preview; nothing was changed"],
     // Issue #1293 (PR 5): a generated webhook secret, shown once with Copy, as the script draws it.
     "confirm-secret-shown": ["p-connection-problems", '<div data-secret-shown="" role="status"><div class="cmd"><code>'],
   };
@@ -201,7 +204,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   const paid = pages["confirm-preview-paid.operator"];
   assert.ok(paid.includes(">Retry for up to $2.00</button>") && paid.includes("It holds 1 job slot and $2.00 (the per-job cap)"), "the paid label and the reserve");
   assert.ok(paid.includes(`<span>No undo: ${UNDO_SENTENCES.retried}</span>`), "retry's Undo is the retried sentence, muted after No undo");
-  assert.ok(pages["confirm-preview-danger.operator"].includes(">Pause the fleet</button>"), "the danger label");
+  assert.ok(pages["confirm-preview-danger.operator"].includes(">Pause everything</button>"), "the danger label");
   assert.ok(pages["confirm-bulk-preview.operator"].includes(">Retry 3, at least $4.00</button>") && pages["confirm-bulk-preview.operator"].includes("2 more match and are <b>not in this action</b>"), "the bulk label, each reserve, how many more");
   assert.ok(pages["confirm-bulk-results.operator"].includes(">3 audit rows, from row 44</a>") && pages["confirm-bulk-results.operator"].includes("data-reload>Reload</button>"), "the rows the confirm wrote, and Reload");
   assert.ok(pages["confirm-preview.operator"].includes('<span class="ticket">Preview expires in <b data-expires="300000">5:00</b></span>'), "the expiry");
@@ -224,7 +227,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   assert.equal(slotOf(rerun).open, false, "confirm-done-rerun: the slot closed");
   assert.ok(rerun.includes('<form data-action="cancel-queued" class="undo" autocomplete="off">') && rerun.includes('value="cron:nightly:1760010000000"'), "the Undo form cancels the new job");
   // What happened, in the past tense, the act's own summary staying the preview's.
-  assert.ok(pages["confirm-done.operator"].includes('<p class="banner__t">Paused the fleet</p>') && pages["confirm-done-no-undo.operator"].includes('<p class="banner__t">Cancelled held job gh-h41c</p>'));
+  assert.ok(pages["confirm-done.operator"].includes('<p class="banner__t">Paused everything</p>') && pages["confirm-done-no-undo.operator"].includes('<p class="banner__t">Cancelled held job gh-h41c</p>'));
 });
 
 test("the live states: the pill and exactly one note each, the page dimmed when shown as last seen, the kept-still note in the held panel", async () => {
@@ -242,7 +245,7 @@ test("the live states: the pill and exactly one note each, the page dimmed when 
   assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since data-time="exact" datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
   assert.ok(pages["live-not-live.operator"].includes("One token may hold 4 live tabs"), "the token's limit, as serve passes it");
   const held = pages["live-kept-still.operator"];
-  assert.ok(held.includes('<section id="p-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
+  assert.ok(held.includes('<section id="p-wj-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
   assert.equal(held.split('<div class="held">').length, 3, "once in the panel, once in the shell's template");
 });
 
@@ -260,7 +263,7 @@ test("the read-only banner for both roles, with no form and no slot; the damaged
     const page = pages[`restart-needed.${role}`];
     assert.ok(page.includes(`<p class="banner__t">${RESTART_TITLE}</p>`), `${role}: the banner`);
     assert.ok(page.includes('<span class="code">VALKEY_URL</span> has changed in the deployment&#39;s .env since this console started') && page.includes("Valkey refused database 16, the one"), `${role}: what changed, by name`);
-    assert.ok(page.indexOf(`<p class="banner__t">${RESTART_TITLE}</p>`) < page.indexOf('id="p-fleetbar"'), `${role}: under the title bar, above the panels`);
+    assert.ok(page.indexOf(`<p class="banner__t">${RESTART_TITLE}</p>`) < page.search(/<section id="p-[a-z-]*" data-panel/), `${role}: under the title bar, above the panels`);
     for (const value of ["redis://", "127.0.0.1", "/srv/pi-dispatch"]) assert.ok(!page.includes(value), `${role}: no value (${value})`);
   }
   // Row 5's prev was rewritten: row 5 is the damaged place, and row 4, the other end of the broken link, is not vouched
@@ -327,7 +330,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   for (const b of DEFER_BUCKETS) {
     assert.ok(Object.hasOwn(actions, b), `the waitlist state of bucket ${b} has its actions written down here`);
     const list = panelOf(pages[`waitlist-${b}.operator`], "p-ws-line");
-    const titles = DEFER_BUCKETS.filter((x) => list.includes(`<b>${esc(DEFER_BUCKET_WORDS[x].title)}</b>`));
+    const titles = DEFER_BUCKETS.filter((x) => list.includes(`<b>${esc(WAIT_BUCKET_WORDS[x].title)}</b>`));
     assert.deepEqual(titles, [b], `waitlist-${b}: its bucket alone`);
     const drawn = [...list.matchAll(/<(?:a class="btn[^"]*" href="[^"]*"|button class="btn[^"]*" type="submit")>([A-Za-z0-9 -]+)<\/(?:a|button)>/g)].map((m) => m[1]).filter((w) => w !== "Spend");
     assert.deepEqual([...new Set(drawn)].sort(), [...actions[b]].sort(), `waitlist-${b}: its actions`);
@@ -355,8 +358,8 @@ test("the overview's states: all clear, the first run for each role, each kind o
   assert.ok(hosts.includes(`<b>${host}</b>`) && hosts.includes(`<span class="code">@${host}</span>: paused, `) && hosts.includes(`Resume ${host}</button>`), "the host, its paused queue and its resume");
   const waitlists = panelOf(long, "p-ws-line");
   assert.ok(waitlists.includes(`<span>${host} has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: `), "a job waiting for the long host's slot");
-  assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose host is not in the registry`), "a job in a gone host's queue");
-  assert.ok(waitlists.includes(`<dt><span class="code">@${host}</span></dt><dd>paused, 1 delayed</dd>`) && waitlists.includes(`<dt><span class="code">@${gone}</span></dt><dd>1 in line, its host not in the registry</dd>`), "both queues in What each queue holds");
+  assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose machine is not in the registry`), "a job in a gone host's queue");
+  assert.ok(waitlists.includes(`<dt><span class="code">@${host}</span></dt><dd>paused, 1 delayed</dd>`) && waitlists.includes(`<dt><span class="code">@${gone}</span></dt><dd>1 in line, its machine not in the registry</dd>`), "both queues in What each queue holds");
   assert.ok(waitlists.includes(`<b>${cron}</b><small><time`), "the cron trigger in Scheduled next");
 });
 

@@ -400,7 +400,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }
@@ -625,7 +625,7 @@ test("the live notes: four, each hidden in its box, the limit's from the console
 // never on one an anonymous visitor is.
 test("the restart banner on every page for every role, under the read-only banner, and on a signed-in error page alone (#845)", async () => {
   const notice = restartNoticeOf(restartReasons({ start: { values: { VALKEY_URL: "a" }, problem: null }, now: { values: { VALKEY_URL: "b" }, problem: null } }));
-  const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-rerun"></use></svg></span><div><p class="banner__t">${RESTART_TITLE}</p><p class="banner__s"><span class="code">VALKEY_URL</span> has changed in the deployment&#39;s .env since this console started, and the console keeps the value it started with until it is restarted. Pause the fleet and Resume the fleet already use the <span class="code">VALKEY_URL</span> the .env names now; the pages read the one the console started with.</p></div></div>`;
+  const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-rerun"></use></svg></span><div><p class="banner__t">${RESTART_TITLE}</p><p class="banner__s"><span class="code">VALKEY_URL</span> has changed in the deployment&#39;s .env since this console started, and the console keeps the value it started with until it is restarted. Pause everything and Resume everything already use the <span class="code">VALKEY_URL</span> the .env names now; the pages read the one the console started with.</p></div></div>`;
   assert.equal(String(restartBannerHtml(notice)), banner);
   for (const none of [null, undefined, {}, { title: RESTART_TITLE, reasons: [] }, "restart"]) assert.equal(restartBannerHtml(none), null, String(none));
   for (const name of Object.keys(PAGES)) {
@@ -639,7 +639,7 @@ test("the restart banner on every page for every role, under the read-only banne
       assert.equal(count((await draw(name, { role, restart: null })).html, RESTART_TITLE), 0, `${name}.${role}: none without a notice`);
     }
   }
-  const flash = { summary: "Paused the fleet", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
+  const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
   const all = (await draw("fleet", { readOnly: true, flash, restart: notice })).html;
   assert.ok(all.indexOf(READ_ONLY_TITLE) < all.indexOf(banner) && all.indexOf(banner) < all.indexOf(String(doneBannerHtml(flash))), "read-only, then restart, then done");
   // The error pages: drawn with the signed-in bar, the banner under the title; without a session (the sign-in bar), none.
@@ -662,7 +662,7 @@ test("the restart banner on every page for every role, under the read-only banne
 test("the read-only banner on every page of a read-only console; the done banner once from the session's flash", async () => {
   const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><div><p class="banner__t">${READ_ONLY_TITLE}</p><p class="banner__s">It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.</p></div></div>`;
   assert.equal(READ_ONLY_TITLE, "This console is read-only");
-  const flash = { summary: "Paused the fleet", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
+  const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {

@@ -7,6 +7,8 @@
  * project's Now, the agent writes), it calls the same reads and words, so two pages cannot say different things of one
  * fact. Every panel is drawn on a first run too, under the setup steps (the card's First run state).
  */
+import { OUTCOME_STATES } from "./outcome-parts.mjs";
+import { deliveredNote } from "./spend-parts.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
@@ -65,7 +67,7 @@ export const HOME_WORDS = Object.freeze({
   flowBoard: "Open the board",
   spentLater: "spent: shown when the run ends",
   suggestTitle: "pi suggests",
-  suggestWaits: "Waits for #1314, #1268 and #1313",
+  suggestWaits: "Waits for #1314 and #1268",
   suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
   pinsTitle: "Pinned",
   activityTitle: "What pi did",
@@ -77,11 +79,11 @@ export const HOME_WORDS = Object.freeze({
   alwaysOn: "Always on",
   allActivity: "All activity",
   weekTitle: "Last 7 days",
-  weekWaits: "Waits for #1308",
-  weekText: "The bars count merged pull requests, and those merged on pi's first push, once outcomes land. The spend by day shows now.",
   weekUnread: "The spend by day could not be read.",
+  weekNone: "What each day cost is not known here.",
   weekPartial: "Part of the spend history could not be read, so a day may show less than it cost.",
-  weekNote: "Under each day: what pi spent that day, for the whole deployment. By project, window and machine on the ",
+  weekBars: "Bars: pull requests merged. ",
+  weekNote: "Under each day: what pi spent that UTC day, for the whole deployment. By project, window and machine on the ",
   nextTitle: "Coming up",
   nextSub: "from your roadmaps",
   nextNow: "Now on each roadmap",
@@ -135,7 +137,7 @@ function homePanel(title, render) {
  * A project's tag in the card's colour (`projectSlot`). `cut` is for a column of tags (the runs in short): there an id past
  * the column's width is cut with an ellipsis (`rsum__name`), with the whole id in the tag's title.
  */
-function ptagHtml(project, s, { cut = false } = {}) {
+export function ptagHtml(project, s, { cut = false } = {}) {
   if (typeof project !== "string") return null;
   const slot = projectSlot(project, s);
   const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;
@@ -193,7 +195,7 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
     // A lane opens on the board (#1357); Done is folded there, so its link opens it.
     const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
     const youLine = lane === "you" ? [l.count > 0 || off ? plural(l.count, "task") : null, withCouncilText(l.count, withCouncil), off].filter((t) => t !== null).join(", ") : "";
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${youLine !== "" ? youLine : laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${youLine !== "" ? youLine : laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).filter((r) => typeof r?.item === "string").map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
   // Over lanes read in part, no "no task" sentence: the part not read may hold some.
@@ -314,7 +316,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.workTitle, sub, end, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
 });
 
-/** pi suggests: #1314, #1268 and #1313 fill it; until then its tile, to an operator (pi suggests is an operator's). */
+/** pi suggests: #1314 and #1268 fill it; until then its tile, to an operator (pi suggests is an operator's). */
 export function homeSuggest(view) {
   if (view?.role !== "operator") return html``;
   return wfCard({ title: HOME_WORDS.suggestTitle, body: stateTile(HOME_WORDS.suggestWaits, HOME_WORDS.suggestText) });
@@ -346,7 +348,7 @@ export function homePins(view) {
       ? html`<span class="pin__f"><iframe class="pin__if" data-src="${frameHref}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${pin.name}" loading="lazy" data-artifact-frame data-asked-by="${frameHref.split("?")[1]}"></iframe></span>`
       : image ? html`<span class="pin__f"><img src="${artifactFileHref(subject, pin.name, pin.host)}" alt="${pin.name}" loading="lazy"></span>`
       : file ? html`<a class="link" href="${artifactFileHref(subject, pin.name, pin.host)}" download="${pin.name}">Download ${pin.name}</a>` : null;
-    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its host's retention removes it.";
+    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its machine's retention removes it.";
     const open = !files ? null : html`<a class="link" href="${page ? artifactPageHref(subject, pin.name, pin.host) : artifactFileHref(subject, pin.name, pin.host)}">Open</a>`;
     const unpin = acts ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin", kind: ["sm", "ghost"], icon: "minus" }) : null;
     return html`<li class="pin${page ? " pin--page" : image ? " pin--image" : file ? " pin--file" : ""}">${frame}<span><b>${pin.name}</b><small>${pinnedBy(pin)}, ${pin.host}. ${follows}</small></span><span class="tk__acts">${open}${unpin}</span></li>`;
@@ -443,14 +445,14 @@ function hourBars(hours) {
 }
 
 /** The week's note, the card's, with the Timeline link. */
-const weekNote = (view) => {
+const weekNote = (view, bars = false) => {
   const timeline = hrefTo(view, "timeline");
-  return timeline === null ? null : html`<p class="wf-sys__l">${HOME_WORDS.weekNote}<a class="link" href="${timeline}">Timeline</a>.</p>`;
+  return timeline === null ? null : html`<p class="wf-sys__l">${bars ? HOME_WORDS.weekBars : ""}${HOME_WORDS.weekNote}<a class="link" href="${timeline}">Timeline</a>.</p>`;
 };
 
 /**
- * Last 7 days: the spend of each of the last 7 UTC days, the days Spend draws, beside the tile of the merged bars
- * (#1308); on Today (`?week=today`), the day's spend against its cap and its UTC hours as the card's bars, and the notes
+ * Last 7 days: the spend of each of the last 7 UTC days, the days Spend draws, under the bars of what was merged
+ * on it (#1308); on Today (`?week=today`), the day's spend against its cap and its UTC hours as the card's bars, and the notes
  * that say where the number comes from and what was not read.
  */
 /** Separate "On plans" line for Home's spend panel (issue #1457): plan windows and list price, never added to Paid. */
@@ -483,8 +485,8 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   }
   const read = view.data?.weekSpend ?? null;
   const days = Array.isArray(read?.days) ? read.days.filter((d) => typeof d?.date === "string").slice(-7) : null;
-  // A read that failed says so; one this console was not asked to make (no Spend read wired) draws the tile alone.
-  if (days === null) return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}${read?.unread === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekUnread}</p>` : null}` });
+  // Without the days there is no bar to stand a merge on: the one read holds both.
+  if (days === null) return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wf-sys__l">${read?.unread === true ? HOME_WORDS.weekUnread : HOME_WORDS.weekNone}</p>` });
   const known = days.filter((d) => Number.isSafeInteger(d.settledMicros));
   const total = known.reduce((a, d) => a + d.settledMicros, 0);
   const weekNotional = days.reduce((a, d) => a + (Number.isSafeInteger(d.notionalMicros) && d.notionalMicros > 0 ? d.notionalMicros : 0), 0);
@@ -492,12 +494,29 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   const floor = known.length < days.length || days.some((d) => d.settledFloor === true || (Number.isSafeInteger(d.unpriced) && d.unpriced > 0)) || read.partial === true;
   const about = !floor && days.some((d) => d.settledEstimated === true);
   const amountOf = (d) => (Number.isSafeInteger(d.settledMicros) ? usd2(d.settledMicros, { spent: true }) : "not known");
+  // The bars (issue #1308): merged on each day. A 0 stands where none was, a dash where that is not known.
+  const m = read.merged ?? null;
+  const mergedOf = (d) => m?.days?.[d.date] ?? { merged: null, atLeast: false, passed: 0, passUnknown: 0 };
+  const drawsBars = m?.state === "ready" && days.some((d) => mergedOf(d).merged !== null);
+  const most = Math.max(1, ...days.map((d) => mergedOf(d).merged ?? 0));
+  const mergedText = (d) => { const k = mergedOf(d); return k.merged === null ? "merges not known" : `${k.atLeast ? "≥" : ""}${k.merged} merged`; };
+  const top = drawsBars ? 118 : 0;
   const cells = days.map((d, i) => {
-    const x = 24 + i * 48;
-    return html`<g><title>${dayName(d.date)}: ${amountOf(d)} spent</title><text class="t" x="${x}" y="16">${dayName(d.date)}</text><text class="s" x="${x}" y="34">${Number.isSafeInteger(d.settledMicros) ? usd2(d.settledMicros, { spent: true }) : "-"}</text></g>`;
+    const x = 24 + i * 48, k = mergedOf(d), h = k.merged > 0 ? Math.max(4, Math.round((k.merged / most) * 96)) : 0;
+    const bar = !drawsBars ? null : h === 0 ? html`<text class="s" x="${x}" y="112">${k.merged === null ? "-" : "0"}</text>` : html`<rect class="b" x="${x - 11}" y="${118 - h}" width="22" height="${h}" rx="4"/><text class="v" x="${x}" y="${112 - h}">${k.atLeast ? "≥" : ""}${k.merged}</text>`;
+    return html`<g><title>${dayName(d.date)}: ${drawsBars ? `${mergedText(d)}, ` : ""}${amountOf(d)} spent</title>${bar}<text class="t" x="${x}" y="${top + 16}">${dayName(d.date)}</text><text class="s" x="${x}" y="${top + 34}">${Number.isSafeInteger(d.settledMicros) ? usd2(d.settledMicros, { spent: true }) : "-"}</text></g>`;
   });
-  const label = `What each of the last 7 days cost: ${days.map((d) => `${dayName(d.date)} ${amountOf(d)}`).join(", ")}`;
-  return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${homePlansLine(s, view, weekNotional > 0 ? weekNotional : null)}${stateTile(HOME_WORDS.weekWaits, HOME_WORDS.weekText)}<svg class="wk-chart" viewBox="0 0 336 42" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${weekNote(view)}` });
+  const label = `${drawsBars ? "Pull requests merged by day, and what each day cost" : "What each of the last 7 days cost"}: ${days.map((d) => `${dayName(d.date)} ${drawsBars ? `${mergedText(d)}, ` : ""}${amountOf(d)}`).join(", ")}`;
+  const seen = days.map(mergedOf), mergedAll = seen.reduce((n, k) => n + (k.merged ?? 0), 0), passed = seen.reduce((n, k) => n + k.passed, 0);
+  const mergedFloor = m?.partial === true || seen.some((k) => k.merged === null || k.atLeast);
+  const least = (yes) => (yes ? "at least " : "");
+  const mergedSaid = m?.state !== "ready" ? null
+    : mergedAll === 0 && mergedFloor ? html`<span><b>-</b> merged, not known</span>`
+    : html`<span><b>${least(mergedFloor)}${count(mergedAll)}</b> merged</span>${mergedAll === 0 ? null : passed === 0 && (mergedFloor || seen.some((k) => k.passUnknown > 0)) ? html`<span><b>-</b> on pi's first push, not known</span>` : html`<span><b>${least(mergedFloor || seen.some((k) => k.passUnknown > 0))}${count(passed)}</b> on pi's first push</span>`}`;
+  // Why there is no bar at all, or what the bars miss, as Spend says it.
+  const [, whyTitle, whyText] = OUTCOME_STATES[m?.state] ?? OUTCOME_STATES.unavailable;
+  const mergedNote = m === null ? null : m.state !== "ready" ? html`<p class="wf-sys__l"><b>${whyTitle}.</b> ${whyText}</p>` : deliveredNote({ ...m, followedFromMs: m.followedFromMs ?? null });
+  return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wk__tot">${mergedSaid}${known.length === 0 ? html`<span><b>-</b> spent, not known</span>` : html`<span><b>${floor ? "at least " : about ? "about " : ""}${moneyHtml(total, { spent: true })}</b> spent</span>`}</p>${homePlansLine(s, view, weekNotional > 0 ? weekNotional : null)}<svg class="wk-chart" viewBox="0 0 336 ${top + 42}" role="img" aria-label="${label}">${cells}</svg>${read.partial === true ? html`<p class="wf-sys__l">${HOME_WORDS.weekPartial}</p>` : null}${mergedNote}${weekNote(view, drawsBars)}` });
 });
 
 // ---- What ran, and what is next (issue #1476) ------------------------------------------------------------------------------

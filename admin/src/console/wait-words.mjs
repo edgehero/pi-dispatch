@@ -16,7 +16,7 @@
  * scope, a window's scope); a viewer the kind of thing; an agent (`role: "agent"`) the kind and the page, never an
  * operator's words.
  */
-import { DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
@@ -27,7 +27,7 @@ import { NO_EXPLANATION } from "../words.mjs";
 import { html } from "./html.mjs";
 import { pageHref } from "./kit.mjs";
 import { PAGE_PATHS } from "./addresses.mjs";
-import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
+import { PAUSED_UNKNOWN_TEXT, WAIT_BUCKET_WORDS, exactTimeHtml, machineWords, utcText } from "./panels/common.mjs";
 
 // ── Parts ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -54,7 +54,7 @@ export function leversHtml(levers, { href, operator = false } = {}) {
 			if (typeof base !== "string") continue;
 			links.push(html`<a class="link" href="${lever.anchor ? `${base}#${lever.anchor}` : base}">${lever.label}</a>`);
 		} else if (lever?.kind === "cli" && operator) {
-			links.push(html`${lever.label}: <span class="code">${lever.command}</span> on its host`);
+			links.push(html`${lever.label}: <span class="code">${lever.command}</span> on its machine`);
 		}
 	}
 	return links.length === 0 ? null : html`<span class="wl__do">${links.map((l, i) => html`${i === 0 ? null : ", "}${l}`)}</span>`;
@@ -66,6 +66,9 @@ export function partsText(parts) {
 }
 
 // ── Why: the worker's sentence ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** The machine a job is for alone and that is gone, as the reader says it (`goneHostOf`, read-model.mjs), or null. */
+const goneHostIn = (row) => (typeof row?.queue === "string" ? nameOf(row?.goneHost) : null);
 
 /** A sentence placeholder from a row, or null where the row does not hold it by its rule. */
 function placeholder(row, key) {
@@ -83,6 +86,9 @@ function placeholder(row, key) {
 }
 
 /** `sentence` with each `{placeholder}` filled from `row`, as parts, or null when one is missing. */
+/** The worker's sentence for the recorded reason `why` (`DEFER_WHYS`), in a page's words (`machineWords`). */
+export const waitSentence = (why) => machineWords(DEFER_WHYS[why].sentence);
+
 function filled(sentence, row) {
 	const parts = [];
 	for (const [i, piece] of sentence.split(/\{([a-z]+)\}/).entries()) {
@@ -102,21 +108,29 @@ function filled(sentence, row) {
  * worker's sentence for its recorded reason, filled from the row; a sentence whose placeholder the row lacks says its
  * bucket's title instead; a reason this console does not know is its token with `NO_EXPLANATION`. Null for no row.
  * The one wording the console's rows, the cancel preview, the chat and the pi tools all draw.
+ *
+ * Issue #1361: a job for one machine that is gone (the reader's `goneHost`) says where it is, after the reason it recorded if it
+ * recorded one: only that machine takes a job from its own queue, so it waits for no slot.
  */
 export function waitWhy(row) {
 	if (row === null || typeof row !== "object") return null;
+	if (goneHostIn(row) !== null) {
+		const { goneHost: _gone, ...before } = row;
+		const reason = typeof row.why === "string" && row.bucket !== "due" ? waitWhy(before) : null;
+		return [...(reason === null ? [] : [...reason, t(". ")]), t("It is in "), code(row.queue), t(", whose machine is not in the registry")];
+	}
 	if (row.pausedUnknown === true) return [t(PAUSED_UNKNOWN_TEXT)];
 	const why = typeof row.why === "string" && DEFER_WHY_RE.test(row.why) ? row.why : null;
 	if (row.bucket === "due") {
 		const line = filled(DEFER_DUE_SENTENCE, row);
 		if (line !== null) return line;
 	} else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
-		const line = filled(DEFER_WHYS[why].sentence, row);
+		const line = filled(waitSentence(why), row);
 		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt)}`)] : line;
 	} else if (why !== null && row.known === false) {
 		return [t("Recorded reason: "), code(why), t(`, ${NO_EXPLANATION}`)];
 	}
-	return [t(DEFER_BUCKET_WORDS[Object.hasOwn(DEFER_BUCKET_WORDS, row.bucket) ? row.bucket : "none"].title)];
+	return [t(WAIT_BUCKET_WORDS[Object.hasOwn(WAIT_BUCKET_WORDS, row.bucket) ? row.bucket : "none"].title)];
 }
 
 // ── What holds it ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,10 +143,10 @@ const MODEL_LIMIT_WORDS = Object.freeze({
 	"subscription-quota": "subscription used up",
 	"subscription-reserve": "subscription at its reserve",
 	"subscription-auth": "sign-in renewing",
-	"subscription-owner": "its subscription's host is away",
+	"subscription-owner": "its subscription's machine is away",
 	"subscription-usage": "the worker could not read its plan's usage",
 	"other-class": "another billing kind, never moved to",
-	unavailable: "cannot run on this host",
+	unavailable: "cannot run on this machine",
 });
 
 /** The most models a wait names before it counts the rest. */
@@ -211,7 +225,7 @@ function misfitParts(row) {
 	const words = row.fit === "memory" ? memWords : cpuWords;
 	const need = row.fit === "memory" ? `${memWords(row.memMiB)} of memory` : cpuWords(row.cpuCenti);
 	const host = nameOf(row.host);
-	const where = row.fitBy === "share" ? (host === null ? "its project's share of this host" : `its project's share of ${host}`) : row.fitBy === "host" ? (host === null ? "this host's job budget" : `${host}'s job budget`) : null;
+	const where = row.fitBy === "share" ? (host === null ? "its project's share of this machine" : `its project's share of ${host}`) : row.fitBy === "host" ? (host === null ? "this machine's job budget" : `${host}'s job budget`) : null;
 	if (where === null) return null;
 	return [t(`Needs ${need}; ${where} gives at most ${words(row.fitLimit)}`)];
 }
@@ -238,8 +252,8 @@ const NEWER_WORDS = Object.freeze({
 function newerParts(row) {
 	if (typeof row.newer !== "string" || !Object.hasOwn(NEWER_WORDS, row.newer)) return null;
 	const host = nameOf(row.host);
-	const versions = Number.isSafeInteger(row.declared) && Number.isSafeInteger(row.reads) ? ` (version ${row.declared}; this host reads up to ${row.reads})` : ", version not known";
-	const release = nameOf(row.release) === null ? null : t(`. ${host === null ? "This host" : host} runs pi-dispatch ${row.release}`);
+	const versions = Number.isSafeInteger(row.declared) && Number.isSafeInteger(row.reads) ? ` (version ${row.declared}; this machine reads up to ${row.reads})` : ", version not known";
+	const release = nameOf(row.release) === null ? null : t(`. ${host === null ? "This machine" : host} runs pi-dispatch ${row.release}`);
 	return [t(`${NEWER_WORDS[row.newer]} was written by a newer pi-dispatch${versions}`), ...(release ? [release] : [])];
 }
 
@@ -271,6 +285,9 @@ function lockParts(row, ctx) {
 /** A host budget's verdict word in plain words. */
 const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the number of jobs", share: "its project's share", "running-here": "jobs already running here", unseeded: "a budget not read yet", budget: "the budget" });
 
+/** How often a job held by a machine's budget asks again (the worker's `BUDGET_RECHECK_MS`; a test holds the two together). */
+export const BUDGET_ASKS_AGAIN = "Asks again about every 9 seconds and keeps its place";
+
 /**
  * What a job that waits for a machine's budget is short of (issue #1610), one sentence for every page that lists it: its memory, its
  * CPUs, its project's share, or the number of jobs that may run there (`PI_CONCURRENCY`), which room for a smaller job does not raise.
@@ -291,7 +308,7 @@ export function budgetShortText(row) {
  */
 function blockerOf(row, ctx) {
 	const why = row.why;
-	if (row.bucket === "due") return null;
+	if (row.bucket === "due" || goneHostIn(row) !== null) return null;
 	// Issue #1340: a subscription wait names its subscription first, and its state, since #1304 writes the models it held
 	// on every such wait too: a sign-in only a person can renew must never read as one renewing itself. A pool's or a
 	// list's other models follow, where there are others.
@@ -306,7 +323,7 @@ function blockerOf(row, ctx) {
 	}
 	if (Array.isArray(row.models) && row.models.length > 0) return [t(modelsLead(row.strategy)), ...modelsParts(row.models)];
 	if (why === "scope-repo" || why === "scope-folder" || why === "scope-project" || (why === "chained" && typeof row.scope === "string")) {
-		if (typeof row.scope !== "string") return why === "scope-folder" ? [t("Its folder is busy with another run")] : null;
+		if (typeof row.scope !== "string") return null;
 		const limit = limitRowOf(row, ctx);
 		const ceiling = Number.isSafeInteger(row.limit) ? t(`, ${row.limit} at once`) : null;
 		// A page that did not read the limits (`ctx.limits` absent) says the kind, never "no longer in the file".
@@ -325,10 +342,10 @@ function blockerOf(row, ctx) {
 	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is (`sees`); a person's link still opens that
 	// dispatcher (as a trigger's opens it by index), an agent's opens the list.
 	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return sees(ctx) ? [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")] : [t("Its dispatcher, paused by a person")];
-	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
+	if (why === "host-budget") return [t(`${Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "") ? `${budgetShortText(row)}. ` : ""}${BUDGET_ASKS_AGAIN}`)];
 	// Issues #1338 and #1339: the numbers a size needs, and what is newer, where the record names them.
 	if (why === "size-never-fits") return misfitParts(row);
-	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Host "), code(row.host)] : null);
+	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Machine "), code(row.host)] : null);
 	if (why === "lock-busy") return lockParts(row, ctx);
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
 	if (why === "wait-unclear" && Number.isSafeInteger(row.streak)) return [t(`Its wait check answered unreadably ${row.streak} ${row.streak === 1 ? "time" : "times"} in a row`)];
@@ -367,10 +384,15 @@ const editTrigger = (row) => (Number.isSafeInteger(row.trigger) ? [page("Edit it
 const hostPage = (row) => (nameOf(row.host) !== null ? [page(`Open ${row.host}`, "host", { name: row.host })] : [page("Open Fleet", "fleet")]);
 const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it waits for", "run", { id: row.holder })] : []);
 const limits = page("Change the limit", "config", null, "cf-scoped-limits");
+/**
+ * Issue #1361: where the limit of a full machine budget is changed. A project's share of a machine is a scoped limit; the machine's own
+ * memory, CPUs and number of jobs are its Settings, which only an operator opens; a budget not read yet has no limit to change.
+ */
+const budgetLimit = (row, ctx) => (row.budgetWhy === "share" || nameOf(row.host) === null ? [limits] : sees(ctx) && row.budgetWhy !== "running-here" && row.budgetWhy !== "unseeded" ? [page("Change the limit", "host-settings", { name: row.host }, "p-whs-room")] : []);
 const pauseWindows = page("Edit the pause windows", "config", null, "cf-pause-windows");
-const models = page("See the models", "models", null, "p-model-pools");
+const models = page("See the models", "models", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */
-const cooldowns = page("Clear a cooldown", "models", null, "p-cooldowns");
+const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
 const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");
@@ -382,13 +404,13 @@ const subscriptions = page("See the subscription", "connections", null, "p-subsc
  */
 export const WAIT_REASONS = Object.freeze({
 	"local-event-debounce": { short: "collecting events", selfClears: true, levers: () => [] },
-	"workspace-unseeded": { short: "waiting for its host to start", selfClears: true, levers: hostPage },
+	"workspace-unseeded": { short: "waiting for its machine to start", selfClears: true, levers: hostPage },
 	"workspace-orphan": { short: "waiting for an old container to let go of its folder", selfClears: true, levers: hostPage },
 	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
 	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
-	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other hosts", "fleet")] },
+	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other machines", "fleet")] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
@@ -397,18 +419,18 @@ export const WAIT_REASONS = Object.freeze({
 	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-endpoints")] },
 	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
-	"subscription-owner": { short: "waiting for their subscription's host", selfClears: false, levers: () => [subscriptions] },
+	"subscription-owner": { short: "waiting for their subscription's machine", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
 	"subscription-usage": { short: "on a subscription whose usage the worker could not read", selfClears: true, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Read it now", `pi-dispatch auth usage ${row.connection}`)] : [])] },
 	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, cooldowns, ...editTrigger(row)] },
 	"model-window": { short: "on a model's full dollar window", selfClears: true, levers: (row) => [limits, models, ...editTrigger(row)] },
 	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },
-	"host-budget": { short: "on a full host budget", selfClears: true, levers: (row) => [...hostPage(row), limits] },
-	"bundle-profile": { short: "waiting for a host that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
+	"host-budget": { short: "on a full machine budget", selfClears: true, levers: (row, ctx) => [...hostPage(row), ...budgetLimit(row, ctx)] },
+	"bundle-profile": { short: "waiting for a machine that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
 	// Issue #1264: the host that is signed in to an MCP server they use is away, or full.
-	"mcp-sign-in-host": { short: "waiting for the host signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections", null, "p-mcp")] },
-	"private-endpoint-host": { short: "waiting for a host with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
+	"mcp-sign-in-host": { short: "waiting for the machine signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections", null, "p-mcp")] },
+	"private-endpoint-host": { short: "waiting for a machine with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.
 	"lock-busy": { short: "waiting for a named lock", selfClears: true, levers: (row) => [...holderRun(row), page("See the locks", "locks", null, nameOf(row.lock) !== null ? `lock-${row.lock}` : null), ...editTrigger(row)] },
@@ -426,7 +448,7 @@ export const WAIT_REASONS = Object.freeze({
 	"deferred-start-reread": { short: "dated, their item unread", selfClears: true, levers: () => [] },
 	"podman-restart": { short: "waiting for Podman to restart", selfClears: true, levers: hostPage },
 	"netns-keeper": { short: "waiting for the network keeper", selfClears: true, levers: hostPage },
-	"newer-release": { short: "waiting for their host's upgrade", selfClears: false, levers: (row) => [...hostPage(row), page("See the update", "updates")] },
+	"newer-release": { short: "waiting for their machine's upgrade", selfClears: false, levers: (row) => [...hostPage(row), page("See the update", "updates")] },
 	retry: { short: "in retry backoff", selfClears: true, levers: () => [] },
 });
 
@@ -437,16 +459,19 @@ export const WAIT_REASONS = Object.freeze({
  */
 const BUCKET_REASONS = Object.freeze({
 	slot: { short: "waiting for a free slot", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
-	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Fleet", "fleet")] },
+	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Jobs", "jobs", null, "p-wj-queues")] },
 	due: { short: "due and not taken", selfClears: false, levers: () => [page("Open Fleet", "fleet")] },
 	unknown: { short: "for a reason this console does not know", selfClears: null, levers: () => [] },
 	// A row whose queue's paused flag was not read (issue #1036): no reason is unknown, the flag is.
-	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Fleet", "fleet")] },
+	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Jobs", "jobs", null, "p-wj-queues")] },
 	none: { short: "with no reason recorded", selfClears: null, levers: () => [] },
+	// Issue #1361: it starts once that machine is back, or once a person retires it, which moves its jobs. Its page has both.
+	gone: { short: "for a machine that is gone", selfClears: null, levers: (row) => [page(`Open ${row.goneHost}, where Retire moves its jobs`, "host", { name: row.goneHost })] },
 });
 
 /** A row's entry: its recorded reason's, else its bucket's. */
 function entryOf(row) {
+	if (goneHostIn(row) !== null) return BUCKET_REASONS.gone;
 	if (row?.pausedUnknown === true) return BUCKET_REASONS["slot-or-pause"];
 	const why = typeof row?.why === "string" && row.known === true && Object.hasOwn(WAIT_REASONS, row.why) ? row.why : null;
 	if (row?.bucket === "due") return BUCKET_REASONS.due;
@@ -474,6 +499,7 @@ const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a per
  * `ctx` is `waitContextOf`'s (the connections and the clock); without them nothing is judged person-only.
  */
 export function waitNeedsPerson(row, ctx = {}) {
+	if (goneHostIn(row) !== null) return null;
 	if (row?.why === "wait-unclear") return Number.isSafeInteger(row.streak) && row.streak >= WAIT_UNCLEAR_NEEDS_STREAK ? "wait-unclear" : null;
 	if (typeof row?.connection !== "string" || typeof row.why !== "string" || !row.why.startsWith("subscription-")) return null;
 	const c = connectionOf(row, ctx);
@@ -508,8 +534,8 @@ export function explainWait(row, ctx = {}) {
 		why: waitWhy(row),
 		blocker: blockerOf(row, ctx),
 		// Issue #1340: a block only a person lifts has no time it lifts.
-		freeAt: person === null ? freeAtOf(row) : null,
-		nextLookAt: instantOf(row.untilAt) ?? instantOf(row.dueAt),
+		freeAt: person === null && goneHostIn(row) === null ? freeAtOf(row) : null,
+		nextLookAt: goneHostIn(row) === null ? instantOf(row.untilAt) ?? instantOf(row.dueAt) : null,
 		levers: entry.levers(row, ctx),
 		selfClears: person !== null ? false : entry.selfClears,
 		short: person === null ? entry.short : PERSON_SHORT[person],
@@ -611,7 +637,8 @@ export const START_NOW_WHYS = Object.freeze({ "deferred-start": "date", "wait-ho
  * where the page may ask that host (`ctx.canAsk`): "Upgrade build3 to 5.7.0". A page that passes no `ctx` gets none.
  */
 export function waitActionsOf(row, ctx = {}) {
-	if (row === null || typeof row !== "object" || row.bucket === "due" || row.known !== true || typeof row.jobId !== "string") return [];
+	// Issue #1361: nothing starts a job of a machine that is gone (`goneHost`), so it is offered no start.
+	if (row === null || typeof row !== "object" || row.bucket === "due" || goneHostIn(row) !== null || row.known !== true || typeof row.jobId !== "string") return [];
 	const out = [];
 	if (row.state === "delayed" && Object.hasOwn(START_NOW_WHYS, row.why) && typeof row.queue === "string") out.push({ action: "start-now", label: "Start now", fields: [["jobId", row.jobId], ["queue", row.queue]] });
 	const cooling = Array.isArray(row.models) ? row.models.find((m) => m?.blocker === "cooldown" && typeof m.ref === "string") : null;

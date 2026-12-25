@@ -7,132 +7,152 @@ Cards:
   propose an allow; only a person confirms one. Nothing reaches a job from outside, and the page says so."""
 from gen_work9 import *
 
-PNET = ("**Planned (#1416).** Not built. Refusals are not recorded today (the proxy keeps no log), and the allowlist is one "
-        "file for every job. Decided by the owner on 12 Dec: lists for everyone, each project and each automation; a "
+PNET = ("**Built (#1416)**, at `/fleet/network`, with an automation's list on its Edit tab, a project's in its Settings and "
+        "everyone's here. Decided by the owner on 12 Dec: lists for everyone, each project and each automation; a "
         "blocklist that wins over every allow; a person adds, pi may propose; refused hosts scrubbed, for operators only.")
 
-def box(v):
-    return f'<span class="wf-box wf-box--sm">{v}</span>'
+
+def pick(label, glyph, entries, open_=False):
+    """Allow or Block on a row: whom it is for is asked first, under the button, each a press that opens its preview."""
+    rows = "".join(f'<button type="button"><b>{t}</b><small>{d}</small></button>' for t, d in entries)
+    return (f'<details class="wnet-pick"{" open" if open_ else ""}><summary class="btn btn--sm">{sm(glyph)}{label}</summary>'
+            f'<div class="wnet-menu">{rows}</div></details>')
 
 
-MENU = """<div class="wnet-menu" role="menu" aria-label="Allow registry.yarnpkg.com for">
-  <button role="menuitem" type="button"><b>For Fix frontend issues</b><small>its jobs only</small></button>
-  <button role="menuitem" type="button"><b>For project web</b><small>every automation and task of web</small></button>
-  <button role="menuitem" type="button"><b>For everyone</b><small>every job of every project</small></button>
-</div>"""
+def allow_for(auto, project, open_=False):
+    return pick("Allow", "plus", [(f"For {auto}", "its jobs only"), (f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")], open_)
+
+
+def block_for(project):
+    return pick("Block", "refused", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])
+
 
 NET_ROWS = [
-    # host, why refused, from, refusals, runs, last, flag
-    ("registry.yarnpkg.com", "on no list", "Fix frontend issues · web", 14, 6, "3m ago", None),
-    ("fonts.googleapis.com", "on no list", "2 automations · web", 31, 12, "9m ago", None),
-    ("hooks.slack.com", "on billing&#39;s blocklist", "billing&#39;s fix · billing", 9, 3, "26m ago", None),
-    ("gist.github.com", "on everyone&#39;s blocklist", "Answer @pi in comments · web", 2, 1, "41m ago", None),
-    ("pypi.org", "on no list", "a task started by hand · docs", 4, 2, "1h ago", None),
-    ("[secret].webhook.site", "on no list", "Triage new api issues · api", 1, 1, "2h ago", "data"),
+    # host, why refused, automation, project, machines, requests, runs, last, flag
+    ("registry.yarnpkg.com", "on no list", "Fix frontend issues", "web", "mini1", 14, 6, "3m ago", None),
+    ("fonts.googleapis.com", "on no list", "Check the pages", "web", "mini1, mini2", 31, 12, "9m ago", None),
+    ("hooks.slack.com", "on billing&#39;s blocklist", "billing&#39;s fix", "billing", "build3", 9, 3, "26m ago", "project"),
+    ("gist.github.com", "on everyone&#39;s blocklist", "Answer @pi in comments", "web", "mini1", 2, 1, "41m ago", "everyone"),
+    ("pypi.org", "on no list", None, "docs", "mini2", 4, 2, "1h ago", None),
+    ("[redacted].webhook.site", "on no list", "Triage new api issues", "api", "mini1", 1, 1, "2h ago", "data"),
 ]
+
+
+def from_cell(auto, project, machines):
+    who = f'<a class="link" href="#">{auto}</a>' if auto else "a run started by hand"
+    return f'<div class="wnet-from">{who} {ptag(project)}<small class="wnet-flag">on {machines}</small></div>'
+
+
+def under(words, value):
+    """A cell's heading, seen where the rows stack (a phone)."""
+    return f'<span class="wnet-h">{words} </span>{value}'
+
+
+def net_rows(headers, rows):
+    names = [name for name, _ in headers]
+    return '<div class="wnet-rows">' + wt(headers, [[c if names[i] in ("Host", "Why", "From", "List", "") else under(names[i], c) for i, c in enumerate(r)] for r in rows]) + "</div>"
 
 
 def net_page():
     rows = []
-    for i, (host, why, frm, n, runs, last, flag) in enumerate(NET_ROWS):
+    for i, (host, why, auto, project, machines, n, runs, last, flag) in enumerate(NET_ROWS):
+        open_run = btn("Open the run", "ghost", "chev-r")
         if flag == "data":
-            hostcell = f'{mark("fix")} {code(host)} <small class="wnet-flag">a part matched a secret and was replaced</small>'
-            act = btn("Block for everyone", "ghost", "refused") + btn("Open the run", "ghost", "chev-r")
-        elif "blocklist" in why:
+            hostcell = f'{code(host)}<small class="wnet-flag">a part of it may be a secret, so it was taken out</small>'
+            act = open_run
+        elif flag:
             hostcell = code(host)
-            act = btn("Change the blocklist", "ghost", "edit")
+            act = btn("Open the blocklist", "ghost", "edit") + open_run
         else:
             hostcell = code(host)
-            act = btn("Allow", "", "plus") + btn("Block", "ghost", "refused") + (MENU if i == 0 else "")
-        rows.append([hostcell, why, frm, f"{n}", f"{runs}", last, act])
-    blocked = wcard("Refused in the last 24 hours", wt([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
-                    note("Allow on a row asks for whom: the automation, its project or everyone. Each opens a preview first. Hosts are scrubbed of secrets and shown to operators only."),
-                    id_="p-wnet-refused", sub="61 refusals of 6 hosts, on 3 machines",
-                    end='<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">By project</button><button aria-pressed="false">By automation</button></div>')
-    suggest = wcard("pi suggests", f"""<ul class="wnet-sug">
-  <li><span><b>Allow registry.yarnpkg.com for Fix frontend issues</b><small>Refused 14 times in 6 of its runs, each during yarn install. web already allows registry.npmjs.org.</small></span>{btn("Preview", "", "eye")}{btn("Not now", "ghost")}</li>
-  <li><span><b>Allow fonts.googleapis.com for project web</b><small>Refused 31 times in 12 runs of 2 web automations, all from page loads in browser tests.</small></span>{btn("Preview", "", "eye")}{btn("Not now", "ghost")}</li>
-</ul>""" + note("A suggestion is pi-dispatch counting refusals, or an agent asking in its request. Only a person confirms one. Not now hides it for 7 days."), id_="p-wnet-suggest")
-    lists = wcard("The lists", wt([("List", False), ("Allows", False), ("Blocks", False), ("Applies to", False), ("", False)], [
+            act = (allow_for(auto, project, i == 0) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
+        rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag wnet-first">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
+    blocked = wcard("Refused in the last 7 days", net_rows([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
+                    note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first.") + note("Secrets are taken out of a host before it is stored, and only operators read one.") +
+                    note("7 more requests could not be tied to one run, so their hosts are not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand."),
+                    id_="p-wnet-refused", sub="61 requests to 6 hosts, on 3 machines",
+                    end='<nav class="seg" aria-label="Group by"><a href="#" aria-current="page">All</a><a href="#">By project</a><a href="#">By automation</a></nav>')
+    suggest = wcard("Worth a look", f"""<ul class="wnet-sug">
+  <li><span><b>Allow registry.yarnpkg.com for Fix frontend issues</b><small>No list has it, and 6 of its runs were refused there.</small></span>{btn("Preview", "", "eye")}</li>
+  <li><span><b>Allow fonts.googleapis.com for Check the pages</b><small>No list has it, and 12 of its runs were refused there.</small></span>{btn("Preview", "", "eye")}</li>
+</ul>""" + note("pi-dispatch counts: 3 runs of one automation refused at one host. Nothing opens before a person confirms it."), id_="p-wnet-suggest")
+    lists = wcard("The lists", net_rows([("List", False), ("Allows", False), ("Blocks", False), ("Applies to", False), ("", False)], [
         ["Everyone", "12 hosts: api.anthropic.com, .github.com and 10 more", "gist.github.com", "every job", btn("Change", "ghost", "edit")],
         [ptag("web"), "cdn.jsdelivr.net, unpkg.com", "nothing", "web&#39;s automations and tasks", btn("Change", "ghost", "edit")],
         [ptag("billing"), "nothing", "hooks.slack.com", "billing&#39;s automations and tasks", btn("Change", "ghost", "edit")],
-        ["Fix frontend issues", "storybook.js.org", "", "its jobs", btn("Change", "ghost", "edit")],
-        ["billing&#39;s fix", "api.stripe.com", "", "its jobs", btn("Change", "ghost", "edit")]]) +
-        note("3 projects and 5 automations have no list of their own: their jobs reach everyone&#39;s list. An automation only allows; a project or everyone may also block."),
-        id_="p-wnet-lists", end=btn("Add a list", "", "plus"))
-    edit = wcard("Fix frontend issues: what its jobs may also reach", props([
-        ("Add a host", box("registry.yarnpkg.com") + " " + btn("Add", "", "plus")),
-        ("Its list", f'{code("storybook.js.org")} {btn("Remove", "ghost")}')]) +
-        '<p class="wf-hint">A bare hostname; a leading dot covers its subdomains (.yarnpkg.com). No address, port or path. Up to 32.</p>' +
-        yaml_block('triggers.json, Fix frontend issues, run.egress\n  storybook.js.org\n<span class="ae-add">+ registry.yarnpkg.com</span>', "The change") +
-        confirm("safe", "Preview: allow registry.yarnpkg.com for Fix frontend issues", [
-            "Its jobs may reach registry.yarnpkg.com: a tunnel to 443, or a plain request to 80",
-            "Its 2 running jobs reach it within 30 seconds; no proxy reload",
-            "Not for web&#39;s other automations, and never past a blocklist",
-            "Audited as egress-allow, with your name"], "Remove it again from this list", "Allow for Fix frontend issues"),
-        id_="p-wnet-edit")
-    reach = wcard("What one job reaches", f"""<ol class="wnet-steps">
+        ["Fix frontend issues", "storybook.js.org", "nothing: it only allows", "its jobs", btn("Change", "ghost", "edit")],
+        ["billing&#39;s fix", "api.stripe.com", "nothing: it only allows", "its jobs", btn("Change", "ghost", "edit")]]) +
+        fold("Give another its own list", '<div class="tk__acts">' + "".join(btn(t, "ghost") for t in ("api", "docs", "infra", "Check the pages", "Triage new api issues", "Answer @pi in comments")) + "</div>", sub="3 projects, 5 automations") +
+        note("Everyone&#39;s is as this console&#39;s folder has it. Each machine has its own copy, and a change is asked of each."),
+        id_="p-wnet-lists")
+    edit = wcard("Fix frontend issues: hosts its jobs may also reach", f"""<ul class="wnet-list"><li>{code("storybook.js.org")}{btn("Take off", "ghost")}</li></ul>
+  <div class="wnet-add"><div class="field"><label for="wnet-add">Allow more hosts</label><input class="input" id="wnet-add" value="registry.yarnpkg.com"><span class="field__hint">One or more, with a space between. A leading dot takes the subdomains too: .yarnpkg.com. No address, port or path. 32 at most.</span></div>{btn("Preview", "", "plus")}</div>""" +
+        confirm("danger", "Allow registry.yarnpkg.com for Fix frontend issues", [
+            "Its jobs may reach it, on port 443 and on 80 for plain HTTP: what they hold can be sent there",
+            "Jobs that run now have it within 30 seconds; a job on OpenShell from its next run",
+            "A connection that is already open stays open until it ends",
+            "Audited as egress-allow, with your name"], "Take registry.yarnpkg.com off the list again", "Allow 1 host"),
+        id_="p-wnet-edit", sub="triggers.json, row 1")
+    reach = wcard("What a job reaches", f"""<ol class="wnet-steps">
   <li><b>Everyone&#39;s list</b><span>12 hosts</span></li>
-  <li><b>+ its project&#39;s</b><span>web: cdn.jsdelivr.net, unpkg.com</span></li>
-  <li><b>+ its automation&#39;s</b><span>Fix frontend issues: storybook.js.org</span></li>
-  <li><b>&#8722; every blocklist that applies</b><span>everyone&#39;s: gist.github.com; web&#39;s: none</span></li>
-  <li><b>+ endpoints it is granted</b><span>private endpoints and the model servers its models dial, as today</span></li>
-</ol>""" + note("A block wins over every allow. Only two shapes pass: a tunnel to port 443, or a plain request to port 80. The same lists go into each job&#39;s policy on the openshell venue."),
+  <li><b>and its project&#39;s</b><span>web: cdn.jsdelivr.net, unpkg.com</span></li>
+  <li><b>and its automation&#39;s</b><span>Fix frontend issues: storybook.js.org</span></li>
+  <li><b>but nothing on a blocklist</b><span>everyone&#39;s: gist.github.com. web&#39;s: nothing</span></li>
+  <li><b>and what it is granted</b><span>private endpoints and the model servers its models dial, apart from these lists</span></li>
+</ol>""" + note("A block wins over every allow. Two shapes pass: a tunnel to port 443, or a plain request to port 80.") + note("A machine without an egress policy uses none of this: its jobs reach every host."),
                   id_="p-wnet-reach", sub="a job of Fix frontend issues, in web")
-    inbound = wcard("From outside", say("Nothing reaches a job from outside.", "ok", "ready") + props([
-        ("Ports", "none published, on a job&#39;s container or on the proxy"),
-        ("Network", "a job&#39;s own internal network: no route in or out but the proxy"),
-        ("Terminals", "a sandbox terminal attaches through the container runtime, not the network (#754)"),
-        ("Checked", "doctor --live reads it back on each machine")]) +
-        note("So there is nothing inbound to block or list."), id_="p-wnet-inbound")
+    inbound = wcard("From outside", props([
+        ("Ports", "none is published, on a job&#39;s container or on the proxy"),
+        ("Network", "a job is on a network of its own, whose one way out is the proxy"),
+        ("Terminals", "a sandbox terminal attaches through the container runtime, not the network"),
+        ("Checked by", "doctor --live, on each machine")]) +
+        note("Nothing connects to a job from outside, so there is nothing inbound to allow or block. This page changes nothing about that."), id_="p-wnet-inbound")
     states = wcard("The page in every state", tile_row(
-        state_tile("fix", "Not recorded on mini2", "mini2&#39;s proxy runs rules from before refusals were kept. Up offers the refresh.", btn("Refresh the rules", "ghost", "rerun")),
-        state_tile("fix", "Could not read build3", "build3&#39;s refusals could not be read since 14:02. The rest show; build3&#39;s count is marked unknown.", btn("Open build3", "ghost", "chev-r")),
-        state_tile(None, "Egress off on a machine", "PI_EGRESS=0 on build3: nothing is refused there, so nothing shows from it.", ""),
-        state_tile(None, "On the openshell venue", "The same lists go into each job&#39;s policy. Its refusals are not recorded yet.", ""),
-        state_tile("fix", "Data in a name", "A part of the host matched a secret the job held and was replaced. Block it for everyone, and open the run.", ""),
-        state_tile(None, "Allowed a moment ago", "Refusals from before the change stay, marked earlier, so the count does not lie.", ""),
-        state_tile(None, "Many hosts", "Past 500 hosts a day, the rest are counted, not listed. A job that loops is counted once a minute per host.", ""),
-        state_tile(None, "As a viewer", "Counts only: 61 refusals of 6 hosts. No hosts, no automations, no actions.", ""),
-        state_tile("ready", "Nothing refused", "No job was refused in 24 hours.", "")), id_="p-wnet-states")
+        state_tile("fix", "Not recorded on mini2 yet", "Its proxy is from before this release, so what it refuses is not kept and is not in the count.", code("pi-dispatch up") + '<small class="wnet-flag">on mini2: makes its proxy again, once, which ends the connections of the jobs that run then</small>'),
+        state_tile("fix", "Whether build3 records is not known", "Its proxy did not answer its worker, or its worker is older. The count may be too low.", btn("Open build3", "ghost", "chev-r")),
+        state_tile(None, "No egress policy on build3", "Its jobs reach every host, so nothing is refused there and no list holds.", ""),
+        state_tile(None, "OpenShell on mini2", "The same lists go into each job&#39;s policy. What it refuses there is not recorded.", ""),
+        state_tile("fix", "Could not read what was refused", "Valkey did not answer. What was refused is not known, which is not the same as nothing.", ""),
+        state_tile(None, "A list has it by now", "The refusals from before stay for 7 days, and the row says that a list has the host by now.", ""),
+        state_tile("fix", "Which automation is not known", "Written down before this release, or two automations fit the run. No Allow for the automation is offered.", ""),
+        state_tile(None, "Many hosts", "Past 500 hosts a day, or 100 of one run, the rest are counted and not listed.", ""),
+        state_tile(None, "As a viewer", "Numbers only: 68 requests, 6 hosts. No host, no list, no button.", ""),
+        state_tile("ready", "Nothing refused", "Every proxy records, and none refused a request in 7 days.", "")), id_="p-wnet-states")
+    run = wcard("On a run&#39;s page: hosts it was refused", wt([("Host", False), ("Why", False), ("Last", False)], [
+        [code("registry.yarnpkg.com"), "on no list", "3m ago"]]) + acts(btn("Allow or block on Fleet &gt; Network", "ghost", "chev-r")) +
+        note("What this run asked for and did not get. A viewer reads how many."), id_="p-wnet-run", sub="gh-77b1")
+    ask = wcard("On a request: pi asks to reach a host", say("I need the package registry to run the tests. May I reach it?") + f"""<ul class="wnet-list"><li>{code("registry.yarnpkg.com")}<small class="wnet-flag">on no list</small></li></ul>""" +
+        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.") +
+        note("It stays on that list until a person takes it off, on Fleet &gt; Network.") + note("Where a host was left out: 1 host it asked to reach left out: a part of it may be a secret.") + note("An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."),
+        id_="p-wnet-ask", sub="asked by Fix frontend issues")
     inner = (head("Fleet", "Network: what the proxy refused, and the lists that decide what each job may reach.") + views(FLEET_VIEWS, "Network", "Fleet views") +
-             blocked + f'<div class="wf-cols"><div class="wf-stack">{suggest}{lists}{edit}</div><div class="wf-stack">{reach}{inbound}</div></div>' + states)
+             blocked + f'<div class="wf-cols"><div class="wf-stack">{suggest}{lists}{edit}</div><div class="wf-stack">{reach}{inbound}</div></div>' + states + f'<div class="cards-2">{run}{ask}</div>')
     return wshell("Fleet", ["System", "Fleet", "Network"], inner)
 
 
 CSS10 = """
-.wnet-flag { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wnet-menu { display: grid; gap: 2px; width: min(100%, 260px); margin: 8px 0 0; padding: 6px; border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.12); }
-.wnet-menu button { display: grid; gap: 2px; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
-.wnet-menu button:hover, .wnet-menu button:focus-visible { background: var(--surface-2); }
-.wnet-menu small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wnet-sug { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wnet-sug li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
-.wnet-sug li > span { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 20px; }
-.wnet-sug small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wnet-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: s; }
-.wnet-steps li { display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
-.wnet-steps span { color: var(--ink-muted); }
 #p-wnet-edit .confirm { margin: 4px 0 0; }
 """
 
 README10 = {
-    "WorkNetwork": rd("System > Fleet > Network: what the egress proxy refused, from which automation and project, and the lists that decide what each job may reach.",
-                      "- **Refused in the last 24 hours**: each host with why (on no list, or on a blocklist), the automation and project it came from, how often and in how many runs, and when last. Show all, by project or by automation. **Allow** on a row asks for whom: the automation, its project or everyone; **Block** puts it on a blocklist. Each opens a preview first.\n"
-                      "- **pi suggests**: an allow worth making, with the refusals behind it: pi-dispatch counting them, or an agent asking in its request. Only a person confirms; Not now hides it for 7 days.\n"
-                      "- **The lists**: everyone's, each project's and each automation's allows; everyone's and each project's blocks. Change opens a list.\n"
-                      "- **A list open**: add a host with its rule (a bare hostname; a leading dot covers subdomains), remove one, the change to its file, and the preview. An automation's or a project's list reaches its running jobs within 30 seconds with no reload.\n"
-                      "- **What one job reaches**: everyone's list, plus its project's, plus its automation's, minus every blocklist that applies, plus the endpoints it is granted. A block wins.\n"
-                      "- **From outside**: nothing reaches a job, so there is nothing inbound to block.\n"
-                      "- **Every state**: not recorded on a machine, a machine that could not be read, egress off, the openshell venue, data in a name, allowed a moment ago, many hosts, as a viewer, nothing refused.",
-                      ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound", "p-wnet-states"],
-                      "Each machine's proxy refusals, read from the proxy's own file by that machine's worker, tied to a job by the address the request came in on, scrubbed with that job's secret values, counted per host and job in Valkey for 7 days (#1416). The lists from egress-allowlist.conf, a new egress-blocklist.conf beside it, projects.json and triggers.json.",
-                      "Deny by default already holds; what was missing is seeing it. A refused host is the moment a person knows what a job needs, so the allow is one click from it, at the narrowest scope that works. A blocked name can carry data a job tried to send out, so it is scrubbed and kept from viewers.", PNET),
+    "WorkNetwork": rd("System > Fleet > Network: what the egress proxies refused, from which automation, project and machine, and the lists that decide what each job may reach.",
+                      "- **Refused in the last 7 days**: each host with why (on no list, on a blocklist, another port), the automation, project and machines it came from, how often, in how many runs, and when first and last. All, by project or by automation. **Allow** on a row asks for whom: the automation, its project or everyone; **Block** the same for a project or everyone. Each opens a preview first. What was counted without a name says so and why.\n"
+                      "- **Worth a look**: a host no list has that three runs of one automation were refused at. A proposal: a person confirms it or leaves it.\n"
+                      "- **The lists**: everyone's, each project's and each automation's allows; everyone's and each project's blocks. Change opens one.\n"
+                      "- **A list open**: take a host off, add one or more, and the preview.\n"
+                      "- **What a job reaches**: everyone's list, its project's and its automation's, but nothing on a blocklist that applies, and the endpoints it is granted.\n"
+                      "- **From outside**: nothing connects to a job, so there is nothing inbound to block.\n"
+                      "- **On a run's page**: the hosts that run was refused. **On a request**: hosts pi asks to reach (`egressHosts`), opened by one press after a preview, by a person alone; how many were left out as a possible secret, never which.\n"
+                      "- **Every state**: not recorded on a machine, not known, no egress policy, OpenShell, not read, on a list by now, which automation is not known, many hosts, as a viewer, nothing refused.",
+                      ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound", "p-wnet-states", "p-wnet-run", "p-wnet-ask"],
+                      "Each machine's proxy refusals, read from the proxy's own log by that machine's worker, tied to a run by the address the request came in on, scrubbed with that run's secrets, counted in Valkey for 7 days. The lists from egress-allowlist.conf, egress-blocklist.conf, projects.json and triggers.json.",
+                      "Deny by default already holds; what was missing is seeing it. A refused host is the moment a person knows what a job needs, so the allow is one press from it, at the narrowest scope that works. A refused name can carry data a job tried to send out, so it is scrubbed and kept from viewers.", PNET) + """
+**Changed while building it (#1416).** The count is of 7 days, as it is kept, not of 24 hours. Not now is gone from a proposal: it leaves by itself once a list has the host, or 7 days after the last refusal. A row whose host is partly taken out offers no block: the name that would be blocked is not known. Refresh the rules is a command to run on the machine, since making a proxy again ends the connections of running jobs. A saved conversation goes on under the automation its reply goes through, so that one's list gets the host, and the preview says so where it is not the one that asked. The answer pi gets names no host: it is quoted in a comment on the issue.
+""",
 }
 
 CARDS10 = [
-    ("WorkNetwork", 1500, 1440, "Network: what the proxy refused, and the lists that decide each job's reach", "Network", net_page),
+    ("WorkNetwork", 1500, 1440, "Network: what the proxies refused, and the lists that decide what each job may reach", "Network", net_page),
 ]
 
 if __name__ == "__main__":

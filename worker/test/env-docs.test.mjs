@@ -53,10 +53,11 @@ const SOURCE_EXTS = new Set([".mjs", ".js", ".cjs", ".ts", ".mts"]);
 const SKIP_DIRS = new Set(["test", "node_modules", "dist"]);
 
 // The receivers an environment read is allowed to have. `process.env.X` presents as `env` too.
-const ENV_RECEIVERS = new Set(["env", "hostEnv", "grantsEnv", "bootEnv"]);
+const ENV_RECEIVERS = new Set(["env", "hostEnv", "grantsEnv", "bootEnv", "shellEnv"]);
 // grantsEnv is a captured allowlist of the real host process environment, never the deployment file.
 // bootEnv is doctor's resolved environment with the five boot-file keys taken from the deployment `.env` where the shell
 // sets none (issue #859, `bootFileEnv`), so a key read from it is a key read from the environment.
+// shellEnv is the process environment a command was started with, before the deployment `.env` is laid under it.
 // Names that END in "env" and are not one. Empty today, and a maintainer adding a `Env` enum or a
 // `containerEnv` map they BUILD rather than read puts it here with the reason, which is the escape hatch
 // that lets the check below stay loud instead of being loosened.
@@ -238,9 +239,9 @@ const allSources = () => TREES.flatMap((t) => sourceFiles(join(REPO_ROOT, t)));
 const rel = (f) => f.slice(REPO_ROOT.length + 1);
 
 const READ_PATTERNS = [
-	/(?:^|[^\w$.])(?:process\.env|env|hostEnv|grantsEnv|bootEnv)\??\.([A-Z][A-Z0-9_]{2,})\b/g, // env.NAME
-	/(?:^|[^\w$.])(?:process\.env|env|hostEnv|grantsEnv|bootEnv)\??\[\s*["']([A-Z][A-Z0-9_]{2,})["']\s*\]/g, // env["NAME"]
-	/\(\s*(?:process\.env|env|hostEnv|grantsEnv|bootEnv)\s*,\s*["']([A-Z][A-Z0-9_]{2,})["']/g, // positiveInt(env, "NAME", 3)
+	/(?:^|[^\w$.])(?:process\.env|env|hostEnv|grantsEnv|bootEnv|shellEnv)\??\.([A-Z][A-Z0-9_]{2,})\b/g, // env.NAME
+	/(?:^|[^\w$.])(?:process\.env|env|hostEnv|grantsEnv|bootEnv|shellEnv)\??\[\s*["']([A-Z][A-Z0-9_]{2,})["']\s*\]/g, // env["NAME"]
+	/\(\s*(?:process\.env|env|hostEnv|grantsEnv|bootEnv|shellEnv)\s*,\s*["']([A-Z][A-Z0-9_]{2,})["']/g, // positiveInt(env, "NAME", 3)
 ];
 
 /** Every environment variable name read in the deployment trees, mapped to the files reading it. */

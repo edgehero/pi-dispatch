@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PANEL_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
 import { OLD_PROJECT_PANELS, OPERATORS_PANELS, PROJECT_ADDRESSES_BEFORE_1363 } from "./helpers/project-addresses.mjs";
 import { OLD_ROADMAP_PANELS, ROADMAP_ADDRESSES_BEFORE_1556, anchorOf, sentOf } from "./helpers/roadmap-addresses.mjs";
@@ -285,6 +285,29 @@ test("every address and panel link the project pages had before #1363 lands on i
   }
 });
 
+// Issue #1361: the panels Spend's four pages had before their cards, by the page that drew each.
+const OLD_SPEND_PANELS = Object.freeze({
+  insights: ["p-week", "p-today", "p-tokens", "p-avg", "p-over", "p-byflow", "p-bymodel", "p-byproject", "p-sizes", "p-caps", "p-whatif", "p-plan", "p-split"],
+  "insights-budget-split": ["p-env-kpi", "p-alloc-kpi", "p-spent-kpi", "p-plan-kpi", "p-split", "p-split-history", "p-priorities", "p-envelope", "p-plan-reasons", "p-split-counts", "p-split-states"],
+  "insights-capacity": ["p-cap-busy", "p-cap-peak", "p-cap-wait", "p-cap-mem", "p-cap-window", "p-cap-hosts", "p-cap-key", "p-cap-coverage", "p-cap-states"],
+  "insights-breakdown": ["p-bk-spend", "p-bk-runs", "p-bk-plans", "p-bk-top", "p-daily", "p-daily-flow", "p-breakdown", "p-whatif-flow", "p-plans", "p-money-legend", "p-provenance", "p-bk-states"],
+});
+test("every panel Spend's pages had before their cards is still reached by its anchor: drawn under its own id, or swapped for what took its part", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const moved = new Set();
+  for (const [page, ids] of Object.entries(OLD_SPEND_PANELS)) for (const role of ["operator", "viewer"]) {
+    const markup = readFileSync(new URL(`./fixtures/console/${page}.${role}.html`, import.meta.url), "utf8");
+    for (const id of ids) {
+      const hash = runConsoleScript(CONSOLE_SCRIPT, markup, { url: `${PAGE_PATHS[page]}?range=7d#${id}` }).location.hash;
+      assert.ok(markup.includes(` id="${hash.slice(1)}"`), `${page}#${id}, ${role}: ${hash} is drawn`);
+      if (hash !== `#${id}`) { moved.add(id); assert.ok(OLD_SPEND_ANCHORS[id].split(" ").includes(hash.slice(1)), `${id}: ${hash}`); }
+    }
+  }
+  assert.deepEqual([...moved].sort(), Object.keys(OLD_SPEND_ANCHORS).sort(), "each anchor of the table is one of those, and moves");
+  assert.deepEqual(Object.keys(OLD_SPEND_ANCHORS).filter((id) => Object.hasOwn(OLD_PANEL_ANCHORS, id)), []);
+});
+
 /** The panels System, Runs, Runs > Zero touch and a kept page drew before issue #1360, each the id a link named it by, and the one that took its part. */
 const OLD_PANELS_1360 = Object.freeze({
   system: { "p-waiting": "p-ws-line", "p-active": "p-ws-machines", "p-caps": "p-ws-limits", "p-waitlists": "p-ws-line", "p-hosts": "p-ws-machines" },
@@ -328,7 +351,7 @@ test("issue #1360: a run's old panel anchors land on what took their part on the
   for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });
 
-test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {
+test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts lead to Jobs and Machines (#1361)", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
   assert.deepEqual([hrefOf("system"), hrefOf("runs"), hrefOf("zero-touch"), hrefOf("artifact"), hrefOf("kept-pages"), hrefOf("sandboxes")], ["/system", "/runs", "/runs/zero-touch", "/runs/kept", "/runs/kept-pages", "/runs/sandboxes"]);
@@ -347,7 +370,8 @@ test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep thei
   const early = readFileSync(new URL("./fixtures/console/panels/zero-touch-not-started.operator.html", import.meta.url), "utf8");
   for (const id of [...Object.keys(OLD_PANELS_1360["zero-touch"]), "zt-counting"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, early, { url: `/runs/zero-touch#${id}` }).location.hash, "#p-wzt-numbers", id);
   const fleet = readFileSync(new URL("./fixtures/console/fleet.operator.html", import.meta.url), "utf8");
-  for (const id of ["p-active", "p-hosts"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: `/fleet#${id}` }).location.hash, `#${id}`, `Fleet draws ${id} itself`);
+  assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: "/fleet#p-hosts" }).location.hash, "#p-wf-machines", "Fleet's own, never System's");
+  assert.deepEqual([OLD_PAGE_ANCHORS["/fleet"]["p-active"], OLD_PAGE_ANCHORS["/fleet"]["p-hosts"]], ["/fleet/jobs#p-wj-active", "#p-wf-machines"]);
   const own = readFileSync(new URL("./fixtures/console/project-runs.operator.html", import.meta.url), "utf8");
   assert.equal(runConsoleScript(CONSOLE_SCRIPT, own, { url: "/projects/web/runs#p-runs" }).location.hash, "#p-runs", "a project's Runs tab draws p-runs itself");
 });
@@ -371,6 +395,43 @@ test("an old roadmap panel's anchor is swapped by the page's script for what too
     const left = runConsoleScript(CONSOLE_SCRIPT, markup, { url });
     assert.equal(left.location.hash, new URL(url, "http://x").hash, url);
     assert.deepEqual(left.history.states, [], `${url}: the address is left as it is`);
+  }
+});
+
+// Issue #1361: Fleet's one page is four, and a venue's own page is a part of Venues. Every panel the two old pages drew, written out
+// here so a later change of the table cannot drop one, and what its anchor opens.
+const OLD_FLEET_ANCHORS = Object.freeze({
+  "/fleet": { "p-fleetbar": "/fleet/jobs#p-wj-pause", "p-queues": "/fleet/jobs#p-wj-queues", "p-active": "/fleet/jobs#p-wj-active", "p-held": "/fleet/jobs#p-wj-held", "p-failed": "/fleet/jobs#p-wj-failed", "p-delayed": "/fleet/jobs#p-wj-held", "p-schedules": "/fleet/jobs#p-wj-sched", "p-hosts": "/fleet#p-wf-machines", "p-doctor": "/fleet#p-wf-machines", "p-venues": "/fleet/venues#p-wvn-list" },
+  "/fleet/venue?name=podman": { "p-venue": "/fleet/venues?name=podman#p-wvn-list", "p-venue-serves": "/fleet/venues?name=podman#p-wvn-serves", "p-venue-hosts": "/fleet/venues?name=podman#p-wvn-gateway", "p-venue-props": "/fleet/venues?name=podman#p-wvn-one", "p-venue-fix": "/fleet/venues?name=podman#p-wvn-one", "p-venue-compare": "/fleet/venues?name=podman#p-wvn-compare" },
+  // A machine's page, whose buttons stand in its Settings now: another address, with the machine's name kept.
+  "/fleet/host?name=build3": { "p-hoststate": "/fleet/host?name=build3#p-who-now", "p-hostjobs": "/fleet/host?name=build3#p-who-jobs", "p-hostsandboxes": "/fleet/host?name=build3#p-who-kept", "p-hostbudget": "/fleet/host?name=build3#p-who-room", "p-hostcap": "/fleet/host?name=build3#p-who-week", "p-hostrow": "/fleet/host?name=build3#p-who-labels", "p-hostdoctor": "/fleet/host?name=build3#p-who-doctor", "p-hostops": "/fleet/host/settings?name=build3#p-whs-services" },
+});
+
+test("every anchor of the old Fleet and venue pages opens what took its part, on its own page or another (#1361)", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const drawn = Object.fromEntries([["fleet", "/fleet"], ["jobs", "/fleet/jobs"], ["venues", "/fleet/venues"], ["host", "/fleet/host"], ["host-settings", "/fleet/host/settings"]].map(([shot, at]) => [at, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
+  // Models' own are held with its two pages (`console-models.test.mjs`), the Assistant's by the walk over release 5.8.1 below.
+  const { "/spend/models": _models, "/chat": _chat, ...anchorsOfFleet } = OLD_PAGE_ANCHORS;
+  assert.deepEqual(anchorsOfFleet, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
+    const at = new URL(landOf(from).at, "http://x").pathname;
+    return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to.replace(/\?name=build3#/, "?#")]; }))];
+  })));
+  for (const [from, anchors] of Object.entries(OLD_FLEET_ANCHORS)) {
+    const at = landOf(from).at;
+    for (const [id, to] of Object.entries(anchors)) {
+      const want = new URL(to, "http://x");
+      assert.ok(drawn[want.pathname].includes(`id="${want.hash.slice(1)}" data-panel`), `${to} is drawn`);
+      assert.ok(!drawn[new URL(at, "http://x").pathname].includes(`id="${id}"`), `${id} is drawn no more`);
+      const w = runConsoleScript(CONSOLE_SCRIPT, drawn[new URL(at, "http://x").pathname], { url: `${at}#${id}` });
+      const went = w.location.replaced[0] ?? w.history.states.at(-1);
+      assert.equal(went, to, `${from}#${id}`);
+    }
+  }
+  // Another page's panel of the same name, and one no old page had, stay as they are.
+  for (const url of ["/fleet/jobs#p-failed", "/fleet#p-nothing"]) {
+    const w = runConsoleScript(CONSOLE_SCRIPT, drawn[new URL(url, "http://x").pathname], { url });
+    assert.deepEqual([w.location.hash, w.location.replaced, w.history.states], [new URL(url, "http://x").hash, [], []], url);
   }
 });
 
@@ -424,6 +485,8 @@ test("every link a golden draws opens a page this console answers, at its new ad
   assert.ok(files.length > 700, "the goldens are read");
   const bad = new Set();
   let links = 0;
+  // An older release's own account names parts that release had; its addresses are held, its anchors are the walk's above.
+  const accountOfReleases = /\/docs\/upgrading\.md$/;
   for (const file of files) {
     for (const [, raw] of readFileSync(file, "utf8").matchAll(/href="(\/[^"]*)"/g)) {
       links += 1;
@@ -440,6 +503,141 @@ test("every link a golden draws opens a page this console answers, at its new ad
   }
   assert.ok(links > 10000, "the links are read");
   assert.deepEqual([...bad].slice(0, 20), []);
+});
+
+/** What the stored pages draw: each page's panels, each page's ids, every link with a fragment, `[page's name, its ids, link]`, and which kinds of Network's lists each page leads to. */
+const STORED = (() => {
+  const panels = new Map(), ids = new Map(), links = [], lists = [];
+  const add = (map, name, found) => map.set(name, new Set([...(map.get(name) ?? []), ...found]));
+  for (const file of goldens(new URL("./fixtures/console", import.meta.url).pathname)) {
+    const text = readFileSync(file, "utf8");
+    const name = /data-page="([\w-]+)"/.exec(text)?.[1] ?? null;
+    const own = new Set(Array.from(text.matchAll(/\sid="([^"]+)"/g), (m) => m[1]));
+    if (name !== null) {
+      add(panels, name, Array.from(text.matchAll(/\sid="([^"]+)" data-panel/g), (m) => m[1]));
+      add(ids, name, own);
+    }
+    for (const [, raw] of text.matchAll(/href="([^"]*#[^"]*)"/g)) links.push([file.split("/fixtures/")[1], name, own, raw.replaceAll("&amp;", "&")]);
+    for (const [, kind] of text.matchAll(/href="\/fleet\/network\?(?:by=\w+&amp;)?list=(everyone|project|automation)/g)) lists.push(`${name} ${kind}`);
+  }
+  return { panels, ids, links, lists: new Set(lists) };
+})();
+
+/** A page that draws every panel its stored pages draw, for the script that swaps an old anchor. */
+const drawnWhole = (name) => `<!doctype html><html><body data-page="${name}">${[...STORED.panels.get(name)].map((id) => `<section id="${id}" data-panel><p>x</p></section>`).join("")}</body></html>`;
+
+// Issue #1361: one walk over every address and anchor a person may still hold. The list is what release 5.8.1's own stored pages
+// drew, with where each part stands now written beside it, so that a later change of a table cannot send one astray unnoticed.
+test("every address and every panel's anchor of release 5.8.1 opens what took its part, in one redirect at most (#1361)", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const old = JSON.parse(readFileSync(new URL("./fixtures/console-old-links.json", import.meta.url), "utf8"));
+  const kept = Object.entries(old.kept).flatMap(([at, ids]) => ids.map((id) => [`${at}#${id}`, `${at}#${id}`]));
+  const all = [...kept, ...Object.entries(old.moved), ...old.top.map((at) => [at, at])];
+  assert.equal(all.length, 409, "the whole list is walked");
+  const pages = new Map();
+  for (const [from, want] of all) {
+    const [address, id] = from.split("#");
+    const land = landOf(address);
+    assert.ok(land.hops <= 1, `${address}: ${land.hops} redirects`);
+    if (!pages.has(land.name)) pages.set(land.name, drawnWhole(land.name));
+    const w = runConsoleScript(CONSOLE_SCRIPT, pages.get(land.name), { url: `${land.at}#${id}` });
+    assert.equal(w.location.replaced[0] ?? w.history.states.at(-1) ?? `${land.at}#${id}`, want, from);
+    const [to, part] = want.split("#");
+    if (!old.top.includes(from)) assert.ok(STORED.panels.get(landOf(to).name).has(part), `${want}: the page draws it`);
+  }
+  // The addresses older still, each with the subject its page needs.
+  for (const [address, name] of Object.entries(OLD_ADDRESSES)) {
+    const land = landOf(`${address}?${new URLSearchParams(name === "trigger" ? { index: "2" } : NEEDS[name] ?? {})}`);
+    assert.deepEqual([land.name, land.hops], [name, 1], address);
+  }
+});
+
+/** An id made of what is on the page (a question, an audit row, a lock), which no two stored pages need share. */
+const DATED_ID = /^(?:lp-q-[a-f0-9]{12}|seq-(?:\d+|N)|narrow-[\w-]+|lock-[\w.-]+|ask-[\w.-]+|todo-[a-f0-9]{12}(?:-back)?)$/;
+
+// Issue #1416: Network came after that release, so nothing of it is in the list above. Its own addresses: each list by the name a link
+// gives it, each grouping, the long list, and its cards; every page that names a list leads to that list's form.
+test("Network's page opens every list, grouping and card it is asked for, from each page that leads there, and refuses the rest (#1416)", () => {
+  const drawn = STORED.ids.get("network");
+  for (const id of ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound"]) assert.ok(drawn.has(id), id);
+  const lists = ["everyone", "project-web", "project-billing", "automation-0", "automation-12"];
+  for (const list of lists) for (const by of [null, "project", "automation"]) for (const rows of [null, "all"]) {
+    const query = { ...(by === null ? {} : { by }), ...(rows === null ? {} : { rows }), list };
+    const address = `/fleet/network?${new URLSearchParams(query)}`;
+    assert.deepEqual(landOf(address), { name: "network", at: address, hops: 0 });
+    assert.deepEqual({ ...parsePageQuery("network", new URL(address, "http://x").searchParams).query }, query);
+    assert.equal(returnPathOf(address), address, `${address}: a sign-in's next returns there`);
+  }
+  for (const bad of ["list=nobody", "list=project-", "list=automation-x", "list=automation--1", "by=machine", "rows=9", "host=evil.example"]) assert.ok(parsePageQuery("network", new URLSearchParams(bad)).refusal, bad);
+  assert.deepEqual([...STORED.lists].sort(), ["network automation", "network everyone", "network project", "project project", "trigger-edit automation"], "Network leads to each kind, a project's settings to its own, an automation's Edit to its own");
+});
+
+test("every fragment a stored page links to is on the page it opens (#1361)", () => {
+  assert.ok(STORED.links.length > 100000, "the links are read");
+  const bad = new Set();
+  for (const [file, name, own, raw] of STORED.links) {
+    const url = new URL(raw, "http://x/");
+    const id = decodeURIComponent(url.hash.slice(1));
+    if (raw.startsWith("#")) {
+      if (!own.has(id)) bad.add(`${file}: ${raw}`);
+      continue;
+    }
+    const page = raw.startsWith("/") ? pageOfPath(url.pathname, url.searchParams) : null;
+    if (page === null || page.refusal || (page.name === name && own.has(id)) || STORED.ids.get(page.name)?.has(id) || DATED_ID.test(id)) continue;
+    bad.add(`${file}: ${raw}`);
+  }
+  assert.deepEqual([...bad].slice(0, 20), []);
+});
+
+/** Texts people and tools read: the docs, the settings' example, and every program's own words. `docs/upgrading.md` tells of old releases too. */
+const TEXTS = ["README.md", "admin/README.md", "worker/README.md", "receiver/README.md", "gateway/README.md", "docs", "worker/.env.example", "worker/src", "admin/src", "receiver/src", "gateway/src", "image/runner/src"];
+
+/** Paths under a first part the console has too, which are another program's: a forge's API and pages, the receiver's, a file's. */
+const NOT_OURS = [/^\/run\//, /^\/watch\/(?!board(?:[?#]|$))/, /^\/projects\/[^/]+\/(?:issues|hooks|merge_requests|access_tokens|protected_branches|repository|environments|members)/, /^\/settings\/(?:apps|branches|keys|hooks|installations)/, /^\/chat\/completions/, /^\/[\w./-]+\.(?:json|ya?ml|sock|mjs)$/];
+
+test("every console address in the docs, the notices, doctor's words and the error texts opens a page, and its anchor is there (#1361)", () => {
+  const root = new URL("../../", import.meta.url);
+  const files = TEXTS.flatMap((at) => {
+    const path = new URL(at, root).pathname;
+    const walk = (p) => (statSync(p).isDirectory() ? readdirSync(p).flatMap((e) => walk(join(p, e))) : [p]);
+    return walk(path);
+  }).filter((f) => /\.(?:md|mjs|example|ya?ml|json)$/.test(f) && !/\.generated\.mjs$|node_modules/.test(f));
+  const heads = [...new Set([...Object.values(PAGE_PATHS), ...Object.keys(OLD_ADDRESSES)].map((p) => p.split("/")[1]).filter((p) => p !== ""))];
+  const address = new RegExp(`(?:^|[^\\w./:@$~\\\\-])(/(?:${heads.join("|")})(?![\\w-])[^\\s"'\`)\\],;|]*)`, "g");
+  // A text writes `<name>`, `:index` or nothing where a value stands, so what is judged is the page, the names of what its query
+  // takes, and the anchor: never a value.
+  const pageAt = (path) => {
+    if (Object.hasOwn(OLD_ADDRESSES, path)) return OLD_ADDRESSES[path];
+    const fixed = Object.entries(PAGE_PATHS).find(([, to]) => to === path);
+    if (fixed) return fixed[0];
+    const parts = path.split("/");
+    const like = Object.entries(PAGE_PATHS).find(([, to]) => { const own = to.split("/"); return to.includes("/:") && own.length === parts.length && own.every((s, k) => (s.startsWith(":") ? parts[k] !== "" : s === parts[k])); });
+    return like?.[0] ?? (/^\/projects\/[^/]+\/overview$/.test(path) ? "project-home" : null);
+  };
+  const bad = [];
+  let read = 0;
+  // An older release's own account names parts that release had; its addresses are held, its anchors are the walk's above.
+  const accountOfReleases = /\/docs\/upgrading\.md$/;
+  for (const file of files) {
+    for (const [, raw] of readFileSync(file, "utf8").matchAll(address)) {
+      const at = raw.replaceAll("&amp;", "&").replace(/[.:*?]+$/, "");
+      if (NOT_OURS.some((re) => re.test(at)) || /[$\\({[]|\/$/.test(at)) continue;
+      read += 1;
+      const [, path, query = "", id = ""] = /^([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(at);
+      const say = (what) => bad.push(`${file.slice(root.pathname.length)}: ${raw} ${what}`);
+      const name = pageAt(path);
+      if (name === null) { say("is no page"); continue; }
+      const keys = query.split("&").map((pair) => pair.split("=")[0]).filter((key) => /^[a-zA-Z]+$/.test(key));
+      const subject = PAGE_PATHS[name].match(/:[a-z]+/g)?.map((key) => key.slice(1)) ?? [];
+      const asked = parsePageQuery(name, new URLSearchParams([...subject, ...keys.filter((key) => !subject.includes(key) && !(name === "resident" && key === "message"))].map((key) => [key, "x"])));
+      if (/ takes only | takes no /.test(asked.refusal ?? "")) say(`has a query its page refuses: ${asked.refusal}`);
+      const here = OLD_PAGE_ANCHORS[PAGE_PATHS[name]] ?? {};
+      if (id !== "" && !accountOfReleases.test(file) && !STORED.ids.get(name)?.has(id) && !Object.hasOwn(here, id) && !Object.hasOwn(OLD_PANEL_ANCHORS, id) && !Object.hasOwn(OLD_SPEND_ANCHORS, id) && !DATED_ID.test(id)) say("names a part its page has not");
+    }
+  }
+  assert.ok(read > 300, `${read} addresses are read`);
+  assert.deepEqual(bad.slice(0, 60), []);
 });
 
 test("a project whose id one of the console's own pages takes keeps an Overview, at its own address, and the list says so (#1285)", () => {

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { BUDGET_RECHECK_MS } from "@edgehero/pi-dispatch/host-budget";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
 import { parsePauseWindows, pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { PAGES } from "../src/console/pages.mjs";
-import { START_NOW_WHYS, WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitActionsOf, waitContextOf, waitForAgent, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
+import { BUDGET_ASKS_AGAIN, START_NOW_WHYS, WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitActionsOf, waitContextOf, waitForAgent, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
 import { START_NOW_SKIP_OF } from "../src/job-actions.mjs";
 import { PAGE_PATHS } from "../src/console/addresses.mjs";
 import { waitingSentence } from "../src/console/panels/overview.mjs";
@@ -78,7 +79,9 @@ test("a model wait names every model it tried, what held each and until when, an
 test("a blocker the sentence already names is not said twice, and a job past its due has none", () => {
 	assert.equal(explainWait(row({ why: "host-slot", host: "mini1" }), {}).blocker, null, "the sentence names the host");
 	assert.equal(explainWait(row({ why: "chained", bucket: "run", holder: "gh-0" }), {}).blocker, null, "the sentence names the run");
-	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1", budgetWhy: "memory" }), {}).blocker), "Short of memory");
+	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1", budgetWhy: "memory" }), {}).blocker), "Short of memory. Asks again about every 9 seconds and keeps its place");
+	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1" }), {}).blocker), BUDGET_ASKS_AGAIN, "what it is short of was not recorded");
+	assert.ok(BUDGET_ASKS_AGAIN.includes(` ${BUDGET_RECHECK_MS / 1000} seconds `), "the worker's own interval");
 	assert.equal(explainWait(row({ why: "scope-repo", bucket: "due", scope: "0123456789abcdef" }), {}).blocker, null);
 	assert.equal(partsText(explainWait(row({ why: "wait-unclear", bucket: "check", streak: 3 }), {}).blocker), "Its wait check answered unreadably 3 times in a row");
 	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is.
@@ -104,7 +107,7 @@ test("levers: pages as links where the reader can open them, a command for an op
 	const operator = String(leversHtml(levers, { href, operator: true }));
 	assert.match(operator, /<a class="link" href="\/config#cf-scoped-limits">Change the limit<\/a>/);
 	assert.ok(!operator.includes("Gone"), "a page the reader cannot open is left out");
-	assert.match(operator, /Let one job try it now: <span class="code">pi-dispatch auth trial c<\/span> on its host/);
+	assert.match(operator, /Let one job try it now: <span class="code">pi-dispatch auth trial c<\/span> on its machine/);
 	assert.ok(!String(leversHtml(levers, { href })).includes("pi-dispatch auth"), "a viewer is given no command");
 	assert.equal(leversHtml([], { href }), null);
 	const chained = row({ why: "chained", bucket: "run", holder: "gh-0" });
@@ -151,13 +154,15 @@ test("a paused dispatcher's lever opens that dispatcher; a one-model wait says i
 	assert.match(String(waitMoreHtml(row({ why: "scope-repo", scope: "x", limit: 1 }), { href, operator: true })), /What you can do: /);
 });
 
-test("the Models pool line says how many are at a limit and the rule, never a move across billing kinds it cannot see", async () => {
+test("the Models pool line says how many are left out and until when, and the rule: never a move from a plan onto a key it cannot see", async () => {
 	const { modelsPools } = await import("../src/console/panels/models.mjs");
 	const draw = (candidates) => String(modelsPools({ role: "viewer", data: { models: { randomPools: [{ index: 0, weighted: false, candidates }], cooldowns: [{ ref: "openai/a", kind: "rate-limited", until: NOW + 600_000 }] } } }));
 	const one = draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "anthropic/b", state: "available", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]);
-	assert.match(one, /1 of 3 at a limit \(<span class="code md-ref">openai\/a<\/span> cooling down until <time[^>]*>2026-12-08 09:10 UTC<\/time>\)\. 1 other is free of an observed blocker: a new run draws among them, and a job that drew a limited one before its run started draws again among those of its own billing kind \(never from a subscription to a key, or back\), or waits\./);
-	assert.match(draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]), /No other candidate is free of a blocker: new runs wait for the first to free up\./, "a candidate that cannot run is no slack");
-	assert.ok(!draw([{ ref: "openai/a", state: "available", check: {} }]).includes("at a limit"));
+	assert.match(one, /2 of 3 are left out now; the others keep their shares\./);
+	assert.match(one, /Cooling down until <time[^>]*>2026-12-08 09:10 UTC<\/time>/);
+	assert.match(one, /One that drew a model that then reached its limit before it started draws again among those paid the same way, never from a plan onto a key, or back\./);
+	assert.match(draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]), /Every model is left out now, so a new run waits for the first that frees\./, "a candidate that cannot run is no slack");
+	assert.match(draw([{ ref: "openai/a", state: "available", check: {} }]), /No model is left out now\./);
 });
 
 // ── The review's fixes (#1306) ──────────────────────────────────────────────────────────────────────────────────────
@@ -287,30 +292,30 @@ test("a queued job's run page reads the subscriptions' state when its wait names
 test("a size that fits no slot says the job's size and the host's limit it does not fit, with the levers that exist (#1338)", () => {
 	const host = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.equal(partsText(host.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB");
-	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other hosts", "fleet", null]]);
+	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other machines", "fleet", null]]);
 	const own = explainWait(row({ why: "size-never-fits", host: "build3", trigger: 2, memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.deepEqual(own.levers.map((l) => [l.label, l.page]).slice(1, 3), [["Change its project's size", "config"], ["Edit its trigger", "trigger-edit"]], "its trigger may set the size too (#1610)");
 	const share = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 2048, cpuCenti: 150, fit: "cpu", fitBy: "share", fitLimit: 100 }));
 	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
 	assert.equal(share.levers[1].label, "Change its project's size or share");
-	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this host's job budget gives at most 1 GiB");
+	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this machine's job budget gives at most 1 GiB");
 	// An older worker's record names none of the numbers: today's sentence alone, nothing guessed.
 	const older = explainWait(row({ why: "size-never-fits", host: "build3" }));
 	assert.equal(older.blocker, null);
-	assert.equal(partsText(older.why), "Its size fits no slot on build3; another host may take it");
+	assert.equal(partsText(older.why), "Its size fits no slot on build3; another machine may take it");
 	assert.equal(explainWait(row({ why: "size-never-fits", memMiB: 8192, cpuCenti: 200, fit: "disk", fitBy: "host", fitLimit: 1 })).blocker, null);
 });
 
 test("newer-release says what is newer, its versions where known, and the release the host runs; the host page is the lever (#1339)", () => {
 	const job = explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "job-data", declared: 19, reads: 18, release: "5.6.0" }));
-	assert.equal(partsText(job.blocker), "Its job data was written by a newer pi-dispatch (version 19; this host reads up to 18). build3 runs pi-dispatch 5.6.0");
+	assert.equal(partsText(job.blocker), "Its job data was written by a newer pi-dispatch (version 19; this machine reads up to 18). build3 runs pi-dispatch 5.6.0");
 	assert.deepEqual(job.levers.map((l) => l.page), ["host", "updates"], "the host's page, never a command on this page");
 	assert.equal(job.levers.some((l) => l.kind === "cli"), false);
 	const settings = explainWait(row({ why: "newer-release", bucket: "ready", newer: "settings", release: "5.6.0" }));
-	assert.equal(partsText(settings.blocker), "The settings overlay was written by a newer pi-dispatch, version not known. This host runs pi-dispatch 5.6.0");
+	assert.equal(partsText(settings.blocker), "The settings overlay was written by a newer pi-dispatch, version not known. This machine runs pi-dispatch 5.6.0");
 	// An older worker's record names no kind: the host alone, as before.
-	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3" })).blocker), "Host build3");
-	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "x" })).blocker), "Host build3");
+	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3" })).blocker), "Machine build3");
+	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "x" })).blocker), "Machine build3");
 });
 
 test("Upgrade is a newer-release row's own lever where this console's release is newer than its host's and the page may ask it (#1339, #1293 PR 8)", () => {
@@ -343,6 +348,6 @@ test("Start now and Clear cooldown are the row's own levers where its wait takes
 	for (const r of [row({ why: "wait-hold", bucket: "due" }), row({ why: "wait-hold", known: false }), row({ why: "wait-hold", state: "waiting" }), row({ why: "wait-after", bucket: "check" }), row({ why: "host-slot" })]) assert.deepEqual(waitActionsOf(r), [], JSON.stringify(r));
 	const cooling = row({ why: "model-cooldown", bucket: "check", models: [{ ref: "openai/gpt-a", blocker: "window", freeAt: null }, { ref: "anthropic/claude-b", blocker: "cooldown", freeAt: NOW + 60_000 }, { ref: "openai/gpt-c", blocker: "cooldown", freeAt: null }] });
 	assert.deepEqual(waitActionsOf(cooling), [{ action: "cooldown-clear", label: "Clear cooldown", fields: [["model", "anthropic/claude-b"]] }], "the first cooling model, in the order the wait looked");
-	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models" && l.anchor === "p-cooldowns"));
-	assert.equal(waitForAgent(cooling).canDo.some((d) => d.page.endsWith("#p-cooldowns")), true);
+	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models" && l.anchor === "p-wm2-cool"));
+	assert.equal(waitForAgent(cooling).canDo.some((d) => d.page.endsWith("#p-wm2-cool")), true);
 });

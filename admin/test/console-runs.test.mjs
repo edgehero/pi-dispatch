@@ -27,7 +27,6 @@ import {
   RUNS_TABLE_HEADS,
   runsAsks,
   runsAsksModel,
-  runsDelivered,
   runsFiltersModel,
   runsFind,
   runsList,
@@ -573,12 +572,6 @@ test("the question groups end with the page's other reads where Valkey does not 
   const data = await loadPageData("runs", parsePageQuery("runs", new URLSearchParams()).query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 0 }, zeroTouch, deadline }, { role: "operator" });
   assert.deepEqual(given, [2_000, 1, 1]);
   assert.equal(data.zeroTouch.state, "not-started", "and what it says is drawn, not cut");
-});
-
-test("Delivered names the issue that measures it, and shows no number (#1308, #1360)", () => {
-  const html = String(runsDelivered());
-  assert.ok(html.includes("Waits for #1308"));
-  assert.doesNotMatch(html.replace(/<[^>]+>|&#39;/g, " ").replace("#1308", "").replace("last 7 days", ""), /\d/, "no made-up number");
 });
 
 test("outcomeParts: the word, whether it is quiet, and why, which the table says as text and the chain as its cell (#1360)", () => {

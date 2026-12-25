@@ -132,8 +132,8 @@ Delete likewise names its actual blockers
 project id. Viewer and read-only pages retain the facts with no writes. See [the console](console.md#one-project).
 
 
-- **Insights** (the console's `/spend`, [insights](insights.md)): the breakdown has a "by project" list. Each bar is a project id, and the
-  names sit under the list.
+- **Spend** (the console's `/spend`, [Spend](insights.md)): By project says what each paid, its share of the budget split and what it
+  merged, Breakdown has a row for each, and a chip narrows both to one project.
 - **`dispatch_costs`**: `fold.byProject` has one row per id, plus `(no project)`. The `project` filter
   (`project: "shop"`) scopes the whole fold to the runs recorded under that id.
 - **The panel** (`/dispatch`): press `j` for the projects view. It lists each project with its members and this
@@ -149,9 +149,9 @@ is a member now.
 
 A name is your own text, without a character nobody sees, such as a right-to-left override: models read it too. One is refused
 when a name is saved. A file that already holds one still loads: the name is read without it, and the project's Settings say so.
-Where any text is still shown as it came (the panel, the insights page, a confirm, a tool result), such a
+Where any text is still shown as it came (the panel, a console page, a confirm, a tool result), such a
 character is written out as `\u{202E}` instead, so you can see it is there and it moves nothing. The panel puts the
-name last on its line, and the insights page draws it in its own isolated span, so a right-to-left name cannot
+name last on its line, and the console draws it in its own isolated span, so a right-to-left name cannot
 reorder the id beside it. A name never goes into a run record, a log line or the host registry.
 
 ## Capping a project
@@ -202,8 +202,8 @@ the fingerprint within one heartbeat. When this host's own `projects.json` does 
 skips the comparison.
 
 Which projects keep each host busy shows in the capacity report: its projects by run time, per host, in
-`pi-dispatch capacity`, the panel's HOSTS view (`u`) and the insights page's
-[capacity section](insights.md#the-capacity-section).
+`pi-dispatch capacity`, the panel's HOSTS view (`u`) and the console's
+[Spend > Capacity](insights.md).
 
 ## When projects.json is gone
 

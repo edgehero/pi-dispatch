@@ -11,7 +11,6 @@ Cards:
 - WorkFleet: System > Fleet: machines with labels and versions, and what is in line with a lever each (#1321, #1336,
   #1338, #1339).
 - WorkSpend: System > Spend: what it cost and what it delivered, by project (#1308, #1318, #1312).
-- WorkModels: Spend > Models: models compared by delivered work, and cooldowns a person can clear (#1313, #1337).
 - WorkSettings: System > Settings: every setting a control, integrations, notifications (#1293, #1323, #1326, #1264,
   #1265, #1322).
 - WorkIssues: every open issue, and the card that shows it or why none does."""
@@ -231,7 +230,7 @@ RUNS_W = [
     ("fix", "gh-22d0", "openshell", "api", "acme/api#160", "Failed", "<code class=\"code\">quota-odd</code>, no explanation yet", "Fix api issues", "gpt-6.2-sol", "mini2", "6m", "$0.31", "20,118 tokens, cap $5.00", "2h ago"),
     ("ready", "gh-a40b", "openshell", "api", "acme/api#155", "Completed, without its flow", "", "Fix api issues", "gpt-6.2-sol", "mini2", "22m", "$0.54", "48,902 tokens, cap $5.00", "3h ago"),
     ("DAY", "2026-12-08 UTC"),
-    ("ready", "gh-91c3", "local", "api", "acme/api#157", "Completed", "", "Fix api issues", "gpt-6.2-sol", "mini1", "9m", "$0.22", "19,377 tokens, cap $5.00", "8 Dec 11:10"),
+    ("ready", "gh-91c3", "local", "api", "acme/api#157", "Completed, no change", "", "Fix api issues", "gpt-6.2-sol", "mini1", "9m", "$0.22", "19,377 tokens, cap $5.00", "8 Dec 11:10"),
 ]
 RUNS_FOOT = "6 runs, read from 3 hosts through the fleet&#39;s run mirror."
 
@@ -275,7 +274,8 @@ def runs_page():
                   f'<div class="wr-foot"><p class="wf-sys__l">{RUNS_FOOT}</p><span class="pager">{btn("Newest", "ghost")}{btn("Older", "")}</span></div>',
                   sub="newest first", id_="p-wrs-list", end=seg("All"))
     later = lambda t, x: f'<article class="stt">{mark(None)}<div><b>{t}</b><p>{x}</p></div></article>'
-    delivered = wcard("Delivered, last 7 days", later("Waits for #1308", "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task&#39;s own page says what became of its pull request."), id_="p-wrs-delivered")
+    delivered = wcard("Delivered, last 7 days", props([("Merged", "24, 3 closed unmerged, 4 open"), ("First pass", "79%, 19 of 24 merged"), ("Paid, each merged", "$1.31, in part"), ("Reverted", "1 of 24 merged")]) +
+                      note("Of the 31 pull requests that runs of these days worked on."), id_="p-wrs-delivered", end='<a class="link" href="#">Outcomes</a>')
     ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
     asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
                  later("Waits for #1314", "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.") +
@@ -299,9 +299,9 @@ def runs_page():
 
 # ---------------------------------------------------------------- WorkRun (one attempt)
 def run_page():
-    outcome = wcard("Outcome", f"""{props([("Change", "pushed, 3 files · head 3f2a1c9"), ("Pull request", '<a class="link" href="#">#523</a> open, not a draft'),
+    outcome = wcard("Outcome", f"""{props([("Change", "pushed, its head is 3f2a1c9"), ("Pull request", '<a class="link" href="#">#523</a> open, not a draft'),
                                               ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "the reviewer approved it, then sam did"),
-                                              ("Delivery", "waits for a person to merge"), ("First pass", "yes, so far")])}
+                                              ("Delivery", "open, not merged"), ("First pass", "not yet: it is told at the merge"), ("After the merge", "not merged yet")])}
   <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation&#39;s merge grant is in shadow for this change, so it merges nothing</span></div>""", id_="p-wr-outcome")
     # #1309's This work: the task's pull request, its checks, review and whether it merges, and every run on the task with
     # why it started, how it ended and what it cost. A cause is drawn in the words the README lists for the record's word.
@@ -360,7 +360,7 @@ def run_page():
                  '</ul><ul class="plain wf-sys__l"><li>1 not kept: larger than one file may be</li></ul><p class="wf-sys__l">Kept until 8 Jan 14:20.</p>', sub="3", id_="p-artifacts")
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
+          ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from its pool (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
   {fold("Tokens and dollars", props([("Calls", "31"), ("Tokens", "61,204: 52,110 in, 9,094 out"), ("Cache", "48,300 read, 6,210 written"), ("Credential", "a subscription connection"), ("Token split", "58,900 this run, 2,304 subprocesses"),
                                     ("Job cap", "none; a capped run has its bar here"), ("Settled", "no dollar hold was reserved")]), sub="61,204 tokens, $0.71 at list price")}
   {fold("Limits it ran under", props([("Turns", "23 of 60; warning at 70% not queued"), ("Dollars", "no cap of its own"), ("Time", "idle 15 min, stall 10 min, no ceiling"), ("Kept by", "stopped only when idle, stalled or at the ceiling"), ("Last step", "53m ago"), ("Last activity", "52m ago")]), sub="turns, dollars, time")}
@@ -381,7 +381,10 @@ def run_page():
     run_states = wcard("The page in its other states", f"""<div class="stts">{"".join([
         state_tile("fix", "It failed, or was refused as it ran", "Outcome opens with why and what to do, and a button to where it is fixed. The rest of the page stays."),
         state_tile("fix", "Completed, without its flow", "The head and Outcome say it, and What it loaded names each thing that did not load, with the way to where it is fixed."),
-        state_tile(None, "It only read", "No pull request, no checks: Outcome says so, and no change is claimed."),
+        state_tile(None, "Completed, no change", "Its own word, in the head and in every list. No pull request, no checks: Outcome says so, and no change is claimed."),
+        state_tile("ready", "Merged, and followed after it", "Delivery: merged by the merge grant, 7 Dec 14:20. First pass: yes, merged as this run left it. After the merge: stable, 7 days with no revert and no failed check; or watched until 14 Dec, reverted 7 Dec, its checks failed, or not known."),
+        state_tile("fix", "It changed CI or review files", "Beside Checks: this change touched CI or review files, so its checks are not independent of it."),
+        state_tile(None, "Not read yet, or could not be read", "A row whose look is still to come says not read yet; one that was asked for and not told says could not be read. A run from before outcomes, one on GitLab or Azure DevOps and one on a machine with outcomes off each say why nothing is followed."),
         state_tile("fix", "A part could not be read", "That part says so and what would bring it back. It never reads as empty."),
         state_tile(None, "It ran on another machine", "Kept files come from there while it runs. Its raw log does not: the page names the machine to read it on."),
         state_tile(None, "No raw log", "Its machine captured none: capture is off unless PI_CAPTURE_JOB_LOGS=1 is set there."),
@@ -405,32 +408,61 @@ FOLLOW_STOPS = [("After 3 rounds", "of one task: checks, conflicts and a review&
 
 # ---------------------------------------------------------------- WorkFleet
 def fleet_page():
-    machines = [("build3", "Linux build box, 12 cores, 24 GiB", "podman", [1, 2, 0], ["arch:amd64", "big-disk"], "5.6.1", ("attention", "Its network proxy is down")),
-                ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], ["arch:arm64", "node"], "5.6.1", ("ok", "Healthy")),
-                ("mini2", "Mac mini with OpenShell", "local, openshell", [1, 0], ["arch:arm64", "node"], "5.6.0", ("attention", "1 job waits for an upgrade"))]
+    # name, what it is, venues, its slots (free, busy, held), labels, version, doctor, what waits for it, (tone, word), the one thing wrong, its one action
+    machines = [("build3", "Linux build box, 12 cores, 24 GiB", "podman", [1, 2, 0], ["arch:amd64", "big-disk"], "5.6.1", "1 failing, 1 warning, 38 passing", "1 job waits for it",
+                 ("attention", "Its network proxy is down"), "Jobs that need the network are refused before they start.", btn("How to fix it", "", "doctor")),
+                ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], ["arch:arm64", "node"], "5.6.1", "1 warning, 41 passing", "1 job waits for it", ("ok", "Healthy"), "", ""),
+                ("mini2", "Mac mini with OpenShell", "local, openshell", [1, 0], ["arch:arm64", "node"], "5.6.0", "39 passing", "1 job waits for it",
+                 ("attention", "Runs an older release"), "A job made by 5.6.1 waits until it is upgraded.", btn("Upgrade mini2", "", "rerun"))]
+    room = {"build3": "Memory 16 of 24 GiB · CPU 8 of 12 cores", "mini1": "Memory 6 of 16 GiB · CPU 3 of 8 cores", "mini2": "2 always-on automations keep 2 GiB and 1 core, outside the slots"}
     cards = ""
-    for n, d, v, seq, labels, ver, (tone, word) in machines:
+    for n, d, v, seq, labels, ver, doc, waits_, (tone, word), wrong, act in machines:
         dots = "".join(f'<span class="wf-slot wf-slot--{["free", "busy", "held"][x]}"></span>' for x in seq)
         lab = "".join(f'<span class="lbl">{l}</span>' for l in labels)
-        act = btn("Upgrade mini2", "", "rerun") if n == "mini2" else (btn("How to fix it", "", "doctor") if n == "build3" else "")
         cards += f"""<article class="mc">
-  <div class="mc__h"><b>{n}</b><span class="wf-health tone-{tone}"><span class="dot"></span>{word}</span></div>
+  <div class="mc__h"><b><a class="link" href="#">{n}</a></b><span class="wf-health tone-{tone}"><span class="dot"></span>{word}</span></div>
   <p class="mc__d">{d} · {v}</p>
   <div class="mc__s"><span class="wf-slots">{dots}</span><span class="muted">{sum(1 for x in seq if x)} of {len(seq)} slots busy</span></div>
+  <p class="mc__v">{room[n]}</p>
   <div class="mc__l">{lab}<a class="link" href="#">Labels</a></div>
-  <p class="mc__v">pi-dispatch {ver}</p>
+  <p class="mc__v">pi-dispatch {ver} · doctor: {doc}</p>
+  <p class="mc__v">{waits_}</p>
+  {f'<p class="mc__w">{wrong}</p>' if wrong else ''}
   {f'<div class="tk__acts">{act}</div>' if act else ''}
 </article>"""
     grid = f'<div class="mcs" id="p-wf-machines" data-panel>{cards}</div>'
-    waits = [("clock", "Tidy the site folder", "ops", "Dated: starts at 03:00 UTC.", btn("Start now", "", "play")),
+    pick = lambda label, opts: f'<label class="mc-f"><span>{label}</span><select class="select">' + "".join(f"<option>{o}</option>" for o in opts) + "</select></label>"
+    filters = (f'<form class="wf-tools__f mc-fs" id="p-wf-filter" data-panel aria-label="Which machines">' +
+               pick("Label", ["Any", "arch:amd64", "arch:arm64", "big-disk", "node"]) + pick("Venue", ["Any", "local", "podman", "openshell"]) +
+               pick("State", ["Any", "Healthy", "Needs a fix", "Takes no new job", "Not beating"]) + pick("Version", ["Any", "5.6.0", "5.6.1"]) + btn("Show", "") + '<span class="muted">3 of 3 machines</span></form>')
+    waits = [("clock", "Tidy the site folder", "ops", "Dated: starts at 03:00 UTC.", btn("Start now", "", "play") + btn("Cancel", "ghost", "cancel")),
              ("chain", "New checkout tests", "web", "Starts after web#415, which needs you.", btn("Open web#415", "ghost", "chev-r")),
-             ("fit", "Rebuild the usage index", "billing", "Needs 6 cores and 12 GiB. build3&#39;s slots are 4 cores and 8 GiB, and no other host fits.", btn("Open build3", "ghost", "chev-r")),
-             ("rerun", "Paginate the audit export", "api", "Queued by pi-dispatch 5.6.1; mini2 runs 5.6.0.", btn("Upgrade mini2", "", "rerun")),
-             ("hourglass", "Retry exports on HTTP 429", "api", "Queued on mini1, chosen for the label node when it was queued. It waits for mini1 even while mini2 is free.", "")]
-    wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span>{a}</span></li>' for i, t, p, w, a in waits)
-    line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="5", id_="p-wf-line")
-    inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "ghost", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
-             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + grid + line_)
+             ("fit", "Rebuild the usage index", "billing", "Needs 6 cores and 12 GiB. build3&#39;s slots are 4 cores and 8 GiB, and no other host fits.", btn("Open build3", "ghost", "chev-r") + btn("Cancel", "ghost", "cancel")),
+             ("rerun", "Paginate the audit export", "api", "Queued by pi-dispatch 5.6.1; mini2 runs 5.6.0.", btn("Upgrade mini2", "", "rerun") + btn("Cancel", "ghost", "cancel")),
+             ("hourglass", "Retry exports on HTTP 429", "api", "Queued on mini1, chosen for the label node when it was queued. It waits for mini1 even while mini2 is free.", btn("Cancel", "ghost", "cancel")),
+             ("attention", "Train the triage set", "api", "No machine can run it: it asks for the label gpu, and no machine has it.", btn("Cancel", "ghost", "cancel")),
+             ("hourglass", "Answer @pi in comments", "web", "claude-sonnet-5-5 cools down until 15:40 and gpt-6.2-sol is at its hourly cap until 16:00: it starts on the first that frees.", btn("Clear cooldown", "ghost", "rerun") + btn("Cancel", "ghost", "cancel"))]
+    wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span class="tk__acts">{a}</span></li>' for i, t, p, w, a in waits)
+    line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="7", id_="p-wf-line", end='<a class="link" href="#">Every job</a>')
+    from gen_work import state_tile
+    t = [state_tile("fix", "Late", "build3 last beat 3m ago; a beat is due within a minute. Its doctor result is 3 days old, so it may no longer describe it.", btn("Pause pi-jobs@build3", "danger", "pause")),
+         state_tile("fix", "Takes no new job: its disk is nearly full", "Docker&#39;s disk has 9 GiB left and jobs start again at 15 GiB. Running jobs finish. 2 jobs wait for it. No person paused it.", btn("Open build3", "", "chev-r")),
+         state_tile("fix", "Its worker stopped taking jobs", "mini1 still beats, but its queue consumer stopped at 14:02. A beat alone does not prove it takes work.", btn("How to fix it", "", "doctor")),
+         state_tile(None, "Its own queue is paused", "By ops. It starts no job queued for it, and still takes shared jobs.", btn("Resume mini2", "", "play")),
+         state_tile(None, "Takes shared jobs only", "Its worker was started without its own queue, so no job is sent to it by name or by label.", ""),
+         state_tile("fix", "It has no name", "It goes by its hostname, so no job is sent to it by name, and a recovery can land on a machine without its files.", btn("Set its name", "", "edit")),
+         state_tile(None, "Row not read", "mini2&#39;s row did not answer at 15:41. It is drawn as last seen, and its slots are not known.", ""),
+         state_tile(None, "Read in part", "At least 2 machines beat: 1 row did not answer. The numbers are at least what is drawn.", ""),
+         state_tile("fix", "No machine is registered", "Jobs queue but nothing runs them. A worker registers when it starts.", '<a class="link" href="#">Set up</a>'),
+         state_tile(None, "The machines could not be read", "Valkey does not answer, so none is drawn and none is counted. The next refresh tries again.", ""),
+         state_tile(None, "None matches", "No machine has the label gpu and the venue podman. Clear the filter to see all 3.", btn("Clear", "ghost")),
+         state_tile(None, "As a viewer", "The machines, their slots and versions, and why each job waits. No button, address, disk path or name of a check; doctor&#39;s counts, and its checks for operators only.", "")]
+    states = wcard("A machine in every state, and this page", f'<div class="stts">{"".join(t)}</div>', id_="p-wf-states", sub="each is drawn in place, where it holds")
+    changes = wcard("Changes to the fleet", '<ul class="wf-next">' + "".join(f'<li>{mark(m)}<span><b>{t}</b><small>{x} <a class="link" href="#">{l}</a></small></span></li>' for m, t, x, l in [
+        ("fix", "The upgrade to 5.7.0 stands still", "1 of 3 machines done. The queues stay paused.", "Each step"), (None, "mini2 is leaving the fleet", "It finishes its jobs first.", "How far it is"),
+        ("ready", "mini4 retired", "Its worker, its queue and its name are gone from the fleet.", "Its page")]) + "</ul>", id_="p-wf-changes")
+    inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
+             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + filters + grid + line_ + changes + states)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
 
@@ -454,55 +486,13 @@ def spend_page():
     rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "5 now, 6 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
             [ptag("billing"), "$21.40", "$25.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$2.19", "$5.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
-    proj = wcard("By project", wt([("Project", 0), ("Paid, 7 days", 1), ("Allocated a week", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
+    proj = wcard("By project", wt([("Project", 0), ("Paid, 7 days", 1), ("Allocated a week", 1), ("Merged, 30 days", 1), ("Paid for each", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')
-    dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span>{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
+    dash = wcard("For your dashboards", f'<p class="wf-say">Spend, Zero touch and Outcomes as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span>{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
                  id_="p-wsp-export")
     inner = (head("Spend", "What was paid, what the plans carried, and what it delivered") + subtabs(SYSTEM_TABS["Spend"], "Spend", "Spend views") + top +
              f'<div class="wf-cols"><div class="wf-stack">{chart}</div><div class="wf-stack">{plans}{dash}</div></div>' + proj)
     return wshell("Spend", ["System", "Spend"], inner), heights
-
-
-# ---------------------------------------------------------------- WorkModels
-def models_page():
-    """Models (14 Dec): pools that mix plans and OpenRouter, drawn at random by weight when a run starts. Each plan in
-    its own unit, the key in dollars; delivered work compared at list price, which every draw has, and in dollars paid."""
-    def pool_rows(pool, shares_now):
-        total = sum(w for *_, w in POOLS[pool])
-        now = {"claude": "needs signing in again: left out of new draws", "chatgpt": "can run; reports no window",
-               "ultra": "can run; 44% of its month", "or": "can run; $31.60 of $50.00 left this month"}
-        draws = {"strong": [48, 31, 15, 14], "light": [61, 22, 25, 60]}[pool]
-        return [[code(m), PLANS[pl][0], f"{round(100 * w / total)}%", shares_now[k], now[pl], str(draws[k])] for k, (m, pl, w) in enumerate(POOLS[pool])]
-    head_ = [("Model", 0), ("On", 0), ("Share", 1), ("Share now", 1), ("Now", 0), ("Draws, 7 days", 1)]
-    pools = wcard("Pools", f"""<h3 class="wf-h4">strong <span class="muted">Fix frontend issues up to $5.00 a run on OpenRouter, Fix api issues up to $2.00; plans up to $20.00 at list price</span></h3>
-  {wt(head_, pool_rows("strong", ["left out", "50%", "25%", "25%"]))}
-  <h3 class="wf-h4">light <span class="muted">Triage new api issues, Answer @pi in comments; OpenRouter up to $1.00, plans up to $10.00 at list price</span></h3>
-  {wt(head_, pool_rows("light", ["left out", "25%", "25%", "50%"]))}""" +
-                  note("A run draws its model once, when it starts, by these shares among the models that can run then. One that drew a plan that then filled before it started draws again among the pool&#39;s other plans, never onto OpenRouter; a run that started keeps its model."),
-                  id_="p-wm2-pools", end=btn("Change a pool", "", "edit"))
-    plans = wcard("Plans and the key", wt([("", 0), ("Plan", 0), ("Use", 0), ("Resets", 0)], [
-        [mark("fix"), "Claude Max " + code("claude-team"), "needs signing in again since 15:31; last read 15:20: 5 hours 38%, week 61%", "5 hours 17:10, week Mon 00:00"],
-        ["", "ChatGPT Pro " + code("chatgpt-main"), "reports no window; a limit shows when one is met, none today", "said when met"],
-        ["", "Google AI Ultra " + code("ultra-main"), "44% of its month", "1 Jan"],
-        ["", "OpenRouter key", "$31.60 of $50.00 left this month, read 15:30 without a call; $15.04 of the $25.00 day cap paid", "the key: 1 Jan; the cap: 00:00 UTC"]]) +
-        note("Each in its own unit: a plan&#39;s window, the key&#39;s dollars. They are never added up."),
-        id_="p-wm2-plans", end='<a class="link" href="#">Connections</a>')
-    rows = [["claude-sonnet-5-5", "strong", "118", "81%", "70%", "on a plan", "$1.10"], ["gpt-6.2-sol", "strong", "64", "76%", "61%", "on a plan", "$0.96"],
-            ["gemini-4-neon", "strong", "30", "70%", "55%", "on a plan", "$0.84"], ["qwen3-coder", "strong", "29", "58%", "41%", "$0.94", "$0.94"],
-            ["claude-haiku-5-5", "light", "203", "88%", "84%", "on a plan", "$0.21"], ["deepseek-v3.2", "light", "120", "82%", "77%", "$0.09", "$0.09"],
-            ['<span class="muted">gpt-6-luna</span>', '<span class="muted">light</span>', '<span class="muted">6</span>', '<span class="muted">too few to compare</span>', "", "", ""],
-            ["claude-opus-5-5", "review", "35", "", "", "on a plan", "$0.48 a review"]]
-    cmp_ = wcard("Compared by what they delivered, 30 days", wt([("Model", 0), ("Pool or role", 0), ("Runs", 1), ("Merged", 1), ("First pass", 1), ("Paid per merged change", 1), ("At list price", 1)], rows) +
-                 note("List price is what every draw has, so models compare on it. Paid is what was billed: nothing on a plan."), id_="p-wm2-compare")
-    advice = wcard("pi&#39;s advice", f"""<div class="wf-rec">{pi_avatar("sm")}<div><b>Draw OpenRouter less in strong.</b> qwen3-coder merges 58% at $0.94 paid a change; the plans&#39; models merge 70 to 81% and bill nothing. Lower its weight from 1 to none, or keep it for when the plans are full. The same work went to each by the pool&#39;s draw, so the numbers compare.</div></div>
-  <p class="wf-sys__l">Advice only: nothing changes unless you make the change yourself.</p>""", id_="p-wm2-advice")
-    cool = wcard("Cooling down", f"""<ul class="wl2s"><li class="wl2">{sm("clock")}<span><b>openai/gpt-6-luna</b><small>ChatGPT Pro rate limited it at 15:30; cools down until 15:40. light leaves it out of new draws until then.</small></span><span>{btn("Clear cooldown", "")}</span></li></ul>""",
-                 id_="p-wm2-cool")
-    roles = wcard("Who does what", props([("strong", "a pool: " + pool_shares("strong")), ("light", "a pool: " + pool_shares("light")),
-                                          ("review", code("claude-opus-5-5") + " on Claude Max, one model: 3 reviews wait while it needs signing in again")]), id_="p-wm2-roles")
-    inner = (head("Models", "Which model does what, and which delivers") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") + pools +
-             f'<div class="wf-cols"><div class="wf-stack">{cmp_}{advice}</div><div class="wf-stack">{plans}{cool}{roles}</div></div>')
-    return wshell("Spend", ["System", "Spend", "Models"], inner)
 
 
 # ---------------------------------------------------------------- WorkSettings
@@ -580,7 +570,7 @@ ISSUES = [
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomation (What applies to its jobs), WorkEventCheck (What it would meet now), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkOutcomes (What it learned), WorkSpend, WorkProject"),
+    (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProject"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkProject (Retry storm map)"),
     (1336, "Start now for a dated or held job", "WorkBoard (Tidy the site folder), WorkFleet"),
@@ -594,7 +584,7 @@ ISSUES = [
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkVenues, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
@@ -616,7 +606,7 @@ ISSUES = [
     (1568, "A task gets a finish line, settled answers and three rounds", "WorkChain, WorkQuestions (How should this task end, Done means)"),
     (1569, "Follow-ups for an automation that holds a secret", "WorkChain (An automation that holds a secret)"),
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
-    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomes (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
+    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkWeek (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHome (What a goal waits for, Needs you), WorkRequests, WorkNeedsYou (What a person does with it), WorkRoadmap (Decisions), WorkProject (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
@@ -690,19 +680,6 @@ CSS2 = """
 .cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
 .cr__a { color: var(--ink-faint); font-style: normal; }
-.mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.mc { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); }
-.mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
-.mc__d, .mc__v { color: var(--ink-muted); font-size: 12.5px; }
-.mc__s { display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
-.mc__l { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
-.lbl { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font: 600 11.5px var(--font-mono); }
-.wl2s { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wl2 { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wl2 > .ic { align-self: start; margin-top: 2px; color: var(--ink-muted); }
-.wl2 > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; }
-.wl2 > span:nth-child(2) .wf-ptag { justify-self: start; }
-.wl2 small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .sb { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: end; margin: 0; padding: 0; list-style: none; }
 .sb li { display: grid; justify-items: center; gap: 4px; }
 .sb__v { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; }
@@ -714,14 +691,12 @@ CSS2 = """
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
 @media (max-width: 1180px) {
-  .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
+  .wf-cols--even, .pcs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
-  .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
-  .wl2 > span:last-child { grid-column: 2; }
 }
 """
 
@@ -780,7 +755,7 @@ README2 = {
 """,
 "WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
 
-**Built by #1360, part of #1352.** Delivered waits for #1308 and the drafted sentence for #1314: the page draws one tile for each, naming its issue, and no number stands in for one. The Outcomes tab comes with #1308.
+**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. The drafted sentence waits for #1314: a tile names it, and no number stands in for it.
 
 **How a person uses it.**
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
@@ -788,12 +763,12 @@ README2 = {
 - **The last 24 hours**: how many runs ended each way, each a link to them, and what they settled. A count that is not whole says *at least*.
 - **Every attempt**: one status mark (#1325), the run, its task with how it ended and why, what started it and its model, the machine and its venue, how long, what was paid or the plan it ran on with its tokens and cap, and when. A row for each day. A reason this release does not know is shown as itself, *no explanation yet*. All, Awaiting input, Failed, Only problems (everything that did not complete). Newest and Older go by time.
 - **The foot** says where the list was read from and what may be missing.
-- **Delivered, last 7 days** waits for #1308.
+- **Delivered, last 7 days** (#1308): merged, with those closed and open beside it, first pass, what one merged cost and reverted, off the same reader as Outcomes, which it opens. Not read, not followed yet and switched off each say so, with no number. A run that ended well and changed nothing reads *Completed, no change* in every list.
 - **Questions runs keep asking**: the groups of Zero touch with the most questions this week, for operators. Each question of a set (#1566) counts on its own.
 
 **Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
-**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups. Later: outcome records (#1308) and a drafted sentence (#1314).
+**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308). Later: a drafted sentence (#1314).
 
 **Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
 
@@ -801,10 +776,10 @@ README2 = {
 """,
 "WorkRun": f"""One attempt on a task: its outcome, what pi did, what the agent could read, and the machinery folded.
 
-**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change and the first pass wait for #1308, the forge token's reach and an automation's own secrets for #1311, and the page says so.
+**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change, the first pass and what followed the merge by #1308. The forge token's reach and an automation's own secrets for #1311, and the page says so.
 
 **How a person uses it.**
-- **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
+- **Outcome** (#1308): the change with its head commit, the pull request, checks at the head with a word where the run changed CI or review files, review, delivery, first pass and what followed the merge, each with "not read yet" or "could not be read" where that is the truth. A run that ended well and changed nothing is *Completed, no change*. Merge is a person's.
 - **The review** (`p-wr-review`, #1310), on an automation that has one: a second agent read the change once its checks had passed, once for each head, so a red build costs no review. Its verdict and the head it was given for; when; its run and its cost against its own cap; and what it found, 10 at most, a key and one line each, which can stand under an approval too. Nothing of it is posted on the forge, and an approval merges nothing. Where the automation holds a merge grant, the grant's review and this one are the same review, once a head: here the skill `review`, at most $0.30, on the Merging tab as WorkMerging draws it.
 - **The review in its other states** (`p-wr-review-states`): rejected, where the findings go back to the job as a follow-up with the cause review, counting toward the same 3 rounds; the same keys twice, where the task asks how it should end; a job image from before findings, whose verdict stands alone and sends nothing back; waiting for its checks, or for two looks at the same head where a repository has none; not reviewed, which is no rejection; follow-ups off; a viewer, who reads the word and how many; no review, with the way to add one.
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive, the project's council. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
@@ -833,24 +808,27 @@ README2 = {
 """,
 "WorkFleet": f"""System > Fleet: the machines with their health, slots, labels and version, and what waits in line with the one action that would start each.
 
-{P2}
+**Built (#1361, part of #1352).** Add a machine and Upgrade have their own pages (WorkHostAdd, WorkUpgrade).
 
 **How a person uses it.**
-- **Machines**: health in words, slots, labels jobs can require (#1321), and the pi-dispatch version. Upgrade a host from here (#1293).
-- **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the host's slot (#1338), and the newer release that queued it (#1339).
-- **Pause everything** stops new work on every machine.
+- **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
+- **Machines**: health in words, what it is and where it runs jobs, slots, memory and CPU, the labels an automation can ask for (#1321), its version, doctor's counts, and how many jobs wait for it.
+- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, a stale result, a warning. The rest is on its page.
+- **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
+- **Pause everything** stops new work on every machine, with its preview.
+- **Changes to the fleet** (`p-wf-changes`): an upgrade that is open, a machine that is being renamed or retired, and how a retirement of the last day ended, each with its page. The page draws it first, and only while there is one.
 
-**Panels.** `p-wf-machines`, `p-wf-line`.
+**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-changes`, `p-wf-states`.
 
-**The server provides.** The host registry, slots, doctor results, labels and versions; each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
+**The server provides.** The host registry, slots, doctor results, labels, descriptions and versions, each machine's disk hold (#1422); each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
 
-**Why it works this way.** A waiting task's reason and its fix sit on one row.
+**Why it works this way.** A waiting task's reason and its fix sit on one row. A machine that holds new work because its disk is nearly full says so in those words, never that a person paused it. `p-wf-states` is the card's: the page draws each state in place, on the machine it holds for.
 
-{FIX}
+**Added for #1361.** Cancel on every waiting row; doctor's counts and the late machine with its queue's Pause; the filters and each state a machine can be in; a machine with no name; a wait on models; the viewer.
 """,
 "WorkSpend": f"""System > Spend: what pi cost and what it delivered for it, by day and by project.
 
-{P2}
+**Built by #1361**, with #1312 and #1318, part of #1352. Merged changes are the ones the records name; what one cost says ≥ where a run's cost or a merge is not known.
 
 **How a person uses it.**
 - **Four numbers**: today, the last 7 days, merged in them, and cost per merged change (#1308).
@@ -863,24 +841,6 @@ README2 = {
 **The server provides.** The cost fold, outcome records (#1308), the portfolio snapshot (#1318).
 
 **Why it works this way.** Spend means more next to what it bought.
-
-{FIX}
-""",
-"WorkModels": f"""Spend > Models: the pools that mix plans and OpenRouter, each plan's use and the key's dollars, how each model delivers, pi's advice, and cooldowns a person can clear.
-
-{P2}
-
-**How a person uses it.**
-- **Pools**: each pool's models with the plan or key each runs on, its share, its share now that one cannot run, what it can do now, and its draws. A run draws once, when it starts; a model that cannot run is left out and the rest keep their shares.
-- **Plans and the key**: each plan in its own unit (Claude Max's 5 hours and week, ChatGPT Pro's limit when met, Google AI Ultra's month) and the OpenRouter key in dollars, with resets. Never added up.
-- **Compared by what they delivered** (#1313): runs, merged, first pass, paid per merged change (nothing on a plan) and list price per merged change, which every draw has. Too few runs are greyed and not compared.
-- **pi's advice**: the numbers behind it, and that it changes nothing.
-- **Cooling down** (#1337): why, until when, what it leaves out, and Clear cooldown.
-- **Who does what**: the pools and the one-model roles.
-
-**Panels.** `p-wm2-pools`, `p-wm2-compare`, `p-wm2-advice`, `p-wm2-plans`, `p-wm2-cool`, `p-wm2-roles`.
-
-**The server provides.** Random pools with their weights and checks (docs/model-failover.md), subscription windows and the OpenRouter key's free read (docs/subscription-auth.md), outcomes by model (#1313), model roles, cooldowns (#1337).
 
 {FIX}
 """,
@@ -947,7 +907,6 @@ CARDS2 = [
     ("WorkRun", 1200, 1440, "One attempt: outcome, what pi did, what the agent could read", "Attempt gh-4c2e", run_page),
     ("WorkFleet", 1000, 1440, "Fleet: machines with labels and versions, what is in line and its lever", "Fleet", fleet_page),
     ("WorkSpend", 1000, 1440, "Spend: what it cost and what it delivered, by day and project", "Spend", spend_page),
-    ("WorkModels", 1100, 1440, "Pools of plans and OpenRouter, each plan's use, models compared by delivered work", "Models", models_page),
     ("WorkSettings", 1500, 1440, "Settings: every setting a control, notifications, integrations", "Settings", settings_page),
     ("WorkIssues", 2000, 1440, "Every open issue, and the card that shows it", "Every open issue", issues_page),
 ]

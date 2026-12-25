@@ -416,20 +416,16 @@ function waitAction(row, view, orphans, s) {
 }
 
 /**
- * A waiting row's sentence with what the row adds to it: the job holding its host's slot, the queue of a host the
- * registry no longer names, and how long it was held.
+ * A waiting row's sentence with what the row adds to it: the job holding its host's slot, and how long it was held.
  */
 function waitText(row, view, orphans, operator, s) {
   const said = waitingSentence(row);
   const held = heldSlot(row, orphans) ? html`. <span class="code">${orphans.get(row.host)[0]}</span> still holds one of its slots` : null;
-  // In a host's own queue whose host left the registry: only that host's worker takes a job from it, so the row says
-  // where the job is, beside why it last waited.
-  const stray = strayQueue(s, row.queue) ? html`. It is in <span class="code">${row.queue}</span>, whose host is not in the registry` : null;
   const since = row.held !== null && typeof row.held === "object" && Number.isSafeInteger(row.held.since) && Number.isFinite(view.now) && view.now >= row.held.since ? html`. Held ${ageText(view.now - row.held.since)}` : null;
   const answers = operator && Array.isArray(row.held?.answers) && row.held.answers.length > 0 ? html`; last answers: ${row.held.answers.map((a, i) => html`${i === 0 ? null : ", "}<span class="code">${a.profile}</span> ${ANSWER_WORDS[a.answer] ?? a.answer}`)}` : null;
   // Issue #1126: a dated hold says where its date came from (a label, a comment, the console, the CLI).
   const from = typeof row.held?.from === "string" ? html`. Dated by the <span class="code">${row.held.from}</span>` : null;
-  return html`${said}${from}${held}${stray}${since}${answers}${waitMore(row, view, operator, s)}`;
+  return html`${said}${from}${held}${since}${answers}${waitMore(row, view, operator, s)}`;
 }
 
 /**
@@ -444,19 +440,9 @@ function waitMore(row, view, operator, s) {
   // Issues #1336 and #1337: the row's Start now or Clear cooldown is its button, so the link to where a person does it is
   // not said again, and its trigger's Edit is a link.
   const lever = act ? rowLever(row, view) : null;
-  const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns");
+  const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-wm2-cool");
   const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || ((l.page === "trigger" || l.page === "trigger-edit") && ((row.bucket === "check" && lever === null) || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))) || leverLink(l));
   return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now), href: (name, query) => hrefTo(view, name, query), operator, drop });
-}
-
-/**
- * Whether `queue` is a host's own queue (`pi-jobs@<name>`) that no registry row names, in a registry that was read (one
- * that was not is drawn as last seen, and judges nothing).
- */
-function strayQueue(s, queue) {
-  if (typeof queue !== "string" || s?.queue?.fleetDegraded) return false;
-  const at = queue.indexOf("@");
-  return at > 0 && !hostsOf(s).some((h) => h.name === queue.slice(at + 1));
 }
 
 /**
@@ -610,7 +596,7 @@ function queuesFold(s, w) {
   const row = (queue, said) => html`<div><dt><span class="code">${queueLabel(queue)}</span></dt><dd>${said}</dd></div>`;
   const rows = [
     ...list.map((q) => row(q.queue, words(q))),
-    ...extra.filter((q) => !unread.has(q.queue)).map((q) => row(q.queue, `${inLine.get(q.queue)}${strayQueue(s, q.queue) ? ", its host not in the registry" : ""}`)),
+    ...extra.filter((q) => !unread.has(q.queue)).map((q) => row(q.queue, `${inLine.get(q.queue)}${typeof q.goneHost === "string" ? ", its machine not in the registry" : ""}`)),
     ...errored.map((e) => row(e.queue, inLine.has(e.queue) ? `${inLine.get(e.queue)}, its counts not read` : "not read")),
   ];
   return fold(SYSTEM_WORDS.queues, errored.length > 0 ? `${count(errored.length)} not read` : null, html`<dl class="wf-props">${rows}</dl>${errored.length > 0 ? line(queueErrorsText(s)) : null}`);
@@ -660,8 +646,8 @@ export const systemLine = systemPanel(SYSTEM_WORDS.line, (s, view) => {
       const job = runHref(view, r.jobId);
       return html`<li><span class="wf-line__t">${project === null ? null : projectTag(project, s)}${job === null ? jobIdHtml(r.jobId) : html`<a class="link" href="${job}">${jobIdHtml(r.jobId)}</a>`}</span><span>${waitText(r, view, orphans, operator, s)}</span>${act ? waitAction(r, view, orphans, s) : null}</li>`;
     });
-    const fleet = hrefTo(view, "fleet");
-    const more = rows.length > WAITLIST_ROWS_MAX ? line(html`And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}`) : null;
+    const fleet = hrefTo(view, "jobs");
+    const more = rows.length > WAITLIST_ROWS_MAX ? line(html`And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-wj-held">every one is on Jobs</a>.`}`) : null;
     return fold(WAIT_BUCKET_WORDS[b].title, `${count(rows.length)}${cut ? " or more" : ""}`, html`${rows.length > 1 ? line(html`Mostly: ${reasonsLine(rows, cut, ctx)}.`) : null}<ul>${items}</ul>${more}${freeSlot ? line(FREE_SLOT_TEXT) : null}`, `wl-${b}`);
   });
   const has = (b) => w.rows.some((r) => waitBucketOf(r) === b);

@@ -2,6 +2,7 @@ import { makeChainTotals } from "./chain-view.mjs";
 import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispatch/consumer-status";
 import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
 import { consumerHealthOf, withDiskHold } from "@edgehero/pi-dispatch/consumer-health";
+import { parseProposalConfig } from "@edgehero/pi-dispatch/model-proposal-config";
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
@@ -94,8 +95,9 @@ import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinR
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
-import { makeRefusedRead, refusedCountsOf, refusedFor } from "./egress-view.mjs";
-import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { everyoneListsOf, listsOf, makeRefusedRead, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
+import { readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
+import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
 import { lockNames, repositoryLockDisplay, asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
@@ -106,7 +108,7 @@ import { ENVELOPE_VERSION, envelopeDigest, parseEnvelope } from "@edgehero/pi-di
 import { OTHER, PLAN_VERSION, envelopeEntries, scopeRef } from "@edgehero/pi-dispatch/priorities";
 import { ALLOC_EXPECTED_KEY, ALLOC_LOG_KEY, ALLOC_PLAN_KEY, makeAllocationAudit, makeAllocationState, parseState } from "@edgehero/pi-dispatch/allocation";
 import { PORTFOLIO_EVIDENCE_KEY, parsePortfolioEvidence } from "@edgehero/pi-dispatch/portfolio-evidence";
-import { DOLLAR_KEY_PREFIX } from "@edgehero/pi-dispatch/dollar-budget";
+import { DOLLAR_KEY_PREFIX, beginCounterRestore as beginRestore, raiseWindowCounter } from "@edgehero/pi-dispatch/dollar-budget";
 import { plannedJob, splitInForce, tightestOf, windowsOf, withRoles } from "./dollars-left.mjs";
 import { removeHeldJob, requestCancel, withdrawCancel } from "@edgehero/pi-dispatch/cancel-state";
 import { makeRunBudgetLedger } from "@edgehero/pi-dispatch/run-budget-ledger";
@@ -130,7 +132,8 @@ import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown,
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
-import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
+import { readOutcomes } from "@edgehero/pi-dispatch/outcomes";
+import { readCapacityRecords, recordsWholeFrom } from "@edgehero/pi-dispatch/capacity-records";
 import { capacityText, deploymentFacts, onlyHost } from "@edgehero/pi-dispatch/capacity-cli";
 import { parseCpus, parseMemory, resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { triggerSizeShown } from "./trigger-size-shown.mjs";
@@ -149,7 +152,7 @@ import { answerStartsChecked, approvalFirstOf, changeUndone } from "@edgehero/pi
 import { makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
 import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
-import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
+import { modelFrom, outcomesEnabled, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
 import { parseJobsMore, parseLiveJobs } from "@edgehero/pi-dispatch/live-jobs";
 import { CAP_SECRET, parseCaps } from "@edgehero/pi-dispatch/capabilities";
@@ -322,7 +325,7 @@ export const DEPLOYMENT_SCAFFOLD_FILES = Object.freeze([".env", "triggers.json",
  * PI_BACKENDS, PI_BACKEND_FLOOR, PI_EGRESS, PI_EGRESS_PROXY, DOCKER_HOST and PI_DISPATCH_RUN_ROOTS stay this process's
  * own on purpose (`OQ-038`, `INT-DEPLOYMENT-POINTER-CONTRACT`), and so do the panel's own settings (PI_DISPATCH_*).
  */
-export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_CONSOLE_TOKENS_FILE", "PI_GLOBAL_PI_DIR", "PI_SANDBOX_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_ARTIFACTS_DIR", "PI_CAPTURE_JOB_LOGS", "PI_SCHEDULER_STALL_MAX", "PI_CHAIN_DEPTH_MAX", "PI_CHAIN_MAX_PER_JOB", "PI_RUN_MIRROR_MAX_RUNS", "PI_WORKER_NAME", "PI_CONSOLE_LISTEN", "PI_CONSOLE_BIND_PUBLIC", "PI_SESSIONS_DIR", "PI_SECRET_BUNDLES", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_HEALTH_PROBES", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "TMPDIR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_CONSOLE_TOKENS_FILE", "PI_GLOBAL_PI_DIR", "PI_SANDBOX_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_ARTIFACTS_DIR", "PI_CAPTURE_JOB_LOGS", "PI_SCHEDULER_STALL_MAX", "PI_CHAIN_DEPTH_MAX", "PI_CHAIN_MAX_PER_JOB", "PI_RUN_MIRROR_MAX_RUNS", "PI_LOG_RETENTION_DAYS", "PI_WORKER_NAME", "PI_CONSOLE_LISTEN", "PI_CONSOLE_BIND_PUBLIC", "PI_SESSIONS_DIR", "PI_SECRET_BUNDLES", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_HEALTH_PROBES", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "TMPDIR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 // The console's address (the insights move to the console): `/dispatch insights` and the `i` key print the spend
 // screen's URL from the PI_CONSOLE_LISTEN the console itself reads from this `.env` (`console/link.mjs`).
 // The session store (issue #647, part 2): `/dispatch chat` forks a finished run from the PI_SESSIONS_DIR the worker
@@ -1449,8 +1452,8 @@ import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, 
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { enqueueTaskDraft } from "./task-draft-data.mjs";
-export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { planChangeApprove, planChangeTakeBack, sendChangeStep } from "./protected-change-jobs.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
@@ -2356,6 +2359,202 @@ export async function rebaseExpected({ url, from, to, redisFn = makeRedisClient,
 }
 
 /**
+ * A lost deployment window counter, raised (issue #1361, `dollar-counter-restore`): the worker's `raiseWindowCounter`, which writes
+ * over exactly the value the sum was made beside, only under the token `beginCounterRestore` put, and never lowers. `{ ok }`, `{ invalid }`, or `writeClient`'s `valkeyNotSent`.
+ */
+export async function raiseCounter({ url, window, held, toMicros, token, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    const { state } = await raiseWindowCounter(redis, { window, held, toMicros, token });
+    if (state === "raised") return { ok: true };
+    if (state === "moved") return { invalid: "A run ended meanwhile, or another console is restoring a counter. Nothing was changed. Look again." };
+    return { invalid: state === "enough" ? "The counter holds that much already. Nothing was changed." : "A job used this counter since it was read. Nothing was changed. Look again." };
+  } catch (err) {
+    if (err?.valkeyMayStillRun === true) return { invalid: "Valkey did not answer, so the counter may or may not be raised now. Look again before you try once more: it is never raised twice.", partial: true };
+    if (refusedByValkey(err)) return { invalid: `Valkey refused the change (${boundedText(err?.message ?? String(err))}). Nothing was changed.` };
+    throw err;
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * Removes a split (issue #1361, `split-remove`): KEYS the applied split and the digest it was made for, ARGV the text a preview read
+ * in each (`""` for no key). Deletes both only while both are still that, so a split a worker wrote since is left; returns 1 or 0.
+ */
+export const REMOVE_SPLIT_SCRIPT = `if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] or (redis.call('GET', KEYS[2]) or '') ~= ARGV[2] then return 0 end
+redis.call('DEL', KEYS[1], KEYS[2])
+return 1`;
+
+/** The applied split and its digest as Valkey holds them, null for no key; a Valkey that does not answer throws. */
+export async function readRawSplit({ url, redisFn = makeRedisClient, prefix = null, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const keys = allocKeys(prefix);
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    const [plan, expected] = await Promise.all([redis.get(keys.plan), redis.get(keys.expected)]);
+    return { plan: plan ?? null, expected: expected ?? null };
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** `split` (`readRawSplit`'s answer) removed: `{ ok }`, `{ invalid }`, or `writeClient`'s `valkeyNotSent`. */
+export async function removeRawSplit({ url, split, redisFn = makeRedisClient, prefix = null, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const keys = allocKeys(prefix);
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    const removed = Number(await redis.eval(REMOVE_SPLIT_SCRIPT, 2, keys.plan, keys.expected, split.plan ?? "", split.expected ?? ""));
+    return removed === 1 ? { ok: true } : { invalid: "The split changed since this preview. Nothing was changed. Look again." };
+  } catch (err) {
+    if (err?.valkeyMayStillRun === true) return { invalid: "Valkey did not answer, so the split may or may not be removed now. Reload this page before you try again.", partial: true };
+    if (refusedByValkey(err)) return { invalid: `Valkey refused the change (${boundedText(err?.message ?? String(err))}). Nothing was changed.` };
+    throw err;
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** Put a restore's own token in Valkey, for the raise to find there (`beginCounterRestore`); a Valkey that does not answer throws. */
+export async function beginCounterRestore({ url, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    return await beginRestore(redis);
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** One counter's raw value, null for no key; a Valkey that does not answer throws. */
+export async function readRawCounter({ url, key, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    return await redis.get(key);
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * The fleet's run records since `sinceMs`, for who ran jobs and what they said (issue #1361): this machine's files and the mirror's
+ * records, `{ records, unread, wholeWith(live) }`. `unread` is a mirror that did not answer; a deployment with none has none to
+ * read. `wholeWith` is `recordsWholeFrom`'s answer given the live rows' names (null where they were not read whole), for a sum that
+ * must say when it may be too low.
+ */
+export async function readFleetRecords({ url, env = process.env, sinceMs, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, fs }) {
+  const facts = await deploymentFacts(env);
+  if (facts.problem) throw new Error(facts.problem);
+  let redis = null;
+  try {
+    parseConnection(url, { failFast: true });
+    redis = redisFn(url);
+    redis.on?.("error", () => {});
+    const read = await readCapacityRecords({ redis, logsDir: facts.logsDir, sinceMs, nowMs: Number(now()), retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, timeoutMs, ...(fs ? { fs } : {}) });
+    return { records: read.records, unread: mirrorUnread(read.mirrorState), wholeWith: (live) => recordsWholeFrom(read, { localHost: facts.localHost, live, nowMs: Number(now()) }) };
+  } finally {
+    try {
+      redis?.disconnect?.();
+    } catch {
+      // best-effort teardown
+    }
+  }
+}
+
+/**
+ * What the fleet's runs delivered (`readOutcomes`): in 90 days, for a page's own windows inside them, or over `windowDays`, narrowed
+ * by `filters`. With `triggers`, the triggers file's rows as they stand, a run's trigger is the row it has now, by the one rule every
+ * page joins them with (`attributeRunsToTriggers`), and none where its number is another entry's by now. Null where it could not be read.
+ */
+export async function readDelivered({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, windowDays = 90, filters = {}, triggers = null, fs }) {
+  const facts = await deploymentFacts(env);
+  if (facts.problem) return null;
+  let enabled = true;
+  try { enabled = outcomesEnabled(env); } catch { /* a value the worker refuses to start with: what is kept is still read */ }
+  let redis = null;
+  try {
+    parseConnection(url, { failFast: true });
+    redis = redisFn(url);
+    redis.on?.("error", () => {});
+    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays, filters, ...(triggers === null ? {} : { triggerOf: triggerOfNow(triggers) }), timeoutMs, enabled, ...(fs ? { fs } : {}) });
+  } catch {
+    return null;
+  } finally {
+    try {
+      redis?.disconnect?.();
+    } catch {
+      // best-effort teardown
+    }
+  }
+}
+
+/**
+ * `readDelivered` with what the triggers file calls each automation, `{ report, names }`, both from one reading of that file: a name read
+ * later would stand beside the numbers of another row. `names` is `[{ key, label, index, type }]` by the report's trigger key, none where the
+ * file does not read; a run's trigger is then told by its own record alone.
+ */
+export async function readDeliveredByName({ triggersPath, fs, ...io }) {
+  const view = readTriggers({ triggersPath, ...(fs ? { fs } : {}) });
+  const triggers = view.unreadable || view.invalid || !Array.isArray(view.triggers) ? null : view.triggers;
+  return { report: await readDelivered({ ...io, fs, triggers }), names: triggers === null ? [] : automationNamesOf(triggers) };
+}
+
+function automationNamesOf(triggers) {
+  return triggers.map((t) => ({ key: t.type === "cron" ? `cron:${t.id}` : `rule:${t.index}`, label: automationName(t, t.index), index: t.index, type: t.type }));
+}
+
+/** The trigger a run came from as the triggers file's rows stand now: `rule:<row>`, `cron:<id>`, or null. */
+function triggerOfNow(triggers) {
+  return (record) => {
+    // A recovery's run is the one it continues, as the reader's own rule has it.
+    const jobId = typeof record.recoveryOf === "string" && record.recoveryOf !== "" ? record.recoveryOf : record.jobId;
+    const hit = attributeRunsToTriggers({ records: [{ ...record, jobId }], triggers }).byJobId[jobId];
+    return hit === undefined || hit.index === null ? null : hit.type === "cron" ? `cron:${triggers.find((t) => t.index === hit.index).id}` : `rule:${hit.index}`;
+  };
+}
+
+/**
+ * What Models compares (issue #1313): every machine's runs of 90 days and what they delivered, `{ records, unread, wholeWith, report }`.
+ * One range is read for both the page takes, since a pull request is judged by every run on it. `records` is null where they could not
+ * be read, `report` where the outcomes could not, and neither failure takes the other.
+ */
+export async function readModelDelivery({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, fs }) {
+  const io = { url, env, now, redisFn, timeoutMs, fs };
+  const [fleet, report] = await Promise.all([
+    readFleetRecords({ ...io, sinceMs: Math.max(0, Number(now()) - 90 * 86_400_000) }).catch(() => ({ records: null, unread: true })),
+    readDelivered(io),
+  ]);
+  return { ...fleet, report };
+}
+
+/** The deployment's own dollar caps as its settings have them now, `{ day, week, month }`; a cap that does not read throws. */
+export function deploymentCaps({ settingsFile, env = {}, fs = nodeFs }) {
+  const view = readSettingsView({ settingsFile, fs });
+  if (view.invalid) throw new Error("the settings file does not read");
+  const { caps, invalid } = deploymentDollarCaps(view.overlay ?? {}, env);
+  if (invalid.length > 0) throw new Error(`${invalid.join(", ")} does not read`);
+  return caps;
+}
+
+/**
  * A client for an allocation WRITE, connected before the first command: fail-fast (an unreachable Valkey refuses
  * rather than queueing the write behind reconnects) AND connected first, because a fail-fast client has no offline
  * queue, so a command sent before its socket is up fails with "Stream isn't writeable" (measured in the lab against a
@@ -3151,6 +3350,22 @@ export async function readIntake({ url, redisFn = makeRedisClient, timeoutMs = 2
 }
 
 /**
+ * What the machines of one registry read (`fleetRead`'s view) publish of their plans (issue #1361). A read that failed is
+ * `{ state: "unavailable" }`, and so is a registry that was never read: which machines to ask was then not known. One read in
+ * part, or kept from before, may lack a machine, so a plan may be missing (`missing`) whatever the machines asked said.
+ */
+async function plansOfFleet(redis, view) {
+  const none = { state: "unavailable", partial: true, connections: [] };
+  if (view.degraded !== null && view.hosts.length === 0) return none;
+  try {
+    const got = await readSubscriptionStatus(redis, view.hosts.map((h) => h.name));
+    return view.degraded === null ? got : { ...got, state: "partial", partial: true, missing: true };
+  } catch {
+    return none;
+  }
+}
+
+/**
  * The subscription connections the live hosts publish (issue #1008, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`'s host status
  * key), the same read the snapshot makes for the Connections card, without the rest of a snapshot: a preview that only
  * needs to know which providers are bound to a subscription reads this. `{ state, partial, connections }` from
@@ -3387,8 +3602,9 @@ export function readSubscriptions({ subscriptionsPath, fs = nodeFs }) {
   let text;
   try {
     text = fs.readFileSync(subscriptionsPath, "utf8");
-  } catch {
-    return { missing: true };
+  } catch (e) {
+    // Issue #1361: a file that is there and does not read may declare plans, whose runs would then count as paid.
+    return { missing: true, ...(e?.code === "ENOENT" ? {} : { unreadable: true }) };
   }
   try {
     return parseSubscriptions(text, subscriptionsPath);
@@ -3458,6 +3674,23 @@ export function writeSubscriptions({ subscriptionsPath, mutate, expect = null, f
     return { invalid: e?.message ?? String(e) };
   }
   return replaceFile({ path: subscriptionsPath, text, inputs: [{ path: subscriptionsPath, text: existing }], expect, envName: "PI_SUBSCRIPTIONS_FILE", fs });
+}
+
+/**
+ * Write `model-proposals.json` (issue #1361), a text its planner built and doctor's own parser judges again here, on `replaceFile`'s
+ * terms. A file that is there and does not load is never written over: what it holds is not known.
+ */
+export function writeModelProposals({ path, text, expect = null, fs = nodeFs }) {
+  if (typeof path !== "string" || path === "") return { invalid: "this console does not know its deployment folder; nothing was written" };
+  const existing = fileSnapshot(fs, path);
+  if (isUnreadable(existing)) return { invalid: `${path} could not be read (${unreadableCode(existing)}); nothing was written` };
+  try {
+    if (existing !== null) parseProposalConfig(existing);
+    parseProposalConfig(text);
+  } catch {
+    return { invalid: `${path} does not load; nothing was written` };
+  }
+  return replaceFile({ path, text, inputs: [{ path, text: existing }], expect, envName: "the deployment folder", fs });
 }
 
 async function readWorkerCount(queue) {
@@ -6954,8 +7187,8 @@ export function createFleetReader(
   // `queuesShort: true` beside the read (issue #963) when the queues it read may not be every queue that exists: the
   // registry was not read this call (`fleetDegraded`) or the keyspace discovery behind the set was not whole. Judged per
   // call over a copy, never on the kept read, since two calls inside one window can see the registry differently.
-  // `registryUnread` is the caller's own registry read (issue #1073 names the two): `waiting()` hands its `fleetRead`
-  // view's word and the snapshot its `registry`'s, each taken from the read that named `queues`. The default, the
+  // `view` is the caller's own registry read (issue #1073 names the two): `waiting()` hands its `fleetRead`
+  // view and the snapshot its `registry`, each taken from the read that named `queues`. The default, the
   // reader's variable, is there for a caller that passes none, and no caller does: the variable is the last registry
   // read of ANY call, so a snapshot that waited on its run history while another call read the registry would be
   // judged by that other read. The kill switch's `blind` (`poolSet`) is taken from its own discovery for the same
@@ -6990,6 +7223,14 @@ export function createFleetReader(
   // Issue #1309: the one count, kept with what it stands on.
   let needsKept = null;
   const refusedRead = makeRefusedRead({ redis, now: nowFn });
+  // Issue #1416: the three levels' lists as the files have them now, read at each ask, so a Confirm shows at once on every console of
+  // this folder. A file that was not read is null, never a list with nothing on it.
+  const egressFiles = () => {
+    const got = readProjects({ projectsPath: paths.projectsFile, fs });
+    let entries = null;
+    try { const raw = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers; entries = Array.isArray(raw) ? raw : null; } catch { /* not read */ }
+    return { projects: Array.isArray(got?.projects) ? got.projects : got?.missing || got?.unset ? [] : null, entries, everyone: everyoneListsOf({ dir: paths.deploymentDir ?? null, fs }) };
+  };
   // Issue #1449: and the last one that was known, `{ at, got }`, for a page that may not read (`keptCount`).
   let needsLast = null;
   // After any change made on this console: the count, and what the sidebar says of the projects and the machines beside it.
@@ -7007,15 +7248,15 @@ export function createFleetReader(
     waitingCache = null;
     lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
   };
-  const waitingOf = async (queues, projects, triggers, fresh = false, registryUnread = fleetDegraded !== null) => {
+  const waitingOf = async (queues, projects, triggers, fresh = false, view = fleetView()) => {
     const registry = [...new Set(queues.map((q) => q?.name).filter((n) => typeof n === "string"))];
     const discovery = await existingQueueNames();
     const found = discovery.names;
-    const short = registryUnread || discovery.whole !== true;
+    const short = view.degraded !== null || discovery.whole !== true;
     const names = [...registry, ...[...new Set(found)].filter((n) => typeof n === "string" && !registry.includes(n)).sort()];
     const at = nowFn();
     const key = names.join("\n");
-    const withShort = async (got) => (short ? { ...(await got), queuesShort: true } : got);
+    const withShort = async (read) => { const got = withGoneHosts(await read, view); return short ? { ...got, queuesShort: true } : got; };
     if (!fresh && waitingCache && waitingCache.key === key && at >= waitingCache.at && at - waitingCache.at < WAITING_TTL_MS) return withShort(waitingCache.got);
     const entry = { at, key, got: null };
     const list = names.map((name) => pool.get(name) ?? { name });
@@ -7084,16 +7325,29 @@ export function createFleetReader(
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
     locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
-    // Issue #1416: what the egress proxies refused in seven days, as `role` may read it (`refusedFor`): hosts for an operator, numbers
-    // for everyone else. Never on a snapshot, which only counts them.
-    async refusedHosts(role) {
-      const projects = readProjects({ projectsPath: paths.projectsFile });
-      let entries = [];
-      try { entries = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers ?? []; } catch { /* no automation is named, so none is offered */ }
+    // Issue #1416: what the egress proxies refused in seven days, as `role` may read it (`refusedFor`): hosts and the lists for an
+    // operator, numbers for everyone else. Never on a snapshot, which only counts them. Past `timeoutMs` what was refused is not read,
+    // and the lists, which are files, still are.
+    async refusedHosts(role, { timeoutMs = REFUSED_READ_MS } = {}) {
+      const { projects, entries, everyone } = egressFiles();
       // Which machines record what their proxies refuse, off one registry read that writes nothing.
-      const live = await readLiveHostsFn(redis, { timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      const [live, got] = await Promise.all([
+        withTimeout(readLiveHostsFn(redis, { timeoutMs, prune: false }).catch(() => null), timeoutMs, null),
+        withTimeout(refusedRead(), timeoutMs, { unreachable: true }),
+      ]);
       const machines = Array.isArray(live?.hosts) && !live.unreachable ? [...live.hosts, ...(live.incomplete ? [{}] : [])] : null;
-      return refusedFor(role, await refusedRead(), { machines, entries: Array.isArray(entries) ? entries : [], projects: Array.isArray(projects?.projects) ? projects.projects : [] });
+      const out = refusedFor(role, got, { machines, entries, projects, everyone });
+      if (role !== "operator" && role !== "viewer") return out;
+      // A machine's own word of whether it records is Fleet's, for every person; a list is an operator's.
+      const said = machines === null ? null : machines.map((h) => ({ name: typeof h?.name === "string" ? h.name : null, lists: Array.isArray(h?.egressLists) ? h.egressLists.map(({ runtime, word }) => ({ runtime, word })) : null }));
+      return { ...out, floor: refusedFloorOf(got), machines: said, ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
+    },
+    // Issue #1416: what one run was refused, the hosts for an operator and how many for everyone else; null where it was not read.
+    async runRefusals(jobId, role) {
+      const got = await refusedRead();
+      if (got.unreachable === true) return null;
+      const rows = await readRunRefusals(redis, jobId, got).catch(() => null);
+      return rows === null ? null : role === "operator" ? { count: rows.length, rows } : { count: rows.length };
     },
     // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
     // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
@@ -7276,13 +7530,13 @@ export function createFleetReader(
     // is `{ state: "unavailable" }`, as the snapshot's.
     async subscriptionAuth() {
       const { view } = await fleetRead();
-      return readSubscriptionStatus(redis, view.hosts.map((h) => h.name)).catch(() => ({ state: "unavailable", partial: true, connections: [] }));
+      return plansOfFleet(redis, view);
     },
     async waiting() {
       const { queues, view } = await fleetRead();
       const projects = readProjects({ projectsPath: paths.projectsFile });
       const triggers = readTriggers({ triggersPath: paths.triggersPath, fs });
-      return waitingOf(queues, Array.isArray(projects?.projects) ? projects.projects : null, Array.isArray(triggers?.triggers) ? triggers.triggers : null, false, view.degraded !== null);
+      return waitingOf(queues, Array.isArray(projects?.projects) ? projects.projects : null, Array.isArray(triggers?.triggers) ? triggers.triggers : null, false, view);
     },
     // Issue #1140: the open questions trigger `index` asked under `configDigest`, for the edit preview's count of those a
     // change withdraws (`countOpenQuestions`), bounded like every fleet read: a read that does not answer is unreachable.
@@ -7382,7 +7636,7 @@ export function createFleetReader(
       const decisionsRead = goalDecisionsOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
-      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry.degraded !== null) : null;
+      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry) : null;
       // A queue whose paused state or counts Valkey answers with an error (its meta key holding a string, say) is that
       // one queue not read, named in `queueErrors` with the reply's code, never a snapshot that fails for the whole
       // fleet. On a switch preview's read since issue #1053, where the one-queue preview had refused every queue for it;
@@ -7702,7 +7956,7 @@ export function createFleetReader(
       // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
       // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
       // and the agents' tools get the block they always did.
-      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
+      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry);
       const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       const goalDecisions = await decisionsRead;
@@ -7763,7 +8017,7 @@ export function createFleetReader(
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),
-        subscriptionAuth: await readSubscriptionStatus(redis, registry.hosts.map((h) => h.name)).catch(() => ({ state: "unavailable", partial: true, connections: [] })),
+        subscriptionAuth: await plansOfFleet(redis, registry),
         // This console's or panel's own host, by the worker's name rule over the deployment's env, so a "does not load"
         // sentence quotes this host's doctor before another's (each host has its own copy of the files). Null when the
         // declared name is one the worker refuses.
@@ -8150,10 +8404,12 @@ export function createFleetReader(
         // 0 where the settings file names no turns: the deployment's own are its worker's environment's, not known here, and 0 is
         // no turn limit, so a job that takes them says none.
         const maxTurns = turnLimitOf(data, settings.maxTurns ?? 0);
+        // A pool's job draws its model at its pickup, which its data does not hold: the settings' is not the one it runs on.
+        const own = data.modelSelection === undefined ? settings : {};
         return {
           target: text(targetFor(kind, data), /^[A-Za-z0-9._:/#! -]{1,300}$/), kind,
           flow: text(data.flow, SKILL_NAME_RE), backend: text(backend, /^[a-z][a-z-]{0,31}$/),
-          provider: text(data.provider ?? settings.provider, RUN_PROVIDER_RE), model: text(data.model ?? settings.model, RUN_MODEL_RE),
+          provider: text(data.provider ?? own.provider, RUN_PROVIDER_RE), model: text(data.model ?? own.model, RUN_MODEL_RE),
           maxTurns: isTurnLimit(maxTurns) ? maxTurns : null,
           project: text(projectOf(data, projects), PROJECT_ID_RE), host: text(host?.name, WORKER_NAME_RE),
           queue: text(job.queueName ?? job.queue?.name, /^[A-Za-z0-9@._-]{1,200}$/),
@@ -9964,11 +10220,13 @@ function triggerListOf(triggers) {
  */
 /**
  * Issue #1394: the named locks (`INT-NAMED-LOCK-KEYS`) as the console's Locks page draws them, for every lock the triggers
- * file at `triggersPath` names: `{ locks: [{ name, triggers, holder, holderOdd, claimLeftMs, waiting, line }], unread,
+ * file at `triggersPath` names: `{ locks: [{ name, triggers, holder, holderOdd, claimUnread, claimLeftMs, waiting, line }], unread,
  * unreachable }`.
  *   - `triggers`: `[{ index, type }]`, the entries naming it, from the file through the loaders' own parse;
  *   - `holder`: the claim's `{ host, jobId }`, or null for a free lock; `holderOdd` a claim whose value no worker writes;
- *   - `claimLeftMs`: the claim's time left; `waiting`: how many are in its line; `line`: its first `LOCK_LINE_SHOWN`, oldest
+ *   - `claimUnread`, true and only there: Valkey answered the claim with an error (a key of another type), so who holds it is not
+ *     known. Never a free lock: a worker that meets that answer lets no job take it either;
+ *   - `claimLeftMs`: the claim's time left; `waiting`: how many are in its line, null where that was not read; `line`: its first `LOCK_LINE_SHOWN`, oldest
  *     first, `{ jobId, madeAt, since }` (`since` when it first met the lock, where its facts say);
  *   - `unread`: the triggers file could not be read or does not load, so which locks exist is not known;
  *   - `unreachable`: Valkey did not answer within the bound, so who holds them is not known.
@@ -9977,6 +10235,8 @@ function triggerListOf(triggers) {
 export const LOCK_LINE_SHOWN = 20;
 /** How long the Locks page's read may take, its own bound (a page hands it what is left of its deadline when less). */
 export const LOCKS_READ_MS = FLEET_READ_TIMEOUT_MS;
+/** How long the Network page waits for what was refused and for the machines (`refusedHosts`). */
+export const REFUSED_READ_MS = FLEET_READ_TIMEOUT_MS;
 export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   const declared = declaredLocks({ triggersPath, fs });
   if (declared === null) return { locks: [], unread: true, unreachable: false };
@@ -9996,6 +10256,8 @@ export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = 
   const locks = names.map((name, n) => {
     const [claim, pttl, count, range, facts] = [0, 1, 2, 3, 4].map((k) => reply(n * 5 + k));
     const holder = holderOf(claim);
+    // An answer that is an error, or none: a free lock's claim is answered with null.
+    const claimUnread = !Array.isArray(replies[n * 5]) || Boolean(replies[n * 5][0]);
     const line = [];
     const list = Array.isArray(range) ? range : [];
     for (let i = 0; i + 1 < list.length; i += 2) {
@@ -10006,7 +10268,7 @@ export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = 
       line.push({ jobId, madeAt: Number.isSafeInteger(madeAt) && madeAt >= 0 ? madeAt : null, since: fact ? Number(fact[1]) : null });
     }
     const left = Number(pttl);
-    return { name, triggers: declared.get(name), holder, holderOdd: typeof claim === "string" && holder === null, claimLeftMs: Number.isSafeInteger(left) && left >= 0 ? left : null, waiting: Number.isSafeInteger(Number(count)) ? Number(count) : null, line };
+    return { name, triggers: declared.get(name), holder, holderOdd: typeof claim === "string" && holder === null, ...(claimUnread ? { claimUnread: true } : {}), claimLeftMs: Number.isSafeInteger(left) && left >= 0 ? left : null, waiting: count !== null && Number.isSafeInteger(Number(count)) ? Number(count) : null, line };
   });
   return { locks, unread: false, unreachable: false };
 }
@@ -10094,14 +10356,35 @@ export async function readWaiting(redis, { queues, now = () => Date.now(), perLi
 }
 
 /**
+ * The machine whose own queue `queue` is, where the registry no longer names it, or null (issue #1361): a job there is for
+ * that machine alone, so nothing takes it, whatever it last waited on. Null for the shared queue, and over a registry that
+ * was not read whole (`degraded`), which says of no machine that it is gone.
+ */
+export function goneHostOf(queue, { hosts = null, degraded = null } = {}) {
+  if (degraded || !Array.isArray(hosts) || typeof queue !== "string" || !queue.startsWith(hostQueueName(""))) return null;
+  const name = queue.slice(hostQueueName("").length);
+  return WORKER_NAME_RE.test(name) && !hosts.some((h) => h?.name === name) ? name : null;
+}
+
+/** The waiting read with `goneHost`, a name, on each row and queue whose machine is gone; the read itself where none is. */
+export function withGoneHosts(got, registry) {
+  if (!Array.isArray(got?.byQueue)) return got;
+  const gone = new Map(got.byQueue.map((q) => [q.queue, goneHostOf(q.queue, registry)]).filter(([, name]) => name !== null));
+  if (gone.size === 0) return got;
+  const mark = (row) => (gone.has(row.queue) ? { ...row, goneHost: gone.get(row.queue) } : row);
+  return { ...got, rows: got.rows.map(mark), byQueue: got.byQueue.map(mark) };
+}
+
+/**
  * ONE job's waiting row (issue #737), `readWaiting`'s row for it, for the cancel-queued planner: `{ row }`, `{ scheduled }`
  * (it is its scheduler's next run), `{ gone: true }` (its hash is gone) or `{ unreachable: true }`. `q` is the queue that
  * holds it and `state` the state the caller read; `now` the clock it is `due` against. The same reads per job as
  * `readWaiting` (its delayed score, its queue's paused flag, its short hash fields, its record and its hold), never its
  * data. Its hold is read whatever `wait:held` says, since one key costs one read here. Never throws. Unreachable too
- * when a delayed job's score was answered with an error or not at all (issue #1036).
+ * when a delayed job's score was answered with an error or not at all (issue #1036). `registry` is the caller's own read of the
+ * machines, `{ hosts, degraded }`, off which the row says that its machine is gone (`goneHostOf`).
  */
-export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.now(), timeoutMs = FLEET_READ_TIMEOUT_MS, projects = null, triggers = null } = {}) {
+export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.now(), timeoutMs = FLEET_READ_TIMEOUT_MS, projects = null, triggers = null, registry = {} } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId) || !WAITING_STATES.includes(state)) return { gone: true };
   const read = async () => {
     const ask = pausedAsk(redis, q);
@@ -10112,7 +10395,8 @@ export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.
     const entry = { q, jobId, state, score: score?.value ?? null, queuePaused: pausedFlagOf(ask[0], meta).paused };
     const { rows, scheduled } = await hydrateWaiting(redis, [entry], { heldIds: null, projectList: projectListOf(projects), triggerList: triggerListOf(triggers), nowMs: now() });
     if (scheduled.length > 0) return { scheduled: scheduled[0] };
-    return rows.length > 0 ? { row: rows[0] } : { gone: true };
+    const goneHost = goneHostOf(q?.name, registry);
+    return rows.length > 0 ? { row: goneHost === null ? rows[0] : { ...rows[0], goneHost } } : { gone: true };
   };
   try {
     return await withTimeout(read(), timeoutMs, { unreachable: true });

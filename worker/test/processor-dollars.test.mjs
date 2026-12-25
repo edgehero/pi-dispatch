@@ -164,7 +164,6 @@ test("settles ONCE on every path where the container ran: completed, policy, abo
 		assert.equal(redis.store.get(DAY), settled, `${name}: the window holds the settled amount`);
 		assert.equal(redis.ops.filter((o) => o[0] === "incrby" && o[1] === DAY).length, 1, `${name}: one reserve`);
 		assert.equal(redis.ops.filter((o) => o[0] === "settle" && o[1] === DAY).length, settled === 2 * USD ? 0 : 1, `${name}: at most one settle`);
-		assert.equal(redis.ops.filter((o) => o[0] === "decrby").length, 0, `${name}: never also refunded`);
 		const record = how === "return" ? buildRecord({ job: { id: "j", data: {} }, result: out }) : buildRecord({ job: { id: "j", data: {} }, error: out });
 		assert.equal(record.dollars.basis, basis, `${name}: the record says so`);
 	}
@@ -247,7 +246,7 @@ test("issue #1104: every reason x started x killed x safeguard: only the never-s
 						assert.equal(r.outcome, "policy", name);
 						assert.equal(r.reason, reason, name);
 						assert.deepEqual(r.dollars, { reservedMicros: 2 * USD, settledMicros: 2 * USD, basis: "floor", modelBasis: null }, `${name}: settled at the floor`);
-						assert.equal(redis.ops.filter((o) => o[0] === "decrby").length, 0, `${name}: never also refunded`);
+						assert.equal(redis.ops.filter((o) => o[0] === "settle").length, 0, `${name}: never also refunded`);
 						assert.equal(redis.store.get("budget:2026-10-07"), 1, `${name}: the job-count slot stays spent`);
 						assert.deepEqual(calls.filter((c) => c[0] === "comment").map((c) => c[1]), [TERMINAL_COMMENTS[reason]], name);
 						assert.deepEqual(r.mainCredential, credential, name);
@@ -425,11 +424,11 @@ test("a dollar refusal whose job-count refund FAILED says budgetReserved: true",
 
 test("a dollar refusal whose dollar give-back failed for a key records the floor, not refunded", async () => {
 	const redis = keyedRedis({ [WEEK]: 49 * USD });
-	const decrby = redis.decrby;
+	const settle = redis.eval;
 	let n = 0;
-	redis.decrby = async (k, v) => {
+	redis.eval = async (...args) => {
 		if (n++ === 0) throw Object.assign(new Error("down"), { code: "ECONNRESET" });
-		return decrby(k, v);
+		return settle(...args);
 	};
 	const { deps: d, logs } = deps({ redis });
 	const r = await runJob(job, d);
@@ -470,6 +469,37 @@ test("an unreserved job whose exit line reports a cost above 0 is logged dollar_
 	assert.equal(r.dollars.basis, "unreserved");
 	assert.deepEqual(logs.find((l) => l[0] === "dollar_unreserved_spent")[1], { meteredMicros: 2 });
 	assert.deepEqual(usdKeys(redis), []);
+});
+
+// ---- issue #1361: what each try says it has in the counters, on disk before the step it announces ----
+
+test("however a try ends, what it said last is what it left in the counter, and each step that moves money is announced first", async () => {
+	const TAG = "0123456789abcdef";
+	const down = () => { throw Object.assign(new Error("down"), { code: "ECONNRESET" }); };
+	const cases = {
+		"a run that settled": {},
+		"a container that never started, which the queue tries again": { runContainer: async () => ({ code: 125, aborted: false, exitLineCode: 125, tokens: null }) },
+		"a defect after the reserve": { runContainer: async () => { throw new TypeError("a defect"); } },
+		"a refusal by the week": { redis: keyedRedis({ [WEEK]: 49 * USD }), before: { day: 0, week: 49 * USD } },
+		"a reserve that Valkey did not answer": { redis: Object.assign(keyedRedis(), { incrby: down }) },
+		"a release that reached one key of two": { runContainer: async () => ({ code: 125, aborted: false, exitLineCode: 125, tokens: null }), partly: true },
+	};
+	for (const [name, { before = { day: 0, week: 0 }, partly = false, ...over }] of Object.entries(cases)) {
+		const said = [];
+		const redis = over.redis ?? keyedRedis();
+		for (const step of ["incrby", "eval"]) {
+			const real = redis[step];
+			let n = 0;
+			redis[step] = async (...args) => {
+				if (String(step === "eval" ? args[2] : args[0]).startsWith("budget:usd")) assert.equal(said.at(-1)?.moving, true, `${name}: ${step} is announced`);
+				return partly && step === "eval" && ++n === 2 ? down() : real(...args);
+			};
+		}
+		await runJob(job, deps({ ...over, redis, valkeyTag: TAG, onDollarCounted: (c) => said.push(structuredClone(c)) }).deps).catch(() => {});
+		assert.equal(said.at(-1).moving, false, `${name}: nothing is left open`);
+		const has = (w) => said.at(-1).parts.reduce((n, p) => n + (typeof p.in[w] === "string" ? p.micros : 0), 0);
+		assert.deepEqual({ day: has("day"), week: has("week") }, { day: (redis.store.get(DAY) ?? 0) - before.day, week: (redis.store.get(WEEK) ?? 0) - before.week }, name);
+	}
 });
 
 // ---- PR #542's review, round 3: an exit line the job's own tools forged ----

@@ -333,14 +333,14 @@ call it names.
   above" it, naming the cap, when the size was set larger) and offers no call. Where nothing about the host is known,
   a raise offers no call at all; the panel says whether no host budget was read as a number, no live host's budget holds the project's
   size, or every live host's budget is off. Nothing ever suggests growing the host's budget: that budget is what the
-  host promised every other project. The panel and the insights page cap per live host, each judged on its own pair of
+  host promised every other project. The panel and the project's page in the console cap per live host, each judged on its own pair of
   budgets (a host with lots of memory and too few CPUs for the project does not count), and the edit's confirm reads
   no budget and says so.
 - **One rule decides whether a call is offered: exactly when the worker would admit the suggested job.** The job is
   the size the call would leave (the suggested memory and CPUs, or the current ones where nothing is suggested).
   Doctor offers no call when this host's budget is a number and the job is above it, or above the project's
   `hostShare` of it; with the budget `off` or unknown the worker refuses nothing, so the call is offered, and a size
-  above the host's own memory is noted beside it. The panel and the insights page offer no call only when every live
+  above the host's own memory is noted beside it. The panel and the project's page offer no call only when every live
   host that publishes a numeric budget would refuse the job. Where no call is offered, the line names what does not
   fit, for example "its 4 CPUs are above its hostShare (40%) of this host's budget (3.2 CPUs)".
 - **When the scoped-limits file does not load,** doctor prints no size lines, only "size suggestions: off until the
@@ -427,7 +427,7 @@ Three doors, same as quiet hours:
   sent. The panel's SCOPED LIMITS section shows a row's size beside its caps.
 - **The dollar windows** of every row, with the deployment's, are in the panel's DOLLAR WINDOWS section and in
   `dispatch_costs` ([costs](costs.md#where-to-look)). A row's own dollar windows also show on its line in the
-  panel's SCOPED LIMITS section and in the budget panel of the insights page, as spent and held over the cap.
+  panel's SCOPED LIMITS section and under Caps on the console's Spend page, as spent and held over the cap.
 - **By hand**: edit the file; the worker hot-reloads it.
 
 ## Caveats

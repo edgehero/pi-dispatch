@@ -955,17 +955,17 @@ console says the same of a refused resident, on its card and its page, to an ope
 | Reason | What to do |
 |---|---|
 | `credentials-not-built` | A worker of an earlier release refused credentials it does not run: run this release on the entry's worker |
-| `console-not-local` | The Assistant runs on the console's host: name that host's worker in its entry |
+| `console-not-local` | The Assistant runs on the console's machine: name that machine's worker in its entry |
 | `egress-host-not-allowed` | Add the host to `egress-allowlist.conf`, or remove it from `egress` |
 | `egress-provider-host` | A writer may not reach a model provider's host: remove that host from `egress` |
 | `private-endpoint-unknown` | Declare the endpoint in `private-endpoints.json` |
 | `size-above-max` | Lower `memory` or `cpus`, or raise `PI_RESIDENT_MAX_MEMORY` or `PI_RESIDENT_MAX_CPUS` |
 | `project-unknown` | Add the project to the projects file |
 | `folder-overlap`, `folder-unreadable` | Keep its folder and exchange directories apart from the deployment's folders, the stores no local job may use (the subscription store, the kept sandboxes, the envelope's folder), the artifacts store, the settings file's folder, every trigger's folder and skills folder, and every other resident's |
-| `host-budget` | Free room on this host: one job of the default size must still fit beside it |
-| `egress-off` | Residents need the egress policy: turn it on from the host's page |
+| `host-budget` | Free room on this machine: one job of the default size must still fit beside it |
+| `egress-off` | Residents need the egress policy: turn it on from the machine's page |
 | `egress-not-ready` | Run `pi-dispatch up`, then `pi-dispatch egress render` and the reload it prints |
-| `image-capability`, `image-missing` | Build the image from this release's job image, on this host, and pin its digest |
+| `image-capability`, `image-missing` | Build the image from this release's job image, on this machine, and pin its digest |
 | `venue-unsupported` | Add the venue to `PI_BACKENDS` |
 | `history-unwritable`, `residents-dir-unwritable` | Let the worker write its logs folder and `PI_RESIDENTS_DIR` |
 | `pause-unreadable`, `lease-unreadable`, `runtime-unavailable` | Valkey or the runtime did not answer; it tries again |
@@ -979,14 +979,14 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `credential-expired` | The writer's token could not be renewed in time: run its resolver by hand |
 | `model-endpoint-undeclared` | A listed model's server (its overlay `baseUrl`) is on a port other than 443: declare it in `model-endpoints.json`, then `pi-dispatch egress render` and the reload it prints |
 | `egress-grant-too-long` | Its hosts, private endpoints and model endpoints come to more than 14: list fewer |
-| `starter-missing` | Its starter is not applied on this host: apply it on Starters, or delete the desk |
-| `auth-reauth-required`, `auth-refresh-uncertain`, `auth-snapshot-too-short`, `auth-binding-changed`, `subscription-stale-binding` | Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or `pi-dispatch auth login`) |
-| `auth-owner-host` | Its subscription connection belongs to another host: run it on that host's worker |
+| `starter-missing` | Its starter is not applied on this machine: apply it on Starters, or delete the desk |
+| `auth-reauth-required`, `auth-refresh-uncertain`, `auth-snapshot-too-short`, `auth-binding-changed`, `subscription-stale-binding` | Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or `pi-dispatch auth login`) |
+| `auth-owner-host` | Its subscription connection belongs to another machine: run it on that machine's worker |
 | `auth-adapter-unavailable`, `auth-adapter-conflicting`, `auth-adapter-unapproved`, `auth-adapter-unsupported`, `auth-adapter-disabled` | Its Claude sign-in's reviewed adapter is not staged as its connection names it: run `pi-dispatch import-pi --with-packages` |
 | `auth-store-unavailable`, `auth-usage-unavailable`, `subscription-observation-required` | The subscription's store or usage could not be read; it tries again |
 | `auth-policy-invalid`, `auth-model-unverified`, `auth-capability-unsupported`, `auth-endpoint-unsupported`, `auth-venue-unsupported`, `auth-route-unbounded`, `auth-mixed-billing` | Its models and its subscription connection do not fit together: check the connection policy and the entry's models |
-| `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its host: fix the row's `client` |
-| `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host: fix or remove the row |
+| `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its machine: fix the row's `client` |
+| `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its machine: fix or remove the row |
 | `auth-model-not-offered` | It names a model its ChatGPT or Google AI Ultra sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them) |
 | `auth-credit-cap-required`, `subscription-extra-usage` | Its connection has paid extra usage: lower `dayHoldUsd` to its credit, or turn extra usage off |
 | `messages-not-built` | Its worker does not deliver messages yet: take `messages` out of its entry, or run it on a worker that does |

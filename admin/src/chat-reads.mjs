@@ -715,7 +715,7 @@ async function automationSection(section, input, d, who, load) {
   }
   const data = await load("automation", {});
   if (data === null) return noPages;
-  const page = section === "held" ? "/fleet" : "/automation";
+  const page = section === "held" ? "/fleet/jobs" : "/automation";
   if (unreadOf(data)) return { unread: unreadOf(data), page };
   const s = data.snapshot ?? null;
   if (section === "held") {

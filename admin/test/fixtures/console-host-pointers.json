@@ -9,6 +9,7 @@
       "pages": [
         "panels/answerer-readonly",
         "panels/artifact-readonly",
+        "panels/automation-edit-reach-read-only",
         "panels/automation-edit-read-only",
         "panels/automation-edit-watch-read-only",
         "panels/automation-history-elsewhere-read-only",
@@ -30,14 +31,22 @@
         "panels/dock-read-only",
         "panels/event-check-readonly",
         "panels/fleet-read-only",
+        "panels/host-add-read-only",
         "panels/host-probes-read-only",
+        "panels/host-read-only",
+        "panels/host-retire-read-only",
+        "panels/host-settings-read-only",
+        "panels/jobs-read-only",
         "panels/kept-pages-readonly",
         "panels/lists-read-only",
+        "panels/models-edit-readonly",
         "panels/models-readonly",
         "panels/needs-change-read-only",
         "panels/needs-council-read-only",
         "panels/needs-read-only",
         "panels/needs-set-read-only",
+        "panels/network-readonly",
+        "panels/outcomes-readonly",
         "panels/overview-decisions-read-only",
         "panels/project-council-read-only",
         "panels/project-knowledge-read-only",
@@ -56,6 +65,7 @@
         "panels/roadmap-update-read-only",
         "panels/run-actions-live-readonly",
         "panels/run-actions-readonly",
+        "panels/run-asks-hosts-read-only",
         "panels/run-ended-readonly",
         "panels/run-live-paused-readonly",
         "panels/run-live-readonly",
@@ -67,6 +77,9 @@
         "panels/sandboxes-waiting-readonly",
         "panels/secrets-readonly",
         "panels/setup-readonly",
+        "panels/spend-breakdown-read-only",
+        "panels/spend-read-only",
+        "panels/spend-split-read-only",
         "panels/starter-readonly",
         "panels/system-readonly",
         "panels/task-change-read-only",
@@ -85,8 +98,50 @@
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",
         "panels/updates-readonly",
+        "panels/upgrade-read-only",
         "panels/watch-board-read-only",
         "panels/zero-touch-readonly"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "PI_WORKER_NAME=build4",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "VALKEY_PASSWORD=",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there, the password between the quotes (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "VALKEY_URL=redis://10.0.0.5:6379",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "VALKEY_URL=valkeys://valkey.lan:6399/2",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "panels/host-add-elsewhere"
       ]
     },
     {
@@ -148,6 +203,45 @@
         "panels/sandboxes-waiting-readonly",
         "panels/sandboxes-waiting-unread",
         "sandboxes"
+      ]
+    },
+    {
+      "kind": "by-hand",
+      "snippet": "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.",
+      "until": "D",
+      "reason": "A lost spend counter beside an always-on automation with a day hold (issue #1361): it pays from the same counter and writes no run record, so no machine can say the sum and a button would write a wrong one. The cap is lowered in the browser; the number itself is a person's to work out.",
+      "pages": [
+        "panels/spend-lost-counter-by-hand"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "It is the line VALKEY_PASSWORD in the .env of the deployment folder on mini1.",
+      "until": "D",
+      "reason": "Where the password for that step stands: a page is kept, copied and photographed, so it is never shown on one (issue #1361).",
+      "pages": [
+        "host-add",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "It stands in VALKEY_URL, right before the @, in the .env of the deployment folder on a machine that is in the fleet.",
+      "until": "D",
+      "reason": "Where the password for that step stands: a page is kept, copied and photographed, so it is never shown on one (issue #1361).",
+      "pages": [
+        "panels/host-add-elsewhere"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "Then set these three lines in the .env of that folder, in place of what stands there:",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
       ]
     },
     {
@@ -234,22 +328,6 @@
         "panels/login-refused-tokens",
         "panels/login-refused-wrong",
         "panels/login-unreachable"
-      ]
-    },
-    {
-      "kind": "command",
-      "snippet": "openshell gateway add <arg> --local",
-      "until": "D",
-      "reason": "Host setup a venue needs (an OpenShell gateway registered for the worker's account, as root may need) is done on the host by a person, and doctor names it (section D).",
-      "pages": [
-        "panels/venue-gateway-local",
-        "panels/venue-gateway-remote",
-        "panels/venue-gateway-unknown",
-        "panels/venue-no-snapshot",
-        "panels/venue-openshell",
-        "panels/venue-openshell-bind",
-        "panels/venue-registry-unreadable",
-        "panels/venue-unpublished"
       ]
     },
     {

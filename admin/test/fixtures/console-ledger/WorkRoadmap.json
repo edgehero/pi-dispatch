@@ -1,7 +1,7 @@
 {
   "card": "WorkRoadmap",
   "pr": 1363,
-  "words": "b768540638a55d4bc65fb418c11fa879791e6a75a7c2f1bd3a1f154534140576",
+  "words": "d522dd086dbae43ff83a0b2bcad4ae7b9d28f6ccc14e84fda3332ea60f27fa9c",
   "elements": [
     {"el":"p-wrm-goal","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-tab.mjs#roadmapGoal","golden":["project-roadmap.operator","project-roadmap.viewer","panels/roadmap-goal.operator","panels/roadmap-goal.viewer"],"shows":"in the last 14 days","reason":"The goal's name, day, slack and path, as the card has them, with the form that sets them, and under it the words the flow steers by, an operator's to read. How far it is counts items closed in 14 days against what is open on the lanes, where the card counts tasks merged toward the goal. The path holds every open item of Now and Next of the goal's projects and what blocks them, since no item names a goal. The roadmap's states stand at its top."},
     {"el":"p-wrm-source","kind":"panel","status":"illustrative","reason":"where a decision comes from, as an update writes it: the roadmap flow's, checked by worker/src/roadmap-decisions.mjs and said by docs/roadmaps.md; the console draws the decision, never the update's own text"},

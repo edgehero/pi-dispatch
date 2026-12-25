@@ -13,8 +13,6 @@ Cards:
   run.mjs).
 - WorkSettingsEdit: every setting as a control, a change with its diff, pause windows and scoped limits as rows to add,
   change and delete (ConfigScreen, config.mjs).
-- WorkModelsEdit: editing a model role, random pools and their checks, subscription quota, proposals and canaries
-  (ModelsScreen, ModelPoolChecks, models.mjs).
 - WorkResidentEdit moved to gen_work13.py on 15 Dec, with the page it edits.
 - WorkSetup: setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
   (SetupScreen, SetupLogin, setup.mjs)."""
@@ -66,7 +64,7 @@ def confirm_page():
         ["A per-job cap", "It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles."],
         ["Zero-rated", "It holds 1 job slot and $0.00: every model it may call is zero-rated."],
         ["A subscription", "It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its $2.00 job cap still applies to any call that could be billed."],
-        ["A pool, not drawn yet", "It holds 1 job slot. Its model is drawn from strong when it starts: on OpenRouter it holds $2.00 (the per-job cap) in each dollar window that applies; on a plan, nothing in the dollar windows, up to $20.00 at list price."],
+        ["A pool, not drawn yet", "It holds 1 job slot. Its model is drawn from its pool when it starts: on OpenRouter it holds $2.00 (the per-job cap) in each dollar window that applies; on a plan, nothing in the dollar windows, up to $20.00 at list price."],
         ["It keeps the model it drew", "A retry, an answer or a follow-up goes on with the model its job drew, so the line is that model&#39;s: a cap on OpenRouter, nothing on a plan."],
         ["No per-job cap", "It holds 1 job slot. No per-job dollar cap is set. <b>Where a dollar window applies to it, it is refused before it starts</b>, since a window needs a cap to hold. With no window, no dollar amount limits it; its turn limit and its idle limit still end it."],
         ["No limit (#1456)", "It holds 1 job slot and $10.00 (this deployment&#39;s cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. Its automation has No limit, which lifts only its own dollar cap and turn limit. What can still stop it: that $10.00, a plan&#39;s window, the idle limit, the stall and time limits where they are set, and Stop."],
@@ -115,7 +113,7 @@ def live_page():
         state_tile("fix", "Nothing to show", "Valkey could not be read, so this panel has nothing to show. The next refresh tries again.", ""),
         state_tile(None, "Shown as last seen", "The machines as they were at 15:37: the registry could not be read.", ""),
         state_tile(None, "At least", "At least 3 failed today: mini2 could not be read. A count is never shown as complete when it is not.", ""),
-        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause the fleet is still offered whenever a queue&#39;s state is not known.", btn("Pause the fleet", "danger", "pause"))),
+        state_tile("fix", "Valkey does not answer", "Counts show as last seen. Pause everything is still offered whenever a queue&#39;s state is not known.", btn("Pause everything", "danger", "pause"))),
         id_="p-wlv-reads")
     tr = wcard("A transcript, live", tile_row(
         state_tile(None, "Following", "New entries appear at the bottom as pi writes them.", ""),
@@ -227,34 +225,6 @@ def settingsedit_page():
     return wshell("Settings", ["System", "Settings", "General"], inner)
 
 
-# ---------------------------------------------------------------- WorkModelsEdit
-def modelsedit_page():
-    role = wcard("Change the role fix", props([("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'), ("Falls back to", "claude-sonnet-5-5, then gpt-5.2"),
-                                              ("Used by", "Fix frontend issues, Fix api issues, Fix billing issues"), ("Project override", "docs keeps claude-sonnet-5-5")]) +
-                 yaml_block('triggers.json, roles\n<span class="ae-del">- "fix": "anthropic/claude-sonnet-5-5"</span>\n<span class="ae-add">+ "fix": "anthropic/claude-opus-5-5"</span>', "The change") +
-                 say("<b>1 queued job would be refused:</b> gh-b812, as model-not-allowed on mini2.", "attention", "fix") +
-                 acts(btn("Confirm", "primary", "done"), btn("Cancel", "ghost")) + note("Undo sets the role back to claude-sonnet-5-5."), id_="p-wme-role")
-    pools = wcard("Random pools", wt([("Candidate", False), ("On", False), ("Weight", True), ("Can it run", False), ("How it was checked", False)], [
-        ["anthropic/claude-haiku-5-5", "Claude Max", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of claude-haiku-5-5" value="2">', "not now: Claude Max needs signing in again", "its connection, 15:31"],
-        ["openai/gpt-6-luna", "ChatGPT Pro", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of gpt-6-luna" value="1">', "cooling down until 15:40", "rate limited at 15:30"],
-        ["google-ai-ultra/gemini-3.5-flash-lite", "Google AI Ultra", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of gemini-3.5-flash-lite" value="1">', "answered one call", "paid check on mini2, 7 Dec: on the plan, no dollars"],
-        ["openrouter/deepseek/deepseek-v3.2", "OpenRouter", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of deepseek-v3.2" value="2">', "can run: $31.60 left this month", "free key read by doctor, 15:30"]]) +
-        say("<b>Half of light&#39;s draws go to OpenRouter now.</b> With Claude Max out and gpt-6-luna cooling, deepseek-v3.2 weighs 2 of the 3 that can run.", "attention", "fix") +
-        props([("Caps", "OpenRouter $1.00 a run; plans $10.00 at list price a run. A pool with OpenRouter in it needs the dollar cap.")]) +
-        acts(btn("Preview the weights", "", "eye"), btn("Check the pool", "ghost", "doctor")) + note("A check tells you; it never takes a candidate out. A paid check costs a fraction of a cent on OpenRouter and nothing on a plan; it is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="light")
-    quota = wcard("Plans", meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%") + meterrow("Claude Max, 7 days", "resets Mon 00:00", 0.61, "61%", "100%") +
-                  meterrow("Google AI Ultra, month", "resets 1 Jan", 0.44, "44%", "100%") +
-                  note("ChatGPT Pro reports no window: a limit shows when one is met. Extra usage off on all three. A full plan leaves its models out of new draws, and a job that drew it waits or draws again among the other plans, never onto OpenRouter."), id_="p-wme-quota")
-    canary_form = props([("Role", '<span class="wf-box wf-box--sm">fix</span>'), ("Try", '<span class="wf-box wf-box--sm">gpt-6.2-sol, on ChatGPT Pro</span>'), ("Skill", '<span class="wf-box wf-box--sm">frontend-fix</span>'),
-                         ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$10.00 at list price a run</span>')])
-    canary = wcard("Proposals and canaries", canary_form + acts(btn("Run a canary", "", "play")) + nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "claude-sonnet-5-5 retires on 1 Mar: the provider&#39;s lifecycle data names this replacement"),
-                                                   ("play", "Canary: gpt-6.2-sol against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10 at list price, both on plans")]) +
-                   acts(btn("Weigh gpt-6.2-sol 3 in strong", "", "done"), btn("Run 5 more", "ghost", "play")) + note("Today a canary runs on the host: it is long, paid and holds every start, and a worker restart would cut it off. These buttons wait for a canary that survives one; until then Models says why and folds the command (docs/canary.md)."), id_="p-wme-canary")
-    inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
-             f'<div class="wf-cols"><div class="wf-stack">{role}{pools}</div><div class="wf-stack">{quota}{canary}</div></div>')
-    return wshell("Spend", ["System", "Spend", "Models", "Change fix"], inner)
-
-
 # ---------------------------------------------------------------- WorkSetup
 def setup_page():
     steps = [("ready", "Deployment found", "pi-dispatch reads its files on mini1", ""),
@@ -323,11 +293,6 @@ README6 = {
                            ["p-wse2-settings", "p-wse2-windows", "p-wse2-limits", "p-wse2-change", "p-wse2-done", "p-wse2-unset"],
                            "The settings overlay, pause windows and scoped limits (`config.mjs`), the closed key list, the audit.",
                            "It keeps ConfigScreen whole as Settings' editors.", P6),
-    "WorkModelsEdit": rd("Spend > Models as editors: a role with its diff and what it would refuse, random pools and their checks, subscription quota, proposals and canaries.",
-                         "- **Change a role**: the model, fallbacks, who uses it, project overrides; the diff; the queued jobs it would refuse; Undo.\n- **Random pools**: each candidate, its weight and whether it can run; a paid check behind its preview.\n- **Subscription quota**: the 5-hour and 7-day windows.\n- **Proposals and canaries**: Adopt and Run more.",
-                         ["p-wme-role", "p-wme-pools", "p-wme-quota", "p-wme-canary"],
-                         "Roles and pools in the triggers file (`models.mjs`), doctor's key reads, paid checks, quota reads, canaries.",
-                         "It keeps ModelsScreen and ModelPoolChecks whole as Models' editors.", P6),
     "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
                     "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart, each previewed; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
                     ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
@@ -341,7 +306,6 @@ CARDS6 = [
     ("WorkRunTimeline", 1000, 1440, "Home's run timeline, expanded", "Timeline", runtimeline_page),
     ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-5e7a", runactions_page),
     ("WorkSettingsEdit", 1200, 1440, "Every setting as a control, pause windows, scoped limits", "Settings, General", settingsedit_page),
-    ("WorkModelsEdit", 1000, 1440, "A model role, random pools, quota, canaries", "Change fix", modelsedit_page),
     ("WorkSetup", 1000, 1440, "Setup as a live checklist with buttons", "Set up pi-dispatch", setup_page),
 ]
 

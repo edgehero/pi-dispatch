@@ -51,7 +51,10 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
   "answering",
   // Issue #1461: an always-on automation's question by its record's id, which the question's view (private here) also holds:
   // the board's card names the questions that ask on its task by it, and without it an agent's copy said nothing asks there.
-  "questionId"]);
+  "questionId",
+  // Issue #1361: the machine that is gone and that a waiting job is for alone, a name as `host` is. Without it an agent's
+  // copy said that such a job waits for a free slot.
+  "goneHost"]);
 // The only `note` values a model or an agent is handed: this build's own sentences beside a run record a newer
 // pi-dispatch wrote (issue #761), the one `dispatch_runs` gives and the one the run page and `/api/run` give, and
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).
@@ -257,6 +260,8 @@ function agentLocks(value) {
     triggers: (Array.isArray(l.triggers) ? l.triggers : []).slice(0, 500).filter((t) => int(t?.index) !== null).map((t) => ({ index: t.index, type: typeof t.type === "string" && /^[a-z_]{1,20}$/.test(t.type) ? t.type : null })),
     holder: l.holder && HOST.test(l.holder.host ?? "") && JOB.test(l.holder.jobId ?? "") ? { host: l.holder.host, jobId: l.holder.jobId } : null,
     holderOdd: l.holderOdd === true,
+    // Only where Valkey answered its claim with an error: who holds it is not known, which is not free.
+    ...(l.claimUnread === true ? { claimUnread: true } : {}),
     claimLeftMs: int(l.claimLeftMs),
     waiting: int(l.waiting),
     line: (Array.isArray(l.line) ? l.line : []).slice(0, 50).filter((w) => JOB.test(w?.jobId ?? "")).map((w) => ({ jobId: w.jobId, madeAt: int(w.madeAt), since: int(w.since) })),
@@ -421,7 +426,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // agent of a console.
   if (key === "settled" || key === "projectSettled") return undefined;
   // Nor its finish line, Done means: a person's words, the issue's and what reviews found beside them.
-  if (key === "finishLine" || key === "questionPauses" || key === "pausedSandboxes") return undefined;
+  if (key === "finishLine" || key === "questionPauses" || key === "pausedAsks" || key === "pausedSandboxes") return undefined;
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
@@ -438,6 +443,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "olderWorkers") return (Array.isArray(value) ? value : []).slice(0, 5000).map(() => null);
   // Issue #1416: a project's or an automation's egress lists, as counts: which hosts a person opened or shut is no agent's to read.
   if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
+  // Issue #1416: the Network page's read and a run's refused hosts, no part of which but its counts leaves for an agent.
+  if (key === "network" && value?.counts) return { counts: agentReadProjection(value.counts, "refusedHosts", depth + 1) };
+  if (key === "refusals" && Number.isSafeInteger(value?.count)) return { count: value.count };
   // And what the proxies refused, numbers alone whatever the block carries.
   if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", recorded: RECORDED_WORDS.includes(value.recorded) ? value.recorded : "unknown", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
   // Issue #1363: a project's health targets and its network, as its Settings read them, rebuilt (project-agent.mjs).

@@ -22,7 +22,9 @@ import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { readSettingsView } from "./read-model.mjs";
+import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
+import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
+import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
 import { doctorStale } from "./doctor-view.mjs";
 import { meteredRunMicros } from "./costs.mjs";
@@ -163,7 +165,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       triggers, next: nextOf(model, refs, observedCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
   }));
   const resolvedRefs = new Set(roles.flatMap(row => [row.model, ...row.candidates.map(item => item.ref), ...row.fallbackModels.map(item => item.ref)]));
-  for (const run of facts.runs) for (const ref of [`${run.provider}/${run.model}`, ...(run.models ?? []), ...(run.fallbackModels ?? []), ...(run.modelSelection?.candidates ?? [])]) if (splitModelEntry(ref)) resolvedRefs.add(ref);
+  // A pool's run has no one model, so it adds its candidates and its list alone.
+  const mainOf = run => run.modelSelection ? [] : [`${run.provider}/${run.model}`];
+  for (const run of facts.runs) for (const ref of [...mainOf(run), ...(run.models ?? []), ...(run.fallbackModels ?? []), ...(run.modelSelection?.candidates ?? [])]) if (splitModelEntry(ref)) resolvedRefs.add(ref);
   const namedRefs = new Set(resolvedRefs);
   for (const entry of entries) for (const ref of authoredRefs(entry, deployment, envList)) namedRefs.add(ref);
   const refusedRows = new Set(facts.checks.map(check => check.sourceIndex));
@@ -172,7 +176,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   for (const run of facts.runs) {
     let cap = null; try { cap = effectiveCostCapMicros(run.maxCostUsd, deployment.maxCostUsd); } catch { /* Config warning already names invalid settings. */ }
     if (cap === null) continue;
-    for (const ref of [`${run.provider}/${run.model}`, ...(run.models ?? [])]) if (status(ref).api === "pi-messages") radius.add(ref);
+    for (const ref of [...mainOf(run), ...(run.models ?? []), ...(run.modelSelection?.candidates ?? [])]) if (status(ref).api === "pi-messages") radius.add(ref);
   }
   for (const entry of entries) {
     let cap = null; try { cap = effectiveCostCapMicros(entry?.run?.maxCostUsd, deployment.maxCostUsd); } catch {}
@@ -201,33 +205,38 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
   const activeSubByProvider = new Map();
   for (const conn of subAuth?.connections ?? []) {
-    if (conn.active === true && conn.provider !== null && !activeSubByProvider.has(conn.provider)) activeSubByProvider.set(conn.provider, conn);
+    if (conn.active === true && conn.provider !== null) activeSubByProvider.set(conn.provider, [...(activeSubByProvider.get(conn.provider) ?? []), conn]);
   }
   const todayUtcStart = now - (now % DAY);
   const { records: historyRecords, newerSkipped } = readableRecords(Array.isArray(records) ? records : []);
   const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
   const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
   const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
-  const subBlockerOf = (conn) => {
+  const subBlockerOf = (conn, marked) => {
     if (!conn) return null;
     if (conn.state === "reauth-required" || conn.expired === true) return { code: "plan-reauth", text: "Plan needs signing in again" };
     if (conn.state === "disconnected") return { code: "plan-disconnected", text: "Plan disconnected" };
     if (conn.state === "refresh-uncertain") return { code: "plan-refresh", text: "Plan refresh uncertain" };
     if (conn.state === "adapter-unavailable") return { code: "plan-adapter", text: "Plan adapter unavailable" };
-    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full" };
-    if (Number.isInteger(conn.reservePercent) && Array.isArray(conn.quota?.windows) && conn.quota.windows.some((w) => w.scope === "account" && Number.isFinite(w.usedPercent) && w.usedPercent >= 100 - conn.reservePercent)) {
-      return { code: "plan-reserve", text: "Plan quota reserve reached" };
-    }
+    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full", until: conn.quota.until };
+    // The worker's own rule (`quotaReserveBlock`): held at or above the percent, by a window whose reset is ahead; a job of a trigger with
+    // `run.quotaReserve` is not. Only the whole account's windows count here, since a scoped one may not be this model's.
+    const over = marked || !Number.isInteger(conn.reservePercent) ? [] : (conn.quota?.windows ?? []).filter((w) => w.scope === "account" && w.usedPercent !== null && w.usedPercent >= conn.reservePercent && (w.resetAt === null ? conn.quota.fresh === true : w.resetAt > now));
+    if (over.length > 0) return { code: "plan-reserve", text: "Plan quota reserve reached", until: over.every((w) => w.resetAt !== null) ? Math.max(...over.map((w) => w.resetAt)) : null };
     return null;
   };
-  const candidateBlockerOf = (ref, state, check) => {
-    if (state === "cooling-down") return { code: "cooling-down", text: "Cooling down" };
+  const candidateBlockerOf = (ref, state, check, marked) => {
+    if (state === "cooling-down") return { code: "cooling-down", text: "Cooling down", until: observedCooldowns.find((row) => row.ref === ref)?.until ?? null };
     if (state === "window-full") return { code: "window-full", text: "Dollar window full" };
     if (state === "policy-refused") return { code: "policy-refused", text: "Trigger policy refused" };
     if (state === "unknown-model") return { code: "unknown-model", text: "Unknown model" };
     if (CANNOT_RUN_STATES.includes(check?.state)) return { code: check.state, text: check.text };
     const parsed = splitModelEntry(ref);
-    return parsed ? subBlockerOf(activeSubByProvider.get(parsed.provider) ?? null) : null;
+    // Each machine signs in for itself: a plan stops a model only where none of the machines bound to it can use it.
+    const plans = parsed ? (activeSubByProvider.get(parsed.provider) ?? []).map((conn) => subBlockerOf(conn, marked)) : [];
+    if (plans.length === 0 || plans.some((stop) => stop === null)) return null;
+    // It is free again when the first machine's plan is, which nobody knows where one of them says no time.
+    return { ...plans[0], until: plans.every((stop) => Number.isSafeInteger(stop.until)) ? Math.min(...plans.map((stop) => stop.until)) : null };
   };
   const randomPools = entries.flatMap((entry, index) => {
     if (entry?.run?.modelSelection == null || modelSelectionProblem(entry.run.modelSelection) !== null) return [];
@@ -238,10 +247,11 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       const parsed = splitModelEntry(ref);
       const state = models.find(model => model.ref === ref)?.state ?? "unknown";
       const check = poolCheckOf(entry, ref, index);
-      const blocker = candidateBlockerOf(ref, state, check);
+      const blocker = candidateBlockerOf(ref, state, check, entry.run.quotaReserve === true);
       const planOrKey = providerPlanOrKey(parsed.provider, { subscription: activeSubByProvider.has(parsed.provider) });
+      // A recovery goes on with the model its run drew, so it is no draw of its own.
       const drawsToday = retained.filter(r =>
-        ["random", "random-subscription-limit"].includes(r.modelWhy)
+        ["random", "random-subscription-limit"].includes(r.modelWhy) && typeof r.recoveryOf !== "string"
         && `${r.provider}/${r.model}` === ref
         && atOf(r) >= todayUtcStart
         && (Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
@@ -256,16 +266,20 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
           ...(sel.weights !== undefined ? { weights: Object.fromEntries(eligibleRefs.map(r => [r, modelSelectionWeight(sel, r)])) } : {}),
         }).map(row => [row.ref, row.share]))
       : new Map();
+    let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
     return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
+      // Issue #1361: what one run may cost, the weights as the file has them, and the row as this page read it, for the weights' form.
+      capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(entry),
       candidates: prelim.map(({ blocker, ...c }) => ({
         ...c,
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
         stoppedBy: blocker?.text ?? null,
         stoppedCode: blocker?.code ?? null,
+        ...(Number.isSafeInteger(blocker?.until) ? { stoppedUntil: blocker.until } : {}),
       })),
     }];
   });
-  // One banner per candidate that cannot run, naming every pool it sits in (the ModelPoolChecks card's).
+  // One banner per candidate that cannot run, naming every pool it sits in (the WorkModels card's).
   const cannotRun = new Map();
   for (const pool of randomPools) for (const candidate of pool.candidates) {
     if (!CANNOT_RUN_STATES.includes(candidate.check.state)) continue;
@@ -299,7 +313,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const waitingMarks = waitingUnread || !snapshot?.waiting ? null : waitingMarksOf(snapshot.waiting, { max: MODELS_LIMITS.waits });
   if (waitingMarksFloor(waitingMarks)) notes.push("Not every waiting job was read; the jobs listed as waiting on a model are a floor.");
   const proposalsUnread = snapshot !== undefined && (snapshot === null || !snapshot.doctor || Boolean(snapshot.doctor.unreachable));
-  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, recentRandom, cooldowns: observedCooldowns, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
+  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, recentRandom, cooldowns: observedCooldowns, keyReads, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
     canaries: canariesOf(retained, roles, deployment, now, sourceRecords), waiting, recentFallbacks,
     coverage: { complete: false, partial: true, records: retained.length, days: MODELS_LIMITS.days, truncated: dedup.size > MODELS_LIMITS.records || coverage.truncated === true, notes } };
 }
@@ -434,10 +448,13 @@ export async function readModelsHistory({ fleet, now, seed = null, within = null
  * together at the deadline, each as the unread one it is, and the view is still drawn from the files. A caller with no
  * deadline (a tool) passes none, and each read keeps its own bound.
  *
+ * `comparisonDays` (issue #1313) asks for what each model delivered over that range (`model-comparison.mjs`), with a read of every
+ * machine's runs and outcomes of its own; without it the view has no `comparison`, and a caller that draws none reads none.
+ *
  * `files` (issue #1073) is the reader's `fileViews`, handed by a page whose snapshot failed: the settings overlay is
  * then the one that load read, not a second reading of the file.
  */
-export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null } = {}) {
+export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null, comparisonDays = null } = {}) {
   now = typeof now === "function" ? now() : now;
   let configUnknown = false, overlayUnknown = false, entries = [], modelRoles = {}, projects = [], limits = [], overlay = null, envList = null;
   const held = snapshot ?? (files !== null && typeof files === "object" ? files : null);
@@ -469,6 +486,8 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   const deployment = { provider: settings.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: settings.model ?? env.PI_MODEL ?? DEFAULT_MODEL, maxCostUsd: settings.maxCostUsd ?? env.PI_MAX_COST_USD ?? null };
   if (providerIdProblem(deployment.provider) !== null || modelIdProblem(deployment.model) !== null) configUnknown = true;
   if (snapshot === undefined && fleet) { try { snapshot = await fleet.snapshot({ waiting: true }); } catch { snapshot = null; } }
+  // Beside the reads below, never after them: on a Valkey that does not answer they end together.
+  const deliveryRead = comparisonDays === null ? null : Promise.resolve().then(() => (reads.delivery ?? readModelDelivery)({ url: paths.valkeyUrl, env, now: () => now, fs, timeoutMs: boundOf(within) })).catch(() => ({ records: null, unread: true, report: null }));
   const source = snapshot?.recordDetails instanceof Map ? [...snapshot.recordDetails.values()] : Array.isArray(snapshot?.runs) ? snapshot.runs : null;
   let records, sourceRecords = [], historyCoverage = { partial: true };
   try {
@@ -490,9 +509,19 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   } catch { /* Unknown observations remain visible; a read never changes worker policy. */ }
   finally { if (owned) client?.disconnect?.(); }
   const windows = specs.map(spec => ({ ...spec, counterMicros: counters?.get(spec.key) ?? null }));
-  const subscriptionAuth = await readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now });
+  const [subscriptionAuth, delivery] = await Promise.all([readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now }), deliveryRead]);
   const forwardEnv = String(env.PI_FORWARD_ENV ?? "").split(",").map(name => name.trim()).filter(name => name !== "");
-  return { subscriptionAuth, ...modelsViewOf({ entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) }) };
+  const view = modelsViewOf({ entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) });
+  if (delivery === null) return { subscriptionAuth, ...view };
+  const live = Array.isArray(snapshot?.hostBudgets) && snapshot.queue?.fleetDegraded === false ? snapshot.hostBudgets.map(row => row.name) : null;
+  const rows = (() => { try { return readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []; } catch { return []; } })();
+  const whole = Array.isArray(delivery.records) && typeof delivery.wholeWith === "function" ? delivery.wholeWith(live) : null;
+  const comparison = compareModels({
+    report: delivery.report, records: delivery.records, unread: delivery.unread === true || whole?.partial === true, wholeFromMs: whole?.fromMs ?? null, now, days: COMPARISON_DAYS.includes(comparisonDays) ? comparisonDays : COMPARISON_DAYS[0],
+    pools: configUnknown ? [] : entries.flatMap((entry, index) => entry?.run?.modelSelection == null ? [] : [{ index, flow: typeof entry.run.flow === "string" ? entry.run.flow : null, selection: entry.run.modelSelection }]),
+    join: attributeRunsToTriggers({ records: delivery.records ?? [], triggers: rows }).byJobId, roles: view.roles,
+  });
+  return { subscriptionAuth, ...view, comparison };
 }
 
 /**
@@ -508,7 +537,7 @@ export function modelsForAgent(view) {
   const next = value => ({ kind: ["direct", "candidate", "waiting", "unknown"].includes(value?.kind) ? value.kind : "unknown", model: model(value?.model), reason: ["pickup-checks-remain", "cooldowns-unavailable", "model-policy-unavailable", "model-cooldown", "model-failover-no-candidate"].includes(value?.reason) ? value.reason : null });
   const trigger = row => ({ index: integer(row?.index), number: integer(row?.number), project: safeId(row?.project), scope: safeId(row?.scope), flow: safeId(row?.flow), projectUnknown: row?.projectUnknown === true, model: model(row?.model), fallbackModels: (row?.fallbackModels ?? []).map(model).filter(Boolean) });
   const modelReason = reason => ["model-unknown", "model-not-allowed", "model-unpriced", "catalog-unavailable"].includes(reason) ? reason : null;
-  const bannerReasons = { "role-conflict": ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"], "pool-cannot-run": [...CANNOT_RUN_STATES] };
+  const bannerReasons = { "role-conflict": ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-selection-policy-changed"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"], "pool-cannot-run": [...CANNOT_RUN_STATES] };
 
   return { subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth), scopes: (view?.scopes ?? []).filter(scope => safeId(scope)), state: view?.state === "ready" ? "ready" : "unreadable", partial: view?.partial !== false, now: integer(view?.now),
     // `share` (issue #996): a weighted pool's candidate's share of the whole pool in whole percent, null in a pool without weights.
@@ -536,5 +565,8 @@ export function modelsForAgent(view) {
     ...(view?.waitingUnread !== true && view?.waitingMarks ? { waitingMarks: (({ byQueue: _perQueue, ...marks }) => marks)(waitingMarksOf(view.waitingMarks, { max: MODELS_LIMITS.waits })) } : {}),
     recentFallbacks: (view?.recentFallbacks ?? []).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelRole: roleValid(row.modelRole) ? row.modelRole : null, modelWhy: MODEL_WHY.includes(row.modelWhy) ? row.modelWhy : null, providerFailure: providerFailureOf(row.providerFailure) })),
     banners: (view?.banners ?? []).map(row => ({ kind: Object.hasOwn(bannerReasons, row.kind) ? row.kind : "unknown", reason: Object.hasOwn(bannerReasons, row.kind) && bannerReasons[row.kind].includes(row.reason) ? row.reason : null, index: integer(row.index), project: safeId(row.project), projectUnknown: row.projectUnknown === true, ...(row.kind === "pool-cannot-run" ? { ref: model(row.ref) } : {}) })),
+    // Issue #1313: what each model delivered on the same work and what the numbers advise, whole numbers and closed words; null where
+    // nobody asked for it. No tool can adopt one: a person does, on the page.
+    comparison: comparisonForAgent(view?.comparison ?? null),
     coverage: { complete: false, partial: true, records: integer(view?.coverage?.records), days: MODELS_LIMITS.days, truncated: view?.coverage?.truncated === true } };
 }

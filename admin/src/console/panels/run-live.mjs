@@ -6,6 +6,7 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { RECOVERY_CAP, RECOVERY_MAX_WAIT_MS, RECOVERY_TTL_MS, recoveryJobId } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
 import { beatAgeOf, doctorCountsText, doctorHostsOf, doctorProblems } from "../../doctor-view.mjs";
+import { notOfferedRefs } from "../../held-models.mjs";
 import { neverInContainer, outcomeNote } from "../../loaded-words.mjs";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
@@ -203,8 +204,8 @@ function waitOf(view) {
   if (row === null) return null;
   // Issue #1340: with the subscriptions' state and the clock, so a sign-in only a person can renew is said as one.
   const ex = explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions }, operatorOf(view) ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null));
-  const why = row.pausedUnknown !== true && row.bucket !== "due" && row.known === true && Object.hasOwn(WAIT_STATES, row.why ?? "") ? WAIT_STATES[row.why] : null;
-  const bucket = row.pausedUnknown === true ? "slot-or-pause" : Object.hasOwn(BUCKET_STATES, row.bucket ?? "") ? row.bucket : "none";
+  const why = row.pausedUnknown !== true && row.goneHost === undefined && row.bucket !== "due" && row.known === true && Object.hasOwn(WAIT_STATES, row.why ?? "") ? WAIT_STATES[row.why] : null;
+  const bucket = typeof row.goneHost === "string" ? "gone-host" : row.pausedUnknown === true ? "slot-or-pause" : Object.hasOwn(BUCKET_STATES, row.bucket ?? "") ? row.bucket : "none";
   return { row, state: why ?? BUCKET_STATES[bucket], ex };
 }
 
@@ -235,7 +236,7 @@ function waitBody(view, wait) {
   const buttonAction = button !== null && move.action ? move.action.action : null;
   const others = act ? waitActionsOf(row, upgradeLeverCtx(view)).filter((a) => a.action !== buttonAction).map((a) => ui.actForm({ action: a.action, hidden: a.fields, label: a.label, kind: ["sm", "ghost"] })) : [];
   // This page is where Start now is pressed, so its own link is not said; nor is a cooldown's page beside its button.
-  const drawn = (l) => (l.page === "run" && l.query?.id === view.query?.id) || (l === move?.lever && button !== null) || (l.anchor === "p-cooldowns" && act && waitActionsOf(row, {}).some((a) => a.action === "cooldown-clear"));
+  const drawn = (l) => (l.page === "run" && l.query?.id === view.query?.id) || (l === move?.lever && button !== null) || (l.anchor === "p-wm2-cool" && act && waitActionsOf(row, {}).some((a) => a.action === "cooldown-clear"));
   const levers = leversHtml(ex.levers.filter((l) => !drawn(l)), { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: operatorOf(view) });
   const free = ex.freeAt !== null && ex.freeAt !== ex.nextLookAt ? html` It frees up at ${exactTimeHtml(ex.freeAt)}.` : null;
   const by = ex.selfClears === true ? "It starts by itself once that is over." : ex.selfClears === false ? "It waits until somebody changes that." : null;
@@ -641,6 +642,20 @@ function familyLink(view, family, r) {
 const ownFix = (view, r, token) => (canAct(view) && typeof view.data?.selfHost === "string" && r.host === view.data.selfHost && Object.hasOwn(REASON_FIXES, token ?? "") ? REASON_FIXES[token] : null);
 
 /**
+ * Issue #1359: the model a sign-in does not offer, for a run refused for it: the run's own, by its record; else those its automation
+ * names now, said as now, since the list may have been changed since. Null where neither names one, and the reason stands alone.
+ */
+function notOfferedHtml(view, r) {
+  const named = (refs) => html`${refs.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${ref}</span>`)}`;
+  const own = notOfferedRefs(r.provider && r.model ? [`${r.provider}/${r.model}`] : []);
+  const role = typeof r.modelRole === "string" ? html` It came from the role <a class="link" href="${hrefOf("models")}#p-wm2-roles">${r.modelRole}</a>.` : null;
+  if (own.length > 0) return html`<p class="wf-say"><span>The model it does not offer: ${named(own)}.${role}</span></p>`;
+  const row = (view.data?.snapshot?.triggers?.triggers ?? []).find?.((t) => t?.index === r.triggerIndex);
+  const listed = notOfferedRefs([...(Array.isArray(row?.models) ? row.models : []), ...(Array.isArray(row?.fallbackModels) ? row.fallbackModels : [])]);
+  return listed.length === 0 ? null : html`<p class="wf-say"><span>Its automation names a model now that a sign-in does not offer: ${named([...new Set(listed)])}.</span></p>`;
+}
+
+/**
  * Why it was refused (`p-wrl-refused`), for a run that never started: the rule in the catalog's words, what to do, the one button
  * that puts the cause right (the proxy's Start on its host, a page's own form, else the page of the reason's family), and the facts
  * a person checks it by: the machine with its beat, its doctor and its queue, the venue's floor, and how often the same reason
@@ -681,7 +696,7 @@ export function runRefused(view) {
   const docs = said?.known && docsHref(said.anchor) ? html` ${ui.outLink({ href: docsHref(said.anchor), label: "What this reason means" })}` : null;
   return wfCard({
     title: s.id === "cancelled" ? LIFE_STATES.cancelled.title : "Why it was refused",
-    body: html`<p class="wf-say">${s.id === "cancelled" ? null : html`${ui.mark("fix", { beside: true })} `}<span>${reasonHtml(view, { token, said, word: "refused" })}</span></p>${startedNowHtml(r, view)}${said?.known ? html`<p class="wf-say"><span><b>What to do:</b> ${ui.withCode(said.next)}</span></p>` : null}${proxy}${acts(lead, config, again)}${facts}${small(html`Nothing was spent. It never started, so there is no workspace to open.${docs}`)}${doctorAsk}`,
+    body: html`<p class="wf-say">${s.id === "cancelled" ? null : html`${ui.mark("fix", { beside: true })} `}<span>${reasonHtml(view, { token, said, word: "refused" })}</span></p>${token === "auth-model-not-offered" ? notOfferedHtml(view, r) : null}${startedNowHtml(r, view)}${said?.known ? html`<p class="wf-say"><span><b>What to do:</b> ${ui.withCode(said.next)}</span></p>` : null}${proxy}${acts(lead, config, again)}${facts}${small(html`Nothing was spent. It never started, so there is no workspace to open.${docs}`)}${doctorAsk}`,
   });
 }
 

@@ -335,7 +335,7 @@ test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other
   // The run detail is held to 2 s since issue #644 made it live (its load reads a record and searches for children),
   // and a resident's page as it is since issue #1167 (its living page, its questions' records, its files and its run
   // checks).
-  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000 });
+  assert.deepEqual(LIVE_DEFAULTS.pageMinMs, { setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-views": 5000, "host-add": 2000, "host-retire": 5000, upgrade: 2000 });
   const now = clock();
   const h = hubOn({ now, pageMinMs: undefined });
   h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "runs", query: { q: "zz1" } });
@@ -1844,26 +1844,26 @@ test("a good render over a snapshot with a part missing is told unread, never fr
   let snapshot = { active: [], activeUnreachable: true };
   const h = hubOn({ load: async () => ({ snapshot }), pagePanels: async (pageName, ctx) => [{ id: "p-a", html: dataWords(ctx.data.snapshot) }] });
   const res = fakeRes();
-  h.hub.subscribe({ res, sessionId: "s1", session: OP, page: "fleet", query: {} });
+  h.hub.subscribe({ res, sessionId: "s1", session: OP, page: "jobs", query: {} });
   await h.hub.tick();
   assert.deepEqual(namesIn(res.take()), ["unread", "panel"], "the panel says it could not read: not Live over it");
   for (let i = 0; i < 3; i++) await h.hub.tick();
   assert.deepEqual(namesIn(res.take()), [], "a lasting partial failure: the state said once, no fresh between");
   // A second tab on the held view is told the same before the view's panels.
   const tab = fakeRes();
-  h.hub.subscribe({ res: tab, sessionId: "s1", session: OP, page: "fleet", query: {} });
+  h.hub.subscribe({ res: tab, sessionId: "s1", session: OP, page: "jobs", query: {} });
   assert.deepEqual(namesIn(tab.take()), ["unread", "panel"]);
-  // Each part Fleet draws holds it alone: the registry too (as last seen too).
+  // Each part Fleet's Jobs draws holds it alone: the registry too (as last seen too).
   snapshot = { queue: { fleetDegraded: "registry" }, hostsReadAt: T0 };
   await h.hub.tick();
   assert.deepEqual(namesIn(res.take()), [], "the registry");
-  // The parked runs are no part of Fleet (issue #988: the rule holds the three parts page by page), so over them
+  // The parked runs are no part of Jobs (issue #988: the rule holds the three parts page by page), so over them
   // alone its stream is fresh: it was told unread on a page that says nowhere what it lacks. Parked's stream is not.
   snapshot = { parkedUnreachable: "timeout" };
   const parkedTab = fakeRes();
   const leaveParked = h.hub.subscribe({ res: parkedTab, sessionId: "s1", session: OP, page: "parked", query: {} });
   await h.hub.tick();
-  assert.deepEqual(namesIn(res.take()).filter((name) => name !== "panel"), ["fresh"], "Fleet draws no parked run");
+  assert.deepEqual(namesIn(res.take()).filter((name) => name !== "panel"), ["fresh"], "Jobs draws no parked run");
   assert.deepEqual(namesIn(parkedTab.take()).filter((name) => name !== "panel"), ["unread"], "Parked does");
   leaveParked();
   snapshot = { active: [], activeUnreachable: true };
@@ -2424,7 +2424,7 @@ test("integration: every real page renders through the server, and a real live s
 
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await send({ path, headers: { cookie: op } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 300)}`);
     assert.match(res.text, /<link rel="stylesheet" href="\/static\/console.css">|href="\/static\/console.css"/, `${path} links the stylesheet`);
@@ -2436,7 +2436,7 @@ test("integration: every real page renders through the server, and a real live s
       // The Zero touch page draws its numbers alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
       if (name === "zero-touch" && id.startsWith("p-wzt-") && id !== "p-wzt-numbers") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.
@@ -2457,19 +2457,19 @@ test("integration: every real page renders through the server, and a real live s
       req.on("error", reject);
       req.end();
     });
-  const opStream = await open(op, "/api/events?page=fleet");
-  const viewStream = await open(viewer, "/api/events?page=fleet");
+  const opStream = await open(op, "/api/events?page=jobs");
+  const viewStream = await open(viewer, "/api/events?page=jobs");
   assert.deepEqual([opStream.status, viewStream.status], [200, 200]);
   await hub.tick();
-  for (let i = 0; i < 100 && !(opStream.text.includes("p-failed") && viewStream.text.includes("p-failed")); i += 1) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 100 && !(opStream.text.includes("p-wj-failed") && viewStream.text.includes("p-wj-failed")); i += 1) await new Promise((r) => setTimeout(r, 5));
   const opPanels = panelsIn(opStream.text);
   const viewPanels = panelsIn(viewStream.text);
-  assert.deepEqual(opPanels.map((p) => p.id).sort(), (await realPages.pagePanels("fleet", { query: {}, session: { role: "operator" }, data: { snapshot: SNAPSHOT, now: T0 }, readOnly: false })).map((p) => p.id).sort());
+  assert.deepEqual(opPanels.map((p) => p.id).sort(), (await realPages.pagePanels("jobs", { query: {}, session: { role: "operator" }, data: { snapshot: SNAPSHOT, now: T0 }, readOnly: false })).map((p) => p.id).sort());
   // Each stream got its own role's render of the same data.
-  const data = await realPages.loadPageData("fleet", {}, pageDeps);
-  const expect = async (role) => (await realPages.pagePanels("fleet", { query: {}, session: { role }, data, readOnly: false })).find((p) => p.id === "p-failed").html;
-  assert.equal(opPanels.find((p) => p.id === "p-failed").html, await expect("operator"));
-  assert.equal(viewPanels.find((p) => p.id === "p-failed").html, await expect("viewer"));
+  const data = await realPages.loadPageData("jobs", {}, pageDeps);
+  const expect = async (role) => (await realPages.pagePanels("jobs", { query: {}, session: { role }, data, readOnly: false })).find((p) => p.id === "p-wj-failed").html;
+  assert.equal(opPanels.find((p) => p.id === "p-wj-failed").html, await expect("operator"));
+  assert.equal(viewPanels.find((p) => p.id === "p-wj-failed").html, await expect("viewer"));
   assert.ok(!viewStream.text.includes("token for alice"), "the viewer's stream never carries BullMQ's free text");
   hub.close();
   await Promise.all([opStream.done, viewStream.done]);

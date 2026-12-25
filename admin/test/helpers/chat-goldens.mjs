@@ -359,7 +359,7 @@ export const CHAT_DRAW = Object.freeze({
   // A new conversation, the first.
   "chat-new.operator": () => draw("", { chat: chatService({ conversations: [] }) }),
   // The WorkAssistantPage card's states: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
-  "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the Assistant with it: resume the fleet from Fleet", entry: ENTRY } }) }),
+  "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "everything is paused, and the Assistant with it: resume everything from Fleet", entry: ENTRY } }) }),
   "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the Assistant's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
   "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "this deployment has no Assistant yet: switch it on from its page" }, conversations: [] }) }),
   "chat-starting.operator": () => draw("", { chat: chatService({ state: { running: false, state: "starting", name: "fleet-chat", sentence: "the Assistant's container is starting: write once it is ready", entry: ENTRY } }) }),

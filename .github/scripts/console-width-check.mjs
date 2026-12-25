@@ -31,7 +31,6 @@
  *     an ancestor with computed `overflow-x: auto|scroll` whose own box fits (`<body>` and `<html>` excuse nothing:
  *     their overflow scrolls the viewport, which is the failure);
  *   - the computed `--canvas` is the token's value for the theme the page should show (`colorOf`, pulse-tokens.mjs);
- *   - Fleet Active progress, its phase bars and labels stay inside their cell and clear of the action, with no clipped progress container;
  *   - every `PAGES` name has a golden for each role;
  *   - the window is a phone's: the emulation is read back from the page (`EMULATION_PROBE`), since nothing that SETS
  *     it can say whether DevTools applied it.
@@ -144,6 +143,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkTriggersBrowser } from "./console-triggers-browser.mjs";
 import { checkConfigBrowser } from "./console-config-browser.mjs";
 import { checkSpendBrowser } from "./console-spend-browser.mjs";
+import { checkNetworkBrowser } from "./console-network-browser.mjs";
+import { checkOutcomesBrowser } from "./console-outcomes-browser.mjs";
 import { checkMapBrowser } from "./console-map-browser.mjs";
 import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkRoadmapBrowser } from "./console-roadmap-browser.mjs";
@@ -1036,20 +1037,6 @@ function cspFailures(csp) {
 	return csp.map((v) => `CSP violation: ${v.directive} refused ${v.blocked || "an inline resource"}${v.source ? ` (${v.source}:${v.line})` : ""}${v.sample ? ` "${v.sample}"` : ""}`);
 }
 
-/** Progress and every drawn phase must fit its cell and leave the action clear, even when the viewport itself fits. */
-export function activeProgressProblems(rows = [], slack = EDGE_SLACK) {
-	const problems = [];
-	for (const row of rows) for (const part of row.parts ?? []) {
-		const r = part.rect;
-		const c = row.cell;
-		if (r.left < c.left - slack || r.right > c.right + slack || r.top < c.top - slack || r.bottom > c.bottom + slack) problems.push(`Fleet Active row ${row.row}: ${part.name} leaves its progress cell`);
-		if (part.clipped) problems.push(`Fleet Active row ${row.row}: ${part.name} clips its progress content`);
-		const a = row.action;
-		if (a && Math.min(r.right, a.right) - Math.max(r.left, a.left) > slack && Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top) > slack) problems.push(`Fleet Active row ${row.row}: ${part.name} overlaps its action`);
-	}
-	return [...new Set(problems)];
-}
-
 /** SVG source font sizes are scaled by the viewBox; viewport fit alone cannot see six-pixel chart labels (#751). */
 export function projectChartTextProblems(charts = [], slack = EDGE_SLACK) {
 	const problems = [];
@@ -1105,7 +1092,7 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
 export function runVerdict({ csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...activeProgressProblems(measured.activeProgress), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels)];
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels)];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1663,20 +1650,6 @@ export function measureSource(width, slack) {
 		elements.push(Object.assign(name(el), { rect: box(r), up, text, font: text ? getComputedStyle(el).fontFamily : "", inside: host ? host.id : "", scrollers }));
 	}
 	Object.defineProperty(window, "__pdWidthKeep", { value: keep, configurable: true });
-	const activeProgress = [];
-	for (const [i, row] of [...document.querySelectorAll("#p-active tbody tr")].entries()) {
-		const progress = row.querySelector(".fl-prog");
-		const cell = progress?.closest("td");
-		if (!cell) continue;
-		const action = row.querySelector('td[data-l="Progress"] + td .btn');
-		const parts = [];
-		for (const [name, selector] of [["progress", ".fl-prog"], ["phase list", ".phases"], ["phase", ".phases li"], ["phase bar", ".phases .bar"], ["phase label", ".phases .name"]]) for (const el of cell.querySelectorAll(selector)) {
-			const rect = el.getBoundingClientRect();
-			if (!(rect.width > 0 && rect.height > 0)) continue;
-			parts.push({ name, rect: box(rect), clipped: (name === "progress" || name === "phase list") && el.scrollWidth > el.clientWidth + S });
-		}
-		activeProgress.push({ row: i + 1, cell: box(cell.getBoundingClientRect()), action: action ? box(action.getBoundingClientRect()) : null, parts });
-	}
 	const projectCharts = [];
 	for (const svg of document.querySelectorAll("#p-wps-size .wps-chart svg")) {
 		const texts = [];
@@ -1720,7 +1693,7 @@ export function measureSource(width, slack) {
 			});
 		}
 	}
-	return { updateActions, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, activeProgress, projectCharts, stackedLabels };
+	return { updateActions, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 
@@ -2234,6 +2207,10 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 		// Issue #1359: the Automations list, which took the Triggers list, and the event checker beside it.
 		await extra("triggers", "automation", checkTriggersBrowser);
 		await extra("zero-touch", "zero-touch", checkZeroTouchBrowser);
+		// Issue #1308: Runs > Outcomes, its tables from a phone to a desktop and its one form.
+		await extra("outcomes", "outcomes", checkOutcomesBrowser);
+		// Issue #1416: Fleet > Network, its rows from a phone to a desktop and the forms that open a host.
+		await extra("network", "network", checkNetworkBrowser);
 		// Issues #1289 and #1291: the Roadmap tab's references, chart labels and board at desktop widths.
 		await extra("roadmap", "project-roadmap", checkRoadmapBrowser);
 		timing.end();

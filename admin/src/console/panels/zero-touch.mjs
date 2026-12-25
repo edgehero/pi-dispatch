@@ -13,6 +13,7 @@
  * WHAT IS NOT BUILT: a sentence pi drafts, the room left for it, its replay on kept runs, and a verdict by how often each run
  * asks are #1314's. A tile names it; no number stands in for one.
  */
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { plural } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -226,7 +227,7 @@ function rowCells(row, m, repository, slot = null) {
   const top = causesByKey.get(row.topCause);
   const name = repository ? html`<a class="link" href="${pageHref(m, { project: row.project, scope: row.scopeId })}">${row.name}</a>` : html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${row.name}</span>`;
   const moved = Number.isFinite(row.deltaPoints);
-  return html`<span>${repository ? null : ui.icon("chev-r", { size: "sm" })}</span><span>${name}<small>${row.touched} of ${plural(row.runs, "run")}</small></span>${meter(row)}<span>${moved ? change(row.deltaPoints) : "Previous interval not covered"}${moved && row.previousRate !== null ? html`<small>from ${pct(row.previousRate)}</small>` : null}</span><span>${since(row)}<small>${top ? `most often: ${top.short}` : "no touches"}</small></span>`;
+  return html`<span>${repository ? null : ui.icon("chev-r", { size: "sm" })}</span><span>${name}<small>${row.touched} of ${plural(row.runs, "run")}</small></span>${meter(row)}<span>${moved ? change(row.deltaPoints) : "Previous interval not covered"}${moved && row.previousRate !== null ? html`<small>from ${pct(row.previousRate)}</small>` : null}</span><span>${since(row)}${top ? html`<small>most often: ${top.short}</small>` : row.touched > 0 ? null : html`<small>no touches</small>`}</span>`;
 }
 
 export function zeroTouchProjects(view) {
@@ -368,7 +369,7 @@ export function zeroTouchFixed(view) {
     ? html`${status(`Fix history is incomplete: the accounting of ${plural(m.fixesOpen, "change")} did not finish and ${one ? "its file does not show it" : "their files do not show them"}, so no settle records ${one ? "it" : "them"}.`)}${line(`Left alone, ${one ? "its record ends" : "their records end"} by ${one ? "itself" : "themselves"}${m.fixesOpenDays > 0 ? ` within ${plural(m.fixesOpenDays, "day")} of the attempt` : ""}. Missing changes are not evidence that no fix was made.`)}`
     : null;
   const incomplete = !m.fixesPartial ? null : waitingFixes || open ? html`${waitingFixes}${open}` : status("Fix history is incomplete. Reload to retry; missing changes are not evidence that no fix was made.");
-  const list = m.fixes.length > 0 ? html`<ol class="wzt-fx">${m.fixes.map((f) => fixRow(m, f, view))}</ol>` : m.fixesPartial ? null : html`<p class="wf-say">${ZERO_TOUCH_WORDS.noFixes}</p>`;
+  const list = m.fixes.length > 0 ? html`<ol class="wzt-fx">${m.fixes.map((f) => fixRow(m, f, view))}</ol>` : m.fixesPartial ? null : html`<p class="wf-say">${view.role === "agent" ? `Which fixes were made and how they do is ${LEFT_OUT_TEXT}.` : ZERO_TOUCH_WORDS.noFixes}</p>`;
   return wfCard({ title: ZERO_TOUCH_WORDS.fixed, sub: m.fixes.length > 0 ? String(m.fixes.length) : null, body: html`${incomplete}${list}${tile(ZERO_TOUCH_WORDS.later, ZERO_TOUCH_WORDS.fixedLater)}` });
 }
 

@@ -58,13 +58,14 @@ export const MARKS_DRAW = Object.freeze({
   "fleet-waiting-unread.viewer": () => draw("fleet", "", "waitingUnread", "viewer"),
   // #1064: a queue Valkey answered with an error.
   "fleet-queue-errored.operator": () => draw("fleet", "", "queueErrored"),
+  "jobs-queue-errored.operator": () => draw("jobs", "", "queueErrored"),
   "host-queue-errored.operator": () => draw("host", "name=build3", "queueErrored"),
   // #1036: a host row Valkey answered with an error, never read here.
   "fleet-host-row-unread.operator": () => draw("fleet", "", "rowErrored"),
   "host-row-unread.operator": () => draw("host", "name=build4", "rowErrored"),
-  "venue-host-row-unread.viewer": () => draw("venue", "name=local", "rowErrored", "viewer"),
+  "venues-host-row-unread.viewer": () => draw("venues", "name=local", "rowErrored", "viewer"),
   // #986: a schedule list read in part.
-  "fleet-schedules-short.operator": () => draw("fleet", "", "schedulesPart"),
+  "jobs-schedules-short.operator": () => draw("jobs", "", "schedulesPart"),
   "automation-schedules-short.operator": () => draw("automation", "", "schedulesPart"),
   "trigger-schedule-short.operator": () => draw("trigger-history", "index=0", "schedulesPart"),
 });

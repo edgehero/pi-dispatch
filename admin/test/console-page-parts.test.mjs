@@ -9,7 +9,7 @@ import { triggerListOf } from "../src/trigger-list.mjs";
 import * as ui from "../src/console/kit.mjs";
 import { NEED_KINDS, markOfItem } from "../src/console/needs-you.mjs";
 import { countNeeds } from "../src/console/pages.mjs";
-import { fleetDelayed, fleetFailed, fleetHeld } from "../src/console/panels/fleet.mjs";
+import { jobsFailed, jobsHeld } from "../src/console/panels/jobs.mjs";
 import { overviewYou } from "../src/console/panels/project-overview.mjs";
 import { projectsGrid } from "../src/console/panels/projects.mjs";
 import { automationsList } from "../src/console/panels/automation.mjs";
@@ -75,9 +75,9 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
   for (const role of ["operator", "viewer", "agent"]) {
     const data = { snapshot: WAITS, now: NOW, parkedCount: KEPT };
     const view = { role, now: NOW, page: "fleet", query: {}, data: role === "agent" ? { ...data, parkedCount: agentReadProjection(data).parkedCount } : data };
-    assert.deepEqual(marksBefore(fleetDelayed(view), ["p-gh-slot", "p-gh-unread", "p-gh-once"]), { "p-gh-slot": null, "p-gh-unread": "fix", "p-gh-once": null }, role);
-    assert.deepEqual(marksBefore(fleetHeld(view), ["held-unread", "held-timed"]), { "held-unread": "fix", "held-timed": null }, `${role}: a held job is marked as its row in line is`);
-    assert.deepEqual(marksBefore(fleetFailed(view), [">gh-old<", ">gh-redone<"]), { ">gh-old<": "fix", ">gh-redone<": null }, `${role}: one a later run has done asks nothing`);
+    assert.deepEqual(marksBefore(jobsHeld(view), ["p-gh-slot", "p-gh-once"]), { "p-gh-slot": null, "p-gh-once": null }, role);
+    assert.deepEqual(marksBefore(jobsHeld(view), ["held-unread", "held-timed"]), { "held-unread": "fix", "held-timed": null }, `${role}: a job that waits on a check is drawn once, as held, and marked there`);
+    assert.deepEqual(marksBefore(jobsFailed(view), [">gh-old<", ">gh-redone<"]), { ">gh-old<": "fix", ">gh-redone<": null }, `${role}: one a later run has done asks nothing`);
     assert.deepEqual(marksBefore(projectsGrid(view), ["/projects/api", "/projects/web", "/projects/billing", "/projects/ops"]), { "/projects/api": "ask", "/projects/web": "decide", "/projects/billing": "fix", "/projects/ops": null }, role);
     const rule = (index, over = {}) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: null, nextFire: null, chips: [], unknown: [], ...over });
     const last = (jobId) => ({ lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() } });
@@ -93,7 +93,7 @@ test("where the marks could not be read a list draws every slot empty, and never
   for (const parkedCount of [null, undefined, 3, { count: 3, atLeast: false }]) {
     const view = { role: "operator", now: NOW, page: "projects", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount } };
     assert.deepEqual(marksBefore(projectsGrid(view), ["/projects/api", "/projects/web"]), { "/projects/api": null, "/projects/web": null }, JSON.stringify(parkedCount));
-    assert.deepEqual(marksBefore(fleetFailed(view), [">gh-old<"]), { ">gh-old<": null });
+    assert.deepEqual(marksBefore(jobsFailed(view), [">gh-old<"]), { ">gh-old<": null });
   }
 });
 
@@ -101,7 +101,7 @@ test("a wait is judged by the page's clock: a subscription used up for longer th
   const HOUR = 3_600_000;
   const used = (hours) => ({ ...WAITS, waiting: { rows: [waitingRow("gh-sub", { why: "subscription-quota", bucket: "check", connection: "claude-max" })], floor: false },
     subscriptionAuth: { state: "ok", connections: [{ id: "claude-max", provider: "anthropic", state: "ok", ownerHost: "mini2", quota: { state: "exhausted", until: null, exhaustedSince: NOW - hours * HOUR, trialAvailable: false } }] } });
-  const marked = (hours) => marksBefore(fleetDelayed({ role: "operator", now: NOW, page: "fleet", query: {}, data: { snapshot: used(hours), now: NOW } }), ["p-gh-sub"])["p-gh-sub"];
+  const marked = (hours) => marksBefore(jobsHeld({ role: "operator", now: NOW, page: "jobs", query: {}, data: { snapshot: used(hours), now: NOW } }), ["p-gh-sub"])["p-gh-sub"];
   assert.deepEqual([marked(8), marked(1)], ["fix", null]);
 });
 
@@ -326,11 +326,8 @@ const ROWS = new Set(["li", "tr"]);
 /** The small line of a card: what stands beside its title or under it, in both layouts' frames and in New task's dialog. */
 const SUBS = new Set(["card__sub", "wf-card__sub", "wf-sys__l", "wf-hint"]);
 
-/** Tables where each chip is a column's own word, so a row is read across and not as a list of pills. */
-const CHIP_TABLES = new Map([
-  ["p-venues", "each venue's promises, one a column; #1361 redraws it"],
-  ["p-venue-compare", "the same promises beside each other; #1361 redraws it"],
-]);
+/** Tables where each chip is a column's own word, so a row is read across and not as a list of pills: none is left since the venues' (#1361). */
+const CHIP_TABLES = new Map([]);
 
 /**
  * A card's line may be longer than 160 characters only for one of these: what it is (by its words), and why it stands on the page
@@ -342,6 +339,8 @@ const LONG_SUBS = [
   [/^\S+(?: and \S+)* (?:has|have) published none, so (?:it reads|they read) unknown, never the same\./, "which machines said nothing of what its jobs get, and why each reads unknown, beside the switches"],
   [/^Optional, each: a priority, what it blocks, an effect for each choice, /, "a question's own fields in the fold of how an always-on automation's page works, the WorkResident card's words"],
   [/^Valkey answered this page's read with [A-Z]+, /, "a failed read's sentence: what it was and what ends it"],
+  [/^Whether a queue is paused could not be read: /, "a failed read's sentence: which queue, and what a waiting job there waits for"],
+  [/^The machine registry was read in part\. /, "a failed read's sentence: which machine is missing, and what ends it"],
   [/^Agent writes today on .* The read is partial /, "a read that is short says so beside its count"],
   [/^What is not committed in the folder (?:could not be listed|is more than a copy takes)/, "a refusal's sentence: what cannot go along, and what to do"],
   [/^(?:assets\/generated\/a-rather-long-name-of-a-file-\d+\.json(?:, | and )?)+/, "the names of a person's own files"],
@@ -355,7 +354,6 @@ const LONG_SUBS = [
   [/^(?:Turning the council off applies at once|On for every project unless it opts out here)/, "what applies at once and what asks first, beside the press"],
   [/^Past any cap, the request comes to you/, "what happens past the caps, under the boxes that set them: one form with no head of its own for a ?; #1363 redraws the page"],
   [/^Put the public URL of this deployment's pi-dispatch-receiver, /, "what a person has to type; #1365 redraws the page"],
-  [/^Replace <cap-usd> with the new experiment's total dollar cap /, "what a person has to type; #1361 redraws the page"],
   [/^Preparing, pinning, ending a shell and saving terminal targets require JavaScript /, "what does not work here and what does; #1360 redraws the page"],
   // Issue #1363: a project's Settings, the WorkProjectSettings card's own lines, and what it says where a read failed.
   [/^From the records of its runs in the last 7 days\. A host’s pi, packages and overlay are from its newest run /, "the WorkProjectSettings card's words under what its runs load: which runs say it, and why hosts can differ"],
@@ -371,6 +369,10 @@ const LONG_SUBS = [
   [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
   // Issue #1310: the WorkRun card's own line under The review.
   [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRun card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
+  // Issue #1361: the WorkModels card's own lines under its two tables.
+  [/^A run draws its model once, when it starts, by these shares among the models that can run then\. /, "the WorkModels card's words under the pools: when a model is drawn, and what a full plan never does"],
+  [/^A pull request counts for the model that opened it, with every run on it, in the cost too\. /, "the WorkModels card's words under the comparison: what each number counts, without which it misleads"],
+  [/^Not authorized for paid overage: its calls bill nothing, /, "what a plan's calls count against without a paid credit, in the fold of that plan: Connections says it in the same words"],
   // Issue #1360: the WorkRunActions card's parts.
   [/^The run is not accepting messages: /, "a refusal's sentence"],
   [/^One of openrouter\/a-model-with-a-long-name-/, "the names of the models a fork may take, as long as a deployment may give them"],

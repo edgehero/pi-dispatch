@@ -79,6 +79,8 @@ const refused = (body) => html`<p class="wf-say tone-attention" role="status">${
 const props = (pairs) => html`<dl class="wf-props">${pairs.map(([k, value]) => html`<div><dt>${k}</dt><dd><span>${value}</span></dd></div>`)}</dl>`;
 const lines = (items) => html`<ul class="wf-lines">${items.map(([k, value]) => html`<li><b>${k}</b>: ${value}</li>`)}</ul>`;
 const oneHref = (r, extra = {}) => `${hrefOf("sandboxes")}?${new URLSearchParams({ id: rowId(r), host: r.host, ...extra })}`;
+/** Where a machine's terminal target is set (issue #1361): its own Settings. */
+const targetHref = (name) => `${hrefOf("host-settings", { name })}#p-whs-terminal`;
 /** The terminal targets for a command, or that they could not be read, which is never drawn as none being set. */
 const targetsUnread = (v) => v.data?.sandboxHostsUnread === true;
 const targetsOf = (v) => ({ config: v.data?.sandboxHosts, unread: targetsUnread(v) });
@@ -114,7 +116,7 @@ function portPlace(v, host, ports) {
   if (target === null) return html`${host} is this computer, as its terminal target says, so open <span class="code">http://127.0.0.1:${ports.host}</span> here.`;
   const away = html`That is ${host}’s own 127.0.0.1, not this browser’s, unless this browser runs on ${host}.`;
   if (targetsUnread(v)) return html`${away} How to reach it from here is not known: the terminal targets could not be read.`;
-  if (typeof target !== "string") return html`${away} ${host} has no terminal target yet, which its links need too. <a class="link" href="${hostHref(host)}">Set it</a>.`;
+  if (typeof target !== "string") return html`${away} ${host} has no terminal target yet, which its links need too. <a class="link" href="${targetHref(host)}">Set it</a>.`;
   const tunnel = ["ssh", "-N", "-L", `${ports.host}:127.0.0.1:${ports.host}`, "--", target].map(quoteSandboxArg).join(" ");
   return html`${away} To reach it from here, also run <span class="code">${tunnel}</span> on this computer and open <span class="code">http://127.0.0.1:${ports.host}</span>.`;
 }
@@ -359,10 +361,10 @@ function reach(v) {
   const config = v.data?.sandboxHosts?.hosts;
   if (!config) return line(targetsUnread(v) ? "Not known: the terminal targets could not be read." : "Not known: this console handed on no terminal targets.", true);
   const names = [...new Set([...hostsOf(v).map((h) => h.name), ...Object.keys(config)])];
-  if (names.length === 0) return line("No host is known here yet. A host's own page in Fleet sets its SSH target, deployment folder and paths.");
+  if (names.length === 0) return line("No host is known here yet. A machine's Settings in Fleet set its SSH target, deployment folder and paths.");
   return html`<ul class="wf-lines">${names.map((name) => {
     const set = Object.hasOwn(config, name) ? config[name] : null;
-    return html`<li><b>${name}</b>: ${set === null ? "no terminal target yet, so the opener cannot reach it." : set.target === null ? "this computer, without SSH." : html`<span class="code">${set.target}</span>`} <a class="link" href="${hostHref(name)}">${set === null ? "Set it" : v.readOnly ? "See it" : "Change it"}</a></li>`;
+    return html`<li><b>${name}</b>: ${set === null ? "no terminal target yet, so the opener cannot reach it." : set.target === null ? "this computer, without SSH." : html`<span class="code">${set.target}</span>`} <a class="link" href="${targetHref(name)}">${set === null ? "Set it" : v.readOnly ? "See it" : "Change it"}</a></li>`;
   })}</ul>`;
 }
 

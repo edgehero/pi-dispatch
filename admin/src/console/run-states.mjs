@@ -125,6 +125,7 @@ export const BUCKET_STATES = Object.freeze({
   unknown: wait("Waiting, for a reason this console does not know"),
   "slot-or-pause": wait("Waiting, and whether its queue is paused is not known", "fleet"),
   none: wait("Waiting, with no reason recorded"),
+  "gone-host": wait("In line for a machine that is gone", "host"),
 });
 
 const family = (id, title, match, act = null) => Object.freeze({ id, title, match, act: act === null ? null : Object.freeze(act) });

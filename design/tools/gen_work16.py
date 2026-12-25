@@ -12,7 +12,7 @@ from gen_work15 import *
 
 PCHAIN = ("**Built by #1568**, first on a task's page (`admin/src/task-chain.mjs` judges the steps, `panels/task-chain.mjs` draws them). "
           "**Planned**: the two states beside it, `p-wtc-secret` by #1569 and `p-wtc-gone` by #1542.")
-PDISK = ("**Planned (#1422).** Not built. Today sandboxes go by age alone, and old job images and build cache are never removed.")
+PDISK = ("**Built by #1361** (#1422): the disk itself on a machine's page, what it does by itself and its numbers on that machine's Settings.")
 
 # ---------------------------------------------------------------- WorkChain
 # state: (glyph, tone, the word a screen reader hears before the line)
@@ -90,6 +90,7 @@ def chain_page():
 TOTAL, OTHER, LOW, STOP, AGAIN = 460, 236, 30, 10, 13
 DISK = [("Build cache", 47, 39, "used in the last 3 days"), ("Kept sandboxes", 34, 22, "pinned, or a question is open on it"),
         ("Job images", 29, 17, "an automation names it, or it is the version before"), ("Files of runs", 11, 3, "not 30 days old yet"), ("Valkey", 7, 0, "the queue and its history")]
+DISK_SET = [("Clean up below", 15, "% free"), ("or below", 30, "GB free"), ("Start no job below", 5, "% free"), ("or below that many", 10, "GB free"), ("Keep build cache", 72, "hours")]
 OURS, MAY = sum(d[1] for d in DISK), sum(d[2] for d in DISK)
 FREE = TOTAL - OTHER - OURS
 assert LOW == min(round(TOTAL * .15), 30) and STOP == min(round(TOTAL * .05), 10) and AGAIN == round(max(STOP * 1.25, STOP + 2) + .1) and FREE > LOW
@@ -124,8 +125,7 @@ def disk_page():
     alone = wcard("What it does by itself", '<ul class="wq-lines">' + row("ok", f"Above {LOW} GB", "The daily sweep", "Sandboxes and files past their time go, as today.") +
                   row("attention", f"Below {LOW} GB", "It cleans up at once", "15% or 30 GB free, whichever is less. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.") +
                   row("refused", f"Below {STOP} GB", "No new job starts", f"5% or 10 GB free, whichever is less. Running jobs finish. Jobs start again by themselves at {AGAIN} GB.") + "</ul>" +
-                  fold("Change when", '<div class="wdk-set">' + "".join(f'<label class="field"><span class="field__l">{l}</span><input class="input" type="number" value="{v}"></label>' for l, v in [
-                      ("Clean up below, % free", 15), ("or below, GB free", 30), ("Start no job below, % free", 5), ("or below, GB free", 10), ("Keep build cache, hours", 72)]) + "</div>" + btn("Preview the change", "")), id_="p-wdk-alone")
+                  fold("Change when", wt([("", False), ("Now", False), ("New", False)], [[f"<b>{n}</b>", f"{v} {u}", f'<span class="formrow"><span class="wf-box wf-box--sm">{v}</span>' + btn("Preview", "", "eye") + "</span>"] for n, v, u in DISK_SET])), id_="p-wdk-alone")
     states = wcard("In every state", tile_row(
         state_tile("run", "Cleaning up", "21 GB free. 11 GB removed so far, 9 GB to go.", ""),
         state_tile("fix", "No new job starts", "mini1 has 8 GB free. 4 tasks wait, and pi-dispatch is making room. This is one notice, and it goes by itself.", ""),
@@ -201,22 +201,6 @@ CSS16 = """
 .wal-by { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-muted); white-space: nowrap; }
 .wal-by--chain { color: var(--ok-ink); }
 .tc-one .stts { grid-template-columns: minmax(0, 1fr); }
-.wdk-n { margin: 0 0 12px; font-size: 15px; line-height: 24px; color: var(--ink-muted); }
-.wdk-n b { color: var(--ink); font-size: 26px; line-height: 32px; font-weight: 750; }
-.wdk-bar { display: block; width: 100%; height: 20px; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong); }
-.wdk-other { fill: var(--idle); }
-.wdk-keep { fill: var(--parked); }
-.wdk-may { fill: var(--parked-tint); }
-.wdk-free { fill: var(--surface); }
-.wdk-key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 18px; padding: 0; list-style: none; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.wdk-key b { color: var(--ink); }
-.wdk-key li { display: flex; gap: 6px; align-items: center; }
-.wdk-dot { flex: none; width: 12px; height: 12px; border-radius: 4px; }
-.wdk-dot--other { background: var(--idle); }
-.wdk-dot--keep { background: var(--parked); }
-.wdk-dot--may { background: var(--parked-tint); box-shadow: inset 0 0 0 1px var(--parked); }
-.wdk-dot--free { box-shadow: inset 0 0 0 1px var(--line-strong); }
-.wdk-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 12px; }
 @media (max-width: 760px) {
   .tc--sm .tc__s { min-height: 38px; padding: 2px 0 10px 36px; }
   .tc--sm .tc__s:not(:last-child)::before { top: 28px; bottom: 5px; left: 10px; }
@@ -247,7 +231,7 @@ README16 = {
                    ["p-wdk-now", "p-wdk-preview", "p-wdk-alone", "p-wdk-states"],
                    "Each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).",
                    "A full disk stopped a machine for two hours, and most of what filled it was old job images and build cache that nothing used. A person should hear of it only when pi-dispatch has nothing left to remove.\n\n"
-                   "**It is one part of a machine's page**, not a page of its own: it goes into WorkHost, under Room, when #1361 or #1422 builds it.", PDISK),
+                   "**It is one part of a machine's page**, not a page of its own: `p-wdk-now` stands in WorkHost beside its room, and `p-wdk-alone` in WorkHostSettings, since its numbers are set there.", PDISK),
     "WorkAuditLog": rd("Settings > Audit log: what people did and what the always-on automations did, on every machine, in one list.",
                        "- **One list, newest first**: when, who, what, and who kept the row. Everything, People (agent tokens among them), or Always-on.\n"
                        "- **Kept by** says it on each row: the console's chain with the row's number, or the machine. The chain vouches for its own rows alone, and one sentence above the list says so.\n"

@@ -8,6 +8,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
 import { NODE_BUNDLE_OPTIONS } from "../bundle-options.mjs";
 import { shipStarters } from "../ship-starters.mjs";
+import { MANAGER_FLOW_DIRS } from "../src/portfolio-manager.mjs";
 
 // Issue #1324: the console's package ships the built-in starters its bundles find at `../starters/` from `dist/`
 // (`BUILTIN_STARTERS_DIR`). Before, it shipped none, and a released console listed no built-in starter and upgraded none.
@@ -23,12 +24,14 @@ function stage({ starters = true } = {}) {
   fs.copyFileSync(join(ADMIN, "package.json"), join(dir, "package.json"));
   fs.mkdirSync(join(dir, "dist"));
   fs.writeFileSync(join(dir, "dist", "console.mjs"), "");
+  // Issue #1361: the portfolio manager's flow, as build.mjs copies it.
+  shipStarters({ from: MANAGER_FLOW_DIRS[0], to: join(dir, "manager") });
   const shipped = starters ? shipStarters({ from: WORKER_STARTERS, to: join(dir, "starters") }) : [];
   return { dir, shipped };
 }
 
 test("the console's package ships every built-in starter, with starter.json and every file it names, as npm packs it (#1324)", () => {
-  assert.deepEqual(PKG.files, ["dist", "skills", "starters"], "starters/ beside dist/ and skills/");
+  assert.deepEqual(PKG.files, ["dist", "skills", "starters", "manager"], "starters/ and manager/ beside dist/ and skills/");
   const { dir, shipped } = stage();
   const builtins = builtinStarters();
   assert.equal(builtins.length, 9);
@@ -42,6 +45,8 @@ test("the console's package ships every built-in starter, with starter.json and 
     for (const part of b.doc.parts) assert.ok(files.has(`starters/${b.name}/skills/${part.trigger.run.flow}/SKILL.md`), `${b.name}: the flow its part ${part.key} names is packed`);
     for (const [key, desk] of Object.entries(b.doc.residents ?? {})) assert.ok(files.has(`starters/${b.name}/desk/${desk.entry.command.split(" ")[1]}/SKILL.md`), `${b.name}: its desk ${key}'s skill is packed`);
   }
+  assert.deepEqual([...files].filter((p) => p.startsWith("manager/")).sort(), ["manager/SKILL.md", "manager/report.mjs"], "the flow a set-up of the portfolio manager writes");
+  assert.equal(MANAGER_FLOW_DIRS[1], join(ADMIN, "manager"), "which the published bundle finds beside dist/");
   assert.deepEqual([...files].filter((p) => p.startsWith("starters/") && /(^|\/)\./.test(p)), [], "no dot file");
   // The copy reads as the same starters, file for file.
   const copied = builtinStarters({ dir: join(dir, "starters") });

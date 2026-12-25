@@ -58,14 +58,14 @@ test("a window holds at exactly the reserve, and not once its reset has passed o
 
 test("while the reserve holds, the badge and the Pickup line say so instead of reading as room, and the window shows outside the focus", () => {
   const held = text(drawModels(available((c) => { c.reservePercent = 85; })));
-  assert.ok(held.includes("claude-work At or above the quota reserve"), held);
-  assert.ok(held.includes("Pickup Only jobs of triggers with run.quotaReserve start while a window is at or above the quota reserve; the others wait"), held);
+  assert.ok(held.includes("Claude At or above the quota reserve"), held);
+  assert.ok(held.includes("Now Only jobs of triggers with run.quotaReserve start while a window is at or above the quota reserve; the others wait"), held);
   assert.doesNotMatch(held, /Quota observed available|permits checking other pickup gates/);
   const free = text(drawModels(available()));
   assert.ok(free.includes("Quota observed available") && free.includes("Quota observation permits checking other pickup gates"), free);
   // The monitoring focus names the five-hour window alone; the seven-day window the reserve holds is shown anyway.
   const focused = text(drawModels(available((c) => { c.reservePercent = 85; c.quotaWindows = ["five-hour"]; })));
-  assert.ok(focused.includes("Seven-day account window 89% used"), focused);
+  assert.ok(/Seven-day account window [^%]*89% \/ 100%/.test(focused), focused);
   assert.ok(focused.includes("Outside the monitoring focus, shown because the quota reserve holds jobs on it."), focused);
   assert.doesNotMatch(focused, /Required exhaustion evidence/, "a reserve hold is not exhaustion");
   assert.doesNotMatch(text(drawModels(available((c) => { c.quotaWindows = ["five-hour"]; }))), /Seven-day account window/, "without the reserve the focus hides it, as before");
@@ -74,12 +74,12 @@ test("while the reserve holds, the badge and the Pickup line say so instead of r
 test("a hold by a scoped window alone says only that scope's models wait, never that every job does", () => {
   const scoped = { id: "seven-day:scoped", window: "seven-day", scope: "scoped", usedPercent: 96, resetAt: NOW + 86_400_000, state: "available" };
   const only = text(drawModels(available((c) => { c.reservePercent = 95; c.quota.windows.push(scoped); })));
-  assert.ok(only.includes("claude-work A scoped window is at or above the quota reserve"), only);
-  assert.match(only, /Pickup A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with run\.quotaReserve start \(the reviewed Fable weekly scope does not apply to anthropic\/claude-opus-5-5 ?\)/);
-  assert.doesNotMatch(only, /claude-work At or above the quota reserve|start while a window is at or above the quota reserve; the others wait/);
+  assert.ok(only.includes("Claude A scoped window is at or above the quota reserve"), only);
+  assert.match(only, /Now A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with run\.quotaReserve start \(the reviewed Fable weekly scope does not apply to anthropic\/claude-opus-5-5 ?\)/);
+  assert.doesNotMatch(only, /Claude At or above the quota reserve|start while a window is at or above the quota reserve; the others wait/);
   // An account window holding too: every job waits, and the card says so.
   const both = text(drawModels(available((c) => { c.reservePercent = 85; c.quota.windows.push(scoped); })));
-  assert.ok(both.includes("claude-work At or above the quota reserve") && both.includes("start while a window is at or above the quota reserve; the others wait"), both);
+  assert.ok(both.includes("Claude At or above the quota reserve") && both.includes("start while a window is at or above the quota reserve; the others wait"), both);
 });
 
 test("a job the reserve holds is listed on Models, in the waitlists and in a cancel preview, with its reset", () => {
@@ -88,7 +88,7 @@ test("a job the reserve holds is listed on Models, in the waitlists and in a can
   const models = modelsForAgent({ waiting: [{ jobId: "gh-held", reason: "subscription-reserve", resetAt }, { jobId: "gh-other", reason: "pause-window", resetAt: null }] });
   assert.deepEqual(models.waiting, [{ jobId: "gh-held", reason: "subscription-reserve", resetAt }, { jobId: "gh-other", reason: null, resetAt: null }]);
   const card = text(modelsCooldowns({ data: { models: { state: "ready", roles: [], models: [], cooldowns: [], waiting: [{ jobId: "gh-held", reason: "subscription-reserve", resetAt }] } } }));
-  assert.ok(card.includes("gh-held · subscription quota reserve. Earliest observed reset 2026-11-02 09:00:00 UTC."), card);
+  assert.ok(card.includes("gh-held Waits on a subscription at its reserve. Earliest observed reset 2026-11-02 09:00:00 UTC."), card);
   const sentence = text(waitingSentence(row));
   assert.ok(sentence.startsWith("The subscription account is at or above its quota reserve, which only triggers marked run.quotaReserve may use. Asks again at"), sentence);
   assert.ok(sentence.endsWith("Earliest observed reset 2026-11-02 09:00:00 UTC."), sentence);

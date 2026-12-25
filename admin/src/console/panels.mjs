@@ -55,18 +55,26 @@ export {
   PARKED_CHECK_UNREAD, PARKED_CHECK_SKIPPED, PARKED_CHECKS_MAX, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, parkedResidentIds
 } from "./panels/parked.mjs";
 export {
-  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, insightsRange, graphNodesHtml, insightsBody,
-  insightsPanel, WHATIF_FLOW_RE, insightsWhatIf
+  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, graphNodesHtml, insightsBody,
+  WHATIF_FLOW_RE
 } from "./panels/insights.mjs";
 export {
-  fleetBar, fleetDelayed, fleetQueues, fleetActive, fleetHeld, fleetHosts, fleetDoctor, fleetVenues, fleetSchedulers, fleetFailed
+  fleetState, fleetFilter, fleetMachines, fleetLine
 } from "./panels/fleet.mjs";
+export { addValkey, addInstall, addWait, addChecks } from "./panels/host-add.mjs";
+export { retireBound, retireGone, retireSteps, retireRename } from "./panels/host-retire.mjs";
+export { upgradeOrder, upgradeAfter, upgradeWhat, upgradeBack } from "./panels/fleet-upgrade.mjs";
+export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, fleetHead } from "./panels/jobs.mjs";
 export {
   configTriggers, configSettings, configPauseWindows, configScopedLimits, configProjects, configMcp, configPackages,
   configSecretProfiles, configSecretBundles
 } from "./panels/config.mjs";
 export { auditLog } from "./panels/audit.mjs";
 
-export { hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor } from "./panels/host.mjs";
-export { venueSummary, venueServes, venueHosts, venueProperties, venueFix, venueCompare } from "./panels/venue.mjs";
-export { locksTabs, locksList, locksLine, locksHow, locksStates } from "./panels/locks.mjs";
+export { hostDisk, hostDoctor, hostHead, hostJobs, hostKept, hostLabels, hostNow, hostRoom, hostVenues, hostWeek } from "./panels/host.mjs";
+export { settingsConsole, settingsDisk, settingsIdentity, settingsImage, settingsImages, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsServices, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
+export { machineSub, noRow } from "./panels/machine-parts.mjs";
+export { venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway } from "./panels/venues.mjs";
+export { locksList, locksLine, locksHeld, locksHow, locksStates } from "./panels/locks.mjs";
+export { networkRefused, networkSuggest, networkLists, networkEdit, networkReach, networkInbound, networkStates } from "./panels/network.mjs";
+export { LIST_KEY_RE, automationReach, runRefusedHosts } from "./panels/network-parts.mjs";

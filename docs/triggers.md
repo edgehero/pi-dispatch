@@ -2001,7 +2001,7 @@ the model-callable `dispatch_run` tool. The other is job chaining, which happens
 requests a follow-up. A cron entry or forge trigger in your reviewed `triggers.json` runs its flow
 either way, because a human already approved that pairing by writing the file. Omitting the line does
 **not** stop a label or comment trigger from firing. Who may fire a forge trigger is a separate gate
-entirely. See [the five trigger types](#the-five-trigger-types-what-fires-each-one-and-what-it-runs)
+entirely. See [the five trigger types](#trigger-types-what-fires-each-one-and-what-it-runs)
 above for details.
 
 ## Multi-stage workflows, and third-party pi extensions

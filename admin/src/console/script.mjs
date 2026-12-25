@@ -205,7 +205,7 @@ import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
-import { BECAUSE_RUN_PATH_SOURCE, OLD_PANEL_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
@@ -691,6 +691,16 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (!root || !root.querySelectorAll) return;
     var els = root.querySelectorAll("time[datetime]");
     for (var i = 0; i < els.length; i++) if (!skip || !skip(els[i])) sayTime(els[i]);
+    // A chart's axis is text in a drawing, which holds no <time>: its hour or its day, by the same rule and in the same zone.
+    var ticks = root.querySelectorAll("[data-axis-at]");
+    for (var j = 0; j < ticks.length; j++) {
+      var at = Number(ticks[j].getAttribute("data-axis-at"));
+      if (!isFinite(new Date(at).getTime())) continue;
+      var tick = ticks[j].getAttribute("data-axis") === "day" ? /^\\d+ \\w+/.exec(timeWords("clock", at, at + 172800000, false))[0] : timeWords("clock", at, at, false);
+      if (ticks[j].textContent !== tick) ticks[j].textContent = tick;
+    }
+    var zones = root.querySelectorAll("[data-axis-zone]");
+    for (var k = 0; k < zones.length; k++) zones[k].textContent = "The hours under a chart are in your own time zone.";
   }
   try { localTimes(document); } catch (e) { /* the times stay UTC */ }
   // An age goes on being true on a page left open, the ones in a panel the stream does not send again included (live.mjs
@@ -935,17 +945,6 @@ export const CONSOLE_SCRIPT = `"use strict";
   // address reads /runs?outcome=failed rather than every field of the bar with no value. A tick later, once the browser
   // has read the form, each is enabled again, so a page brought back by Back works as it was left. Without this script
   // the empty fields are sent too, and the page reads an empty field as no filter.
-  var modelEdits = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-model-edit]") : [];
-  for (var mi = 0; mi < modelEdits.length; mi++) (function (link) {
-    link.addEventListener("click", function (ev) {
-      var target = document.getElementById(link.getAttribute("data-model-edit"));
-      if (!target || target.tagName.toLowerCase() !== "details") return;
-      ev.preventDefault(); target.open = true;
-      target.scrollIntoView({ block: "nearest" });
-      var control = target.querySelector("input:not([type=hidden])");
-      if (control) control.focus();
-    });
-  })(modelEdits[mi]);
   // Issue #1359: a link to a fold by its id opens that fold, on the page it lands on and when the address's fragment moves on the
   // same page (Watch's Change and Add, a rule's board's Change when it closes): a details element opens only by a press or by
   // script, so without this the page scrolled to a closed form. Without the script the fold stays closed, one press away.
@@ -960,14 +959,20 @@ export const CONSOLE_SCRIPT = `"use strict";
   // what took its part (addresses.mjs OLD_PANEL_ANCHORS). A fragment never reaches the server, so the page swaps it in place
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
-  var OLD_PANEL_ANCHORS = ${JSON.stringify(OLD_PANEL_ANCHORS)};
+  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...OLD_PANEL_ANCHORS, ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
+  // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
+  var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
   // Issue #1360: the run page keeps every state's panels in place, those of another state empty: an empty one is gone to a reader.
   function emptyOrGone(id) { var el = document.getElementById(id); return !el || (el.hasAttribute("data-panel") && !el.firstChild); }
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
-    var to = id && own(OLD_PANEL_ANCHORS, id) && emptyOrGone(id) ? OLD_PANEL_ANCHORS[id] : null;
+    if (!id || !emptyOrGone(id)) return;
+    var here = own(OLD_PAGE_ANCHORS, location.pathname) ? OLD_PAGE_ANCHORS[location.pathname] : null;
+    var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
     // A list names the places it may be at, by the page's state: the first the page draws.
     if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at); })[0] || null;
+    if (to && to.charAt(0) === "/") { location.replace(to.replace("?#", (location.search || "?") + "#")); return; }
+    if (to && to.charAt(0) === "#") to = to.slice(1);
     var target = to ? document.getElementById(to) : null;
     if (!target || (document.getElementById(id) && !target.firstChild)) return;
     history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
@@ -2292,7 +2297,7 @@ ${FIT_JS}
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
     else if (t.hasAttribute("data-put")) putInForm(t);
-    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else closeSlot();
   });
@@ -2891,7 +2896,7 @@ ${FIT_JS}
       var typedWeight = weightBoxes[w].value.trim();
       if (typedWeight === "") delete pooled.weights[ref];
       else pooled.weights[ref] = Number(typedWeight);
-      if (typedWeight !== weightBoxes[w].defaultValue.trim()) pooled.weightsMoved = true;
+      if (getsTextMoved(weightBoxes[w])) pooled.weightsMoved = true;
     }
     var adds = inForm(form, "[data-gets-add]");
     for (var j = 0; j < adds.length; j++) {
@@ -2910,7 +2915,8 @@ ${FIT_JS}
   function getsTextMoved(box) {
     if (box.tagName === "SELECT") return getsControlMoved(box);
     var now = box.value.trim();
-    var was = box.defaultValue.trim();
+    // A box filled in from pi's advice (issue #1313) moved from what the file says (\`data-gets-was\`), not from what the page wrote in it.
+    var was = (box.hasAttribute("data-gets-was") ? box.getAttribute("data-gets-was") : box.defaultValue).trim();
     if (box.hasAttribute("data-gets-amount") && GETS_PLAIN_AMOUNT.test(now) && GETS_PLAIN_AMOUNT.test(was)) return Number(now) !== Number(was);
     return now !== was;
   }
@@ -3032,7 +3038,8 @@ ${FIT_JS}
     if (box && el.form) needBoxes(el.form);
   });
   // Issue #1470: a way of a request's form may be an action of its own (data-action-is), as a To do's Ordered is beside its Done. The
-  // form's own stands while nothing is picked, and is what the form is found by after a swap.
+  // form's own stands while nothing is picked, and is what the form is found by after a swap. A button may name its act too (issue
+  // #1361): one row of fields serves Retry all and Remove all.
   function actionOf(form) {
     var rows = typeof form.querySelectorAll === "function" ? form.querySelectorAll("input[type=radio][data-action-is]") : [];
     for (var i = 0; i < rows.length; i++) if (rows[i].checked) return rows[i].getAttribute("data-action-is");
@@ -3360,7 +3367,8 @@ ${FIT_JS}
       if (step && !step.disabled) { step.checked = !step.checked; tickPressed(form, step); }
       return;
     }
-    var action = actionOf(form);
+    var pressed = submitterOf(form, ev);
+    var action = (pressed && typeof pressed.getAttribute === "function" && pressed.getAttribute("data-action-is")) || actionOf(form);
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
     // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
     // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
@@ -3373,7 +3381,7 @@ ${FIT_JS}
     }
     // The same press again while it is applied, or while the page is read again after it: one change, one answer.
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
-    preview(form, action, submitText(form, ev), submitterOf(form, ev));
+    preview(form, action, submitText(form, ev), pressed);
   });
   // ---- a set of questions (issue #1566, WorkQuestions) ----
   // One question at a time, with Submit as the last step. A question counts once a person pressed Use this answer (or took what pi

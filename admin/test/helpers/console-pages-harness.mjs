@@ -1,4 +1,5 @@
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
+import { cannedOutcomes } from "./outcome-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { tempDir } from "./temp-dir.mjs";
+import { bound, fleetChanges, upgradeRead, upgradeRecord, valkeyAt } from "./fleet-change-fixture.mjs";
 import { chatService } from "./chat-goldens.mjs";
 import { starterGalleryView } from "../../src/starter-apply.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
@@ -67,6 +69,8 @@ const run = promisify(execFile);
 export const SHOTS = Object.freeze([
   ["setup", "setup", ""],
   ["models", "models", ""],
+  // Issue #1361: what is changed there, over a deployment with no file of checks yet.
+  ["models-edit", "models-edit", ""],
   ["overview", "overview", ""],
   // Issue #1356: the run timeline, a page of its own; and by machine over its widest window, its other grouping, through
   // its query (issue #737, the overview's until #1356).
@@ -76,6 +80,10 @@ export const SHOTS = Object.freeze([
   ["system", "system", ""],
   ["runs", "runs", ""],
   ["sandboxes", "sandboxes", ""],
+  // Issue #1308: what the runs delivered, over canned runs that were followed (`outcome-goldens.mjs`).
+  ["outcomes", "outcomes", ""],
+  // Issue #1416: what the proxies refused and the lists, over the card's own rows (`network-goldens.mjs`).
+  ["network", "network", ""],
   ["zero-touch", "zero-touch", "days=30"],
   ["runs-filtered", "runs", "project=web&outcome=completed"],
   // Issue #737: the runs that did not complete, and a search by a job id (the parked run's), its row found by its id.
@@ -105,7 +113,15 @@ export const SHOTS = Object.freeze([
   ["insights-breakdown", "insights-breakdown", "range=7d"],
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
-  ["venue", "venue", "name=podman"],
+  // Issue #1361: a machine's Settings, an operator's alone.
+  ["host-settings", "host-settings", "name=build3"],
+  // Issue #1361: the pages that change the fleet itself, an operator's alone.
+  ["host-retire", "host-retire", "name=build3"],
+  ["host-add", "host-add", "name=build4"],
+  ["upgrade", "upgrade", ""],
+  // Issue #1361: Fleet's Jobs and Venues tabs.
+  ["jobs", "jobs", ""],
+  ["venues", "venues", "name=podman"],
   // Issue #1394: Fleet's Locks tab, over canned locks (`LOCKS_SHOT`).
   ["locks", "locks", ""],
   // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
@@ -528,6 +544,7 @@ async function renderInChild() {
     residentState: await import("../../../worker/src/resident-state.mjs"),
   };
   const RM = await import("../../src/read-model.mjs");
+  const { readModelChecks } = await import("../../src/model-checks-file.mjs");
   const { makeAppliesReader } = await import("../../src/applies-view.mjs");
   const { readTriggerDigests } = await import("../../src/trigger-gets-view.mjs");
   const { triggerListOf } = await import("../../src/trigger-list.mjs");
@@ -684,7 +701,8 @@ async function renderInChild() {
         coverage: { partial: snapshot.parkedUnreachable ? "a side of the fleet's run records could not be read" : false, whole: snapshot.recordDetails instanceof Map && snapshot.recordsWhole === true, cut: RM.WIDE_RUNS_CUT_TEXT },
       }),
       // The fixture serves GitHub webhooks. Presence is metadata, never a credential in rendered output.
-      modelsView: async (snapshot) => { const { readModelsView } = await import("../../src/models-view.mjs"); return readModelsView({ paths: fleetPaths, env, now: NOW, snapshot, fleet: reader }); },
+      modelsView: async (snapshot, { comparisonDays = null } = {}) => { const { readModelsView } = await import("../../src/models-view.mjs"); return readModelsView({ paths: fleetPaths, env, now: NOW, snapshot, fleet: reader, comparisonDays }); },
+      modelChecks: () => readModelChecks({ dir: deployment }),
       triggerEditor: () => RM.readTriggerEditor({ paths: fleetPaths, env: { ...env, WEBHOOK_SECRET: "fixture-webhook-configured" } }),
       // The transport endpoint comes from the test environment, not the fixture deployment. Keep its display
       // deterministic across local/CI ports; read-model tests separately assert the real urlShown projection.
@@ -697,6 +715,7 @@ async function renderInChild() {
       mergeGate: reader.mergeGate,
       // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
       dispatchers: dispatchersFixture(NOW).service,
+      outcomes: async (asked) => cannedOutcomes(asked),
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.
@@ -742,6 +761,9 @@ async function renderInChild() {
     };
     // Issue #1271: nor does it run a worker that lists its store, so the list is what three hosts would have answered.
     const KEPT_SHOT = { ...deps, fleet: { ...deps.fleet, keptFiles: async () => KEPT_WHOLE } };
+    // Issue #1361: nor does it run a worker that measures its disk or carries a request out, so a machine's pages read canned ones.
+    const { machineReads } = await import(new URL("./machine-fixture.mjs", import.meta.url));
+    const MACHINE_SHOT = { ...deps, machine: machineReads() };
     // Issue #1191: the fixture deployment runs no fleet chat, so its page's shot reads a canned chat service for the
     // operator (the viewer's page is refused before any read).
     const CHAT_SHOT = { ...deps, fleetChat: chatService() };
@@ -763,11 +785,15 @@ async function renderInChild() {
     };
     // Issue #1363: a roadmap item's page reads its work record too (`fleet.work`, as serve hands it), which no other shot here
     // is given, so theirs stay as they were drawn.
+    // Issue #1361: and what the pages that change the fleet read.
+    const CHANGE_SHOT = { ...MACHINE_SHOT, consoleVersion: "5.9.0", fleetChanges: fleetChanges({ leaving: bound(), upgrade: upgradeRead(upgradeRecord()), valkey: valkeyAt({ listen: "10.0.0.5" }) }) };
     const ITEM_SHOT = { ...deps, work: reader.work };
+    // Issue #1416: no proxy refuses anything here, so Network's shot reads the card's own rows, for who asks.
+    const NETWORK_SHOT = { ...deps, fleet: { ...deps.fleet, refusedHosts: (await import("./network-goldens.mjs")).networkReads().refusedHosts } };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.
@@ -779,11 +805,11 @@ async function renderInChild() {
       // Issue #1359: Watch's shots read the file forms of the fixture's watch rules (`WATCH_FILE`), for an operator, as the page reads its own.
       const watchForms = (role, read) => (["watch", "watch-board"].includes(name) && role === "operator" && read?.fileForms ? { ...read, fileForms: readFileFormEntries({ triggersPath: "/fixture/watch-triggers.json", fs: { readFileSync: () => JSON.stringify(WATCH_FILE) } }) } : read);
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, name === "network" ? await P.loadPageData(name, parsed.query, NETWORK_SHOT, { role }) : ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: name === "network" ? await P.loadPageData(name, parsed.query, NETWORK_SHOT, { role: "operator", readOnly: true }) : ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.
@@ -956,8 +982,20 @@ export function assertStructure(key, html) {
   }
 }
 
+/**
+ * No page shows a value it did not have (issue #1361): a missing field drawn as "undefined", a sum of nothing as "NaN", an object as
+ * "[object Object]", or "null", which only a file's own JSON and the schema's sentence about it may say. Attributes count: a title is read too (only a
+ * title, a label or an alt for "null", which a form's own field may send).
+ */
+export function assertValuesSaid(key, html) {
+  const page = html.replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/&quot;: null\b/g, " ").replaceAll("; null for none yet", " ").replace(/ (?!title|aria-label|alt)[a-z-]+="null"/g, " ");
+  const found = /[^<>]{0,60}(?:\b(?:undefined|NaN|null|Infinity)\b|\[object )[^<>]{0,40}/.exec(page);
+  assert.equal(found?.[0], undefined, `${key} shows a value it does not have`);
+}
+
 /** The properties every rendered page holds, whatever it shows. */
 export function assertClean(key, html) {
+  assertValuesSaid(key, html);
   assert.ok(!CONTROL_RE.test(html), `${key} carries no control byte`);
   const terminalPaths = /<aside data-sandbox-(?:command|target)>[\s\S]*?<\/aside>/g;
   if (/<aside data-sandbox-(?:command|target)>/.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="(?:run|host|sandboxes)"/.test(html), `${key}: absolute terminal paths belong only to declared operator command/configuration regions`);
@@ -980,7 +1018,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

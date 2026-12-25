@@ -42,11 +42,11 @@ test("all adapter and credential exceptional states have truthful text and a gly
 
 test("Models shows observed percentages and resets, preserves exhaustion on stale status, and never substitutes zero for unknown", () => {
   const doc = draw("models", consoleSubscriptionFixture(NOW));
-  for (const fact of ["100% used", "42% used", "Quota exhausted", "Fresh, observed", "Waiting until 2026-10-31 12:30 UTC", "deployment dollar windows still apply"]) assert.ok(text(doc).includes(fact), fact);
+  for (const fact of ["100% / 100%", "42% / 100%", "Quota exhausted", "Fresh, observed", "Waiting until 2026-10-31 12:30 UTC", "the dollar caps still apply"]) assert.ok(text(doc).includes(fact), fact);
   const stale = draw("models", consoleSubscriptionFixture(NOW, v => { v.connections[0].quota.observedAt = NOW - 600_000; }));
   assert.match(stale, /Exhaustion retained/); assert.match(stale, /Stale or freshness unknown/); assert.doesNotMatch(stale, /Quota observed available/);
   const unknown = draw("models", consoleSubscriptionFixture(NOW, v => { v.connections[0].quota = null; }));
-  assert.match(unknown, /Usage unknown/); assert.match(unknown, /Reset unknown/); assert.doesNotMatch(unknown, /0% used|Quota observed available/);
+  assert.match(unknown, /usage unknown/); assert.match(unknown, /Reset unknown/); assert.doesNotMatch(unknown, /meterrow|Quota observed available/);
   const trial = draw("models", consoleSubscriptionFixture(NOW, v => { Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false }); }));
   assert.match(trial, /Exhausted; reset unknown/); assert.match(text(trial), /pi-dispatch auth trial claude-work/);
   assert.match(trial, /does not clear account exhaustion or start a job here/);
@@ -123,7 +123,7 @@ test("agent Connections renders safely from the actual page projection instead o
 test("over-cap usage remains visible, granted trials are not offered again, and paid overage uses a per-job USD bound", () => {
   const value = consoleSubscriptionFixture(NOW, v => { const row = v.connections[0]; row.quota.windows[0].usedPercent = 101; row.quota.blockedUnknownReset = true; row.quota.trialAvailable = true; row.extraUsageCreditMicros = 250000; });
   const doc = text(draw("models", value));
-  assert.ok(doc.includes("101% used")); assert.ok(doc.includes("One quota trial is already authorized")); assert.ok(doc.includes("One trial is authorized; other pickup gates still apply"));
+  assert.ok(doc.includes("101% / 100%")); assert.ok(doc.includes("One quota trial is already authorized")); assert.ok(doc.includes("One trial is authorized; other pickup gates still apply"));
   assert.ok(!doc.includes("pi-dispatch auth trial")); assert.ok(doc.includes("0.25 USD per job: any call may be billed, so every call counts against the job cap, which may not exceed this, and the deployment dollar windows"));
   assert.ok(!doc.includes("0.25 provider credits"));
 });
@@ -153,8 +153,8 @@ test("access-token expiry does not invent a sign-in refusal when the host may re
 test("monitoring focus changes observed account rows but never hides excluded exhausted, scoped or other evidence", () => {
   const focused = consoleSubscriptionFixture(NOW, v => { v.connections[0].quotaWindows = ["five-hour"]; });
   const first = text(draw("models", focused));
-  assert.ok(first.includes("100% used"));
-  assert.ok(!first.includes("42% used") && !first.includes("Seven-day account window"), "the available weekly row is excluded from a five-hour focus");
+  assert.ok(first.includes("100% / 100%"));
+  assert.ok(!first.includes("42% / 100%") && !first.includes("Seven-day account window"), "the available weekly row is excluded from a five-hour focus");
   const unknownWeek = consoleSubscriptionFixture(NOW, v => { v.connections[0].quotaWindows = ["five-hour"]; Object.assign(v.connections[0].quota.windows[1], { state: "unknown", usedPercent: null }); });
   assert.ok(!text(draw("models", unknownWeek)).includes("Seven-day account window"), "unknown unselected account rows follow the focus too");
   const exhausted = consoleSubscriptionFixture(NOW, v => {
@@ -165,7 +165,7 @@ test("monitoring focus changes observed account rows but never hides excluded ex
   });
   for (const role of ["operator", "viewer", "agent"]) {
     const doc = text(draw("models", role === "agent" ? subscriptionAuthForAgent(exhausted) : exhausted, { role }));
-    assert.ok(doc.includes("Seven-day account window") && doc.includes("100% used"));
+    assert.ok(doc.includes("Seven-day account window") && doc.includes("100% / 100%"));
     assert.ok(doc.includes("Required exhaustion evidence outside the monitoring focus"));
     assert.ok(doc.includes("Waiting until 2026-11-07 12:00 UTC"), "the aggregate pickup remains blocked through the weekly reset");
   }
@@ -174,10 +174,10 @@ test("monitoring focus changes observed account rows but never hides excluded ex
     v.connections[0].quota.windows.push({ id: "scoped-week", window: "seven-day", scope: "scoped", state: "available", usedPercent: 31, resetAt: null }, { id: "other", window: "other", scope: "account", state: "unknown", usedPercent: null, resetAt: null });
   });
   const more = text(draw("models", extra));
-  assert.ok(more.includes("None selected") && more.includes("31% used") && more.includes("Other account window"));
-  assert.ok(!more.includes("42% used")); assert.ok(more.includes("100% used"));
+  assert.ok(more.includes("None selected") && more.includes("31% / 100%") && more.includes("Other account window"));
+  assert.ok(!more.includes("42% / 100%")); assert.ok(more.includes("100% / 100%"));
   const unknown = text(draw("models", consoleSubscriptionFixture(NOW, v => { delete v.connections[0].quotaWindows; })));
-  assert.ok(unknown.includes("Not published; all windows shown") && unknown.includes("42% used"));
+  assert.ok(unknown.includes("Not published; all windows shown") && unknown.includes("42% / 100%"));
 });
 
 test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's buttons, this console's own browser sign-in, or why it is done on the host, the commands folded every time", () => {
@@ -295,12 +295,12 @@ test("issue #1397: a Google AI Ultra connection shows the plan's monthly allowan
   assert.deepEqual(waiting.connections[0].quota.windows.map(w => [w.window, w.state, w.resetAt]), [["monthly", "exhausted", reset]]);
   for (const role of ["operator", "viewer", "agent"]) {
     const doc = words(draw("models", role === "agent" ? subscriptionAuthForAgent(waiting) : waiting, { role }));
-    assert.ok(doc.includes("The plan's monthly allowance") && doc.includes("Resets 2026-11-12 12:00 UTC") && doc.includes("Observed exhausted."), role);
+    assert.ok(doc.includes("The plan's monthly allowance") && doc.includes("Resets 2026-11-12 12:00 UTC. Observed exhausted."), role);
     assert.ok(doc.includes("Waiting until 2026-11-12 12:00 UTC"), role);
     assert.ok(!doc.includes("Five-hour") && !doc.includes("Seven-day") && !doc.includes("Other account window"), role);
   }
   // With no reset: the six-hour retest, in the words every provider refusal has.
   const retest = words(draw("models", google({ version: 2, observedAt: NOW - 10_000, fresh: true, state: "exhausted", until: null, blockedUnknownReset: true, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null, windows: [monthly(null)], extraUsage: { enabled: null } })));
-  assert.match(retest, /The plan's monthly allowance Usage unknown\. Reset unknown\. Observed exhausted\./);
+  assert.match(retest, /The plan's monthly allowance : usage unknown\. Reset unknown\. Observed exhausted\./);
   assert.match(retest, /One job retests the connection from 2026-10-31 18:00 UTC/);
 });

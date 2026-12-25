@@ -298,6 +298,7 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REQUEST_QUESTIONS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env beside PI_REQUEST_FIELDS.
 	"PI_REQUEST_SETTLED",
+	"PI_REQUEST_EGRESS",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
 	"PI_APPROVAL_DECISION",

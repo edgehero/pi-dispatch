@@ -57,12 +57,11 @@ REPLACED_BY = {
     "ResidentsCompact": ("WorkAutomations", "always on"), "ResidentDetail": ("WorkResident", "the whole page"), "ResidentPage": ("WorkResident", "its page"),
     "ResidentPageStates": ("WorkResident", "its status line"), "ResidentPageFlow": ("WorkResident", "its page and inbox"), "StarterGallery": ("WorkAutomations", "Starters, Applied here, From a folder or GitHub"),
     "StarterApply": ("WorkAutomations", "a starter's own page"),
-    # Fleet
-    "FleetScreen": ("WorkJobs", "jobs, queues, schedules; machines on WorkFleet"), "FleetPartPaused": ("WorkJobs", "part paused"), "FleetViewer": ("WorkFleet", "as a viewer"),
-    "HostDetail": ("WorkHost", "the whole page"), "VenueDetail": ("WorkHost", "where jobs run here"),
-    # Spend
-    "SpendScreen": ("WorkSpend", "the whole page"), "SpendBudgetSplit": ("WorkSpendViews", "Budget split"), "SpendCapacity": ("WorkSpendViews", "Capacity"),
-    "SpendBreakdown": ("WorkSpendViews", "Breakdown"), "TopologyScreen": ("WorkFlowsMap", "the whole page"), "ModelsScreen": ("WorkModels", "the whole page"),
+    # Fleet, a machine and Spend: built by #1361, which deleted the cards; where each went stays said here
+    "FleetScreen": ("WorkJobs", "jobs, queues, schedules; machines on WorkFleet, venues on WorkVenues"), "FleetPartPaused": ("WorkJobs", "part paused"), "FleetViewer": ("WorkFleet", "as a viewer"),
+    "HostDetail": ("WorkHost", "the whole page; its cap, retiring and versions on WorkHostSettings, its storage on WorkDisk"), "VenueDetail": ("WorkVenues", "the whole page"),
+    "SpendScreen": ("WorkSpend", "the whole page; every state on WorkSpendDetail"), "SpendBudgetSplit": ("WorkSpendViews", "Budget split; its own page on WorkSpendSplit"), "SpendCapacity": ("WorkSpendViews", "Capacity; its own page on WorkSpendCapacity"),
+    "SpendBreakdown": ("WorkSpendViews", "Breakdown; its own page on WorkSpendBreakdown"), "TopologyScreen": ("WorkFlowsMap", "the whole page"), "ModelsScreen": ("WorkModels", "the whole page; its changes on WorkModelsEdit"),
     "ModelPoolChecks": ("WorkModelsEdit", "Random pools"),
     # Settings
     "ConfigScreen": ("WorkSettingsEdit", "the whole page"), "ConnectionsScreen": ("WorkConnectionsEdit", "the whole page"), "SecretsScreen": ("WorkSecurity", "Secrets"),

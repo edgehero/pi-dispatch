@@ -492,6 +492,8 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   else if (name === "project-roadmap-item") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1363: an update is a page of its project's roadmap, named by when it ran (the WorkRoadmapRun card's "06:00 update").
   else if (name === "project-roadmap-update") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
+  // Issue #1361: retiring a machine is a page of that machine.
+  else if (name === "host-retire") parts.push(html`<a href="${ui.pageHref(PAGES, "host", { name: query?.name }) ?? PAGES.fleet.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
   // Issue #1240: a project's councils are a page of it, and one council a page under them, by the request it judged.
   else if (name === "council") {
     parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`);
@@ -500,6 +502,9 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   } else if (name === "projects-lists" && String(heading) !== PAGES[name].title) {
     // Issue #1363: a list drawn whole is a page under Lists, as the WorkLists card's crumbs say it: "Projects / Lists / Launch".
     parts.push(html`<a href="${PAGES[name].path}">${PAGES[name].title}</a>`, html`<span aria-current="page">${heading}</span>`);
+  } else if (name === "models-edit") {
+    // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEdit card's crumbs say it.
+    parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);
   } else if (name === "task-new" && query?.goal === true) {
     // Issue #1310: a goal is New task's second tab, as the WorkGoal card's crumbs say it.
     parts.push(html`<a href="${PAGES["task-new"].path}">${PAGES["task-new"].title}</a>`, html`<span aria-current="page">A goal</span>`);
@@ -602,7 +607,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const liveHtml = meta.live ? html`<span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span>` : null;
   // A kept file's page goes back to whose it is (issue #1192), the one way back the crumbs do not draw.
   const back = name === "artifact" ? artifactBack(ctx?.query, ctx?.data?.artifactEntry) : null;
-  const heading = title ?? (name === "run" && typeof ctx?.query?.id === "string" && ctx.query.id !== "" ? html`${ctx.query.id}` : ["host", "venue", "resident"].includes(name) && typeof ctx?.query?.name === "string" ? html`${ctx.query.name}` : meta.title);
+  const heading = title ?? (name === "run" && typeof ctx?.query?.id === "string" && ctx.query.id !== "" ? html`${ctx.query.id}` : ["host", "host-settings", "host-retire", "resident"].includes(name) && typeof ctx?.query?.name === "string" ? html`${ctx.query.name}` : meta.title);
   const reload = mayOpen(name, role) ? selfHref(name, ctx?.query) : null;
   const drawn = !meta.live && reload !== null ? drawnHtml(ctx?.data?.now, reload, end) : end;
   const readOnly = Boolean(ctx?.readOnly);
@@ -621,7 +626,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const dockMode = chatOn ? ctx.fleetChat.dock ?? "open" : null;
   const askTop = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
   const askSide = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat", side: true }) : null;
-  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "venue", "resident", "artifact", "project"].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
+  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "host-settings", "host-retire", "resident", "artifact", "project"].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
   const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;

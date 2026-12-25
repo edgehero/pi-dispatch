@@ -10,6 +10,7 @@ import { parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { makeAnswerDraftStore, answerStandingSource, answerRuleConfigDigest, answerApiRoot } from "@edgehero/pi-dispatch/answerer";
 import { planAnswerDraftDrop } from "./answerer-actions.mjs";
+import { LOG_RETENTION_DAYS_DEFAULT, logRetentionDaysOf } from "@edgehero/pi-dispatch/retention";
 import { boundedClient, CONFIRM_READ_TIMEOUT_MS, refusedByValkey, unconfirmedWrite, valkeyRead, within } from "./job-actions.mjs";
 import { writeTracking } from "./read-model.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
@@ -70,7 +71,7 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
       try { redis.disconnect?.(); } catch { /* already closed */ }
     };
     const tracked = tracking ? writeTracking(redis) : null;
-    const work = Promise.resolve().then(() => fn(withLooks(storeFn({ redis: tracked ? tracked.redis : redis, now, retentionDays: Number(env.PI_LOG_RETENTION_DAYS ?? 30), ...(storeMs === null ? {} : { timeoutMs: storeMs }) }), looksFn({ redis: tracked ? tracked.redis : redis, now })), tracked));
+    const work = Promise.resolve().then(() => fn(withLooks(storeFn({ redis: tracked ? tracked.redis : redis, now, retentionDays: logRetentionDaysOf(env.PI_LOG_RETENTION_DAYS) ?? LOG_RETENTION_DAYS_DEFAULT, ...(storeMs === null ? {} : { timeoutMs: storeMs }) }), looksFn({ redis: tracked ? tracked.redis : redis, now })), tracked));
     if (!timed) {
       try { return await work; }
       finally { release(); }

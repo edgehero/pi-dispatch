@@ -1214,7 +1214,7 @@ test("signing everyone out refuses a held browser whose record cannot be read, n
   const { preview, confirm } = await act(c, ops, "sessions-end-all", {}, "rob.operator");
   assert.match(preview.json().summary.join(" "), new RegExp(`1 remembered browser cannot be read now \\(${id}\\)`));
   assert.equal(confirm.status, 409, confirm.text);
-  assert.match(confirm.json().error, new RegExp(`1 remembered browser could not be read \\(${id}\\).*pi-dispatch-console sessions end-all on the host`));
+  assert.match(confirm.json().error, new RegExp(`1 remembered browser could not be read \\(${id}\\).*pi-dispatch-console sessions end-all on the machine`));
   fs.writeFileSync(path, bytes, { mode: 0o600 });
   assert.equal((await whoami(c, cookie)).status, 401, "refused in this process once the record reads again");
 });

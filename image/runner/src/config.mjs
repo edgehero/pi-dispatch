@@ -118,6 +118,7 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1568: whether await_human_input refuses a question a person settled on this item, unless the call says what changed,
 		// which only a worker that reads `changed` writes beside PI_REQUEST_FIELDS. `false` keeps the tool byte for byte what it was.
 		requestSettled: parseRequestSettled(env, "PI_REQUEST_SETTLED", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		requestEgress: parseRequestEgress(env, "PI_REQUEST_EGRESS", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -405,6 +406,16 @@ function parseRequestSettled(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to refuse what is settled, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads what changed since an answer reads a question's request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_EGRESS: the worker's own per-job input (issue #1416), "1" or absent. A runner offers `egressHosts` only then:
+// a worker of an earlier release refuses a request with a key it does not know. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestEgress(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer hosts to ask for, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads the hosts a question asks for reads a question's request fields too`);
 	return true;
 }
 

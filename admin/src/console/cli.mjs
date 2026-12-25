@@ -62,6 +62,7 @@ import { makePinsService } from "../pins-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
+import { metricsFileState } from "../metrics-file.mjs";
 import { fleetChatState, makeChatService, readOperateSkill } from "../chat-service.mjs";
 
 export const USAGE = `usage: pi-dispatch-console <command> [--deployment <dir>]
@@ -150,13 +151,19 @@ export async function loadModules() {
   const eventCheck = await import("./panels/event-check.mjs");
   // Issue #1361: the fleet upgrade this console drives, and a gone machine it retires itself.
   const fleetUpgrade = await import("../fleet-upgrade.mjs");
+  const machineRead = await import("./machine-read.mjs");
   const goneMachines = await import("../gone-machines.mjs");
   // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
   const projectViewPages = await import("./project-view-page.mjs");
   const chatProposedView = await import("./chat-proposed-view.mjs");
   // Issue #1363: what the Projects list and a project's Overview read of every project at once.
   const [projectOutcomes, projectOverviewReads] = await Promise.all([import("../project-outcomes.mjs"), import("../project-overview-reads.mjs")]);
-  return { fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOutcomes, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  const fleetChangesRead = await import("./fleet-changes-read.mjs");
+  // Issue #1361: a spend counter that was lost, raised from the machines' own runs.
+  const counterRestore = await import("../counter-restore.mjs");
+  const portfolioManager = await import("../portfolio-manager.mjs");
+  const modelChecksFile = await import("../model-checks-file.mjs");
+  return { machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOutcomes, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -198,6 +205,8 @@ const READS_COMMAND_TIMEOUT_MS = 5_000;
  */
 export const SCHEDULE_ZONES_TIMEOUT_MS = 2_000;
 export const HOST_CAPACITY_TIMEOUT_MS = 2_000;
+/** Issue #1308: the most the outcomes' read may take of a page: a fold of the whole history, as the spend's is. */
+export const OUTCOMES_READ_MS = 2_500;
 
 /**
  * `reading`'s answer, or `late()` once `ms` have passed without it: the wait ends, the read goes on (a cached read's
@@ -248,12 +257,13 @@ function floorOfFailed({ failed, failedMs }) {
  * path permission. An operator's reasons and full paths must never reach a viewer's request. Project ids are
  * user-selected, so the cache drops its oldest entry past 128 keys. What else `opts` carries (a page's `within`)
  * reaches `fn` and is no part of the key: an assembly a load started under its deadline is shared with the loads that
- * follow inside its window.
+ * follow inside its window. `clear()` drops every answer, one still on its way too (issue #1361): what was read before a
+ * write says the state before it, so the next load reads again.
  */
 export function cachedPerWindow(fn, { now = () => Date.now(), ttlMs = INSIGHTS_CACHE_MS, failed = null, failedMs } = {}) {
   const held = new Map();
   const floor = floorOfFailed({ failed, failedMs });
-  return (window, opts) => {
+  const read = (window, opts) => {
     const fullPaths = opts?.fullPaths === true;
     const key = JSON.stringify([String(window), opts?.view ?? "spend", opts?.project ?? null, opts?.role === "operator" ? "operator" : opts?.role === "agent" ? "agent" : "viewer", fullPaths]);
     const t = now();
@@ -270,6 +280,8 @@ export function cachedPerWindow(fn, { now = () => Date.now(), ttlMs = INSIGHTS_C
     });
     return promise;
   };
+  read.clear = () => held.clear();
+  return read;
 }
 
 /**
@@ -875,6 +887,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const restartRequested = new Promise((resolve) => { restartAsked = resolve; });
     // env-internal PI_SERVICE_MANAGED: the shipped console unit sets it to say a service manager runs this process and
     // starts it again after exit 75; never a deployment key, so a console a person started by hand refuses a restart.
+    const processStartedAt = Date.now() - Math.round(process.uptime() * 1000);
     const consoleRestart = { managed: () => { const env = io.env ?? process.env; return env.PI_SERVICE_MANAGED === "1"; }, schedule: () => { const t = setTimeout(() => restartAsked(true), CONSOLE_RESTART_DELAY_MS); t.unref?.(); return true; } };
     m.connection?.useValkeyContext?.(() => m.readModel.panelValkeyContext({ env: shellEnv, pointerDir: config.dir, owned: [], fs, uid }));
     // The Valkey copy of the audit log (`console:audit`, INT-CONSOLE-AUDIT-LOG) is a view for a console elsewhere, never
@@ -913,6 +926,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
 
     // The read side (issue #641): one fleet reader for every page, stream and /api/state, held for serve's life.
     const side = readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
+    // Issue #1361: the machines that are gone, for their page and their button: none without a Valkey client.
+    const makeGone = () => (redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now, valkeyAt: () => m.fleetChangesRead.valkeyAtOf({ readEnv: readHostEnv, self: () => m.readModel.doctorSelfName?.(side.env) ?? null }) }) : null);
     if (side.notice) io.err(`pi-dispatch-console: ${side.notice}`);
     // Read-only (the console never writes through its reader) and at most CONSOLE_ACTIVE_LIMIT active rows per
     // snapshot: a browser is told "and N more", never handed the whole active list. The TUI keeps the defaults.
@@ -943,7 +958,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       if (read.unreadable || read.untrusted) throw new Error("the deployment's .env cannot be read");
       return { env: read.env, unread: [...read.unread.map((row) => row.key), ...read.hazardSkipped], hazardLine: read.shellRunsLine ?? (read.hazardSkipped.length > 0 ? read.hazard?.line ?? null : null) };
     };
-    fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, probeEnvFn: () => readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }).env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
+    // Whether outcomes are followed here is the worker's line in this `.env`, which Models' own form changes (issue #1361): read again
+    // for each page, so the one after a Confirm says what now holds. A value this shell exports stands, as at start.
+    const outcomesEnv = (env = shellEnv) => {
+      if (env.PI_OUTCOMES !== undefined) return side.env;
+      try { return { ...side.env, PI_OUTCOMES: readHostEnv(["PI_OUTCOMES"]).env.PI_OUTCOMES }; } catch { return side.env; }
+    };
+    fleet = m.readModel.createFleetReader({ ...side.paths, deploymentDir: config.dir }, { dollarEnvFn: () => side.env, probeEnvFn: () => readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }).env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
     // either declined a changed password. Every page
@@ -979,11 +1000,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // caller with none (undefined) has the view read its own (issue #962). `within` is a page load's deadline (issue
     // #988), which this view and the ones below pass to their own bounded reads; a caller with none (a tool, an
     // action) leaves each read the bound it has.
-    const modelsView = m.modelsView ? (snapshot, { within, files = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: side.env, deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within }) : null;
+    const modelsView = m.modelsView ? (snapshot, { within, files = null, comparisonDays = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: outcomesEnv(), deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within, comparisonDays }) : null;
     const modelRoles = m.modelRolePlans?.createModelRoleActions({
       paths: side.paths, env: side.env, fs, now,
       checkModelsKnown: m.modelCatalog?.checkModelsKnown,
       canarySample: async ({ role, candidate, flow }) => (await modelsView?.())?.canaries?.find((sample) => sample.role === role && sample.candidate === candidate && sample.flow === flow) ?? null,
+      // Issue #1313: the advice an edit was opened from, compared again from what is stored now.
+      comparisonAdvice: async ({ days, digest }) => (await modelsView?.(undefined, { comparisonDays: days }))?.comparison?.advice?.find((advice) => advice.digest === digest) ?? null,
       // Issue #1145: the jobs in line the edit refuses, off the reader's waiting jobs, as the trigger edit preview reads its own.
       readRoleSkew: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
     });
@@ -993,8 +1016,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupEnabled = config.hostSetup && setupPlatform && !config.readOnly && typeof setupEntry?.entry === "string";
     const setupReason = !config.hostSetup ? "host-setup-disabled" : !setupPlatform ? "unsupported" : config.readOnly ? "read-only" : setupEntry?.refusal ?? null;
     if (setupEnabled) setupBroker = m.setupHostClient.makeSetupBroker({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv });
-    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for.
-    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
+    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for. How it
+    // ended stands on the machine's Settings too, beside the address.
+    let valkeyFinished = null;
+    void setupBroker?.finish?.().then((word) => { valkeyFinished = word; if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
     let setupBackends = null;
     const setupProvider = () => setupProviderOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     if (config.hostSetup && typeof m.serviceEnv?.deploymentServiceEnv === "function") {
@@ -1013,6 +1038,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       broker: setupBroker, enabled: setupEnabled, reason: setupReason, entryLoose: setupReason === "unsafe-entry" ? setupEntry?.loose ?? null : null, tokensPath: config.tokensPath, deployment: config.dir,
       provider: setupProvider, sessions, readTokens, now, fs, ...(privateInputs ? { privateInputs } : {}),
       operations: setupOperations,
+      readPausedClose: async () => (await import("./paused-close.mjs")).pausedCloseOf({ a: actionDeps }, m.readModel.doctorSelfName?.(side.env) ?? null),
       readExposure: makeSetupExposureReader({
         initial: side,
         keys: [...(m.readModel.PANEL_SERVICE_KEYS ?? []), ...RESERVE_ENV_KEYS],
@@ -1027,6 +1053,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       queueFor: (host) => fleet.hostRequestsQueue(host),
       // A read that was not whole and does not hold the host is unread, never absent (`rowOfRead`).
       readRow: async (host) => m.hostRequestsClient.rowOfRead(await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), host),
+      // Issue #1422: a machine's own disk record, for whether it holds its jobs back now. No client reads nothing, which is not known.
+      readDisk: async (host) => { if (!redis) throw new Error("no client"); return (await import("@edgehero/pi-dispatch/disk-doctor")).readDiskRecord(redis, host); },
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
       child: setup ? { granted: () => setup.granted?.() === true, operations: () => setupOperations } : null,
       now,
@@ -1046,6 +1074,15 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // this host's scan that could not list the run files, a side of the fleet's records not read (a mirror cut at its
     // bound is no failure, and is kept), and the hosts' doctor runs not read.
     const failedMs = m.readModel.FAILED_READ_KEEP_MS;
+    // Issue #1308: the one report by its days, what it is narrowed to and whether this machine follows its runs, so the page after a
+    // Confirm of that setting reads again. The automations' names are of the same read, every Confirm drops it (`forgetInsights`), and so
+    // does a triggers file changed by hand (`triggersStamp`): a page draws an automation's name from the file as it is.
+    // One that could not be read is kept the floor.
+    const triggersStamp = () => { try { const st = fs.statSync(side.paths.triggersPath); return `${st.ino}:${st.size}:${st.mtimeMs}`; } catch { return null; } };
+    const outcomesOf = cachedPerWindow((asked, { env, within }) => {
+      const [windowDays, filters] = JSON.parse(asked);
+      return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
+    }, { now, failed: ({ report }) => report === null || report.state === "unavailable", failedMs });
     const triggerHistory = cachedFor(() => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !Array.isArray(got), failedMs });
     // The fleet's records and not this host's: a canary runs on whichever host took the job, and Adopt's gate reads its record.
     const updatesHistory = cachedFor(() => m.readModel.scanFleetRunRecords({ redis, logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unread === true, failedMs });
@@ -1107,14 +1144,21 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       answerer,
       knowledge,
       modelsView,
+      // Issue #1361: the file of what doctor asks about models, for Models > Change.
+      modelChecks: () => m.modelChecksFile?.readModelChecks({ dir: config.dir, fs }),
       // Issue #849: the grant alone, for the overview, fleet and host pages (`data.setupGranted`), without the provider and allowlist reads `setup` makes.
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
-      // Issue #1361, for the machine's page and Fleet: a machine's last requests, the worker's log a person read, and the fleet's upgrade.
-      hostRequestsOf: async (host) => (await hostRequests?.requests?.(host)) ?? { unreachable: true },
-      serviceLog: (host) => hostRequests?.serviceLog?.(host) ?? null,
-      fleetUpgrade: async () => { try { return fleetUpgrade ? await fleetUpgrade.read() : null; } catch { return { unreachable: true }; } },
+      // Issue #1361: what a machine's own page and its Settings read beside the snapshot.
+      machine: m.machineRead?.makeMachineReads({
+        redis, hostRequests, paths: { ...side.paths, jobsDir: side.env?.PI_JOBS_DIR || null }, dir: config.dir, version: ownVersion, startedAt: processStartedAt,
+        self: () => m.readModel.doctorSelfName?.(side.env) ?? null, readEnv: readHostEnv, managed: consoleRestart.managed, hostSetup: () => setup?.granted?.() === true, finished: () => valkeyFinished,
+      }) ?? null,
+      // Issue #1361: what the pages that change the fleet itself read: who leaves or is renamed, what is bound, the upgrade.
+      fleetChanges: m.fleetChangesRead?.makeFleetChangeReads({
+        redis, gone: makeGone(), upgrade: () => fleetUpgrade, self: () => m.readModel.doctorSelfName?.(side.env) ?? null, readEnv: readHostEnv, hostSetup: () => setup?.granted?.() === true, finished: () => valkeyFinished, now,
+      }) ?? null,
       // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
       elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],
       // PR 8: this console's release, the default target of a host's Upgrade.
@@ -1254,13 +1298,27 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       folderTasks: fleet.folderTasks,
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
+      // Issue #1308: what the runs of some days delivered, and what the triggers file called each automation at that read.
+      outcomes: async ({ days, filters = {}, within } = {}) => {
+        const env = outcomesEnv();
+        return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within });
+      },
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
       zeroTouchRuns: zeroTouch ? (query) => zeroTouch.runs(query) : undefined,
       // An assembly with a part not read, or one a page's deadline cut (`partsUnread`, issue #1073), is kept the floor.
-      insights: cachedPerWindow((window, opts) => (m.insights.assembleInsightsView ?? m.insights.assembleInsights)(side.paths, window, { ...opts, pricing, nowMs: now(), envFn: () => side.env }), { now, failed: (got) => got?.partsUnread === true, failedMs }),
+      insights: cachedPerWindow((window, opts) => (m.insights.assembleInsightsView ?? m.insights.assembleInsights)(side.paths, window, {
+        ...opts, pricing, nowMs: now(), envFn: () => side.env,
+        // Issue #1361: every machine's runs and what they delivered, not this one's files alone.
+        reads: {
+          records: ({ sinceMs, timeoutMs }) => m.readModel.readFleetRecords({ url: side.paths.valkeyUrl, env: side.env, sinceMs, now, fs, ...(timeoutMs ? { timeoutMs } : {}) }),
+          delivered: ({ timeoutMs }) => m.readModel.readDelivered({ url: side.paths.valkeyUrl, env: outcomesEnv(), now, fs, ...(timeoutMs ? { timeoutMs } : {}) }),
+        },
+      }), { now, failed: (got) => got?.partsUnread === true, failedMs }),
+      // Issue #1312: whether this machine writes the metrics file, off its own disk.
+      metricsFile: () => metricsFileState({ dir: config.dir, env: side.env, fs, now }),
       // The what-if (REQ-COST-ANALYTICS): one shared record scan at the scan's 92-day ceiling per 30 s, the answers
       // bounded and cached per (model, flow, scan window) (`whatif.mjs`).
       ...(m.whatif ? { whatIf: m.whatif.makeWhatIfReader({ pricing, scan: () => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, nowMs: now(), fs }), subscriptions: () => m.readModel.readSubscriptions({ subscriptionsPath: side.paths.subscriptionsPath, fs })?.subscriptions ?? [], now }), pricedModels: memoOnce(() => m.whatif.pricedModelIds(pricing)) } : {}),
@@ -1320,6 +1378,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // kept on disk beside the tokens file so a restart forgets none (`seal-pins.mjs`, `INT-HOST-SEAL-KEY`).
     const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
     actionDeps = {
+      // Issue #1361: what the Spend pages, the split and the capacity read said before a change made here (`appliedBy`), and what
+      // Outcomes, Runs and an automation's page did: a row of the triggers file may be another automation's now, or have a new name.
+      forgetInsights: () => { pageDeps.insights.clear(); outcomesOf.clear(); },
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that
       // read as "nothing was changed". `readDesired` is the confirm's own look, one command under one bound: the whole read
@@ -1430,8 +1491,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const got = consoleConfig({ env: next, dir: config.dir, platform: io.platform ?? process.platform, tokensFilePath: m.tokens.tokensFilePath });
         return got?.refusal ? "with this console's other settings it would not start" : null;
       },
-      // Issue #1361: the machines that are gone, and the fleet upgrade with its driver: none without a Valkey client.
-      goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null,
+      // Issue #1361: the machines that are gone, and the fleet upgrade with its driver.
+      goneMachines: makeGone(),
+      counterRestore: redis && hostRequests && m.counterRestore ? m.counterRestore.makeCounterRestore({
+        rm: m.readModel, paths: side.paths, env: side.env, hostRequests, now, triggersPath: side.paths.triggersPath, fs,
+      }) : null,
+      portfolioManager: redis && m.portfolioManager ? m.portfolioManager.makePortfolioManager({ rm: m.readModel, plans: m.writePlans, paths: side.paths, env: side.env, fs, now }) : null,
       fleetUpgrade: fleetUpgrade = redis && hostRequests && m.fleetUpgrade ? m.fleetUpgrade.makeFleetUpgradeService({
         redis, fleet, hostRequests, paths: side.paths, dir: config.dir, version: ownVersion, consoleRestart, readOnly: Boolean(config.readOnly), fs, now, log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
         self: () => m.readModel.doctorSelfName?.(side.env) ?? null,

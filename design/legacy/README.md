@@ -35,16 +35,16 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | FleetChatStates | WorkAssistantPage | its states, What it never does, Who may use it |
 | FleetPartPaused | WorkJobs | part paused |
 | FleetPhone | none | the phone is not designed now (#1352) |
-| FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet |
+| FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet, venues on WorkVenues |
 | FleetViewer | WorkFleet | as a viewer |
 | ForkRun | WorkRunActions | Fork |
-| HostDetail | WorkHost | the whole page |
+| HostDetail | WorkHost | the whole page; its cap, retiring and versions on WorkHostSettings, its storage on WorkDisk |
 | JourneyAnswer | WorkTask | answering a question |
 | JourneyFailure | WorkRunLive | could not start, and recovering |
 | JourneySetup | WorkFirstRun | three steps |
 | LoadedStates | WorkRun | What it loaded |
 | ModelPoolChecks | WorkModelsEdit | Random pools |
-| ModelsScreen | WorkModels | the whole page |
+| ModelsScreen | WorkModels | the whole page; its changes on WorkModelsEdit |
 | ParkedAnswerer | WorkTask | pi's suggestion and the answer rule |
 | ParkedDraftPhone | none | the phone is not designed now (#1352) |
 | ParkedDraftViewer | WorkTask | as a viewer |
@@ -96,11 +96,11 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | SetupReady | WorkFirstRun | step 3 |
 | SetupScreen | WorkSetup | the whole page |
 | SignIn | WorkSignIn | the whole page |
-| SpendBreakdown | WorkSpendViews | Breakdown |
-| SpendBudgetSplit | WorkSpendViews | Budget split |
-| SpendCapacity | WorkSpendViews | Capacity |
+| SpendBreakdown | WorkSpendViews | Breakdown; its own page on WorkSpendBreakdown |
+| SpendBudgetSplit | WorkSpendViews | Budget split; its own page on WorkSpendSplit |
+| SpendCapacity | WorkSpendViews | Capacity; its own page on WorkSpendCapacity |
 | SpendPhone | none | the phone is not designed now (#1352) |
-| SpendScreen | WorkSpend | the whole page |
+| SpendScreen | WorkSpend | the whole page; every state on WorkSpendDetail |
 | StarterApply | WorkAutomations | a starter's own page |
 | StarterGallery | WorkAutomations | Starters, Applied here, From a folder or GitHub |
 | TopologyScreen | WorkFlowsMap | the whole page |
@@ -113,7 +113,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | TriggersScreen | WorkAutomations | the list; Which rule would run on WorkEventCheck |
 | TriggersViewer | WorkAutomations | as a viewer |
 | UpdatesScreen | WorkSecurity | Updates |
-| VenueDetail | WorkHost | where jobs run here |
+| VenueDetail | WorkVenues | the whole page |
 | WatchBoard | WorkWatchLearn | findings and its board |
 | WatchScreen | WorkWatchLearn | Sources, Watch rules, its findings |
 | ZeroTouchPhone | none | the phone is not designed now (#1352) |

@@ -14,7 +14,7 @@ import { egressArmed, egressProxyName } from "./egress.mjs";
 import { MINTED_TOKEN_VARS, RECEIVER_ONLY_VARS } from "./forges.mjs";
 import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
-import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
+import { ARTIFACTS_RETENTION_DAYS_DEFAULT, LOG_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
@@ -558,7 +558,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 	const backends = backendSet(env);
 	const backendFloor = backendFloorOf(env);
 	// Issue #761: hoisted for the same reason, `consoleAuditRetentionDays` inherits it when its own key is unset.
-	const logRetentionDays = nonNegativeInt(env, "PI_LOG_RETENTION_DAYS", 30); // 0 = keep forever
+	const logRetentionDays = nonNegativeInt(env, "PI_LOG_RETENTION_DAYS", LOG_RETENTION_DAYS_DEFAULT); // 0 = keep forever
 	const config = {
 		valkeyUrl: env.VALKEY_URL ?? DEFAULT_VALKEY_URL,
 		// Issue #57. What this machine calls itself: the key of its registry row, the `host` on every log

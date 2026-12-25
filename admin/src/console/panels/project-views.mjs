@@ -5,7 +5,7 @@
  *
  * ONE VIEW A PAGE. Each has its own address: `?view=<id>`, `?proposal=<key>`, `?form=<source>.<layout>` (with `view` it changes that
  * one), and the open one stands in the card's panel for its shape. Several drawn at once held the event loop, so of the proposals the
- * first `PROPOSALS_DRAWN` are drawn small and every other opens alone. What the older address drew (`/projects/<id>?view=`) lands here
+ * first `PROPOSALS_DRAWN` are drawn small and every other opens alone. What a project's own page drew at `?view=` in an earlier release lands here
  * (`projectViewsAddressOf`).
  *
  * WHO SEES WHAT. The drawing's own rule (`project-view-draw.mjs`): an operator reads a view's title, its labels and its rows' titles, and

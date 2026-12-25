@@ -534,6 +534,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   const fixed = Object.fromEntries(ROUTES.filter((r) => !r.page).map((r) => [`${r.method} ${r.path}`, r.auth]));
   assert.equal(fixed["GET /api/state"], "viewer");
   assert.equal(fixed["GET /api/events"], "viewer");
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) assert.equal(fixed[`GET ${path}`], "viewer", path);
   assert.equal(fixed["GET /static/console.css"], "none");
   assert.equal(fixed["GET /favicon.ico"], "none");
   // Issue #642: two operator write routes per action, generated from the table; #640's paths stay as aliases.
@@ -867,7 +868,7 @@ test("every page: signed out it redirects to /login; signed in it loads its data
     assert.equal(anon.headers.location, returnsTo === null || returnsTo === "/" ? "/login" : `/login?next=${encodeURIComponent(returnsTo)}`, spec.path);
     // `run` needs an id; every other page renders bare.
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 200)}`);
     assert.equal(c.loads.at(-1).name, name);
@@ -884,7 +885,7 @@ test("a viewer is refused an operator page 403, and gets every viewer page", asy
   const { cookie } = await c.login(VIEW_TOKEN);
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, spec.auth === "operator" ? 403 : 200, path);
   }
@@ -1995,7 +1996,7 @@ test("a viewer's /audit is the operators-only page with the viewer's nav; a 400 
   const bad = await c.send({ path: `/spend?range=${MARK}`, headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(bad.status, 400);
   assertSecurityHeaders(bad, "400 page");
-  assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 7d, 30d, mtd/);
+  assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 24h, 7d, 30d, 90d, mtd/);
   assert.ok(!bad.text.includes(MARK), "the value is not echoed");
   assert.match(panelText(bad.text, "p-error"), /href="\/spend"/, "back to the page, without its query");
   assert.match(panelText(bad.text, "p-error"), /href="\/"/);
@@ -2177,7 +2178,7 @@ test("ERROR_SENTENCES: one per kind, frozen, each tile a STATUS_KINDS status and
   // The host sentence never claims 127.0.0.1 alone, since PI_CONSOLE_ALLOWED_HOSTS may add names.
   assert.ok(!/127\.0\.0\.1 only/.test(ERROR_SENTENCES.host.sentence));
   // Every operator-only screen uses the generic role refusal; pin the protected set so new pages need review.
-  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "task-new", "answer-rules", "resident-new", "resident-edit", "trigger-add", "audit"], "the Assistant's page is not among them since issue #1364: a viewer reads its rules there");
+  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "task-new", "answer-rules", "host-settings", "host-retire", "host-add", "upgrade", "resident-new", "resident-edit", "trigger-add", "audit"], "the Assistant's page is not among them since issue #1364: a viewer reads its rules there");
 });
 
 const SOMEONE = Object.freeze({ name: "alice-nav-mark", role: "operator" });
@@ -2272,7 +2273,7 @@ test("a page GET takes the session's flash once and hands it to renderPage with 
   const c = await start({ pages, config: { maxStreams: 3 } });
   const { cookie } = await c.login();
   const id = cookie.split("=")[1];
-  const change = { summary: "Paused the fleet", by: "alice", auditSeq: 7, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} } };
+  const change = { summary: "Paused everything", by: "alice", auditSeq: 7, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} } };
   c.sessions.setFlash(id, change);
   assert.equal((await c.send({ method: "HEAD", path: "/", headers: { cookie } })).status, 200);
   assert.deepEqual(seen.at(-1), { flash: null, maxStreams: 3 }, "HEAD takes nothing");
@@ -2294,7 +2295,7 @@ test("the flash waits through a page whose read failed inside the REAL loadPageD
   const fleet = { snapshot: async () => (down ? Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })) : {}) };
   const c = await start({ pages, pageDeps: { fleet, now: T0 } });
   const { cookie } = await c.login();
-  const change = { summary: "Paused the fleet", by: "alice", auditSeq: 7, count: 1 };
+  const change = { summary: "Paused everything", by: "alice", auditSeq: 7, count: 1 };
   c.sessions.setFlash(cookie.split("=")[1], change);
   assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200, "the page is drawn: loadPageData swallowed the throw");
   assert.deepEqual(seen.at(-1), { name: "overview", flash: null, readFailed: true }, "its panels say the fleet could not be read, so the banner waits");
@@ -2794,4 +2795,126 @@ test("central lists: GET /api/roadmap/list-board draws a list's board again for 
   assert.match(bad.json().error, /id must be a list id/);
   assert.equal((await c.send({ path: "/api/roadmap/list-board?id=launch" })).status, 401);
   assert.equal(lookupRoute("GET", "/api/roadmap/list-board").route.auth, realPages.PAGES["projects-lists"].auth);
+});
+
+// ---- a dashboard's three JSON reads (issue #1312) -------------------------------------------------------------------------------------
+
+const AGENT_TOKEN = `pdc_${"g".repeat(43)}`;
+secrets.add(AGENT_TOKEN);
+async function dashboards(over = {}) {
+  const { fleetPayload } = await import("./helpers/spend-fleet.mjs");
+  const { zeroTouchFixture } = await import("./helpers/zero-touch-goldens.mjs");
+  const { spendNumbers } = await import("../src/spend-view.mjs");
+  const { cannedOutcomes } = await import("./helpers/outcome-goldens.mjs");
+  const asked = [];
+  const groups = [{ id: "g1", name: "which colour is right", count: 3, projects: ["web"] }];
+  const pageDeps = {
+    now: () => T0, readZeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }),
+    insights: async (window, opts) => (asked.push(["insights", window, opts.role, opts.project]), fleetPayload("spend", { range: window, role: opts.role, project: opts.project })),
+    pricedModels: () => [], fleet: { snapshot: async () => ({}), parkedCount: async () => 0, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }) }, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }),
+    outcomes: async ({ days, filters }) => (asked.push(["outcomes", days, filters]), cannedOutcomes({ days, filters })), ...over,
+  };
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "bot", role: "agent", sha256: sha256(AGENT_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const c = await start({ pages: realPages, pageDeps, readTokens: () => ({ file }) });
+  // One sign-in a token: a console takes only so many of them a minute.
+  const cookies = new Map();
+  const get = async (path, token = VIEW_TOKEN) => {
+    if (!cookies.has(token)) cookies.set(token, (await c.login(token)).cookie);
+    return c.send({ path, headers: { cookie: cookies.get(token) } });
+  };
+  return { c, asked, spendNumbers, fleetPayload, get };
+}
+
+test("GET /api/spend gives a signed-in person the page's own numbers for one range and one project, for a viewer as for an operator", async () => {
+  const { get, asked, spendNumbers, fleetPayload } = await dashboards();
+  for (const [token, role] of [[VIEW_TOKEN, "viewer"], [OP_TOKEN, "operator"]]) {
+    const res = await get("/api/spend?range=7d", token);
+    assert.equal(res.status, 200, res.text);
+    assertSecurityHeaders(res, "/api/spend");
+    assert.match(res.headers["content-type"], /^application\/json/);
+    const body = res.json(), page = JSON.parse(JSON.stringify(spendNumbers(await fleetPayload("spend", { role }))));
+    assert.deepEqual([body.version, body.range, body.project], [1, "7d", null]);
+    assert.deepEqual([body.paid, body.days, body.byModel, body.delivered, body.coverage], [page.paid, page.days, page.byModel, page.delivered, page.coverage]);
+    assert.ok(!res.text.includes("Fix frontend issues"), "an automation goes by its row, not by a person's words");
+  }
+  assert.equal((await get("/api/spend")).json().range, "7d", "the page's own default");
+  const one = (await get("/api/spend?range=30d&project=web")).json();
+  assert.deepEqual([one.range, one.project], ["30d", "web"]);
+  assert.deepEqual(asked.at(-1), ["insights", "30d", "viewer", "web"]);
+});
+
+test("GET /api/zero-touch gives the page's shares, its question groups to an operator alone and without the name a person gave", async () => {
+  const { get } = await dashboards();
+  const viewer = await get("/api/zero-touch?range=7");
+  assert.equal(viewer.status, 200, viewer.text);
+  assert.deepEqual([viewer.json().version, viewer.json().totals.runs, viewer.json().totals.touched], [1, 214, 38]);
+  assert.ok(!("groups" in viewer.json()) && !viewer.text.includes("which colour"));
+  const operator = await get("/api/zero-touch", OP_TOKEN);
+  assert.deepEqual(operator.json().groups.map((g) => g.id), ["g1"]);
+  assert.ok(!operator.text.includes("which colour"));
+});
+
+test("GET /api/outcomes gives a signed-in person the Outcomes page's own numbers for one range and one project, and one body for every role", async () => {
+  const titles = [];
+  const { get, asked } = await dashboards({ fleet: { snapshot: async () => ({}), parkedCount: async () => 0, workTitles: async (items) => (titles.push(items), { titles: {} }) } });
+  for (const [query, page, days, filters] of [["", "", 7, {}], ["?range=30&project=api", "?days=30&project=api", 30, { project: "api" }], ["?range=90&project=~", "?days=90&project=~", 90, { project: "~" }]]) {
+    asked.length = 0; titles.length = 0;
+    const res = await get(`/api/outcomes${query}`);
+    assert.equal(res.status, 200, res.text);
+    assertSecurityHeaders(res, "/api/outcomes");
+    assert.match(res.headers["content-type"], /^application\/json/);
+    const body = res.json();
+    assert.deepEqual([body.version, body.range, body.project, body.state], [1, days, filters.project ?? null, "ready"]);
+    assert.deepEqual(asked, [["outcomes", days, filters]], "read once, as the page reads it");
+    assert.equal((await get(`/api/outcomes${query}`, OP_TOKEN)).text, res.text, "an operator's is the same body");
+    assert.deepEqual(titles, [], "no task's title is read for it");
+    const drawn = (await get(`/runs/outcomes${page}`)).text;
+    assert.deepEqual(asked.at(-1), ["outcomes", days, filters]);
+    const cell = (title) => new RegExp(`>${title}</[a-z]+><[a-z]+[^>]*>(?:<a[^>]*>)?([^<]+)<`).exec(drawn)?.[1];
+    assert.deepEqual([cell("Pull requests"), cell("Merged")], [String(body.totals.pullRequests.n), String(body.totals.merged.n)], `${page}: the page draws these`);
+    assert.ok(!/acme|gh-[0-9a-f]/.test(res.text), "no repository and no run");
+  }
+});
+
+test("the three JSON reads take a session alone: none and a bearer header are refused, and an agent's sign-in reads exactly the viewer's copy", async () => {
+  const { c, get, asked } = await dashboards();
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) {
+    assert.equal((await c.send({ path })).status, 401, path);
+    for (const token of [OP_TOKEN, VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.send({ path, headers: { authorization: `Bearer ${token}` } })).status, 401, `${path}: a token in a header is no session`);
+    for (const query of ["", "?project=web"]) {
+      const viewer = await get(`${path}${query}`);
+      const askedAsViewer = JSON.stringify(asked.at(-1));
+      const agent = await get(`${path}${query}`, AGENT_TOKEN);
+      assert.equal(agent.status, 200, path);
+      assert.equal(agent.text, viewer.text, `${path}${query}: byte for byte`);
+      assert.equal(JSON.stringify(asked.at(-1)), askedAsViewer, "and it was read as a viewer's");
+    }
+    assert.equal(lookupRoute("POST", path).route, undefined, "read alone");
+  }
+});
+
+test("the three JSON reads refuse a key they do not take, one given twice and a range they do not have, and answer 503 where the numbers could not be read", async () => {
+  const { get } = await dashboards({ insights: async () => { throw new Error("fold failed"); } });
+  for (const path of ["/api/spend?paths=full", "/api/spend?whatif=a%2Fb", "/api/spend?range=7d&range=30d", "/api/spend?range=12h", "/api/spend?project=..%2Fx", "/api/zero-touch?days=7", "/api/zero-touch?range=7&range=30", "/api/zero-touch?range=8", "/api/outcomes?days=7", "/api/outcomes?by=repository", "/api/outcomes?repository=github%3Aacme%2Fweb", "/api/outcomes?range=7&range=30", "/api/outcomes?range=7d", "/api/outcomes?project=..%2Fx"]) assert.equal((await get(path)).status, 400, path);
+  for (const path of ["/api/zero-touch", "/api/outcomes"]) assert.match((await get(`${path}?range=7d`)).text, /range must be one of 7, 30, 90/, `${path} names the key the reader gave`);
+  const down = await get("/api/spend");
+  assert.equal(down.status, 503);
+  assert.ok(!/"paid|\b0\b/.test(down.text), "no body of zeros");
+  // What the runs delivered says it in its state, as its page does.
+  const unread = await dashboards({ outcomes: async () => { throw new Error("no answer"); } }), body = (await unread.get("/api/outcomes")).json();
+  assert.deepEqual([body.state, body.coverage, body.totals, body.byProject], ["unavailable", null, null, null]);
+});
+
+test("who may read the dashboard's reads: the fleet chat's own session may not, and a console with no page's data gives no number", async () => {
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) {
+    const { route } = lookupRoute("GET", path);
+    assert.deepEqual([route.auth, route.write, route.prefix ?? false], ["viewer", false, false], path);
+  }
+  const CHAT = `pdc_${"h".repeat(43)}`;
+  secrets.add(CHAT);
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "fleet-chat", role: "fleet-chat", sha256: sha256(CHAT), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const asked = [], c = await start({ pages: realPages, pageDeps: { outcomes: async () => { asked.push("outcomes"); return null; } }, readTokens: () => ({ file }) });
+  const { cookie } = await c.login(CHAT);
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) assert.equal((await c.send({ path, headers: { cookie } })).status, 403, path);
+  assert.deepEqual(asked, [], "refused before anything is read");
 });

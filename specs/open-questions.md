@@ -3109,6 +3109,8 @@ adversarial passes did.
     a way of its own, is not found in a refused name, which only an operator reads. A proxy that is attached again to a running
     job's network has everyone's lists alone until the worker has written that job's file at the new address: a project's
     block does not hold in that moment.
+  - **The hosts a question asks for, on OpenShell.** Those venues hand the worker no value of a job's credentials, so a name there is held against the
+    redactor and the known token shapes alone (#1416, 2026-12-25). The name is an operator's to read.
   - **The rule order and squid's syntax.** Measured (the pinned proxy image, Docker 27.5 in a dind): `squid -k parse`
     exits 0 on the include with nothing declared and with endpoints declared; from a resident's network only a CONNECT
     to 443 of its own hosts passes, in any letter case; a CONNECT to another allowlisted host or an unlisted one, a
@@ -3623,3 +3625,4 @@ adversarial passes did.
 | 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |
 | 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |
 | 2026-12-24 (#1383, an item's comments measured live) | **`OQ-062` AMENDED**, still OPEN: the row "What each forge's read leaves out" names github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 as measured, says what the measurement corrected (comments on code and reviews' words on GitHub and Forgejo), and leaves Azure DevOps as the one forge that is not measured. |
+| 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |

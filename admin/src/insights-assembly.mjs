@@ -11,6 +11,9 @@
  * (`envFn`): the extension reads it through the deployment pointer, which is its own process state.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { restoreHolders } from "./counter-restore.mjs";
+import { deliveredIn, lostCounters, paidByDay, paidTables } from "./spend-data.mjs";
+import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
 import {
@@ -43,10 +46,11 @@ import {
 import { buildGraphModel } from "./graph-model.mjs";
 import { readGraphTriggers } from "./graph-triggers.mjs";
 import { INSIGHTS_SPLIT_REFUSALS } from "./insights-html.mjs";
-import { costsSinceMs, foldCosts, foldTriggerCosts, hasLedger, recordInProject, recordInRepo, matchesGlob, meteredRunMicros, recordNotionalMicros, recordNotionalProviders, repoKeyOf, projectKeyOf, runSpendOf, refusedBeforeSpend } from "./costs.mjs";
+import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRepo, matchesGlob, repoKeyOf, projectKeyOf, runSpendOf } from "./costs.mjs";
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
-import { deploymentWindowsAt, meteredMicros, reservedInOf, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { heldMoneyOf, inProject, paidOf, recordInstant, recordSpendOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { SUGGEST_WINDOW_DAYS } from "@edgehero/pi-dispatch/size-suggest";
 import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notSharedWhy } from "@edgehero/pi-dispatch/capacity-cli";
@@ -55,7 +59,6 @@ import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notShar
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
-import { parseLiveJobs, parseJobsMore } from "@edgehero/pi-dispatch/live-jobs";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 import { fromNewerRelease, readableRecords } from "./newer-release.mjs";
 import { inSlices } from "./in-slices.mjs";
@@ -111,10 +114,11 @@ export function envelopeProblem(r) {
  * but never by `flow` or `repo`, which are not; the `records` returned beside it hold none, so a caller's further
  * folds never meet one.
  */
-export function assembleCosts(paths, window, { flow, repo, project, pricing, nowMs = Date.now() } = {}) {
+export function assembleCosts(paths, window, { flow, repo, project, pricing, nowMs = Date.now(), records: given = null } = {}) {
   needPricing(pricing);
   const sinceMs = costsSinceMs(window, nowMs);
-  const scanned = scanRunRecords({ logsDir: paths.logsDir, sinceMs, nowMs });
+  // Issue #1361: the console hands in the fleet's records; every other caller folds this host's files.
+  const scanned = given ?? scanRunRecords({ logsDir: paths.logsDir, sinceMs, nowMs });
   if (!Array.isArray(scanned)) return scanned; // { unreachable }
   const { records } = readableRecords(scanned);
   const subs = readSubscriptions({ subscriptionsPath: paths.subscriptionsPath });
@@ -149,7 +153,7 @@ export function assembleCosts(paths, window, { flow, repo, project, pricing, now
   });
   if (newerSkipped > 0) fold.newerSkipped = newerSkipped;
   if (triggerJoin === null) fold.triggersFile = triggersCase;
-  return { fold, records: scoped };
+  return { fold, records: scoped, triggerJoin };
 }
 
 /** How long one read of every project's spend stands, for every view, tab and reader of the console. */
@@ -401,20 +405,28 @@ const SPLIT_HISTORY_ROWS = 20;
  * with the clock the spend is read at). Exported for its tests, as `splitCounts` is: the rest of the insights assembly
  * dials the real queue. `envFn` is the deployment's environment (`processEnv`).
  * `timeoutMs` (issue #988) is the Valkey read's bound where a caller names one, `readAllocations`' own otherwise.
+ * `askStored` (issue #1361) is Budget split's alone: without an envelope that loads, `stored` says whether Valkey still holds a split
+ * (true, false, or null where it did not answer), which the page removes and must never call none.
  */
-export async function assembleAllocationView(paths, counts, { fullPaths = false, envFn = processEnv, consoleView = false, role = "viewer", nowMs, timeoutMs } = {}) {
-  if (!paths.envelopeFile) return { unset: true };
+export async function assembleAllocationView(paths, counts, { fullPaths = false, envFn = processEnv, consoleView = false, role = "viewer", nowMs, timeoutMs, askStored = false } = {}) {
+  const bound = timeoutMs === undefined ? {} : { timeoutMs };
+  const storedWithout = async () => {
+    if (!askStored) return {};
+    const got = await readAllocations({ url: paths.valkeyUrl, limit: 1, ...bound, ...allocRedis() });
+    return { stored: got?.unreachable ? null : splitStored(got) };
+  };
+  if (!paths.envelopeFile) return { unset: true, ...(await storedWithout()) };
   const read = readEnvelope({ envelopeFile: paths.envelopeFile, projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, maxCostMicros: envelopeJobCap({ settingsFile: paths.settingsFile, env: envFn() }) });
   if (!read.envelope) {
     const file = String(paths.envelopeFile);
     const invalid = read.invalid !== undefined && !fullPaths ? String(read.invalid).split(file).join(basename(file)) : read.invalid;
     // `envelopeCase` (issue #988): which case the file is in, for a page that says it in one word (`file-case.mjs`).
-    return { problem: envelopeProblem({ ...read, invalid }), envelopeCase: read.missing ? "absent" : read.unreadable ? "unreadable" : "refused" };
+    return { problem: envelopeProblem({ ...read, invalid }), envelopeCase: read.missing ? "absent" : read.unreadable ? "unreadable" : "refused", ...(await storedWithout()) };
   }
   const e = read.envelope;
   const head = { window: e.window, totalMicros: e.totalMicros, floors: { ...e.floors }, delegation: e.delegation?.enabled === true, ...(consoleView ? { envelope: e, digest: read.digest, file: fullPaths && role === "operator" ? paths.envelopeFile : basename(paths.envelopeFile) } : {}) };
   const at = nowMs === undefined ? allocNow() : new Date(nowMs);
-  const alloc = await readAllocations({ url: paths.valkeyUrl, envelope: e, projects: read.projects, now: at, withReasons: consoleView && role === "operator", limit: SPLIT_HISTORY_ROWS, ...(timeoutMs === undefined ? {} : { timeoutMs }), ...allocRedis() });
+  const alloc = await readAllocations({ url: paths.valkeyUrl, envelope: e, projects: read.projects, now: at, withReasons: consoleView && role === "operator", limit: SPLIT_HISTORY_ROWS, ...bound, ...allocRedis() });
   if (alloc?.unreachable) return { ...head, unreachable: String(alloc.unreachable) };
   const st = alloc.state ?? null;
   return {
@@ -424,6 +436,7 @@ export async function assembleAllocationView(paths, counts, { fullPaths = false,
     totalMicros: splitTotalMicros(st, e.totalMicros),
     fileTotalMicros: e.totalMicros,
     stateProblem: alloc.stateProblem ?? null,
+    stored: splitStored(alloc),
     state: st && { ...(consoleView ? { weights: { ...(st.weights ?? {}) }, jobId: st.jobId ?? null, triggerId: st.triggerId ?? null, ...(role === "operator" ? { reasons: { ...(st.reasons ?? {}) } } : {}) } : {}), planId: st.planId ?? null, writer: st.writer ?? null, appliedAt: st.appliedAt ?? null, validUntil: st.validUntil ?? null, clamped: st.clamped === true, allocations: { ...(st.allocations ?? {}) }, unallocated: st.unallocated ?? null },
     mismatch: st !== null && st.envelopeDigest !== read.digest,
     outsideEdit: outsideEdit(alloc.log, st?.envelopeDigest),
@@ -439,6 +452,9 @@ export async function assembleAllocationView(paths, counts, { fullPaths = false,
     counts,
   };
 }
+
+/** Whether Valkey holds a split, one this console cannot read and the expected envelope's own key too: what `removeRawSplit` takes away. */
+const splitStored = (alloc) => alloc?.state != null || alloc?.stateProblem != null || alloc?.expected != null;
 
 /**
  * The insights page's job sizes (issue #596, phase 3): each live host's budget and what its jobs hold now (the registry
@@ -463,7 +479,7 @@ export async function assembleSizingView(paths, nowMs, { readHostsFn = readHosts
  * six hours over 30 days or the month so far (at most 124). Finer than `CAPACITY_WINDOWS`' own (the CLI prints no
  * chart), coarse enough that a bar stays wider than a few pixels on the page. The headline numbers do not depend on it.
  */
-export const INSIGHTS_CAPACITY_BUCKET_MS = Object.freeze({ "24h": 60 * 60 * 1000, "7d": 60 * 60 * 1000, "30d": 6 * 60 * 60 * 1000, mtd: 6 * 60 * 60 * 1000 });
+export const INSIGHTS_CAPACITY_BUCKET_MS = Object.freeze({ "24h": 60 * 60 * 1000, "7d": 60 * 60 * 1000, "30d": 6 * 60 * 60 * 1000, "90d": 24 * 60 * 60 * 1000, mtd: 6 * 60 * 60 * 1000 });
 
 /**
  * One capacity report as the insights page draws it (issue #599, phase 4, REQ-CAPACITY-INSIGHTS): every sentence and
@@ -606,9 +622,7 @@ export function projectSizing(paths, { hostBudgets = null, projectIds = null, no
 }
 
 const INSIGHTS_DAY_MS = 24 * 60 * 60 * 1000;
-const safeAmount = (n) => Number.isSafeInteger(n) && n >= 0;
-const recordInstant = (r) => Date.parse(r?.endedAt ?? r?.startedAt ?? "");
-const inProject = (records, project) => records.filter((r) => !project || recordInProject(r, project));
+export { heldMoneyOf, recordSpendOf, spendChartsOf, spendSummaryOf };
 
 /**
  * How many of `records` a newer pi-dispatch wrote within a fold's scope (issue #761): up to `nowMs`, as every fold here
@@ -620,174 +634,6 @@ const inProject = (records, project) => records.filter((r) => !project || record
  */
 function newerInScope(records, { nowMs, project = null }) {
   return records.filter((r) => fromNewerRelease(r) && recordInstant(r) <= nowMs && (!project || recordInProject(r, project))).length;
-}
-
-/** A live row can omit money because it predates the field, not because every job reserved zero. */
-export function heldMoneyOf(hosts, { nowMs, project = null } = {}) {
-  const day = Math.floor(nowMs / INSIGHTS_DAY_MS);
-  let heldMicros = 0;
-  let heldJobs = 0;
-  const unknownHosts = [];
-  for (const host of Array.isArray(hosts) ? hosts : []) {
-    const parsed = parseLiveJobs(host.jobs);
-    const more = parseJobsMore(host.jobsMore);
-    let unknown = parsed.jobs === null || parsed.dropped > 0 || more === null || more > 0;
-    const seen = new Set();
-    for (const job of parsed.jobs ?? []) {
-      if (project && job.p !== project) continue;
-      if (seen.has(job.id)) continue;
-      seen.add(job.id);
-      if (!safeAmount(job.h) || !safeAmount(job.ha)) {
-        unknown = true;
-        continue;
-      }
-      if (Math.floor(job.ha / INSIGHTS_DAY_MS) !== day) continue;
-      heldMicros += job.h;
-      if (job.h > 0) heldJobs++;
-    }
-    if (unknown) unknownHosts.push(host.name);
-  }
-  return { heldMicros: safeAmount(heldMicros) ? heldMicros : null, heldJobs, unknownHosts };
-}
-
-/**
- * Enforcement settlement is not a history price: without a dollar reservation the worker writes unreserved/0 even
- * when a paid run reports money. Keep genuine settlements (including refunds and floors), otherwise use recorded
- * prices. Plans retain their recorded API equivalent; old zero-price plan rows need a declared counterfactual.
- *
- * Issue #1008: the calls a record says a subscription with no paid extra usage carried (`recordNotionalProviders`) billed
- * nothing, so their list price is no spend, whether a declared plan covers them or not (a plan prices the plan cards,
- * never a billed amount). It leaves the amount the worker's way (`recordNotionalMicros`: the cost less `costNotional`,
- * with or without a usage ledger, which is what the settlement charged), the ledger rows of those providers take no part
- * in the sum below, and it comes back as `notionalMicros`, present only when above 0, so a page can say it apart. A
- * settled amount is already billed only. A `costNotional` above the cost names nothing: billed in full, as the worker's
- * floor settles it.
- */
-export function recordSpendOf(record, { subscriptions = [], pricing } = {}) {
-  const dollars = record?.dollars;
-  const usage = record?.usage;
-  // The fold's ledger rule (`hasLedger`): a damaged row is skipped, and a ledger with none left is the whole-run cost.
-  const rows = hasLedger(record) ? usage.models.filter((row) => row !== null && typeof row === "object" && !Array.isArray(row)) : null;
-  const notional = recordNotionalProviders(record);
-  const notionalSum = notional ? recordNotionalMicros(record).notionalMicros : 0;
-  const notionalPart = notionalSum > 0 ? { notionalMicros: notionalSum } : {};
-  const covered = (row) => subscriptions.find((sub) => !sub.hypothetical && sub.provider === row?.provider && sub.models?.some((glob) => matchesGlob(row?.model, glob)));
-  if (safeAmount(dollars?.settledMicros) && dollars.basis !== "unreserved") return { micros: dollars.settledMicros, ledgerMicros: dollars.settledMicros, floor: dollars.basis === "floor", estimated: false, unknown: false, ...notionalPart };
-  const ledgerMicros = dollars?.basis === "unreserved" ? 0 : null;
-  if (refusedBeforeSpend(record)) return { micros: 0, ledgerMicros: ledgerMicros ?? 0, floor: false, estimated: false, unknown: false };
-  const toMicros = meteredMicros;
-  let estimated = record?.tokens?.metered !== true;
-  let missing = false;
-  let planUnknown = false;
-  let repricedPlan = false;
-  let knownRows = 0;
-  let rowMicros = 0;
-  for (const row of rows ?? []) {
-    if (notional?.has(row?.provider)) continue;
-    let cost = toMicros(row?.cost);
-    const plan = covered(row);
-    if (plan && cost === 0) {
-      const priced = plan.counterfactualModel && pricing?.reprice?.({ input: row.input ?? 0, output: row.output ?? 0, cacheRead: row.cacheRead ?? 0, cacheWrite: row.cacheWrite ?? 0, cacheWrite1h: row.cacheWrite1h ?? 0 }, plan.counterfactualModel);
-      cost = toMicros(priced?.usd);
-      if (cost !== null) { estimated = true; repricedPlan = true; }
-      else planUnknown = true;
-    }
-    if (cost === null) missing = true;
-    else { knownRows++; rowMicros += cost; }
-  }
-  const recorded = toMicros(record?.tokens?.cost);
-  const recordedMicros = recorded === null ? null : recorded - notionalSum;
-  let micros = repricedPlan || planUnknown ? knownRows > 0 ? rowMicros : null : recordedMicros ?? (knownRows > 0 ? rowMicros : null);
-  // Before ledgers, a plan's flat zero is no API baseline either. Its cache split cannot be reconstructed to reprice it.
-  if (!rows && recorded === 0 && subscriptions.some((sub) => !sub.hypothetical && sub.provider === record?.provider && sub.models?.some((glob) => matchesGlob(record?.model, glob)))) { micros = null; missing = true; }
-  if (micros === null || !safeAmount(micros)) return { micros: null, ledgerMicros, floor: true, estimated, unknown: true, ...notionalPart };
-  const facade = pricing ?? { getPricedModel: () => null, isZeroRated: () => false, piAiVersion: () => null };
-  const at = recordInstant(record);
-  const cost = foldCosts({ records: [record], subscriptions: [], pricing: facade, nowMs: Number.isFinite(at) ? at : 0 }).provenance.total;
-  return { micros, ledgerMicros, floor: cost.floor === true || missing || usage?.truncated > 0, estimated, unknown: missing, ...notionalPart };
-}
-
-function spendAccumulator(readable) {
-  return { settledMicros: readable ? 0 : null, ledgerMicros: readable ? 0 : null, settledFloor: !readable, settledEstimated: false, unpriced: 0, known: 0, records: 0 };
-}
-function addRecordSpend(sum, record, opts) {
-  const amount = recordSpendOf(record, opts);
-  sum.records++;
-  // Issue #1008: the list price nobody was billed for, beside the amount and never in it; the key only once there is some.
-  if (amount.notionalMicros > 0) sum.notionalMicros = (sum.notionalMicros ?? 0) + amount.notionalMicros;
-  if (amount.micros === null) sum.unpriced++;
-  else { sum.settledMicros += amount.micros; sum.known++; if (amount.unknown) sum.unpriced++; }
-  sum.settledFloor ||= amount.floor;
-  sum.settledEstimated ||= amount.estimated;
-  if (amount.ledgerMicros === null) sum.ledgerMicros = null;
-  else if (sum.ledgerMicros !== null) sum.ledgerMicros += amount.ledgerMicros;
-}
-function finishSpend(sum) {
-  if (sum.records > 0 && sum.known === 0 || !safeAmount(sum.settledMicros)) sum.settledMicros = null;
-  if (!safeAmount(sum.ledgerMicros)) sum.ledgerMicros = null;
-  delete sum.known;
-  delete sum.records;
-  return sum;
-}
-
-/**
- * The named windows stay independent of the chart filter: today's counter is always today's counter.
- *
- * Which records are today's (issue #807). The deployment's day counter holds a run's money in the UTC day the run
- * RESERVED in, and a run can reserve before midnight and end after it. By its end time alone it is in today's records
- * while its money is in yesterday's counter, so the remainder drops by its amount and, below zero, the page says
- * "reconciliation mismatch" on a deployment where nothing is wrong. So where the remainder is judged against the
- * deployment's own day counter (the day's basis is the deployment's and its day counter is configured and read) and `valkeyTag`
- * names the Valkey that counter is read from (`valkeyEndpointTag`), a record whose `dollars.reservedIn` (`reservedInOf`)
- * names a day and that Valkey is today's exactly when that day is today's bucket (`deploymentWindowsAt`, the worker's
- * own key rule), whenever it ended. Every other record keeps the end-time rule (`recordInstant`): one written before
- * `reservedIn`; one with no day in it (its day counter held less than its settled amount, or no deployment day window
- * held it); one tagged with another Valkey, whose day is about another counter; a malformed one; and every record under
- * a project's own day window, which `reservedIn` never names. Without a counter, or with one that could not be read,
- * nothing is reconciled, and the records' "used today" and settled amount keep agreeing with the overview's settled today. Holds already count by the day they reserved in
- * (`heldMoneyOf`), so both sides of the remainder pick the day the same way. `recordInstant <= nowMs` still bounds every
- * record, as every fold here cuts. A tag that differs where the endpoint is the same (a worker that pinned `localhost`
- * to `127.0.0.1`) only leaves a record on the end-time rule, which is how the page counted before.
- */
-export function spendSummaryOf({ records, hosts, budget, project = null, nowMs, jobCapMicros = null, subscriptions = [], pricing, valkeyTag = null }) {
-  const rows = budget?.dollars?.windows ?? [];
-  const scoped = project ? rows.filter((r) => r.ledger === "scope" && r.name === `project:${project}`) : [];
-  const deployment = rows.filter((r) => r.ledger === "deployment");
-  const window = (kind) => {
-    const own = scoped.find((r) => r.window === kind);
-    const row = own ?? deployment.find((r) => r.window === kind);
-    return { usedMicros: row?.counterMicros ?? null, capMicros: row?.capMicros ?? null, basis: own ? `project:${project}` : "deployment", projectFallback: Boolean(project && !own) };
-  };
-  // A newer release's record carries no money this build can read (issue #761); `newerSkipped` counts it.
-  const { records: all, newerSkipped } = readableRecords(records);
-  const today = window("day");
-  const counterConfigured = rows.some((r) => r.window === "day" && (r.ledger === "deployment" || r.ledger === "scope" && r.name === `project:${project}`));
-  const dayStart = Math.floor(nowMs / INSIGHTS_DAY_MS) * INSIGHTS_DAY_MS;
-  const reserveDay = today.basis === "deployment" && counterConfigured && today.usedMicros !== null ? deploymentWindowsAt(nowMs).day.bucket : null;
-  const isToday = (r) => {
-    const at = recordInstant(r);
-    if (!(at <= nowMs)) return false;
-    // A null `valkeyTag` (no URL, or one that does not parse) matches no record: `reservedInOf` keeps only a real tag.
-    const reserved = reserveDay === null ? null : reservedInOf(r?.dollars?.reservedIn);
-    return reserved?.day !== undefined && reserved.valkey === valkeyTag ? reserved.day === reserveDay : at >= dayStart;
-  };
-  const settled = spendAccumulator(Array.isArray(records));
-  for (const r of all) if (isToday(r)) addRecordSpend(settled, r, { subscriptions, pricing });
-  finishSpend(settled);
-  const held = heldMoneyOf(hosts, { nowMs, project: scoped.some((r) => r.window === "day") ? project : null });
-  const remainder = today.usedMicros !== null && held.heldMicros !== null && settled.ledgerMicros !== null ? today.usedMicros - settled.ledgerMicros - held.heldMicros : null;
-  if (!counterConfigured) today.usedMicros = settled.settledMicros !== null && held.heldMicros !== null && safeAmount(settled.settledMicros + held.heldMicros) ? settled.settledMicros + held.heldMicros : null;
-  const micros = all.filter((r) => recordInstant(r) >= nowMs - INSIGHTS_DAY_MS && recordInstant(r) <= nowMs).map((r) => meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) })).filter((n) => n !== null);
-  return {
-    basis: scoped.length > 0 ? `project:${project}` : "deployment",
-    projectFallback: Boolean(project && scoped.length === 0),
-    week: window("week"),
-    today: { ...today, ...settled, counterConfigured, counterAvailable: counterConfigured && today.usedMicros !== null, usedSource: counterConfigured ? today.usedMicros !== null ? "counter" : "unknown-counter" : "records", usedFloor: !counterConfigured && (settled.settledFloor || held.unknownHosts.length > 0), usedEstimated: !counterConfigured && settled.settledEstimated, ...held, unattributedMicros: remainder, reconciliationMismatch: remainder !== null && remainder < 0 },
-    tokens: { used: budget?.tokens?.spent ?? null, cap: budget?.tokens?.cap ?? null },
-    average: { costMicros: micros.length > 0 ? Number((micros.reduce((sum, n) => sum + BigInt(n), 0n) + BigInt(Math.floor(micros.length / 2))) / BigInt(micros.length)) : null, runs: micros.length, largestMicros: micros.length > 0 ? Math.max(...micros) : null },
-    jobCapMicros,
-    ...(newerSkipped > 0 ? { newerSkipped } : {}),
-  };
 }
 
 /**
@@ -816,6 +662,19 @@ export function residentsShareOf(rows, { readInPart = false } = {}) {
 }
 
 /**
+ * The automation that writes the budget split, as Budget split's card draws it (issue #1361): `{ state, index, id, pattern, tz, off,
+ * folder, project }`. `state` is `on`, `off` (no automation does) or `unread` (the triggers file did not read, so nobody knows). The
+ * folder is an operator's.
+ */
+export function managerOf(view, { projects = null, operator = false } = {}) {
+  if (!Array.isArray(view?.triggers)) return { state: "unread" };
+  const t = view.triggers.find((row) => row.portfolio === true);
+  if (!t) return { state: "off" };
+  const project = Array.isArray(projects) ? projects.find((p) => (p.members ?? []).includes(t.folder))?.id ?? null : null;
+  return { state: "on", index: t.index, id: t.id, pattern: t.pattern, tz: t.tz ?? null, off: t.off === true, project, ...(operator ? { folder: t.folder } : {}) };
+}
+
+/**
  * Console-only assemblies (#749). Each route reads its own slices, so an unavailable capacity report cannot spoil
  * Breakdown and an operator's plan text is never even read for a viewer. The old static export stays unchanged.
  * `reads` injects the I/O boundaries for tests; every fallback names its failed slice instead of inventing zero.
@@ -835,7 +694,7 @@ export function residentsShareOf(rows, { readInPart = false } = {}) {
  */
 export async function assembleInsightsView(paths, window, { view = "spend", project = null, role = "viewer", fullPaths = false, pricing, nowMs = Date.now(), envFn = processEnv, reads = {}, within } = {}) {
   needPricing(pricing);
-  const io = { costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, ...reads };
+  const io = { holders: restoreHolders, costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, triggers: readTriggers, ...reads };
   const opts = { pricing, project, nowMs, envFn, fullPaths: role === "operator" && fullPaths };
   const out = { window, view, project, nowMs };
   const bound = (ownMs) => (typeof within === "function" ? { timeoutMs: within(ownMs) } : {});
@@ -872,9 +731,9 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     return out;
   }
   if (view === "budget-split") {
-    const [allocation, hosts] = await Promise.all([io.allocation(paths, null, { consoleView: true, role, fullPaths: role === "operator" && fullPaths, envFn, nowMs, ...bound(INSIGHTS_READ_MS) }), registryRead()]);
+    const [allocation, hosts] = await Promise.all([io.allocation(paths, null, { consoleView: true, role, fullPaths: role === "operator" && fullPaths, envFn, nowMs, askStored: true, ...bound(INSIGHTS_READ_MS) }), registryRead()]);
     out.allocation = allocation;
-    if (allocation?.unreachable) unread();
+    if (allocation?.unreachable || allocation?.stored === null) unread();
     hostsUnread(hosts);
     out.hosts = Array.isArray(hosts?.hosts) ? hosts.hosts : [];
     if (hosts?.unreachable) out.hostsUnreadable = true;
@@ -888,9 +747,12 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     const records = io.scan({ logsDir: paths.logsDir, sinceMs: start, nowMs });
     if (!Array.isArray(records)) unread();
     out.allocation.counts = splitCounts(records);
+    // Beside the split's own refusals, those of any dollar limit (issue #1361): which of the two stopped a project's work.
+    if (out.allocation.counts) out.allocation.counts.dollarCap = readableRecords(records).records.filter((r) => r?.reason === "dollar-cap").length;
     const writer = Array.isArray(records) && records.find((r) => r.jobId === out.allocation.state?.jobId);
     if (writer && out.allocation.state) Object.assign(out.allocation.state, { provider: writer.provider ?? null, model: writer.model ?? null });
     out.allocation.hosts = out.hosts.map((h) => ({ name: h.name, fpEnvelope: h.fpEnvelope ?? null }));
+    out.manager = managerOf(io.triggers({ triggersPath: paths.triggersPath }), { projects: pv?.projects, operator: role === "operator" });
     return out;
   }
   // The flows' schedulers, the one Valkey read of that view, through a seam that notes one that was not read: the graph
@@ -913,6 +775,16 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
       io.allocation(paths, null, { consoleView: true, role: "viewer", fullPaths: role === "operator" && fullPaths, envFn, nowMs, ...bound(INSIGHTS_READ_MS) }),
     ])
     : null;
+  // Issue #1361: the fleet's records and what its runs delivered, where the caller has readers for them (the console does). With
+  // none the page is about this host's files alone, as every other caller of the folds is, and says so.
+  const sinceMs = costsSinceMs(window, nowMs);
+  const fleetReads = view === "spend" || view === "breakdown"
+    ? Promise.all([
+      typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), costsSinceMs("mtd", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
+      view === "breakdown" && typeof reads.records === "function" ? registryRead() : null,
+      typeof reads.delivered === "function" ? reads.delivered({ nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => null) : undefined,
+    ])
+    : Promise.resolve([null, null, undefined]);
   // Awaited before the folds below hold the event loop (see above); each read handles its own failure, so none rejects.
   const graph = await graphRead;
   // Issue #1359: the map (Automations, Map) counts its runs and its money over one window, the graph's own 30 days of run
@@ -921,34 +793,72 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     out.graph = graph;
     return out;
   }
-  const spend = await spendReads;
+  const [spend, [fleet, fleetHosts, delivered]] = await Promise.all([spendReads, fleetReads]);
+  const names = (hosts) => (hosts?.unreachable || hosts?.incomplete || !Array.isArray(hosts?.hosts) ? null : hosts.hosts.map((h) => h.name));
+  const given = Array.isArray(fleet?.records) ? fleet.records : null;
+  if (fleet !== null) {
+    if (fleet.unread) unread();
+    // From when on the records hold every machine's runs: a sum over a window that begins before it may be too low.
+    const whole = given === null ? { fromMs: nowMs, partial: true, others: true } : fleet.wholeWith(names(view === "spend" ? spend[1] : fleetHosts));
+    out.records = { fromMs: whole.fromMs, partial: whole.partial || fleet.unread, others: whole.others, short: whole.partial || fleet.unread || sinceMs < whole.fromMs };
+  }
   const pv = io.projects({ projectsPath: paths.projectsFile });
   out.projects = Array.isArray(pv?.projects) ? pv.projects.map(({ id, name }) => ({ id, name })) : [];
   const projectsError = pv?.invalid ?? pv?.unreachable;
   if (projectsError) out.projectsUnreadable = true;
   const loadCosts = () => {
-    const costs = io.costs(paths, window, opts);
+    const costs = fleet !== null && given === null ? { unreachable: "the fleet's run records could not be read" } : io.costs(paths, window, given === null ? opts : { ...opts, records: given.filter((r) => recordInstant(r) >= sinceMs) });
     out.fold = costs?.fold ?? null;
     out.costsUnreachable = costs?.unreachable ? String(costs.unreachable) : null;
     if (costs?.unreachable) unread();
     return costs;
   };
   const costs = loadCosts();
+  // Issue #1361: what was paid and what plans carried, by every way a run is grouped, and over the window.
+  const paidWith = (subscriptions) => {
+    if (!Array.isArray(costs?.records)) return;
+    out.paid = { window: paidOf(costs.records, { subscriptions, pricing }), ...paidTables(costs.records, { subscriptions, pricing, join: costs.triggerJoin ?? null }) };
+    // By the name every page calls it (issue #1359): the skill and its row where the file gives none.
+    const rows = io.triggers({ triggersPath: paths.triggersPath })?.triggers ?? [];
+    for (const row of out.paid.trigger ?? []) if (Number.isInteger(row.index)) row.label = automationName(rows.find((t) => t.index === row.index), row.index);
+    out.paidDays = paidByDay(costs.records, { sinceMs, nowMs, subscriptions, pricing });
+  };
+  // The projects each repository's runs were paid for, beside its row on Breakdown and in the dashboards' JSON.
+  const groups = new Map();
+  for (const record of costs?.records ?? []) {
+    const key = repoKeyOf(record) ?? "(no target)";
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(projectKeyOf(record));
+  }
+  out.repoProjects = Object.fromEntries([...groups].map(([key, ids]) => [key, [...ids].sort((a, b) => String(a).localeCompare(String(b)))]));
   if (view === "breakdown") {
-    const groups = new Map();
-    for (const record of costs?.records ?? []) {
-      const key = repoKeyOf(record) ?? "(no target)";
-      if (!groups.has(key)) groups.set(key, new Set());
-      groups.get(key).add(projectKeyOf(record));
+    const declared = io.subscriptions({ subscriptionsPath: paths.subscriptionsPath });
+    if (declared?.invalid || declared?.unreadable) out.plansUnread = true;
+    paidWith(declared?.subscriptions ?? []);
+    // What the plans form opens with: an operator's alone, null for a plan with more limits than the form holds.
+    if (delivered !== undefined) out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
+    // The deployment's daily limit, which the bars of its own days are read against; a project's days are not held to it.
+    if (!project) {
+      const settings = io.settings({ settingsFile: paths.settingsFile });
+      const { caps, invalid } = deploymentDollarCaps(settings?.overlay ?? {}, envFn());
+      out.dayCapMicros = caps.day > 0 ? caps.day : null;
+      if (settings?.invalid || invalid.includes("dailyCostUsd")) out.dayCapUnread = true;
     }
-    out.repoProjects = Object.fromEntries([...groups].map(([key, ids]) => [key, [...ids].sort((a, b) => String(a).localeCompare(String(b)))]));
+    if (role === "operator" && !out.plansUnread) out.planForms = (declared?.subscriptions ?? []).map((plan) => ({ id: plan.id, fields: planFieldsOf(plan) }));
     return out;
   }
   const [budget, hosts, allocation] = spend;
   const subs = io.subscriptions({ subscriptionsPath: paths.subscriptionsPath });
   const subscriptions = subs?.subscriptions ?? [];
+  if (subs?.invalid || subs?.unreadable) out.plansUnread = true;
+  paidWith(subscriptions);
+  if (delivered !== undefined) out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
   out.budget = budget;
+  // Every machine's runs beside the counters: one that holds less lost what it had (issue #1361). Never by a project: it is the deployment's.
+  if (given !== null) out.lostCounters = lostCounters({ records: given, windows: budget?.dollars?.windows, valkey: valkeyEndpointTag(paths.valkeyUrl), nowMs });
   if (budget?.unreachable || budget?.scopedUnreachable || budget?.dollars?.countersUnreachable || budget?.dollars?.recordsUnreachable) unread();
+  // An always-on automation with a day hold refuses that button on every machine's behalf, so the page offers none (issue #1361).
+  if (role === "operator") out.restoreHeldBy = io.holders({ triggersPath: paths.triggersPath });
   hostsUnread(hosts);
   out.hosts = Array.isArray(hosts?.hosts) ? hosts.hosts : [];
   if (hosts?.unreachable) out.hostsUnreadable = true;
@@ -958,7 +868,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const overlay = settings?.overlay ?? {};
   const { jobCapMicros } = deploymentDollarCaps(overlay, env);
   out.settings = { ...overlay, provider: overlay.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: overlay.model ?? env.PI_MODEL ?? DEFAULT_MODEL, maxCostMicros: jobCapMicros };
-  const scannedAll = io.scan({ logsDir: paths.logsDir, sinceMs: Math.min(costsSinceMs("week", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs });
+  const recentFrom = Math.min(costsSinceMs("week", nowMs), nowMs - INSIGHTS_DAY_MS);
+  const scannedAll = fleet !== null ? given?.filter((r) => recordInstant(r) >= recentFrom) ?? null : io.scan({ logsDir: paths.logsDir, sinceMs: recentFrom, nowMs });
   if (!Array.isArray(scannedAll)) unread();
   // Without a newer release's records (issue #761): every read below goes past the stable core (money, model, trigger).
   // `spendSummaryOf` would leave them out anyway; leaving them out here keeps the loops below to readable ones too.
@@ -988,6 +899,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   }
   const recent = Array.isArray(scanned) ? inProject(scanned.filter((r) => recordInstant(r) >= nowMs - INSIGHTS_DAY_MS && recordInstant(r) <= nowMs), project) : [];
   out.recent24h = Array.isArray(scanned) ? foldCosts({ records: recent, subscriptions: subs?.subscriptions ?? [], pricing, nowMs, piAiPin: pricing.piAiVersion(), sinceMs: nowMs - INSIGHTS_DAY_MS }) : null;
+  // The last day's money by model, with what plans carried beside it (issue #1361).
+  if (Array.isArray(scanned)) out.paid24h = paidTables(recent, { subscriptions, pricing }).model;
   // The chart follows the project filter even when the headline falls back to deployment windows.
   const chartHeld = hosts?.unreachable || hosts?.incomplete ? null : heldMoneyOf(out.hosts, { nowMs, project }).heldMicros;
   Object.assign(out.spend, spendChartsOf({ records: costs?.records, sinceMs: costsSinceMs(window, nowMs), nowMs, jobCapMicros, subscriptions, pricing, heldMicros: chartHeld }));
@@ -1029,28 +942,4 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const writer = Array.isArray(scanned) && scanned.find((r) => r.jobId === out.allocation.state?.jobId);
   if (writer && out.allocation.state) Object.assign(out.allocation.state, { provider: writer.provider ?? null, model: writer.model ?? null });
   return out;
-}
-
-/** Daily settled charges and equal cost bins retain their own source, rather than borrowing fold-time plan prices. */
-export function spendChartsOf({ records, sinceMs, nowMs, jobCapMicros, subscriptions = [], pricing, heldMicros = null }) {
-  const days = new Map();
-  const today = new Date(nowMs).toISOString().slice(0, 10);
-  for (let at = Math.floor(sinceMs / INSIGHTS_DAY_MS) * INSIGHTS_DAY_MS; at <= nowMs; at += INSIGHTS_DAY_MS) {
-    const date = new Date(at).toISOString().slice(0, 10);
-    days.set(date, { date, ...spendAccumulator(Array.isArray(records)), heldMicros: date === today ? heldMicros : 0, today: date === today });
-  }
-  const costs = [];
-  // A newer release's record carries no money this build can read (issue #761): skipped, as `spendSummaryOf` skips it.
-  for (const r of readableRecords(records).records) {
-    const at = recordInstant(r);
-    if (!(at >= sinceMs && at <= nowMs)) continue;
-    const day = days.get(new Date(at).toISOString().slice(0, 10));
-    if (day) addRecordSpend(day, r, { subscriptions, pricing });
-    const cost = meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) });
-    if (cost !== null) costs.push(cost);
-  }
-  const histogram = safeAmount(jobCapMicros) && jobCapMicros > 0 ? Array.from({ length: 10 }, (_, i) => ({ fromMicros: i * jobCapMicros / 10, toMicros: (i + 1) * jobCapMicros / 10, runs: 0 })) : [];
-  for (const cost of costs) if (histogram.length) histogram[Math.min(histogram.length - 1, Math.floor(cost * histogram.length / jobCapMicros))].runs++;
-  for (const day of days.values()) finishSpend(day);
-  return { daily: [...days.values()], histogram, largestRangeMicros: costs.length ? Math.max(...costs) : null, meteredRangeRuns: costs.length, overJobCapRuns: safeAmount(jobCapMicros) ? costs.filter((n) => n > jobCapMicros).length : null };
 }

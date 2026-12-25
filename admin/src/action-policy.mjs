@@ -75,6 +75,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issues #1336 and #1337: a person's levers on a wait. Start now skips a date or a wait check someone chose, and starts a
   // run that may spend; a cleared cooldown sends jobs back to a provider that refused them. The agent names the page.
   "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or the System page's In line."),
+  "held-change": rule("person", "When a held job starts is a person's choice, on Fleet's Jobs."),
   "cooldown-clear": rule("person", "Sending jobs back to a model that failed is a person's choice, on Models."),
   "cancel-held": rule("unattended", "Removal prevents a held start.", "dispatch_cancel", "dispatch_wait_cancel"),
   "cancel-all-held": rule("unattended", "Removal prevents held starts.", "dispatch_cancel"),
@@ -275,6 +276,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // proposes most of them, so none of the three is ever an agent's, a tool's, a chat card's or a page's.
   "egress-allow": rule("person", "Allowing a host lets jobs send what they hold to it; only a person opens one."),
   "egress-block": rule("person", "Which hosts jobs may never reach is a person's to say."),
+  "egress-answer": rule("person", "Opening the hosts a question asks to reach is a person's, under the question; no answer from anywhere else opens one."),
   "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
   // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade. Each is one person's preview and Confirm; the
   // machine's own worker refuses one that does not carry what that Confirm makes.
@@ -288,7 +290,17 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-proxy-rules": rule("person", "New proxy rules cut the connections of the jobs that run; only a person asks for them."),
   "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
+  "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),
+  "plan-save": rule("person", "A plan decides which runs count as paid, so only a person says what they pay for, on Spend."),
+  "plan-remove": rule("person", "A plan decides which runs count as paid, so only a person removes one, on Spend."),
+  "model-checks-save": rule("person", "Whom doctor asks about models, through which proxy, and what counts as the same model are a person's to say, on Models."),
+  "portfolio-manager-setup": rule("person", "It starts a paid job each week that moves the budget split; only a person sets it up, on Spend."),
+  "split-remove": rule("person", "Without the split no project is held to its share; only a person removes it, on Spend."),
   "host-metrics-timer": rule("person", "A timer on a machine is a change of its account; only a person makes it."),
+  // Issue #1422: a machine's own disk.
+  "host-disk-clean": rule("person", "What a clean-up removes does not come back; only a person asks for one before its time."),
+  "host-image-list": rule("person", "It names the images on a machine, a person's own among them; no agent or tool asks for them."),
+  "host-image-adopt": rule("person", "A tick lets pi-dispatch remove an image a person made; only a person gives it."),
   "fleet-upgrade-start": rule("person", "A fleet upgrade pauses every queue and changes the code of every machine; only a person starts one."),
   "fleet-upgrade-stop": rule("person", "Stopping an upgrade half way leaves every queue paused; only a person decides that."),
   "fleet-upgrade-go-on": rule("person", "Going on past a step that failed is a person's decision."),
