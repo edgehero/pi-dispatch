@@ -126,13 +126,14 @@ test("the last requests: every operation has words, a preview that was answered 
   assert.match((await card("p-whs-requests", { machine: { self: "build3", down: true } })).text, /Not known: the last requests could not be read\./);
 });
 
-test("Services: what each is, a restart that waits, a receiver none reports, the log as text, and a metrics file this release cannot write", async () => {
+test("Services: what each is, a restart that waits, a receiver none reports, the log as text, and the timer of the metrics file", async () => {
   const got = await card("p-whs-services");
   assert.match(got.text, /Workerrunning 4\.3\.1Restart/);
-  assert.match(got.text, /Metrics filenot there yet: this release has no metrics command/);
-  assert.ok(!got.forms.some((f) => f.action === "host-metrics-timer"));
-  const timer = (await card("p-whs-services", { machine: { self: "build3", metrics: true } })).forms.filter((f) => f.action === "host-metrics-timer");
-  assert.deepEqual(timer.map((f) => f.fields.on), ["1", "0"]);
+  assert.match(got.text, /Metrics filea file for your own monitoring/);
+  assert.deepEqual(got.forms.filter((f) => f.action === "host-metrics-timer").map((f) => f.fields.on), ["1", "0"]);
+  const none = await card("p-whs-services", { machine: { self: "build3", metrics: false } });
+  assert.match(none.text, /Metrics filenot known: this console found no metrics command in its own install/);
+  assert.ok(!none.forms.some((f) => f.action === "host-metrics-timer"));
   assert.match((await card("p-whs-services", { machine: { self: "build3", receiver: null } })).text, /Receivernone reports from here/);
   assert.match((await card("p-whs-services", { machine: { self: "build3", down: true } })).text, /Receivercould not be read/);
   assert.match((await card("p-whs-services", { snap: one({ jobs: null, jobsUnreadable: true }) })).text, /Leftover containersnot known/);

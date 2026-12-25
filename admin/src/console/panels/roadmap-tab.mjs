@@ -15,7 +15,7 @@
  * the lanes says so.
  *
  * WHAT THE CARD DRAWS AND THIS DOES NOT: the goal's date, its slack and its path (no goal has a date in projects.json, and a
- * forecast from outcomes waits for #1308, which a tile says), and other projects' items that wait on this one.
+ * forecast from outcomes waits for #1363, which a tile says), and other projects' items that wait on this one.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -43,7 +43,7 @@ export const ROADMAP_TAB_WORDS = Object.freeze({
   goalViewer: "This project has goals; they are shown to operators.",
   goalNone: "No goals are set: the flow keeps the roadmap from the items alone.",
   editGoals: "Edit goals",
-  slackTile: "Waits for #1308",
+  slackTile: "Waits for #1363",
   slackText: "How much slack the goals have and what stands on their path, once a forecast comes from what each kind of task took.",
   lanesTitle: "Now, Next, Later",
   marks: "the issue's title in bold; the flow's reason; pi-dispatch's facts",
@@ -146,7 +146,7 @@ function statesHtml(view, m) {
 }
 
 /**
- * `p-wrm-goal`: the project's goals (an operator's to read), how far the roadmap is, and a tile for the slack and the path (#1308);
+ * `p-wrm-goal`: the project's goals (an operator's to read), how far the roadmap is, and a tile for the slack and the path (#1363);
  * above them every state the roadmap is in. Where the project or its file cannot be read, that alone.
  */
 export function roadmapGoal(view) {

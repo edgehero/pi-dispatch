@@ -3210,7 +3210,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the weeks drawn, an item outside them, the rows past its bounds, and a range with nothing in it named, never an empty
   roadmap), and over it the project filter (`?project=`), Only what is
   blocked or parked (`?only=stuck`) and the range (`?range=2w`, else to the end), each a link; then, in a row of three, the
-  path to a goal (`p-wtl-path`, a tile until goals have dates and forecasts come from outcomes, #1308), what needs a person
+  path to a goal (`p-wtl-path`, a tile until goals have dates and forecasts come from outcomes, #1363), what needs a person
   and what each holds up (`p-wtl-parked`, followed down every arrow and across projects, the most first, with Decide for an
   operator on a console that takes changes, to the task's page or the resident's question) and what is blocked
   (`p-wtl-blocked`, by what, and how long the person up its chain has waited). The page reads, for an operator's load alone
@@ -3258,7 +3258,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-21 (#1363 row C), a project's Roadmap tab from its card.** `/projects/<id>/roadmap` shall be drawn as the
   WorkRoadmap card draws it, in the one shell, its panels in the card's order: the goals (`p-wrm-goal`, an operator's to
-  read, with how many items closed in 14 days against what is open, a tile until forecasts from outcomes, #1308, give the
+  read, with how many items closed in 14 days against what is open, a tile until forecasts from outcomes, #1363, give the
   slack and the path, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
   badge its task's lane, its marks, the flow's reason and an item's title an operator's, pi-dispatch's facts every role's,
   Not planned folded, the board's drag, Move menu, Add box, Not on the roadmap and Make a new item as before), a plan
@@ -3736,7 +3736,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   said by the Timeline page's own rule), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
   to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
   reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
-  (`p-wh-suggest`, the tile of #1314, #1268 and #1313, an operator's), Pinned (`p-wh-pins`), What pi did
+  (`p-wh-suggest`, the tile of #1314 and #1268, an operator's), Pinned (`p-wh-pins`), What pi did
   (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
   UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
@@ -16134,7 +16134,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   project's item it waits on ends. What an item a person is waited on for holds up is every item that waits on it, followed
   down every arrow; the one that holds up most comes first. An item is blocked for as long as the earliest wait for a person
   up its chain. The path to a goal, its slack, a goal's diamond and whether an item is on a goal's path are not drawn: no goal
-  has a date in projects.json, and its slack needs forecasts from outcomes (#1308).
+  has a date in projects.json, and its slack needs forecasts from outcomes (#1363).
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -17124,3 +17124,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
 | 2026-12-25 (#1361, the pages that change the fleet, after a second review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): how the password of Valkey is written on a new machine. **UNCHANGED, checked**: the page of an old name gives the name its machine has, now also after another rename. |
+| 2026-12-25 (#1361, sentences that waited for something that is there) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the slack and the path to a goal wait for #1363 (outcomes are kept since #1308), pi suggests waits for #1314 and #1268 (advice about a model stands on Spend > Models, #1313), and a machine's Services draws the metrics timer in every case where its console has the command. |

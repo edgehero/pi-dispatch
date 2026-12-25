@@ -20739,7 +20739,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
     page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records
     (the outcome records are their source since 2026-12-24, #1308, and a second reckoning would drift from it); a composer or suggestions
-    with buttons that do nothing (#1358 built the composer; #1314, #1268 and #1313 the suggestions). Residuals, said: the week's read assembles Spend's 7-day
+    with buttons that do nothing (#1358 built the composer; #1314 and #1268 the suggestions). Residuals, said: the week's read assembles Spend's 7-day
     view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
     shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
     the page's at its load (the stream redraws panels, not the heading). **AMENDED 2026-12-16 (#1476)**: What ran, and

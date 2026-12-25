@@ -19,7 +19,7 @@
  * drew with the browser's timeline library; that library now draws the run timeline alone.
  *
  * WHAT IT DOES NOT DRAW: the card's path to a goal date and its slack, and the goal's diamond (no goal has a date in
- * projects.json, and a forecast from outcomes waits for #1308), and other projects' items that wait on this one (the page
+ * projects.json, and a forecast from outcomes waits for #1363), and other projects' items that wait on this one (the page
  * reads this project's roadmap alone). Nor a bar wholly outside the weeks it draws: the whole roadmap is drawn from at most
  * four weeks back to at most 16 weeks on from there, so a long roadmap keeps bars a reader can see, and the page says how many
  * items lie outside and that its table holds them (`ganttOutside`). A week's day is written only where it does not run into

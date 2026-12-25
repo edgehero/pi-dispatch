@@ -265,7 +265,7 @@ export function settingsServices(view) {
   const restart = ask(view, "host-restart", "Restart", { hidden: [["mode", "drained"], ["deadlineMin", String(RESTART_DEADLINE_DEFAULT_MIN)]], icon: "rerun", kind: older.length > 0 ? "primary" : null });
   const metrics = read.metrics === true
     ? ["Metrics file", "a file for your own monitoring", html`<span class="formrow">${ask(view, "host-metrics-timer", "Turn it on", { hidden: [["on", "1"]], kind: "ghost", icon: "clock", fields: html`<select class="wf-box wf-box--sm" name="everyMin" aria-label="Write it every">${MACHINE_LIMITS.everyMin.map((n) => html`<option value="${String(n)}"${n === 5 ? html` selected` : null}>${n === 60 ? "every hour" : `every ${plural(n, "minute")}`}</option>`)}</select>` })}${ask(view, "host-metrics-timer", "Turn it off", { hidden: [["on", "0"]], kind: "ghost", icon: "cancel" })}</span>`]
-    : ["Metrics file", "not there yet: this release has no metrics command", ""];
+    : ["Metrics file", "not known: this console found no metrics command in its own install", ""];
   const rows = [
     ["Worker", `${h.notRead === true ? "its row was not read" : live === "unknown" ? "running, whether it takes jobs is not known" : "running"}${h.version ? ` ${h.version}` : ""}`, restart ?? ""],
     ["Receiver", took === undefined || took?.unread ? "could not be read" : took === null ? "none reports from here" : `running ${took.version}`, took && !took.unread ? ask(view, "receiver-restart", "Restart", { kind: "ghost", icon: "rerun" }) ?? "" : ""],

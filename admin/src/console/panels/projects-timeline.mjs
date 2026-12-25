@@ -20,7 +20,7 @@
  * the chain of what it waits on (`waitedSince`): blocked by an item that is itself behind a parked one waits as long as that.
  *
  * WHAT THE CARD DRAWS AND THIS DOES NOT: a goal's date as a diamond, the bars on its path outlined, its slack and whether a
- * parked item is on it. No goal has a date in projects.json, and a forecast from what each kind of task took waits for #1308, so
+ * parked item is on it. No goal has a date in projects.json, and a forecast from what each kind of task took waits for #1363, so
  * the path's panel is a tile that names it and no number is made up.
  *
  * WHO SEES WHAT. As the Roadmap tab: an operator reads the titles pi-dispatch keeps and whom the flow says an item waits for in
@@ -339,7 +339,7 @@ function tablesHtml(t, rows, done, listed, unbarred) {
   return html`${table}${lists}`;
 }
 
-/** `p-wtl-path`: the path to a goal and its slack, a tile that names #1308: no goal has a date, nor a forecast from outcomes. */
+/** `p-wtl-path`: the path to a goal and its slack, a tile that names #1363: no goal has a date, nor a forecast from outcomes. */
 export function timelinePath(view) {
   if (timelineModel(view) === null) return null;
   return card({ title: W.pathTitle, body: tile(ROADMAP_TAB_WORDS.slackTile, ROADMAP_TAB_WORDS.slackText) });

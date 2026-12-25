@@ -65,7 +65,7 @@ export const HOME_WORDS = Object.freeze({
   flowBoard: "Open the board",
   spentLater: "spent: shown when the run ends",
   suggestTitle: "pi suggests",
-  suggestWaits: "Waits for #1314, #1268 and #1313",
+  suggestWaits: "Waits for #1314 and #1268",
   suggestText: "Suggestions come from what runs keep asking, what you start yourself and what models cost. They show here once those land.",
   pinsTitle: "Pinned",
   activityTitle: "What pi did",
@@ -313,7 +313,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.workTitle, sub, end, body: html`${list}${unread === null ? null : html`<p class="wf-sys__l">${unread}</p>`}` });
 });
 
-/** pi suggests: #1314, #1268 and #1313 fill it; until then its tile, to an operator (pi suggests is an operator's). */
+/** pi suggests: #1314 and #1268 fill it; until then its tile, to an operator (pi suggests is an operator's). */
 export function homeSuggest(view) {
   if (view?.role !== "operator") return html``;
   return wfCard({ title: HOME_WORDS.suggestTitle, body: stateTile(HOME_WORDS.suggestWaits, HOME_WORDS.suggestText) });
