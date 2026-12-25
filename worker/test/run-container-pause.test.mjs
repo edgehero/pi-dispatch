@@ -317,6 +317,17 @@ test("issue #1622: the run takes no message from before its question is out unti
 	assert.deepEqual(said.at(-1), ["resume", ["pause", "unpause"]]);
 	w.child.emit("close", 0);
 	await w.result;
+	// A run that takes no messages has no relay, and the pickup says it for it.
+	const told = [];
+	const unarmed = attempt({ pausing: { asks: (on) => void told.push([on, [...unarmed.did]]) } });
+	await unarmed.started;
+	unarmed.writer().writeWaiting(WAITING_EVENT, WAIT, FACTS);
+	const own = (await unarmed.waits).box;
+	assert.equal(await own.freeze(), true);
+	assert.equal(await own.thaw({ waitedMs: 5, text: "go left", settled: null, last: async () => true }), null);
+	assert.deepEqual(told, [[true, ["pause"]], [false, ["pause", "unpause"]]]);
+	unarmed.child.emit("close", 0);
+	await unarmed.result;
 	const stuck = armed({ ok: false });
 	await stuck.w.started;
 	stuck.w.writer().writeWaiting(WAITING_EVENT, WAIT, FACTS);

@@ -1215,7 +1215,9 @@ export function makeRunContainer({
 				if (froze?.ok === true) {
 					frozenOn = line;
 					// Issue #1622: before the question is published, so that no reply to it, however quick, goes to a run that reads nothing.
+					// A run that takes no messages says it too: another run on its item may (`pausing.asks`).
 					await relay?.pause?.();
+					await pausing.asks?.(true);
 				}
 				return froze?.ok === true;
 			},
@@ -1239,6 +1241,7 @@ export function makeRunContainer({
 				}
 				if (backstop !== null) startBackstop();
 				void relay?.resume?.();
+				void pausing.asks?.(false);
 				return null;
 			},
 			// SIGKILL, never a stop: a stop's SIGTERM would wait in the frozen container and be the first thing a thaw runs.

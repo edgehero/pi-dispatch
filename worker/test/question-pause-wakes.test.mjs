@@ -422,9 +422,12 @@ test("issue #1622: a run that takes messages says it waits for an answer while i
 	assert.deepEqual([...new Set(said())], [w.job.id]);
 	await w.answer();
 	await w.result;
+	// One that takes no messages itself says it too: another run on its item may, and would get the answer.
 	const quiet = await pickup();
+	const told = () => quiet.sent.filter(([name, key]) => String(key).startsWith("run:steer:asks:") && ["zadd", "zrem"].includes(name)).map(([name]) => name);
 	await asleep(quiet);
-	assert.equal(quiet.sent.some(([, key]) => String(key).startsWith("run:steer:")), false, "an unarmed run has nothing to say");
+	await until("it is said", () => told().includes("zadd"));
 	await quiet.answer();
 	await quiet.result;
+	assert.equal(told().at(-1), "zrem", "and takes it back when it goes on, so that a comment is a message again");
 });

@@ -69,8 +69,8 @@ import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
-import { steerTargetOf } from "./inbox-relay.mjs";
-import { askLive } from "./steer-inbox.mjs";
+import { PAUSE_SAY_MS, steerTargetOf } from "./inbox-relay.mjs";
+import { askLive, unregisterLive } from "./steer-inbox.mjs";
 import { runWithPauses } from "./question-pause.mjs";
 import { keepJobDirYoung, withWhatIsLeft } from "./question-pause-files.mjs";
 import { makePauseAsk } from "./question-pause-run.mjs";
@@ -3812,8 +3812,17 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		let tipThen = null;
 		// The job whose reply it last went on with.
 		let answeredBy = null;
-		// Issue #1622: while it waits, frozen or asleep, a comment on its item is the answer and no message to a run (`askLive`). Never awaited.
-		const stillAsks = () => void (job.steer === true && sourceRunId !== null && askLive({ redis, runId: sourceRunId, targetKey: steerTargetOf(job).targetKey }));
+		// Issue #1622: while it waits, frozen or asleep, a comment on its item is the answer and no message to a run (`askLive`), whether this
+		// run takes messages or another one on the item does. One that takes them has a relay, which says so at its freeze and registers it again
+		// when it goes on; for one that does not, `asks` says both. A Valkey that is away holds neither the freeze nor the run.
+		const asking = pausePlan === null || sourceRunId === null ? null : { redis, runId: sourceRunId, targetKey: steerTargetOf(job).targetKey };
+		const stillAsks = () => void (asking !== null && askLive(asking));
+		const asks = async (on) => {
+			if (asking === null || job.steer === true) return;
+			let bound;
+			await Promise.race([on ? askLive(asking) : unregisterLive(asking), new Promise((resolve) => { bound = setTimeout(resolve, PAUSE_SAY_MS); })]);
+			clearTimeout(bound);
+		};
 		const startPausing = async ({ pausing, waking, used }) => {
 			// Issue #1264: a container that goes on after a sleep starts as a first one does, with each server's token as the host holds it now.
 			if (waking !== null && mcpHeld.length > 0) {
@@ -3821,6 +3830,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (read.ok !== true) throw new InfraRetry("an MCP sign-in changed while the run that goes on slept", { reason: "container-never-started", budgetReserved: true });
 				mcpHeld = read.grants;
 			}
+			if (waking !== null) await asks(false);
 			const args = containerArgs();
 			if (waking !== null && args.credentialRefresh) {
 				let renewed;
@@ -3831,7 +3841,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
 			}
-			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
+			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, asks, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
 		};
 		const pauseAsk = pausePlan === null || pauseWhy !== null ? null : makePauseAsk({
 			job, runId: sourceRunId, runtime: deps.questionRuntime, council: deps.councilRuntime ?? null,
@@ -3955,7 +3965,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) })), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {

@@ -87,7 +87,7 @@ export async function resetClosedInbox({ redis, runId, inbox = inboxModule } = {
 
 const defaultFs = { writeFileSync, renameSync, unlinkSync };
 /** How long a freeze waits for the word that its run takes no messages: a Valkey that is away must not hold a container's freeze. */
-const PAUSE_SAY_MS = 2_000;
+export const PAUSE_SAY_MS = 2_000;
 const codeOf = (e) => (typeof e?.code === "string" && e.code !== "" ? e.code : typeof e?.error === "string" ? e.error : "error");
 
 /** The inbox file's name for the entry at list position `index` (0-based): the runner reads them in name order. */
