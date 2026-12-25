@@ -396,7 +396,7 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
 });
 
 /**
- * Issue #1361: the panels that stood on Fleet's one page, and on a venue's own, by the address a link to one opens now: where that
+ * Issue #1361: the panels that stood on Fleet's one page, on a venue's own and on others drawn anew since, by the address a link to one opens now: where that
  * address draws no panel of the old id, the page's script goes to what took its part (`script.mjs`). A value of its own page is
  * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
  */
@@ -441,6 +441,13 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-models": "#p-wm2-use",
     "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
     "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
+  }),
+  // The Assistant's page before #1364 drew it from its card. A run's page has a `p-chat` of its own, so these stand here.
+  [PAGE_PATHS.chat]: Object.freeze({
+    "p-chat": "#p-wap-chat",
+    "p-chat-list": "#p-wap-list",
+    "p-chat-about": "#p-wap-about",
+    "p-chat-resident": "#p-wap-about",
   }),
 });
 

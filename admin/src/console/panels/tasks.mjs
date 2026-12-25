@@ -27,6 +27,7 @@ import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { startedAgain, workAskedWord, workEndedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
+import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
 import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
@@ -130,8 +131,11 @@ export function itemParts(item) {
   return m === null ? null : { kind: m[1], repo: m[2], sep: m[3], number: Number(m[4]) };
 }
 
-/** A task's own address: the board with it open beside. */
-const openHref = (view, item) => `${tasksHref(view, { open: item })}#${TASK_OPEN_ANCHOR}`;
+/** Where a card's task opens: beside the board, whose panel is named so that a phone goes to it, or on the task's own page. */
+const openHref = (view, item) => {
+  const at = tasksHref(view, { open: item });
+  return at.startsWith(`${hrefOf("tasks")}/`) ? at : `${at}#${TASK_OPEN_ANCHOR}`;
+};
 /** Issue #1470: the same task with its To do's form open at what a person pressed (`TODO_DO`). */
 const todoHref = (view, item, question, what) => todoPlace((over) => tasksHref(view, { open: item, do: null, ...over }), question.id, what);
 
