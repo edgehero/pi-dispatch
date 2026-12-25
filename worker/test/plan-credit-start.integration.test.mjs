@@ -15,8 +15,10 @@ import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
 import { boom, delivery, entry } from "./helpers/login-host.mjs";
 import { CHATGPT, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
+import { deploymentSecretValues, makeRedactor } from "../src/redact-secrets.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
-import { buildRecord } from "../src/run-history.mjs";
+import { buildRecord, makeLogSink } from "../src/run-history.mjs";
+import { createExitWriter } from "../../image/runner/src/exit-line.mjs";
 import { readModelCooldown } from "../src/model-cooldowns.mjs";
 import { markModelCooldown } from "../src/model-failover.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
@@ -616,6 +618,35 @@ it("the key is in one container's environment by its provider's name, and in no 
 	const holding = [w.dir, jobDir].flatMap(files).filter((file) => fs.readFileSync(file, "utf8").includes(w.key));
 	assert.deepEqual(holding, [join(w.dir, ".env")]);
 	assert.equal(JSON.stringify([record, out.records, out.logs, w.logs, out.said, [...w.redis.store], await valkey.get(planCreditKey(w.id))]).includes(w.key), false);
+});
+
+it("the key in the provider's own answer, on a line the container signed, reaches no log, record or Valkey key, and that refusal closes the credit", async () => {
+	const w = await credited();
+	const jobDir = fs.realpathSync(tempDir("credit-job-"));
+	fs.mkdirSync(join(jobDir, "work"));
+	const minted = "a".repeat(64);
+	let jobId;
+	const spawnFn = () => {
+		const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), pid: 4242, kill: () => true });
+		createExitWriter({ key: minted, jobId, write: (text) => child.stdout.write(text), exit() {} }).writeExit({ code: 2, reason: "provider-auth-refused", message: `401: Incorrect API key provided: ${w.key}.`, providerRefusal: "key-refused", toolsStarted: false, replaySafe: true });
+		child.stdout.end(); child.stderr.end();
+		child.stdout.on("end", () => setImmediate(() => child.emit("close", 2, null)));
+		return child;
+	};
+	const real = makeRunContainer({ image: "pi-job:x", hostEnv: { HOME: "/home/x", PATH: "/usr/bin" }, forwardEnv: [], authFromPi: false, spawnFn, mintExitKey: () => minted, onOutput: () => {}, openJobLog: makeLogSink({ logsDir: jobDir, enabled: true }) });
+	const out = await w.start({
+		container: (args) => { jobId = args.name; return real({ ...args, exitAuth: true }); },
+		deps: { prepareWorkspace: async () => ({ workspace: join(jobDir, "work"), jobDir }) },
+	});
+	const said = out.logs.find(([event]) => event === "provider_error")?.[1];
+	assert.match(said?.message ?? "", /Incorrect API key provided: \[redacted\]/, JSON.stringify([out.end, out.end?.message, out.logs]));
+	assert.equal((await w.view()).closed, "key-refused");
+	assert.equal(JSON.stringify([out.end, out.records.map(buildRecord), out.records, out.logs, w.logs, out.said, [...w.redis.store], await valkey.get(planCreditKey(w.id))]).includes(w.key), false);
+	const files = fs.readdirSync(jobDir, { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name));
+	// The raw log is what the container printed, on its own host. The console takes the values of the deployment's .env out of it before a page has it.
+	const holding = files.filter((file) => fs.readFileSync(file, "utf8").includes(w.key));
+	assert.equal(holding.every((file) => file.endsWith(".log")), true, holding.join());
+	assert.equal(makeRedactor({ values: deploymentSecretValues([[SLOT, w.key]]) })(fs.readFileSync(holding[0], "utf8")).includes(w.key), false);
 });
 
 it("whoever writes the queue does not choose the payer: a job that says it is on the credit is asked as any other", async () => {
