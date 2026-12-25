@@ -7,6 +7,7 @@ import { asWritten, parseTriggers } from "./triggers.mjs";
 import { makeImagePreflight, resolveJobImage } from "./image-preflight.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { resolveJobSize } from "./job-size.mjs";
+import { triggerSizeOf } from "./trigger-size.mjs";
 import { loadProjects, projectOf } from "./projects.mjs";
 import { loadScopedLimits } from "./scoped-limits.mjs";
 import { SANDBOX_MANIFEST, pinSandbox, readManifest, sandboxDeadline, withManifestVersion } from "./sandbox-store.mjs";
@@ -67,7 +68,8 @@ export function planSandboxPreparation({ request, config, env = {}, triggersText
 	try {
 		image = resolveJobImage(trigger.run, config.jobImage);
 		if (!image) return configRefusal();
-		size = resolveJobSize({ project, limits, env });
+		// Issue #1610: the selected trigger's own size, off the raw entry the loader has judged, as the worker's pickup reads it.
+		size = resolveJobSize({ project, limits, env, trigger: triggerSizeOf(raw.run) });
 	} catch { return configRefusal(); }
 	const plan = { host: request.host, repo: request.repo, ref: request.ref ?? "HEAD", triggerIndex: request.triggerIndex, triggerDigest: digest, kind, image, backend, size, egress: { armed: config.egress, proxy: config.egressProxy }, retentionHours: config.sandboxRetentionHours, pin: request.pin === true, pinDays: config.sandboxPinDays, project };
 	const planDigest = hash(JSON.stringify(plan));

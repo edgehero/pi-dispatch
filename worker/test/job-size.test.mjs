@@ -175,6 +175,16 @@ test("resolveJobSize: the project row's fields win one by one, then the deployme
 	assert.deepEqual(resolveJobSize(), { memMiB: 4096, cpuCenti: 200, source: "default" });
 });
 
+test("resolveJobSize: a trigger's fields win over the project's row one by one, and it is the source when it set either (#1610)", () => {
+	const limits = [{ scope: projectScope("shop"), memory: "10g", cpus: 4 }];
+	const env = { PI_JOB_MEMORY: "2g", PI_JOB_CPUS: "1" };
+	assert.deepEqual(resolveJobSize({ project: "shop", limits, env, trigger: { memory: "6g", cpus: 0.5 } }), { memMiB: 6144, cpuCenti: 50, source: "trigger" });
+	assert.deepEqual(resolveJobSize({ project: "shop", limits, env, trigger: { memory: "6g" } }), { memMiB: 6144, cpuCenti: 400, source: "trigger" }, "the CPUs are its project's");
+	assert.deepEqual(resolveJobSize({ project: "shop", limits, env, trigger: { cpus: 1 } }), { memMiB: 10240, cpuCenti: 100, source: "trigger" });
+	assert.deepEqual(resolveJobSize({ project: null, limits, env, trigger: { memory: "6g" } }), { memMiB: 6144, cpuCenti: 100, source: "trigger" }, "with no project, the deployment's");
+	for (const none of [null, undefined, {}]) assert.deepEqual(resolveJobSize({ project: "shop", limits, env, trigger: none }), { memMiB: 10240, cpuCenti: 400, source: "project" });
+});
+
 test("the project row prefix job-size.mjs matches is the one scoped-limits.mjs writes", () => {
 	const src = readFileSync(new URL("../src/job-size.mjs", import.meta.url), "utf8");
 	const prefix = /const PROJECT_ROW_PREFIX = "([^"]+)";/.exec(src)?.[1];
@@ -185,8 +195,8 @@ test("the project row prefix job-size.mjs matches is the one scoped-limits.mjs w
 test("a recorded size is rebuilt from its three fields, and anything else is null", () => {
 	assert.deepEqual(recordedJobSize({ memMiB: 2048, cpuCenti: 50, source: "project", extra: "x" }), { memMiB: 2048, cpuCenti: 50, source: "project" });
 	for (const source of JOB_SIZE_SOURCES) assert.equal(recordedJobSize({ memMiB: 2048, cpuCenti: 50, source })?.source, source);
-	assert.deepEqual(JOB_SIZE_SOURCES, ["project", "env", "default"]);
-	for (const bad of [null, undefined, [], "4g", { memMiB: 2048, cpuCenti: 50 }, { memMiB: 2048, cpuCenti: 50, source: "trigger" }, { memMiB: 100, cpuCenti: 50, source: "env" }, { memMiB: 2048, cpuCenti: 50.5, source: "env" }]) {
+	assert.deepEqual(JOB_SIZE_SOURCES, ["trigger", "project", "env", "default"]);
+	for (const bad of [null, undefined, [], "4g", { memMiB: 2048, cpuCenti: 50 }, { memMiB: 2048, cpuCenti: 50, source: "repo" }, { memMiB: 100, cpuCenti: 50, source: "env" }, { memMiB: 2048, cpuCenti: 50.5, source: "env" }]) {
 		assert.equal(recordedJobSize(bad), null, JSON.stringify(bad) ?? "undefined");
 	}
 });

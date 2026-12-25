@@ -132,7 +132,7 @@ export const FOLDER_TASK_ACTIONS = [
         ...(fields.uncommitted === true ? workLines(look) : []),
         line("What it changed waits in In review until a person applies it to the folder, or drops it"),
       ];
-      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) } }, reserve: cost.reserve, ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
+      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) } }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
     }),
     async apply(entry, ctx) {
       const out = await ctx.a.folderTasks.add({ ...entry.payload.fields, by: byOf(ctx) });
@@ -161,7 +161,7 @@ export const FOLDER_TASK_ACTIONS = [
         line(task.change === null ? "What it changes waits for you, as before" : "What the last run changed stays kept until this one has something in its place"),
         runLines(task, ctx),
       ];
-      return { ...said({ summary: `Run ${localShort(task.item)} again`, lines }), target: task.item, payload: { item: task.item, n: task.run.n, fields }, reserve: cost.reserve, ...(fields.note !== null && { diff: textHtml(fields.note) }) };
+      return { ...said({ summary: `Run ${localShort(task.item)} again`, lines }), target: task.item, payload: { item: task.item, n: task.run.n, fields }, reserve: cost.reserve, holds: [{ data: { ...task.options, kind: "local", folder: task.folder, flow: task.flow }, reserve: cost.reserve }], ...(fields.note !== null && { diff: textHtml(fields.note) }) };
     }),
     async apply(entry, ctx) {
       const { item, n, fields } = entry.payload;

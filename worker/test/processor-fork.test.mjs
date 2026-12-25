@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { forkPolicyDigest, makeCheckForkPolicy } from "../src/fork-policy.mjs";
+import { makeCheckModelSelectionPolicy } from "../src/model-selection-policy.mjs";
 import { runJob } from "../src/processor.mjs";
+import { TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+import { makeCheckWaitSkew } from "../src/triggers-file.mjs";
 import { sessionKeyFor } from "../src/session-key.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { enqueueForgeJob } from "../src/queue.mjs";
@@ -66,6 +70,41 @@ test("a folder that jobs work in gives no fork archive its base: only a forge jo
 		assert.equal((await runJob(job, f.deps)).outcome, "completed", kind);
 		assert.equal(primes, expected, kind);
 	}
+});
+
+test("issue #1619: a fork with one model of its trigger's pool passes every check of its trigger that a pickup makes, and runs; one whose pool changed is refused before it spends", async () => {
+	const candidates = ["anthropic/m", "openai/n"], models = [...candidates, "openai/other"];
+	const path = join(tempDir("fork-pool-"), "triggers.json");
+	const write = (pool) => writeFileSync(path, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", resume: true, models, modelSelection: { strategy: "random", candidates: pool }, maxCostUsd: "2" } }] }));
+	write(candidates);
+	const checks = { checkForkPolicy: makeCheckForkPolicy({ triggersPath: path }), checkWaitSkew: makeCheckWaitSkew({ triggersPath: path }), checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath: path }) };
+	const { job, deps, calls } = fixture(checks);
+	Object.assign(job, { models, maxCostUsd: "2.00", trigger: { ...job.trigger, matched: { index: 0, type: "label", label: "pi" } } });
+	job.forkPolicy = forkPolicyDigest({ triggersPath: path, job }).digest;
+	const result = await runJob(job, deps);
+	assert.deepEqual([result.outcome, result.reason ?? null], ["completed", null]);
+	assert.ok(calls.includes("container"));
+	const again = fixture(checks);
+	write(["anthropic/m", "openai/other"]);
+	assert.deepEqual([(await runJob(job, again.deps)).reason, again.calls], ["fork-trigger-changed", []]);
+});
+
+test("issue #1619: a fork of a pool run is held to the worker's own allowed list where its trigger has none, and to its trigger's alone where that has one", async () => {
+	const candidates = ["anthropic/m", "openai/n"];
+	const path = join(tempDir("fork-pool-"), "triggers.json");
+	const ends = async (own, allowedModels) => {
+		writeFileSync(path, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", resume: true, ...own, maxCostUsd: "2" } }] }));
+		const { job, deps, calls } = fixture({ checkForkPolicy: makeCheckForkPolicy({ triggersPath: path, allowedModels }) });
+		Object.assign(job, { models: ["anthropic/m"], trigger: { ...job.trigger, matched: { index: 0, type: "label", label: "pi" } } });
+		job.forkPolicy = forkPolicyDigest({ triggersPath: path, job }).digest;
+		const result = await runJob(job, deps);
+		return [result.outcome, result.reason ?? null, calls.includes("mint")];
+	};
+	const pool = { modelSelection: { strategy: "random", candidates } };
+	assert.deepEqual(await ends(pool, candidates), ["completed", null, true]);
+	assert.deepEqual(await ends(pool, ["openai/n"]), ["policy", "model-not-allowed", false], "narrower than the one its console read");
+	assert.deepEqual(await ends(pool, null), ["completed", null, true]);
+	assert.deepEqual(await ends({ ...pool, models: candidates }, ["openai/n"]), ["completed", null, true], "the trigger's own list wins, as for its own jobs");
 });
 
 test("every known fork refusal stops before token mint, clone, token-cap read and reservation", async () => {

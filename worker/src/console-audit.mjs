@@ -543,7 +543,7 @@ export function readConsoleAudit({ logsDir, limit = 100, before = null, fs = nod
 		const ring = new Array(want);
 		let held = 0; // qualifying entries seen in this file
 		const keep = (entry, line) => {
-			ring[held % want] = { entry, pos: `${file.slice(0, 7)}:${line}` };
+			ring[held % want] = { entry, pos: `${file.slice(0, 7)}:${line}`, line };
 			held += 1;
 		};
 		let i = 0;
@@ -551,26 +551,33 @@ export function readConsoleAudit({ logsDir, limit = 100, before = null, fs = nod
 			for (const line of fileLines(fs, join(dir, file))) {
 				i += 1;
 				if (i >= stop) break;
-				let row;
-				try {
-					row = JSON.parse(line);
-				} catch {
-					row = null;
-				}
-				if (row === null || typeof row !== "object" || Array.isArray(row) || !Number.isInteger(row.seq) || row.seq < 1) keep({ broken: true, file, line: i }, i);
-				else keep(row, i);
+				keep({ text: line }, i);
 			}
 		} catch (err) {
-			if (i + 1 < stop) keep({ broken: true, file, line: 0, reason: err?.code ?? "error" }, i + 1);
+			if (i + 1 < stop) keep({ failed: err?.code ?? "error" }, i + 1);
 		}
 		const n = Math.min(held, want);
-		for (let k = 1; k <= n; k++) out.push(ring[(held - k) % want]);
+		// Parsed here, so a page costs the parsing of its own lines and never of the whole file's.
+		for (let k = 1; k <= n; k++) {
+			const { entry, pos, line } = ring[(held - k) % want];
+			out.push({ entry: entry.failed !== undefined ? { broken: true, file, line: 0, reason: entry.failed } : rowOfLine(entry.text) ?? { broken: true, file, line }, pos });
+		}
 		if (held > want) more = true;
 		// A page that filled exactly at the end of a file: an older file may still hold rows, so say there is more.
 		else if (out.length === cap && f > 0) more = true;
 	}
 	const page = { rows: out.map((x) => x.entry), next: more && out.length > 0 ? out[out.length - 1].pos : null };
 	return positions ? { ...page, positions: out.map((x) => x.pos) } : page;
+}
+
+/** A line that is an audit row, or null for one that is not. */
+function rowOfLine(text) {
+	try {
+		const row = JSON.parse(text);
+		return row === null || typeof row !== "object" || Array.isArray(row) || !Number.isInteger(row.seq) || row.seq < 1 ? null : row;
+	} catch {
+		return null;
+	}
 }
 
 /**

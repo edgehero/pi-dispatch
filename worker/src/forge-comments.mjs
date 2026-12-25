@@ -43,14 +43,16 @@ export function forgeTimeOf(text) {
  * One comment as a read hands it on: `{ author, at, body }`, `author` a short name or `""`, `at` an ISO time or null,
  * `body` a string (`""` where the forge gave none). Never the raw object. A council also asks who wrote it and whether it was
  * changed since (issue #1240): `by`, the account's id as the worker knows its own, and `editedAt`, each there only where the
- * forge says it.
+ * forge says it. A comment on code (issue #1383) says where it stands, `on`: `{ file, line }`, `line` null for one on the whole
+ * file or on a line the change no longer has.
  */
-export function commentOf(author, at, body, { by, editedAt } = {}) {
+export function commentOf(author, at, body, { by, editedAt, file, line } = {}) {
 	const iso = (time) => (typeof time === "string" && Number.isFinite(Date.parse(time)) ? new Date(Date.parse(time)).toISOString() : null);
 	const edited = iso(editedAt);
 	return {
 		author: typeof author === "string" ? author : "", at: iso(at), body: typeof body === "string" ? body : "",
 		...(typeof by === "number" || (typeof by === "string" && by !== "") ? { by: String(by) } : {}), ...(edited !== null && edited !== iso(at) ? { editedAt: edited } : {}),
+		...(typeof file === "string" && file !== "" ? { on: { file, line: Number.isSafeInteger(line) && line > 0 ? line : null } } : {}),
 	};
 }
 
@@ -86,4 +88,17 @@ export async function newestByLinkPaging(fetchPage, max = FORGE_COMMENTS_MAX, { 
 	}
 	const kept = list.slice(-max);
 	return { list: kept, older: Math.max(0, total - kept.length) };
+}
+
+/**
+ * A pull request's comments from the lists its forge keeps them in (issue #1383: the conversation, the comments on code, what
+ * its reviews say), each `{ comments, older }`: the newest `max` of all of them together, oldest first, and how many are left
+ * out, null where one of them does not say. Comments of one moment stay in the order the lists are given.
+ */
+export function newestOfAll(lists, max = FORGE_COMMENTS_MAX) {
+	const all = lists.flatMap((list) => list.comments).map((comment, i) => ({ comment, i, ms: Date.parse(comment.at) || 0 }));
+	all.sort((a, b) => a.ms - b.ms || a.i - b.i);
+	const comments = all.slice(-max).map((entry) => entry.comment);
+	const older = lists.some((list) => list.older === null) ? null : lists.reduce((n, list) => n + list.older, all.length - comments.length);
+	return { comments, older };
 }

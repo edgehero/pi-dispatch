@@ -107,6 +107,7 @@ export const NEW_TASK_ACTIONS = [
         payload: { ask },
         free: !starts,
         reserve,
+        ...(starts ? { holds: [{ data: { ...plan.entry.run, kind: place.kind, repo: place.repo }, reserve }] } : {}),
         summary: [starts ? `Open an issue on ${place.repo} and start ${automationName(plan.automation)} on it` : `Open an issue on ${place.repo}, and start nothing`, ...lines.map((l) => l.text)],
         barLines: lines.map((l) => l.bar),
         ...(words.body !== null && { diff: textHtml(words.body) }),

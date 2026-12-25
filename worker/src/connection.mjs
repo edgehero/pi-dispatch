@@ -621,9 +621,23 @@ export class JudgedConnector extends AbstractConnector {
 		if (!judge) return Promise.reject(new Error("a Valkey client was built without parseConnection's judged options"));
 		// A promise chain, so a context read that throws takes the same path as a judgement that does: a client's connect
 		// must not reject (below), or ioredis ends it for good.
+		//
+		// Issue #1595: that holds for a connect that was broken off too. `disconnect(true)` asks for a NEW connection, and
+		// BullMQ's worker calls it when a blocking read overruns, also while this judgement still runs. Rejecting then ended a
+		// consumer that should have connected again, and with it the worker and its running jobs. A destroyed socket leaves
+		// the choice to ioredis' own close handler, which ends a client only where `disconnect()` was called to end it.
+		const unmade = (err) => {
+			const stream = new Socket();
+			this.stream = stream;
+			this.firstError = err;
+			// The destroyed socket's own "error" event comes on a later tick; ioredis reports firstError instead.
+			stream.on("error", () => {});
+			stream.destroy(err);
+			return stream;
+		};
 		return new Promise((resolve) => resolve((judge.judge ?? judgedEndpoint)(judge.url, judge.freshContext ? defaultValkeyContext() : judge.context))).then(
 			(endpoint) => {
-				if (!this.connecting) throw new Error("Connection is closed.");
+				if (!this.connecting) return unmade(new Error("Connection is closed."));
 				const target = { host: endpoint.host, port: options.port, ...(options.family != null ? { family: options.family } : {}) };
 				if (options.tls) Object.assign(target, options.tls, endpoint.servername ? { servername: endpoint.servername } : {});
 				this.stream = options.tls ? JudgedConnector.dial.tls(target) : JudgedConnector.dial.net(target);
@@ -632,16 +646,7 @@ export class JudgedConnector extends AbstractConnector {
 				});
 				return this.stream;
 			},
-			(err) => {
-				if (!this.connecting) throw new Error("Connection is closed.");
-				const stream = new Socket();
-				this.stream = stream;
-				this.firstError = err;
-				// The destroyed socket's own "error" event comes on a later tick; ioredis reports firstError instead.
-				stream.on("error", () => {});
-				stream.destroy(err);
-				return stream;
-			},
+			(err) => unmade(this.connecting ? err : new Error("Connection is closed.")),
 		);
 	}
 }

@@ -51,6 +51,11 @@ import { neverWords } from "./never-takes-effect.mjs";
 import { TRIGGERS_CHECK_ENV_KEYS, TRIGGERS_READERS, checkTriggersText, triggersCheckSecrets } from "./triggers-check.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { triggersPath } from "./triggers-path.mjs";
+import { hostBudgetSettings } from "./host-budget.mjs";
+import { jobSizeDefaults } from "./job-size.mjs";
+import { parseProjects } from "./projects.mjs";
+import { parseScopedLimits } from "./scoped-limits.mjs";
+import { triggerSizeChecks, triggerSizeFacts, triggerSizeSetWords } from "./trigger-size-doctor.mjs";
 
 const USAGE = `pi-dispatch triggers check [file]
     judge a triggers file by the rules the worker, the receiver (serve), the poller and the watch collector load it
@@ -242,6 +247,37 @@ function neverLines(judged, deps) {
 	return [...never.notes.map(({ reason, title, sentence }) => `never takes effect: ${reason === "job-cap-over-window" ? `${title}. ` : ""}${sentence}`), ...never.untold.map((line) => `note: ${line}`)];
 }
 
+/** The settings a trigger's size is judged with (issue #1610): the size its jobs take the rest of from, and this host's budget. */
+const SIZE_ENV_KEYS = Object.freeze(["PI_PROJECTS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_WORKER_NAME"]);
+
+/**
+ * Each trigger with a job size of its own (issue #1610), as lines, and a warning where it can never fit the budget this deployment
+ * sets as a value, or a project's `hostShare` of it. A budget that is `auto` depends on what the runtime says, which this command
+ * never asks: a note leaves it to doctor, as it leaves the live hosts. What could not be read is said, never judged. Nothing here
+ * refuses a file: a size that fits no host is a job the worker refuses before it spends, not a file a reader does.
+ */
+function sizeLines({ text, result, settingsOf }, { cwd, readText }) {
+	if ((result.sizes ?? []).length === 0) return [];
+	const lines = result.sizes.map((t) => `size ${rowText(t)}: ${triggerSizeSetWords(t)}`);
+	lines.push("note: a job gets the size its trigger has in the worker's own file when it is picked up, so an edit reaches the jobs already in line");
+	const settings = settingsOf(SIZE_ENV_KEYS);
+	if (settings.problem) return [...lines, `note: whether these sizes fit this host was not judged: ${settings.problem}`];
+	const env = settings.env;
+	try {
+		const load = (key, parse) => ((env[key] ?? "") === "" ? [] : parse(readText(resolve(cwd, env[key])), env[key]));
+		const { memMiB, cpuCenti } = jobSizeDefaults(env);
+		const budget = hostBudgetSettings(env, { memMiB, cpuCenti });
+		const amount = (half, key) => (half.mode === "value" ? half[key] : half.mode === "off" ? Infinity : null);
+		const facts = triggerSizeFacts({ entries: JSON.parse(text).triggers, rows: result.sizes.reduce((rows, t) => ((rows[t.index] = { label: rowText(t), served: true, own: null }), rows), []), projects: load("PI_PROJECTS_FILE", parseProjects), limits: load("PI_SCOPED_LIMITS_FILE", parseScopedLimits), env });
+		const warned = triggerSizeChecks(facts, { memMiB: amount(budget.memory, "memMiB"), cpuCenti: amount(budget.cpus, "cpuCenti") }, { fleet: Boolean(env.PI_WORKER_NAME) }).filter((c) => c.warn === true);
+		for (const { label, fix } of warned) lines.push(`warning: ${label}. To fix it: ${fix}`);
+	} catch (error) {
+		return [...lines, `note: whether these sizes fit this host was not judged: ${typeof error?.code === "string" ? `a file it needs could not be read (${error.code})` : error?.message ?? "its settings do not load"}`];
+	}
+	lines.push("note: pi-dispatch doctor holds them against what this host really has and against the live hosts");
+	return lines;
+}
+
 export async function runTriggers(argv = [], deps = {}) {
 	const {
 		env = process.env,
@@ -298,6 +334,8 @@ export async function runTriggers(argv = [], deps = {}) {
 		// Issue #1409: each trigger's thinking level, by row, and what it means for a model that lacks it.
 		for (const t of result.thinking ?? []) out(`thinking ${rowText(t)}: ${t.level}\n`);
 		if ((result.thinking ?? []).length > 0) out("note: each model a job runs on thinks at the nearest level it has (the run record says which), and a job image must declare runThinkingLevel\n");
+		// Issue #1610: each trigger's own job size, by row, and where it can never fit.
+		for (const line of sizeLines(judged, { cwd, readText })) out(`${line}\n`);
 		for (const note of result.notes) out(`note: ${note}\n`);
 		for (const line of never) out(`${line}\n`);
 		return 0;

@@ -573,8 +573,8 @@ ages change), or on the card itself when it has no such button any more, so Tab 
 only when the focus was in the bar or nowhere, and never takes a focus you moved elsewhere either. A name too long for
 the bar (a host's queue in its lines, its Undo or its Confirm button) breaks inside it rather than widening the page.
 While the console answers it says "Previewing" with Confirm greyed. Then it lists what will happen (a setting's change
-reads "maxTurns: **30** to **40**"), the diff for a file, what a paid action will reserve, and a line saying how the
-change can be undone. Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
+reads "maxTurns: **30** to **40**"), the diff for a file, what a paid action will reserve and whether that
+fits now, and a line saying how the change can be undone. Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
 setting a setting back to the value it had, resuming the queue you pause, withdrawing the message you send, and for
 Resume everything pausing again exactly what was paused before it: the whole fleet, or the one queue that was, of every queue
 the resume reaches, which is every queue a fleet pause reaches, the queue of a host that has stopped and left the
@@ -619,23 +619,26 @@ The bar's other states:
 - A preview or a confirm whose session has ended (it was idle too long, say) shows no refusal bar: the slot says
   "This session ended before the change was sent, so nothing was changed. The console is asked where it went.", and
   the page goes to the sign-in page, which says why, as a live page does when its updates stop.
-- **Did not finish**, with Look again: the change stopped after doing part of its work. The kill switch can reach
-  some queues and not others (a Valkey that did not answer, a queue whose pause was sent and not answered) or fail before it says which,
-  a bulk action can fail part-way through its jobs, and the cancel of a held or a queued job can be asked for and not
-  finish (below). A change that goes through one of the console's own stores is the same when Valkey was asked for
-  it and did not answer (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"),
-  a sandbox prepare or pin ("The sandbox request may or may not have been made"), and the accounting of a
-  configuration fix or a zero touch instruction ("The fix's accounting row may or may not have been staged", with
-  the file itself not changed). Each could land when Valkey answers again, and each said before that nothing was
-  changed, or that it was done. The bar never says nothing was changed here: it says some of it may have been done, and Look again
-  reloads the page so you see what did. The audit log has no outcome for a change that partly landed, so such a
-  write's line reads `failed` (for the kill switch, its reason says what it reached). An Undo of a zero touch
-  instruction whose file was written and whose fix could not then be marked undone is one of these too: "The
-  instruction was put back as it was before this fix, but the fix could not be marked undone: Zero touch may still
-  show it as applied until its row expires. Do not undo it again." ("May": a mark that was sent and not answered lands
-  when Valkey wakes, and the page then reads Reverted.) A second Undo of it is refused, since the trigger's
-  instructions already are what it would write. A fix's accounting that Valkey answered with an error says its row
-  may have been staged in part.
+- **Did not finish**, with Look again: the change stopped after doing part of its work. The kill switch can reach some
+  queues and not others (a Valkey that did not answer, a queue whose pause was sent and not answered) or fail before
+  it says which, a bulk action can fail part-way through its jobs, and the cancel of a held or a queued job can be
+  asked for and not finish (below). These changes are the same when Valkey was asked for one and did not answer
+  (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"), a sandbox prepare or
+  pin ("The sandbox request may or may not have been made"), and the accounting of a configuration fix or a zero touch
+  instruction ("The fix's accounting row may or may not have been staged", with the file itself not changed); and,
+  since #1608, the answer to an always-on automation's question, a tick, a day or its release on a To do, the
+  withdrawal of a question and the end of an approval request; and, since #1614, Done means (also as one more round with
+  your own lines), an answer taken off a task's or a project's list, Keep a day longer and Free it now, the stop of a
+  draft, and a decision of a goal given or taken back. Each could land when Valkey answers again, where the
+  console said before that nothing was changed, or that it was done. The bar never says nothing was changed here: it
+  says some of it may have been done, and Look again reloads the page so you see what did. The audit log has no
+  outcome for a change that partly landed, so such a write's line reads `failed` (for the kill switch, its reason says
+  what it reached). An Undo of a zero touch instruction whose file was written and whose fix could not then be marked
+  undone is one of these too: "The instruction was put back as it was before this fix, but the fix could not be marked
+  undone: Zero touch may still show it as applied until its row expires. Do not undo it again." ("May": a mark that
+  was sent and not answered lands when Valkey wakes, and the page then reads Reverted.) A second Undo of it is
+  refused, since the trigger's instructions already are what it would write. A fix's accounting that Valkey answered
+  with an error says its row may have been staged in part.
 - **No answer at all**: the bar says the change may or may not have been made. Reload to see; the audit log says
   which. The same confirmation is never sent twice.
 
@@ -679,7 +682,26 @@ audited, since nothing reached a write.
 
 ## The audit log
 
-Every write, every write refused by a guard (as above), every sign-in, failed sign-in, used link and sign-out, every
+**One list for every machine (#1382).** The audit page shows two kinds of rows in one list, newest first: what people and
+agents did through the console and pi, and what the always-on automations of every machine did (what they sent, what they
+read, their starts and stops). **Everything**, **People** and **Always-on** choose between them, and a machine can be picked. Each
+row says who kept it:
+
+- **The chain**, with the row's number. These are the rows the rest of this section is about.
+- **A machine**, by its name. Its worker keeps these rows in a file of its own, `PI_LOGS_DIR/residents/audit/YYYY-MM.jsonl`, and
+  copies the newest 5,000 of the last 35 days to Valkey (fewer days where `PI_LOG_RETENTION_DAYS` is shorter). The chain does not
+  vouch for them: it vouches for its own rows alone.
+
+A machine that said nothing for five minutes, could not be read, or runs a worker from before this is named above the list, so a list
+without its rows never reads as "it did nothing". One that was retired is said to have left, with when it last sent
+rows. After a rename the page says that the machine sends the rows of its earlier name too. Both keep their rows under the name they had. On its own machine an automation's page still reads the file, which goes
+further back. A message between automations opens as one story, from sent to answered, also across machines.
+
+**Export** writes the list as you filtered it to a file, one JSON object a line, at most 20,000 rows. Each says who kept it (`keptBy`), and the
+last line says what is not in the file, where something is not: rows past the 20,000, a machine whose rows could not be read or that runs
+a worker from before this, and since when a machine that is silent or was retired copied nothing. No row holds the text of a message or an answer.
+
+**The console's own rows.** Every write, every write refused by a guard (as above), every sign-in, failed sign-in, used link and sign-out, every
 token change and every `serve` start is a line in `PI_LOGS_DIR/console-audit/YYYY-MM.jsonl`. A line names the token's person and role, a
 short digest of the session, the action, which write it was (`kind`, such as `failed-retry` or `trigger-edit`), its
 target and its outcome, and for a write the digests of the file before and after. A paid action's line also holds
@@ -942,7 +964,7 @@ opens the page it pointed at.
 | `/automation/residents/new` | New always-on automation (issue #1359), operators only: from nothing, what it does, its model with its provider first, its name (never `new`, this page's own), its command, its day's money and whether its page may ask, beside what is filled in (this release's job image on the console's machine by its digest, that machine, venue `local`, a new folder beside the deployment, its models' hosts, 1 GiB and 0.5 cores), each of which `?fill=1` opens to change; Preview it shows what it reaches and reads and that its folder is made at the Confirm. `?from=starter` leads to Starters, where a desk is applied. |
 | `/automation/residents/<name>` | An always-on automation's Overview (issue #1359, the WorkResident card), under its views Overview, Messages, Edit (an operator's) and History: its status line (its state, how long, its machine, its beat and the day's money, then the sentence its state needs: a crash loop, a pause and whose, the Assistant's for whom, a refusal and what to fix, a spent day, a grant that does not hold); **Needs you** while one of its questions waits, the very item Home and the board draw ([residents](residents.md#its-questions), a [To do](residents.md#a-to-do) among them, ticked, held until a day and reported here, its report free and in its inbox: its #1238 fields where it asked with them, a choice a button with its own preview, a question in words answered here, each word whole within the panel's share and past it cut with a link to `?question=<id>`, which draws that one whole), and what was answered today, by whom and whether it is in its inbox; **Its page** ([residents](residents.md#its-living-page)) in each state, its summary with its tone, its numbers, tables, lists and text, an item linked only for a repository it reads and a run only where it exists, a viewer its tone and time, an agent token its counts, with how its page works and what page.json may hold folded at its foot; beside them **What it did** (an operator's from its machine's audit, else its segments and questions), **Spend** (today against its day hold, this week since Monday, what its running segment holds), **Pages it keeps** ([residents](residents.md#its-pages)) and **What it gets**, folded: where it runs (its image and command for an operator, its machine, size, lease, beat and restarts), its models with their input rates, its Model login and keys by name (more than two under one line), what it reaches (a grant that does not hold said too), what it reads (its feed, its forge read and this hour's count, its messages, its exchange). Pause in its head needs no Confirm; Resume and Restart do; Message it leads to the box on Messages. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. A `?message=` drawn before the move answers 308 to Messages. |
 | `/automation/residents/<name>/messages` | Its Messages ([residents](residents.md#messages-in-the-console)): the box where people may message it and its worker delivers them, the thread newest first with each answer under its message and Withdraw (`?message=<id>` draws one whole), and why there is no box where there is none; a viewer its states and times, never a word; an agent token the panel with its counts and states, never a word, a name or a box. Beside it **What its worker read for it** ([residents](residents.md#an-items-text): this hour's count against its 30, that it holds no forge token, and for an operator each item read or refused from its machine's audit, with the text of each as it got it folded, marked as from outside, on its own machine alone and never for the Assistant) and **Who is told**. |
-| `/automation/residents/<name>/history` | Its History: **Segments** (started, lasted, why it ended for an operator, settled, the running one with what it holds, the settle rule in its `?`); **Its log**, an operator's, on its own machine: the end of the current segment's log, newest first, as it comes (Follow) or held still (`?log=hold`), never read for the Assistant, and each segment's log with its size and Open (`?segment=<n>`, its last lines from at most its last 256 KiB); **More**, its machine's files folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by its last folder, a secret by a marker), each naming the machine that holds it (a console on another machine says which, with a link); and **Delete** ([residents](residents.md#deleting-one)): one that stands alone previews in red with its Undo; one other entries name in their exchange or messages says which and how, and offers the one change that also takes it out of each of them, one preview and one Confirm, its Undo putting every entry back as it was. |
+| `/automation/residents/<name>/history` | Its History: **Segments** (started, lasted, why it ended for an operator, settled, the running one with what it holds, the settle rule in its `?`); **Its log**, an operator's, on its own machine: the end of the current segment's log, newest first, as it comes (Follow) or held still (`?log=hold`), never read for the Assistant, and each segment's log with its size and Open (`?segment=<n>`, its last lines from at most its last 256 KiB); **More**, its machine's files folded: its lifecycle feed copy, its audit rows (in any console, elsewhere from the copy in Valkey) and its entry as the file holds it (a path by its last folder, a secret by a marker), each naming the machine that holds it (a console on another machine says which, with a link); and **Delete** ([residents](residents.md#deleting-one)): one that stands alone previews in red with its Undo; one other entries name in their exchange or messages says which and how, and offers the one change that also takes it out of each of them, one preview and one Confirm, its Undo putting every entry back as it was. |
 | `/automation/residents/<name>/edit` | Its entry as a form (issue #1359, the WorkResidentEdit card; [residents](residents.md#changing-one-in-the-console)), operators only: every field in eight groups (what it is, models and money or a writer's forge, where it runs, size and restarts, what it may reach, what it reads and hears, its exchange, its page), each closed on a line that says what it holds, a shield on those only a person sets; a bar that counts the changes not written yet, with Preview the change and Discard; the change beside the groups, each in words and each widening on its own line, its lines in the file folded and its Undo; a refusal under the field it names; a model its host's sign-in does not offer said, Confirm still working. A secret's reference is never drawn: its names are, written again to change it. The Assistant's own entry, and a page read for the Assistant, hold no form. |
 | `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, leftover containers with Remove and Remove all, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
@@ -979,7 +1001,7 @@ opens the page it pointed at.
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | [Models](#models): every pool, what each model delivered on the same work and pi's advice, who does what, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. Not live; Reload reads again. |
 | `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
-| `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
+| `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), newest first, with Export. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its skill, its role and its cap per run, and the page it keeps), its files, and for an operator the form whose preview shows every write and every file in full. For one applied here, its own copy, its upgrade file by file and part by part, and Roll back, one step. |
@@ -3061,8 +3083,10 @@ updates by itself.
 - **What happens next**, on a refused run's page, is as on [an ended one's](#the-page-of-an-ended-run).
 
 **About this attempt**, at the side, holds what is known while no record is written: its task, id, machine, model, when it
-started and how long it stood in line, and its limit. What nobody knows until it ends says that, such as what
-started it. The rest of an attempt's facts are written when it ends.
+started and how long it stood in line, and its limit. An operator also sees **Spent**, what the run has spent so far (#1603): "$0.42 of at
+most $5.00 so far", with "at least" where not all of it is known, as for a call without a price that no plan paid: the run may then be booked at its full cap. It is renewed at most every ten seconds, after a call's
+answer, and it is for reading alone: the run settles from its own last line. A run on an older job image says it when it ends.
+What nobody knows until it ends says that, such as what started it. The rest of an attempt's facts are written when it ends.
 
 **Workspace**, an operator's, says that a shell can be opened once the run ends or while it waits for you, and what to do
 until then.
@@ -3852,6 +3876,11 @@ typed it, and says when a run like it is queued or running.
 any of them goes through. The queue keeps a digest of what was asked, never the message. If the automation no longer
 lists the run's own model, the form asks you to pick one it does list.
 
+**A run that drew its model from a [random pool](triggers.md#choosing-randomly-from-a-reviewed-pool).** Its fork runs on one model and draws nothing: the model the
+run drew, unless you pick another of the pool. The preview names that model and what it holds for it. A model outside the
+pool is refused, and where the run's record does not say what it drew, the form asks you to pick. If the pool changes before
+the fork starts, the fork is refused and costs nothing (#1619; before, every fork of such a run was refused).
+
 Before the first user message explicitly starts from the original base. Other positions need a retained quiet
 transcript/workspace pair; not every transcript entry has one. The source archive is immutable and bounded, and
 selection is checked against the trigger's current policy at preview, confirmation and worker pickup. Model and
@@ -4069,9 +4098,12 @@ says why in the form's place: its automation takes none, it has not started its 
 cannot deliver, or its inbox is full. Where the inbox could not be read, it says that it cannot tell.
 
 **Inbox**, under it, lists every message of the run for both roles: whether it is a steer or a follow-up, where it came
-from, its size, when it was sent, the start of its id and its state. It never shows a message's text. Two meters show how
+from, its size, when it was sent, the start of its id and its state. It never shows a message's text. An operator also sees who
+sent it, by the name of their token or, for a comment, the person's user number on the forge, and when pi read it (#1603). Two meters show how
 full the inbox is, 16 messages and 64 KB, and a withdrawn message still counts. **Late** means that the run ended before pi
-received the message. An ended run's inbox is kept for an hour.
+received the message. An ended run's inbox is kept for an hour. After that, **Messages it got** on the run's page, an operator's, still
+says who sent each message, when pi read it and how it ended, for as long as the run is listed. A run from before this says that
+this was not recorded.
 
 **Withdraw**, an operator's, stands beside each message that is still queued or written. It is certain for a queued one. A
 written one may have been read already, and its preview says so. Once pi received a message, there is no taking it back.
@@ -5027,7 +5059,7 @@ project's bundle, said as a widening on a line of its own.
 Every edit previews a diff before confirmation, with where it is written, when it applies, the five-minute
 ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
 Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
-`maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
+`maxTurns`, its jobs' own memory and CPUs (`memory`, `cpus`), the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
 flow, model, caps, servers and tools in the one form, and under **Image, skills folder, waiting, locks, labels** the job image, the skills
 folder, how many hours its sandbox waits for an answer, its locks, the labels its machine must hold, which of them it gives back meanwhile, and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
 its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
@@ -5061,7 +5093,7 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Called | `name` | Its name, or that its skill and its row name it. A name is a person's to leave out. |
 | Starts when | Nothing here | What starts it and who may: another kind, another label or another schedule is a new automation, added on New automation, and this one deleted under History. |
 | Runs | `flow`, `backend`, `provider`, `model`, `modelSelection`, `models`, `fallbackModels`, `progress`, `statusComment`, `steer`, `recover` | Its skill, the venue among those blessed here, its model as one model, in order or drawn from a pool with each weight and its share, and the four run options as switches. How many run at a time is its project's. |
-| Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. |
+| Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
 Four parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
@@ -5096,7 +5128,7 @@ the page drew it`). The rest of what it refuses and warns of is [below](#what-a-
 
 **Who reads what.** A viewer and a read-only console read the tab as Settings: Every field and Who and what it trusts, with their
 values and nothing to change. A watch rule's tab is its watch form, below, with its source. An agent token's page says what it may do: it
-may propose a skill, a venue, a model, turns and the four run options through `dispatch_trigger_edit`, which a person confirms, and
+may propose a skill, a venue, a model, turns, a job's size and the four run options through `dispatch_trigger_edit`, which a person confirms, and
 its dollar and list-price limits, its models, pool and fallbacks, its servers, tools, packages and extensions are out of every
 `dispatch_*` tool's reach. A page reached from a refused run says a change here is not linked to that run.
 
@@ -5221,7 +5253,8 @@ holds, and the bar and the Edit form both say so. With no script the page reads 
   its container connects to" where the server is, with its key by name). An extension left out says what goes with it, and one coming back, or an extension's tool back on, is said as a widening, less what another name on the list still leaves out where one means an entry it means;
 - when it takes effect, only as far as is true of this file on this host: "The services reading this file use it from their
   next reload, for the jobs they queue after that." A job in line keeps what it was queued with and runs without this change, unless
-  the preview names it as refused, and a running job is not touched. "A host with its own copy of this file keeps what it has
+  the preview names it as refused, and a running job is not touched. A job size is the exception, and the preview says so: a job in
+  line takes it as it starts. "A host with its own copy of this file keeps what it has
   until that copy changes." A schedule adds that while hosts' copies differ, no host installs a change to one;
 - the jobs in line a host reading this file refuses, judged on the proposed entry and named up to five, each by the worker's
   reason: `trigger-skew` or `wait-skew` for what the job lacks, and `model-selection-policy-changed (its model pool)` for a job
@@ -5349,7 +5382,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 | An operator, on a console that takes changes | The parts as one form on the Edit tab, with the digest of the entry it drew. | |
 | An operator, on a read-only console | The tab as Settings: Every field and Who and what it trusts, no control and no digest. | |
 | A viewer | The tab as Settings, as on a read-only console: every value, no control and no digest. | |
-| An agent | Who may, on the Edit tab: what it may propose and what no tool reaches. Every field lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's. |
+| An agent | Who may, on the Edit tab: what it may propose and what no tool reaches. Every field lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | An agent token may propose a skill, a venue, a model, turns, a job's size and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's. |
 | A watch rule | Its watch form (Watch something), with the digests of its source and of itself, and no parts' form. | A change of its source here is a change for every rule that reads it. |
 | A row the file did not give back | No form. | This row could not be read whole, so it cannot be changed here. Reload the page. |
 | A triggers file a newer release wrote, or one the page cannot read | No card. What starts it says that the file does not load, or that it cannot be read and the error's code. | |
@@ -5359,7 +5392,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 
 **What a tool cannot reach.** `trigger-environment-edit` is a person's action (`rule("person", ...)`): only the console's own
 process loads its planner, a test walks the tools' import graph to hold that, and no tool and no agent reaches it, behind a confirm or
-not. pi's own `bash` is outside this, as it is outside every action ([Delegated agent control](#delegated-agent-control)). `dispatch_trigger_edit` keeps its nine fields, flow, provider and model among them, and `dispatch_set` still sets the deployment's own
+not. pi's own `bash` is outside this, as it is outside every action ([Delegated agent control](#delegated-agent-control)). `dispatch_trigger_edit` keeps its eleven fields, flow, provider and model among them, and `dispatch_set` still sets the deployment's own
 caps, behind a confirm wherever a cap could rise. A tool call carrying `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.models`, `run.fallbackModels`, `run.modelSelection`,
 `run.mcp`, `run.excludeTools`, `run.packages`, `run.excludeExtensions` or `run.excludeExtensionTools`, or a near miss of one, is refused by name before anything is confirmed. Those
 ten are the operator's to write, and a person at the console is the operator while a model's call is not.

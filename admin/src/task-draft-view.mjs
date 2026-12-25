@@ -12,6 +12,7 @@ import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, isTaskDraftId, makeTaskDrafts,
 import { draftModelOf, draftNeedsMicros, draftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { folderName, foldersOf } from "./folder-task-view.mjs";
+import { trackedWrite } from "./job-actions.mjs";
 import { TaskRefused } from "./new-task-view.mjs";
 
 /**
@@ -63,20 +64,23 @@ export function draftShortSaid({ capMicros, provider, model }, needsMicros) {
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");
 
-/** The drafts over the console's held client. Every answer is an object: `{ unreadable }` where Valkey did not give one. */
-export function makeTaskDraftService({ redis, drafts = makeTaskDrafts({ redis }) }) {
+/**
+ * The drafts over the console's held client. Every answer is an object: `{ unreadable }` where Valkey did not give one, with `mayStand`
+ * for a stop that was sent (`trackedWrite`, issue #1614).
+ */
+export function makeTaskDraftService({ redis, drafts = makeTaskDrafts({ redis }), draftsOver = redis ? (client) => makeTaskDrafts({ redis: client }) : () => drafts }) {
   const guarded = async (fn) => {
     try {
       return await fn();
     } catch (error) {
-      return { unreadable: codeOf(error) };
+      return { unreadable: codeOf(error), ...(error?.mayStand === true ? { mayStand: true } : {}) };
     }
   };
   return {
     add: (fields, opts) => guarded(() => drafts.add(fields, opts)),
     sameAs: (fields) => guarded(async () => ({ id: await drafts.sameAs(fields) })),
     read: (id) => guarded(async () => ({ draft: await drafts.read(id) })),
-    stop: (id) => guarded(async () => ({ stopped: await drafts.stop(id) })),
+    stop: (id) => guarded(() => trackedWrite(redis ?? {}, async (client) => ({ stopped: await draftsOver(client).stop(id) }))),
     /** A draft whose job was never queued: nothing was bought, so its words may be asked for again at once. */
     unqueued: (id) => guarded(async () => ({ ended: await drafts.end(id, { state: "failed", why: "stopped", costMicros: 0 }) })),
   };

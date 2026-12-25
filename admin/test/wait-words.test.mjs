@@ -88,6 +88,17 @@ test("a blocker the sentence already names is not said twice, and a job past its
 	assert.equal(partsText(c.blocker), "Subscription claude-max, which needs signing in again");
 });
 
+test("issue #1593: a wait for a plan's usage says that the worker could not read it and which connection, and an agent reads the kind", () => {
+	const r = row({ why: "subscription-usage", bucket: "check", connection: "claude-main", strategy: "random", models: [{ ref: "anthropic/claude-opus-5-5", blocker: "subscription-usage", freeAt: null }, { ref: "openai/gpt-5.5", blocker: "cooldown", freeAt: NOW + 600_000 }] });
+	assert.equal(partsText(waitWhy(r)), "The worker could not read how much of its subscription's plan is used, so it does not start yet. Asks again at 2026-12-08 09:01 UTC");
+	const said = explainWait(r, { role: "viewer" });
+	assert.match(partsText(said.blocker), /^Subscription claude-main; .*claude-opus-5-5.*the worker could not read its plan's usage/);
+	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [true, ["connections", "pi-dispatch auth usage claude-main"]]);
+	const agent = waitForAgent(r, {});
+	assert.match(agent.says, /could not read/);
+	assert.ok(!JSON.stringify(agent).includes("claude-main"));
+});
+
 test("levers: pages as links where the reader can open them, a command for an operator only, the row's own button never twice", () => {
 	const levers = [{ kind: "page", label: "Change the limit", page: "config", anchor: "cf-scoped-limits" }, { kind: "page", label: "Gone", page: "no-such-page" }, { kind: "cli", label: "Let one job try it now", command: "pi-dispatch auth trial c" }];
 	const operator = String(leversHtml(levers, { href, operator: true }));
@@ -279,6 +290,8 @@ test("a size that fits no slot says the job's size and the host's limit it does 
 	const host = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.equal(partsText(host.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB");
 	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other machines", "fleet", null]]);
+	const own = explainWait(row({ why: "size-never-fits", host: "build3", trigger: 2, memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
+	assert.deepEqual(own.levers.map((l) => [l.label, l.page]).slice(1, 3), [["Change its project's size", "config"], ["Edit its trigger", "trigger-edit"]], "its trigger may set the size too (#1610)");
 	const share = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 2048, cpuCenti: 150, fit: "cpu", fitBy: "share", fitLimit: 100 }));
 	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
 	assert.equal(share.levers[1].label, "Change its project's size or share");

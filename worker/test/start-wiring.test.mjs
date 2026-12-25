@@ -172,7 +172,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
+async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -356,6 +356,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			makeLifecycleFeedReaper: makeLifecycleFeedReaper ?? (() => async () => {}),
 			// Issue #1136: the residents' reapers walk the logs and residents folders; inert unless a test hands its own.
 			makeResidentReapers: makeResidentReapers ?? (() => ({ records: async () => {}, audit: async () => {}, feeds: async () => {} })),
+			makeResidentAuditCopy: makeResidentAuditCopy ?? (() => ({ start() {}, close: async () => {} })),
 			...(makeResidentSupervisor ? { makeResidentSupervisor } : {}),
 			// Issue #1136: the supervisor's boot sweep lists each blessed venue's resident containers and networks; a wiring
 			// test's runner lists none and runs nothing, so no runtime CLI is spawned for a resident.
@@ -1952,6 +1953,28 @@ test("the declared steps reader is wired into the processor with the boot's over
 	const { logs } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, whileRunning: async ({ deps }) => { facts = await deps.skillStepsOf({ flow: "fix", progress: true }, { jobDir: tempDir("pi-steps-job-") }, { image: "pi-job:old", capabilities: [] }); } });
 	assert.deepEqual(facts, { skill: "fix", source: "overlay", steps: [{ id: "read", name: "Read" }], reported: false, why: "image" });
 	assert.ok(logs.some((l) => l.event === "skill_steps_not_reported" && l.reason === "image" && l.image === "pi-job:old"));
+});
+
+test("a completed run's step times are kept, and the next run of that skill is told them (#1603)", { skip }, async () => {
+	const overlay = tempDir("pi-global-");
+	mkdirSync(join(overlay, "skills", "fix"), { recursive: true });
+	writeFileSync(join(overlay, "skills", "fix", "SKILL.md"), "---\nname: fix\ndescription: Fix a bug.\nsteps:\n  - id: read\n    name: Read\n---\n");
+	const data = { kind: "github", repo: `acme/steps-${process.pid}`, flow: "fix", progress: true };
+	const step = { id: "read", name: "Read" };
+	let facts = null;
+	await runStart({
+		env: { PI_GLOBAL_PI_DIR: overlay },
+		whileRunning: async ({ deps, captured }) => {
+			captured.recordRun({ job: { id: "gh-steps", name: "github", data }, result: { outcome: "completed", skillSteps: { skill: "fix", source: "overlay", steps: [step], reported: true, reached: [0], last: 0, took: [240_000] } }, startedAt: DURABLE_NOW, endedAt: DURABLE_NOW });
+			// The write is not waited for by the record.
+			for (let i = 0; i < 40 && facts?.lastTook === undefined; i += 1) {
+				await new Promise((r) => setTimeout(r, 25));
+				facts = await deps.skillStepsOf(data, { jobDir: tempDir("pi-steps-job-") }, { image: "pi-job:now", capabilities: ["steps"] });
+			}
+			for (const key of await captured.redis.keys("run:step-times:*")) await captured.redis.del(key);
+		},
+	});
+	assert.deepEqual([facts.steps, facts.lastTook], [[step], [240_000]]);
 });
 
 test("the MCP check is wired into the processor, reads the boot's overlay per job, and keeps the provider's key from a server (REQ-MCP-OPERATOR-SERVERS)", { skip }, async () => {
@@ -5482,6 +5505,8 @@ test("openshell blessed (#684): its versions read once with the gateway, its rea
 	assert.equal(opts.openLiveTranscript, runContainerCalls[0].openLiveTranscript, "one opener for every venue");
 	assert.equal(typeof opts.openInboxRelay, "function", "the steer relay opener, with Valkey");
 	assert.equal(opts.openInboxRelay, runContainerCalls[0].openInboxRelay, "one relay opener for every venue");
+	assert.equal(typeof opts.openRunSpent, "function", "and issue #1603's teller of what a run spends");
+	assert.equal(opts.openRunSpent, runContainerCalls[0].openRunSpent);
 });
 
 test("openshell-bind blessed (#686 part 3): beside openshell, one version read and ONE reaper for both, each mode its own bundle from one option set", { skip }, async () => {
@@ -6540,6 +6565,22 @@ test("job sizes: the worker hands createWorker the size settings at the TOP leve
 	assert.equal(records.at(-1).size, null, "a record from before the pickup gate carries none, and never the job data's");
 });
 
+test("job sizes: the pickup reads a trigger's own size from this host's live PI_TRIGGERS_FILE, handed over beside the size settings (#1610)", { skip }, async () => {
+	const triggersPath = join(tempDir("trigger-size-start-"), "triggers.json");
+	const write = (run, at) => (writeFileSync(triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", ...run } }] })), utimesSync(triggersPath, at, at));
+	write({ memory: "6g" }, 1_700_000_000);
+	const { captured } = await runStart({ env: { PI_TRIGGERS_FILE: triggersPath, PI_SWEEP_INTERVAL_HOURS: "0" }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost() });
+	const job = { kind: "github", flow: "fix", trigger: { matched: { index: 0, type: "label", label: "pi" } } };
+	assert.deepEqual(captured.findTriggerSize(job), { memory: "6g" });
+	write({ memory: "6g", cpus: 1 }, 1_700_000_001);
+	assert.deepEqual(captured.findTriggerSize(job), { memory: "6g", cpus: 1 }, "an edit, with no restart");
+	assert.deepEqual(await captured.findTriggerSize({ ...job, approvalRequestId: "r-1" }), { skipped: "approval-unread" }, "a decision's asker is read from the approval store, which has no such request here");
+	assert.equal(captured.deps.findTriggerSize, undefined);
+	// createWorker hands it to every processor it builds.
+	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
+	assert.ok(src.slice(src.indexOf("export function createWorker(")).includes("...(findTriggerSize ? { findTriggerSize } : {}),"));
+});
+
 test("issue #596 (gate round 1): a size flag the daemon drops rides beside the user, a stale --cpus refusal re-reads the daemon, and the registry says which limits version this build reads", { skip }, async () => {
 	const endpoint = { local: true, context: "default", endpoint: "unix:///run/pd-test/docker.sock", reason: null, transient: false };
 	const job = { kind: "github", repo: "o/r", target: { type: "issue", number: 1 } };
@@ -7103,6 +7144,7 @@ test("PI_LIVE_TRANSCRIPTS=0 hands neither venue an opener and the preparer no li
 	assert.equal(off.podmanRcCalls[0].openLiveTranscript, off.runContainerCalls[0].openLiveTranscript, "podman: the same opener");
 	assert.equal(typeof off.runContainerCalls[0].openInboxRelay, "function", "local: the steer inbox relay");
 	assert.equal(off.podmanRcCalls[0].openInboxRelay, off.runContainerCalls[0].openInboxRelay, "podman: the same relay opener");
+	assert.equal(off.podmanRcCalls[0].openRunSpent, off.runContainerCalls[0].openRunSpent, "and the same teller of what a run spends");
 	assert.equal(off.prepareCalls[0].stageLive, null, "the preparer stages no live file");
 	const offSpy = [];
 	await runResume(off.runContainerCalls[0], offSpy);
@@ -7447,10 +7489,16 @@ async function durableStallBoot(t) {
 test("issue #645: a terminal stall of an armed job with a pointer enqueues its recovery, records the crash, and comments and pages nothing", { skip }, async () => {
 	const pointer = { v: 1, host: "h1", hostQueue: null, seq: 2, attempt: 1, at: DURABLE_NOW, jobDir: "job-ab12cd" };
 	const t = durableDoubles({ pointer });
-	const { drive, posted, records } = await durableStallBoot(t);
-	const lines = await drive(stalledArmed("gh-s1"), await stalledError());
+	const { drive, posted, records, captured } = await durableStallBoot(t);
+	const kept = [];
+	const chain = { pexpire: (key, ms) => (kept.push([key, ms]), chain), exec: async () => kept.map(() => [null, 1]) };
+	captured.redis.multi = () => chain;
+	const armed = stalledArmed("gh-s1");
+	armed.data = { ...armed.data, steer: true };
+	const lines = await drive(armed, await stalledError());
 	assert.deepEqual(t.pointerReads, ["gh-s1"]);
 	assert.equal(t.enqueued.length, 1);
+	assert.deepEqual(kept, ["run:inbox:gh-s1", "run:inbox:state:gh-s1", "run:inbox:fallback:gh-s1"].map((key) => [key, 3 * 86_400_000]), "its messages wait for the recovery (#1603)");
 	assert.equal(t.enqueued[0].cause, "stall");
 	assert.equal(t.enqueued[0].job.id, "gh-s1", "the real queue job, whose data the recovery copies");
 	assert.equal(t.enqueued[0].pointer, pointer);
@@ -7623,7 +7671,7 @@ test("issue #645: the host-lost sweep is built over the recovery queues and the 
 	await settleDurable();
 	const lines = parseLines(bootLines.slice(from));
 	assert.equal(posted.length, 1);
-	assert.match(posted[0], /^Failed: this run stopped on a worker that has not come back/);
+	assert.match(posted[0], /^Failed: this run stopped, and the worker that holds its checkpoint did not continue it in time/);
 	assert.deepEqual(lines.filter((l) => l.event === "on_failure").map((l) => l.jobId), [id], "the operator is paged");
 	assert.deepEqual(out.records.map((r) => [r.jobId, r.outcome, r.reason, r.endedAt]), [[id, "failed", "recovery-host-lost", new Date(DURABLE_NOW).toISOString()]], "and the history says the run ended");
 });
@@ -7748,7 +7796,14 @@ test("issue #645: a returned recovery-failed pages once and comments nothing mor
 	const paid = await fired(() => handlers.completed({ id: "gh-r.r1" }, { outcome: "failed", reason: "recovery-failed", budgetReserved: true }));
 	assert.deepEqual(paid.map((l) => l.jobId), ["gh-r.r1"], "a paid terminal: the operator is paged");
 	assert.deepEqual(posted, [], "the processor posted its own sentence; the listener adds none");
-	assert.equal((await fired(() => handlers.completed({ id: "gh-q" }, { outcome: "failed", reason: "something-else" }))).length, 0, "only recovery-failed among returned failures");
+	assert.equal((await fired(() => handlers.completed({ id: "gh-q" }, { outcome: "failed", reason: "something-else" }))).length, 0, "no other returned failure pages");
+	// Issue #1592: a job its subscription's limit ended after its tools ran is returned too, and lost after returning it is still
+	// one page and no second comment.
+	assert.deepEqual((await fired(() => handlers.completed({ id: "gh-t" }, { outcome: "failed", reason: "subscription-limit-after-tools", budgetReserved: true }))).map((l) => l.jobId), ["gh-t"]);
+	writeFileSync(join(logsDir, "gh-tl.json"), `${JSON.stringify(lostLockRecord("gh-tl", { outcome: "failed", reason: "subscription-limit-after-tools" }))}\n`);
+	const limited = await drive(lostLockJob("gh-tl"), await stalledError());
+	assert.deepEqual([limited.filter((l) => l.event === "on_failure").length, limited.some((l) => l.event === "job_failed")], [1, false]);
+	assert.deepEqual(posted, []);
 	// The same result, then the lock lost (Valkey away as it finished): one page, no failure comment on top.
 	writeFileSync(join(logsDir, "gh-l.r1.json"), `${JSON.stringify(lostLockRecord("gh-l.r1", { outcome: "failed", reason: "recovery-failed" }))}\n`);
 	const lost = await drive(lostLockJob("gh-l.r1", { data: { ...ARMED_DATA, recoveryOf: "gh-l", recovery: 1 } }), await stalledError());
@@ -8542,6 +8597,22 @@ test("the sandbox control Worker's close waits past QUEUE_CLOSE_BOUND_MS for the
 	});
 	assert.equal(control.close.settled, true, "boot routed the control Worker's close through the settled close");
 	assert.deepEqual(order, ["close", "returned", "close"], "and the teardown closed it through the same close");
+});
+
+test("the sandbox control Worker is made anew under the same supervisor when its connection is lost, and the stop closes the last one (issue #1595)", { skip }, async () => {
+	const made = [], closed = [];
+	await runStart({
+		env: { VALKEY_URL, PI_SWEEP_INTERVAL_HOURS: "0" },
+		durable: { startSandboxPrepareWorker: (options) => { const n = made.push(options); return { name: `control-${n}`, waitUntilReady: async () => {}, close: async () => void closed.push(n), disconnect: () => {} }; } },
+		whileRunning: async () => {
+			assert.equal(made.length, 1);
+			made[0].replace();
+			assert.equal(made.length, 2);
+			for (const key of ["host", "config", "prepare", "supervisor", "replace"]) assert.equal(made[1][key], made[0][key], key);
+			assert.notEqual(made[1].connection, made[0].connection, "with connection options of its own");
+		},
+	});
+	assert.deepEqual([...new Set(closed)], [2], "the supervisor closed the first one as it died; the stop closes the one that runs");
 });
 
 test("an error a queue's connection emits after its close has settled is not an unhandled rejection (issue #813)", { skip: skipNoModule }, async () => {
@@ -9392,12 +9463,15 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	writeFileSync(triggersPath, JSON.stringify({ version: 14, triggers: [], residents: { triage: { purpose: "triage", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage", folder: state, worker: "mini3", venue: "local" } } }));
 	const handed = [];
 	const booted = [];
-	const fake = { reservations: () => ({ memMiB: 1024, cpuCenti: 50, count: 1 }), boot: async () => void booted.push("boot"), close: async () => {} };
+	const order = [];
+	const copies = [];
+	const fake = { reservations: () => ({ memMiB: 1024, cpuCenti: 50, count: 1 }), boot: async () => void booted.push("boot"), close: async () => void order.push("residents stopped") };
 	const reaped = [];
 	const sweeps = [];
 	const { captured } = await runStart({
 		env: { PI_TRIGGERS_FILE: triggersPath, PI_WORKER_NAME: "mini3", PI_RESIDENTS_DIR: join(dir, "residents") },
 		makeResidentSupervisor: (args) => (handed.push(args), fake),
+		makeResidentAuditCopy: (args) => (copies.push(args), { start: () => void order.push("copy starts"), close: async () => void order.push("copy closed") }),
 		makeResidentReapers: (opts) => (reaped.push(opts), { records: async () => void reaped.push("records"), audit: async () => void reaped.push("audit"), feeds: async () => void reaped.push("feeds") }),
 		makeRetentionSweep: (opts) => (sweeps.push(opts), { start() {}, close: async () => {} }),
 	});
@@ -9412,7 +9486,9 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	assert.deepEqual(await args.preStart(args.entries().triage), null, "nothing in this entry or its folder refuses it");
 	assert.deepEqual(captured.hostBudget.residentReservations(), { memMiB: 1024, cpuCenti: 50, count: 1 }, "the host budget reads the supervisor's reservations");
 	assert.deepEqual(booted, ["boot"]);
-	assert.ok(captured.extraClosers.includes(fake), "its stop joins the closers");
+	// Issue #1382: every worker copies its audit rows from its boot on, and the last pass follows the stops of its residents.
+	assert.deepEqual([copies.length, copies[0].host, copies[0].logsDir, typeof copies[0].redis], [1, "mini3", reaped[0].logsDir, "object"]);
+	assert.deepEqual(order, ["copy starts", "residents stopped", "copy closed"], "its stop joins the closers");
 	assert.deepEqual(reaped.slice(1), ["records", "audit", "feeds"], "one boot pass of each reaper");
 	const names = sweeps[0].reapers.map((r) => r.name);
 	assert.deepEqual(names.slice(names.indexOf("lifecycle_feed") + 1, names.indexOf("lifecycle_feed") + 4), ["resident_records", "resident_audit", "resident_feed"]);
@@ -9452,7 +9528,7 @@ test("issue #1263: an item read counts a forge as configured only while this wor
 	const residentForgeFetch = async (url, init = {}) => {
 		requests.push({ url: String(url), signal: init.signal });
 		const path = new URL(String(url)).pathname;
-		const body = /\/(comments|notes)$/.test(path) ? [] : { title: "t", body: "b", description: "b", state: "open", labels: [] };
+		const body = /\/(comments|notes|reviews)$/.test(path) ? [] : { title: "t", body: "b", description: "b", state: "open", labels: [] };
 		return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 	};
 	await runStart({
@@ -9479,7 +9555,8 @@ test("issue #1263: an item read counts a forge as configured only while this wor
 	const reader = real({ ensureAuth: async () => ({ mintToken: async () => "gh-tok" }), hostFor: args.hostFor, configured: args.configured });
 	const deadline = new AbortController();
 	await reader.read({ repo: "github:acme/api", type: "pull_request", number: 5, signal: deadline.signal });
-	assert.ok(requests.length === 2 && requests.every((r) => r.signal === deadline.signal));
+	assert.deepEqual(requests.map((r) => new URL(r.url).pathname.split("/").at(-1)).sort(), ["5", "comments", "comments", "reviews"], "the item, its conversation, its comments on code and its reviews");
+	assert.ok(requests.every((r) => r.signal === deadline.signal));
 });
 
 test("issue #1240: the council runtime reads the live projects, the standing answers and the trigger a request was asked under, with a read-only token, and a job that failed above the processor is told to it", { skip }, async () => {

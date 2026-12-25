@@ -563,3 +563,19 @@ test("issue #1008: a declared plan covering subscription work keeps it out of bi
   assert.equal(above.micros, 59_750_000);
   assert.equal(above.notionalMicros, undefined);
 });
+
+test("the what-if offers every model of an automation's pool, and never the deployment's in its place (#1619)", async () => {
+  const triggersPath = join(tempDir("pd-1619-whatif-"), "triggers.json");
+  const candidates = ["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"];
+  const label = (run) => ({ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", ...run } });
+  const ids = async (run) => {
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [label(run)] }));
+    const { reads } = readsFixture();
+    const got = await assembleInsightsView({ triggersPath }, "7d", { pricing, nowMs: NOW, envFn: () => ({ PI_PROVIDER: "zai", PI_MODEL: "glm-5" }), reads });
+    return got.modelChoices.map((c) => c.id);
+  };
+  const own = await ids({});
+  assert.deepEqual((await ids({ models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "1" })).filter((id) => !own.includes(id)), candidates);
+  // The trigger's own provider, which its pool stands in for, is no model of its own.
+  assert.ok((await ids({ provider: "openai", model: "gpt-5" })).includes("openai/gpt-5"));
+});

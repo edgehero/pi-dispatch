@@ -194,9 +194,9 @@ test("doctor --check-pools queues one reference per call, reads each result from
 test("BY SHAPE: a check's provider failure writes no cooldown, and every other job's still does (issue #1108)", () => {
 	// The cooldown is written at one site of the processor's settle; a check informs and never takes its candidate out.
 	const index = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
-	const sites = [...index.matchAll(/await markModelCooldown\(/g)];
+	const sites = [...index.matchAll(/=> markModelCooldown\(/g)];
 	assert.equal(sites.length, 1, "one site");
 	const line = index.slice(index.lastIndexOf("\n", sites[0].index), index.indexOf("\n", sites[0].index));
-	assert.match(line, /if \(r\.providerFailure && !effectiveJob\.modelPoolCheck\) await markModelCooldown\(/);
+	assert.match(line, /if \(r\.providerFailure && !effectiveJob\.modelPoolCheck\) await step\(\(\) => markModelCooldown\(/);
 	assert.match(index, /if \(isModelPoolCheck\(job\.data\)\) \{\n\t+if \(!deps\.modelPoolCheckRuntime\) return \{ outcome: "policy", reason: "model-pool-check-unavailable", budgetReserved: false \};/);
 });

@@ -1116,7 +1116,7 @@ test("a run with declared steps on a real Valkey: the step it reported is in its
 	await pub.finish("completed");
 	const snap = JSON.parse(await r.get(progressKeyFor("prog:steps-1")));
 	assert.deepEqual([snap.phase, snap.phases], [{ index: 1, done: 1, total: 4 }, ["Read", "Change the code", "Check"]]);
-	const want = { ...skillSteps, reached: [1], last: 1 };
+	const want = { ...skillSteps, reached: [1], last: 1, took: [null, 0, null] };
 	assert.deepEqual(parseStepsKey(await r.get(stepsKeyFor("prog:steps-1"))), { startedAt: snap.startedAt, skillSteps: want, notes: [{ step: 1, note: "the key is [redacted]" }] });
 	assert.deepEqual(pub.skillSteps(), want);
 	const [a, b] = await Promise.all([r.pttl(progressKeyFor("prog:steps-1")), r.pttl(stepsKeyFor("prog:steps-1"))]);

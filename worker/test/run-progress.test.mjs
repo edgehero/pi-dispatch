@@ -729,9 +729,9 @@ test("a step is looked up in the declared list: the name is the file's, the plac
 	assert.deepEqual(p.snapshot().phase, { index: 2, done: 1, total: 3 });
 	assert.deepEqual(p.snapshot().phases, DECLARED.steps.map((s) => s.name));
 	assert.equal(p.snapshot().note, "two files left");
-	assert.deepEqual(p.skillSteps(), { ...DECLARED, reached: [0, 2], last: 2 }, "the second step was skipped and is not called done");
+	assert.deepEqual(p.skillSteps(), { ...DECLARED, reached: [0, 2], last: 2, took: [1, null, null, null, null] }, "the second step was skipped and is not called done");
 	report({ step: "read" });
-	assert.deepEqual(p.skillSteps(), { ...DECLARED, reached: [0, 2], last: 0 }, "and a step gone back to is the one it is on");
+	assert.deepEqual(p.skillSteps(), { ...DECLARED, reached: [0, 2], last: 0, took: [1, null, 1, null, null] }, "and a step gone back to is the one it is on");
 	assert.deepEqual([p.summary().phasesDeclared, p.summary().lastPhaseIndex], [5, 0], "the record's phase count and place, for a reader of before the steps");
 });
 
@@ -808,6 +808,98 @@ test("a resumed session's earlier reports are an earlier run's; a recovery's are
 	assert.equal(carried.snapshot().note, null, "its note is not this attempt's, as a phase's is not");
 });
 
+// --- issue #1603: how long each step took ---------------------------------------------------------------------------
+
+/** A run told as minutes: `at(min).report(step)`, `.ask()`, `.answer()`, each line with its own time, `flags` for a prior one. */
+const timed = (opts = {}) => {
+	let time = T0;
+	let n = 0;
+	const p = makeProgress({ jobId: "j", phasesEnabled: true, skillSteps: DECLARED, now: () => time, ...opts });
+	const at = (minutes, flags) => {
+		time = T0 + minutes * 60_000;
+		return {
+			report(step) {
+				const id = `t${n++}`;
+				p.consume(asst(call(id, "report_progress", { step })), time, flags);
+				p.consume(result(id, "report_progress"), time, flags);
+			},
+			ask: () => p.consume(asst(call("q", "await_human_input", {})), time, flags),
+			answer: () => p.consume(result("q", "await_human_input"), time, flags),
+			line: () => p.consume(asst(call(`l${n++}`, "bash")), time, flags),
+			end: (outcome = "completed") => p.finalSnapshot(outcome),
+		};
+	};
+	return { p, at, took: () => p.skillSteps().took?.map((ms) => (ms === null ? null : ms / 60_000)) };
+};
+
+test("a step takes from its report to the next one's, the last one to the end, and a step gone back to adds up (#1603)", () => {
+	const { at, took } = timed();
+	at(1).report("read");
+	assert.equal(took(), undefined, "the step at work has no time yet");
+	at(3).report("reproduce");
+	at(4).report("reproduce");
+	at(10).report("fix");
+	at(12).report("reproduce");
+	at(15).report("fix");
+	assert.deepEqual(took(), [2, 10, 2, null, null]);
+	at(20).end();
+	assert.deepEqual(took(), [2, 10, 7, null, null]);
+});
+
+test("the time a question waited is no step's, answered or not, and a clock that runs back takes nothing away (#1603)", () => {
+	const { at, took } = timed();
+	at(0).report("read");
+	at(5).ask();
+	at(65).answer();
+	at(70).report("fix");
+	at(71).ask();
+	at(200).end();
+	assert.deepEqual(took(), [10, null, 1, null, null]);
+	const back = timed();
+	back.at(5).report("read");
+	back.at(4).report("fix");
+	back.at(6).end();
+	assert.deepEqual(back.took(), [0, null, 2, null, null]);
+});
+
+test("a run that slept on its question goes on with the step it left; one whose machine was lost knows that step's time no more (#1603)", () => {
+	const prior = { prior: true };
+	const slept = timed({ carrySteps: true });
+	slept.at(0, prior).report("read");
+	slept.at(4, prior).report("fix");
+	slept.at(6, prior).ask();
+	slept.at(600).answer();
+	slept.at(603).report("check");
+	slept.at(604).end();
+	assert.deepEqual(slept.took(), [4, null, 5, 1, null]);
+	const lost = timed({ carrySteps: true });
+	lost.at(0, prior).report("read");
+	lost.at(4, prior).report("fix");
+	lost.at(90).line();
+	lost.at(91).report("check");
+	lost.at(93).report("fix");
+	lost.at(95).end();
+	assert.deepEqual(lost.took(), [4, null, null, 2, null], "part of it is not known, so none of it is said");
+	const resumed = timed();
+	resumed.at(0, prior).report("read");
+	resumed.at(9).report("fix");
+	resumed.at(10).end();
+	assert.deepEqual(resumed.took(), [null, null, 1, null, null], "an earlier run's step is not this one's");
+});
+
+test("the last run's times ride the steps key beside this run's steps, and never the record (#1603)", async () => {
+	const lastTook = [240_000, null, 60_000, null, null];
+	const redis = fakeRedis();
+	const timers = fakeTimers();
+	const sink = makeProgressSink({ redis, jobId: "j", now: clock(), phasesEnabled: true, skillSteps: { ...DECLARED, lastTook }, writer: { setTimer: timers.setTimer, clearTimer: timers.clearTimer } });
+	await sink.start();
+	await sink.finish("completed");
+	const raw = redis.sets.filter((s) => s.key === stepsKeyFor("j")).at(-1).value;
+	assert.deepEqual(parseStepsKey(JSON.stringify(raw)).lastTook, lastTook);
+	assert.equal("lastTook" in sink.skillSteps(), false);
+	for (const bad of [[1], [-1, null, null, null, null], "x", [null, null, null, null, null]]) assert.equal("lastTook" in parseStepsKey(JSON.stringify({ ...raw, lastTook: bad })), false, JSON.stringify(bad));
+});
+
 test("the steps key is written beside the progress key, with its TTL, only for a run that has steps to show (#1355)", async () => {
 	const now = clock();
 	const redis = fakeRedis();
@@ -822,10 +914,10 @@ test("the steps key is written beside the progress key, with its TTL, only for a
 	const progress = redis.sets.filter((s) => s.key === progressKeyFor("j:1"));
 	assert.equal(stepsKeyFor("j:1"), "run:steps:j_1");
 	assert.equal(steps.length, progress.length);
-	assert.deepEqual(steps.at(-1).value, { v: STEPS_KEY_VERSION, startedAt: T0, skillSteps: { ...DECLARED, reached: [0], last: 0 }, notes: [{ step: 0, note: "two tables" }] });
+	assert.deepEqual(steps.at(-1).value, { v: STEPS_KEY_VERSION, startedAt: T0, skillSteps: { ...DECLARED, reached: [0], last: 0, took: [0, null, null, null, null] }, notes: [{ step: 0, note: "two tables" }] });
 	assert.deepEqual(steps[0].value, { v: STEPS_KEY_VERSION, startedAt: T0, skillSteps: { ...DECLARED, reached: [] } }, "no notes, no field");
 	assert.deepEqual(steps.map((s) => s.ttl), progress.map((s) => s.ttl));
-	assert.deepEqual(parseStepsKey(JSON.stringify(steps.at(-1).value)), { startedAt: T0, skillSteps: { ...DECLARED, reached: [0], last: 0 }, notes: [{ step: 0, note: "two tables" }] });
+	assert.deepEqual(parseStepsKey(JSON.stringify(steps.at(-1).value)), { startedAt: T0, skillSteps: { ...DECLARED, reached: [0], last: 0, took: [0, null, null, null, null] }, notes: [{ step: 0, note: "two tables" }] });
 	for (const opts of [{ phasesEnabled: true }, { phasesEnabled: false, skillSteps: { ...DECLARED, reported: false, why: "progress-off" } }]) {
 		const other = fakeRedis();
 		const s = makeProgressSink({ redis: other, jobId: "j:2", now, writer: { setTimer: timers.setTimer, clearTimer: timers.clearTimer }, ...opts });
@@ -861,4 +953,26 @@ test("a steps key that is not the contract's reads as none, and one past its siz
 	const notes = [{ step: 1, note: "kept" }, { step: 5, note: "no such step" }, { step: -1, note: "x" }, { step: 0, note: "" }, { step: 2, note: "z".repeat(PROGRESS_NOTE_MAX + 1) }, { step: 3, note: 4 }, null, "x"];
 	assert.deepEqual(parseStepsKey(JSON.stringify({ ...good, notes })), { startedAt: T0, skillSteps: good.skillSteps, notes: [{ step: 1, note: "kept" }] });
 	for (const none of ["x", {}, null]) assert.deepEqual(parseStepsKey(JSON.stringify({ ...good, notes: none })).notes, []);
+});
+
+test("a session resumed days later and put to sleep: the days between its runs are no step's time (#1603)", () => {
+	const { p, at, took } = timed({ carrySteps: true });
+	const prior = { prior: true };
+	at(0, prior).report("read");
+	at(4, prior).report("fix");
+	p.consume({ type: "message", message: { role: "user", content: [{ type: "text", text: "go on" }] } }, T0 + 5 * 24 * 60 * 60_000, prior);
+	at(5 * 24 * 60 + 10).report("check");
+	at(5 * 24 * 60 + 12).end();
+	assert.deepEqual(took(), [null, null, null, 2, null], "what this run took alone, and nothing of the five days");
+	// The run went on in its first container, slept on a question there and woke: what it did before the sleep is in the session too.
+	const woken = timed({ carrySteps: true });
+	const day = 24 * 60;
+	woken.at(0, prior).report("read");
+	woken.p.consume({ type: "message", message: { role: "user", content: [{ type: "text", text: "go on" }] } }, T0 + 5 * day * 60_000, prior);
+	woken.at(5 * day + 10, prior).report("fix");
+	woken.at(5 * day + 12, prior).ask();
+	woken.at(6 * day).answer();
+	woken.at(6 * day + 3).report("check");
+	woken.at(6 * day + 4).end();
+	assert.deepEqual(woken.took(), [null, null, 5, 1, null]);
 });

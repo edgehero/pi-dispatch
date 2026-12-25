@@ -11,6 +11,7 @@ import { neverInContainer, outcomeNote } from "../../loaded-words.mjs";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
 import { DECLARATION_TEXT, PROPERTY_LABEL, RUN_RECORD_UNREAD, forgeLinkOf, isProgressSnapshot, progressAbsentText, progressStaleFor, recordRecovery, runPlaces, runPlacesText, sandboxShellRefusal, transcriptAbsentText } from "../../read-model.mjs";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { stepLine } from "../../skill-steps-words.mjs";
 import { VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason, shortRef } from "../../words.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -510,6 +511,22 @@ function starterHtml(view, record, facts) {
   if (!Number.isSafeInteger(facts.triggerIndex) && !startsById(live, view)) return "not known until it ends";
   return startsById(live, view) ? starterText(live, view) : html`${starterText(live, view)} <small class="muted">what else had a part in it is said when it ends</small>`;
 }
+/**
+ * What a run at work has spent so far (issue #1603), an operator's: against its own cap, a plan's at list price, and "at least"
+ * where it is not known whole. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
+ */
+function spentSoFar(view) {
+  const s = view.data?.runSpent ?? null;
+  if (s === null) return "said when it ends";
+  if (s.unreachable) return "could not be read now";
+  if (s.absent) return html`not said so far <small class="muted">its record has the amount when it ends</small>`;
+  const least = s.atLeast ? "at least " : "", cap = s.capMicros === null ? "" : ` of at most $${formatMicros(s.capMicros)}`;
+  // With every call of a plan so far at a price nobody knows there is no amount to say, only that.
+  const unpriced = s.planMicros === 0 && s.planAtLeast && !s.atLeast;
+  const plan = s.planMicros > 0 ? `${s.planAtLeast ? "at least " : ""}$${formatMicros(s.planMicros)} at list price on a plan` : null;
+  const said = plan !== null && s.billedMicros === 0 ? `${plan} so far, ${s.atLeast ? "and what was billed is not known" : "nothing billed"}` : `${least}$${formatMicros(s.billedMicros)}${cap} so far${unpriced ? ", and calls on a plan at no known price" : plan === null ? "" : `, and ${plan}`}`;
+  return html`${said} <small class="muted">${timeHtml(s.at, view.now)}</small>`;
+}
 /** Whether a run's id alone says what started it. */
 const startsById = (facts, view) => starterText({ ...facts, triggerIndex: null }, view) !== NOT_RECORDED;
 
@@ -538,7 +555,7 @@ export function runLiveFacts(view) {
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],
     ["Limit", r !== null ? null : Number.isSafeInteger(facts.maxTurns) ? `${facts.maxTurns} turns` : "its deployment's, not known here"],
     // Nothing is spent before a first try starts; what an earlier one spent is in a record this page does not have.
-    ["Spent", r !== null ? "nothing" : !operator ? null : inLine && first ? "nothing yet" : inLine ? "not known here" : "said when it ends"],
+    ["Spent", r !== null ? "nothing" : !operator ? null : inLine && first ? "nothing yet" : inLine ? "not known here" : spentSoFar(view)],
     ["Council", r === null ? null : councilLink(r)],
   ]);
   const terminal = operator && id !== null && r === null && !inLine && view.data?.chat?.mode === "live" ? foldHtml("Or follow it from your own pi", html`${ui.fallback([["pi-dispatch", "chat", id]], { host: facts.host ? `Run it on ${facts.host}, or a host that holds the session store (PI_SESSIONS_DIR).` : "Run it on a host that holds the session store (PI_SESSIONS_DIR)." })}`, { sub: "the same session" }) : null;

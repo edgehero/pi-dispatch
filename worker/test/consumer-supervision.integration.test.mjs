@@ -49,9 +49,12 @@ test("pinned consumers reconnect, take immediate/due work, keep recurring schedu
 		await until(() => [...taken.keys()].filter((id) => id.startsWith("host-repeat:")).length >= 2);
 		await queues[1].removeJobScheduler("recurring");
 		assert.ok([...taken.values()].every((count) => count === 1), "no duplicate processor invocation");
+		// A blocking read that overran on a busy machine has it reconnecting for a moment, and ioredis gives a client closed then no
+		// `end` at all: closed while it is ready, it is the terminal connection this test is about.
+		await until(() => workers[2].blockingConnection._client.status === "ready");
 		workers[2].blockingConnection._client.disconnect();
 		await until(() => faults.length > 0);
-		assert.deepEqual(faults, [{ role: "sandbox", reason: "connection-ended" }]);
+		assert.deepEqual(faults, [{ role: "sandbox", reason: "connection-ended", client: "blocking", lastError: null }]);
 	} finally {
 		supervisor.stop();
 		for (const w of workers) await w.close(true);
@@ -104,4 +107,40 @@ test("supervision preserves BullMQ's processor abort signal and counts busy pref
 		assert.equal(signal.aborted, true);
 		assert.deepEqual(faults, []);
 	} finally { supervisor.stop(); await w.close(true); await q.obliterate({ force: true }); await q.close(); }
+});
+
+test("issue #1595: a reconnect broken off while the address is judged connects again, and the consumer takes the next job", { skip }, async () => {
+	const { Worker } = await import("bullmq");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const { judgedEndpoint } = await import("../src/valkey-endpoint.mjs");
+	const name = `consumer-broken-off-${process.pid}-${Math.random().toString(16).slice(2)}`;
+	const faults = [], taken = [];
+	let judging = null;
+	// The host's own look at the address, slow as a busy machine's is.
+	const judge = async (...args) => { if (judging !== null) { judging(); await new Promise((r) => setTimeout(r, 150)); } return judgedEndpoint(...args); };
+	const supervisor = makeConsumerSupervisor({ onFatal: (fault) => faults.push(fault) });
+	const q = makeQueue(parseConnection(url), { name });
+	const w = new Worker(name, async (j) => { taken.push(j.id); }, { connection: parseConnection(url, { judge }), autorun: false, maxStalledCount: 0, drainDelay: 0.05 });
+	w.on("error", () => {});
+	try {
+		supervisor.attach(w, "sandbox");
+		await w.waitUntilReady();
+		const blocking = w.blockingConnection._client;
+		const reached = new Promise((resolve) => { judging = resolve; });
+		// What BullMQ does as a blocking read overruns, twice: the second one meets the reconnect the first one began.
+		blocking.disconnect(true);
+		await reached;
+		blocking.disconnect(true);
+		judging = null;
+		await q.add("after", {}, { jobId: "after" });
+		await until(() => taken.includes("after"));
+		assert.deepEqual(faults, []);
+		assert.equal(blocking.status, "ready");
+	} finally {
+		supervisor.stop();
+		await w.close(true);
+		await q.obliterate({ force: true });
+		await q.close();
+	}
 });

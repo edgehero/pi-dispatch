@@ -417,3 +417,32 @@ test("why a page is refused, in the card's words, one for each of the worker's r
   assert.match(RESIDENT_PAGE_REFUSAL_WORDS["page-too-big"], /^past 64 KiB, and 8 KiB more for each question$/);
   assert.match(RESIDENT_PAGE_REFUSAL_WORDS["page-questions-too-many"], /^more than 50 questions on one page$/);
 });
+
+test("its audit rows on a console of another machine are the copy its worker sent, its own alone, an operator's alone: never a viewer's, an agent's or the Assistant's (#1382)", async () => {
+	const { AUDIT_ELSEWHERE, messagesPageDeps } = await import("./helpers/residents-goldens.mjs");
+	const load = async (opts, local = {}) => {
+		const query = parsePageQuery("resident-history", "name=triage").query;
+		const { deps } = await messagesPageDeps({ page: "resident-history" });
+		const asked = [];
+		const elsewhere = { block: "read", known: true, host: "build3", here: false, selfHost: "mini1", ...local };
+		const fleet = { ...deps.fleet, ...AUDIT_ELSEWHERE, residentAuditRows: async (machine, o) => { asked.push(machine); return AUDIT_ELSEWHERE.residentAuditRows(machine, o); } };
+		return { data: await loadPageData("resident-history", query, { ...deps, fleet, residentLocal: async () => elsewhere }, opts), asked, query };
+	};
+	const { data, query } = await load({ role: "operator" });
+	assert.deepEqual(data.residentAudit.rows.map((r) => [r.machine, r.row.name, r.row.event]), [["build3", "triage", "item-read"], ["build3", "triage", "start"]]);
+	const page = String((await renderPage("resident-history", { query, session: { name: "ops", role: "operator" }, data, readOnly: false })).html);
+	assert.ok(page.includes("kept by build3") && page.includes("item-read"), "drawn");
+	// A machine that was retired may have written more than it sent; one that was renamed lacks nothing.
+	const said = async (of) => {
+		const residentAudit = { ...data.residentAudit, machines: { ...data.residentAudit.machines, list: data.residentAudit.machines.list.map((m) => (m.machine === "build3" ? { ...m, silent: false, ...of } : m)) } };
+		return String((await renderPage("resident-history", { query, session: { name: "ops", role: "operator" }, data: { ...data, residentAudit }, readOnly: false })).html).includes("build3 left the fleet, so its last rows may be missing here.");
+	};
+	assert.deepEqual([await said({ gone: true }), await said({ gone: true, copiedBy: "mini9" }), await said({})], [true, false, false]);
+	for (const opts of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }]) {
+		const got = await load(opts);
+		assert.deepEqual([got.data.residentAudit, got.asked], [undefined, []], JSON.stringify(opts));
+	}
+	// On its own machine the file is read, which goes back further, and the copy is not asked for.
+	const own = await load({ role: "operator" }, { here: true, selfHost: "build3", audit: { rows: [] } });
+	assert.deepEqual([own.data.residentAudit, own.asked], [undefined, []]);
+});

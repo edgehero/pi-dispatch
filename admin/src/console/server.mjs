@@ -111,6 +111,7 @@ import { parseRunPath, RUN_PATH_PREFIX, RUN_PATH_QUERY_REFUSAL } from "./run-pat
 import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
 import { getArtifact, getArtifactFrame } from "./artifact-api.mjs";
+import { getAuditExport } from "./audit-api.mjs";
 import { getRunLog } from "./run-log-api.mjs";
 import { RUN_LOG_PATH } from "./run-log-words.mjs";
 import * as realPages from "./pages.mjs";
@@ -1448,6 +1449,7 @@ export const ROUTES = Object.freeze([
   // Issue #1359: a whole triggers file, the one body larger than an action's (`FILE_CHECK_BODY_BYTES`, a file of 1 MiB at most).
   { method: "POST", path: "/api/triggers-file-check", auth: "viewer", write: false, readJson: true, bodyLimit: FILE_CHECK_BODY_BYTES, handler: postTriggersFileCheck },
   // Issue #647: one run and the chat it can have (`run-api.mjs`); a viewer's, since the answer carries no text at all.
+  { method: "GET", path: "/api/audit/export", auth: "operator", write: false, handler: getAuditExport },
   { method: "GET", path: "/api/fork-points", auth: "operator", write: false, handler: getForkPoints },
   { method: "GET", path: "/api/watch-trace", auth: "operator", write: false, handler: getWatchTrace },
   { method: "GET", path: "/api/run", auth: "viewer", write: false, handler: getRun },

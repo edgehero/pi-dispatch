@@ -259,7 +259,7 @@ export const rerunAfterUpgrade = ({ rerun, doneSince, bulkReserve, reserveTail, 
     const over = await doneSince(ctx, skewed.runs.map((run) => ({ jobId: run.jobId, finishedOn: Date.parse(run.endedAt) || 0 })));
     const targets = [];
     const runs = {};
-    const left = [];
+    const left = [], holds = [];
     let more = 0;
     for (const { jobId } of skewed.runs) {
       if (Object.hasOwn(before, jobId)) { left.push(`${jobId}: ${CLAIMED[before[jobId]]}`); continue; }
@@ -268,7 +268,7 @@ export const rerunAfterUpgrade = ({ rerun, doneSince, bulkReserve, reserveTail, 
       const got = await rerun().preview({ jobId }, ctx).catch(() => null);
       if (!got?.payload?.plan) left.push(`${jobId}: ${got?.refusal ?? "it could not be planned"}`);
       else if (got.already) left.push(`${jobId}: a run like it is queued or running`);
-      else { targets.push({ jobId, reserve: got.reserve ?? null }); runs[jobId] = { plan: got.payload.plan, expect: got.expect }; }
+      else { targets.push({ jobId, reserve: got.reserve ?? null }); holds.push(...(got.holds ?? [])); runs[jobId] = { plan: got.payload.plan, expect: got.expect }; }
     }
     if (targets.length === 0) return refuse(`None of ${plural(skewed.runs.length, "run")} can run again from here. ${left.join(". ")}.`);
     const lines = targets.map((t) => `${t.jobId}, queue ${runs[t.jobId].plan.queue}${reserveTail(t.reserve)}`);
@@ -279,7 +279,7 @@ export const rerunAfterUpgrade = ({ rerun, doneSince, bulkReserve, reserveTail, 
       ...(over === null ? ["Whether a later run did the work of any of these could not be read."] : []),
     ];
     return {
-      target: "fleet", targets, payload: { runs }, reserve: bulkReserve(targets.map((t) => t.reserve)),
+      target: "fleet", targets, payload: { runs }, reserve: bulkReserve(targets.map((t) => t.reserve)), holds,
       summary: [`Run again ${plural(targets.length, "run")} queued during the upgrade to ${r.to} or before it, and refused for want of a field`, ...lines, ...tail, "Each is planned again when you confirm, and one that fails leaves the others alone.", audited("fleet-upgrade-rerun")],
       barLines: [...lines, ...tail],
     };

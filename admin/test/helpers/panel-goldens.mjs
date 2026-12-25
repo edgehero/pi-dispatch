@@ -555,7 +555,7 @@ function answerHtml(answer, status, what) {
  * fixture's instant, then `tamper(lines)` over the file's lines. Returns the page's deps, as serve wires them (`cli.mjs`
  * `pageDeps`): the reader asked for places, the verifier for its last good row, stamped with the fixture's instant.
  */
-function auditDeps({ rows, tamper }) {
+function auditDeps({ rows, tamper = (lines) => lines, fleet = {} }) {
   const logsDir = tempDir("panel-goldens-audit-");
   const actions = [
     { actor: { name: "console", role: "operator", session: null }, action: "serve-started", outcome: "ok" },
@@ -573,8 +573,40 @@ function auditDeps({ rows, tamper }) {
   return {
     audit: ({ limit, before, positions }) => readConsoleAudit({ logsDir, limit, before, positions }),
     auditVerify: () => ({ ...verifyConsoleAudit({ logsDir, withLast: true }), checkedAt: NOW }),
-    fleet: { parkedCount: async () => 0 },
+    fleet: { parkedCount: async () => 0, ...fleet },
     now: () => NOW,
+  };
+}
+
+/**
+ * Issue #1382: what the workers of the WorkAuditLog card copied to Valkey, as the fleet reader answers it: mini2 keeps triage,
+ * mini1 ops-desk, build3 has been silent for two hours and older1 runs a release that copies nothing.
+ */
+function auditMachinesFleet() {
+  const sent = "a".repeat(32);
+  const answer = "b".repeat(32);
+  const digest = "d".repeat(64);
+  const row = (min, host, event, name, more = {}) => ({ at: new Date(NOW - min * MIN).toISOString(), host, event, name, ...more });
+  const kept = {
+    mini2: [
+      row(2, "mini2", "item-read", "triage", { segment: 42, item: "github:acme/api#171" }),
+      row(9, "mini2", "message-delivered", "triage", { kind: "resident", peer: "ops-desk", message: answer, digest }),
+      row(15, "mini2", "message-sent", "triage", { kind: "resident", peer: "ops-desk", message: sent, digest }),
+      row(43, "mini2", "start", "triage", { segment: 42 }),
+      row(116, "mini2", "item-read-refused", "triage", { segment: 41, item: "github:acme/billing#270", reason: "not-in-feed" }),
+    ],
+    mini1: [
+      row(10, "mini1", "message-replied", "ops-desk", { kind: "resident", peer: "triage", message: answer, digest }),
+      row(14, "mini1", "message-delivered", "ops-desk", { kind: "resident", peer: "triage", message: sent, digest }),
+      row(17, "mini1", "stop", "ops-desk", { segment: 7, reason: "crash-loop" }),
+    ],
+    build3: [row(213, "build3", "renewal", "docs-bot", { generation: 3 })],
+  };
+  return {
+    residentAuditHosts: async () => ({ machines: [{ machine: "build3", at: NOW - 120 * MIN, days: 35, silent: true }, { machine: "mini1", at: NOW - 4000, days: 35, silent: false }, { machine: "mini2", at: NOW - 4000, days: 35, silent: false }] }),
+    residentAuditRows: async (machine, { limit, match }) => ({ rows: kept[machine].filter(match).slice(0, limit).map((r, i) => ({ place: `2026-10:${String(9000 - i * 100).padStart(12, "0")}`, row: r })), more: false, from: null }),
+    workersAtWork: async () => ["build3", "mini1", "mini2", "older1"],
+    residentMessageLinks: async (id) => (id === sent ? { replyTo: null, answerId: answer } : { replyTo: sent, answerId: null }),
   };
 }
 
@@ -603,8 +635,8 @@ function appendLinked(lines, rows) {
 }
 
 /** The audit page an operator opens over `deps`. */
-async function auditPage(deps) {
-  const parsed = parsePageQuery("audit", "");
+async function auditPage(deps, query = "") {
+  const parsed = parsePageQuery("audit", query);
   const data = await loadPageData("audit", parsed.query, deps);
   const page = await renderPage("audit", { query: parsed.query, session: { name: OPERATOR.name, role: OPERATOR.role }, data, readOnly: false, theme: null, maxStreams: MAX_STREAMS });
   assert.equal(page.status, 200);
@@ -2345,6 +2377,14 @@ const DRAW = {
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
   "audit-not-verified.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3) })),
+  // Issue #1382, the WorkAuditLog card: the console's rows and every machine's in one list, with a silent machine and an older one;
+  // the always-on rows alone; one message from sent to answered; a machine with nothing that matches; Valkey not answering.
+  "audit-machines.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() })),
+  "audit-always-on.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), "whose=always-on&machine=mini2"),
+  "audit-message.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), `message=${"a".repeat(32)}`),
+  "audit-no-match.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), "whose=always-on&who=nobody"),
+  "audit-machines-unread.operator": async () => auditPage(auditDeps({ rows: 6, fleet: { ...auditMachinesFleet(), residentAuditHosts: async () => ({ unreadable: "ECONNREFUSED" }) } })),
+  "audit-machines-damaged.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3), fleet: auditMachinesFleet() })),
   // Issue #761: an intact chain with two rows a newer console wrote, an action and an outcome this console does not know.
   "audit-newer.operator": async () => auditPage(auditDeps({ rows: 4, tamper: (lines) => appendLinked(lines, [
     { actor: { name: "ops", role: "operator", session: "a1b2c3d4" }, action: "token-expired", target: "ci-bot", outcome: "ok" },

@@ -220,7 +220,7 @@ The job's container ran out of memory and the kernel killed it. The same size wo
 retried. The worker only says this when the job's own memory peak reached its limit; a kill by the host's own
 out of memory killer is retried instead.
 
-What to do: raise the project's job memory size, or make the job use less memory. See [sizing.md](sizing.md).
+What to do: raise the job memory size, the project's or [the trigger's own](triggers.md#its-own-job-size), or make the job use less memory. See [sizing.md](sizing.md).
 
 ### awaiting-input
 
@@ -422,14 +422,15 @@ What to do: wait for the window to roll over, or raise the project's row in `sco
 The job's size is larger than the worker host's whole job budget, so it could never start there. Nothing was spent.
 The record names both sizes; the issue comment names neither.
 
-What to do: lower the project's job size, or raise the host budget. `pi-dispatch doctor` shows both. See
+What to do: lower the job size, the project's or [the trigger's own](triggers.md#its-own-job-size), or raise the host budget.
+`pi-dispatch doctor` shows them. See
 [sizing.md](sizing.md).
 
 ### job-size-exceeds-share
 
 The job's size is larger than the part of the host's job budget its project may use. Nothing was spent.
 
-What to do: lower the project's job size, or raise its host share. See [sizing.md](sizing.md).
+What to do: lower the job size, the project's or [the trigger's own](triggers.md#its-own-job-size), or raise the project's host share. See [sizing.md](sizing.md).
 
 ## Triggers and waits
 
@@ -1196,6 +1197,23 @@ the job again if every attempt was used. For a used-up quota, wait for the limit
 (for OpenRouter, the workspace budget or the key's limit), or list a fallback model for the trigger
 ([subscription-auth.md](subscription-auth.md)). See [durable-runs.md](durable-runs.md).
 
+### subscription-limit-after-tools
+
+The subscription the job's AI model runs on refused it for a limit, after the job had begun to work with its tools. Starting
+it again would do from the beginning what it may have done already: a second push, a second comment, a second deployment.
+So it ends here, and its record keeps what it cost. It ends like this when a fresh reading of the plan confirms the limit,
+and when nothing rules it out: the plan's usage could not be read, say, or the job image is too old to say whether a tool
+ran. When the reading shows room, the job is tried again as before. The issue is told:
+
+> Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not
+> started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then
+> run the job again when the limit has reset.
+
+What to do: look at what the job left (its branch, its pull request, its comments), then run it again when the limit has
+reset; the Models page shows the reset when the provider gave one. Set `run.recover` on the trigger, and such a job goes
+on from its last checkpoint by itself once the plan has room ([durable-runs.md](durable-runs.md)). See
+[subscription-auth.md](subscription-auth.md#a-limit-while-a-job-runs).
+
 ### container-exit-unknown
 
 The job's container ended with an exit code the runner never uses, so the worker could not tell what happened. A
@@ -1867,7 +1885,8 @@ What to do: nothing yet. Follow the recovery's own run.
 
 ### recovery-host-lost
 
-The run stopped on a worker that has not come back, and its checkpoint is on that worker. It could not be continued.
+The run stopped, and the worker that holds its checkpoint did not continue it in time: the worker has not come back, or the
+run waited there for seven days.
 
 What to do: check that worker, then run the job again.
 
@@ -2917,6 +2936,15 @@ What to do: Use a supported pinned model on the connection's direct provider end
 Stopped before starting: the subscription usage and paid-overage state could not be established. No container was started and nothing was spent.
 
 What to do: Run `pi-dispatch auth usage` for this connection on its owner host; check authentication and the bounded usage endpoint before retrying.
+
+### subscription-usage-unread
+
+How much of the subscription this job's AI model runs on is used could not be read for six hours. The job was not
+started, because without that reading nobody can say whether the plan or its paid extra usage would pay. The wait itself
+cost nothing. An earlier try of the same job may have run before it: its log and its cost are in the run's record.
+
+What to do: if an earlier try ran, look at what it left. Then run `pi-dispatch auth usage` for the connection on its owner host. It says what the provider answers. Then
+run the job again. See [when the usage cannot be read](subscription-auth.md#when-the-usage-cannot-be-read).
 
 ### subscription-quota
 

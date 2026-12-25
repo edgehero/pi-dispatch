@@ -300,6 +300,7 @@ test("the words of a failed read and the sentences that are never the pill's are
     "What the runs delivered could not be read on this load\\b",
     "The question groups could not be read on this load\\b",
     "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
+    "\\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\\b|\\bon a subscription whose usage the worker could not read\\b",
   ]);
   assert.equal(NOT_THE_PILLS.length, 24);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
@@ -311,6 +312,9 @@ test("the words of a failed read and the sentences that are never the pill's are
   // Issue #1405: what a run's worker could not read, and nothing looser: a request the console could not read is the pill's.
   assert.equal(saysUnread("4 files are for an operator only: this run's request could not be read, so which of them it shows is not known."), false);
   assert.equal(saysUnread("the request could not be read"), true);
+  // Issue #1593: what a job's worker could not read of its plan, and nothing looser.
+  assert.equal(saysUnread("The worker could not read how much of its subscription's plan is used, so it does not start yet."), false);
+  assert.equal(saysUnread("The worker could not read its triggers file"), true);
   // Issue #1355: the phrase with its line, and nothing looser.
   assert.equal(saysUnread("triage: steps unreadable, line 9 of .pi/skills/triage/SKILL.md at 9c1e2f4: a step has name but no id."), false);
   assert.equal(saysUnread("triage unreadable, line 9 label pi:triage. triage: steps unreadable Needs a fix Line 9 of .pi/skills/triage/SKILL.md"), false);

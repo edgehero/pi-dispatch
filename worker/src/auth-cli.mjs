@@ -169,7 +169,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			send({ t: "done", state: typeof row?.state === "string" ? row.state : "unknown" });
 			return 0;
 		}
-		write(`${JSON.stringify(result, (key, value) => ["accountGroup", "generation", "accountDigest", "credential", "registration"].includes(key) ? undefined : value, 2)}\n`);
+		write(`${JSON.stringify(result, (key, value) => ["accountGroup", "generation", "signInId", "accountDigest", "credential", "registration"].includes(key) ? undefined : value, 2)}\n`);
 		return result?.ok === false || result?.kind === "unavailable" ? 2 : 0;
 	} catch (error) {
 		// A Valkey failure is one plain line naming Valkey, exit 1 as the transient failure it is: "auth-unavailable" and

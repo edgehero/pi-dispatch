@@ -74,7 +74,7 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
 18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
-   `run.requires` and of `run.egress`. And plan to pause once, since each egress proxy is recreated
+   `run.requires`, `run.egress`, `run.memory` and `run.cpus`. And plan to pause once, since each egress proxy is recreated
    ([what to do first](#next-release-a-run-asks-all-its-questions-in-one-set)).
 19. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
@@ -456,6 +456,19 @@ machines and by the venue it names. On more than one machine:
   or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
   `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
 
+**A trigger can have its own job size** ([its own job size](triggers.md#its-own-job-size), #1610): `run.memory` and `run.cpus`, which win
+over its project's. Nothing changes until you write one.
+
+- **Upgrade every worker and every console together, and the receiver, before you write the first.** An earlier one refuses the whole
+  file. An earlier console also reads a run at a trigger's size as a run whose size it does not know, and leaves it out of its
+  suggestions. Doctor may suggest a size with `dispatch_trigger_edit`, which takes one from this release on.
+- **Look at `PI_CONCURRENCY` once you make jobs smaller.** It becomes the limit when more small jobs fit: two jobs of 10 GiB and two
+  of 6 GiB run together only with 4 places. Raise it in `.env` and restart the worker.
+- **Too small a size ends a run `oom-killed`**, which is not tried again, and what it spent is spent. Start from the peaks doctor shows
+  for that flow.
+- **Doctor's lines**: a project whose triggers run several flows can get a line for one of them, where that flow's own runs suggest
+  another size. On a fleet, a worker with projects and no triggers file is told that it applies no trigger's size.
+
 **A machine keeps its own disk free** ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422). This is on after the upgrade.
 
 - **Check each machine's disk first.** Below 5% or 10 GB free, whichever is less, a worker starts no new job, and below 15% or 30 GB it
@@ -628,6 +641,46 @@ with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/c
 - **It can bring nine more changes**: start a run in a folder, run a job again, try failed jobs again or clear them, cancel a job
   that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
 - **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
+
+### A lost connection no longer ends your running jobs (#1595), and three smaller fixes
+
+You change nothing for these, and they work once every worker runs this release.
+
+- **A worker that loses a connection for good lets its jobs finish**, for at most one hour, before it restarts
+  ([queue consumer health](multi-host.md#queue-consumer-health)). Until now every running job was stopped. During that hour it takes no
+  new job, so on one machine jobs can wait longer in line. If you have an alert on `consumer_failed` in the log: the restart may now come up to
+  an hour after it.
+- **A job whose start failed keeps its place in line** (#1617). It stood behind every job that had asked for room in the meantime, for
+  hours on a busy machine. A job's age is now when it was due, so the first start after the upgrade may take the oldest jobs first.
+- **An answer that waited in line starts no run once its question was withdrawn**, expired, or was asked again for something else (#1601).
+- **The console no longer says that nothing was changed when it cannot know** (#1614). Nine changes, Done means and a goal's decision among
+  them, said so where Valkey did not answer in time, and the change could stand all the same. They now say that it may or may not have been made.
+- **A fork of a run that drew its model from a pool starts** (#1619). It was queued and then always refused. It now runs on the model the run
+  drew, or on another of the pool that you pick.
+  It takes the console and the workers of this release: with one of the two older, such a fork is refused as before and costs nothing.
+- **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
+- **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
+
+### One audit log for every machine, and more on a run's page (#1382, #1603)
+
+There is no setting, and nothing to move. Settings > Audit log shows what the always-on automations of every machine did, beside what people did
+([the audit log](console.md#the-audit-log)). A run's page says who wrote to it, when pi read it, what it has spent so far and how long a
+step took last time, and every paid preview says what is left of the tightest dollar limit.
+
+- **Each part needs its own upgrade.** A machine's rows need its worker, and until then the audit page names that machine as
+  running an earlier release. What a run has spent so far needs the job image and the worker. Senders and read times need the worker,
+  from the next message on.
+- **A run from before the upgrade** says that these were not recorded.
+- **Always-on automations read more of a pull request** on GitHub and Forgejo: its comments on code too, each with its file and line
+  ([what it reads](residents.md), #1383). The newest 20 count over all comments together.
+
+### A file an Apply left open to everyone
+
+From 5.7.1 on, a file or a folder the worker made while a person applied a change to a project's folder could now and then be left
+open to every account on that machine (mode 777 instead of 755, #1611). It took two things at the same moment, so it is rare, and
+this release makes no more of them. Those made before stay as they are. To look, on each machine whose projects have folders, in
+each such folder and in the deployment's own: `find <folder> ! -type l -perm -0002`. Take the right away with `chmod o-w <path>`
+(and `g-w` where the group should not have it).
 
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
@@ -1644,6 +1697,43 @@ Release numbers come from the git tags.
 | `/job/portfolio.json` | Per project `outcomes30d`, with `outcomes30dWhy` beside a null one, and `fleet.outcomesOmitted` where it was left out for the 64 KiB. The version stays 1: a manager's flow that does not know the key reads the rest as before. Copy the example flow again to have its report name the numbers. |
 | `alloc:snapshot` | The same block per project, its version still 1. An older console passes over it; this console says "not in the last snapshot" beside a copy an older worker wrote. |
 
+#### One audit log, and more on a run's page (#1382, #1603)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `resident:audit:<machine>` and `resident:audit-hosts` (at most 35 days), `run:messages:<run>` (as long as the run is listed), `run:spent:<run>` (8 days) and `run:step-times:<digest>` (35 days) ([backup](backup.md)). Nothing to move. Each is a copy or a display: a lost one costs words on a page. |
+| Valkey `run:inbox:state:<run>` | Two more fields a message: who sent it and when pi read it. An older worker or console leaves them alone. |
+| Valkey `run:steps:<run>`, run records | `lastTook` beside a run's steps, and `skillSteps.took` in its record: how long each step took. Additive, no version. An older reader leaves them out. |
+| Files | UNCHANGED, checked: `PI_LOGS_DIR/residents/audit/` stays the record of what an always-on automation did, and the console's audit chain keeps its rows and its check. |
+| Mixed versions | Safe in any order. An older worker writes none of these, and an older job image does not say what a run has spent: the page says so. |
+
+#### A subscription's limit after a job began to work (#1592)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Run records | A new reason, [`subscription-limit-after-tools`](reasons.md#subscription-limit-after-tools), for a job that met its subscription's limit after it used its tools. Until now the worker started such a job again from the beginning, up to its last attempt. Additive, no version. A console from before this release shows the word as it is. |
+| The failure command (`on_failure`) | Called once with that reason, where it was called with `container-infra-exit` after the last attempt. |
+| Private sign-in store (`subscription-auth/<connection>.json`) | A new field, `signIn`, written by each sign-in to a subscription from now on: a random id that a renewal keeps. The file stays version 1, and there is nothing to move: a connection signed in before works on without it. A release from before this one reads such a file, and when it signs in or renews, the id no longer counts. |
+| Mixed versions | Each worker decides for the jobs it runs, so an older one still starts such a job again. Do not use an older release's sign-in beside this one on the same host: on a connection with no id that counts, it looks like a renewal. And an older release's renewal looks like a new sign-in here, so a job that met a passing limit after its tools ran may end. No new job image is needed: the runner says already whether a tool ran. |
+
+A trigger with `run.recover` goes on from its checkpoint instead ([a limit while a job runs](subscription-auth.md#a-limit-while-a-job-runs)).
+
+#### A plan's usage that cannot be read just then (#1593)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey `defer:job:<id>` | A new reason, `subscription-usage`: the job waits, at no cost, until its plan's usage can be read ([when the usage cannot be read](subscription-auth.md#when-the-usage-cannot-be-read)). Until now such a job used up its attempts within minutes. An older console still shows the job, under "A reason this console does not know". |
+| Queued jobs | Two new numbers on a job that waits this way, `subscriptionUsageHeldMs` (how long it waited) and `subscriptionUsageLastMs` (the last question). No version: an older worker ignores them. |
+| Run records | A new reason, [`subscription-usage-unread`](reasons.md#subscription-usage-unread), after six hours of waiting. Not for a job that goes on from a checkpoint, which keeps its own deadline. Additive, no version. |
+| Mixed versions | An older worker that takes such a job tries it again and fails it, as before. |
+
+#### Four fixes of the worker (#1595, #1600, #1601, #1602)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `wait:cleared:<jobId>`, 25 hours, that a job's own [wait](wait-for.md) conditions cleared ([backup](backup.md)). Nothing to move. An older worker neither writes nor reads it. |
+| Everything else | UNCHANGED, checked: job data, run records, `triggers.json`, `projects.json` and the questions. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |
@@ -1729,6 +1819,18 @@ Release numbers come from the git tags.
 | `merge-gate:placed:<job id>` | New, 35 days: the queue a review was put on. |
 | Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
 | Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
+
+#### A trigger's own job size (#1610)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `run.memory` and `run.cpus` need version 24. A file without them keeps its version. A near miss such as `run.mem` or `run.cpu` now refuses the file, where it was ignored. |
+| Job data | UNCHANGED, checked. No job carries a size: the worker reads it from its own triggers file at pickup. |
+| Run records | `size.source` gains the word `trigger`. An earlier release reads such a record with its size unknown. |
+| `scoped-limits.json`, `projects.json`, Valkey keys | UNCHANGED, checked. |
+| Why a job waits (`host-budget`) | Its record gains the size it waits for room for, `memMiB` and `cpuCenti`, which the console shows. An earlier console does not read them there. |
+| Mixed versions | An earlier worker does not start on a file with either field, and a running one keeps its last good copy: its jobs run at their project's size. A job's size is then the size of whichever worker takes it. |
+| Rolling back | Take both fields out of the triggers file first. Jobs in line then run at their project's size. |
 
 #### A delivery stays known for its 31 days (#1594)
 

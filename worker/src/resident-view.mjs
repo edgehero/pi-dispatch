@@ -7,6 +7,8 @@
  *                                `readResidentPauses` (the row a resume compares), `setResidentPaused` and
  *                                `clearResidentPaused` (a person's pause, and a resume that clears only the row shown),
  *                                `askResidentRestart` and `readResidentRestart` (a person's restart, issue #1191)
+ *                                `readResidentAuditHosts` and `readResidentAuditCopy`, every machine's copied audit rows
+ *                                (issue #1382)
  *   this host's files            `readResidentAuditRows` (the resident audit file) and `readResidentFeedCopy` (its
  *                                filtered feed copy), each bounded, newest first
  *   the closed words             the states, the pause kinds, the segment reasons and bases, the refusal reasons and the
@@ -30,6 +32,7 @@
 export { RESIDENT_NAME_RE, residentNameProblem } from "./container-names.mjs";
 export { RESIDENT_REFUSAL_REASONS, residentEntryDigest } from "./residents.mjs";
 export { RESIDENT_AUDIT_EVENTS, RESIDENT_HOLD_BASES, RESIDENT_LOG_CAP_BYTES, RESIDENT_LOG_LINES_SHOWN, RESIDENT_LOG_TAIL_BYTES, RESIDENT_SEGMENT_REASONS, listResidentLogs, readResidentAuditRows, readResidentLogTail } from "./resident-records.mjs";
+export { RESIDENT_AUDIT_COPY_DAYS, RESIDENT_AUDIT_COPY_ROWS_MAX, readResidentAuditCopy, readResidentAuditHosts } from "./resident-audit-copy.mjs";
 export { readResidentFeedCopy } from "./resident-feed-filter.mjs";
 export { FLEET_CHAT_PAUSE_BY, RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_PAUSE_KINDS, RESIDENT_RESTART_TTL_MS, RESIDENT_SEGMENTS_MAX, RESIDENT_STATES, RESIDENT_STATUS_STALE_MS, askResidentRestart, clearResidentPaused, parsePausedRow, readResidentPage, readResidentPauses, readResidentRestart, readResidents, residentEgressLostText, residentPauseKindWords, residentPauseWords, residentElsewhereOf, setResidentPaused } from "./resident-state.mjs";
 export { readResidentPagesManifest } from "./resident-pages.mjs";

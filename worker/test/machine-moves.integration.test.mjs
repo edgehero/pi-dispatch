@@ -15,6 +15,7 @@ import { makeEnqueueContinuation } from "../src/question-enqueue.mjs";
 import { makeQuestionPauseStore, pausedRunKey } from "../src/question-pause-store.mjs";
 import { makeQuestionStore, openQuestions } from "../src/question-record.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
+import { closeAfter } from "./helpers/close-after.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): which jobs of a machine may go to another, and that each goes to one that can
@@ -24,14 +25,16 @@ const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the machine move tests require VALKEY_TEST_URL");
 const opts = { skip: url ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
 const redis = url ? makeRedisClient(url) : null;
+const left = closeAfter();
 const shared = `moves-shared-${process.pid}`;
 const made = new Set([shared]), names = new Set();
-const open = (name) => { const real = name === QUEUE ? shared : name; made.add(real); return makeQueue(parseConnection(url), { name: real }); };
+const open = (name) => { const real = name === QUEUE ? shared : name; made.add(real); return left.keep(makeQueue(parseConnection(url), { name: real })); };
 let n = 0;
 /** The wait for who read a machine's row before it went: nobody has here. */
 const again = async () => {};
 after(async () => {
 	if (!redis) return;
+	await left.closeAll();
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
 	for (const name of names) { await clearNameKeys(redis, name); await redis.del(hostRetiredKey(name)); }
 	redis.disconnect();
@@ -99,7 +102,8 @@ test("a job that waited paused when its machine died takes that word along, and 
 	const [goes, taken] = [`${host}-goes`, `${host}-taken`];
 	await lost(goes, {});
 	await lost(taken, {});
-	await line.add("job", { kind: "github" }, { jobId: taken });
+	// Issue #1612: two jobs with one id made in one millisecond are one and the same to a move, so this one says its own time.
+	await line.add("job", { kind: "github" }, { jobId: taken, timestamp: Date.now() + 1 });
 	const got = await giveJobsAway(redis, host, { open });
 	assert.deepEqual([got.moved, got.stayed], [[goes], [taken]]);
 	assert.equal((await pauses.marked(line.name, goes))?.startedAt, "then", "it ends on its question there");
@@ -125,7 +129,7 @@ test("a move cut short, its job run and past its retention by then, runs it once
 	const kept = await there.getJob(id);
 	assert.deepEqual([kept.opts.attempts, kept.opts.priority], [3, 2]);
 	let runs = 0;
-	const w = new Worker(there.name, async () => { runs += 1; }, { connection: parseConnection(url) });
+	const w = left.keep(new Worker(there.name, async () => { runs += 1; }, { connection: parseConnection(url) }));
 	for (let i = 0; i < 200 && (runs === 0 || await there.getJob(id)); i += 1) await new Promise((r) => setTimeout(r, 25));
 	assert.equal(await there.getJob(id), undefined, "past its retention");
 	await giveJobsAway(redis, host, { open });
@@ -156,7 +160,7 @@ test("a rename takes along what is known of deliveries that are over, a failed j
 	for (const paused of [true, false]) {
 		const from = nameOf(), to = nameOf(), dir = tempDir("machine-moves-");
 		const own = open(hostQueueName(from)), now = open(hostQueueName(to));
-		const w = new Worker(own.name, async (j) => { if (j.data.bad) throw new Error("no"); }, { connection: parseConnection(url) });
+		const w = left.keep(new Worker(own.name, async (j) => { if (j.data.bad) throw new Error("no"); }, { connection: parseConnection(url) }));
 		await own.add("job", { kind: "github" }, { jobId: "gh-1", removeOnComplete: { age: 1_000 }, deduplication: { id: "issue-1", ttl: 60_000 } });
 		await own.add("job", { kind: "github", bad: true }, { jobId: "gh-2" });
 		for (let i = 0; i < 200 && (await own.getJobCounts("completed", "failed")).failed + (await own.getJobCounts("completed")).completed < 2; i += 1) await new Promise((r) => setTimeout(r, 25));
@@ -234,7 +238,7 @@ test("a rename that was killed with a job running ends by itself: that run is en
 	const from = nameOf(), to = nameOf(), dir = tempDir("machine-moves-");
 	const own = open(hostQueueName(from));
 	await own.add("job", { kind: "local", worker: from, recover: { of: "x" } }, { jobId: `${from}-ran`, attempts: 3 });
-	const w = new Worker(own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 });
+	const w = left.keep(new Worker(own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 }));
 	await w.getNextJob("token");
 	await own.add("job", { kind: "local", worker: from }, { jobId: `${from}-waits` });
 	writeJournal(dir, { v: 1, op: "rename", from, to, tried: false, at: Date.now(), by: "alice" }, { fs });
@@ -245,7 +249,7 @@ test("a rename that was killed with a job running ends by itself: that run is en
 	assert.equal(await finish(), true);
 	assert.deepEqual(await redis.keys(`bull:${own.name}:*`), []);
 	const ran = [], failed = [];
-	const next = new Worker(hostQueueName(to), async (j) => { ran.push([j.id, j.data.worker]); }, { connection: parseConnection(url), maxStalledCount: 0 });
+	const next = left.keep(new Worker(hostQueueName(to), async (j) => { ran.push([j.id, j.data.worker]); }, { connection: parseConnection(url), maxStalledCount: 0 }));
 	next.on("failed", (j, err) => failed.push([j.id, err.message]));
 	for (let i = 0; i < 400 && (failed.length === 0 || ran.length === 0); i += 1) await new Promise((r) => setTimeout(r, 25));
 	await Promise.all([next.close(), w.close(), own.close()]);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFERRED_START_INVALID_COMMENT, deferredStartWakeData } from "../src/deferred-start.mjs";
 import { DATED_JOINED_ACTIVE_MAX, DEFERRED_START_REASONS, deferredLeaseKey, liveUndatedJob } from "../src/deferred-gate.mjs";
+import { hostBudgetSettings, makeHostBudget } from "../src/host-budget.mjs";
 import { jobDataNewer, withJobDataVersion } from "../src/job-data-version.mjs";
 import { datedLeaseKey, itemIndexKey, jobKey, makeWaitState, startNowKey, startNowValue } from "../src/wait-state.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
@@ -612,7 +613,12 @@ test("a first hold that lands after its item's wake notice (answered first, noth
 test("a person's Start now skips the date: the next pickup reads the item and runs, and the record names who (#1336)", { skip }, async () => {
 	const redis = fakeRedis();
 	const { job, moves } = spyJob(labelJob(dated()));
-	const { processor, seen } = harness({ redis, deps: { readItem: async () => (seen.reads++, { labels: ["pi-fix", DATE_LABEL], title: "new title", body: "new body" }) } });
+	const SIZE = { memMiB: 1024, cpuCenti: 100 };
+	const budget = makeHostBudget({ settings: hostBudgetSettings({ PI_HOST_MEMORY_BUDGET: "4g", PI_HOST_CPU_BUDGET: "4" }, SIZE), jobDefault: SIZE, countLimit: () => 1 });
+	await budget.ready;
+	const due = [];
+	const hostBudget = { ...budget, gate: (ask) => (due.push(ask.dueAt), budget.gate(ask)) };
+	const { processor, seen } = harness({ redis, options: { hostBudget }, deps: { readItem: async () => (seen.reads++, { labels: ["pi-fix", DATE_LABEL], title: "new title", body: "new body" }) } });
 	await assert.rejects(() => run(processor, job), isDelayed);
 	assert.equal(moves.at(-1).ts, DEC1, "held to its date first");
 	// The console's mark: the date is skipped, and the job promoted (here: picked again at once, well before the date).
@@ -625,6 +631,8 @@ test("a person's Start now skips the date: the next pickup reads the item and ru
 	assert.deepEqual(seen.records.at(-1).startedNow, { skipped: "date", by: "rob" });
 	assert.ok(seen.logs.some((l) => l.e === "wait_started_now" && l.f.skipped === "date"));
 	assert.equal(redis.store.has(startNowKey("gh-1")), true, "read, never taken: a later pickup still skips it until it expires");
+	assert.deepEqual(due, [NOW], "issue #1617: in line for its room since the person pressed it, and not since a date to come");
+	assert.equal(job.data.deferredStart.read, NOW, "which the job says itself once the mark is gone");
 });
 
 test("Start now skips only the date: the item's own answer still ends the request, and a check mark skips no date (#1336)", { skip }, async () => {

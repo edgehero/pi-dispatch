@@ -342,7 +342,7 @@ test("host jobs show actual sizes, project rules and queue action schemas", () =
   assert.match(out, /8 GiB and 4 cores/);
   assert.match(out, /4 GiB and 2 cores/);
   assert.match(out, /data-l="How long">3m<\/td>/, "waiting age comes from the queuedAt field published by readWaiting");
-  assert.match(out, /Host budget \(memory\)/);
+  assert.match(out, /Short of memory/);
   assert.match(out, /keeps its place/);
   assert.match(draw(host.hostBudget, view(s)), /hostShare 50%, minJobs 2/);
   const activeForm =

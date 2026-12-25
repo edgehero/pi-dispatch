@@ -2020,11 +2020,42 @@ test("a failed sign-in is listed by /audit?role=none, the role of a row written 
   assert.equal(none.status, 200);
   const log = panelText(none.text, "p-audit");
   assert.deepEqual([...log.matchAll(/<tr id="seq-(\d+)"/g)].map((m) => m[1]), ["1"], "the failed sign-in alone, not the operator's sign-in after it");
-  assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td data-l="Action"><span class="code">login-failed</span>'), log);
+  assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td class="wide" data-l="What"><span class="wal-what"><b>Failed sign-in</b><span class="code">login-failed</span>'), log);
   assert.ok(panelText(none.text, "p-audit-filter").includes('<option value="none" selected>Role: none (no session)</option>'));
   const anonymous = await c.send({ path: "/settings/audit?role=anonymous", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(anonymous.status, 400);
   assert.match(panelText(anonymous.text, "p-error"), /<span class="code">role<\/span> must be one of agent, operator, viewer, panel, shell, none/);
+});
+
+test("the audit log's export: an operator's alone, the page's filters, each row with who kept it, and a log that cannot be read is named in the file (issue #1382)", async () => {
+  const logsDir = tempDir("console-server-audit-export-");
+  const row = { at: new Date(T0 - 60_000).toISOString(), host: "mini1", event: "start", name: "triage", segment: 3 };
+  const fleet = {
+    snapshot: async () => ({}),
+    residentAuditHosts: async () => ({ machines: [{ machine: "mini1", at: T0, days: 35, silent: false }] }),
+    residentAuditRows: async (_m, { match }) => ({ rows: match(row) ? [{ place: "2026-10:000000000000", row }] : [], more: false, from: null }),
+  };
+  let broken = false;
+  const pageDeps = { fleet, now: () => T0, audit: (a) => { if (broken) throw new Error("EIO"); return readConsoleAudit({ logsDir, ...a }); }, auditVerify: () => verifyConsoleAudit({ logsDir, withLast: true }) };
+  const c = await start({ audit: makeConsoleAudit({ logsDir, now: () => T0, alive: () => true }), pages: realPages, pageDeps });
+  assert.equal((await c.send({ path: "/api/audit/export" })).status, 401);
+  const viewer = await c.login(VIEW_TOKEN);
+  assert.equal((await c.send({ path: "/api/audit/export", headers: { cookie: viewer.cookie } })).status, 403);
+  const op = await c.login();
+  const get = (query) => c.send({ path: `/api/audit/export${query}`, headers: { cookie: op.cookie } });
+  const all = await get("");
+  assert.equal(all.status, 200);
+  assert.match(all.headers["content-type"], /^application\/x-ndjson/);
+  assert.match(all.headers["content-disposition"], /^attachment; filename="audit-\d{4}-\d{2}-\d{2}\.jsonl"$/);
+  assert.equal(all.headers["cache-control"], "no-store");
+  const rows = all.text.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(rows.filter((r) => r.keptBy === "machine"), [{ keptBy: "machine", machine: "mini1", ...row }]);
+  assert.ok(rows.some((r) => r.keptBy === "chain" && r.action === "login" && r.state === "ok"));
+  assert.deepEqual((await get("?whose=always-on")).text.trimEnd().split("\n").map((l) => JSON.parse(l).machine), ["mini1"]);
+  for (const query of ["?seq=1", "?before=2026-10:1", `?message=${"a".repeat(32)}`, "?whose=me", "?nope=1"]) assert.equal((await get(query)).status, 400, query);
+  broken = true;
+  const part = (await get("")).text.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual([part.length, part[0].machine, part[1]], [2, "mini1", { notInThisFile: { chain: "the audit log could not be read" } }]);
 });
 
 test("a 500 is a page for a browser and the fixed JSON otherwise, with the headers on both; the error's text leaves neither", async () => {

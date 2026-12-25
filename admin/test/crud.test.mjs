@@ -434,7 +434,7 @@ test("dispatch_trigger_add cannot produce run.portfolio, even sent as an extra f
       { kind: "cron", id: "pm-weekly", pattern: "0 6 * * 1", folder: "/srv/pm", flow: "pm", task: "plan", portfolio: true, run: { portfolio: true } },
       undefined, undefined, ctx,
     ),
-    { message: "dispatch_trigger_add does not take portfolio for a cron trigger; it takes kind, id, pattern, folder, flow, task, model, provider, maxTurns, backend, progress, statusComment, recover, steer. Nothing was changed" },
+    { message: "dispatch_trigger_add does not take portfolio for a cron trigger; it takes kind, id, pattern, folder, flow, task, model, provider, maxTurns, memory, cpus, backend, progress, statusComment, recover, steer. Nothing was changed" },
   );
   assert.equal(shown.length, 0, "the operator was never asked");
   assert.equal(read(path).triggers.length, 0, "and nothing was written");
@@ -457,6 +457,26 @@ test("the panel's add-trigger dialogs never ask for run.portfolio, and the cron 
   const t = read(path).triggers[0];
   assert.equal(t.on.id, "pm-weekly");
   assert.equal("portfolio" in t.run, false);
+});
+
+test("a tool's own confirm says what a job size takes, and an edit's that it reaches the jobs in line (#1610)", async () => {
+  const path = tmpTriggers({ triggers: [PM_CRON] });
+  process.env.PI_TRIGGERS_FILE = path;
+  const said = async (name, params) => {
+    const { ctx } = toolCtx({ answer: true });
+    const real = ctx.ui.confirm.bind(ctx.ui);
+    const asked = [];
+    ctx.ui.confirm = (...args) => { asked.push(args.join("\n")); return real(...args); };
+    await toolByName(name).execute("id", params, undefined, undefined, ctx);
+    assert.equal(asked.length, 1);
+    return asked[0];
+  };
+  const edit = await said("dispatch_trigger_edit", { index: 0, flow: "pm2", memory: "6g" });
+  assert.match(edit, /\nEach job then holds 6g of its machine while it runs/);
+  assert.match(edit, /\nThe job size also counts for its jobs already in line: each takes it as it starts\./);
+  assert.match(await said("dispatch_trigger_edit", { index: 0, flow: "pm2", memory: "8g" }), /\nThis takes more room: each of its jobs holds 8g/);
+  assert.doesNotMatch(await said("dispatch_trigger_edit", { index: 0, flow: "pm3" }), /job size/);
+  assert.match(await said("dispatch_trigger_add", { kind: "label", labels: ["pi:x"], flow: "x", cpus: 1 }), /\nCPUs a job: its project's to 1\.\nEach job then holds 1/);
 });
 
 test("dispatch_trigger_edit keeps an existing run.portfolio flag through a flow and model edit (#505)", async () => {

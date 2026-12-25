@@ -94,7 +94,7 @@ export const endedDeps = ({ record = endedRecord(), work = { record: endedWork()
   ...over,
 });
 
-const SESSIONS = Object.freeze({ operator: { id: "s-ended-operator", name: "ops", role: "operator" }, viewer: { id: "s-ended-viewer", name: "watcher", role: "viewer" }, agent: { id: "s-ended-agent", name: "helper", role: "agent" } });
+export const SESSIONS = Object.freeze({ operator: { id: "s-ended-operator", name: "ops", role: "operator" }, viewer: { id: "s-ended-viewer", name: "watcher", role: "viewer" }, agent: { id: "s-ended-agent", name: "helper", role: "agent" } });
 
 /** The data the page's load gives `role`, `chat` for one made for the fleet chat. */
 export async function endedData({ role = "operator", id = ID, chat = false, ...world } = {}) {

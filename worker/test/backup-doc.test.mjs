@@ -257,6 +257,9 @@ const KEY_FAMILIES = new Map([
 	["resident:msg:*", [["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGE_PREFIX = "resident:msg:"']]],
 	["resident:msgs:*", [["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_ORDER_PREFIX = "resident:msgs:order:"'], ["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_VERSION_PREFIX = "resident:msgs:v:"'], ["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_RATE_PREFIX = "resident:msgs:rate:"']]],
 	["resident:outbox:*", [["worker/src/resident-messages.mjs", 'RESIDENT_OUTBOX_PREFIX = "resident:outbox:"']]],
+	// Issue #1382: the copy of every machine's resident audit rows, and when each worker last copied.
+	["resident:audit:*", [["worker/src/resident-audit-copy.mjs", 'RESIDENT_AUDIT_COPY_PREFIX = "resident:audit:"']]],
+	["resident:audit-hosts", [["worker/src/resident-audit-copy.mjs", 'RESIDENT_AUDIT_HOSTS_KEY = "resident:audit-hosts"']]],
 	["resident:reads:*", [["worker/src/resident-messages.mjs", 'RESIDENT_READS_PREFIX = "resident:reads:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:protected:*", [["worker/src/protected-change-store.mjs", 'PROTECTED_PREFIX = "run:protected:"']]],
@@ -271,6 +274,10 @@ const KEY_FAMILIES = new Map([
 	["run:live:*", [["worker/src/live-transcript.mjs", '"run:live:"']]],
 	["run:progress:*", [["worker/src/run-progress.mjs", '"run:progress:"']]],
 	["run:steps:*", [["worker/src/run-progress.mjs", '"run:steps:"']]],
+	// Issue #1603: who wrote to a run, what it has spent so far, and its skill's last step times.
+	["run:messages:*", [["worker/src/run-messages.mjs", '"run:messages:"']]],
+	["run:spent:*", [["worker/src/run-spent.mjs", '"run:spent:"']]],
+	["run:step-times:*", [["worker/src/step-times.mjs", '"run:step-times:"']]],
 	["run:tools:*", [["worker/src/run-tool-log.mjs", '"run:tools:"']]],
 	["wait:*", [["worker/src/wait-state.mjs", '"wait:held"'], ["worker/src/fleet-lease.mjs", "`wait:check:"]]],
 	["defer:job:*", [["worker/src/defer-reasons.mjs", '"defer:job:"']]],

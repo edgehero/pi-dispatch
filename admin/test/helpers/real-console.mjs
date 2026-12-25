@@ -164,6 +164,7 @@ export const NOT_THE_PILLS = [
   [/What the runs delivered could not be read on this load\b/g, "what the last 7 days delivered beside the runs (issue #1308), read once when the page is drawn and never by the stream, as its words say"],
   [/The question groups could not be read on this load\b/g, "Zero touch's groups beside the runs (issue #1360), read once when the page is drawn and never by the stream, as its words say"],
   [/Part of the history or of the groups could not be read, so each count is at least the number shown\./g, "the same groups, read once when the page is drawn: the runs list has its own sentence for the history it could not read"],
+  [/\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\b|\bon a subscription whose usage the worker could not read\b/g, "why a job waits (issue #1593): its worker asked the plan's provider and got no usable answer, not a read of the console's"],
 ];
 /** Whether a page's words say a read could not be made: any of `UNREAD_WORDS`, but for the sentences above. */
 export const saysUnread = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return UNREAD_WORDS.some((phrase) => phrase.test(left)); };

@@ -496,7 +496,7 @@ const overruleRecovered = async (redis, job, { now, interventionOrigin }) => {
  * Before the removal it ends an answered question, and an open one a console's answer waits to answer, in the record's own
  * compare-and-set: a worker's claim comes first or is refused, and a removal that then fails, or is never answered, leaves a
  * job that refuses itself. Once the job is gone (`removed`, the first one's answer) it ends what could not end before: a
- * question that job had claimed (a later gate put it back in line), and a saved conversation's, whose record no pickup asks.
+ * question that job had claimed (a later gate put it back in line), and a saved conversation's, whose pickup only reads its record.
  * An agent's cancel leaves an open question to the person it asks, since no agent takes a question back.
  *
  * `{}` for a job that carries none, or that changes none; `{ question: "ended" }`; `{ question: "unread" }` where the store

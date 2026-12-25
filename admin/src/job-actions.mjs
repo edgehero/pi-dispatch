@@ -79,7 +79,7 @@ import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
-import { activeJobOfRun, laterTryWorks, liveJobsOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readProgress, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
+import { activeJobOfRun, laterTryWorks, liveJobsOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readProgress, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES, writeTracking } from "./read-model.mjs";
 import { RECORD_REASON_RE, recordReason } from "./words.mjs";
 import { fromNewerRelease, shownRecord } from "./newer-release.mjs";
 import { jobDataNewer } from "@edgehero/pi-dispatch/job-data-version";
@@ -979,6 +979,39 @@ export const refusedByValkey = (err) => err?.name === "ReplyError" || err?.valke
 export const unconfirmedWrite = ({ what, done, asked, next }) => `${what} may or may not have been ${done}: ${asked} was asked for and Valkey did not answer. ${next}`;
 
 /**
+ * One write through a store that answers `{ error }` for every failure of its client (the question and the approval store,
+ * issue #1608): the store's own answer, or where it has none, `{ silent }` as the console answers it. `write` is handed the
+ * client the store must use. A write that was asked for and not answered is `{ invalid, partial: true }` with `unconfirmed`'s
+ * sentence, since it may stand; one that never left, or that Valkey refused, is `{ unreachable }`: nothing was changed.
+ */
+async function storeWrite(redis, timeoutMs, unconfirmed, write) {
+  const tracked = writeTracking(redis);
+  const out = await within(write(tracked.redis), timeoutMs, () => ({ error: "timeout" }));
+  if (!out.error) return out;
+  return { silent: tracked.mayStand ? { invalid: unconfirmedWrite(unconfirmed), partial: true } : { unreachable: "Valkey did not answer; nothing was changed" } };
+}
+
+/** What a store that answers `{ error }` says of its own accord: Valkey answered, and the store wrote nothing. */
+const STORE_SAID = Object.freeze(["newer", "contended", "moved"]);
+/**
+ * One write through a store the fleet reader holds (issue #1614): the store's answer, with `mayStand: true` beside an error that is its
+ * client's where the write was asked for and not answered. `write` is handed the client the store must use. A store that throws throws
+ * on, with the same mark on what it threw.
+ */
+export async function trackedWrite(redis, write) {
+  const tracked = writeTracking(redis);
+  try {
+    const got = await write(tracked.redis);
+    return got?.error !== undefined && !STORE_SAID.includes(got.error) && tracked.mayStand ? { ...got, mayStand: true } : got;
+  } catch (error) {
+    if (tracked.mayStand && error !== null && typeof error === "object" && !STORE_SAID.includes(error.code)) error.mayStand = true;
+    throw error;
+  }
+}
+/** What a confirm says where Valkey did not answer such a write: `unconfirmed`'s sentence where it may stand, else that nothing was changed. */
+export const writeUnanswered = (got, unconfirmed) => (got?.mayStand === true ? { invalid: unconfirmedWrite(unconfirmed), partial: true } : { unreachable: true });
+
+/**
  * The one word each store's own timer rejects with (the worker's question groups, fixes and answer drafts). Such a
  * timer ends a read before the client's bound does, and its error carries no code and no name, so the word is the only
  * handle; a test holds each store to its word.
@@ -1212,6 +1245,14 @@ export const ALREADY_PER_STATE = 200;
 /** What a preview's look answers when it could not tell, and why: a queue it could not read, or a state with more jobs than it asks for. */
 export const ALREADY_UNCHECKED = Object.freeze({ unchecked: true, why: "unread" });
 export const ALREADY_CUT = Object.freeze({ unchecked: true, why: "cut" });
+/**
+ * Whether `job`, in `state`, has its automation's conditions before it (issue #1602): the worker ends a second one that meets it there.
+ * Not only one held now: one that waits for a free place meets its conditions later, and which of the two it is is not read. One that
+ * runs, or that lost its machine as it ran (`lost`), is past them. A fork's window is its own (issue #1360), so one in line says something
+ * of the very same fork alone (`forkAlready`, run-fork.mjs) and nothing of a run again.
+ */
+export const waitsForConditions = (job, state) => state !== "active" && state !== "lost" && Array.isArray(job?.data?.waitFor) && job.data.waitFor.length > 0;
+const ALREADY_WAITS = " While one waits for its automation's conditions, another can end without running.";
 
 /**
  * Whether a run like the one a paid preview is about is already queued or running on `queues` (issue #961): the newest
@@ -1226,19 +1267,20 @@ export async function queuedAlready(queues, match) {
   try {
     let cut = false;
     const hits = [];
+    const waits = new Set();
     for (const q of queues) {
       if (typeof q?.getJobs !== "function") return ALREADY_UNCHECKED;
       const lists = await Promise.all(ALREADY_STATES.map((state) => q.getJobs([state], 0, ALREADY_PER_STATE)));
       lists.forEach((list, i) => {
         const jobs = (Array.isArray(list) ? list : []).filter(Boolean);
         if (jobs.length > ALREADY_PER_STATE) cut = true;
-        for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) hits.push(job);
+        for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) { hits.push(job); if (!job.data?.fork && waitsForConditions(job, ALREADY_STATES[i])) waits.add(job); }
       });
       // Issue #1422: one that waits for its machine is in none of those states, and runs once more.
-      for (const job of await lostJobsOf(q)) if (match(job, "waiting")) hits.push(job);
+      for (const job of await lostJobsOf(q)) if (match(job, "lost")) hits.push(job);
     }
     hits.sort((x, y) => (Number(y.timestamp) || 0) - (Number(x.timestamp) || 0));
-    if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null };
+    if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null, ...(waits.size > 0 ? { waits: true } : {}) };
     return cut ? ALREADY_CUT : null;
   } catch {
     return ALREADY_UNCHECKED;
@@ -1281,7 +1323,7 @@ export function alreadyQueuedLine(what, already, { counts = false, fork = false 
   const hhmm = at ? `, queued at ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "";
   // Issue #1360: a fork runs on a branch of its own beside any other run of its item, and only the very same fork is a duplicate.
   if (fork && already.same !== true) return `${what.charAt(0).toUpperCase()}${what.slice(1)} is already queued or running (${already.jobId}${hhmm}). The fork is one more run, on its own branch.`;
-  return `${fork ? "This same fork" : `${what.charAt(0).toUpperCase()}${what.slice(1)}`} is already queued or running (${already.jobId}${hhmm}). Confirming asks for another: the queue refuses it while it takes it as a duplicate, and queues a second run after that.${counts ? " A refused one still uses a start of this hour." : ""}`;
+  return `${fork ? "This same fork" : `${what.charAt(0).toUpperCase()}${what.slice(1)}`} is already queued or running (${already.jobId}${hhmm}). Confirming asks for another: the queue refuses it while it takes it as a duplicate, and queues a second run after that.${already.waits === true ? ALREADY_WAITS : ""}${counts ? " A refused one still uses a start of this hour." : ""}`;
 }
 
 /** `queuedAlready` for a `dispatch_run`'s preview: this host's queue. */
@@ -2225,7 +2267,8 @@ function notParkedRefusal(jobId, record) {
  *
  * `{ refusal }`, or what would run: `{ kind: "local" | "cron" | "forge", job, match }` with `schedule` (cron), `runFields`
  * (local and forge), `forge` and `deliveryId` (forge), and `deferredStart` for a dated cron one. `match` finds a job like it, and
- * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`). `live` is what the queue
+ * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`), and `drawn` the model a run of a
+ * pool had, off its record. `live` is what the queue
  * says of the run (`goesOnRefusal`): one that still goes on is refused before anything else of its data is judged.
  */
 export async function judgeRerun(asked = {}) {
@@ -2310,7 +2353,9 @@ async function judgedRerun({ record, data, live = null, triggersPath = null, env
       ...(dated ? { deferredStart: dated } : {}),
       trigger: { ...(data.trigger ?? {}), deliveryId },
     };
-    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }) };
+    // Issue #1619: what a run of a pool drew, which a fork of it goes on with; a re-run draws again.
+    const drawn = job.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { drawn: { provider: record.provider, model: record.model } } : {};
+    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }), ...drawn };
   }
   // Unreachable: `rerunRefusalOf` refused every kind that is neither local nor a forge's. Kept so a kind added to one
   // and not the other still refuses rather than returning nothing.
@@ -3278,7 +3323,7 @@ export async function planTodoChange({ url, id, generation, change, steps = null
 /**
  * Write the change a `planTodoChange` plan holds, `by` the session's token name: `{ ok: true }`, with the steps a tick `changed` and the
  * To do as an operator now reads it (`todo`), so that a page can draw its steps without being read again; `{ invalid }` where the To do
- * moved since the preview (reported, asked again, closed, or its day came too near), `{ unreachable }` for no answer.
+ * moved since the preview (reported, asked again, closed, or its day came too near), and `storeWrite`'s two for no answer.
  */
 export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
@@ -3295,11 +3340,13 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
         if (inLine.refusal) return { invalid: inLine.refusal };
       }
     }
-    const store = makeQuestionStore({ redis, now });
     const at = { id: plan.id, generation: plan.generation, by: who };
-    const out = await within(plan.change === "tick" ? store.tick({ ...at, steps: plan.steps, done: plan.done }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at), timeoutMs, () => ({ error: "timeout" }));
+    const out = await storeWrite(redis, timeoutMs, { what: "The To do", done: "changed", asked: "the change", next: "Look at it again before you change it once more." }, (client) => {
+      const store = makeQuestionStore({ redis: client, now });
+      return plan.change === "tick" ? store.tick({ ...at, steps: plan.steps, done: plan.done }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at);
+    });
     if (out.ok) return { ok: true, ...(plan.change === "tick" ? { changed: out.changed ?? [], todo: questionTodoOf(out.record) } : {}) };
-    if (out.error) return { unreachable: "the question store did not answer; whether the To do was changed is not known, reload the page" };
+    if (out.silent) return out.silent;
     return { invalid: TODO_REFUSED[out.refused] ?? (out.refused === "question-hold-session" ? "the day is past the end of pi's saved conversation; nothing was changed" : "the To do changed since the preview; reload it") };
   } finally {
     dropClient(redis);
@@ -3309,7 +3356,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
 /**
  * Issue #1166: write the answer a `planResidentAnswer` plan holds to its record (`answer`, operator only, the console
  * token's name kept for an operator's read, its sha256 as the actor's id), queuing nothing. `{ ok: true, jobIds: [] }`,
- * `{ invalid }` when the record moved since the preview, `{ unreachable }` when the store did not answer.
+ * `{ invalid }` when the record moved since the preview, and `storeWrite`'s two when the store did not answer.
  */
 export async function answerResidentQuestion(plan, { url, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (plan?.kind !== "question-answer" || typeof plan.resident !== "string" || !/^[a-f0-9]{64}$/.test(plan.id ?? "") || typeof plan.by !== "string" || plan.by === "") return { refusal: "not a question-answer plan" };
@@ -3317,9 +3364,9 @@ export async function answerResidentQuestion(plan, { url, redisFn = makeRedisCli
   try {
     // Issue #1462: a To do's report, its note the answer's text as a job's report keeps it.
     const report = plan.todo === true ? { ...plan.report } : null;
-    const out = await within(makeQuestionStore({ redis, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, ...(report !== null ? { report } : { text: plan.text ?? "" }) }), timeoutMs, () => ({ error: "timeout" }));
+    const out = await storeWrite(redis, timeoutMs, { what: "The answer", done: "taken", asked: "keeping it", next: "Look at the question again before you answer it once more." }, (client) => makeQuestionStore({ redis: client, now }).answer({ id: plan.id, generation: plan.generation, decisionId: plan.decisionId, actor: { kind: "operator", id: createHash("sha256").update(plan.by).digest("hex") }, by: plan.by, decision: plan.decision ?? null, choice: plan.choice?.key ?? null, ...(report !== null ? { report } : { text: plan.text ?? "" }) }));
     if (out.ok) return { ok: true, jobIds: [] };
-    if (out.error) return { unreachable: "the question store did not answer; whether the answer was taken is not known, reload the page" };
+    if (out.silent) return out.silent;
     if (out.refused === "question-already-answered") return { invalid: "this question was answered already (on another console, or by an earlier confirm); nothing more was sent" };
     return { invalid: "the question changed since the preview (asked again, or closed); reload it" };
   } finally {
@@ -3393,15 +3440,15 @@ export async function planQuestionWithdraw({ url, id, generation, logsDir, fs = 
 /**
  * Withdraw the question a `planQuestionWithdraw` plan names (writer 4 of REQ-QUESTION-LIFECYCLE): `by` is the session's
  * token name, kept on the record as its sha256 only. `{ ok: true }`, `{ invalid }` when the record moved since the
- * preview, `{ unreachable }` when the store did not answer.
+ * preview, and `storeWrite`'s two when the store did not answer.
  */
 export async function withdrawQuestion(plan, { url, by, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (plan?.kind !== "question-withdraw" || typeof by !== "string" || by === "") return { refusal: "not a question-withdraw plan" };
   const redis = boundedClient(redisFn, url);
   try {
-    const out = await within(makeQuestionStore({ redis, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}) }), timeoutMs, () => ({ error: "timeout" }));
+    const out = await storeWrite(redis, timeoutMs, { what: "The question", done: "withdrawn", asked: "the withdrawal", next: "Look at it again before you withdraw it once more." }, (client) => makeQuestionStore({ redis: client, now }).withdraw({ id: plan.id, cause: "operator", by: createHash("sha256").update(by).digest("hex"), generation: plan.generation, ...(typeof plan.lost === "string" ? { lost: plan.lost } : {}) }));
     if (out.ok) return { ok: true };
-    if (out.error) return { unreachable: "the question store did not answer; whether the question was withdrawn is not known, reload the page" };
+    if (out.silent) return out.silent;
     return { invalid: "the question changed since the preview (answered, asked again or closed); reload it" };
   } finally {
     try {
@@ -3507,7 +3554,8 @@ export async function planApprovalEnd({ url, requestId, triggersPath, logsDir = 
 /**
  * End the request a `planApprovalEnd` plan names, judged again on the live file (`endChangedApproval`): `by` is the session's
  * token name, kept on the record as its sha256 only. `{ ok: true }`, `{ invalid }` where it ended, was decided or follows its
- * trigger again since the preview, `{ unreachable }` when the store did not answer, so that whether it ended is not known.
+ * trigger again since the preview, and `storeWrite`'s two when the store did not answer. The record of its wait is written beside it,
+ * so only the request's own write says whether it may have ended.
  */
 export async function endApproval(plan, { url, by, triggersPath, logsDir = null, fs = nodeFs, redisFn = makeRedisClient, touchStore = null, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (plan?.kind !== "approval-end" || typeof by !== "string" || by === "") return { refusal: "not an approval-end plan" };
@@ -3516,9 +3564,9 @@ export async function endApproval(plan, { url, by, triggersPath, logsDir = null,
     const person = createHash("sha256").update(by).digest("hex");
     // Read again for a plan that rests on it: a record that is back answers as any other.
     const runGone = plan.runGone === true && await runLeft(redis, { runId: plan.jobId, createdAt: plan.askedAt }, { logsDir, fs, now, timeoutMs });
-    const out = await within(endChangedApproval({ requestId: plan.requestId, person, runGone }, { store: makeApprovalStore({ redis, now }), policy: approvalPolicyHere(triggersPath, fs), touchStore: touchStore ?? makeTouchStore({ redis, now }), now }), timeoutMs * 2, () => ({ error: "timeout" }));
+    const out = await storeWrite(redis, timeoutMs * 2, { what: "The request", done: "ended", asked: "the end", next: "Look at it again before you end it once more." }, (client) => endChangedApproval({ requestId: plan.requestId, person, runGone }, { store: makeApprovalStore({ redis: client, now }), policy: approvalPolicyHere(triggersPath, fs), touchStore: touchStore ?? makeTouchStore({ redis, now }), now }));
     if (out.ok) return { ok: true, ...(out.touchWarning ? { touchWarning: out.touchWarning } : {}) };
-    if (out.error) return { unreachable: "the approval store did not answer; whether the request ended is not known, reload the page" };
+    if (out.silent) return out.silent;
     return { invalid: endRefusal(out) };
   } finally {
     try {

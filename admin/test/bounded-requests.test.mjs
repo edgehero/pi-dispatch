@@ -742,7 +742,7 @@ const planText = (weights, basis = null, top = {}) => JSON.stringify({ version: 
 
 test("the tracking write client: a read leaves wrote false, every other command sets it before it leaves, and the state's commands are the seven its comment names (#987)", async () => {
   // Each read alone, then each write alone, on a client of its own: the flag is up when the command reaches the client.
-  for (const name of ["get", "exists", "lrange"]) {
+  for (const name of ["get", "exists", "lrange", "hget", "mget", "time"]) {
     const t = writeTracking({ [name]: async () => t.wrote });
     assert.equal(await t.redis[name]("k"), false, `${name} is a read`);
     assert.equal(t.wrote, false);
@@ -1153,6 +1153,17 @@ test("the look for a run that is already queued matches by what a job's data or 
   // A forge run: this flow on this item.
   assert.deepEqual(await queuedAlready([queue], ALREADY_MATCH.forge({ kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: 7 } })), { jobId: "gh-1", queuedAt: NOW });
   assert.equal(await queuedAlready([queue], ALREADY_MATCH.forge({ kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: 8 } })), null);
+  // Issue #1602: one that is held for its automation's conditions ends a second one, and the line says so.
+  const held = { id: "gh-held", timestamp: NOW, data: { kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: 9 }, waitFor: [{ profile: "jira" }] } };
+  const on9 = ALREADY_MATCH.forge({ kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: 9 } });
+  const standing = (state, job = held) => queuedAlready([{ getJobs: async ([asked]) => (asked === state ? [job] : []) }], on9);
+  assert.deepEqual(await standing("delayed"), { jobId: "gh-held", queuedAt: NOW, waits: true });
+  assert.match(alreadyQueuedLine("a run of flow fix on this item", await standing("delayed")), / While one waits for its automation's conditions, another can end without running\.$/);
+  for (const state of ["waiting", "prioritized", "paused"]) assert.equal((await standing(state)).waits, true, `${state}: it meets its conditions when it is picked up`);
+  assert.deepEqual(await standing("active"), { jobId: "gh-held", queuedAt: NOW }, "its conditions cleared");
+  assert.deepEqual(await standing("delayed", { ...held, data: { ...held.data, waitFor: undefined } }), { jobId: "gh-held", queuedAt: NOW }, "delayed for something else");
+  assert.deepEqual(await standing("delayed", { ...held, data: { ...held.data, fork: { id: "f" } } }), { jobId: "gh-held", queuedAt: NOW }, "a fork's window is its own, so it ends no run again");
+  assert.doesNotMatch(alreadyQueuedLine("a run of flow fix on this item", await standing("active")), /conditions/);
   // Could not look: a read that failed, or a queue with no list to ask.
   assert.equal(await queuedAlready([{ getJobs: () => Promise.reject(lostAnswer()) }], () => true), ALREADY_UNCHECKED);
   assert.equal(await queuedAlready([{}], () => true), ALREADY_UNCHECKED);

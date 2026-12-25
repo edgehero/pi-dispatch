@@ -31,9 +31,17 @@
  * Both runtimes print an endpoint they could not parse this way, and it is the only form that survives a
  * credential containing whitespace or a quote.
  */
-const QUOTED_USERINFO = /"([a-z][a-z0-9+.-]*:\/\/)?(?:[^"\\\n]|\\.)*@/gi;
-/** The same, unquoted: a run of non-delimiter characters up to and including the LAST `@` in it. */
-const BARE_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)?[^\s"'`<>]*@/gi;
+const QUOTED = /"((?:[^"\\\n]+|\\.)*)("?)/g;
+/** The same, unquoted: in a run of non-delimiter characters, up to and including the LAST `@` in it. */
+const RUN = /[^\s"'`<>]+/g;
+const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+/*
+ * EACH CHARACTER IS READ ONCE (issue #1600). Written as one expression with the `@` in it, either rule read a region or a run to its
+ * end from EVERY character it could start at, found no `@`, and started again one further: 40,000 characters in one word held the
+ * worker up for five seconds, with no heartbeat and no lock renewal. So the expressions above match a whole region or run, which
+ * cannot fail, and `takeUserinfo` looks for the `@` in it. The result is the same: a region or run that holds none holds none from
+ * any later start either.
+ */
 /** The account segment of a home path, which an identity-file error carries (no-pii-in-logs). */
 const POSIX_HOME = /(\/(?:home|Users)\/)[^/\s"'`<>:,;]+/g;
 const WINDOWS_HOME = /([A-Za-z]:\\Users\\)[^\\\s"'`<>,;]+/g;
@@ -44,10 +52,79 @@ const WINDOWS_HOME = /([A-Za-z]:\\Users\\)[^\\\s"'`<>,;]+/g;
  */
 export const SCRUBBED_MAX = 300;
 
-/** Any `"..."` region, so a fragment repeated outside its URL can be checked against what was just taken. */
-const QUOTED_REGION = /"((?:[^"\\\n]|\\.)*)"/g;
+/**
+ * The most of a text that is read. Cut only between two words and never in a quoted region (`cutBetweenWords`), since a cut inside
+ * a credential leaves its prefix, as the cap below would. What stands past it is not read, so a piece of a credential that is echoed before
+ * it, further away than this from the address it came out of, stays: a runtime prints the two in one line.
+ */
+export const SCRUBBED_READ_MAX = 1024 * 1024;
+
 /** Below this, a fragment is too short to redact elsewhere without eating the diagnosis around it. */
 const MIN_ECHOED = 2;
+/** How much of a fragment is looked for in what was taken: a longer one that begins as a credential goes on does not stay. */
+const ECHOED_READ = 256;
+
+/** `text` no longer than SCRUBBED_READ_MAX, ended before the word or the quoted region that crosses that length. */
+function cutBetweenWords(text) {
+	if (text.length <= SCRUBBED_READ_MAX) return text;
+	// Two more than the length says whether a region crosses it, an escape at its end included; the expression overflows the stack on a
+	// region of many millions of escapes.
+	const start = text.slice(0, SCRUBBED_READ_MAX + 2);
+	QUOTED.lastIndex = 0;
+	for (let m = QUOTED.exec(start); m !== null && m.index < SCRUBBED_READ_MAX; m = QUOTED.exec(start)) {
+		const end = m.index + 1 + m[1].length;
+		if (end > SCRUBBED_READ_MAX) return text.slice(0, m.index);
+		// Every quote opens a region here, a closing one too, as in `takeUserinfo`.
+		QUOTED.lastIndex = end;
+	}
+	let end = SCRUBBED_READ_MAX;
+	while (end > 0 && /[^\s"'`<>]/.test(text[end - 1])) end--;
+	return text.slice(0, end);
+}
+
+/** Where the last `@` of a quoted region stands that no backslash escapes, or -1. */
+function lastPlainAt(region) {
+	let at = -1;
+	for (let i = 0; i < region.length; i++) {
+		if (region[i] === "\\") i++;
+		else if (region[i] === "@") at = i;
+	}
+	return at;
+}
+
+/** The two userinfo rules over `text`; `remember(taken, scheme)` answers what stands in a match's place. */
+function takeUserinfo(text, remember) {
+	const take = (piece, at) => remember(piece.slice(0, at + 1), SCHEME.exec(piece)?.[0]) + piece.slice(at + 1);
+	let out = "";
+	let from = 0;
+	QUOTED.lastIndex = 0;
+	for (let m = QUOTED.exec(text); m !== null; m = QUOTED.exec(text)) {
+		const at = lastPlainAt(m[1]);
+		// The quote that closes a region may open the next one: a message with an odd quote in it would else hide what follows.
+		const end = m.index + 1 + m[1].length;
+		out += `${text.slice(from, m.index)}"${at === -1 ? m[1] : take(m[1], at)}`;
+		from = QUOTED.lastIndex = end;
+	}
+	return (out + text.slice(from)).replace(RUN, (run) => {
+		const at = run.lastIndexOf("@");
+		return at === -1 ? run : take(run, at);
+	});
+}
+
+/** `text` up to where its capped form ends, with each quoted fragment of what was `taken` out of it gone too. */
+function takeEchoes(text, taken) {
+	let out = "";
+	let from = 0;
+	QUOTED.lastIndex = 0;
+	// Past the cap nothing is shown, so nothing is looked up: many fragments beside many credentials took the square of the text.
+	for (let m = QUOTED.exec(text); m !== null && out.length + m.index - from <= SCRUBBED_MAX; m = QUOTED.exec(text)) {
+		out += text.slice(from, m.index);
+		const echoed = m[2] !== "" && m[1].length >= MIN_ECHOED && taken.some((t) => t.includes(m[1].slice(0, ECHOED_READ)));
+		out += echoed ? '"[redacted]"' : m[0];
+		from = m.index + m[0].length;
+	}
+	return out + text.slice(from);
+}
 
 /**
  * A subprocess's message with anything in a userinfo position, and any home-directory account, replaced.
@@ -70,15 +147,9 @@ export function scrubCredentials(value) {
 		taken.push(m);
 		return `${scheme ?? ""}[redacted]@`;
 	};
-	let out = value
-		.replace(QUOTED_USERINFO, (m, scheme) => `"${remember(m.slice(1), scheme)}`)
-		.replace(BARE_USERINFO, remember)
-		.replace(POSIX_HOME, "$1[redacted]")
-		.replace(WINDOWS_HOME, "$1[redacted]");
-	if (taken.length > 0) {
-		out = out.replace(QUOTED_REGION, (m, inner) =>
-			inner.length >= MIN_ECHOED && taken.some((t) => t.includes(inner)) ? '"[redacted]"' : m,
-		);
-	}
+	const read = cutBetweenWords(value);
+	let out = takeUserinfo(read, remember).replace(POSIX_HOME, "$1[redacted]").replace(WINDOWS_HOME, "$1[redacted]");
+	if (taken.length > 0) out = takeEchoes(out, taken);
+	if (read !== value && out.length <= SCRUBBED_MAX) out += "\u2026";
 	return out.length > SCRUBBED_MAX ? `${out.slice(0, SCRUBBED_MAX)}\u2026` : out;
 }

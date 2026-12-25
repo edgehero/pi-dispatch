@@ -46,7 +46,9 @@ export function createDefaultAuthAdapters({ now = () => Date.now(), fetch = glob
 		try { response = await fetch("https://api.anthropic.com/api/oauth/usage", { headers: { Authorization: `Bearer ${access}`, "anthropic-beta": "oauth-2025-04-20", Accept: "application/json" }, signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(10_000)]) }); }
 		catch { throw authError("auth-usage-unavailable", { transient: true }); }
 		if (!response.ok) throw authError("auth-usage-unavailable", { transient: response.status === 429 || response.status >= 500 });
-		return readAuthJson(response);
+		try { return await readAuthJson(response); }
+		// A stream that broke off half way is the network's (issue #1593); an answer that is whole and no JSON keeps its own code.
+		catch (error) { throw typeof error?.code === "string" && error.code.startsWith("auth-") ? error : authError("auth-usage-unavailable", { transient: true }); }
 	}
 	const entries = { "openai-chatgpt": { ...createOpenAIAuthAdapter({ now, fetch }), async validate() {
 		try { verifyPinnedOpenAIOAuth({ readFile: fs.readFileSync }); }

@@ -24,6 +24,7 @@
  */
 
 import { FORGE_KINDS } from "./forges.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { mergeSecretProfiles, parseSecretBundleProfiles, servableSecretProfiles } from "./secret-profiles.mjs";
 
 /** Whether a projects.json member is a FOLDER (a local job's scope), not a forge-qualified repository. */
@@ -121,6 +122,7 @@ export async function secretBundleChecks({ bundles = {}, triggersPresent = true,
 				const names = Object.keys(read.vars).sort();
 				const files = new Set(b.files ?? []);
 				checks.push({ ok: true, label: `secret bundle ${id} resolved on this host: ${names.length} variable(s): ${names.map((name) => files.has(name) ? `${name} (file secret)` : name).join(", ")}` });
+				for (const { label, provider, name } of read.pools ?? []) checks.push({ ok: true, warn: true, label: `secret bundle ${id} carries ${name}, which ${label} reserves for a job it draws on ${provider}`, fix: `rename it in the secrets manager, or take that model off the pool -- such a job of project ${id} refuses pre-spend as secret-name-reserved` });
 			} else if (read?.reserved !== undefined) {
 				checks.push({ ok: false, label: `secret bundle ${id} carries ${read.reserved}, a name this deployment reserves`, fix: "rename it in the secrets manager -- every job of the project refuses pre-spend as secret-name-reserved until you do" });
 			} else if (read?.profileUnknown !== undefined || read?.ambiguous !== undefined) {
@@ -132,6 +134,19 @@ export async function secretBundleChecks({ bundles = {}, triggersPresent = true,
 		}
 	}
 	return checks;
+}
+
+/** The providers of a trigger's random pool, each once; none for a trigger without one. */
+export function poolProvidersOf(run) {
+	return Array.isArray(run?.modelSelection?.candidates) ? [...new Set(run.modelSelection.candidates.map((ref) => splitModelEntry(ref).provider))] : [];
+}
+
+/**
+ * Issue #1619: which of `names`, a bundle's variables, a pool's job may not be given: `[{ label, provider, name }]`. A bundle serves every
+ * trigger of its project, and the deployment's own provider is the only one its resolve is judged by.
+ */
+export function poolsReserving(pools, names, candidatesOf) {
+	return pools.flatMap(({ label, providers }) => providers.flatMap((provider) => candidatesOf(provider).filter((name) => names.includes(name)).map((name) => ({ label, provider, name }))));
 }
 
 /** File-grant diagnostics hold references only long enough to ask the real resolver; displayed rows hold names alone. */

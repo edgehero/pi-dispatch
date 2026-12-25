@@ -265,7 +265,8 @@ const FABLE_WEEKLY_IDS = new Set([
 	{ id: null, display_name: "Fable" }, { display_name: "Fable", id: null },
 ].flatMap(model => [{ model, surface: null }, { surface: null, model }])
 	.map(scope => `seven-day:${hash(JSON.stringify(["weekly_scoped", "weekly", scope]))}`));
-function statusForModel(status, modelRef) {
+/** A connection's status as it counts for one model: what admission judges, and (issue #1592) the reading after a refusal. */
+export function statusForModel(status, modelRef) {
 	if (modelRef !== "anthropic/claude-opus-5-5" || status.bucket !== "anthropic:subscription") return status;
 	const windows = status.windows.filter(row => !(row.window === "seven-day" && row.scope === "scoped" && FABLE_WEEKLY_IDS.has(row.id)));
 	const blocked = windows.filter(row => row.state === "exhausted");

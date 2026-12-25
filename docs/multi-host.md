@@ -317,7 +317,7 @@ How to choose sizes and read what doctor says about them, with a worked example,
 
 `PI_CONCURRENCY` counts jobs, and a count cannot tell a 20g job from a 2g one. So each worker also keeps a
 **budget** of memory and CPU for its jobs, and starts a job only when its size (its project's `memory` and `cpus`,
-see [job sizes](scoped-limits.md#job-sizes-version-3)) fits beside the sizes of the jobs already running on that
+see [job sizes](scoped-limits.md#job-sizes-version-3), or [its trigger's own](triggers.md#its-own-job-size)) fits beside the sizes of the jobs already running on that
 machine, in both memory and CPU. `PI_CONCURRENCY` still caps the number of jobs, counted in the same budget, so the
 room kept for a waiting job includes a job slot; whichever is reached first applies, and `pi-dispatch doctor` says
 which. A job that does not fit yet waits and starts once room frees.
@@ -346,7 +346,8 @@ you want more at once.
 **A big job is not starved by small ones.** Room is kept for the oldest waiting job of each project that runs fewer
 than its `minJobs` here, and then for the oldest waiting job of all, so a stream of small jobs cannot take every
 core the moment it frees. A waiting job that something else is holding back (a full scope, a busy model server, a
-pause window) keeps its place in line but keeps no room. A job that stops coming back (finished elsewhere, removed)
+pause window) keeps its place in line but keeps no room. The oldest is the job that was due first, so one whose start
+failed, or that you retry, comes before the jobs queued after it, also when the worker restarted. A job that stops coming back (finished elsewhere, removed)
 loses its place after a check of the queue.
 
 **A size that can never fit this machine.** A job on this machine's own queue (`pi-jobs@<name>`: its folders, its
@@ -884,10 +885,26 @@ connection state, last fetch and last job taken. The host page shows the observa
 not a claim that an empty queue should have taken a recent job.
 
 Idle, busy, paused and rate-limited consumers are expected states. Starting and reconnecting are shown without
-calling them stalled. A terminal connection or unexpectedly ended loop causes one supervised shutdown with
-exit code 1, bounded to 30 seconds, so the installed service restarts the worker. Check its logs for
-`consumer_failed` and, if cleanup exceeded that bound, `consumer_shutdown_timeout`. A worker launched by hand
-needs its caller to restart it. Running paid jobs retain their existing interruption and recovery rules.
+calling them stalled. A sandbox-control consumer whose connection ended for good is replaced by a new one, and no job
+notices (`consumer_replaced` in the log).
+
+Where a job consumer ends for good, or the sandbox-control one ends a fourth time within 10 minutes, the worker has to restart.
+It takes no new job, lets the jobs that run finish, for at most one hour, and then exits with code 1 so that the installed service
+starts it again. A job that still runs after that hour is stopped, and its interruption and recovery rules apply. The worker does
+not wait when the connection that keeps the locks of its jobs is the one that ended: another worker would then mark those jobs as
+failed, and could start their recovery, while they still run here. A restart you ask for during that hour ("when its jobs are done")
+stops no job either.
+
+The log says what happened:
+
+| Line | What it says |
+|---|---|
+| `consumer_failed` | which consumer ended, which of its connections (`client`), and the last error before it (`lastError`) |
+| `consumer_failed_drained` | how the wait for running jobs ended: `idle` (all finished), `limit` (the hour was over), `locks-lost`, `stopped` (the worker was stopped meanwhile) or `failed` (the wait itself failed) |
+| `consumer_replaced` | which sandbox-control connection ended, and how many times in the last 10 minutes (`replaced`) |
+| `consumer_shutdown_timeout` | the cleanup after it took more than 30 seconds |
+
+A worker launched by hand needs its caller to restart it.
 
 A fresh observation with no successful queue progress for over two minutes is diagnosed as stalled only when
 that consumer's own unpaused queue also has work over two minutes overdue. This diagnosis does not restart
