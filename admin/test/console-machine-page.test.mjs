@@ -198,6 +198,12 @@ test("Jobs: what runs, what waits for an answer, a leftover and the line, each i
 test("Jobs: a list that could not be read whole says what is missing, and is never drawn as nothing", async () => {
   const jobs = async (more) => card(await drawFleetPage("host", { snap: one(calm, more) }), "p-who-jobs").text;
   assert.match(await jobs({ active: [], waiting: { rows: [], byBucket: {}, byQueue: [], scheduled: [] } }), /No job runs here, and none waits for this machine\./);
+  // Issue #1624: not every queue was asked, or a list of its own could not be read, so none found is not none.
+  const unasked = await jobs({ active: [], waiting: { rows: [], byBucket: {}, byQueue: [], scheduled: [], queuesShort: true } });
+  assert.match(unasked, /No job runs here\. Whether one waits for this machine is not known\./);
+  assert.doesNotMatch(unasked, /none waits/);
+  assert.match(await jobs({ active: [], waiting: { rows: [], byBucket: {}, byQueue: [], scheduled: [], listsUnread: [{ queue: "pi-jobs", code: "ETIMEDOUT" }] } }), /is not known\./);
+  assert.match(await jobs({ active: [], waiting: { rows: [], byBucket: {}, byQueue: [], scheduled: [], listsUnread: [{ queue: "pi-jobs@other", code: "ETIMEDOUT" }] } }), /none waits for this machine\./, "another machine's own list says nothing of this one");
   assert.match(await jobs({ active: [], activeUnreachable: true, waiting: { unreachable: true } }), /None was read\..*Waiting jobs could not be read\./);
 });
 
