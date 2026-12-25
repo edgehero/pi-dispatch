@@ -49,6 +49,8 @@ const MARK_RE = /^[a-f0-9]{16}$/;
 const CLOSED = Object.freeze(["provider-closed", "refused-for-now", "key-refused", "count-unknown"]);
 /** How long a refusal that may pass closes the credit: a quarter of an hour, twice as long at each next one, six hours at most. */
 export const REFUSED_FOR_MS = Object.freeze([15, 30, 60, 120, 240, 360].map((minutes) => minutes * 60_000));
+/** When a job looks again while another one tries the credit first: that ends at no moment anybody knows. */
+export const TRIAL_LOOK_MS = 5 * 60_000;
 
 const settledMark = (hold) => createHash("sha256").update(hold).digest("hex").slice(0, 16);
 const lateOf = (one) => one === null || (object(one) && whole(one.at) && whole(one.micros));
@@ -60,7 +62,7 @@ export function creditDocument(value, id = null) {
 	if (!value.cycles.every((one) => object(one) && whole(one.start) && whole(one.end) && one.end > one.start && whole(one.spent) && lateOf(one.late) && object(one.holds) && Object.keys(one.holds).length <= HOLDS_MAX && Object.entries(one.holds).every(([hold, micros]) => HOLD_RE.test(hold) && whole(micros)))) return null;
 	if (!Array.isArray(value.settled) || value.settled.length > SETTLED_KEPT || !value.settled.every((mark) => MARK_RE.test(mark))) return null;
 	const { closed } = value;
-	if (closed !== null && !(object(closed) && CLOSED.includes(closed.why) && [closed.at, closed.end, closed.counted, closed.step].every(whole) && closed.step < REFUSED_FOR_MS.length && (closed.mark === null || MARK_RE.test(closed.mark)))) return null;
+	if (closed !== null && !(object(closed) && CLOSED.includes(closed.why) && [closed.at, closed.end, closed.counted, closed.step].every(whole) && closed.step < REFUSED_FOR_MS.length && [closed.mark, closed.trial].every((mark) => mark === null || MARK_RE.test(mark)))) return null;
 	return value;
 }
 
@@ -93,13 +95,25 @@ const overlaps = (one, two) => one.start < two.end && two.start < one.end;
 const nowOf = (doc, at) => Math.max(at, doc.at);
 
 /**
+ * Whether a run is trying a credit that opened again after a refusal that may pass: the first one that took of it (`closed.trial`, its mark), for
+ * as long as it has it set aside, unless it is `hold` itself. The others wait for what it finds, or they would all be refused at once. Its hold goes with its
+ * settlement, its release or its worker, so nothing waits for a run that is gone: the next one tries.
+ */
+const triedBy = (doc, when, hold) => {
+	const { closed } = doc;
+	if (closed?.why !== "refused-for-now" || closed.end > when || closed.trial === null || (hold !== null && settledMark(hold) === closed.trial)) return false;
+	return doc.cycles.some((one) => Object.keys(one.holds).some((open) => settledMark(open) === closed.trial));
+};
+
+/**
  * What the count says of `credit` at `at`: `{ amount, start, end, spent, reserved, left, before, sure, closed, opens, counted }`, in
  * micro-dollars, `opens` when a closed one opens by itself. Until the provider's new cycle has begun for certain (`creditCycle`'s `sure`, null
  * here once it has) the one before counts whole as well, `before` of `spent`: the provider may still take it all from the old credit. Every
  * cycle that overlaps the one of now counts, so another billing day or a year in place of a month never gives an amount twice. So does a run
- * of an older one that was still at work when this one began, from its hold to what it cost.
+ * of an older one that was still at work when this one began, from its hold to what it cost. `hold` is the attempt that asks, for one that tries
+ * the credit first (`triedBy`), `tried` whether that is all that closes it.
  */
-export function creditView(doc, credit, at) {
+export function creditView(doc, credit, at, { hold = null } = {}) {
 	const when = nowOf(doc, at);
 	const { sure, ...cycle } = creditCycle(credit, when);
 	const edge = when < sure;
@@ -109,8 +123,9 @@ export function creditView(doc, credit, at) {
 	const reserved = sum(doc.cycles.flatMap((one) => Object.values(one.holds)));
 	const amount = creditMicros(credit);
 	const over = { "provider-closed": cycle.start, "refused-for-now": when }[doc.closed?.why];
-	const closed = doc.closed === null || (over !== undefined && doc.closed.end <= over) ? null : doc.closed;
-	return { amount, ...cycle, spent, reserved, left: amount - spent - reserved, before: spent - own, sure: edge ? sure : null, closed: closed?.why ?? null, opens: closed?.why === "provider-closed" ? cycle.end : closed?.why === "refused-for-now" ? closed.end : null, counted: closed?.why === "provider-closed" ? closed.counted : null };
+	const tried = triedBy(doc, when, hold);
+	const closed = doc.closed === null || (over !== undefined && doc.closed.end <= over && !tried) ? null : doc.closed;
+	return { amount, ...cycle, spent, reserved, left: amount - spent - reserved, before: spent - own, sure: edge ? sure : null, closed: closed?.why ?? null, opens: closed?.why === "provider-closed" ? cycle.end : tried ? when + TRIAL_LOOK_MS : closed?.why === "refused-for-now" ? closed.end : null, tried, counted: closed?.why === "provider-closed" ? closed.counted : null };
 }
 
 /**
@@ -195,10 +210,10 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 	const unknown = (doc) => doc.closed?.why === "count-unknown";
 
 	return {
-		/** What stands now, for a look: `creditView`, or null where nobody knows or another machine counts. A Valkey that does not answer throws. */
-		async read(id, credit) {
+		/** What stands now, for a look, or for the attempt `hold` that has some of it: `creditView`, or null where nobody knows or another machine counts. A Valkey that does not answer throws. */
+		async read(id, credit, { hold = null } = {}) {
 			const doc = await documentOf(id);
-			return mine(doc) && !unknown(doc) ? { ...creditView(doc, credit, now()), mark: doc.closed?.mark ?? null } : null;
+			return mine(doc) && !unknown(doc) ? { ...creditView(doc, credit, now(), { hold }), mark: doc.closed?.mark ?? null } : null;
 		},
 		/** The same for a person's change: also what another machine counted, which a set-up here goes on from. */
 		async kept(id) { return documentOf(id); },
@@ -241,6 +256,8 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			const next = copied(doc);
 			if (next.cycles.some((one) => Object.hasOwn(one.holds, hold))) throw new Error("this attempt set some of the credit aside already");
 			next.settled = next.settled.filter((mark) => mark !== settledMark(hold));
+			// The first one after a pause tries it for the others.
+			if (next.closed?.why === "refused-for-now") next.closed = { ...next.closed, trial: settledMark(hold) };
 			const cycle = cycleIn(next, credit, at);
 			cycle.holds[hold] = micros;
 			return { next, answer: { ok: true, start: cycle.start, end: cycle.end } };
@@ -279,10 +296,10 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			if (!mine(doc) || unknown(doc)) return { next: null, answer: { ok: false } };
 			const view = creditView(doc, credit, at);
 			const why = asked === "provider-closed" && view.sure !== null ? "refused-for-now" : asked;
-			if (why === "refused-for-now" && view.closed !== null) return { next: null, answer: { ok: true, why: view.closed, until: view.opens } };
+			if (why === "refused-for-now" && view.closed !== null && !view.tried) return { next: null, answer: { ok: true, why: view.closed, until: view.opens } };
 			const step = why !== "refused-for-now" ? 0 : doc.closed?.why === why ? Math.min(doc.closed.step + 1, REFUSED_FOR_MS.length - 1) : 0;
 			const end = why === "refused-for-now" ? at + REFUSED_FOR_MS[step] : view.end;
-			return { next: { ...copied(doc), closed: { why, at, end, counted: view.spent, mark, step } }, answer: { ok: true, why, until: why === "key-refused" ? null : end } };
+			return { next: { ...copied(doc), closed: { why, at, end, counted: view.spent, mark, trial: null, step } }, answer: { ok: true, why, until: why === "key-refused" ? null : end } };
 		}),
 		/** The provider took a run: the next refusal that may pass is the first again. One that stands still is kept, since this run may be from before it. */
 		accepted: (id, credit) => change(id, (doc, at) => {

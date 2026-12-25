@@ -43,7 +43,7 @@ export function makeCreditSpend({ credits, hold: attempt, job, login, log = () =
 		},
 		/** Asked again right before the container: `{ ok: true }`, or why it may not start on the credit any more. A question nobody answers is a no. */
 		async stands() {
-			try { return await credits.stands({ ...asked, micros: standing.micros, held }); } catch { return { ok: false, why: "count-unknown", until: null }; }
+			try { return await credits.stands({ ...asked, hold: standing.hold, micros: standing.micros, held }); } catch { return { ok: false, why: "count-unknown", until: null }; }
 		},
 		/** What the run cost so far, less what earlier waits settled. A cost nobody can trust, or a settlement that failed, keeps all of what is set aside. */
 		async settle({ tokens, usage, trusted }) {

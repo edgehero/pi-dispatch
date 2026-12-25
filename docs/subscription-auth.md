@@ -256,8 +256,9 @@ you set the count, and its preview names the logins ([backup](backup.md)).
 | Something that may pass: "used up" without the provider's own code for that, or no access (403) | for 15 minutes, then 30, and so on up to 6 hours; 15 again after a run that the provider took | waits, and goes on by itself |
 | Too many requests, with a time to come back | not at all | as with any API key |
 
-A job that was refused before it spent anything waits and uses no attempt, but it keeps its place in the day's number of jobs. One that spent
-something fails as any other job does.
+A job that was refused before it spent anything waits, and uses neither an attempt nor a place in the day's number of jobs. One that spent
+something fails as any other job does. When a pause is over, one job tries first. The others wait until the provider took it or refused it, or until it is
+gone, and look again every five minutes.
 
 In the first two days of a cycle "used up" closes the credit for a while only, whatever the words. The provider's new credit may not be there
 yet. A provider that goes on refusing keeps such a job waiting,

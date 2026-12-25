@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Redis } from "ioredis";
 import { createAuthStore } from "../src/auth-store.mjs";
 import { creditOf } from "../src/plan-credit.mjs";
-import { PLAN_CREDIT_KEY_PREFIX, PLAN_CREDIT_TTL_MS, checkCreditRow, creditDocument, laterCopy, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
+import { TRIAL_LOOK_MS, PLAN_CREDIT_KEY_PREFIX, PLAN_CREDIT_TTL_MS, checkCreditRow, creditDocument, laterCopy, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
 import { restoredJournal } from "../src/plan-credit-restored.mjs";
 import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -407,6 +407,43 @@ it("a refusal that may pass closes for a quarter of an hour, twice as long at ea
 	assert.equal((await refuse()).until, w.clock.at + 15 * MINUTE);
 	await w.counter.set(w.id, CREDIT, 0);
 	assert.equal((await w.seen()).closed, null);
+});
+
+it("when a pause is over one run tries first, and the others wait until it was taken, refused or is gone", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const refuse = () => w.counter.close(w.id, CREDIT, "refused-for-now");
+	const opened = async () => { w.clock.at = (await refuse()).until; };
+	const alone = async (first, other, client = w) => {
+		assert.equal((await w.take(first, 1)).ok, true, first);
+		const seen = await client.counter.read(w.id, CREDIT);
+		assert.deepEqual([seen.closed, seen.opens], ["refused-for-now", w.clock.at + TRIAL_LOOK_MS], "and a later look");
+		assert.deepEqual(await client.take(other, 1), { ok: false, why: "refused-for-now", until: w.clock.at + TRIAL_LOOK_MS });
+		assert.equal((await w.counter.read(w.id, CREDIT, { hold: first })).closed, null, "it is open to the one that tries");
+	};
+	const cycle = { start: at("2027-01-10"), end: at("2027-02-10") };
+	await opened();
+	await alone("a", "b");
+	assert.equal((await w.counter.accepted(w.id, CREDIT)).ok, false, "a run from before the pause says nothing of it");
+	// Refused: the pause is the next one, and then one tries again. Another that took some between its settlement and its word changes nothing of it.
+	await w.cost("a", 0, cycle);
+	assert.equal((await w.take("quick", 1)).ok, true);
+	assert.equal((await refuse()).until, w.clock.at + 30 * 60_000);
+	await w.counter.release(w.id, "quick");
+	w.clock.at += 30 * 60_000;
+	await alone("b", "c");
+	// Never started, or ended with no word on the credit: the next one tries.
+	await w.counter.release(w.id, "b");
+	await alone("c", "d");
+	await w.cost("c", 1, cycle);
+	// Its worker is gone: the next one counts what it had as spent, and tries.
+	await alone("d", "e", w.again());
+	await w.again().counter.takeOver(w.id);
+	await alone("e", "f");
+	// Taken: open to all.
+	await w.cost("e", 1, cycle);
+	assert.equal((await w.counter.accepted(w.id, CREDIT)).ok, true);
+	assert.deepEqual([(await w.take("f", 1)).ok, (await w.take("g", 1)).ok], [true, true]);
 });
 
 it("used up for certain closes until the next cycle, but in a cycle's first two days it may be the last one that is, and closes for a while", async () => {

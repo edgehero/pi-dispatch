@@ -316,6 +316,39 @@ it("a refusal that may pass: the job waits for the credit at no attempt, says wh
 	assert.equal((await tools.start({ container: ranFor(0, 3, { ...failed, toolsStarted: true, providerFailure: { kind: "quota-exhausted" } }) })).end?.outcome, "failed");
 });
 
+it("jobs that are refused at no cost take no place of the day, however often, and after each pause one of them tries for all", async () => {
+	const w = await credited();
+	const no = ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } });
+	const full = async () => w.quota.record(await w.identity("openai", w.id), normalizeSubscriptionQuotaError({ provider: "openai", code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: w.clock.at + 5 * HOUR }, { observedAt: w.clock.at }));
+	const data = {};
+	const from = (id) => delivery({ trigger: { ...delivery().trigger, deliveryId: id } });
+	/** All four at once; a container goes on once `after` of them ended. */
+	const all = async (container, after) => {
+		let ended = 0, open;
+		const gate = new Promise((go) => { open = go; });
+		const held = async (args) => { if (after > 0) await Promise.race([gate, new Promise((go) => { setTimeout(go, 3_000); })]); else await new Promise((go) => { setTimeout(go, 80); }); return container(args); };
+		const outs = await Promise.all(["a", "b", "c", "d"].map((id) => w.start({ id, data: { ...from(id), ...data[id] }, container: held }).finally(() => { if (++ended === after) open(); })));
+		for (const [i, out] of outs.entries()) data[["a", "b", "c", "d"][i]] = out.job.data;
+		return outs;
+	};
+	const first = await all(no, 0);
+	assert.ok(first.reduce((n, out) => n + out.handed.length, 0) > 1, "before the first refusal nobody knows");
+	for (let round = 0; round < 3; round++) {
+		assert.deepEqual(slotsHeld(w), [], "no place of the day is kept");
+		w.clock.at = (await w.planCredits.view(w.id)).opens;
+		await full();
+		const outs = await all(no, 3);
+		assert.deepEqual([outs.reduce((n, out) => n + out.handed.length, 0), outs.every((out) => out.end?.name === "DelayedError" && out.deferred.credit === "refused-for-now" && out.job.attemptsMade === 0)], [1, true], JSON.stringify(outs.map((out) => [out.end?.message, out.deferred])));
+	}
+	w.clock.at = (await w.planCredits.view(w.id)).opens;
+	await full();
+	assert.equal((await all(ranFor(1), 3)).filter((out) => out.end?.outcome === "completed").length, 1);
+	assert.equal(slotsHeld(w).length, 1, "a run that was taken has its place");
+	// The provider took that one, so the rest go at their next look.
+	await full();
+	assert.equal((await w.start({ id: "z", data: from("z"), container: ranFor(1) })).handed.length, 1);
+});
+
 it("a refusal that closes the credit cools no model down; any other cools it for the credit alone, never for the plan, and the other way round", async () => {
 	const models = [refOf("openai"), "openai/gpt-6-sol"];
 	const run = { planCredit: true, maxCostUsd: 3 };

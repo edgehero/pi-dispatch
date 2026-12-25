@@ -4660,14 +4660,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// here (exit-1 infra, unknown exit) means the container ran and legitimately spent its slot,
 		// so `reason` gates the release to the never-started case only. It releases only what `held` still
 		// lists and run once per invocation; a BullMQ retry reserves afresh, so this cannot double-release.
-		if (isNeverStartedRetry(e) && !slotOwnedByRun) {
+		// Issue #1606: nor has a run that the provider refused before it cost anything used a place of the day: it comes back for the credit, as often as
+		// that is refused, and each try would take another.
+		if ((isNeverStartedRetry(e) || e instanceof PlanCreditHold) && !slotOwnedByRun) {
 			// All-or-none (issues #242 and #499 part B): a never-started container follows EVERY job-count reserve, so
 			// every held ledger refunds together, last first, through the one helper -- and a scoped or project refusal
 			// returned above with the ledgers before it already given back.
 			// NOT for an armed run's slot (issue #645, `slotOwnedByRun`): the run's ledger says the slot is held, so the
 			// retry carries it instead of reserving; refunding it here would let that retry run on a slot nothing counts.
 			// The cost: a run whose every attempt never started keeps one slot counted, the safe side.
-			await refundLedgers("container-never-started");
+			await refundLedgers(e.reason);
 		}
 		// After the refund, so it says what the ledger holds: false when never-started gave the global slot back, true
 		// for a real container that ran and spent (exit-1 infra / unknown exit) or a refund that did not land.
@@ -4904,7 +4906,7 @@ function signedOutOrGoOn(credential, job) {
  * Issue #1606: the credit a full plan's job was to go on with does not pay for it after all, found as its limit was set aside or right
  * before its container: another run took what was left, or a person changed it. It never started, so everything it holds goes back;
  * `makeProcessor` makes it the wait for the plan it was, at no attempt. One that did start and that the provider refused before it spent anything is the same wait with another
- * `reason`: its place among the day's jobs stays used, and it stays on the credit.
+ * `reason`: its place among the day's jobs goes back too, and it stays on the credit.
  */
 export class PlanCreditHold extends InfraRetry {
 	constructor({ why, until }, { connection, ...fields }) {

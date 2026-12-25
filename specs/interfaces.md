@@ -22487,12 +22487,13 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
 { "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1799539300, "seq": 14, "at": 1800000000000,
   "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "late": null, "holds": { "<attempt>": 3000000 } }],
   "settled": ["9f86d081884c7d65"],
-  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null, "step": 0 } }
+  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null, "trial": null, "step": 0 } }
 ```
 
 - Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
   its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
-  which of `REFUSED_FOR_MS` it was, until a run is accepted; `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a hash of the login and
+  which of `REFUSED_FOR_MS` it was, until a run is accepted. The first attempt that sets some aside after `end` is `trial`, 16 hex of a hash of its id, and while its hold
+  stands the credit is closed to every other (`TRIAL_LOOK_MS`, five minutes, until they look again); `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a hash of the login and
   the key, which tells another key from the one that was refused. No name, plan, account or key.
 - **A change**: the journal's lock, both copies read, the later taken (`epoch`, then `seq`; of the same step the
   higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve

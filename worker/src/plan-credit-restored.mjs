@@ -34,7 +34,7 @@ export function restoredJournal({ id, host, backupText, currentText, valkeyBack,
 	const at = Math.floor(now);
 	const count = !restoreCloses({ id, currentText, valkeyBack }) ? base : {
 		v: PLAN_CREDIT_VERSION, id, host: base?.host ?? host, epoch: statedEpoch(base, at), seq: (base?.seq ?? 0) + 1, at: Math.max(base?.at ?? 0, at),
-		cycles: base?.cycles ?? [], settled: base?.settled ?? [], closed: { why: "count-unknown", at, end: at, counted: 0, mark: null, step: 0 },
+		cycles: base?.cycles ?? [], settled: base?.settled ?? [], closed: { why: "count-unknown", at, end: at, counted: 0, mark: null, trial: null, step: 0 },
 	};
 	return JSON.stringify({ generation: count.seq, count, version: 1, id });
 }

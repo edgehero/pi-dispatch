@@ -33,11 +33,11 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 	};
 	const creditOf = async (id) => { try { return await settingOf(id) ?? null; } catch { return null; } };
 	/** The count and the key of a login as they stand. A count nobody can read is null, and closes the credit. */
-	async function standing(id) {
+	async function standing(id, hold = null) {
 		const credit = await creditOf(id);
 		if (credit === null) return { credit, view: null, key: "missing", value: null };
 		let view = null;
-		try { view = await counter.read(id, credit); } catch (error) { log("plan_credit_count_unread", { connection: id, code: typeof error?.code === "string" ? error.code : "error" }); }
+		try { view = await counter.read(id, credit, { hold }); } catch (error) { log("plan_credit_count_unread", { connection: id, code: typeof error?.code === "string" ? error.code : "error" }); }
 		const { state, value = null } = keys.read(credit.key);
 		// Another key than the one the provider refused is asked again: its slot was filled anew.
 		if (view !== null && view.closed === "key-refused" && state === "ok" && view.mark !== keyMark(id, value)) view = { ...view, closed: null, opens: null };
@@ -71,9 +71,9 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 			const got = await counter.reserve(asked.id, stands.credit, { hold, micros, mark: keyMark(asked.id, stands.value) });
 			return got.ok ? { ok: true, key: stands.value, micros, cycle: { start: got.start, end: got.end } } : got;
 		},
-		/** Whether what an attempt took still stands right before its container, `micros` of it set aside and `key` in hand: a person may have changed any of it since. */
-		async stands({ micros, held, ...asked }) {
-			const now = await standing(asked.id);
+		/** Whether what an attempt took still stands right before its container, `micros` of it set aside for `hold` and `key` in hand: a person may have changed any of it since. */
+		async stands({ micros, held, hold, ...asked }) {
+			const now = await standing(asked.id, hold);
 			const seen = await judged({ ...asked, micros }, { ...now, view: now.view === null ? null : { ...now.view, left: now.view.left + micros } });
 			return seen.ok && now.value !== held ? { ok: false, why: "key-missing", until: null } : seen;
 		},
