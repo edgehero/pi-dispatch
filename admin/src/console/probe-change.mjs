@@ -21,7 +21,7 @@ function between(before, after) {
   };
 }
 
-/** Why a form drawn from `seen` may not write over `before`, in names and never a path, or null. No `seen` is no page's form. */
+/** Why a form drawn from `seen` may not write over `before`, in names and never a path, or null. Every form a page draws sends `seen`: this machine's own page and Connections; with none it is a caller's own request. */
 export function probesMoved(seen, before, host) {
   if (seen === undefined) return null;
   const [drawn, now] = [probesOf({ set: true, value: seen }), probesOf(before)];

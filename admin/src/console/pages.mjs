@@ -2648,10 +2648,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { const history = await runsPageOf({ filter: { host: q.name }, limit: RUNS_PER_PAGE }); data.hostHistory = { ...history, records: history?.runs ?? [] }; } catch { data.hostHistory = null; }
     }
   };
-  // Issue #1316: which script answers to each health probe, on this console's own machine and for an operator alone.
+  // Issue #1316: which script answers to each health probe, on this console's own machine and for an operator alone: on that
+  // machine's page, and under Connections, whose form of the whole value says what it was drawn from.
   const hostProbesRead = async () => {
-    if (name !== "host" || !findingsLoad(who) || typeof deps.fleet?.healthProbes !== "function") return;
-    try { const own = await deps.fleet.healthProbes(); if (own?.host === q.name) data.hostProbes = own; } catch { /* its names stand without its paths */ }
+    if (!["host", "connections"].includes(name) || !findingsLoad(who) || typeof deps.fleet?.healthProbes !== "function") return;
+    try { const own = await deps.fleet.healthProbes(); if (name === "connections" || own?.host === q.name) data.hostProbes = own; } catch { /* its names stand without its paths */ }
   };
   const hostCapacityRead = async () => {
     if (name === "host") {

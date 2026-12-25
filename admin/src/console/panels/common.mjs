@@ -1254,9 +1254,9 @@ const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart t
  * job's start), the key hidden, the host fixed (`host`) or picked (`hosts`), and the value a closed choice (`values`,
  * `{ value, label }`), a number (`number`: `{ min, max }`) or text. A viewer gets nothing; a read-only console, a page
  * that could not read the deployment and a host whose worker takes no requests each say why in its place. `consoleKey`
- * offers the console's own restart in place of the worker's.
+ * offers the console's own restart in place of the worker's; `extra` is hidden fields the form sends besides.
  */
-export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, cls = "hd-p" }) {
+export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, extra = [], cls = "hd-p" }) {
   if (view?.role !== "operator") return null;
   if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no host's settings.</p>`;
   if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no host's settings. Reload to try again.</p>`;
@@ -1273,7 +1273,7 @@ export function hostSettingForm(view, { id, action = "host-env-set", key, host =
   const hostField = named === null ? ui.field({ label: "Host", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
   const restartField = restart ? ui.field({ label: "Then", id: `${id}-restart`, control: ui.select({ id: `${id}-restart`, name: "restart", options: consoleKey ? CONSOLE_RESTART_CHOICES : RESTART_CHOICES, value: consoleKey ? "now" : "drained" }) }) : null;
   const fields = html`${hostField}${ui.field({ label, id: `${id}-value`, control })}${restartField}`;
-  return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key]], label: button, icon: "edit", fields })}</div>`;
+  return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key], ...extra], label: button, icon: "edit", fields })}</div>`;
 }
 
 /**

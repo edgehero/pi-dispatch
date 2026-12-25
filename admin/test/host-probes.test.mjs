@@ -5,6 +5,7 @@ import { parseHealthProbes } from "@edgehero/pi-dispatch/health-profiles";
 import { ownProbes } from "../src/health-view.mjs";
 import { HOST_SETTING_ACTIONS, HOST_SETTING_WRITE_RULES } from "../src/console/host-settings.mjs";
 import { HOST_PROBE_WORDS, hostProbes, probeNamesOf } from "../src/console/panels/host-probes.mjs";
+import { connectionsEnvironment } from "../src/console/panels/connections.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -198,4 +199,33 @@ test("an Undo puts back what was there and is refused once another tab changed t
 test("`seen` is the probes' alone: another key's request with it is refused", async () => {
   const got = await HOST_SETTING_ACTIONS.find((a) => a.name === "host-env-set").preview({ host: "mini1", key: "PI_CONCURRENCY", value: "3", seen: "2" }, { a: {}, session: { name: "ops" } });
   assert.match(got.refusal, /seen is a text, and for PI_HEALTH_PROBES alone/);
+});
+
+test("under Connections the same value is set and unset with what that page was drawn from, and a stale press is refused there too", async () => {
+  const card = (world, over = {}, probes = { host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: world.value }) }) => String(connectionsEnvironment({ role: "operator", readOnly: false, query: {}, ...over, data: { snapshot: { doctorSelf: "mini1", hostBudgets: [] }, connections: { environment: [{ key: "PI_HEALTH_PROBES", value: "set" }] }, hostProbes: probes } }));
+  for (const start of [[A, B], []]) {
+    for (const [at, typed, action] of [[0, { value: joined(D) }, "host-env-set"], [1, {}, "host-env-unset"]]) {
+      const m = machine(...start);
+      const stale = sends(card(m.world), at, typed);
+      assert.deepEqual([stale.action, stale.body.seen], [action, joined(...start)], "none is said too");
+      await m.press(sends(m.page(), start.length * 2, C));
+      const got = await m.press(stale);
+      assert.deepEqual([got.status, m.world.value], [409, joined(...start, C)]);
+      assert.match(got.refusal, /: slow-pages added\. Nothing was changed/);
+      assert.equal((await m.press(sends(card(m.world), at, typed))).refusal, undefined, "read again, it is made");
+    }
+  }
+  // Where the page cannot say what it was drawn from it has no form, and says why; a viewer reads neither.
+  const m = machine(A);
+  for (const [probes, words] of [[undefined, /could not be read just now/], [{ host: "mini2", state: "read", probes: [A] }, /could not be read just now/], [{ host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: "error-rate:probes/x.sh" }) }, /The worker refuses the value it holds now: .*ABSOLUTE path.*Change it whole on the machine/]]) {
+    const page = card(m.world, {}, probes ?? null);
+    assert.ok(!page.includes("<form"), page);
+    assert.match(page, words);
+  }
+  assert.ok(!card(m.world, { role: "viewer" }).includes("/srv/"));
+  let asked = 0;
+  const deps = { now: () => 1_800_000_000_000, env: {}, fleet: { snapshot: async () => ({}), healthProbes: async () => { asked += 1; return { host: "mini1", state: "read", probes: [A] }; } } };
+  assert.deepEqual((await loadPageData("connections", {}, deps, { role: "operator" })).hostProbes?.probes, [A]);
+  for (const role of ["viewer", "agent"]) assert.equal((await loadPageData("connections", {}, deps, { role })).hostProbes, undefined);
+  assert.equal(asked, 1);
 });

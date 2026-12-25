@@ -2759,7 +2759,7 @@ value back. Where they are:
 - **A host's page, Health probes** (issue #1316): the names a [health target](watch.md#a-probe) can use there. On this console's own host, and
   for an operator only, also which script answers to each, with Change, Remove and Add a probe. Each writes `PI_HEALTH_PROBES`, and the
   preview names the probe it adds, changes or removes. Where the probes changed since the page was drawn, in another tab say, the change
-  is refused and nothing is written: reload and make it again. The host's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
+  is refused and nothing is written: reload and make it again. Setting or unsetting the whole value under Connections is refused the same way. The host's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
   worker refuses are said at the preview. Another host's probes are set on that host.
 - **A host's page, Settings on this host**: the egress policy, the overlay's extensions, workspace retention, a sandbox
   shell's idle minutes and how many jobs run at once; where doctor says the concurrency is above the host's slot budget,
@@ -5969,7 +5969,7 @@ while open.
 - **New view**, and Change: choose what it shows and its shape, then its fields. The form has the fields of that source and no
   other, so a field it does not have cannot be chosen. A column that stays ticked keeps its place and its label. The preview draws
   the view before the Confirm. On the project's Overview, **ask pi to propose one** beside New view opens the Assistant with the
-  project named, and nothing is sent until you send it.
+  project named, and nothing is sent until you send it; it is there where an Assistant is switched on.
 - **Proposed views**: what a run, an agent's token, the Assistant or an always-on automation asks for, with who asks. The first two
   are drawn; the others open alone. **Adopt** makes one the project's, **Replace** over a view of its name, **Dismiss** takes it off.
 - **All its views**: every one with who made it. One this release cannot read stands in its place with Delete.

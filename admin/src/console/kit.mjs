@@ -972,14 +972,15 @@ export function switchHtml({ action = null, hidden = [], on, label }) {
 /** Hidden fields, `[name, value, type?]` each, for a form a part of the console draws itself (`question-set-part.mjs`). */
 export const hiddenFields = (list) => html`${list.map(hiddenOf)}`;
 
-/** One hidden field of an `actForm`: `[name, value, type]` or `{ name, value, type }`, each held to its rule. */
+/** One hidden field of an `actForm`: `[name, value, type]` or `{ name, value, type, sendsEmpty }`, each held to its rule; `sendsEmpty` sends an empty value as one. */
 function hiddenOf(f) {
+  const sendsEmpty = !Array.isArray(f) && f?.sendsEmpty === true;
   const [name, value, type = null] = Array.isArray(f) ? f : f !== null && typeof f === "object" ? [f.name, f.value, f.type ?? null] : [];
   if (typeof name !== "string" || !FIELD_NAME_RE.test(name)) throw new RangeError(`kit.actForm: a field's name is a body key, not ${JSON.stringify(name)}`);
   if (type !== null && !FIELD_TYPES.has(type)) throw new RangeError(`kit.actForm: unknown field type ${JSON.stringify(type)} (one of ${[...FIELD_TYPES].join(", ")}, or none for text)`);
   const plain = typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
   if (!plain) throw new TypeError(`kit.actForm: ${name}'s value is text, a finite number or a boolean, not ${JSON.stringify(value)}`);
-  return html`<input type="hidden" name="${name}" value="${String(value)}"${type === null ? null : html` data-type="${type}"`}>`;
+  return html`<input type="hidden" name="${name}" value="${String(value)}"${type === null ? null : html` data-type="${type}"`}${sendsEmpty ? html` data-sends-empty` : null}>`;
 }
 
 /**
