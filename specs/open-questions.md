@@ -215,6 +215,12 @@ Status values: `OPEN` (unanswered) · `WATCH` (not a question — a known-incomi
 
 ## OQ-005 — pi's `modelRuntime` migration: NOT in the pin; lands when we bump
 
+- **Re-checked at pi 1.12.0 (2026-12-25, #1363)**: reviewed 1.12.0 and its published artifacts. The SDK's options, model
+  wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog host was added or removed
+  (`pi-derived.mjs`), and no provider key candidate changed. The catalog drops 23 models, twelve of them Bedrock names without
+  a region, and adds others; a removed one is refused before spend wherever it is named (`docs/upgrading.md`). Of the sign-in
+  files on the owner host the Google AI Ultra protocol alone changed: a pasted address is read by its callback file.
+
 - **Re-checked at pi 1.11.0 (2026-12-22, #1563)**: reviewed 1.11.0 and its published artifacts. The SDK's options (one
   doc comment moved), model wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog
   host was added or removed (`pi-derived.mjs`), and no provider key candidate changed. The catalog drops 63 models and
@@ -3626,3 +3632,4 @@ adversarial passes did.
 | 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |
 | 2026-12-24 (#1383, an item's comments measured live) | **`OQ-062` AMENDED**, still OPEN: the row "What each forge's read leaves out" names github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 as measured, says what the measurement corrected (comments on code and reviews' words on GitHub and Forgejo), and leaves Azure DevOps as the one forge that is not measured. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |
+| 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |

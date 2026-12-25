@@ -302,6 +302,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-UPSTREAM-CONTRACT-TESTS
 
+- **pi 1.12.0 review (#1363)**: two content pins moved, each after its file was read again in the tarball. The Google AI
+  Ultra protocol file reads a pasted address through `authorizationCodeFromRedirect` of the callback file, whose bytes are
+  the same: the state is checked before the error and the code, as before. The worker's closed codes follow pi's new words, a
+  consent the person refused among them, and the evaluation reads an import list that ends in a comma. pi's client file changed
+  in a comment alone. The derived tables, the provider key table, the pricing surface, the renderer, the agent loop, the
+  resource loader and the composer are UNCHANGED, checked.
 - **pi 1.11.0 review (#1563)**: every pin the release moved was read again in its tarball before its value moved: the
   pricing surface (calculateCost byte-identical), the provider key table (regenerated, only its source hash moved), the
   renderer's width table (only a memo's size moved), the sign-in files on the owner host, the agent loop's and the
@@ -17473,3 +17479,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1363, jobs that wait and jobs for a machine that is gone) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a roadmap item whose run waits paused for an answer is not said to be worked on as well, and the Projects list says how many jobs in line are for a machine that is gone. Whose a request is stays `needsOf`'s one rule. Tests: `admin/test/console-council-first.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "An answer kept for the whole project says which run asked". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a ticked answer's preview names the Knowledge page, and `standing-answer-add` takes `kept`. **`REQ-SETTLED-ANSWERS` UNCHANGED, checked**: who may keep an answer, what is kept and what a run is told are as they were. Tests: `admin/test/console-actions.test.mjs`, `worker/test/settled.test.mjs`. |
 | 2026-12-25 (#1316, a machine with a probe, read by an agent) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: an agent's copy of a machine keeps the names of its health probes and none of its labels and profiles, and the machine's page says "not in an agent's read" of those whether it declares a probe or not. Test: `admin/test/console-values-said.test.mjs`. |
+| 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |

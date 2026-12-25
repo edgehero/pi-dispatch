@@ -20,6 +20,9 @@ Evidence convention as in `constitution.md`.
 **runner → pi SDK.** The most valuable block in this file — the only contract here that fails
 *invisibly*.
 
+- **Re-verified at pi 1.12.0 (#1363)**: `createAgentSession`'s options, `model`, `excludeTools` and `allToolNames` are
+  unchanged. No job input, environment variable, capability or stored shape changes.
+
 - **Re-verified at pi 1.11.0 (#1563)**: `createAgentSession`'s options are unchanged (one doc comment moved), `model` is
   still a runtime-resolved `Model<any>`, `excludeTools` is still `string[]` and `allToolNames` holds the same names. pi's
   file tools now take a path as written and `read` and `edit` try its other spellings (the runner's skills note follows
@@ -25189,3 +25192,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1328, #1316, a near miss of two new fields) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a near miss of `run.proposeViews` or `run.healthRepair` is refused, as one of `run.proposeNotes` is, so `triggers check` names it before an upgrade. The file's version, 24, and every field are UNCHANGED. Test: `worker/test/knowledge.test.mjs`. |
 | 2026-12-25 (#1328, the job's own view tool is named as its own) | **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `view_propose` joins `LOADED_JOB_TOOLS` in the runner and the worker, so a run's record names it among the job's own tools, and `run.excludeExtensionTools` does not take the name. The worst `full` form is 4,397 characters and the record's worst `loaded` 21,430 bytes. Tests: `image/runner/test/loaded.test.mjs`, `worker/test/loaded-record.test.mjs`. |
 | 2026-12-25 (#1317, which run an adopted answer came from) | **`INT-WORK-RECORD` AMENDED**: an `answer` entry of `work:sp:<project id>` may add `run`, the run that asked. No version moves: every reader ignores a field it does not know, and an entry without it is read as before. **`INT-PROJECT-KNOWLEDGE` AMENDED**: what `adopted.from` can be. **`INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked**: `settled` in a job's event names no run. |
+| 2026-12-25 (#1363, pi 1.12.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. No record field, job input or mount changes. |

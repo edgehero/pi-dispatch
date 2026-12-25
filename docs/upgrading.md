@@ -514,6 +514,32 @@ Do the first two while this release still runs.
 What was written meanwhile and an earlier release does not know, it leaves alone, and it goes by itself. The rows of [Next release](#next-release) say
 it for each. For a file you cannot bring back by hand, the backup from before the upgrade is the way.
 
+### pi 1.12.0, and the models its catalog drops
+
+Jobs, the worker and the console move from pi 1.11.0 to 1.12.0, with the job image of this release. Run
+`pi-dispatch triggers check` and `pi-dispatch doctor` before you resume: both name a model that is gone.
+
+- **The catalog drops 23 models.** Twelve are Amazon Bedrock names without a region. Put the region before the name, as in
+  `us.anthropic.claude-haiku-4-5-20251001-v1:0`, or `global.` or `eu.` where Bedrock has it:
+  - `anthropic.claude-fable-5-1`, `anthropic.claude-fable-5-2`, `anthropic.claude-haiku-4-5-20251001-v1:0`,
+    `anthropic.claude-opus-4-1-20250805-v1:0`, `anthropic.claude-opus-4-5-20251101-v1:0`, `anthropic.claude-sonnet-4-5-20250929-v1:0`;
+  - `amazon.nova-2-lite-v1:0`, `meta.llama4-maverick-17b-instruct-v1:0`, `meta.llama4-scout-17b-instruct-v1:0`,
+    `mistral.pixtral-large-2502-v1:0`, `writer.palmyra-x4-v1:0`, `writer.palmyra-x5-v1:0`.
+- **The other eleven:**
+  - `openrouter`: `inclusionai/ling-3.0-flash`, `nvidia/nemotron-3-nano-30b-a3b`, `scaledown/toolcall-fast:free` (`scaledown/toolcall-fast`
+    is new, and paid), `thinkingmachines/inkling-small`, and the decision model `togethercomputer/tev1-4b-experimental`;
+  - `huggingface`: `nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16`, `thinkingmachines/Inkling-Small`;
+  - `vercel-ai-gateway`: `moonshotai/kimi-k2.7-code`, `moonshotai/kimi-k2.7-code-highspeed`;
+  - `opencode` and `opencode-go`: `subq-savant-1.4-free` (`subq-savant-1.4` is new, and paid).
+- **What a reference to one does** is as [it was for 5.8.1](#581-pi-1110-the-models-its-catalog-drops-and-decision-and-image-models-in-the-overlay):
+  a job is refused as `model-unknown` before it spends, and a watch rule or a dispatcher that names the decision model makes
+  the whole triggers file refuse to load. No trigger, list, role or limit is changed for you.
+- **61 models have another price**, and a cap or a floor counts with the new one. `google/gemini-3.5-flash` went from $9 to $7.50 a
+  million output tokens. `cloudflare-ai-gateway`'s `gpt-5.4` and `gpt-5.5` families now charge for writing the cache, and more for a call
+  over 272,000 input tokens, so the most such a call can cost is higher.
+- **Stored state** is unchanged, checked: triggers, job data, run records, the overlay `models.json`, sign-ins, Valkey keys and backup paths. A
+  Google AI Ultra sign-in stays as it is.
+
 ### A set of questions
 
 An agent can ask up to five questions in one call, each with its own choices, and a person answers them together before one
