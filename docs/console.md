@@ -6017,7 +6017,9 @@ and none of them shows a zero, an empty list or good health for something that w
 - **Council**: its mode, its record, what it may decide and what it came to today.
 - **Recent runs**, council runs and roadmap updates among them, one that failed or was refused with why, and the way to all of
   them.
-- **Spend**: what it paid in the budget's window, what is held, and its floor and weight in the split.
+- **Spend**: what it paid in the budget's window, what is held, and its floor and weight in the split. Paid is what Spend counts as
+  paid: what its runs on a plan would have cost stands under it, at list price, and is in no amount. Under an envelope it is the
+  budget's own count.
 - **Settings in short**: its members, what its runs load, its secrets and its limits, with the way to change them.
 
 A viewer sees the same panels with references, numbers and times, and no words a person or a model wrote. A read-only console

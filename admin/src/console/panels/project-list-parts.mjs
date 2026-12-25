@@ -56,7 +56,7 @@ export const windowWords = (window) => WINDOW_WORDS[window] ?? WINDOW_WORDS.week
 const micros = (v) => (Number.isSafeInteger(v) ? v : null);
 /**
  * A project's spend (`projectSpendOf`) as every page says it: `paid`, what its runs settled, in words; `held`, a sentence for what is held beside it,
- * or null for nothing; `heldKnown`. Where what is held could not be read, a budget's count still has it in, and the sentence says that.
+ * or null for nothing; `heldKnown`; `plans`, a sentence for what plans carried, at list price and never in the amount, or null. Where what is held could not be read, a budget's count still has it in, and the sentence says that.
  * Nothing counted in a history that was not read whole is not known, never $0.00.
  */
 export function spendWords(spend) {
@@ -69,6 +69,7 @@ export function spendWords(spend) {
   return {
     used: known ? used : null, share: micros(spend?.shareMicros), paid: known ? `${spend.floor === true ? "at least " : ""}${usd2(used)}` : "not known", heldKnown: held !== null, taken: micros(spend?.usedMicros),
     held: used !== null && settled === null ? (part > 0 ? `At least ${usd2(part)} of it is only held for its runs that are going.` : "What of it is only held for its runs is not known.") : held === null ? (part > 0 ? `At least ${usd2(part)} more is held for its runs that are going.` : null) : held === 0 ? null : `${usd2(held)} more is held for its runs that are going.`,
+    plans: micros(spend?.planListMicros) > 0 ? `Its runs on a plan are ${usd2(spend.planListMicros)} at list price, not paid.` : null,
     why: held !== null ? null : spend?.heldUnread !== true ? "Not every machine said what its runs hold." : spend.heldReadInPart === true ? "The machines were read in part." : "The machines could not be read.",
   };
 }

@@ -487,7 +487,9 @@ export const overviewRuns = (view) => {
   const each = p.recent.map((r) => {
     // One that failed or was refused is told from the rest at a glance, as on every other list of runs, with why.
     const word = ["failed", "refused"].includes(r.outcome) ? outcomeCell({ outcome: r.outcome === "refused" ? "policy" : r.outcome, reason: r.reason }) : r.note ?? OUTCOME_KEY_WORDS[r.outcome]?.word ?? "outcome not known";
-    const cost = Number.isSafeInteger(r.micros) ? `${r.costFloor ? "at least " : ""}${usd2(r.micros, { spent: true })}` : "cost not known";
+    const plan = Number.isSafeInteger(r.planListMicros) ? (r.planListMicros > 0 ? `${usd2(r.planListMicros, { spent: true })} at list price on a plan` : "on a plan") : null;
+    const paid = Number.isSafeInteger(r.micros) ? `${r.costFloor ? "at least " : ""}${usd2(r.micros, { spent: true })}` : "cost not known";
+    const cost = plan === null ? paid : r.micros === 0 && !r.costFloor ? plan : `${paid}, ${plan}`;
     return row(slotOf(view, runMark(r, marks)), html`${runLink(r.jobId, { pulse: true })} ${joined([RUN_WHAT[r.what] ?? null, r.target === null ? null : r.target], ", ")}`, joined([word, r.at === null ? null : timeHtml(r.at, view.now), cost], ", "));
   });
   const all = Number.isSafeInteger(p.totalRuns) ? `${p.historyIncomplete ? "At least" : "All"} ${count(p.totalRuns)} of its runs` : "Its runs";
@@ -506,7 +508,7 @@ export const overviewSpend = (view) => {
   const a = p.allocation ?? null;
   const money = (v) => (Number.isSafeInteger(v) ? usd2(v) : "not known");
   const split = a === null ? null : a.unset ? "No budget is set, so it has no share." : a.problem ? "Its share could not be read." : a.split === null ? `Its floor is ${money(a.floorMicros)}. No split has been published.` : `Its floor is ${money(a.floorMicros)} and its weight is ${a.weight ?? "not known"} in this ${a.window}'s split.`;
-  return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, spend: s })}${[words.why === null ? held : `${held} ${words.why}`, split].filter((w) => w !== null).map(line)}` });
+  return card({ title: `Spend ${windowWords(s.window).toLowerCase()}`, end, body: html`${spendRow({ label: id, spend: s })}${[words.why === null ? held : `${held} ${words.why}`, words.plans, split].filter((w) => w !== null).map(line)}` });
 };
 
 /** `p-wp-settings`: its members and what its runs get, in short, and the way to change them. */

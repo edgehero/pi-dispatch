@@ -326,7 +326,7 @@ export function agentViewReads(reads) {
   if (reads === null || typeof reads !== "object") return undefined;
   const state = (s) => (["read", "partial", "unread"].includes(s) ? s : "unread");
   const token = (v) => (typeof v === "string" && /^[A-Za-z0-9._:/@~+-]{1,300}$/.test(v) ? v : null);
-  const figure = (r) => ({ runs: count(r.runs) ?? 0, cost: { usd: Number.isFinite(r.cost.usd) ? r.cost.usd : 0, class: token(r.cost.class), floor: r.cost.floor === true, ...(Number.isFinite(r.cost.notional) ? { notional: r.cost.notional } : {}) } });
+  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true });
   const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
   return {
     ...(reads.names !== undefined && { names: viewNames(reads.names) }),
@@ -334,7 +334,7 @@ export function agentViewReads(reads) {
     ...(reads.runs && { runs: { records: agentReadProjection(reads.runs.records, "records") ?? [], state: state(reads.runs.state), cut: reads.runs.cut === true } }),
     ...(reads.roadmap !== undefined && { roadmap: agentRoadmap(reads.roadmap) ?? null }),
     ...(reads.outcomes && { outcomes: agentOutcomeRows(reads.outcomes) }),
-    ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.shownKey ?? null, shownKey: s.shownKey ?? null, state: state(s.state), newer: count(s.newer) ?? 0, rows: s.rows.map(row), total: s.total ? figure(s.total) : null, unnamed: count(s.unnamed) ?? 0, refused: count(s.refused) ?? 0, met: viewNames(s.met) })) }),
+    ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.shownKey ?? null, shownKey: s.shownKey ?? null, state: state(s.state), newer: count(s.newer) ?? 0, rows: s.rows.map(row), total: s.total ? figure(s.total) : null, unnamed: count(s.unnamed) ?? 0, met: viewNames(s.met) })) }),
   };
 }
 

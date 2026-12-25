@@ -39,11 +39,11 @@ export function deliveredFacts(value) {
 export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "unread"]);
 /**
  * What each project paid in the budget's window, as `readProjectsSpend` counts it: `{ state, window, projects: { [id]: { settledMicros,
- * usedMicros, heldMicros, shareMicros, floor } } }`, the fields its own Overview has under the same names. `state` is one of `SPLIT_STATES`:
+ * usedMicros, heldMicros, planListMicros, shareMicros, floor } } }`, the fields its own Overview has under the same names. `state` is one of `SPLIT_STATES`:
  * no envelope is a deployment without shares, whose amounts are what its runs settled.
  */
 export function splitFacts(value) {
-  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), heldKnownMicros: int(v?.heldKnownMicros), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
+  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), heldKnownMicros: int(v?.heldKnownMicros), planListMicros: int(v?.planListMicros), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
 }
 
 const MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days", "probe"]);

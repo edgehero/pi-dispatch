@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, projectViewForAgent, readProjectFleetRuns, readProjectsSpend } from "../src/project-view.mjs";
+import { paidTables } from "../src/spend-data.mjs";
 import { planProjectEdit, planProjectDelete, planLimitEdit } from "../src/write-plans.mjs";
 import { readTriggers, writeProjects, envelopeRefusal } from "../src/read-model.mjs";
 import { projectMembers, projectDelete, projectBundle, projectRunsHere } from "../src/console/panels/project-settings.mjs";
@@ -129,6 +130,24 @@ test("without envelope spend uses retained prices and states that no share exist
   assert.equal(view.spend.envelope, false);
   assert.equal(view.spend.settledMicros, 250_000);
   assert.equal(view.spend.shareMicros, null);
+});
+
+test("without an envelope a project paid what Spend's By project says of the same runs, and what a plan carried stands apart (#1361)", async () => {
+  const PLAN = [{ id: "team", vendor: "Acme", provider: "sub", models: ["*"], price: { amount: 90, currency: "USD", per: "month" } }];
+  const call = (provider, cost) => ({ provider, model: "m", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total: 2, cost });
+  const runs = [
+    record("gh-billed", { tokens: { cost: 1.5, metered: true } }),
+    record("gh-settled", { tokens: { cost: 1, metered: true }, dollars: { settledMicros: 1_100_000, reservedMicros: 2_000_000, basis: "metered" } }),
+    record("gh-half", { tokens: { cost: 5, metered: true }, usage: { models: [call("anthropic", 2), call("sub", 3)] } }),
+    record("gh-plan", { tokens: { cost: 4, metered: true }, usage: { models: [call("sub", 4)] } }),
+  ];
+  const pricing = { reprice: () => null, getPricedModel: () => null, isZeroRated: () => false, piAiVersion: () => null };
+  const view = await readProjectView(input({ pricing, reads: { scan: () => runs, subscriptions: () => ({ subscriptions: PLAN }) } }));
+  const [own] = paidTables(runs, { subscriptions: PLAN, pricing }).project;
+  assert.deepEqual([view.spend.settledMicros, view.spend.planListMicros, view.spend.floor], [own.paidMicros, own.planListMicros, own.paidFloor]);
+  assert.deepEqual([own.paidMicros, own.planListMicros], [4_600_000, 7_000_000]);
+  const of = (id) => view.recent.find((r) => r.jobId === id);
+  assert.deepEqual([of("gh-plan").micros, of("gh-plan").planListMicros, of("gh-half").micros, of("gh-billed").planListMicros], [0, 4_000_000, 2_000_000, null]);
 });
 
 test("history stays with the recorded project while a current member's own activity stays a separate count", async () => {

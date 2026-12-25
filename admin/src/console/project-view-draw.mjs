@@ -18,8 +18,8 @@
 import { PROJECT_VIEW_DEFAULT, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_SOURCES, isProjectViewId } from "@edgehero/pi-dispatch/project-view";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { NOTHING, SOURCE_SAID, groupsOf, nameShown, projectViewModel, spendSum } from "./project-view-sources.mjs";
-import { canAct, costText, count, exactTimeHtml, timeHtml } from "./panels/common.mjs";
+import { NOTHING, SOURCE_SAID, groupsOf, nameShown, projectViewModel, spendSum, spentText } from "./project-view-sources.mjs";
+import { canAct, count, exactTimeHtml, timeHtml } from "./panels/common.mjs";
 import { hrefTo } from "./panels/overview.mjs";
 import { fleetGanttSvg, ganttLegend } from "./panels/roadmap-gantt.mjs";
 import { residentBlocksHtml } from "./panels/resident-page.mjs";
@@ -131,7 +131,7 @@ const SOURCE_BAND = Object.freeze({ work: "Tasks", runs: "Runs", roadmap: "Roadm
 /** One cell of a matrix: how many, and the worst among them in words with its mark; for spend, the amount. */
 function cell(m, rows, src) {
   if (rows.length === 0) return html`<td class="num"><span class="muted">${m.state === "partial" ? "none read" : "0"}</span></td>`;
-  if (m.source === "spend") { const sum = spendSum(rows); return html`<td class="num">${costText(sum.cost)}<small class="wt__s">${plural(sum.runs, "run")}</small></td>`; }
+  if (m.source === "spend") { const sum = spendSum(rows); return html`<td class="num">${spentText(sum)}<small class="wt__s">${plural(sum.runs, "run")}</small></td>`; }
   const worst = src.worst(rows);
   const glyph = worst === null ? null : worst.kind === "blocked" ? ui.icon("chain", { size: "sm" }) : ui.mark(worst.kind, { beside: true });
   return html`<td class="${worst === null ? "num" : "num vw-worst"}"><b>${count(rows.length)}</b>${worst === null ? null : html`<small class="wt__s">${glyph} ${worst.words}</small>`}</td>`;
@@ -157,7 +157,7 @@ function matrix(m, view, src) {
 function counts(m) {
   const groups = m.groups.slice(0, m.spec.limit);
   const past = m.groups.length - groups.length;
-  const spent = (g) => { const sum = spendSum(g.rows); return html`<div class="wf-stat"><span>${g.of.words}</span><b>${costText(sum.cost)}</b><small>${plural(sum.runs, "run")}</small></div>`; };
+  const spent = (g) => { const sum = spendSum(g.rows); return html`<div class="wf-stat"><span>${g.of.words}</span><b>${spentText(sum)}</b><small>${plural(sum.runs, "run")}</small></div>`; };
   const tiles = groups.map((g) => (m.source === "spend"
     ? spent(g)
     : html`<div class="${g.rows.length > 0 && g.of.tone && g.of.tone !== "idle" ? `wf-stat tone-${g.of.tone}` : "wf-stat"}"><span>${g.of.words}</span><b>${m.state === "partial" ? "at least " : ""}${count(g.rows.length)}</b></div>`));
@@ -165,9 +165,9 @@ function counts(m) {
 }
 
 /** A view of spend's figure as one, whatever its groups: the Spend page's own for the same runs. Several groups of one run are said. */
-function sumHtml({ runs, cost, byModel, refused }) {
-  const said = byModel ? [runs > 0 ? "A run that used several models is counted under each." : null, refused > 0 ? `${plural(refused, "run")} never reached a model and ${refused === 1 ? "is" : "are"} under none.` : null].filter((p) => p !== null) : [];
-  return note([`In all ${costText(cost)} in ${plural(runs, "run")}.`, ...said].join(" "));
+function sumHtml({ byModel, ...paid }) {
+  const said = [paid.paidUnpriced > 0 ? `The cost of ${plural(paid.paidUnpriced, "run")} is not known.` : null, byModel && paid.runs > 0 ? "A run that used several models is counted under each." : null].filter((p) => p !== null);
+  return note([`In all ${spentText(paid)} in ${plural(paid.runs, "run")}.`, ...said].join(" "));
 }
 
 // ---- a view whole -----------------------------------------------------------------------------------------------------------

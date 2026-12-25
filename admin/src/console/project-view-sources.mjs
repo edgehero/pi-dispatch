@@ -17,8 +17,8 @@
  * (`makeProjectSpendReader`), kept as long; and a view's figures are folded once for each read. So a redraw every two seconds reads nothing
  * again, and what is long is done in slices that leave the console answering (`inSlices`). A failed read is not kept.
  *
- * A FIGURE IS FOLDED FROM RUNS, NEVER PICKED FROM ROWS. Money is combined by the Spend page's own rules (`combineRunSpend`) over the runs of a group, so
- * an estimate beside an actual says it is an estimate, a run of two models is one run, and what no group can show is said.
+ * A FIGURE IS FOLDED FROM RUNS, NEVER PICKED FROM ROWS. Money is what the Spend page counts (`paidOf`), added up over the runs of a group, so
+ * an estimate or a cost nobody knows is said beside it, what a plan carried is never in it, and a run of two models is one run.
  *
  * WHAT IS NOT KNOWN IS SAID. A source that was not read has `state: "unread"` and no rows, one read in part "partial"; a field a row
  * has no answer for is `NOT_KNOWN`, never "none"; and the rows a filter leaves out because its field is not known are counted.
@@ -29,9 +29,11 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { agentRoadmap } from "../agent-read.mjs";
 import { followUpFactText } from "../follow-up-words.mjs";
-import { addCosts, combineRunSpend, modelsOfSpend, recordInRepo, repoKeyOf } from "../costs.mjs";
+import { recordInRepo, repoKeyOf } from "../costs.mjs";
 import { inSlices } from "../in-slices.mjs";
 import { mirrorUnread } from "../mirror-words.mjs";
+import { paidSum } from "../spend-data.mjs";
+import { moneyOf } from "../spend-view.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { OUTCOME_AFTER_WORDS, OUTCOME_CHANGE_WORDS, OUTCOME_DELIVERY_WORDS, outcomeRowsOf } from "../project-outcomes.mjs";
 import { residentPageView } from "../residents-view.mjs";
@@ -46,6 +48,7 @@ import { HOME_LANES } from "./panels/home.mjs";
 import { hrefTo, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./panels/overview.mjs";
 import { LEFT_OUT_TEXT } from "./panels/machine-parts.mjs";
 import { NO_REPOSITORY, OUTCOME_STATES } from "./panels/outcome-parts.mjs";
+import { listText, paidText } from "./panels/spend-parts.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./panels/roadmap.mjs";
 import { statusWordOf } from "./roadmap-status.mjs";
 import { allCards } from "./search.mjs";
@@ -119,13 +122,16 @@ function spendAt(record, dim) {
   return [triggerFilterValueOf(record), Number.isSafeInteger(record.triggerIndex) ? record.triggerIndex : null];
 }
 
-/** A cost of the fold as plain data: its amount, its class and whether it is a floor. */
-const costOf = (cost) => ({ usd: cost.usd, class: cost.class, floor: cost.floor === true, ...(cost.notional === undefined ? {} : { notional: cost.notional }), ...(cost.planId === undefined ? {} : { planId: cost.planId }) });
+/** What some runs paid, as Spend's own tables count it: all of each run, or the calls of `models` alone, a run once however many of them it asked. */
+function paidOfParts(parts, models) {
+  if (models === null) return paidSum(parts.map((p) => p.paid));
+  return paidSum(parts.map((p) => p.models.filter((m) => models.includes(m.model)).map((m) => m.paid)).filter((own) => own.length > 0).map((own) => ({ ...paidSum(own), runs: 1, paidUnpriced: own.some((p) => p.paidMicros === null) ? 1 : 0, planRuns: own.some((p) => p.planRuns > 0) ? 1 : 0 })));
+}
 
 /**
- * One view's figures from a project's spend (`makeProjectSpendReader`): `{ rows, total, unnamed, refused, met }`. `rows` has one row for each place on the
- * spec's dimensions, `{ at, runs, cost }`; `total` is all of them as one figure, folded from the runs themselves, since a run of two models stands in two rows;
- * `unnamed` how many of the runs made calls whose model is not known, and `refused` how many never reached a model. A filter by model
+ * One view's figures from a project's spend (`makeProjectSpendReader`): `{ rows, total, unnamed, met }`. `rows` has one row for each place on the
+ * spec's dimensions, `{ at, ...paidOf }`; `total` is all of them as one figure, folded from the runs themselves, since a run of two models stands in two rows;
+ * and `unnamed` how many of the runs made calls whose model is not known. A filter by model
  * counts those models' calls and no others.
  */
 export function* spendFigures(read, spec, triggers = []) {
@@ -146,23 +152,22 @@ export function* spendFigures(read, spec, triggers = []) {
   }
   const rows = [];
   for (const { at, parts } of groups.values()) {
-    const split = !dims.includes("model") ? [models] : modelsOfSpend(parts).filter((m) => models === null || models.includes(m)).map((m) => [m]);
+    const split = !dims.includes("model") ? [models] : [...new Set(parts.flatMap((p) => p.models.map((m) => m.model)))].filter((m) => models === null || models.includes(m)).map((m) => [m]);
     for (const of of split) {
       yield;
-      const { runs, cost } = combineRunSpend(parts, of);
-      if (runs > 0) rows.push({ at: dims.map((d) => (d === "model" ? of : at[outer.indexOf(d)])), runs, cost: costOf(cost) });
+      const paid = paidOfParts(parts, of);
+      if (paid.runs > 0) rows.push({ at: dims.map((d) => (d === "model" ? of : at[outer.indexOf(d)])), ...paid });
     }
   }
-  const all = combineRunSpend(matched, models);
   // The filter's names some run of the project has, for a reader who is not told the others (`namesOf`).
   const met = {};
   for (const [field, value] of projectViewNames(spec)) for (const p of read.parts) {
     yield;
-    if (!(field === "model" ? p.spend.rows.some((r) => r.model === value) : spendMatches(p.record, field, [value], triggers))) continue;
+    if (!(field === "model" ? p.models.some((m) => m.model === value) : spendMatches(p.record, field, [value], triggers))) continue;
     (met[field] ??= []).push(value);
     break;
   }
-  return { met, rows, total: { runs: all.runs, cost: costOf(all.cost) }, unnamed: all.unnamed, refused: matched.filter((p) => p.spend.refused === true).length };
+  return { met, rows, total: paidOfParts(matched, models), unnamed: matched.filter((p) => p.models.some((m) => m.model === null)).length };
 }
 
 const foldedOf = new WeakMap();
@@ -209,7 +214,7 @@ export async function readProjectViews(deps, { project, specs, named = specs, wh
       const read = typeof deps.projectSpend !== "function" ? { unreachable: true } : await ask(() => deps.projectSpend(project), { unreachable: true });
       const triggers = Array.isArray(snapshot?.triggers?.triggers) ? snapshot.triggers.triggers : [];
       out.spend = [];
-      for (const [key, spec] of new Map(of("spend").map((s) => [spendKey(s), s]))) out.spend.push(Array.isArray(read?.parts) ? { key, state: read.newer > 0 ? "partial" : "read", newer: read.newer, ...await spendOf(read, spec, triggers) } : { key, state: "unread", newer: 0, rows: [], total: null, unnamed: 0, refused: 0 });
+      for (const [key, spec] of new Map(of("spend").map((s) => [spendKey(s), s]))) out.spend.push(Array.isArray(read?.parts) ? { key, state: read.newer > 0 ? "partial" : "read", newer: read.newer, ...await spendOf(read, spec, triggers) } : { key, state: "unread", newer: 0, rows: [], total: null, unnamed: 0 });
     });
   }
   if (of("outcomes").length > 0) {
@@ -510,6 +515,12 @@ const outcomes = {
   },
 };
 
+/** What some runs paid, with Spend's marks, and what a plan carried beside it, at list price and never in the amount. */
+export function spentText(sum) {
+  const row = moneyOf(sum, false);
+  const list = listText(row);
+  return list === "" ? paidText(row) : `${paidText(row)}, ${row.planListMicros > 0 ? `${list} at list price on plans` : "plan use not known"}`;
+}
 /** A value of one dimension of spend, in the words the other sources use for the same field. */
 function spendValue(dim, [key, index = null], view) {
   if (dim === "trigger") return automation(view, key, index);
@@ -526,7 +537,7 @@ const spend = {
       got.newer > 0 ? `${count(got.newer)} ${got.newer === 1 ? "run" : "runs"} written by a newer pi-dispatch ${got.newer === 1 ? "is" : "are"} left out.` : null,
       spec.filter?.model !== undefined && got.unnamed > 0 ? `${count(got.unnamed)} ${got.unnamed === 1 ? "run" : "runs"} made calls whose model is not known: what those cost is not in these amounts.` : null,
     ].filter((p) => p !== null);
-    return { state: got.state, items: got.rows.map((r) => ({ ...r, dims })), said: parts.length > 0 ? parts.join(" ") : null, sum: { ...got.total, byModel: dims.includes("model"), refused: got.refused } };
+    return { state: got.state, items: got.rows.map((r) => ({ ...r, dims })), said: parts.length > 0 ? parts.join(" ") : null, sum: { ...got.total, byModel: dims.includes("model") } };
   },
   context: () => ({}),
   key: (r) => JSON.stringify(r.at.map(([k]) => k)),
@@ -538,7 +549,7 @@ const spend = {
   fields: {
     group: (r, view) => spendValue(r.dims[0], r.at[0], view),
     runs: (r) => said(String(r.runs), count(r.runs), { num: true, sort: r.runs }),
-    spent: (r) => said(String(r.cost.usd), costText(r.cost), { num: true, sort: r.cost.usd }),
+    spent: (r) => said(String(r.paidMicros), spentText(r), { num: true, sort: r.paidMicros ?? -1 }),
     ...Object.fromEntries(["day", "repository", "trigger", "flow", "model"].map((dim) => [dim, (r, view) => spendValue(dim, r.at[r.dims.indexOf(dim)] ?? [null], view)])),
   },
 };
@@ -562,7 +573,7 @@ const resident = {
 };
 
 /** Several rows of spend as one figure: rows whose places are drawn as one, such as a repository two records spell apart. Their runs are not the same runs. */
-export const spendSum = (rows) => (rows.length === 1 ? { runs: rows[0].item.runs, cost: rows[0].item.cost } : { runs: rows.reduce((n, r) => n + r.item.runs, 0), cost: addCosts(rows.map((r) => r.item.cost)) });
+export const spendSum = (rows) => paidSum(rows.map((r) => r.item));
 
 const cap = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** One reader per source of the spec's own table (a test holds the two together). */

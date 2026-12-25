@@ -12,7 +12,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { restoreHolders } from "./counter-restore.mjs";
-import { deliveredIn, lostCounters, paidByDay, paidTables } from "./spend-data.mjs";
+import { deliveredIn, lostCounters, paidByDay, paidTables, spendPartOf } from "./spend-data.mjs";
 import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
@@ -46,7 +46,7 @@ import {
 import { buildGraphModel } from "./graph-model.mjs";
 import { readGraphTriggers } from "./graph-triggers.mjs";
 import { INSIGHTS_SPLIT_REFUSALS } from "./insights-html.mjs";
-import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRepo, matchesGlob, repoKeyOf, projectKeyOf, runSpendOf } from "./costs.mjs";
+import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRepo, matchesGlob, repoKeyOf, projectKeyOf } from "./costs.mjs";
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
 import { valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
@@ -161,7 +161,7 @@ export const PROJECT_SPEND_KEEP_MS = 15_000;
 
 /**
  * What the projects' own views of their spend are folded from (issue #1328), as `read(project)`: `{ parts, newer }`, `parts` the project's runs of the
- * last 30 days each with its contribution (`runSpendOf`), `newer` how many a newer pi-dispatch wrote, or the scan's `{ unreachable }`.
+ * last 30 days each with what it was paid (`spendPartOf`, the Spend page's own rule), `newer` how many a newer pi-dispatch wrote, or the scan's `{ unreachable }`.
  *
  * ONE SCAN FOR THEM ALL. The records are one folder whatever the project, so the folder is walked once and split by project, kept
  * `PROJECT_SPEND_KEEP_MS` and shared while it runs: eight tabs on eight projects cost what one does. The walk and the split give the event loop back
@@ -178,9 +178,7 @@ export function makeProjectSpendReader({ paths, pricing, now = () => Date.now(),
       if (!projects.has(id)) projects.set(id, { parts: [], newer: 0 });
       const own = projects.get(id);
       if (fromNewerRelease(record)) { own.newer += 1; continue; }
-      const part = runSpendOf(record, { subscriptions, pricing });
-      // `paid` is what a project's own page counts the run for (`recordSpendOf`), so the Projects list and that page say one amount.
-      if (part !== null) own.parts.push({ ...part, paid: recordSpendOf(record, { subscriptions, pricing }) });
+      own.parts.push(spendPartOf(record, { subscriptions, pricing }));
     }
     return projects;
   }

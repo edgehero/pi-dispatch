@@ -69,8 +69,8 @@ it filters by is not known, is left out and counted under the view. What could n
 list or a zero.
 
 A view of spend adds up every run of a group, and ends with its whole, "In all $4.10 in 12 runs". That figure is what the Spend
-page counts for the same filter, however the view is grouped. An estimate, a part a plan covers and a cost that is not known are
-said beside the amount, as the Spend page says them, and never added in silence. A run that used two models stands under each of
+page counts as paid for the same filter, however the view is grouped. `~` is an estimate and `≥` at least that much, a run whose cost is
+not known is counted under the view, and what a plan carried stands beside the amount at list price, never in it. A run that used two models stands under each of
 them, so the runs of those groups can come to more than the whole.
 
 ## The view a project opens with

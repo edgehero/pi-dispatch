@@ -150,7 +150,7 @@ test("a view without its author's words is a view still: a kept name passes ever
 });
 
 test("a model no automation names is told where a run used it, for runs and for spend alike", async () => {
-  const runs = [run(1, { model: "acme/special-7", provider: "acme", usage: { models: [{ provider: "acme", model: "acme/special-7", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total: 2, cost: 2 }] } })];
+  const runs = [run(1, { model: "acme/special-7", provider: "acme", tokens: { cost: 2, metered: true }, usage: { models: [{ provider: "acme", model: "acme/special-7", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total: 2, cost: 2 }] } })];
   const views = Object.fromEntries(["runs", "spend"].map((source) => [source, { spec: { id: source, layout: "counts", source, groupBy: "flow", filter: { model: "acme/special-7" } }, by, at }]));
   for (const role of ["viewer", "agent"]) {
     const v = await pageOf(role, stored({ views: JSON.stringify({ v: 1, views, default: null, repository: null }), proposals: null, files: null }), { deps: { runs, spend: runs } });

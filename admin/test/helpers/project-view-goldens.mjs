@@ -1,7 +1,7 @@
 import { judgeProjectView } from "@edgehero/pi-dispatch/project-view";
 import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { agentReadProjection } from "../../src/agent-read.mjs";
-import { runSpendOf } from "../../src/costs.mjs";
+import { spendPartOf } from "../../src/spend-data.mjs";
 import { html, page as wholePage } from "../../src/console/html.mjs";
 import { PAGES } from "../../src/console/pages.mjs";
 import { DEFAULT_VIEW_ENTRY, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewShapeHtml } from "../../src/console/project-view-draw.mjs";
@@ -72,7 +72,7 @@ export async function viewDeps({ snapshot = {}, runs = RUNS, roadmap = VIEW_ROAD
     },
     roadmap: { read: async () => (roadmap === null ? { unreadable: "timeout" } : roadmap) },
     projectOutcomes: async () => outcomes,
-    projectSpend: async () => (spend === null ? { unreachable: true } : { parts: spend.map((record) => runSpendOf(record, { subscriptions: [], pricing })), newer: 0 }),
+    projectSpend: async () => (spend === null ? { unreachable: true } : { parts: spend.map((record) => spendPartOf(record, { subscriptions: [], pricing })), newer: 0 }),
   };
 }
 

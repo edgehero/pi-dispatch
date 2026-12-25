@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { addCosts } from "../src/costs.mjs";
 import { inSlices, whole } from "../src/in-slices.mjs";
 import { assembleCosts, makeProjectSpendReader, PROJECT_SPEND_KEEP_MS } from "../src/insights-assembly.mjs";
 import { projectViewBody } from "../src/console/project-view-draw.mjs";
-import { projectViewModel, spendFigures } from "../src/console/project-view-sources.mjs";
-import { fmtCost } from "../src/panel.mjs";
+import { projectViewModel, spendFigures, spentText } from "../src/console/project-view-sources.mjs";
+import { PAID_DIMENSIONS, paidSum, paidTables } from "../src/spend-data.mjs";
+import { paidOf } from "@edgehero/pi-dispatch/spend-money";
 import { makeLocalRunIndex, readRunsPage, scanRunRecords, scanRunRecordsInSlices } from "../src/read-model.mjs";
 import { pricing, run, spec, viewDeps, viewOf, VIEWS_NOW } from "./helpers/project-view-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -18,18 +18,20 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const text = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const call = (provider, model, cost) => ({ provider, model, calls: 1, input: 10, output: 5, cacheRead: 0, cacheWrite: 0, total: 15, cost });
 const usage = (...models) => ({ models });
+/** A run's calls, and what they cost together, as a record says both. */
+const used = (...models) => ({ usage: usage(...models), tokens: { cost: models.reduce((n, m) => n + m.cost, 0), metered: true } });
 const RUNS = Object.freeze([
-  run(2, { usage: usage(call("anthropic", "alpha", 5)) }),
-  run(4, { usage: usage(call("anthropic", "beta", 3)) }),
-  run(6, { usage: usage(call("anthropic", "alpha", 1), call("anthropic", "beta", 2)) }),
-  run(1, { flow: "none", usage: usage(call("openrouter", "alpha", 7)) }),
-  run(3, { flow: undefined, target: "acme/api#131", usage: usage(call("anthropic", "gamma", 4)) }),
+  run(2, { ...used(call("anthropic", "alpha", 5)) }),
+  run(4, { ...used(call("anthropic", "beta", 3)) }),
+  run(6, { ...used(call("anthropic", "alpha", 1), call("anthropic", "beta", 2)) }),
+  run(1, { flow: "none", ...used(call("openrouter", "alpha", 7)) }),
+  run(3, { flow: undefined, target: "acme/api#131", ...used(call("anthropic", "gamma", 4)) }),
 ]);
 /** A run that measured nothing, one refused before it reached a model, one a plan paid for, and one with calls past the ledger's names. */
 const UNMETERED = run(8, { tokens: null, usage: undefined });
 const REFUSED = run(10, { tokens: null, usage: undefined, exitCode: null, budgetReserved: false, outcome: "policy", reason: "budget-exceeded" });
-const PLANNED = run(12, { usage: usage(call("sub", "alpha", 0)) });
-const MANY = run(14, { usage: usage(call("anthropic", "alpha", 2), call("other", "other", 6)) });
+const PLANNED = run(12, { ...used(call("sub", "alpha", 0)) });
+const MANY = run(14, { ...used(call("anthropic", "alpha", 2), call("other", "other", 6)) });
 const SUBS = [{ id: "team", vendor: "Acme", provider: "sub", models: ["*"], price: { amount: 90, currency: "USD", per: "month" } }];
 
 /** A deployment with these records on disk, its reader as the console wires it, and Spend's own answer for a filter. */
@@ -43,7 +45,7 @@ async function deployment(records, { subscriptions = null, project = "web" } = {
   const deps = { ...(await viewDeps()), projectSpend: read };
   return {
     paths, read, deps,
-    page: (filter = {}) => { const got = assembleCosts(paths, "30d", { ...filter, project, pricing, nowMs: VIEWS_NOW }); assert.ok(got.fold, JSON.stringify(got)); return got.fold; },
+    page: (filter = {}) => { const got = assembleCosts(paths, "30d", { ...filter, project, pricing, nowMs: VIEWS_NOW }); assert.ok(got.fold, JSON.stringify(got)); return got.records; },
     async draw(s, role = "operator") { const view = await viewOf(role, [s], { deps }); return { words: text(projectViewBody(s, view)), m: projectViewModel(s, view) }; },
   };
 }
@@ -65,71 +67,70 @@ test("a spend view in every layout draws all of a group's money: several models 
   }
 });
 
-test("a view's whole for a filter is the Spend page's for the same filter, whatever it is grouped by", async () => {
-  const d = await deployment([...RUNS, UNMETERED, REFUSED, PLANNED, MANY, run(16, { project: "api" }), run(18, { target: "acme/Web#2", usage: usage(call("anthropic", "alpha", 9)) }), run(20, { kind: "gitlab", usage: usage(call("anthropic", "alpha", 11)) }), run(22, { v: 99 }), run(24, { endedAt: new Date(VIEWS_NOW + 60_000).toISOString() })], { subscriptions: SUBS });
+test("a view's figures are the Spend page's own for the same runs, whatever it is grouped by", async () => {
+  const settled = run(30, { usage: usage(call("anthropic", "alpha", 1.0000004)), dollars: { settledMicros: 1_250_000, reservedMicros: 2_000_000, basis: "metered" } });
+  const atReservation = run(32, { tokens: { cost: 0, metered: false }, usage: usage(), dollars: { settledMicros: 2_000_000, reservedMicros: 2_000_000, basis: "floor" } });
+  const half = run(34, { usage: usage(call("anthropic", "alpha", 2), call("sub", "beta", 3)), tokens: { cost: 5, metered: true } });
+  const d = await deployment([...RUNS, UNMETERED, REFUSED, PLANNED, MANY, settled, atReservation, half, run(16, { project: "api" }), run(18, { target: "acme/Web#2", ...used(call("anthropic", "alpha", 9)) }), run(20, { kind: "gitlab", ...used(call("anthropic", "alpha", 11)) }), run(22, { v: 99 }), run(24, { endedAt: new Date(VIEWS_NOW + 60_000).toISOString() })], { subscriptions: SUBS });
+  const opts = { subscriptions: SUBS, pricing };
   const same = async (filter, page) => {
     for (const over of [...["flow", "day", "repository", "trigger", "model"].map((groupBy) => ({ layout: "counts", groupBy })), { layout: "matrix", rows: "flow", cols: "model" }, { layout: "table", groupBy: "flow", limit: 1 }]) {
       const { layout, ...rest } = over;
       const { m, words } = await d.draw(spend(layout, { ...rest, ...(Object.keys(filter).length === 0 ? {} : { filter }) }));
       const at = JSON.stringify([over, filter]);
-      assert.deepEqual([m.sum.runs, m.sum.cost.usd, m.sum.cost.class, m.sum.cost.floor], [page.runs, page.cost.usd, page.cost.class, page.cost.floor], at);
-      assert.ok(words.includes(`In all ${fmtCost(page.cost)} in ${page.runs} ${page.runs === 1 ? "run" : "runs"}.`), at);
+      const { byModel, ...sum } = m.sum;
+      assert.deepEqual(sum, page, at);
+      assert.ok(words.includes(`In all ${spentText(page)} in ${page.runs} ${page.runs === 1 ? "run" : "runs"}.`), at);
       // And its groups are the same money: they add up to it, a run of several models once for each.
-      if (layout !== "matrix" || filter.model === undefined) assert.equal(m.groups.flatMap((g) => g.rows).reduce((n, r) => n + r.item.cost.usd, 0), page.cost.usd, `${at}: its groups`);
+      if (layout !== "matrix" || filter.model === undefined) for (const key of ["paidMicros", "planListMicros"]) assert.equal(m.groups.flatMap((g) => g.rows).reduce((n, r) => n + (r.item[key] ?? 0), 0), page[key], `${at}: its groups`);
     }
   };
-  const total = (fold) => ({ runs: fold.provenance.runsTotal, cost: fold.provenance.total });
-  await same({}, total(d.page()));
-  await same({ flow: "fix" }, total(d.page({ flow: "fix" })));
-  for (const repo of ["acme/web", "github:acme/web", "gitlab:acme/web", "acme/Web"]) await same({ repository: repo }, total(d.page({ repo })));
-  const model = (name) => d.page().byModel.filter((r) => r.model === name);
-  const [gamma] = model("gamma");
-  await same({ model: "gamma" }, gamma);
-  const alpha = model("alpha");
-  assert.ok(alpha.length > 1, "more providers than one sell it");
-  await same({ model: "alpha" }, { runs: alpha.reduce((n, r) => n + r.runs, 0), cost: addCosts(alpha.map((r) => r.cost)) });
-  // Each flow's group is that flow's row on Spend.
+  await same({}, paidOf(d.page(), opts));
+  await same({ flow: "fix" }, paidOf(d.page({ flow: "fix" }), opts));
+  for (const repo of ["acme/web", "github:acme/web", "gitlab:acme/web", "acme/Web"]) await same({ repository: repo }, paidOf(d.page({ repo }), opts));
+  const tables = paidTables(d.page(), opts);
+  const model = (name) => { const { key, ...sum } = paidSum(tables.model.filter((r) => r.key?.endsWith(`/${name}`))); return sum; };
+  await same({ model: "gamma" }, model("gamma"));
+  assert.ok(tables.model.filter((r) => r.key?.endsWith("/alpha")).length > 1, "more providers than one sell it");
+  // Each group is that row of Spend's own table.
+  assert.ok(PAID_DIMENSIONS.includes("flow"));
   const { m } = await d.draw(spend("counts", { groupBy: "flow" }));
-  assert.deepEqual(m.groups.map((g) => [g.of.words, g.rows[0].item.runs, fmtCost(g.rows[0].item.cost)]).sort(), d.page().byFlow.map((r) => [r.flow === "(no flow)" ? "no skill" : r.flow, r.runs, fmtCost(r.cost)]).sort());
+  assert.deepEqual(m.groups.map((g) => [g.of.words, g.rows[0].item.runs, g.rows[0].item.paidMicros, g.rows[0].item.planListMicros]).sort(), tables.flow.map((r) => [r.key ?? "no skill", r.runs, r.paidMicros, r.planListMicros]).sort());
 });
 
-test("money that cannot be added up says so: a run that measured nothing, a plan beside dollars, calls of no known model", async () => {
+test("money that is not whole says so: a run that measured nothing, a plan beside dollars, calls of no known model", async () => {
   const dark = await deployment([...RUNS, UNMETERED, REFUSED, MANY]);
-  assert.match((await dark.draw(spend("counts", { groupBy: "flow" }))).words, /fix ~≥\$19\.00 est\. 6 runs/);
-  const byModel = (await dark.draw(spend("counts", { groupBy: "model" }))).words;
-  assert.match(byModel, /not known ~≥\$6\.00 est\. 2 runs/);
-  assert.match(byModel, /1 run never reached a model and is under none/);
+  assert.match((await dark.draw(spend("counts", { groupBy: "flow" }))).words, /fix ≥\$19\.00 6 runs .*The cost of 1 run is not known\./);
+  assert.match((await dark.draw(spend("counts", { groupBy: "model" }))).words, /not known \$6\.00 1 run/);
   const filtered = (await dark.draw(spend("counts", { groupBy: "flow", filter: { model: "alpha" } }))).words;
-  assert.match(filtered, /2 runs made calls whose model is not known: what those cost is not in these amounts/);
+  assert.match(filtered, /1 run made calls whose model is not known: what those cost is not in these amounts/);
   assert.doesNotMatch((await dark.draw(spend("counts", { groupBy: "flow" }))).words, /whose model is not known/);
-  assert.match((await deployment([RUNS[0], UNMETERED]).then((d) => d.draw(spend("counts", { groupBy: "model" })))).words, /alpha \$5\.00 1 run not known ~≥\$0 est\. 1 run/, "a run that measured nothing is of no known model, not of none");
-  const plan = await deployment([...RUNS, PLANNED], { subscriptions: SUBS });
-  assert.match((await plan.draw(spend("counts", { groupBy: "flow" }))).words, /fix ~\$11\.00 est\. 4 runs/);
-  assert.match((await deployment([PLANNED], { subscriptions: SUBS }).then((d) => d.draw(spend("counts", { groupBy: "flow" })))).words, /fix plan:team 1 run/);
+  assert.match((await deployment([UNMETERED]).then((d) => d.draw(spend("counts", { groupBy: "flow" })))).words, /fix not known 1 run/, "never $0.00");
+  // What a plan carried is a list price nobody was billed for: beside the amount, never in it.
+  const listed = run(12, { usage: usage(call("sub", "alpha", 4)), tokens: { cost: 4, metered: true } });
+  assert.match((await deployment([...RUNS, listed], { subscriptions: SUBS }).then((d) => d.draw(spend("counts", { groupBy: "flow" })))).words, /fix \$11\.00, \$4\.00 at list price on plans 4 runs/);
+  assert.match((await deployment([PLANNED], { subscriptions: SUBS }).then((d) => d.draw(spend("counts", { groupBy: "flow" })))).words, /fix \$0\.00, plan use not known 1 run/);
 });
 
-test("typed costs are added by a bucket's own rules", () => {
-  const c = (usd, cls, more = {}) => ({ usd, class: cls, floor: false, ...more });
-  const said = (...costs) => fmtCost(addCosts(costs));
-  assert.equal(said(c(5, "metered"), c(3, "metered")), "$8.00");
-  assert.equal(said(c(5, "metered"), c(3, "estimated")), "~$8.00 est.");
-  assert.equal(said(c(5, "metered", { floor: true }), c(3, "metered")), "≥$8.00");
-  assert.equal(said(c(5, "metered"), c(0, "unknown", { floor: true })), "~≥$5.00 est.");
-  assert.equal(said(c(5, "metered"), c(0, "plan", { planId: "team" })), "~$5.00 est.");
-  assert.equal(said(c(0, "plan", { planId: "team" }), c(0, "plan", { planId: "team" })), "plan:team");
-  assert.notEqual(said(c(0, "plan", { planId: "team" }), c(0, "plan", { planId: "own" })), "plan:team");
-  assert.equal(said(c(5, "metered"), c(0, "subscription", { notional: 4 })), "$5.00 + $4.00 notional");
-  assert.equal(said(c(0, "subscription", { notional: 4 }), c(0, "subscription", { notional: 2 })), "$6.00 notional");
+test("sums of runs are added by Spend's own rule", () => {
+  const c = (paidMicros, more = {}) => ({ runs: 1, paidMicros, paidFloor: false, paidEstimated: false, paidUnpriced: paidMicros === null ? 1 : 0, planRuns: 0, planListMicros: 0, planListUnknown: 0, ...more });
+  const said = (...sums) => spentText(paidSum(sums));
+  assert.equal(said(c(5e6), c(3e6)), "$8.00");
+  assert.equal(said(c(5e6), c(3e6, { paidEstimated: true })), "~$8.00");
+  assert.equal(said(c(5e6, { paidFloor: true }), c(3e6)), "≥$8.00");
+  assert.equal(said(c(5e6), c(null)), "≥$5.00");
+  assert.equal(said(c(null), c(null)), "not known");
+  assert.equal(said(c(5e6), c(0, { planRuns: 1, planListMicros: 4e6 })), "$5.00, $4.00 at list price on plans");
+  assert.equal(paidSum([]).paidMicros, 0);
 });
 
 test("rows whose places are drawn as one are one figure in a cell and a tile", async () => {
   const s = spend("counts", { groupBy: "flow" });
   const x = spend("matrix", { rows: "flow", cols: "repository" });
   const view = await viewOf("operator", [s, x]);
-  const cost = (usd, cls = "metered") => ({ usd, class: cls, floor: false });
-  for (const read of view.data.viewReads.spend) { const matrix = read.key.includes('"flow","repository"'); read.rows = [[5, "metered"], [3, "estimated"]].map(([usd, cls], i) => ({ at: matrix ? [["fix"], ["github:acme/web"]] : [["fix"]], runs: i + 1, cost: cost(usd, cls) })); }
-  assert.match(text(projectViewBody(s, view)), /fix ~\$8\.00 est\. 3 runs/);
-  assert.match(text(projectViewBody(x, view)), /fix ~\$8\.00 est\. 3 runs/);
+  for (const read of view.data.viewReads.spend) { const matrix = read.key.includes('"flow","repository"'); read.rows = [[5e6, false], [3e6, true]].map(([paidMicros, paidEstimated], i) => ({ at: matrix ? [["fix"], ["github:acme/web"]] : [["fix"]], runs: i + 1, paidMicros, paidEstimated, paidFloor: false, paidUnpriced: 0 })); }
+  assert.match(text(projectViewBody(s, view)), /fix ~\$8\.00 3 runs/);
+  assert.match(text(projectViewBody(x, view)), /fix ~\$8\.00 3 runs/);
 });
 
 test("a skill called none is a skill, and the runs without one stand apart", async () => {

@@ -428,6 +428,16 @@ test("a report read in part says at least, and not known where it counted none",
   assert.match(after, /The cost of 1 merged one may be more: a run nobody followed may have worked on it\./);
 });
 
+test("what a plan carried stands beside what a project paid, at list price and in no amount", async () => {
+  const spend = { window: "week", settledMicros: 4_000_000, usedMicros: 4_000_000, heldMicros: 0, planListMicros: 2_500_000, shareMicros: null, floor: false };
+  const run = (jobId, micros, planListMicros) => ({ jobId, target: "acme/api#1", outcome: "completed", at: PAGES_NOW - 60_000, micros, planListMicros, costFloor: false });
+  const read = { ...PROJECT_READ, spend, recent: [run("gh-1", 0, 2_000_000), run("gh-2", 4_000_000, 500_000), run("gh-3", 0, 0)] };
+  assert.match(await said("p-wp-spend", { read }), /\$4\.00 .*Its runs on a plan are \$2\.50 at list price, not paid\./);
+  const runs = await said("p-wp-runs", { read });
+  assert.match(runs, /, \$2\.00 at list price on a plan .*, \$4\.00, \$0\.50 at list price on a plan .*, on a plan/);
+  assert.match(await said("p-wps-grid", { data: (d) => ({ ...d, projectSplit: splitFacts({ state: "no-envelope", window: "week", projects: { api: spend } }) }) }, "projects"), /Its runs on a plan are \$2\.50 at list price, not paid\./);
+});
+
 test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", () => {
   assert.deepEqual(deliveredOf(null), { state: "unread", partial: false, cutFromMs: null, projects: {} });
   assert.deepEqual(deliveredOf({ state: "off" }), { state: "off", partial: false, cutFromMs: null, projects: {} });
@@ -456,7 +466,7 @@ test("the same work has the same numbers on the Projects list, a project's Overv
 });
 
 test("facts keep null for what is not known, drop what is no project's id, and never pass a word on", () => {
-  assert.deepEqual(splitFacts({ state: "unread", window: "week", projects: { api: { settledMicros: "12", floor: 1 }, "not a project": { usedMicros: 1 } } }), { state: "unread", window: "week", projects: { api: { settledMicros: null, usedMicros: null, heldMicros: null, heldKnownMicros: null, shareMicros: null, floor: false } } });
+  assert.deepEqual(splitFacts({ state: "unread", window: "week", projects: { api: { settledMicros: "12", floor: 1 }, "not a project": { usedMicros: 1 } } }), { state: "unread", window: "week", projects: { api: { settledMicros: null, usedMicros: null, heldMicros: null, heldKnownMicros: null, planListMicros: null, shareMicros: null, floor: false } } });
   assert.equal(splitFacts({ state: "made up" }).state, "unread");
   assert.deepEqual(Object.keys(healthFacts({ state: "read", projects: { api: {}, "../x": {}, __proto__x: {} } }).projects), ["api"]);
   assert.deepEqual(healthFacts(HEALTH).projects.api.targets.map((t) => t.state), ["off", "met", "met", "unknown"]);

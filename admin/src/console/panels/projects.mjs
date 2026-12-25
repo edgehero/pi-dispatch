@@ -216,7 +216,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
   const s = view.data.snapshot;
   const split = view.data.projectSplit ?? null;
   const spend = split?.projects?.[p.id] ?? null;
-  const { held } = spendWords(spend);
+  const { held, plans } = spendWords(spend);
   const health = healthShort(view.data.healthByProject, p.id);
   const named = typeof p.name === "string" && p.name !== "" && p.name !== p.id ? html`<b>${p.name}</b> ` : null;
   return html`<article class="pc">
@@ -224,7 +224,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
 ${goalHtml(view, p, goals)}
 ${lanesHtml(view, p.id, c)}
 ${deliveredHtml(view, p.id)}
-${spendRow({ label: windowWords(split?.window), spend })}${held === null ? null : line(held)}
+${spendRow({ label: windowWords(split?.window), spend })}${held === null ? null : line(held)}${plans === null ? null : line(plans)}
 <div class="pc__f"><p class="${health.tone === null ? "pc__h pc__h--none" : `pc__h tone-${health.tone}`}">${health.tone === null ? null : html`<span class="dot"></span>`}${health.words}</p>${councilChip(view, p)}${roadmapChip(view, p, t)}${nowChip(view, p)}</div>
 </article>`;
 }

@@ -8,8 +8,7 @@ import { answer, keptOf, listOf, skillMd } from "./skills-goldens.mjs";
 import { active, tasksFleet, tasksSnapshot, TASKS_NOW, TESTS_MISSING } from "./task-goldens.mjs";
 import { needsSnapshot } from "./needs-goldens.mjs";
 import { pricing, run, spec } from "./project-view-goldens.mjs";
-import { runSpendOf } from "../../src/costs.mjs";
-import { recordSpendOf } from "../../src/insights-assembly.mjs";
+import { spendPartOf } from "../../src/spend-data.mjs";
 import { readProjectsSpend } from "../../src/project-view.mjs";
 
 // Issue #1363: the Projects list and a project's Overview, each a whole page drawn from what the page's own loader made of a
@@ -154,7 +153,7 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
     },
     knowledge: { read: async (ask) => { if (knowledge === null) throw new Error("no answer"); return typeof knowledge === "function" ? knowledge(ask) : knowledge; } },
     projectOutcomes: async () => outcomes, projectsSpend: async (ids, seen) => spendOf(ids, seen),
-    projectSpend: async (id) => ({ parts: [1, 2].map((n) => ({ ...runSpendOf(run(n, { project: id }), { subscriptions: [], pricing }), paid: recordSpendOf(run(n, { project: id }), { subscriptions: [], pricing }) })), newer: 0 }),
+    projectSpend: async (id) => ({ parts: [1, 2].map((n) => spendPartOf(run(n, { project: id }), { subscriptions: [], pricing })), newer: 0 }),
     projectViews: { read: async () => (views === null ? { unread: true } : views) },
     projectOverview: async (id) => (read === null ? { id, state: "unreadable", problem: "The projects file could not be read." } : typeof read === "function" ? read(id) : { spend: (await spendOf([id])).projects[id], ...read, id, project: { id, name: projects.find((p) => p.id === id)?.name ?? null } }),
     roadmap: { read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },

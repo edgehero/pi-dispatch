@@ -12,7 +12,8 @@ import { dayKey, weekKey, monthKey } from "@edgehero/pi-dispatch/budget";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 import { costsSinceMs, recordInProject, recordInRepo } from "./costs.mjs";
-import { assembleAllocationView, recordSpendOf } from "./insights-assembly.mjs";
+import { recordPaidOf } from "@edgehero/pi-dispatch/spend-money";
+import { assembleAllocationView } from "./insights-assembly.mjs";
 import { readProjects, readScopedLimits, readTriggers, readSettingsView, readSubscriptions, scanRunRecords, readSizeSuggestions, hostBudgetsOf, secretBundlesView, envBundleProfiles, overlayBundleProfiles, RUN_MIRROR_READ_MS } from "./read-model.mjs";
 import { recordMatchesTrigger } from "./trigger-match.mjs";
 import { planProjectEdit, planProjectDelete } from "./write-plans.mjs";
@@ -127,7 +128,8 @@ function historyOf({ snapshot, scanned, fleetHistory, now }) {
 /**
  * What one project paid in the budget's window, what is held beside it and its share: the one rule of the Projects list, a project's Overview and
  * its Settings (issue #1363). Under an envelope it is the allocation's own count, whose amounts hold what runs still hold, so that is taken off and
- * said apart; without one it is what `recorded`, its runs over the fleet, settled. An amount nobody could read is null, one that may be short a `floor`.
+ * said apart; without one it is what `recorded`, its runs over the fleet, were paid for by Spend's own rule (`recordPaidOf`, issue #1361): what a
+ * plan carried is `planListMicros`, at list price and never in the amount. One nobody could read is null, one that may be short a `floor`.
  */
 function projectSpendOf({ id, history, recorded, newer, snapshot, allocation, subscriptions, pricing, envelopeFile, now }) {
   const window = ["day", "week", "month"].includes(allocation?.window) ? allocation.window : "week";
@@ -141,10 +143,12 @@ function projectSpendOf({ id, history, recorded, newer, snapshot, allocation, su
   const holds = projectHolds(snapshot?.hostBudgets, { id, window, now, unreadable: registryUnreadable });
   let spent = history.readable ? 0 : null;
   let floor = history.unreadSince(since) || newer.some((r) => instant(r) >= since);
+  let planListMicros = 0;
   for (const r of selected) {
-    const cost = recordSpendOf(r, { subscriptions, pricing });
-    if (cost.micros === null) floor = true;
-    else if (spent !== null) spent += cost.micros;
+    const cost = recordPaidOf(r, { subscriptions, pricing });
+    if (cost.paidMicros === null) floor = true;
+    else if (spent !== null) spent += cost.paidMicros;
+    planListMicros += cost.listMicros;
     floor ||= cost.floor;
   }
   const envelope = allocation?.unset !== true && Boolean(envelopeFile);
@@ -152,7 +156,7 @@ function projectSpendOf({ id, history, recorded, newer, snapshot, allocation, su
   const settledMicros = envelope ? usedMicros !== null && holds.micros !== null && usedMicros >= holds.micros ? usedMicros - holds.micros : null : spent;
   return {
     selected, registryUnreadable, registryPart,
-    spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : floor, shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
+    spend: { window, since, envelope, usedMicros, settledMicros, heldMicros: holds.micros, heldKnownMicros: holds.knownMicros, heldIncomplete: holds.incomplete, heldUnread: registryUnreadable, ...(registryPart ? { heldReadInPart: true } : {}), floor: envelope ? false : floor, planListMicros: envelope ? null : amount(planListMicros), shareMicros: amount(allocation?.state?.allocations?.[id]), problem: allocation?.problem ? envelopeWords(allocation) : allocation?.unreachable ? "The allocation could not be read from Valkey." : null },
   };
 }
 
@@ -237,8 +241,8 @@ function projectRefusal(result, id, operation, words = {}) {
 
 function runView(r, subscriptions, pricing) {
   const reason = recordReason(r);
-  const cost = recordSpendOf(r, { subscriptions, pricing });
-  return { jobId: r.jobId ?? null, target: r.kind === "local" ? memberLabel(r.target ?? "local folder") : r.target ?? null, kind: r.kind ?? null, at: Number.isFinite(instant(r)) ? instant(r) : null, outcome: outcomeKey(r.outcome, reason) ?? "unknown", reason, reasonSentence: reason ? reasonWords(reason).sentence ?? reason : null, host: r.host ?? null, micros: cost.micros, costFloor: cost.floor, note: outcomeNote(r), what: r.purpose === "council" ? "council" : r.roadmapUpdate !== null && typeof r.roadmapUpdate === "object" ? "roadmap" : null };
+  const cost = recordPaidOf(r, { subscriptions, pricing });
+  return { jobId: r.jobId ?? null, target: r.kind === "local" ? memberLabel(r.target ?? "local folder") : r.target ?? null, kind: r.kind ?? null, at: Number.isFinite(instant(r)) ? instant(r) : null, outcome: outcomeKey(r.outcome, reason) ?? "unknown", reason, reasonSentence: reason ? reasonWords(reason).sentence ?? reason : null, host: r.host ?? null, micros: cost.paidMicros, costFloor: cost.floor, planListMicros: cost.onPlan ? cost.listMicros : null, note: outcomeNote(r), what: r.purpose === "council" ? "council" : r.roadmapUpdate !== null && typeof r.roadmapUpdate === "object" ? "roadmap" : null };
 }
 
 /**

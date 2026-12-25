@@ -591,8 +591,8 @@ the console's alone: they change nothing in what is stored, and rolling the cons
 
 - **Projects** draws a card a project with its goal, its open tasks, what it delivered, its week's money and its health, what needs a
   person across projects, and **New project** ([the Projects list](console.md#the-projects-list)). Both it and a project's Overview are live now.
-- **What a project paid is one number** on the list, its Overview and its Settings: what its runs settled on every machine. What is held
-  for running jobs stands beside it and is in no amount.
+- **What a project paid is one number** on the list, its Overview and its Settings, over every machine and by Spend's own rule: a plan's
+  use at list price stands beside it, and so does what is held for running jobs. Neither is in the amount.
 - **An item a council looks at first says *with its council*** and counts as nobody's to decide yet, on every page.
 - **A project's Settings** has its health targets as forms, the name people read, what its network lists allow and block with what its
   jobs were refused, and the runs and triggers of the last 24 hours. What it spent and its newest runs are on its Overview.
