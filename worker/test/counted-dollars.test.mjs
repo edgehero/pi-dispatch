@@ -153,7 +153,7 @@ test("a try's file: whole or not there, no false one after a write that failed, 
 	full = false;
 	assert.equal(taken.say(t), true);
 	assert.deepEqual(taken.unsaid(), [], "the next write that lands says it all");
-	for (const [id, days] of [["old", 41], ["new", 39]]) { taken.say({ ...t, id }); const f = readdirSync(dir).map((n) => join(dir, n)).find((p) => nodeFs.statSync(p).mtimeMs > Date.now() - 60_000 && nodeFs.readFileSync(p, "utf8").includes(`"${id}"`)); utimesSync(f, NOW / 1000 - days * 86_400, NOW / 1000 - days * 86_400); }
+	for (const [id, days] of [["old", 41], ["new", 39]]) { taken.say({ ...t, id }); const f = readdirSync(dir).map((n) => join(dir, n)).find((p) => nodeFs.readFileSync(p, "utf8").includes(`"${id}"`)); utimesSync(f, NOW / 1000 - days * 86_400, NOW / 1000 - days * 86_400); }
 	writeFileSync(join(dir, "notes.txt"), "mine");
 	utimesSync(join(dir, "notes.txt"), 1, 1);
 	assert.deepEqual(await taken.reap(), { removed: 1 });
