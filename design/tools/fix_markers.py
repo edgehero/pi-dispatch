@@ -39,7 +39,7 @@ STATUS = {
     "WorkIssues": (PLANNED, "#1352. Every open issue and the card that draws it, for the one layout the owner decided on 9 Dec."),
     **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
     "WorkMcpSignIn": (BUILT, "Built by #1264, on today's Connections page and an automation's What its jobs get. Adding a server with one click is #1323's, the new Settings page #1362's."),
-    "WorkSpend": (BUILT, "Built by #1361, part of #1352: Spend at /spend, what was paid by day beside what merged, a lost spend counter put back, the metrics file and the two JSON routes (#1312)."),
+    "WorkSpend": (BUILT, "Built by #1361, part of #1352: Spend at /spend, what was paid by day beside what merged, a lost spend counter put back, the metrics file and the three JSON routes (#1312)."),
     "WorkSpendDetail": (BUILT, "Built by #1361, part of #1352: the rest of Spend, five ranges and a project over the whole page."),
     "WorkSpendViews": (BUILT, "Built by #1361, part of #1352: Budget split, Capacity and Breakdown, the budget split with what the last snapshot said each project delivered (#1318)."),
     "WorkSpendSplit": (BUILT, "Built by #1361, part of #1352: the split's rows, history, priorities and envelope, and the portfolio manager set up and turned off from a form."),
