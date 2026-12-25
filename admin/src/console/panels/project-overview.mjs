@@ -33,7 +33,7 @@ import { projectViewEntry } from "../project-view-page.mjs";
 import { ROADMAP_DONE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { shortBoardOf } from "../task-board.mjs";
 import { startsHtml } from "./automation.mjs";
-import { changesOffered, clockHtml, count, durText, exactTimeHtml, outcomeCell, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
+import { changesOffered, clockHtml, count, durText, exactTimeHtml, outcomeParts, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
 import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
@@ -477,6 +477,9 @@ export const overviewCouncil = (view) => {
 
 const RUN_WHAT = Object.freeze({ council: "council", roadmap: "roadmap" });
 
+/** A run that failed or was refused: the badge and why, on one line of small words, so with a space between that a table's cell does not need. */
+const endedBadly = (record) => { const { why } = outcomeParts(record); return html`${ui.outcomeBadge(record.outcome, record.reason)}${why === null ? null : html` ${why}`}`; };
+
 /** `p-wp-runs`: its newest runs with what each came to, council runs and roadmap updates among them, and the way to all of them. */
 export const overviewRuns = (view) => {
   const id = idOf(view);
@@ -486,7 +489,7 @@ export const overviewRuns = (view) => {
   const marks = pageMarks(view);
   const each = p.recent.map((r) => {
     // One that failed or was refused is told from the rest at a glance, as on every other list of runs, with why.
-    const word = ["failed", "refused"].includes(r.outcome) ? outcomeCell({ outcome: r.outcome === "refused" ? "policy" : r.outcome, reason: r.reason }) : r.note ?? OUTCOME_KEY_WORDS[r.outcome]?.word ?? "outcome not known";
+    const word = ["failed", "refused"].includes(r.outcome) ? endedBadly({ outcome: r.outcome === "refused" ? "policy" : r.outcome, reason: r.reason }) : r.note ?? OUTCOME_KEY_WORDS[r.outcome]?.word ?? "outcome not known";
     const plan = Number.isSafeInteger(r.planListMicros) ? (r.planListMicros > 0 ? `${usd2(r.planListMicros, { spent: true })} at list price on a plan` : "on a plan") : null;
     const paid = Number.isSafeInteger(r.micros) ? `${r.costFloor ? "at least " : ""}${usd2(r.micros, { spent: true })}` : "cost not known";
     const cost = plan === null ? paid : r.micros === 0 && !r.costFloor ? plan : `${paid}, ${plan}`;

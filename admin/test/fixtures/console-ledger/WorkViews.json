@@ -108,7 +108,8 @@
         "panels/project-views-change-file.operator",
         "panels/project-views-full.operator"
       ],
-      "shows": "wf-card"
+      "shows": "wf-card",
+      "reason": "the card's left column holds five drawings side by side; a page draws one view, and none while a new one is made, so the form stands in that wide column, where its preview has room to draw the view"
     },
     {
       "el": "p-wv-proposed",
@@ -121,7 +122,8 @@
         "panels/project-views-many.operator",
         "panels/project-views-empty.operator"
       ],
-      "shows": "Proposed views"
+      "shows": "Proposed views",
+      "reason": "each proposal is drawn whole before a person adopts it, up to eleven columns wide; in the card's narrow column its drawing was cut off after two or three, beside an empty wide one"
     },
     {
       "el": "p-wv-all",

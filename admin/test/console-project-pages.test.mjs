@@ -392,6 +392,7 @@ test("a run that failed or was refused has its badge and why among the recent ru
   const html = panel((await drawProjectPage("project-home", { query: "id=api" })).html, "p-wp-runs");
   assert.match(html, /gh-99aa[^]*?<span class="badge[^"]*"[^>]*>[^]*?[Ff]ailed/);
   assert.equal((html.match(/class="badge/g) ?? []).length, 1);
+  assert.match(html, /[Ff]ailed<\/span> <a [^>]*>Nothing happened in this run/, "a space keeps the badge apart from why");
 });
 
 test("a triggers file that does not load says so, and never that nothing starts work here", async () => {
