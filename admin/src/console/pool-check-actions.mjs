@@ -1,5 +1,5 @@
 /**
- * A paid model pool check (issue #1108, the ModelPoolChecks card's Check row N): one minimal call to each candidate of one
+ * A paid model pool check (issue #1108, the WorkModelsEdit card's Check): one minimal call to each candidate of one
  * trigger row's random pool, the way a job of that row reaches it: on the queue its jobs take (its `run.worker`'s, else
  * the shared one), so on a host that would run them (INT-MODEL-POOL-CHECK-JOB).
  * A person's action alone (`action-policy.mjs`, person): an agent token reads the check lines and starts nothing.

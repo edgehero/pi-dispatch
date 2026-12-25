@@ -1228,7 +1228,7 @@ test("the run page reads the inbox end to end (issue #646): loadPageData asks th
 // ---- the spend screen (the insights move to the console) -------------------------------------------------------------
 
 const { buildGraphModel } = await import("../src/graph-model.mjs");
-const { insightsPanel, insightsRange, insightsWhatIf, graphNodesHtml, WHATIF_FLOW_RE } = await import("../src/console/panels.mjs");
+const { insightsFullPaths, graphNodesHtml, WHATIF_FLOW_RE } = await import("../src/console/panels.mjs");
 const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
 const { SECURITY_HEADERS } = await import("../src/console/headers.mjs");
 const W = await import("../src/console/whatif.mjs");
@@ -1287,21 +1287,16 @@ test("the chips' hidden list carries minted ids only, by the same two rules the 
   assert.ok(!CONSOLE_SCRIPT.includes("[nw]"), "and no looser rule that takes either for either");
 });
 
-test("full local paths are an operator's opt-in (?paths=full); a viewer always gets folder names, and is told why", async () => {
+test("full local paths are an operator's opt-in (?paths=full); a viewer always gets folder names", async () => {
   const full = parsePageQuery("insights", "paths=full").query;
   const plain = parsePageQuery("insights", "").query;
-  const draw = (role, q) => String(insightsPanel({ data: { insights: PAYLOAD() }, query: q, role, now: NOW }));
+  const draw = (role, q) => String(insightsBody(PAYLOAD(), NOW, { fullPaths: insightsFullPaths({ query: q, role }) }));
   assert.ok(draw("operator", full).includes(SECRET_FOLDER), "an operator asking sees the full path");
   for (const [role, q] of [["operator", plain], ["viewer", plain], ["viewer", full], [null, full]]) {
     const out = draw(role, q);
     assert.ok(!out.includes(SECRET_FOLDER), `${role} ${q.paths}: no full path`);
     assert.ok(out.includes("secret-site"), `${role} ${q.paths}: the folder's name`);
   }
-  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/spend\?range=7d&amp;paths=full">Show full local paths<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=7d">Show folder names only<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=30d&amp;paths=full">last 30d<\/a>/, "a range link keeps an operator's full paths");
-  assert.match(String(insightsRange({ query: full, role: "viewer" })), /Full local paths are shown to operators only/);
-  assert.doesNotMatch(String(insightsRange({ query: plain, role: "viewer" })), /paths/i, "a viewer is offered no toggle");
   // The read: only an operator's request asks the assembly for full paths, so a viewer's page data never holds them.
   const { loadPageData } = await import("../src/console/pages.mjs");
   for (const [role, want] of [["operator", true], ["viewer", false], [undefined, false]]) {
@@ -1315,31 +1310,7 @@ test("full local paths are an operator's opt-in (?paths=full); a viewer always g
   assert.deepEqual(asked, [{ fullPaths: false, project: null, role: "operator", view: "spend" }], "an operator who did not ask gets names too");
 });
 
-test("the what-if panel: a GET form for every role with the priced ids and the window's flows, and each kind of answer", async () => {
-  const q = parsePageQuery("insights", "range=7d&paths=full").query;
-  for (const role of ["viewer", "operator"]) {
-    const out = String(insightsWhatIf({ data: { insights: PAYLOAD(), pricedModels: ["acme/m-1", "acme/m-2"] }, query: q, role, now: NOW }));
-    assert.match(out, /<form class="filters" method="get" action="\/spend"><input type="hidden" name="range" value="7d"><input type="hidden" name="paths" value="full">/, `${role}: a plain GET back to the page, keeping its range and paths`);
-    assert.ok(!out.includes("data-action"), `${role}: a read, never an action`);
-    assert.ok(out.includes('<datalist id="whatif-models"><option value="acme/m-1"><option value="acme/m-2"></datalist>'));
-    assert.ok(out.includes('<datalist id="whatif-flows"><option value="tidy"></datalist>'), "the window's flows, in the flow charset");
-  }
-  const view = (whatIf, query) => String(insightsWhatIf({ data: { insights: PAYLOAD(), pricedModels: [], whatIf }, query: { ...parsePageQuery("insights", "").query, ...query }, role: "viewer", now: NOW }));
-  const known = view({ model: "acme/m-1", flow: "tidy", result: { class: "estimated", usd: 4, perRun: 2, coverage: 0.5, excluded: 1, ratesVersion: "1.2.3" } }, { whatif: "acme/m-1", flow: "tidy" });
-  assert.ok(known.includes('value="acme/m-1"') && known.includes('value="tidy"'), "the form shows what was asked");
-  assert.match(known, /<pre class="answer">What-if tidy @ acme\/m-1:\n  estimate ~\$4\.00 est\. total · ~\$2\.00 est\. per run\n  coverage 50% of observed runs ledgered · excluded 1 \(no ledger\)\n  rates pi-ai 1\.2\.3<\/pre>/, "the old command's words");
-  const seeded = view({ model: "acme/m-1", flow: "tidy", result: { class: "seeded", low: 0.5, high: 5, note: "unmeasured (OQ-002)" } }, { whatif: "acme/m-1", flow: "tidy" });
-  assert.match(seeded, /no ledgered run to measure from/);
-  assert.match(seeded, /unmeasured \(OQ-002\)/);
-  const unknown = view({ model: "acme/nope", flow: "tidy", unknown: true, near: ["acme/nope-2", "other/nope"] }, { whatif: "acme/nope", flow: "tidy" });
-  assert.match(unknown, /Unknown model: <span class="mono">acme\/nope<\/span>/);
-  assert.match(unknown, /<a class="mono" href="\/spend\?range=7d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
-  assert.match(view({ model: "acme/nope", flow: "tidy", unknown: true, near: [] }, {}), /No priced id resembles it/);
-  const down = view({ model: "acme/m-1", flow: "tidy", unreachable: "logs dir unreadable (EACCES)" }, {});
-  assert.match(down, /The run records could not be read/);
-  assert.ok(!down.includes("EACCES"), "the reader's reason stays in the log");
-  assert.ok(!view(null, {}).includes("<pre"), "no question, no answer");
-  // The datalist's flow rule is the worker's skill charset.
+test("the what-if form's rule for a skill's name is the worker's", async () => {
   const { SKILL_NAME_RE } = await import("@edgehero/pi-dispatch/flow-gate");
   assert.equal(WHATIF_FLOW_RE.source, SKILL_NAME_RE.source);
 });

@@ -879,7 +879,7 @@ export function fallback(commands, { host = null } = {}) {
 
 /**
  * A page's views (the WorkShell card's `wf-views`, issue #1356): links in a named `nav` under the page's head, the
- * current one `aria-current="page"`, each with an optional icon and count. The old pages' tab rows (SpendScreen's, the
+ * current one `aria-current="page"`, each with an optional icon and count. The old pages' tab rows (Spend's, the
  * Configuration sections') are drawn this way until each page's own issue redraws it.
  */
 export function tabs(items, { label }) {

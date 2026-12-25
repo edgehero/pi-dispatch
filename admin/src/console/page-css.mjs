@@ -462,8 +462,7 @@ ${SECONDARY_BTN}{box-shadow:var(--stale-ring,none)}
 section[data-panel]>.held{margin:0 0 var(--space-3)}
 .stack{grid-template-columns:minmax(0,1fr)}
 .sls{flex-wrap:wrap}
-.rowpill>.sls{padding:6px 0}
-.hostrow>.sls,.rowpill>.sls{max-width:132px}
+.rowpill>.sls{padding:6px 0;max-width:132px}
 .sd{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .rowpill>.code,.rowpill>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rowpill>span:not([class]),.rowpill>.sls{flex:none}
@@ -781,7 +780,7 @@ const OVERVIEW_CSS = `
 .su-empties{gap:8px}
 .su-empties .collapsed{background:var(--surface-2)}
 main>.cards-4>section>.card{height:100%}
-.card>.rows+.card__sub,.card>.axis+.card__sub,.card>.bigpair+.card__sub{margin-top:var(--space-3)}
+.card>.rows+.card__sub,.card>.axis+.card__sub{margin-top:var(--space-3)}
 .card>.card__sub+.card__sub,.card>.keyrow+.card__sub{margin-top:6px}
 .card>.banner+*{margin-top:var(--space-3)}
 .card__head>.end{flex-wrap:wrap;justify-content:flex-end;min-width:0}

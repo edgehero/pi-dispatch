@@ -279,7 +279,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       })),
     }];
   });
-  // One banner per candidate that cannot run, naming every pool it sits in (the ModelPoolChecks card's).
+  // One banner per candidate that cannot run, naming every pool it sits in (the WorkModels card's).
   const cannotRun = new Map();
   for (const pool of randomPools) for (const candidate of pool.candidates) {
     if (!CANNOT_RUN_STATES.includes(candidate.check.state)) continue;

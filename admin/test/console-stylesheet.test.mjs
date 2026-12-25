@@ -717,10 +717,8 @@ test("the overview's spacing: notes 6 px apart, and a banner a row gap above wha
   // A banner in a card stands one row gap above what follows it, as a card's rows stand above its sentences.
   assert.ok(!Object.keys(bundleRule(".banner")).some((k) => k.startsWith("margin")));
   assert.deepEqual(O.top[".card>.banner+*"], { "margin-top": "var(--space-3)" });
-  // A card's sentence under its rows, its dots or its big numbers, one row gap below them (Needs you with no row drew its
-  // notes on its big numbers' words).
-  assert.ok(!Object.keys(bundleRule(".bigpair")).some((k) => k.startsWith("margin")));
-  assert.deepEqual(O.top[".card>.rows+.card__sub,.card>.axis+.card__sub,.card>.bigpair+.card__sub"], { "margin-top": "var(--space-3)" });
+  // A card's sentence under its rows or its dots, one row gap below them.
+  assert.deepEqual(O.top[".card>.rows+.card__sub,.card>.axis+.card__sub"], { "margin-top": "var(--space-3)" });
 });
 
 test("the overview's long names: a sentence's and a step's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
@@ -766,14 +764,13 @@ test("the overview's kit marks in the shell's rules: a stack column, slot dots t
   assert.deepEqual(SHELL.top[".stack"], { "grid-template-columns": "minmax(0,1fr)" });
   assert.equal(SHELL.top.main["grid-template-columns"], "minmax(0,1fr)");
   assert.deepEqual(bundleRule(".tl-wrap .tl", { phone: true }), { "min-width": "720px" });
-  // Slot dots wrap; a host row's eight to a line (the width of eight of bundle.css's dots and their gaps); a KPI row's
-  // with room above and below once they wrap, which a one-line row's 32 px still holds.
+  // Slot dots wrap; a KPI row's eight to a line (the width of eight of bundle.css's dots and their gaps), with room above
+  // and below once they wrap, which a one-line row's 32 px still holds.
   assert.deepEqual(SHELL.top[".sls"], { "flex-wrap": "wrap" });
   const dot = Number(/^(\d+)px$/.exec(bundleRule(".sl").width)[1]);
   const gap = Number(/^(\d+)px$/.exec(bundleRule(".sls").gap)[1]);
-  assert.deepEqual(SHELL.top[".hostrow>.sls,.rowpill>.sls"], { "max-width": `${8 * dot + 7 * gap}px` });
-  assert.equal(SHELL.top[".hostrow>.sls,.rowpill>.sls"]["max-width"], "132px");
-  assert.deepEqual(SHELL.top[".rowpill>.sls"], { padding: "6px 0" });
+  assert.deepEqual(SHELL.top[".rowpill>.sls"], { padding: "6px 0", "max-width": `${8 * dot + 7 * gap}px` });
+  assert.equal(SHELL.top[".rowpill>.sls"]["max-width"], "132px");
   assert.ok(dot + 2 * 6 <= Number(/^(\d+)px$/.exec(bundleRule(".rowpill")["min-height"])[1]), "a row of one line keeps the card's height");
   // The spend dots: as many columns as hours, each the others' width; a column's 7 dots fit bundle.css's fixed height.
   assert.equal(bundleRule(".sd")["grid-template-columns"], "repeat(16, 1fr)");

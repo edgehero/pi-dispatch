@@ -55,8 +55,8 @@ export {
   PARKED_CHECK_UNREAD, PARKED_CHECK_SKIPPED, PARKED_CHECKS_MAX, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, parkedResidentIds
 } from "./panels/parked.mjs";
 export {
-  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, insightsRange, graphNodesHtml, insightsBody,
-  insightsPanel, WHATIF_FLOW_RE, insightsWhatIf
+  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, graphNodesHtml, insightsBody,
+  WHATIF_FLOW_RE
 } from "./panels/insights.mjs";
 export {
   fleetState, fleetFilter, fleetMachines, fleetLine
