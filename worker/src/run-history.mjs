@@ -2209,9 +2209,11 @@ const SIGNED_TAIL = /,"auth":"([0-9a-f]{64})"\}$/;
  * with `--disable-sigusr1`). So when a key was issued, only these lines are the runner's, and every `parseExit*`
  * scanner runs over this text instead of the raw tail: a forged line, before or after the genuine one, is not in it.
  *
- * Each candidate starts at a `{"event":"exit"` anchor, the `parseTailLine` repair's reasoning: those raw bytes cannot
- * occur inside a runner line, so a line glued to stray bytes before it is still found, and an anchor inside the stray
- * bytes simply fails the MAC. The comparison is `timingSafeEqual` on equal-length digests. Never throws.
+ * The one candidate of a line starts at its LAST `{"event":"exit"` anchor, the `parseTailLine` repair's reasoning: those raw
+ * bytes cannot occur inside a runner line, and the signature ends the line, so what stands before that anchor is stray bytes
+ * glued to it. One MAC a line, whatever a line holds: a try at every anchor let a tool's own line, packed with anchors, hold
+ * this process for a second of hashing (issue #1603, whose spent line has every job's stdout read here as it comes). The
+ * comparison is `timingSafeEqual` on equal-length digests. Never throws.
  */
 export function authenticExitLines(text, key, { event = "exit" } = {}) {
 	if (typeof text !== "string" || typeof key !== "string" || key === "") return "";
@@ -2222,19 +2224,14 @@ export function authenticExitLines(text, key, { event = "exit" } = {}) {
 		const match = SIGNED_TAIL.exec(line);
 		if (match === null) continue;
 		const signed = line.slice(0, match.index);
-		let from = signed.indexOf(anchor);
-		while (from !== -1) {
-			const body = `${signed.slice(from)}}`;
-			try {
-				const expected = createHmac("sha256", key).update(body, "utf8").digest();
-				if (timingSafeEqual(expected, Buffer.from(match[1], "hex"))) {
-					verified.push(body);
-					break;
-				}
-			} catch {
-				// a digest that will not compare is not a match
-			}
-			from = signed.indexOf(anchor, from + 1);
+		const from = signed.lastIndexOf(anchor);
+		if (from === -1) continue;
+		const body = `${signed.slice(from)}}`;
+		try {
+			const expected = createHmac("sha256", key).update(body, "utf8").digest();
+			if (timingSafeEqual(expected, Buffer.from(match[1], "hex"))) verified.push(body);
+		} catch {
+			// a digest that will not compare is not a match
 		}
 	}
 	return verified.join("\n");

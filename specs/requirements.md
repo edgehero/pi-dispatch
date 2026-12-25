@@ -3059,10 +3059,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
   part shall offer an action exactly where that action's planner takes it, and say the planner's reason where it does not
   (`REQ-OPERATOR-CONSOLE-ACTIONS`). A run's question shall name each question of a set with whether it stands in the answer, an
   answer that waits in line with who sent it and its Withdraw, and the way to the task where it is answered. A part whose read
-  failed says so and hides nothing that would work. The Inbox lists neither a message's text nor its sender's name, nor when pi
-  read it, which nothing records, and Reserves says what the preview says, in its words (`reserveText`), and not what today's
-  limits have left. A run that waits for a person is not said to have ended. Acceptance:
+  failed says so and hides nothing that would work. The Inbox lists no message's text. Reserves says what the preview says, in
+  its words (`reserveText`, `leftText`). A run that waits for a person is not said to have ended. Acceptance:
   `admin/test/console-run-actions.integration.test.mjs`, the goldens `run-actions-*` and the WorkRunActions card's ledger.
+- **AMENDED 2026-12-24 (#1603), what a run's page did not say.** To an operator alone it shall say who sent each message and when pi
+  read it, while the run works and for as long as its record is listed, and what a run at work has spent so far against its limit: "at least"
+  where that is not known whole, the list price for what a plan paid. To every role it shall say, beside a declared step that is not
+  done, how long it took last time. A name shall reach no viewer, no agent token and not the Assistant. What an older worker or job image
+  did not record shall be said to be not recorded, never shown as nothing or as zero. Acceptance:
+  `admin/test/console-run-facts.test.mjs`, `admin/test/console-run-live.test.mjs`, `admin/test/console-run-actions.integration.test.mjs`.
+- **AMENDED 2026-12-24 (#1382), one audit log.** The audit page shall list the console's own rows and what every machine's always-on
+  automations did as one list, newest first, for Everything, People or Always-on and for one machine, and shall say on each row who
+  kept it. It shall never say or suggest that the chain vouches for a machine's row. A machine that is silent, cannot be read or runs a
+  release without the copy shall be named, so that no list reads as "it did nothing". A message shall be shown from sent to answered,
+  across machines. The filtered list can be exported, and the file says what is not in it. Acceptance: `admin/test/audit-all.test.mjs`.
 - **AMENDED 2026-12-24 (#1360), the page of a run that still goes on, from its card.** At a run's one address, a run that has not
   ended (`runEnded`) shall be drawn as the WorkRunLive card draws it. IT OPENS WITH ITS STATE: one title, one sentence and the one
   thing that moves it on (`p-wrl-state`), from ONE TABLE (`run-states.mjs`) that holds every state the page can be in, every
@@ -6080,6 +6090,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-24 (#1603): what a limit has left, in every paid preview.** A preview of an act that holds dollars, and Run again and
+  Fork on a run's page, shall say beside the reserve how much of the tightest dollar limit that applies is used or held now, and whether
+  the act fits: the deployment's, the project's, the repository's or folder's and the model's, judged by the worker's own functions
+  (`admin/src/dollars-left.mjs`). For several runs it judges them together. It names a limit by its kind and never by its scope. What cannot
+  be read is said to be not known; an act with no job of its own is judged against the deployment's limits and says that alone. It refuses
+  nothing and changes no ticket: the worker decides when it takes the job. Acceptance: `admin/test/dollars-left.test.mjs`, and
+  `admin/test/console-actions.test.mjs` ("every paid preview that holds dollars asked ... for a whole job").
 - **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Seventeen actions, a person's alone (no agent token, tool, fleet
   chat card or kept page; the machine's own worker refuses one without the person's Confirm):
   - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
@@ -12187,6 +12204,10 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-STEER-RUNNING-JOB
 
+- **AMENDED 2026-12-24 (#1603), who sent it and when pi read it.** The inbox shall keep both beside a message's state, and the run's own
+  key after it (`INT-RUN-MESSAGES-KEY`). An operator's page shows them, a forge's writer by the number the forge knows them by. No list
+  holds a message's text, as before.
+
 - **AMENDED 2026-12-15 (#1359), while the comment trigger is switched off.** A comment with its phrase shall still reach a live run
   that takes comments, whichever trigger started it, under the comment trigger's own `run.steer` and author gate, and start
   nothing: where no run takes it, and for one that came late, the job kept behind it is a reply (`parkedReply`), which the worker
@@ -15357,9 +15378,9 @@ says so in its own words.
   as text from outside and data, everything the forge said inside one fence. The items folder keeps a day and its
   newest 50.
 - **Its forge's answer**: `not-found` for a 404, `unreadable` for any other failure or the deadline. GitHub reads an
-  item's conversation (not a pull request's review comments on code), with an App token for the one repository, read
-  only (a `gh` or personal token as it is); GitLab a merge request's notes, on its code among them; Forgejo its
-  comments; Azure DevOps a pull request's threads, on its code among them; the three with their configured token
+  item's conversation, with an App token for the one repository, read only (a `gh` or personal token as it is), and
+  Forgejo its comments, both with a pull request's comments on code and its reviews' words since #1383; GitLab a merge
+  request's notes, on its code among them; Azure DevOps a pull request's threads, on its code among them; the three with their configured token
   (`OQ-062`). Azure DevOps answers HTML. `forge-unconfigured` is free: a worker that holds no sign-in for the forge (and
   has none to resolve again) refuses before the hour.
 - **A desk's own reads never pace it**: an item answer wakes a desk only when a fresh read from the forge, at most once
@@ -16897,3 +16918,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the two fields on the Edit form and in `PAGE_RUN_FIELDS`. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |
 | 2026-12-24 (#1614, the other lost answers of the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nine more changes that were sent and not answered say they may or may not have been made, and a test lists every place an action file says that nothing was changed. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
+| 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |

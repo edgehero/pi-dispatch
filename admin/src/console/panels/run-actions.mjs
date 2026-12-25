@@ -22,6 +22,7 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { leftText } from "../../dollars-left.mjs";
 import { reserveText } from "../reserve-words.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, runLink, targetLink, canAct, noNextRun, plural, runActionsUnread } from "./common.mjs";
@@ -76,6 +77,8 @@ const MESSAGE_ID_RE = /^[0-9a-f]{32}$/;
  */
 export function runInbox(view) {
   const box = view.data?.inbox ?? null;
+  const kept = keptMessages(view);
+  if (kept !== null) return kept;
   if (box === null || typeof box !== "object" || box.invalid || box.found === false || (box.found === true && box.steer !== true)) return html``;
   if (box.unreachable) return part("p-wra-inbox", "Inbox", unread("The run's inbox could not be read (is Valkey reachable?). The next refresh tries again."));
   const jobId = view.query?.id;
@@ -88,7 +91,7 @@ export function runInbox(view) {
   const withdraw = (e) => (act && steerWithdrawable(e.state) && typeof e.id === "string" && MESSAGE_ID_RE.test(e.id) ? ui.actForm({ action: "steer-withdraw", hidden: [["jobId", jobId], ["id", e.id]], label: "Withdraw", kind: ["sm", "ghost"] }) : null);
   const entries = Array.isArray(box.entries) ? box.entries : null;
   // Who sent it and its size stand under its kind: this card is as narrow as the page's side column.
-  const row = (e) => html`<tr><td><b>${Object.hasOwn(MODE_WORD, e.mode) ? MODE_WORD[e.mode] : cell(e.mode)}</b><br><small>${cell(e.source)}, ${sizeText(e.bytes)}, ${Number.isSafeInteger(e.at) ? html`sent ${timeHtml(e.at)}` : "sent at a time not kept"}<br>${typeof e.id === "string" ? html`<span class="code" title="${e.id}">${e.id.slice(0, 8)}</span>` : null}</small></td><td>${cell(e.state)}</td><td class="num">${withdraw(e)}</td></tr>`;
+  const row = (e) => html`<tr><td><b>${Object.hasOwn(MODE_WORD, e.mode) ? MODE_WORD[e.mode] : cell(e.mode)}</b><br><small>${cell(e.source)}, ${sizeText(e.bytes)}, ${Number.isSafeInteger(e.at) ? html`sent ${timeHtml(e.at)}` : "sent at a time not kept"}${sentBy(view, e)}<br>${typeof e.id === "string" ? html`<span class="code" title="${e.id}">${e.id.slice(0, 8)}</span>` : null}</small></td><td>${cell(e.state)}${readAtHtml(view, e)}</td><td class="num">${withdraw(e)}</td></tr>`;
   const list = entries === null
     ? (view.role === "agent" ? note("Its messages are not listed for an agent.") : unread("The messages could not be read this time; the next refresh tries again."))
     : entries.length === 0
@@ -101,6 +104,35 @@ export function runInbox(view) {
   const form = act && why === null && !chatDrawsSteer(view) ? messageForm(jobId) : null;
   const cont = next !== null ? note(html`This job is ${cell(box.state)}; its run continues as ${runLink(next)}, and a message sent here goes to that job.`) : null;
   return part("p-wra-inbox", "Inbox", html`${cont}${status === null ? null : note(status)}${list}${meters}${entries?.some((e) => e.state === "late") ? note("Late: the run ended before the message arrived, so the agent never saw it.") : null}${form}${act ? note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it.") : null}${note(`A message over ${sizeText(STEER_MESSAGE_MAX)} is refused with its size. Its text is never listed: the run reads it, and the audit log keeps its sha256.`)}`);
+}
+
+/** How many messages an ended run's record counts, however each ended. */
+export const steeredCount = (r) => ["delivered", "late", "withdrawn"].reduce((n, k) => n + (Number.isSafeInteger(r?.steered?.[k]) ? r.steered[k] : 0), 0);
+
+/** Who sent a message (issue #1603), an operator's: a console's by its sign-in's name, a forge comment by the number its forge knows its writer by. */
+function sentBy(view, e) {
+  if (view.role !== "operator" || !Object.hasOwn(e, "author")) return "";
+  if (e.author === null) return ", by whom was not recorded";
+  return e.author.kind === "operator" ? html` by <b>${e.author.by}</b>` : ` by user ${e.author.id} of its forge (${e.author.association})`;
+}
+/** When pi read a message, an operator's, under the state that says that it did. */
+const readAtHtml = (view, e) => (view.role !== "operator" || e.state !== "delivered" || !(Object.hasOwn(e, "author") || Object.hasOwn(e, "readAt")) ? null : html`<br><small>${Number.isSafeInteger(e.readAt) ? html`pi read it ${timeHtml(e.readAt)}` : "when pi read it was not recorded"}</small>`);
+
+/**
+ * The messages an ended run got (issue #1603), for an operator, kept beside its record for as long as that is listed: its inbox is gone
+ * an hour after it. Null where the run is not ended, got none, or its worker kept none, and the inbox itself is then drawn
+ * while it is there. A run whose record counts messages nobody kept says so.
+ */
+function keptMessages(view) {
+  const r = recordOf(view), got = view.data?.runMessages ?? null;
+  if (view.role !== "operator" || r === null || got === null || got.continues || !runEnded(view)) return null;
+  const counted = steeredCount(r);
+  if (Array.isArray(got.messages) && got.messages.length > 0) {
+    const rows = got.messages.map((e) => html`<tr><td><b>${Object.hasOwn(MODE_WORD, e.mode) ? MODE_WORD[e.mode] : cell(e.mode)}</b><br><small>${cell(e.source)}${e.bytes === null ? "" : `, ${sizeText(e.bytes)}`}, ${e.at === null ? "sent at a time not kept" : html`sent ${timeHtml(e.at)}`}${sentBy(view, e)}<br><span class="code" title="${e.id}">${e.id.slice(0, 8)}</span></small></td><td>${cell(e.state)}${readAtHtml(view, e)}</td></tr>`);
+    return part("p-wra-inbox", "Messages it got", html`<div class="wt-wrap"><table class="wt"><thead><tr><th>Message</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>${got.messages.some((e) => e.state === "late") ? note("Late: the run ended before the message arrived, so the agent never saw it.") : null}${note("Kept as long as this run is listed. A message's words are not kept: the audit log has their sha256.")}`);
+  }
+  if (Array.isArray(view.data?.inbox?.entries)) return null;
+  return part("p-wra-inbox", "Messages it got", got.unreachable ? unread("Who sent them could not be read this time; the next refresh tries again.") : note(`${plural(counted, "message")}. Who sent ${counted === 1 ? "it" : "each"} and when pi read ${counted === 1 ? "it" : "them"} was not recorded.`));
 }
 
 /** The run's active recovery job, which takes its messages, or null. */
@@ -433,8 +465,8 @@ export function rerunRefusal(r, view) {
   return typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
 }
 
-/** What one start holds, as its preview says it (`reserveText`). What the windows have left is no preview's to say: the worker judges it at pickup. */
-const reservesText = (reserve) => reserveText(reserve ?? null) ?? "The preview says what it holds.";
+/** What one start holds and what today has left for it, as its preview says them (`reserveText`, and `leftText` since issue #1603). */
+const reservesText = (reserve, left) => [reserveText(reserve ?? null) ?? "The preview says what it holds.", leftText(left)].filter((t) => t !== null).join(" ");
 const refOf = (r) => (typeof r.model === "string" && r.model !== "" ? `${typeof r.provider === "string" ? `${r.provider}/` : ""}${r.model}` : null);
 
 /** Run again (the card's `p-wra-rerun`): what it starts, when, with which model and what it may hold, then the one button. Solid on an ended run's page alone: what puts a refusal right, or an answer, comes first on the others. */
@@ -451,7 +483,7 @@ function rerunCard(r, view) {
   const ran = refOf(r);
   const model = check === null ? null : html`<span>${check.pool !== null && check.pool !== undefined ? `drawn again from its pool of ${check.pool} when it starts` : typeof check.model === "string" ? html`<span class="code">${check.model}</span>` : "the deployment's default"}</span>${ran === null ? null : html`<span class="wf-hint">This run used <span class="code">${ran}</span></span>`}`;
   const after = !forge && !cron ? null : [html`<label for="rerun-after">Run after</label>`, html`${ui.input({ id: "rerun-after", name: "after", placeholder: "now, or 2026-12-01T08:00Z", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" })}<span class="wf-hint" id="rerun-after-hint">A day alone is 00:00 UTC. It reads ${cron ? "the trigger" : "the item"} again at that moment; empty runs it now.</span>`];
-  const rows = [["Starts", html`<span>${starts}</span>`], after, model === null ? null : ["Model", model], ["Reserves", html`<span>${reservesText(check?.reserve)}</span>`], ["Undo", "cancels the new run before it starts"]].filter((row) => row !== null);
+  const rows = [["Starts", html`<span>${starts}</span>`], after, model === null ? null : ["Model", model], ["Reserves", html`<span>${reservesText(check?.reserve, check?.left)}</span>`], ["Undo", "cancels the new run before it starts"]].filter((row) => row !== null);
   return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: runEnded(view) ? "primary" : ["paid"], icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);
 }
 
@@ -529,7 +561,7 @@ function forkCard(r, offer, solid) {
     [label("fork-thinking", "Thinking"), ui.select({ id: "fork-thinking", name: "thinking", options: [{ value: "", label: "as its session has it" }, ...FORK_THINKING_LEVELS] })],
     [label("fork-message", "Message"), ui.textarea({ id: "fork-message", name: "message", rows: 2, maxlength: 16_384, placeholder: "What pi does differently from there" })],
     ["Kept apart", html`<span>a new branch and pull request; the original run stays as it is</span>`],
-    ["Reserves", html`<span>${reservesText(check?.fork?.reserve)}</span>`],
+    ["Reserves", html`<span>${reservesText(check?.fork?.reserve, check?.fork?.left)}</span>`],
   ];
   const [first] = points;
   return part("p-wra-fork", "Fork", html`${formHtml(html`<form class="act" id="run-fork" data-action="run-fork" autocomplete="off">${ui.hiddenFields([["jobId", r.jobId]])}${props(rows)}<div class="tk__acts">${ui.btn({ type: "submit", label: "Preview the fork", kind: solid ? "primary" : ["paid"], icon: "rerun" })}</div></form>`)}${ui.fallback([["pi-dispatch", "chat", r.jobId, "--fork-as-job", "--entry", first.id, ...(first.position === "at" ? ["--position", "at"] : [])]], { host: "It asks this console for the same preview." })}`);

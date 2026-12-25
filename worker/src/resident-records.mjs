@@ -404,8 +404,8 @@ function auditFieldsOf(fields) {
 export const RESIDENT_AUDIT_READ_ROWS_MAX = 200;
 export const RESIDENT_AUDIT_READ_BYTES_MAX = 256 * 1024;
 
-/** An audit row read back, held to `append`'s rules, or null for anything that is not one. */
-function auditRowOf(text) {
+/** An audit row read back, held to `append`'s rules, or null for anything that is not one: a line of the file, and a row of its copy in Valkey (resident-audit-copy.mjs). */
+export function auditRowOf(text) {
 	let raw;
 	try {
 		raw = JSON.parse(text);

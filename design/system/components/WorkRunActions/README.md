@@ -1,6 +1,6 @@
 A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.
 
-**Built by #1360, part of #1352**, on a run's own page, at work or ended, each part where that page has room for it. As built, the Inbox lists no message's words and no sender's name, since a message's text is never listed, and no time pi read it, which nothing records; Reserves says what the run holds in each dollar window and not what today has left, which the worker judges when it takes the job; and the fork's provider has a field of its own, as its action has.
+**Built by #1360, part of #1352**, on a run's own page, at work or ended, each part where that page has room for it. As built, the Inbox lists no message's words, since a message's text is never listed; who sent it and when pi read it are an operator's to see, and stay once the run ended (#1603); Reserves says what the run holds in each dollar window and what the tightest of them has left now, which the worker judges again when it takes the job (#1603); and the fork's provider has a field of its own, as its action has.
 
 **How a person uses it.**
 - **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.

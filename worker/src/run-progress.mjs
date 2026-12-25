@@ -2,7 +2,7 @@ import { clip, LIVE_OUTCOMES, LIVE_TOOL_RE, LIVE_TTL_ENDED_MS, LIVE_TTL_LIVE_MS 
 import { escapeControls } from "./projects.mjs";
 import { PROGRESS_RECORD_TOOLS, sanitizeJobId } from "./run-history.mjs";
 import { STEPS_MAX } from "./flow-gate.mjs";
-import { recordedSkillSteps } from "./skill-steps.mjs";
+import { recordedSkillSteps, recordedStepTimes, STEP_TIME_MAX_MS } from "./skill-steps.mjs";
 
 /**
  * Run progress (issue #644, `DES-RUN-PROGRESS`, `INT-RUN-PROGRESS-KEY`): where a running job is, as a small summary
@@ -65,6 +65,8 @@ export const PROGRESS_COUNT_MAX = 1_000_000;
 export const COMMENT_ID_RE = /^[A-Za-z0-9:_-]{1,200}$/;
 /** The job tool's name (image/runner/src/report-progress.mjs). */
 export const REPORT_PROGRESS_TOOL = "report_progress";
+/** The tool whose call stays open while a person has not answered (issue #1567), the one wait a step's time leaves out. */
+const AWAIT_INPUT_TOOL = "await_human_input";
 /**
  * The longest tool call id kept, in UTF-16 units. pi's ids are short (a provider's call id, tens of characters), and an
  * id is a Map key held for as long as its step is open: a forged line of just under a megabyte holding one id would
@@ -145,7 +147,9 @@ export function parseStepsKey(raw) {
 	for (const row of Array.isArray(value.notes) ? value.notes.slice(0, STEPS_MAX) : []) {
 		if (isCount(row?.step) && row.step < (skillSteps.steps?.length ?? 0) && typeof row.note === "string" && row.note !== "" && [...row.note].length <= PROGRESS_NOTE_MAX) notes.set(row.step, row.note);
 	}
-	return { startedAt: value.startedAt, skillSteps, notes: [...notes].sort(([a], [b]) => a - b).map(([step, note]) => ({ step, note })) };
+	// Issue #1603: how long each step took the last time this skill ran to its end, one per step; absent for no last time.
+	const lastTook = recordedStepTimes(value.lastTook, skillSteps.steps?.length ?? 0);
+	return { startedAt: value.startedAt, skillSteps, ...(lastTook === null ? {} : { lastTook }), notes: [...notes].sort(([a], [b]) => a - b).map(([step, note]) => ({ step, note })) };
 }
 
 /** One run's steps key off Valkey, `parseStepsKey`'s answer; null too for no key and no answer in time. Never throws. */
@@ -198,6 +202,9 @@ export function recordToolOf(name) {
  *     is ignored, as the runner answered it with an error. `carrySteps` is a recovery's: the lost attempt's own reports
  *     are in the prior lines and this run goes on from them, where a resumed session's prior lines are an earlier run's,
  *     whose steps this run has not reached.
+ *     `took` (issue #1603) is each step's time once the run left it: from its report to the next step's, or to the run's end,
+ *     less what a question waited. A step a recovery found at work spans time nobody saw and has none.
+ *   - `lastTook()` is what the facts brought with them, each step's time in the last run of this skill, for the steps key.
  *   - `stepNotes()` is the last note this attempt gave on each declared step, `[{ step, note }]`, bounded and made safe as
  *     `note` is, for the steps key alone: a report with no note leaves the step the one it had. Apart from `skillSteps()`
  *     on purpose, since that goes to the record and these are the agent's words, which never do.
@@ -246,6 +253,28 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 	const reached = new Set();
 	let last = null;
 	const stepNotes = new Map(); // index -> the last note on that step
+	// Issue #1603: how long each step took. The step at work since its report, less what a question waited meanwhile; `known` is
+	// false for one that spans time nobody saw (a lost machine's, between its last line and the recovery's first).
+	const took = new Map(); // index -> ms, null once any part of it is not known
+	const lastTook = declared === null ? null : recordedStepTimes(skillStepsFacts?.lastTook, declared.length);
+	let working = null; // { index, since, waited, known }
+	const priorAwaits = new Map(); // id -> since: a question this run's earlier container slept on
+	let carriedOver = !carrySteps;
+	const leaveStep = (at) => {
+		if (working === null) return;
+		const ms = Math.min(STEP_TIME_MAX_MS, Math.max(0, Math.trunc(at - working.since - working.waited)));
+		const before = took.get(working.index);
+		took.set(working.index, !working.known || before === null ? null : Math.min(STEP_TIME_MAX_MS, (before ?? 0) + ms));
+		working = null;
+	};
+	const enterStep = (index, at) => {
+		if (working?.index === index) return;
+		leaveStep(at);
+		working = { index, since: at, waited: 0, known: true };
+	};
+	const waitedFor = (since, at) => {
+		if (working !== null) working.waited += Math.max(0, at - Math.max(since, working.since));
+	};
 	const prior = { turns: 0, steps: 0, seen: false };
 	const priorPhaseCalls = new Map(); // id -> validated phase arguments, prior lines only
 	let ended = false;
@@ -308,8 +337,9 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 	};
 
 	/** Applies one accepted phase report. A new name past the cap leaves the current phase as it was. */
-	const applyPhase = (p, withNote) => {
+	const applyPhase = (p, withNote, at) => {
 		if (p.index !== null) {
+			enterStep(p.index, at);
 			// The whole list from the first report on, so `phase.index` of `phases.length` is "step 3 of 5" to every reader.
 			// Empty until then: a list with no current phase draws as its first one being worked on.
 			if (phases.length === 0) phases.push(...declared.map((s) => s.name));
@@ -333,12 +363,13 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 		if (withNote) note = p.note;
 	};
 
-	const consumePrior = (message) => {
+	const consumePrior = (message, at) => {
 		if (message.role === "assistant") {
 			if (isTurn(message)) prior.turns += 1;
 			prior.seen = true;
 			if (!phasesEnabled || (declared !== null && !carrySteps) || !Array.isArray(message.content) || runsNoTools(message)) return;
 			for (const part of message.content) {
+				if (declared !== null && part?.type === "toolCall" && part.name === AWAIT_INPUT_TOOL && isCallId(part.id) && priorAwaits.size < PROGRESS_OPEN_MAX) priorAwaits.set(part.id, at);
 				if (part?.type !== "toolCall" || part.name !== REPORT_PROGRESS_TOOL || !isCallId(part.id)) continue;
 				const args = phaseArgsOf(part.arguments);
 				if (args === null) continue;
@@ -348,11 +379,24 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 		} else if (message.role === "toolResult") {
 			prior.steps += 1;
 			prior.seen = true;
+			answered(message.toolCallId, at);
 			const args = isCallId(message.toolCallId) ? priorPhaseCalls.get(message.toolCallId) : undefined;
 			if (args === undefined) return;
 			priorPhaseCalls.delete(message.toolCallId);
-			if (message.isError === false) applyPhase(args, false);
+			if (message.isError === false) applyPhase(args, false, at);
+		} else if (message.role === "user") {
+			// A prompt after steps were taken: an earlier run of this conversation ended there, or this one was put to sleep or lost, and
+			// the session does not say which. The time around it may be days nobody worked, so none before it is said (issue #1603).
+			for (const index of took.keys()) took.set(index, null);
+			if (working !== null) working.known = false;
 		}
+	};
+
+	/** A question an earlier container of this run asked, answered: what it waited is no step's time. */
+	const answered = (id, at) => {
+		if (!priorAwaits.has(id)) return;
+		waitedFor(priorAwaits.get(id), at);
+		priorAwaits.delete(id);
 	};
 
 	const closeStep = (id, message, ts) => {
@@ -369,7 +413,8 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 		tools[step.bucket] = (tools[step.bucket] ?? 0) + 1;
 		pushRecent({ tool: step.tool, status: isError ? "error" : "ok", durationMs, at: ts });
 		// The runner validated the call: an error result means it refused it, and only `isError: false` is a report.
-		if (step.phase && message.isError === false) applyPhase(step.phase, true);
+		if (step.waits) waitedFor(step.since, ts);
+		if (step.phase && message.isError === false) applyPhase(step.phase, true, ts);
 	};
 
 	const snapshot = () => {
@@ -403,10 +448,17 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 			if (message === null || typeof message !== "object") return;
 			const at = isCount(ts) ? ts : now();
 			if (isPrior) {
-				consumePrior(message);
+				consumePrior(message, at);
 				touch();
 				return;
 			}
+			if (!carriedOver) {
+				// The first line of a run that goes on. One that slept on a question has that question open still, and its wait ends with
+				// the answer; one whose machine was lost has only a hole there.
+				carriedOver = true;
+				if (working !== null && priorAwaits.size === 0) working.known = false;
+			}
+			if (message.role === "toolResult") answered(message.toolCallId, at);
 			if (message.role === "assistant") {
 				if (replay) return;
 				if (isTurn(message)) turn += 1;
@@ -421,7 +473,7 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 					}
 					const report = phasesEnabled && part.name === REPORT_PROGRESS_TOOL ? phaseArgsOf(part.arguments) : null;
 					if (phasesEnabled && part.name === REPORT_PROGRESS_TOOL && report === null) counts.phaseRefused += 1;
-					open.set(part.id, { tool: displayTool(part.name), bucket: recordToolOf(part.name), since: at, phase: report });
+					open.set(part.id, { tool: displayTool(part.name), bucket: recordToolOf(part.name), since: at, phase: report, ...(part.name === AWAIT_INPUT_TOOL ? { waits: true } : {}) });
 					if (open.size > PROGRESS_OPEN_MAX) {
 						open.delete(open.keys().next().value);
 						counts.evicted += 1;
@@ -471,6 +523,9 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 				// Every step still open is interrupted: the container is gone and its result will never come. A recovered run's
 				// synthetic result for such a call is counted when it arrives (`recoveryMarkOf` in `consume`).
 				const at = now();
+				for (const step of open.values()) if (step.waits) waitedFor(step.since, at);
+				for (const since of priorAwaits.values()) waitedFor(since, at);
+				leaveStep(at);
 				for (const step of open.values()) {
 					interrupted += 1;
 					pushRecent({ tool: step.tool, status: "interrupted", durationMs: null, at });
@@ -508,7 +563,8 @@ export function makeProgress({ jobId: _jobId = null, phasesEnabled = false, skil
 			if (Object.keys(counted).length > 0) out.tools = counted;
 			return out;
 		},
-		skillSteps: () => (declared === null ? facts : { ...facts, reached: [...reached].sort((a, b) => a - b), ...(last === null ? {} : { last }) }),
+		skillSteps: () => (declared === null ? facts : { ...facts, reached: [...reached].sort((a, b) => a - b), ...(last === null ? {} : { last }), ...([...took.values()].some((ms) => ms !== null) ? { took: declared.map((_, i) => took.get(i) ?? null) } : {}) }),
+		lastTook: () => lastTook,
 		stepNotes: () => [...stepNotes].sort(([a], [b]) => a - b).map(([step, text]) => ({ step, note: text })),
 		version: () => version,
 		stats: () => ({ open: open.size, recent: recent.length, phases: phases.length, ...counts }),
@@ -553,8 +609,8 @@ export async function readProgressKey({ redis, jobId, timeoutMs = OP_TIMEOUT_MS 
 /** The steps key's value for one write (issue #1355), or null when the run has none to write. `notes` only where there are any. */
 function serializeSteps(snapshot, declared) {
 	if (declared === null || declared === undefined) return null;
-	const { skillSteps, notes } = declared;
-	return JSON.stringify({ v: STEPS_KEY_VERSION, startedAt: snapshot.startedAt, skillSteps, ...(notes.length > 0 ? { notes } : {}) });
+	const { skillSteps, notes, lastTook = null } = declared;
+	return JSON.stringify({ v: STEPS_KEY_VERSION, startedAt: snapshot.startedAt, skillSteps, ...(lastTook !== null ? { lastTook } : {}), ...(notes.length > 0 ? { notes } : {}) });
 }
 
 /**
@@ -773,7 +829,7 @@ export function makeProgressSink({ redis, jobId, phasesEnabled = false, skillSte
 		now,
 		log,
 		...writerOpts,
-		declared: () => (phasesEnabled && progress.skillSteps() !== null ? { skillSteps: progress.skillSteps(), notes: progress.stepNotes() } : null),
+		declared: () => (phasesEnabled && progress.skillSteps() !== null ? { skillSteps: progress.skillSteps(), notes: progress.stepNotes(), lastTook: progress.lastTook() } : null),
 		onWrite: (snapshot) => {
 			try {
 				commenter?.update(snapshot);

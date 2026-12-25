@@ -650,6 +650,19 @@ You change nothing for these, and they work once every worker runs this release.
 - **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
 - **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
 
+### One audit log for every machine, and more on a run's page (#1382, #1603)
+
+There is no setting, and nothing to move. Settings > Audit log shows what the always-on automations of every machine did, beside what people did
+([the audit log](console.md#the-audit-log)). A run's page says who wrote to it, when pi read it, what it has spent so far and how long a
+step took last time, and every paid preview says what is left of the tightest dollar limit.
+
+- **Each part needs its own upgrade.** A machine's rows need its worker, and until then the audit page names that machine as
+  running an earlier release. What a run has spent so far needs the job image and the worker. Senders and read times need the worker,
+  from the next message on.
+- **A run from before the upgrade** says that these were not recorded.
+- **Always-on automations read more of a pull request** on GitHub and Forgejo: its comments on code too, each with its file and line
+  ([what it reads](residents.md), #1383). The newest 20 count over all comments together.
+
 ### A file an Apply left open to everyone
 
 From 5.7.1 on, a file or a folder the worker made while a person applied a change to a project's folder could now and then be left
@@ -1659,6 +1672,16 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### One audit log, and more on a run's page (#1382, #1603)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `resident:audit:<machine>` and `resident:audit-hosts` (at most 35 days), `run:messages:<run>` (as long as the run is listed), `run:spent:<run>` (8 days) and `run:step-times:<digest>` (35 days) ([backup](backup.md)). Nothing to move. Each is a copy or a display: a lost one costs words on a page. |
+| Valkey `run:inbox:state:<run>` | Two more fields a message: who sent it and when pi read it. An older worker or console leaves them alone. |
+| Valkey `run:steps:<run>`, run records | `lastTook` beside a run's steps, and `skillSteps.took` in its record: how long each step took. Additive, no version. An older reader leaves them out. |
+| Files | UNCHANGED, checked: `PI_LOGS_DIR/residents/audit/` stays the record of what an always-on automation did, and the console's audit chain keeps its rows and its check. |
+| Mixed versions | Safe in any order. An older worker writes none of these, and an older job image does not say what a run has spent: the page says so. |
 
 #### A subscription's limit after a job began to work (#1592)
 

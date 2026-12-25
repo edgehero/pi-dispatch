@@ -30,6 +30,8 @@ test("GitHub: the newest 20 by Link paging, the last page and the one before it 
 	const calls = [];
 	const octokitFor = (token) => ({
 		request: async (route, params) => {
+			// A pull request's comments on code and its reviews stand in lists of their own (#1383, below).
+			if (route.includes("/pulls/")) return { data: [], headers: {} };
 			calls.push({ route, params, token });
 			assert.equal(route, "GET /repos/{owner}/{repo}/issues/{issue_number}/comments");
 			const page = params.page;
@@ -79,7 +81,7 @@ test("Forgejo: Link paging where its answer pages, the whole list where it does 
 		return json(all.slice((page - 1) * 30, page * 30), { link: '<https://fj.test/x?page=3>; rel="last"', "x-total-count": "80" });
 	} });
 	assert.equal((await told.readComments("acme/api", { type: "issue", number: 9 }, "tok")).older, 60);
-	const whole = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn: async () => json(all) });
+	const whole = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn: async (url) => json(url.endsWith("/reviews") ? [] : all) });
 	const wholeRead = await whole.readComments("acme/api", { type: "pull_request", number: 9 }, "tok");
 	assert.deepEqual(wholeRead.comments.map((c) => c.author), range(56, 75).map((n) => `f${n}`));
 	assert.equal(wholeRead.older, 55);
@@ -168,4 +170,107 @@ test("a comment says who wrote it and when it was last changed, where its forge 
 	const ref = { repo: "proj/web", azure: { project: "proj", repository: "web" } };
 	assert.deepEqual(await read(azure, ref, issue), [{ at: at(1), by: "9f-GUID", editedAt: changed }]);
 	assert.deepEqual(await read(azure, ref, { type: "pull_request", number: 8 }), [{ at: at(1), by: "9f-GUID", editedAt: changed }, { at: at(2), editedAt: changed }]);
+});
+
+// Issue #1383: what the live forges answered (github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 on 2026-12-24), cut to the fields that are read.
+
+test("GitHub: a pull request's comments on code and its reviews' words are read with its conversation, the newest 20 of all, in the order they were written (#1383)", async () => {
+	const lists = {
+		issues: range(1, 22).map((n) => ({ user: { login: "ann" }, created_at: at(n), body: `said ${n}` })),
+		comments: [
+			{ user: { login: "rev" }, created_at: at(20), updated_at: at(20), body: "on line 3", path: "src/export.mjs", line: 3, original_line: 3, subject_type: "line" },
+			{ user: { login: "rev" }, created_at: at(20), updated_at: at(20), body: "on a line that went", path: "src/export.mjs", line: null, original_line: 9, subject_type: "line" },
+		],
+		reviews: [{ user: { login: "rev" }, state: "COMMENTED", submitted_at: at(20), body: "Review summary words" }, { user: { login: "rev" }, state: "APPROVED", submitted_at: at(21), body: "" }, { user: { login: "rev" }, state: "PENDING", body: "not said yet" }],
+	};
+	const routes = [];
+	const hostOf = (refuse = {}, link = {}) => makeGitHubHost({ log: () => {}, octokitFor: () => ({ request: async (route, params) => {
+		const list = route.includes("/issues/") ? "issues" : route.endsWith("/reviews") ? "reviews" : "comments";
+		routes.push([route, params.issue_number ?? params.pull_number]);
+		if (refuse[list]) throw Object.assign(new Error("Resource not accessible"), { status: refuse[list] });
+		return { data: lists[list], headers: { link: link[list] } };
+	} }) });
+	const got = await hostOf().readComments("acme/api", { type: "pull_request", number: 4 }, "t");
+	assert.deepEqual(got.comments.slice(-6), [
+		{ author: "ann", at: at(20), body: "said 20" },
+		{ author: "rev", at: at(20), body: "on line 3", on: { file: "src/export.mjs", line: 3 } },
+		{ author: "rev", at: at(20), body: "on a line that went", on: { file: "src/export.mjs", line: null } },
+		{ author: "rev", at: at(20), body: "Review summary words" },
+		{ author: "ann", at: at(21), body: "said 21" },
+		{ author: "ann", at: at(22), body: "said 22" },
+	]);
+	assert.deepEqual([got.comments.length, got.older], [20, 5], "22 said, 2 on code and 1 review with words");
+	assert.deepEqual(routes.map(([, n]) => n), [4, 4, 4]);
+	// A token that may read the conversation alone hands that over, and says that it is not all.
+	for (const status of [403, 404]) {
+		const part = await hostOf({ comments: status, reviews: status }).readComments("acme/api", { type: "pull_request", number: 4 }, "t");
+		assert.deepEqual([part.comments.length, part.comments.some((c) => c.on), part.older], [20, false, null]);
+	}
+	await assert.rejects(hostOf({ comments: 500 }).readComments("acme/api", { type: "pull_request", number: 4 }, "t"), (e) => e.status === 500);
+	await assert.rejects(hostOf({ issues: 403 }).readComments("acme/api", { type: "pull_request", number: 4 }, "t"), (e) => e.status === 403);
+	// A rate limit is a 403 too: the read is tried again later, and never hands over an item without them.
+	const limited = makeGitHubHost({ log: () => {}, octokitFor: () => ({ request: async (route) => {
+		if (route.includes("/issues/")) return { data: lists.issues, headers: {} };
+		throw Object.assign(new Error("API rate limit exceeded"), { status: 403, response: { headers: { "x-ratelimit-remaining": "0" } } });
+	} }) });
+	await assert.rejects(limited.readComments("acme/api", { type: "pull_request", number: 4 }, "t"), (e) => e.status === 403);
+	routes.length = 0;
+	await hostOf().readComments("acme/api", { type: "issue", number: 4 }, "t");
+	assert.equal(routes.length, 1, "an issue has one list");
+});
+
+test("GitLab: a note on code says its file and line, one on a removed line the line it had (#1383)", async () => {
+	const position = { position_type: "text", old_path: "src/export.mjs", new_path: "src/export.mjs", old_line: null, new_line: 9 };
+	const notes = [{ system: false, type: "DiffNote", author: { username: "rev" }, created_at: at(3), body: "code comment on line 9", position }, { system: false, type: "DiffNote", author: { username: "rev" }, created_at: at(2), body: "gone", position: { ...position, new_line: null, old_line: 4 } }, { system: false, type: null, author: { username: "root" }, created_at: at(1), body: "plain" }];
+	const host = makeGitLabHost({ apiUrl: "https://gl.test", fetchFn: async () => json(notes) });
+	assert.deepEqual((await host.readComments(1, { type: "pull_request", number: 1 }, "t")).comments.map((c) => c.on), [undefined, { file: "src/export.mjs", line: 4 }, { file: "src/export.mjs", line: 9 }]);
+});
+
+test("Forgejo: a pull request's comments on code are asked under their reviews, newest first until 20, and every one left out is counted (#1383)", async () => {
+	const root = "/api/v1/repos/acme/api";
+	const serve = (reviews, headers = {}) => {
+		const asked = [];
+		const host = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn: async (url) => {
+			const { pathname } = new URL(url);
+			asked.push(pathname.slice(root.length));
+			if (pathname.endsWith("/issues/2/comments")) return json([{ user: { login: "ann" }, created_at: at(1), body: "said" }], { "x-total-count": "1" });
+			if (pathname.endsWith("/reviews")) return json(reviews, { "x-total-count": String(reviews.length), ...headers });
+			const review = reviews.find((r) => pathname.endsWith(`/reviews/${r.id}/comments`));
+			return json(range(1, review.comments_count).map((n) => ({ user: { login: "rev" }, created_at: review.submitted_at, updated_at: at(999), body: `code ${review.id}.${n}`, path: "src/export.mjs", position: n, original_position: 0 })));
+		} });
+		return { asked, read: () => host.readComments("acme/api", { type: "pull_request", number: 2 }, "t") };
+	};
+	const review = (id, comments_count, body = "", state = "COMMENT") => ({ id, state, user: { login: "rev" }, submitted_at: at(10 + id), body, comments_count });
+	const few = serve([review(1, 2, "Review summary words", "REQUEST_CHANGES"), review(2, 0, "", "APPROVED"), review(3, 1, "mine, not sent", "PENDING")]);
+	assert.deepEqual(await few.read(), { comments: [
+		{ author: "ann", at: at(1), body: "said" },
+		{ author: "rev", at: at(11), body: "Review summary words" },
+		{ author: "rev", at: at(11), body: "code 1.1", on: { file: "src/export.mjs", line: 1 } },
+		{ author: "rev", at: at(11), body: "code 1.2", on: { file: "src/export.mjs", line: 2 } },
+	], older: 0 }, "with no time of a change: a push writes every comment on code again");
+	assert.deepEqual(few.asked, ["/issues/2/comments", "/pulls/2/reviews", "/pulls/2/reviews/1/comments"]);
+	const many = serve(range(1, 60).map((id) => review(id, 3)));
+	const got = await many.read();
+	assert.equal(many.asked.filter((p) => p.endsWith("/comments")).length, 1 + 7, "seven reviews hold the newest 20");
+	assert.deepEqual([got.comments.length, got.comments.at(-1).body, got.older], [20, "code 60.3", 1 + 180 - 20]);
+	// A server's own page size: the newest reviews are on its last pages.
+	const paged = (count, size) => {
+		const pages = [];
+		const host = makeForgejoHost({ apiUrl: "https://fj.test", fetchFn: async (url) => {
+			const { pathname, searchParams } = new URL(url);
+			if (pathname.endsWith("/issues/2/comments")) return json([], { "x-total-count": "0" });
+			const id = Number(/\/reviews\/(\d+)\/comments$/.exec(pathname)?.[1]);
+			if (id) return json([{ user: { login: "rev" }, created_at: at(10 + id), body: `code ${id}`, path: "a.mjs", position: 1 }]);
+			const page = Number(searchParams.get("page") ?? 1);
+			pages.push(page);
+			return json(range(1, count).slice((page - 1) * size, page * size).map((n) => review(n, 1)), { "x-total-count": String(count) });
+		} });
+		return host.readComments("acme/api", { type: "pull_request", number: 2 }, "t").then((r) => ({ ...r, pages: pages.sort() }));
+	};
+	const far = await paged(95, 30);
+	assert.deepEqual([far.pages, far.comments.length, far.comments[0].body, far.comments.at(-1).body, far.older], [[1, 3, 4], 20, "code 76", "code 95", null], "the second page was not read, so how many is not known");
+	const two = await paged(35, 30);
+	assert.deepEqual([two.pages, two.comments.at(-1).body, two.older], [[1, 2], "code 35", 15]);
+	assert.deepEqual((await paged(30, 30)).pages, [1]);
+	assert.deepEqual((await paged(60, 30)).pages, [1, 2]);
 });

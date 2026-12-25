@@ -96,6 +96,7 @@ export const TASK_DRAFT_ACTIONS = [
         target: look === null ? fields.member : fields.project,
         payload: { fields, again, ...(look !== null && { folder: true }) },
         reserve,
+        holds: [{ data: { kind: place.folder === undefined ? place.kind : "local", repo: place.repo, folder: place.folder, provider: fields.provider, model: fields.model, models: [model] }, reserve }],
         summary: [`Let pi draft this task, for up to ${usd(fields.capMicros)}`, ...lines],
         barLines: lines,
         diff: textHtml(fields.words),

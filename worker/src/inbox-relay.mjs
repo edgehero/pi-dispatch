@@ -404,10 +404,14 @@ export function makeInboxRelay({ redis, runId, jobId = runId, inboxDir, targetKe
 			priorAcked = verified instanceof Set ? verified : new Set(verified ?? []);
 			void tick();
 		},
-		/** A verified ack (steer-ack.mjs): mark the message delivered and unlink its file. Never rejects. */
-		async delivered(id) {
+		/**
+		 * A verified ack (steer-ack.mjs): mark the message delivered and unlink its file. Never rejects. `seen: false`
+		 * (issue #1603) is a delivery the exit line named after the run had ended: pi read it at a time nobody saw, so none
+		 * is written beside it.
+		 */
+		async delivered(id, { seen = true } = {}) {
 			// `withdrawn` too: a written message is withdrawn best effort, and a verified ack is proof the agent got it.
-			const m = await inbox.markState({ redis, runId, id, from: ["written", "queued", "withdrawn"], to: "delivered" });
+			const m = await inbox.markState({ redis, runId, id, from: ["written", "queued", "withdrawn"], to: "delivered", ...(seen ? { readAt: now() } : {}) });
 			if (m?.error) fault("mark-delivered", codeOf(m));
 			else if (m?.ok === true) {
 				counts.delivered += 1;

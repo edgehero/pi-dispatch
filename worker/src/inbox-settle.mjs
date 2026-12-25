@@ -3,6 +3,7 @@ import { enqueueLateForgeJob, QUEUE, releaseSemanticWindow } from "./queue.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 import { steerTargetOf } from "./inbox-relay.mjs";
+import { messagesOfInbox, writeRunMessages } from "./run-messages.mjs";
 import * as inboxModule from "./steer-inbox.mjs";
 
 /**
@@ -171,11 +172,18 @@ export function makeLateForge({ redis, queues, comment = async () => {}, log = (
 /**
  * `settleInbox({ redis, job, runId, result, error, log, onLateForge, inbox })` -> `{ delivered, late, withdrawn }` or
  * null (not a steer job, not final, or the close failed). `job` is the BullMQ job (its `data.steer`, its attempts).
+ * With `messagesTtlMs` (issue #1603) who sent each message, when pi read it and how it ended is kept that long beside the
+ * record (run-messages.mjs), since the inbox goes an hour after this; bounded, and its failure changes nothing here.
  */
-export async function settleInbox({ redis, job, runId = runIdOf(job), result = null, error = null, log = () => {}, onLateForge = null, inbox = inboxModule, lateContext = {} } = {}) {
+export async function settleInbox({ redis, job, runId = runIdOf(job), result = null, error = null, log = () => {}, onLateForge = null, inbox = inboxModule, lateContext = {}, messagesTtlMs = null } = {}) {
 	try {
 		if (job?.data?.steer !== true) return null;
-		if (!isFinalOutcome({ job, result, error })) return null;
+		if (!isFinalOutcome({ job, result, error })) {
+			// The run goes on in another container, maybe hours from now, and nothing refreshes its inbox until then. A recovery that
+			// found the run settled elsewhere continues nothing.
+			if ((result ?? error) && result?.reason !== RECOVERY_SUPERSEDED) await inbox.keepInbox?.({ redis, runId });
+			return null;
+		}
 		if (runId === null || runId === undefined || runId === "") return null;
 		const { targetKey } = steerTargetOf(job.data);
 		const closed = await inbox.closeInbox({ redis, runId, targetKey });
@@ -185,6 +193,7 @@ export async function settleInbox({ redis, job, runId = runIdOf(job), result = n
 		}
 		const counts = { delivered: 0, late: 0, withdrawn: 0 };
 		for (const st of Object.values(closed.state ?? {})) if (Object.hasOwn(counts, st)) counts[st] += 1;
+		await writeRunMessages(redis, runId, messagesOfInbox(closed), { ttlMs: messagesTtlMs, log });
 		const lateForge = (closed.entries ?? []).filter((e) => e?.source === "forge" && closed.state?.[e.id] === "late");
 		if (closed.first === true) {
 			try {

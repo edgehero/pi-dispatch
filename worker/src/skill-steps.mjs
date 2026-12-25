@@ -17,6 +17,8 @@ import { isPackageName } from "./package-names.mjs";
  *   steps      `[{ id, name, uses? }]`, 1 to 12, as the file declares them
  *   reported   whether the run was asked to report against them; `why` when it was not (`SKILL_STEPS_WHY`)
  *   reached    the indexes the run reported, ascending, absent when nothing read them; `last` the newest of them
+ *   took       how long each step took, in ms and in the steps' order, null where it is not known (issue #1603): from its report
+ *              to the next step's, without the time a question waited for its answer. Absent when no step was measured
  * or
  *   unreadable `{ line?, fault }`, a word of `STEP_FAULTS`, the line absent for a file that did not open, with `why` beside it
  *              only where the run was not going to report any steps (`progress-off`)
@@ -63,6 +65,16 @@ export function recordedSteps(list) {
 	return out;
 }
 
+/** The longest a step is said to have taken: a job's own ceiling is under it, so past it a time is a clock's fault. */
+export const STEP_TIME_MAX_MS = 7 * 86_400_000;
+
+/** One time per step rebuilt, or null when the list is not that or knows none of them. */
+export function recordedStepTimes(list, steps) {
+	if (!Array.isArray(list) || list.length !== steps) return null;
+	const out = list.map((ms) => (Number.isSafeInteger(ms) && ms >= 0 && ms <= STEP_TIME_MAX_MS ? ms : null));
+	return out.some((ms) => ms !== null) ? out : null;
+}
+
 /** The shape above, REBUILT from what a caller, a record or a key holds, or null when there is nothing to show or it is not the shape. */
 export function recordedSkillSteps(raw) {
 	if (!isObject(raw) || typeof raw.skill !== "string" || !SKILL_NAME_RE.test(raw.skill) || !SKILL_STEPS_SOURCES.includes(raw.source)) return null;
@@ -84,5 +96,6 @@ export function recordedSkillSteps(raw) {
 	if (!Array.isArray(raw.reached)) return { ...at, steps, reported: true };
 	const isStep = (i) => Number.isSafeInteger(i) && i >= 0 && i < steps.length;
 	const reached = [...new Set(raw.reached.slice(0, STEPS_MAX).filter(isStep))].sort((a, b) => a - b);
-	return { ...at, steps, reported: true, reached, ...(isStep(raw.last) && reached.includes(raw.last) ? { last: raw.last } : {}) };
+	const took = recordedStepTimes(raw.took, steps.length)?.map((ms, i) => (reached.includes(i) ? ms : null));
+	return { ...at, steps, reported: true, reached, ...(isStep(raw.last) && reached.includes(raw.last) ? { last: raw.last } : {}), ...(took?.some((ms) => ms !== null) ? { took } : {}) };
 }
