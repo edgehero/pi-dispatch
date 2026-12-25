@@ -26,7 +26,7 @@ export async function checkNetworkBrowser({ browser, docs, origin, openPage, clo
 			ensure(errors.errors.length === 0, `${name}: page error ${JSON.stringify(errors.errors)}`);
 		} catch (e) { result.failures.push(`${name}: ${e.message}`); } finally { if (target) await target.close().catch(() => {}); }
 	};
-	for (const state of ["refused", "long-names", "many", "by-project"]) for (const width of [390, 1280, 1440]) for (const theme of state === "refused" ? ["light", "dark"] : ["light"]) {
+	for (const state of ["refused", "long-names", "many", "by-project"]) for (const width of [390, 1024, 1280, 1440]) for (const theme of state === "refused" ? ["light", "dark"] : ["light"]) {
 		await run(`fits-${state}-${width}-${theme}`, `panels.network-${state}.operator`, async ({ evaluate }) => {
 			const got = await evaluate(`(() => ({page:document.scrollingElement.scrollWidth,wraps:[...document.querySelectorAll('.wnet-rows .wt-wrap')].map(w=>w.scrollWidth-w.clientWidth),cut:[...document.querySelectorAll('.wnet-rows :is(a,button,summary)')].filter(e=>e.getClientRects().length>0).filter(e=>{const r=e.getBoundingClientRect();return r.left<0||r.right>innerWidth;}).length,buttons:document.querySelectorAll('.wnet-acts > *').length}))()`);
 			ensure(got.page <= width, `the page is ${got.page}px wide`);
