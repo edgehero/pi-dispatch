@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "6a44a6788f2ad1f7f080743db328c94b4f957efe7ddfb6c4d0e4bd731c225eb5";
+export const PULSE_CSS_SHA256 = "23570cd9c445827bea4ea7294ad7f5fbf10ec462d56db89c7491b691ec03b533";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2117,9 +2117,9 @@ input.cst-n { width: 76px; }
 .wf-card__h + .lgn-list { margin-top: 0; }
 .lgn-new { display: grid; gap: 10px; margin-bottom: 12px; }
 .wl-open[open]:is(:has(> .lgn-new), .lgn *, .crd-more *)::details-content { justify-self: stretch; }  /* its form has the row's whole width */
-:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
-:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > .lgn-f { width: 100%; margin: 0; }
-:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > :is(p, .lgn-c) { margin: 0; }
+:is(.lgn-new, .lgn .wl-open[open], .crd-more .wl-open[open]) > .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
+:is(.lgn-new, .lgn .wl-open[open], .crd-more .wl-open[open]) > .act > .lgn-f { width: 100%; margin: 0; }
+:is(.lgn-new, .lgn .wl-open[open], .crd-more .wl-open[open]) > .act > :is(p, .lgn-c) { margin: 0; }
 .crd-more .cn-env-form .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; margin-top: 10px; }
 .crd-more .cn-env-form .field { width: 100%; }
 .crd-more .tk__acts { align-items: flex-start; }

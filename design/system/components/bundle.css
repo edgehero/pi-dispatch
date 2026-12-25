@@ -2101,9 +2101,9 @@ input.cst-n { width: 76px; }
 .wf-card__h + .lgn-list { margin-top: 0; }
 .lgn-new { display: grid; gap: 10px; margin-bottom: 12px; }
 .wl-open[open]:is(:has(> .lgn-new), .lgn *, .crd-more *)::details-content { justify-self: stretch; }  /* its form has the row's whole width */
-:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
-:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > .lgn-f { width: 100%; margin: 0; }
-:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > :is(p, .lgn-c) { margin: 0; }
+:is(.lgn-new, .lgn .wl-open[open], .crd-more .wl-open[open]) > .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
+:is(.lgn-new, .lgn .wl-open[open], .crd-more .wl-open[open]) > .act > .lgn-f { width: 100%; margin: 0; }
+:is(.lgn-new, .lgn .wl-open[open], .crd-more .wl-open[open]) > .act > :is(p, .lgn-c) { margin: 0; }
 .crd-more .cn-env-form .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; margin-top: 10px; }
 .crd-more .cn-env-form .field { width: 100%; }
 .crd-more .tk__acts { align-items: flex-start; }
