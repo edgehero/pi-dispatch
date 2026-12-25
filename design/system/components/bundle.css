@@ -2225,7 +2225,7 @@ input.cst-n { width: 76px; }
 .wnet-pick[open] { flex: 1 1 100%; }
 .wnet-menu { display: grid; gap: 2px; width: min(100%, 260px); margin: 6px 0 0; padding: 6px; border-radius: var(--radius-md); background: var(--surface-2); }
 .wnet-menu form { display: grid; }
-.wnet-menu button { display: grid; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
+.wnet-menu button { display: grid; justify-content: stretch; justify-items: start; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
 .wnet-menu button:hover, .wnet-menu button:focus-visible { background: var(--surface-3); }
 .wnet-menu small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wnet-sug, .wnet-steps, .wnet-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
