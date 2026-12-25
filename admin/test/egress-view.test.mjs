@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { readTriggers } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { RECORDED_WORDS, REFUSED_KEEP_MS, makeRefusedRead, recordedOf, refusedCountsOf, refusedFor } from "../src/egress-view.mjs";
+import { everyoneListsOf, listsOf, refusedFloorOf, RECORDED_WORDS, REFUSED_KEEP_MS, makeRefusedRead, recordedOf, refusedCountsOf, refusedFor } from "../src/egress-view.mjs";
 import { hostReasonWords } from "../src/console/host-actions.mjs";
 import { egressNamesOf } from "../src/egress-plans.mjs";
 import { wideningFieldRefusal } from "../src/write-plans.mjs";
@@ -45,6 +45,34 @@ test("a row offers no Allow for a hidden host, another port, or another automati
   const now = { entries: [{ ...ENTRIES[0], run: { ...ENTRIES[0].run, egress: { allow: [".example.com"] } } }] };
   assert.deepEqual([of(row("pkg.example.com"), now).rows[0].listedSince, of(row("pkg.example.com"), now).suggestions.length], [true, 0]);
   for (const egress of [{ allow: ["pkg.example.com"] }, { block: [".example.com"] }]) assert.equal(of(row("pkg.example.com"), { entries: ENTRIES, projects: [{ id: "web", egress }] }).suggestions.length, 0);
+});
+
+test("a row says since when a list has its host, a block before an allow, and for whom an Allow or a Block could still do something (#1416)", () => {
+  const everyone = { allow: [".cdn.example"], block: ["bad.example"] }, projects = [{ id: "web", egress: { allow: ["own.example"], block: [".shut.example"] } }];
+  const entries = [{ ...ENTRIES[0], run: { ...ENTRIES[0].run, egress: { allow: ["mine.example", "a.shut.example"] } } }];
+  const of = (r) => refusedFor("operator", { rows: [r], more: 0, untied: 0, total: 9 }, { entries, projects, everyone }).rows[0];
+  const all = ["automation", "project", "everyone"], shut = ["project", "everyone"];
+  for (const [r, since, allowFor, blockFor] of [
+    [row("new.example"), null, all, shut], [row("a.cdn.example"), "allowed", [], shut], [row("own.example"), "allowed", [], shut], [row("mine.example"), "allowed", [], shut],
+    [row("bad.example"), "blocked", [], []], [row("a.shut.example"), "blocked", [], []],
+    [row("new.example", { reason: "blocked-project" }), null, [], []], [row("new.example", { reason: "port" }), null, [], shut],
+    [row("new.example", { automation: null }), null, shut, shut], [row("new.example", { project: null }), null, ["automation", "everyone"], ["everyone"]], [row("new.example", { project: "gone", automation: { id: "gone" } }), null, ["everyone"], ["everyone"]],
+    [row("[redacted].bad.example", { hidden: true }), null, [], []], [row("10.0.0.7"), null, [], []],
+  ]) { const got = of(r); assert.deepEqual([got.since, got.allowFor, got.blockFor, got.listedSince], [since, allowFor, blockFor, since !== null], `${r.host} ${r.reason}`); }
+  // A file that was not read is not an empty one.
+  for (const over of [{ entries: null }, { projects: null }, { everyone: { allow: null, block: [] } }, { everyone: { allow: [], block: null } }, { everyone: null }]) assert.equal(refusedFor("operator", GOT, { entries: ENTRIES, ...over }).suggestions, null, JSON.stringify(over));
+  assert.deepEqual([refusedFloorOf(GOT), refusedFloorOf({ more: 0, untied: 1 }), refusedFloorOf({ more: 0, untied: 0 })], [{ requests: true, hosts: true }, { requests: false, hosts: true }, { requests: false, hosts: false }]);
+});
+
+test("everyone's lists are this folder's two files, and one that cannot be read is null: no blocklist blocks nothing, no allowlist is not nothing allowed (#1416)", () => {
+  const files = (over) => ({ readFileSync: (path) => { const got = over[path.split("/").at(-1)]; if (typeof got === "string") return got; throw Object.assign(new Error("no"), { code: got?.code ?? "ENOENT" }); } });
+  assert.deepEqual(everyoneListsOf({ dir: "/d", fs: files({ "egress-allowlist.conf": "# a note\napi.example.com\n\n.b.example.com\n", "egress-blocklist.conf": "x.example.com\n" }) }), { allow: ["api.example.com", ".b.example.com"], block: ["x.example.com"] });
+  assert.deepEqual(everyoneListsOf({ dir: "/d", fs: files({}) }), { allow: null, block: [] });
+  assert.deepEqual(everyoneListsOf({ dir: "/d", fs: files({ "egress-allowlist.conf": "a.example.com\n", "egress-blocklist.conf": { code: "EACCES" } }) }), { allow: ["a.example.com"], block: null });
+  for (const dir of [null, "", undefined]) assert.deepEqual(everyoneListsOf({ dir }), { allow: null, block: null });
+  const lists = listsOf({ everyone: { allow: [], block: [] }, projects: null, entries: [{ on: { type: "label" }, run: { flow: "fix", egress: { allow: ["a.example.com", 7] } } }] });
+  assert.equal(lists.projects, null);
+  assert.deepEqual(lists.automations.map(({ pageDigest: _d, ...a }) => a), [{ index: 0, type: "label", flow: "fix", allow: ["a.example.com"] }]);
 });
 
 test("beside a 0 stands whether the proxies record what they refuse, a closed word, from what each machine says of its own", () => {
