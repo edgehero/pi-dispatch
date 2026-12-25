@@ -67,7 +67,7 @@ the draft passes as `cap-refused`. Radius's `pi-decision` models are refused thi
 Radius's server. On a job image that declares `decisionResponseId`, the worker logs each classification's provider id
 (`answer_draft_response`, with `category` and `coverage`), so a paid call can be found in the provider's own records.
 
-Sources are standing answers matching both project and forge-qualified repository, repository files at the
+Sources are standing answers matching both project and forge-qualified repository that are not [held back](knowledge.md#an-answer-that-is-held-back), repository files at the
 prepared default-branch SHA, and earlier replies from admitted authors on that repository’s issues. Citations
 bind the source revision. Arbitrary URLs, external private repositories and the model’s memory are not sources.
 External skills can interpret private persona/project guidance later and propose ordinary bounded platform
@@ -91,7 +91,9 @@ The viewer and agent projections contain no source, classification, rule, standi
 After sending, the optional adoption checkbox prepares a separate standing-answer preview with the exact text
 sent. Confirm that separately. If adoption fails, the queued answer remains queued and the proposal remains
 unsaved. You may also add standing guidance directly. Adoption is audited as `standing-answer-add`; no answer
-body appears in an audit row.
+body appears in an audit row. The files the draft cited become the files the answer rests on, and once one of them changes the answer is held back until
+a person agrees to it again: [what a project knows](knowledge.md) says how, and how jobs can read such answers too. A draft that cites an answer
+held back since is not offered and cannot be sent.
 
 The worker records named passes for absent/oversized sources, legacy parks lacking an exact question reference,
 choice questions, low confidence, disallowed categories and changed configuration. The private store expires with retention,

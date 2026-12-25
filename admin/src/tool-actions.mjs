@@ -22,6 +22,8 @@ import { makePinsService } from "./pins-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { CHAT_ALWAYS_ASKS, TOOL_ACTIONS } from "./tool-names.mjs";
+import { makeProjectViewsService } from "./project-views.mjs";
+import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { SIZE_IN_LINE_WORDS } from "./trigger-edit-core.mjs";
 
 export { CHAT_ALWAYS_ASKS, TOOL_ACTIONS };
@@ -154,6 +156,8 @@ export function toolWriteResult(result, { action, out } = {}) {
   for (const key of ["done", "count"]) if (Number.isSafeInteger(result?.[key])) value[key] = result[key];
   if (out?.reserve) value.reserve = out.reserve;
   if (action === "envelope-set" && typeof out?.afterDigest === "string") value.digest = out.afterDigest;
+  // Issue #1328: which proposal it is, so the Assistant's answer can carry that one, or say what became of it.
+  if (action === "project-view-propose" && out?.payload?.spec) value.digest = projectViewDigest(out.payload.spec);
   if (Array.isArray(result?.results)) {
     value.results = result.results.map((row) => ({ jobId: typeof row?.jobId === "string" && /^[A-Za-z0-9._:@/-]{1,200}$/.test(row.jobId) ? row.jobId : null, ok: row?.ok === true, ...(row?.partial === true ? { partial: true } : {}) }));
     value.done = value.results.filter((row) => row.ok).length;
@@ -203,7 +207,7 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, mergeGate: injectedMergeGate, asked = null, forPerson = null } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, mergeGate: injectedMergeGate, projectViews: injectedViews, asked = null, forPerson = null } = {}) {
   // Issue #1191: the fleet chat's own writes carry what asked (`asked`, its conversation) and for whom (`for`, the person).
   const who = { ...(asked ? { asked } : {}), ...(forPerson ? { forPerson } : {}) };
   const rowWho = { ...(asked ? { asked } : {}), ...(forPerson ? { for: forPerson } : {}) };
@@ -246,6 +250,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
   let pins = null;
   let roadmapRedis = null;
   let mergeRedis = null;
+  let viewsRedis = null;
   try {
     // This refusal is derived solely from the request and a source-built tool name, before reading any
     // stored configuration. A file planner's later prose has no such provenance and stays local to UI.
@@ -282,7 +287,14 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
       mergeRedis.on("error", () => {});
       mergeGate = makeMergeGateService({ redis: mergeRedis });
     }
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), ...(mergeGate ? { mergeGate } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
+    // Issue #1328: a project's views, on the same terms.
+    let projectViews = injectedViews ?? null;
+    if (projectViews === null && action.needs?.includes("projectViews")) {
+      viewsRedis = makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 });
+      viewsRedis.on("error", () => {});
+      projectViews = makeProjectViewsService({ redis: viewsRedis, logsDir: paths.logsDir, fs: files, now });
+    }
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), ...(mergeGate ? { mergeGate } : {}), ...(projectViews ? { projectViews } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {
@@ -358,5 +370,6 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     if (!injectedPins) pins?.dispose?.();
     roadmapRedis?.disconnect?.();
     mergeRedis?.disconnect?.();
+    viewsRedis?.disconnect?.();
   }
 }

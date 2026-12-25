@@ -12,7 +12,7 @@ import { triggerSizeShown, flowSizesShown } from "../src/trigger-size-shown.mjs"
 import { readSizeSuggestions, waitingSizeOf } from "../src/read-model.mjs";
 import { planTriggerAdd, planTriggerEdit } from "../src/write-plans.mjs";
 import { budgetShortText } from "../src/console/wait-words.mjs";
-import { projectSizing } from "../src/console/panels/project.mjs";
+import { projectSizing } from "../src/console/panels/project-size.mjs";
 import { projectViewForAgent } from "../src/project-view.mjs";
 import { projectSizing as readSizing } from "../src/insights-assembly.mjs";
 import { normSizing, sizingSectionHtml } from "../src/insights-html.mjs";
@@ -123,6 +123,13 @@ test("a project's suggestions come per flow: a trigger's size leaves the project
   assert.equal(review.sized, true);
   assert.ok(review.memory.suggested < 10240 && review.memory.suggested >= 3000);
   assert.match(review.call, /^dispatch_trigger_edit \{"index":1,"memory":"\d+[gm]"/);
+  // Every trigger that sets a size, a command's and one that is off among them, which no flow holds (issue #1363).
+  const command = { ...label("build"), run: { kind: "github", command: "make image", memory: "12g" } }, off = { ...label("build"), off: true, run: { kind: "github", flow: "build", cpus: 2 } };
+  assert.deepEqual(read([...triggers, command, off]).sizedBy, [
+    { index: 1, flow: "review", memMiB: 10240, cpuCenti: null, idle: false }, { index: 2, flow: null, memMiB: 12288, cpuCenti: null, idle: false }, { index: 3, flow: "build", memMiB: null, cpuCenti: 200, idle: true },
+  ]);
+  assert.deepEqual(read(triggers.slice(0, 1)).sizedBy, []);
+  assert.deepEqual(readSizeSuggestions({ ...deployed([command], records), projectIds: ["elsewhere"], limits: LIMITS, nowMs: NOW, projects: [{ id: "elsewhere", members: ["gitlab:x/y"] }] }).projects.elsewhere.sizedBy, [], "another project's is not its");
   // Two triggers run it: no one call does it, and the words say which to change.
   const two = read([...triggers, { on: { type: "comment", phrase: "@pi review" }, run: { kind: "github", flow: "review", memory: "10g" } }]).flows.find((f) => f.flow === "review");
   assert.equal(two.call, null);

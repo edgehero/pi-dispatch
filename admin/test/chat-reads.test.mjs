@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { CHAT_RECORD_MAX_BYTES, CHAT_MESSAGE_MAX_BYTES } from "../../image/runner/src/fleet-chat.mjs";
 import { REQUEST_TIMEOUT_MS, RESPONSE_MAX_BYTES } from "@edgehero/pi-dispatch/console-client";
@@ -7,6 +9,9 @@ import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dis
 import { loadPageData, renderPage, PAGES, pageOfPath, parsePageQuery } from "../src/console/pages.mjs";
 import { createFleetReader, normalizeTriggerForDisplay, readParkedRuns } from "../src/read-model.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
+import { nextHealthState } from "@edgehero/pi-dispatch/health-state";
+import { makeHealthReads } from "../src/health-view.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { ageText } from "../src/console/panels/common.mjs";
 import { CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, holdsOutsideText, makeChatService } from "../src/chat-service.mjs";
 import { sharedProjectReads } from "../src/project-view.mjs";
@@ -339,7 +344,9 @@ test("dispatch_projects: the Projects page's rows (members, parked, in line) and
   const answer = await projectsForChat({}, fixture(), { role: "viewer" });
   const text = await pageText("/projects", "viewer");
   assert.deepEqual(answer.projects.map((p) => [p.id, p.members.length, p.parked, p.inLine]), [["web", 1, 1, 1], ["api", 2, 1, 0]]);
-  for (const p of answer.projects) assert.match(text, new RegExp(`${p.id} \\(/projects/${p.id}\\) \\| [^|]+ \\| ${p.members.length} members? \\| ${p.parked} \\| ${p.inLine}`), p.id);
+  // `parked` is the project's parked runs; the page's card counts everything that needs a person there (#1363), web's roadmap request with them.
+  const roadmaps = { web: 1, api: 0 };
+  for (const p of answer.projects) assert.match(text, new RegExp(`${p.id} \\(/projects/${p.id}\\) [^]*?${p.parked + roadmaps[p.id]} requests? waits? for a person, ${p.inLine} jobs? in line\\.`), p.id);
   assert.equal(answer.projects[0].name, "Web app");
   assert.deepEqual(answer.projects[0].spend, { window: "month", usedMicros: 1_500_000, settledMicros: 1_000_000, heldMicros: 500_000, shareMicros: 4_000_000, incomplete: false });
   assert.deepEqual(answer.projects[0].now, ["github:acme/web#12"]);
@@ -509,6 +516,27 @@ test("dispatch_automation's watch section: each source, rule and finding the vie
   assert.equal(JSON.stringify(viewer).includes("private sample") || JSON.stringify(viewer).includes("secretHeader"), false);
   const agent = await automationForChat({ section: "watch" }, d, { role: "agent" });
   assert.deepEqual([agent.rules, agent.sources], [[], []]);
+});
+
+test("dispatch_automation's watch section: the health targets with their states for every role, never a probe's path, and a store that did not answer said so (issue #1316)", async () => {
+  const d = fixture();
+  d.pageDeps.watch = { listRules: async () => [], listFindings: async () => [], listSources: async () => [] };
+  const path = join(tempDir("pd-1316-chat-"), "triggers.json");
+  const targets = [{ id: "sec", measure: "open-items", repo: "github:acme/web", label: "security", max: 0 }, { id: "cov", measure: "probe", probe: "coverage", min: 85 }];
+  writeFileSync(path, JSON.stringify({ version: 24, watchSources: { "web-health": { project: "web", health: { intervalMinutes: 30, targets } } }, triggers: [] }));
+  const states = Object.fromEntries([[targets[0], { value: 3 }], [targets[1], { unknown: "probe-timeout" }]].map(([target, measured]) => [target.id, JSON.stringify(nextHealthState(null, target, measured, { now: NOW, intervalMinutes: 30 }))]));
+  const redis = { hgetall: async (key) => (key === "health:state:web-health" ? states : {}), get: async () => null, lrange: async () => [] };
+  const reads = makeHealthReads({ redis, triggersPath: path, env: () => ({ PI_HEALTH_PROBES: "coverage:/private/place/coverage" }), hosts: () => [{ name: "mini1", caps: ["h:coverage"] }], now: () => NOW });
+  d.fleet = { ...d.fleet, health: (options) => reads.read(options) };
+  assert.match(JSON.stringify(await reads.read({ role: "operator" })), /private/, "the reader does hand an operator's page the path");
+  for (const role of ["operator", "viewer", "agent"]) {
+    const { health } = await automationForChat({ section: "watch" }, d, { role });
+    assert.deepEqual(health.sources[0].targets.map((t) => [t.id, t.state, t.value, t.unknown?.reason ?? null]), [["sec", "off", 3, null], ["cov", "unknown", null, "probe-timeout"]], role);
+    assert.deepEqual([health.sources[0].counts, health.probes], [{ met: 0, off: 1, unknown: 1 }, [{ name: "coverage", hosts: ["mini1"] }]]);
+    assert.doesNotMatch(JSON.stringify(health), /private|probePath/, `${role}: a model reads no path`);
+  }
+  redis.hgetall = async () => { throw new Error("no answer"); };
+  assert.deepEqual((await automationForChat({ section: "watch" }, d, { role: "viewer" })).health, { unread: "store-unreadable" });
 });
 
 test("dispatch_page refuses a page the role does not open before the page's own read is made", async () => {
@@ -779,5 +807,6 @@ test("issue #1356: the Assistant's page read follows the overview's old timeline
   const pages = await import("../src/console/pages.mjs");
   assert.deepEqual(chatPageOf("/?rows=host&zoom=3h", pages), { name: "timeline", query: { rows: "host", zoom: "3h", project: null }, path: "/timeline?rows=host&zoom=3h" });
   assert.equal(chatPageOf("/", pages).name, "overview", "the overview without it is the overview");
+  assert.deepEqual(chatPageOf("/projects/web?view=lag", pages), { name: "project-views", query: { id: "web", view: "lag" }, path: "/projects/web/views?view=lag" }, "issue #1328: and a project's view is on its Views page");
   assert.match(chatPageOf("/?rows=queue", pages).refusal, /rows must be one of/, "a refused value is the Timeline page's refusal");
 });

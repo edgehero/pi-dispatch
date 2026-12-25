@@ -1,9 +1,13 @@
+import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
+import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
+import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
 import { recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
 import { basename } from "node:path";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
 import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { HEALTH_PROBE_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { LIFECYCLE_TRIGGER_ID_RE, RECEIVER_DROP_OTHER, RECEIVER_DROP_REASONS } from "@edgehero/pi-dispatch/lifecycle-feed";
 import { MEMORY_REASONS, CPU_REASONS } from "@edgehero/pi-dispatch/size-suggest";
 import { NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE } from "./newer-release.mjs";
@@ -11,7 +15,10 @@ import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
 import { agentDispatchers, agentWorkflowsStopped } from "./dispatchers-view.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
+import { PROJECT_VIEW_AUTHORS } from "@edgehero/pi-dispatch/project-view-store";
+import { judgeProjectView, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
 import { agentWork } from "./work-view.mjs";
+import { agentProjectHealth, agentProjectNetwork } from "./project-agent.mjs";
 import { RECORDED_WORDS } from "./egress-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
@@ -23,6 +30,8 @@ import { isTodo, TODO_HOLD_KINDS, TODO_OUTCOMES } from "@edgehero/pi-dispatch/qu
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { GRAPH_FLAGS } from "./graph-model.mjs";
 import { agentCouncil, councilStateOf } from "./council-view.mjs";
+import { councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "./project-facts.mjs";
+import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_DELIVERIES } from "@edgehero/pi-dispatch/outcome-record";
 // These are source enums, not a grammar claiming that arbitrary single-word prose is safe.
 // Issue #1136: a job lifecycle feed line's drop reasons, the receiver's closed list and its word for any other.
 const REASON_TOKENS = new Set([...Object.keys(REASONS), ...Object.keys(SESSION_REASON_TEXT), ...Object.keys(PLAN_REASON_TEXT), ...Object.keys(DEFER_WHYS), ...MEMORY_REASONS, ...CPU_REASONS, ...RECEIVER_DROP_REASONS, RECEIVER_DROP_OTHER]);
@@ -137,6 +146,8 @@ function agentRoadmapOf(r) {
   const waitsFor = Object.fromEntries(Object.entries(r.waitsFor ?? {}).filter(([k, v]) => ref(k) && typeof v?.who === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v?.since ?? "")).slice(0, 500).map(([k, v]) => [k, { who: ["owner", "person"].includes(v.who) ? v.who : "other", since: v.since }]));
   return { version: count(r.version), project: typeof r.project === "string" && ID.test(r.project) ? r.project : null, lanes: { now: refs(r.lanes?.now), next: refs(r.lanes?.next), later: refs(r.lanes?.later), notPlanned: (Array.isArray(r.lanes?.notPlanned) ? r.lanes.notPlanned : []).map((e) => ref(e?.ref)).filter(Boolean).map((x) => ({ ref: x })) }, why: {}, forecast, dependsOn, ...(Object.keys(waitsFor).length > 0 && { waitsFor }) };
 }
+/** Who put each item of Now there, as a closed word each (issue #1363): which of them drive may start. */
+const agentPlaced = (placed) => Object.fromEntries(Object.entries(placed).filter(([k, by]) => ref(k) && ROADMAP_PLACERS.includes(by)).slice(0, 500));
 const agentChange = (c) => ({ ref: ref(c?.ref), from: lane(c?.from), to: lane(c?.to), kind: word(ROADMAP_KINDS, c?.kind), outcome: word(ROADMAP_OUTCOMES, c?.outcome) });
 
 /**
@@ -147,9 +158,9 @@ const agentChange = (c) => ({ ref: ref(c?.ref), from: lane(c?.from), to: lane(c?
 export function agentRoadmap(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   if (value.unreadable) return { unreadable: AGENT_UNREAD_WORD };
-  const current = value.current?.corrupt ? { corrupt: true } : value.current ? { id: HEX16.test(value.current.id ?? "") ? value.current.id : null, at: time(value.current.at), roadmap: agentRoadmapOf(value.current.roadmap) } : null;
+  const current = value.current?.corrupt ? { corrupt: true } : value.current ? { id: HEX16.test(value.current.id ?? "") ? value.current.id : null, at: time(value.current.at), roadmap: agentRoadmapOf(value.current.roadmap), ...(value.current.placed && typeof value.current.placed === "object" && { placed: agentPlaced(value.current.placed) }) } : null;
   const p = value.proposal;
-  const proposal = p?.corrupt ? { corrupt: true } : p ? { basis: HEX16.test(p.basis ?? "") ? p.basis : null, at: time(p.at), roadmap: agentRoadmapOf(p.roadmap), ...(typeof p.goalsProposal === "string" && { goalsProposal: "" }), changes: (Array.isArray(p.changes) ? p.changes : []).slice(0, 200).map(agentChange), requests: (Array.isArray(p.requests) ? p.requests : []).slice(0, 200).map((r) => (r?.kind === "goals" ? { kind: "goals", text: "" } : { kind: word(ROADMAP_KINDS, r?.kind), ref: ref(r?.ref), from: lane(r?.from), to: lane(r?.to) })) } : null;
+  const proposal = p?.corrupt ? { corrupt: true } : p ? { basis: HEX16.test(p.basis ?? "") ? p.basis : null, at: time(p.at), roadmap: agentRoadmapOf(p.roadmap), ...(typeof p.goalsProposal === "string" && { goalsProposal: "" }), changes: (Array.isArray(p.changes) ? p.changes : []).slice(0, 200).map(agentChange), requests: (Array.isArray(p.requests) ? p.requests : []).slice(0, 200).map((r) => (r?.kind === "goals" ? { kind: "goals", text: "" } : { kind: word(ROADMAP_KINDS, r?.kind), ref: ref(r?.ref), from: lane(r?.from), to: lane(r?.to), ...(["now-full", "in-work", "work-unread"].includes(r?.because) && { because: r.because }) })) } : null;
   const pins = Object.fromEntries(Object.entries(value.pins ?? {}).filter(([k, l]) => ref(k) && lane(l)).slice(0, 500));
   const l = value.last;
   const last = l?.corrupt ? { corrupt: true } : l ? { at: time(l.at), outcome: word(new Set(["applied", "proposed", "refused"]), l.outcome), reason: agentReasonToken(l.reason), keptAt: time(l.keptAt), ...(l.mirror ? { mirror: { ref: ref(l.mirror.ref), outcome: ROADMAP_MIRROR_OUTCOMES.includes(l.mirror.outcome) ? l.mirror.outcome : null } } : {}) } : null;
@@ -160,7 +171,7 @@ export function agentRoadmap(value) {
     done: (Array.isArray(f.done) ? f.done : []).slice(0, 50).filter((d) => ref(d?.ref)).map((d) => ({ ref: d.ref, member: typeof d.member === "string" && /^(github|gitlab|forgejo|azure):/.test(d.member) ? d.member : null, kind: d.kind === "pr" ? "pr" : "issue", reason: word(new Set(["completed", "merged", "not-planned", "closed"]), d.reason), closedAt: count(d.closedAt), createdAt: count(d.createdAt), entered: count(d.entered) })) } : null;
   const d = value.drive;
   const drive = d && typeof d === "object" ? {
-    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "waits-for-blockers", "waits-for-machine", "no-trigger", "queue-unread"]), row?.reason) })),
+    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "not-placed-by-a-person", "waits-for-blockers", "waits-for-machine", "no-trigger", "queue-unread"]), row?.reason) })),
     compared: (Array.isArray(d.compared) ? d.compared : []).slice(0, 20).map((row) => ({ at: time(row?.at), started: ref(row?.started), would: ref(row?.would), same: row?.same === true })),
   } : null;
   return { current, proposal, pins, last, log, facts, ...(drive && { drive }) };
@@ -215,7 +226,7 @@ export function agentListBoard(value) {
 /** Issue #1254: a project's roadmap settings as an agent reads them: the mode and the limits, never the goals. */
 export function agentRoadmapSettings(r) {
   if (r === null || typeof r !== "object" || Array.isArray(r)) return undefined;
-  return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ["reorder", "next-later", "add-later"].includes(k)) : [] };
+  return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ROADMAP_SETTING_ALONE.includes(k)) : [] };
 }
 
 /**
@@ -307,6 +318,72 @@ export function agentStarters(v) {
 }
 
 /**
+ * Issue #1328: what a project's own views were drawn from (`readProjectViews`), each source as an agent reads it on its own page:
+ * runs by the record rules below, the roadmap by `agentRoadmap`, spend as ids and amounts, each found by the filter an agent's copy of the view has (`shownKey`).
+ * No title, and no always-on automation's page.
+ */
+export function agentViewReads(reads) {
+  if (reads === null || typeof reads !== "object") return undefined;
+  const state = (s) => (["read", "partial", "unread"].includes(s) ? s : "unread");
+  const token = (v) => (typeof v === "string" && /^[A-Za-z0-9._:/@~+-]{1,300}$/.test(v) ? v : null);
+  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true });
+  const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
+  return {
+    ...(reads.names !== undefined && { names: viewNames(reads.names) }),
+    ...(reads.lanes === true && { lanes: true }),
+    ...(reads.runs && { runs: { records: agentReadProjection(reads.runs.records, "records") ?? [], state: state(reads.runs.state), cut: reads.runs.cut === true } }),
+    ...(reads.roadmap !== undefined && { roadmap: agentRoadmap(reads.roadmap) ?? null }),
+    ...(reads.outcomes && { outcomes: agentOutcomeRows(reads.outcomes) }),
+    ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.shownKey ?? null, shownKey: s.shownKey ?? null, state: state(s.state), newer: count(s.newer) ?? 0, rows: s.rows.map(row), total: s.total ? figure(s.total) : null, unnamed: count(s.unnamed) ?? 0, met: viewNames(s.met) })) }),
+  };
+}
+
+/**
+ * Issue #1308: what became of a project's runs, rebuilt from ids, closed words and times; who merged is not among them (`outcomeRowsOf`). By
+ * Outcomes' own rule (`outcomesView`) an agent reads no repository, task or pull request of it, and each row says so (`leftOut`).
+ */
+function agentOutcomeRows(value) {
+  const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
+  const of = (words, v) => (words.includes(v) ? v : "unknown");
+  const at = (v) => (Number.isSafeInteger(v) ? v : null);
+  return {
+    state: ["read", "partial", "unread", "off", "not-started"].includes(value.state) ? value.state : "unread",
+    cutFromMs: at(value.cutFromMs),
+    rows: (Array.isArray(value.rows) ? value.rows : []).slice(0, 5000).map((r) => ({
+      runId: id(r?.runId), leftOut: true, target: null, repository: null, pull: null, flow: id(r?.flow), trigger: id(r?.trigger), model: id(r?.model),
+      change: of(OUTCOME_CHANGES, r?.change), delivery: of(OUTCOME_DELIVERIES, r?.delivery), after: r?.after === null ? null : of(OUTCOME_AFTERS, r?.after), firstPass: typeof r?.firstPass === "boolean" ? r.firstPass : null,
+      endedAt: at(r?.endedAt), mergedAt: at(r?.mergedAt),
+    })).filter((r) => r.runId !== null),
+  };
+}
+
+/** Names by field, `{ field: [values] }`, as `loadProjectViews` found them among what the project has; a run's reason only where an agent reads it of the run too. */
+const viewNames = (names) => Object.fromEntries(Object.entries(names !== null && typeof names === "object" && !Array.isArray(names) ? names : {}).filter(([field]) => /^[A-Za-z]{1,20}$/.test(field)).map(([field, list]) => [field, (Array.isArray(list) ? list : []).filter((v) => typeof v === "string" && v.length <= 200 && (field !== "reason" || agentReasonToken(v) === v))]));
+
+/**
+ * And the views themselves: ids, the spec without its author's words, who made each by kind and id, times, a commit and digests. Never
+ * a title or a column's label, nor a person's or a committer's name; and a name a view filters by only where the project has it (`names`, the
+ * load's own finding), since a filter is one more place its author writes in. A view or a proposal this release cannot read is still one: it stands with no spec.
+ */
+export function agentProjectViews(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value.unread === true) return { unread: true };
+  const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
+  const by = (b) => (PROJECT_VIEW_AUTHORS.includes(b?.kind) ? { kind: b.kind, name: ["job", "resident", "repository"].includes(b.kind) ? id(b.name) : null } : null);
+  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true) : null; };
+  const names = viewNames(value.names);
+  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}) });
+  const more = (n) => count(n) ?? 0;
+  const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null || v.key) : []);
+  const f = value.files;
+  return {
+    views: list(value.views), moreViews: more(value.moreViews), moreProposals: more(value.moreProposals), names, covered: (Array.isArray(value.covered) ? value.covered : []).map(id).filter((v) => v !== null), default: id(value.default), missingDefault: id(value.missingDefault), proposals: value.proposals === null ? null : list(value.proposals),
+    ...(value.wrong ? { wrong: value.wrong === "newer" ? "newer" : "corrupt" } : {}), repository: id(value.repository),
+    files: f === null || typeof f !== "object" ? null : { state: word(new Set(["read", "over", "empty", "unread"]), f.state), commit: id(f.commit), at: time(f.at), committedAt: time(f.committedAt), author: null, why: id(f.why), lastTry: f.lastTry ? { at: time(f.lastTry.at), why: id(f.lastTry.why) } : null, refused: (Array.isArray(f.refused) ? f.refused : []).slice(0, 24).map((r) => ({ file: id(r?.file), why: id(r?.why) })), more: count(f.more) ?? 0, views: [] },
+  };
+}
+
+/**
  * Issue #1359: the map's graph model (`buildGraphModel`) as an agent reads it. The rules below keep its nodes, edges and
  * counters, and dropped both fields of every warning (`flags`, `{ nodeId, flag, detail }`, under keys they do not know) and
  * the sentence of a triggers file that does not load: an agent's map then drew no warning, a skill that could not be read as
@@ -357,8 +434,17 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
+  // Issue #1363: a project's goal: its day, never its name, which is a person's words. (A goal's plan on New task, which goes by this
+  // key too, holds no such pair.)
+  if (key === "goal" && value !== null && typeof value === "object" && !Array.isArray(value) && "name" in value && "date" in value) return dayNumberOf(value.date) === null ? undefined : { date: value.date };
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
+  // Issue #1363: and each project's on the Projects list and the Timeline (`roadmaps.rows[].read`). By the rules below its lanes came out
+  // null and its links empty, so an agent read that nothing is blocked.
+  if (key === "read" && value !== null && typeof value === "object" && !Array.isArray(value) && "current" in value && "facts" in value) return agentRoadmap(value);
+  // Issue #1363: the machines whose release keeps no list of the approvals asked there, as how many: with the list empty, an agent read
+  // that nothing needs a person.
+  if (key === "olderWorkers") return (Array.isArray(value) ? value : []).slice(0, 5000).map(() => null);
   // Issue #1416: a project's or an automation's egress lists, as counts: which hosts a person opened or shut is no agent's to read.
   if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
   // Issue #1416: the Network page's read and a run's refused hosts, no part of which but its counts leaves for an agent.
@@ -366,6 +452,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "refusals" && Number.isSafeInteger(value?.count)) return { count: value.count };
   // And what the proxies refused, numbers alone whatever the block carries.
   if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", recorded: RECORDED_WORDS.includes(value.recorded) ? value.recorded : "unknown", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
+  // Issue #1363: a project's health targets and its network, as its Settings read them, rebuilt (project-agent.mjs).
+  if (key === "projectHealth") return agentProjectHealth(value);
+  if (key === "projectNetwork") return agentProjectNetwork(value);
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's
   // words and the request's counts (in `/api/state`, whose rows name no council, its words alone); a project's council settings (`mode`), rebuilt field by field, so its notes reach no agent;
   // and the council a run was, its id alone.
@@ -373,6 +462,19 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
     return "outcomes" in value ? ("id" in value ? agentCouncil(value) : councilStateOf(value) ?? undefined) : "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
   }
+  // Issue #1328: a project's own views and what they are drawn from.
+  if (key === "projectViews") return agentProjectViews(value);
+  if (key === "viewReads") return agentViewReads(value);
+  // Issue #1363: what the Projects list and a project's Overview read beside the snapshot, each rebuilt by the function that made it, so an
+  // agent's copy has the numbers, the ids and the closed words, and of what waits to be adopted into a project's knowledge how many.
+  if (key === "projectsDelivered") return deliveredFacts(value);
+  if (key === "projectSplit") return splitFacts(value);
+  if (key === "healthByProject") return healthFacts(value);
+  // Issue #1316: of what a machine's row says it can do, the names of its health probes, which every reader has. The rest stays out, as before.
+  if (key === "caps" && Array.isArray(value)) return value.filter((cap) => typeof cap === "string" && cap.startsWith("h:") && HEALTH_PROBE_RE.test(cap.slice(2)));
+  if (key === "projectKnowledge") return knowledgeFacts(value);
+  if (key === "councilTallies") return councilFacts(value);
+  if (key === "projectStarts") return value === null || typeof value !== "object" ? null : { here: (Array.isArray(value.here) ? value.here : []).filter(Number.isSafeInteger), anywhere: (Array.isArray(value.anywhere) ? value.anywhere : []).filter(Number.isSafeInteger), roadmap: Number.isSafeInteger(value.roadmap) ? value.roadmap : null };
   // Issue #1242: what the council made of each request a roadmap waits with, in their order, each as an agent reads a council.
   if (key === "roadmapCouncils") return value?.unreachable === true ? { unreachable: true } : { rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).map((record) => agentCouncil(record) ?? null) };
   // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed
@@ -476,6 +578,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (["invalid", "unreachable", "unreadable", "refusal", "refused", "countersUnreachable", "recordsUnreachable", "costsUnreachable", "readInPart"].includes(field) && typeof v === "string") { out[field] = true; continue; }
     const projected = agentReadProjection(v, field, depth + 1);
     if (projected !== undefined) out[field] = projected;
+    // Issue #1363: a reason that is none of the catalog's (a newer worker's token, an older one's free text) stays held back, and its copy
+    // says that there is one: with null alone a page told an agent that the record names no reason, which is false.
+    if (field === "reason" && projected === null && typeof v === "string" && v !== "") out.reasonHeld = true;
   }
   return out;
 }

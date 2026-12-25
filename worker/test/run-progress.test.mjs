@@ -28,7 +28,7 @@ import { makeStatusCommenter } from "../src/status-comment.mjs";
 
 // Issue #644: the progress reducer, fed pi 1.2.0-shaped session entries (pi-agent-core dist/agent-loop.js
 // `createToolResultMessage`: a toolResult carries toolCallId, toolName, isError and, when the tool ran, durationMs).
-// The key writer against a real Valkey is in live-transcript.test.mjs, which owns database 14.
+// The key writer against a real Valkey is in live-transcript.test.mjs, on database 14.
 
 const T0 = Date.parse("2026-10-16T10:00:00.000Z");
 const clock = (start = T0) => {

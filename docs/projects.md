@@ -47,6 +47,13 @@ and the worker logs `projects_reload_invalid`.
   its `mode` is `decide`. Change it on the project's
   Settings in the console ([how](council.md#change-it-in-the-console)); an edit of the project's name or members keeps its settings as they are.
   Other `members` make it [another council](council.md#let-it-decide), though: its record starts again, and one that decided is back in `shadow`.
+- `goal`: optional, what the project works towards and by when: `{ "name": "Billing launch", "date": "2027-01-15" }`. Both are
+  required. `name` is one line of 1 to 120 characters, `date` a real day from 2000 to 2099 as `YYYY-MM-DD`. Projects whose goals have the same name
+  share it. The file then needs `"version": 5`. Set it on the project's Roadmap tab in the console
+  ([a goal and its day](roadmaps.md#a-goal-and-its-day)); the tools below keep it and cannot change it. The name never
+  appears in a run record or a log line, and a viewer of the console does not see it.
+- `roadmap`: optional, how a flow keeps the project's roadmap ([roadmaps](roadmaps.md#turn-it-on)). The file then needs
+  `"version": 2`, or 5 where its `alone` holds `into-now`, `out-of-now` or `drop`.
 - `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members
@@ -102,16 +109,23 @@ never moved into a project.
 Only a run is grouped. A webhook trigger fires for whichever repo delivers, so the trigger itself belongs to no
 project.
 
+## See how a project is going
+
+The console's [Projects](console.md#the-projects-list) lists every project with its goal, its open tasks, what it merged, its
+health and this week's money. A project's own page, its [Overview](console.md#a-projects-overview), has its goal and board,
+what starts work in it, what it delivered, its [views](project-views.md), what waits for a person, its health, what it knows,
+its council and its recent runs. **New project** on the list writes the entry into the projects file for you, after a preview.
+
 ## See the spend
 
-The console's `/projects/<id>/settings` page brings the project's spend/share, held amount, members, run outcomes,
-measured job size, newest runs, allocation, limits, bundle and trigger activity together. A missing envelope has
-no invented share. The size chart distinguishes measured peaks, confirmed OOMs, configured sizes and suggestions;
+The console's `/projects/<id>` page has the project's spend against its share, the amount held and its newest runs.
+Its Settings (`/projects/<id>/settings`) bring its council, health targets, measured job size, what its runs load, the runs and triggers of the
+last 24 hours, members, network, allocation, limits and bundle together. A missing envelope has no invented share. The size chart distinguishes measured peaks, confirmed OOMs, configured sizes and suggestions;
 **Preview this size** uses the existing add/edit scoped-limit action with its actual row and a person's confirm.
 Suggestions remain advisory, and are no longer under Capacity.
 
-The member form says when joining starts counting and how leaving widens spend. It is absent while a bundle
-names the project, with the planner's refusal shown before any press. Unreadable or invalid triggers make bundle
+**Edit**, beside Members, changes the members and the name. The preview says when joining starts counting and how leaving widens spend.
+While a bundle names the project only the name can be changed, with the planner's refusal shown before any press. Unreadable or invalid triggers make bundle
 state unknown, never absent; its fixed source-load explanation keeps parser text and secret references private.
 Delete likewise names its actual blockers
 (scoped limits, bundle, envelope floor), otherwise requires a red confirmed action. Existing records retain their

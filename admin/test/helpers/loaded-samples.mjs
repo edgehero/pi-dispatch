@@ -1,5 +1,5 @@
 /**
- * The sample records of what a run loaded and of the ProjectLoads card (issue #800), built the way the worker builds
+ * The sample records of what a run loaded and a project's runs did (issue #800), built the way the worker builds
  * them. Shared by the goldens and the project page's fixture, which draws the same billing.
  */
 import { NOW } from "../../../launch/fixture-deployment.mjs";
@@ -92,7 +92,7 @@ export const HOST_LOADS = Object.freeze({
 
 const at = (ago) => new Date(NOW - ago).toISOString();
 
-/** The ProjectLoads card's billing: 18 runs on build3, 15 recorded, and 6 on mini2, all recorded. */
+/** billing's runs of the week: 18 runs on build3, 15 recorded, and 6 on mini2, all recorded. */
 export function billingRecords() {
   const build3 = (i) => loadedRecord({ jobId: `gh-b${String(i).padStart(3, "0")}`, target: `acme/billing#${200 + i}`, project: "billing", host: "build3", backend: "podman", startedAt: at((i + 2) * HOUR), endedAt: at((i + 1) * HOUR), loaded: loadedField({ sources: [...STAGED, source("overlay", { names: ["git-guard"], extensions: 1 }), source("repository", { skills: 3 }), source("trigger"), source("other")] }) });
   const mini2 = (i) => loadedRecord({ jobId: `gl-m${String(i).padStart(3, "0")}`, kind: "gitlab", target: `acme/billing-ui!${400 + i}`, project: "billing", host: "mini2", backend: "local", flow: "review", triggerIndex: 3, startedAt: at((i + 2) * HOUR), endedAt: at((i + 1) * HOUR), loaded: loadedField({ flow: { tier: "overlay", package: null } }) });

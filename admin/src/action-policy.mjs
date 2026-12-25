@@ -167,6 +167,15 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "list-move": rule("unattended", "An operator's agent may move a central list's items, Now included, as a person does.", "dispatch_list_move"),
   "list-pin": rule("unattended", "An operator's agent may pin a central list's item as a person does.", "dispatch_list_pin"),
   "list-unpin": rule("unattended", "An operator's agent may take a pin off a central list's item as a person does.", "dispatch_list_unpin"),
+  // Issue #1328: a project's own views. A view shows only what its source's page shows each person, but which ones a project has is a
+  // person's: an agent proposes one, which shows nothing until a person adopts it, and may choose among those that were adopted.
+  "project-view-set": rule("person", "What a project's view shows is a person's to decide; an agent proposes one with dispatch_view_propose."),
+  "project-view-delete": rule("person", "Deleting a view takes a page away that people open; only a person does it, on the project's page."),
+  "project-view-propose": rule("unattended", "A proposed view is a spec beside the others: it shows nothing until a person adopts it, and spends nothing.", "dispatch_view_propose"),
+  "project-view-adopt": rule("person", "A proposed view becomes a project's own only when a person adopts it, on the project's page."),
+  "project-view-dismiss": rule("person", "Only a person dismisses a proposed view, on the project's page."),
+  "project-view-default": rule("unattended", "Every view it may choose was adopted, and it changes how a page opens, never what is on it.", "dispatch_view_default"),
+  "project-view-repository": rule("person", "Whose files count as adopted views is a person's to choose: whoever merges there then adds views."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
@@ -177,6 +186,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
   // Issue #1359: the same file's watch and learning automations as New automation's forms; the Assistant's card only fills them.
   "watch-set": rule("person", "A watch source and its rule admit outside events and start jobs; only a person adds or changes them, on New automation or the rule's Edit tab."),
+  "health-set": rule("person", "A health target makes a worker read a forge or run a script on a machine, and keeps an issue; only a person adds, changes or removes one."),
   "dispatcher-set": rule("person", "A learning automation pays for a decision or a step of each event; only a person adds or changes one, on New automation."),
   // Issue #1309: follow-ups are paid jobs nobody asks for one by one, so whether they start is a person's to say.
   "trigger-follow-up": rule("person", "Follow-ups start paid runs by themselves; only a person sets them, on the automation's page."),
@@ -190,6 +200,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "question-keep": rule("person", "How long a sandbox waits for an answer is a person's to say, on its task."),
   "question-free": rule("person", "Whether a waiting sandbox is closed is a person's to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
+  // Issue #1363: a project's goal, its name and date: what pi's work is measured against, so nothing that does the work sets it.
+  "project-goal": rule("person", "A project's goal and its date are a person's to set, on its Roadmap."),
   "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),
   // Issue #1573: what a goal waits for is decided by a person, whom it binds and whom no council and no job stands in for.
   "decision-answer": rule("person", "Only a person decides what a project's goal waits for, on Home or on its Roadmap; no council, job or tool can."),
@@ -223,6 +235,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // that they will not wait for the votes; an agent may stop the job as any other (`cancel-active`).
   "council-take-over": rule("person", "Only a person takes a request over from its council; no tool can."),
   "standing-answer-add": rule("person", "Only a person adopts standing guidance."),
+  // Issue #1317: what a run proposed stays a proposal until a person adopts it, and an answer whose source changed stays held back
+  // until a person agrees again. Not the fleet chat's card either: its words would be the model's.
+  "knowledge-adopt": rule("person", "Only a person adopts a note a run or a resident proposed; no tool can."),
+  "knowledge-dismiss": rule("person", "Only a person dismisses a note a run or a resident proposed; no tool can."),
+  "knowledge-reconfirm": rule("person", "Only a person agrees again to an answer, or changes one; no tool can."),
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
   "steer": rule("person", "A message into a running agent must come from a person."),
   "steer-withdraw": rule("person", "A person owns the message being withdrawn."),

@@ -41,6 +41,8 @@ import { finishDigest, finishWith } from "@edgehero/pi-dispatch/finish-line";
 import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeProjectViewsService } from "./project-views.mjs";
+import { makeHealthReads, ownProbes } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
 import { makeFolderTaskService } from "./folder-task-view.mjs";
@@ -89,7 +91,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -134,7 +136,7 @@ import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacit
 import { readOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { readCapacityRecords, recordsWholeFrom } from "@edgehero/pi-dispatch/capacity-records";
 import { capacityText, deploymentFacts, onlyHost } from "@edgehero/pi-dispatch/capacity-cli";
-import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
+import { parseCpus, parseMemory, resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { triggerSizeShown } from "./trigger-size-shown.mjs";
 import { projectFlows, sizedTriggers } from "@edgehero/pi-dispatch/trigger-projects";
 import { projectBudgetRow, publishedBudget } from "@edgehero/pi-dispatch/host-budget";
@@ -324,7 +326,7 @@ export const DEPLOYMENT_SCAFFOLD_FILES = Object.freeze([".env", "triggers.json",
  * PI_BACKENDS, PI_BACKEND_FLOOR, PI_EGRESS, PI_EGRESS_PROXY, DOCKER_HOST and PI_DISPATCH_RUN_ROOTS stay this process's
  * own on purpose (`OQ-038`, `INT-DEPLOYMENT-POINTER-CONTRACT`), and so do the panel's own settings (PI_DISPATCH_*).
  */
-export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_CONSOLE_TOKENS_FILE", "PI_GLOBAL_PI_DIR", "PI_SANDBOX_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_ARTIFACTS_DIR", "PI_CAPTURE_JOB_LOGS", "PI_SCHEDULER_STALL_MAX", "PI_CHAIN_DEPTH_MAX", "PI_CHAIN_MAX_PER_JOB", "PI_RUN_MIRROR_MAX_RUNS", "PI_LOG_RETENTION_DAYS", "PI_WORKER_NAME", "PI_CONSOLE_LISTEN", "PI_CONSOLE_BIND_PUBLIC", "PI_SESSIONS_DIR", "PI_SECRET_BUNDLES", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "TMPDIR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_TRIGGERS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_ENVELOPE_FILE", "PI_CONSOLE_TOKENS_FILE", "PI_GLOBAL_PI_DIR", "PI_SANDBOX_DIR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_ARTIFACTS_DIR", "PI_CAPTURE_JOB_LOGS", "PI_SCHEDULER_STALL_MAX", "PI_CHAIN_DEPTH_MAX", "PI_CHAIN_MAX_PER_JOB", "PI_RUN_MIRROR_MAX_RUNS", "PI_LOG_RETENTION_DAYS", "PI_WORKER_NAME", "PI_CONSOLE_LISTEN", "PI_CONSOLE_BIND_PUBLIC", "PI_SESSIONS_DIR", "PI_SECRET_BUNDLES", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_HEALTH_PROBES", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "TMPDIR", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 // The console's address (the insights move to the console): `/dispatch insights` and the `i` key print the spend
 // screen's URL from the PI_CONSOLE_LISTEN the console itself reads from this `.env` (`console/link.mjs`).
 // The session store (issue #647, part 2): `/dispatch chat` forks a finished run from the PI_SESSIONS_DIR the worker
@@ -337,6 +339,8 @@ export const PANEL_SERVICE_KEYS = Object.freeze(["VALKEY_URL", "PI_LOGS_DIR", "P
 // profiles beside the overlay's, and a profile add refuses a name the env already declares (the worker reads a name in
 // both sources as ambiguous). DISPLAY ONLY too, and still not a capability key in OQ-038's sense: the panel never runs
 // the resolver it names.
+// PI_HEALTH_PROBES (issue #1316) under the same limit: an operator reads which script this machine's probe is, and only
+// the worker runs one.
 // The dollar settings (issue #501) are among them: `dispatch_set`'s confirm states a dollar key's effective value, and
 // in a pointer deployment the cap the worker runs under lives in the deployment's `.env`, not in pi's environment.
 // Of those, the paths: a relative one in `.env` is relative to the service's working directory, the deployment folder.
@@ -1444,6 +1448,7 @@ import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { fileCaseOfError } from "./file-case.mjs";
 import { changeShown, readChangesOn } from "./protected-change-view.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
+import { inSlices, turn, whole } from "./in-slices.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
@@ -1893,7 +1898,9 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1240: and its council, whose caps, mandate and notes no write here may drop (`storedCouncil`).
   // Issue #1416: and its egress lists, whose loss would open a blocked host again (`storedEgress`).
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}) }));
+  // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
+  // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs, project-goal-plan.mjs).
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1905,7 +1912,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -3954,7 +3961,16 @@ const SCAN_WINDOW_MAX_DAYS = 92;
  * pi-dispatch wrote comes back cut to its stable core (`shownRecord`, issue #761), as every read here hands one out, and
  * every fold leaves it out by its `v` (`readableRecords`) and says how many.
  */
-export function scanRunRecords({ logsDir, sinceMs, nowMs = Date.now(), fs = nodeFs }) {
+export function scanRunRecords(opts) {
+  return whole(runRecordsWalk(opts));
+}
+
+/** `scanRunRecords`, with the event loop given back between slices (issue #1328, `inSlices`): what a page's load asks for. */
+export function scanRunRecordsInSlices(opts) {
+  return inSlices(runRecordsWalk(opts));
+}
+
+function* runRecordsWalk({ logsDir, sinceMs, nowMs = Date.now(), fs = nodeFs }) {
   const oldestMs = nowMs - SCAN_WINDOW_MAX_DAYS * 24 * 60 * 60 * 1000;
   const cutoffMs = Math.max(Number.isFinite(sinceMs) ? sinceMs : oldestMs, oldestMs);
   let names;
@@ -3967,6 +3983,7 @@ export function scanRunRecords({ logsDir, sinceMs, nowMs = Date.now(), fs = node
 
   const records = [];
   for (const name of names) {
+    yield;
     if (!name.endsWith(".json")) continue;
     const record = readJsonFile(join(logsDir, name), fs);
     if (!record || typeof record !== "object") continue;
@@ -4001,6 +4018,16 @@ export async function scanFleetRunRecords({ redis = null, logsDir, sinceMs, nowM
 }
 
 /**
+ * The triggers of `sized` (`sizedTriggers`) that may run for `project`, `[{ index, flow, memMiB, cpuCenti, idle }]`: `flow` null for one
+ * that runs a command, a dimension null where the trigger leaves it to the project, and `idle` for one that is off or spent, which starts
+ * no job now and whose jobs still in line take its size.
+ */
+const sizedByOf = (sized, project) => sized.filter((t) => t.projects.includes(project)).map(({ index, entry, size, idle }) => ({
+  index, flow: typeof entry.run.flow === "string" ? entry.run.flow : null,
+  memMiB: size.memory === undefined ? null : parseMemory(size.memory), cpuCenti: size.cpus === undefined ? null : parseCpus(size.cpus), idle,
+}));
+
+/**
  * The size suggestions of the given projects (issue #596, phase 3, DES-SIZE-SUGGESTIONS), for the PROJECTS view, the
  * `dispatch_limit_edit` preview and the insights page: per project id, the worker's own `suggestSize` over this host's
  * run records, with the exact call that applies it (`suggestionCall`) and its evidence in words. The records are read
@@ -4019,7 +4046,8 @@ export async function scanFleetRunRecords({ redis = null, logsDir, sinceMs, nowM
  *
  * With `triggersPath` (issue #1610) each project's suggestion also carries `flows`, one per flow a trigger runs for it, with that
  * flow's own call, refusal and words, and a flow whose trigger sets a size leaves the project's verdict and its series. A file that
- * does not load gives none, and `flowsUnread: true`: the project's verdict is then over all of its runs, as doctor's is.
+ * does not load gives none, and `flowsUnread: true`: the project's verdict is then over all of its runs, as doctor's is. `sizedBy` is every
+ * trigger that sets a size and may run for the project, a command's and one that is off among them, which are in no flow (`sizedByOf`).
  */
 export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env = {}, hostBudgets = null, nowMs, withSeries = false, triggersPath = null, projects: projectList = [], fs = nodeFs }) {
   const read = readSizingRecords(logsDir, { nowMs, fs });
@@ -4029,6 +4057,7 @@ export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env
   let entries = null;
   if (triggersPath) readTriggersWithInstructions({ triggersPath, fs, onEntries: (list) => { entries = list; } });
   const flowsUnread = Boolean(triggersPath) && entries === null && readTriggers({ triggersPath, fs })?.missing !== true;
+  const sized = sizedTriggers(entries ?? [], projectList);
   // THE ONE RULE doctor uses too (`sizeRefusal`): the call is withheld exactly when every live host that published an
   // integer budget would refuse the suggested pair for ever; with no such host, admission refuses nothing, so it is offered.
   const worded = (s, share) => {
@@ -4047,7 +4076,7 @@ export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env
     const share = projectBudgetRow(limits, id).hostShare;
     const flows = projectFlows(entries ?? [], projectList, id);
     const { flows: perFlow, ...s } = suggestSize({ project: id, records, current, hosts: Array.isArray(hostBudgets) ? hostBudgets : null, hostShare: share, flows, now: nowMs });
-    projects[id] = { ...worded(s, share), flows: (perFlow ?? []).map((f) => worded(f, share)), ...(flowsUnread ? { flowsUnread: true } : {}), ...(withSeries ? { series: peakSeries({ project: id, records, flows, now: nowMs }) } : {}) };
+    projects[id] = { ...worded(s, share), flows: (perFlow ?? []).map((f) => worded(f, share)), sizedBy: sizedByOf(sized, id), ...(flowsUnread ? { flowsUnread: true } : {}), ...(withSeries ? { series: peakSeries({ project: id, records, flows, now: nowMs }) } : {}) };
   }
   // Issue #761: how many records of the window a newer pi-dispatch wrote, which the worker's reader left out, when any.
   return { projects, skipped: read.skipped, ...(read.newerSkipped > 0 ? { newerSkipped: read.newerSkipped } : {}) };
@@ -4784,7 +4813,7 @@ function displayByKind(entry) {
     ...((typeof run.gateBudgetRaiseUsd === "number" || typeof run.gateBudgetRaiseUsd === "string") && { gateBudgetRaiseUsd: String(run.gateBudgetRaiseUsd) }),
     ...(Array.isArray(on.reviewState) && { reviewState: on.reviewState.filter((v) => typeof v === "string") }),
     ...(Array.isArray(run.waitFor) && { waitFor: run.waitFor.flatMap((v) => typeof v?.after === "string" ? [{ after: v.after }] : typeof v?.profile === "string" ? [{ profile: v.profile }] : []) }),
-    ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
+    ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer", "knowledge", "proposeNotes", "proposeViews"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
     ...(typeof run.provider === "string" && run.provider !== "" && { provider: run.provider }),
     ...(typeof run.model === "string" && run.model !== "" && { model: run.model }),
     ...(isTurnLimit(run.maxTurns) && { maxTurns: run.maxTurns }),
@@ -4885,7 +4914,7 @@ function displayByKind(entry) {
     case "label":
       // Issue #1363: the project whose roadmap's drive starts its runs (`run.roadmapDrive`), as its id; absent on every other record,
       // so a label trigger with none keeps exactly its keys.
-      return { type: "label", any: normalizeSelector(on.any), all: normalizeSelector(on.all), none: normalizeSelector(on.none), flow, command, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, replicas, forge, ...(typeof run.roadmapDrive?.project === "string" && { roadmapDrive: run.roadmapDrive.project }) };
+      return { type: "label", any: normalizeSelector(on.any), all: normalizeSelector(on.all), none: normalizeSelector(on.none), flow, command, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, replicas, forge, ...(typeof run.roadmapDrive?.project === "string" && { roadmapDrive: run.roadmapDrive.project }), ...(typeof run.healthRepair?.project === "string" && { healthRepair: run.healthRepair.project }) };
     case "comment":
       return { type: "comment", phrase: typeof on.phrase === "string" ? on.phrase : null, flow, command, ...modelRef, packages, image, backend, excludeTools, skillsDir, instructions, resume, secrets, secretsProfile, replicas, forge };
     case "pull_request": {
@@ -6085,6 +6114,9 @@ export function createFleetReader(
     // pointer reads the deployment's `.env`. Empty by default, so a test or a caller that passes none sees the
     // overlay's caps alone.
     dollarEnvFn = () => ({}),
+    // Issue #1316: the same, read from the deployment's `.env` at each call, for this machine's own probes. A form sends the others back as
+    // they are, so one drawn from the values of the console's start would drop a probe added since.
+    probeEnvFn = dollarEnvFn,
     // Issue #964: this host's own queue for the kill switch (`deploymentOwnQueues` over the deployment's `.env`, which
     // each surface passes), none by default. Read at each press and each switch read; never the merged env above, whose
     // PI_WORKER_NAME can be this shell's rather than the one the worker service runs.
@@ -6220,7 +6252,7 @@ export function createFleetReader(
       const sources = config.watchSources ?? {};
       // Issue #1359: how each is read where it is pulled (a file, journald or Loki), by its kind alone: the path, the unit and the
       // address stay in the file, as its secret's name does.
-      return Object.entries(sources).slice(0, 256).map(([id, source]) => ({ id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) }));
+      return Object.entries(sources).slice(0, 256).map(([id, source]) => (source?.health ? { id, project: source.project, maxPerDay: source.maxPerDay, health: { everyMinutes: source.health.intervalMinutes, targets: Array.isArray(source.health.targets) ? source.health.targets.length : 0 } } : { id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) })); // A health source (issue #1316) is measured here: no signature, no delivery.
     },
     async listRules() {
     const configured = readTriggers({ triggersPath: paths.triggersPath, fs });
@@ -6943,6 +6975,7 @@ export function createFleetReader(
     if (wide && at >= wide.at && at < wideUntil) return wide;
     if (wideRead !== null) return wideRead;
     const read = (async () => {
+      await localIndex.ready();
       const local = localIndex.records();
       const got = wideOf(at, local, await readMirroredRuns(redis, { limit: WIDE_RUNS, prune: false, timeoutMs: FLEET_READ_TIMEOUT_MS }));
       wideUntil = got.partial === null ? at + DOLLAR_RECORDS_TTL_MS : Math.min(at + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS);
@@ -7247,6 +7280,7 @@ export function createFleetReader(
   };
   /** The projects that keep a roadmap, by id. */
   const roadmapProjectsOf = (projectsView) => (Array.isArray(projectsView?.projects) ? projectsView.projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off" && typeof p.id === "string").map((p) => p.id);
+  const healthReads = makeHealthReads({ redis, triggersPath: paths.triggersPath, env: () => dollarEnvFn(), hosts: () => lastHosts, fs, now: nowFn });
   /**
    * The roadmaps that wait for a person (issue #1357): `{ rows }` of counts (`roadmap-view.mjs` `waitingNow`), `{ rows: [],
    * unreadable }` where Valkey did not answer or the projects file could not be read (which projects keep a roadmap is then
@@ -7362,7 +7396,7 @@ export function createFleetReader(
         const got = await withTimeout(makeWorkStore({ redis }).settledForProject(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      keepForProject: (id, entries, item, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, replaces })),
+      keepForProject: (id, entries, item, replaces, run) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, run, replaces })),
       // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
       keepGoalAnswer: (id, entry, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "goal", replaces })),
       dropForProject: (id, ids) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropForProject(id, ids)),
@@ -7421,6 +7455,12 @@ export function createFleetReader(
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
+    // Issue #1328: a project's own views and a person's changes to them (project-views.mjs).
+    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
+    // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
+    health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
+    // Issue #1316: this machine's own probes with their paths, for its page and an operator alone. No other machine's paths are read.
+    healthProbes: () => { const env = probeEnvFn() ?? {}; return { host: doctorSelfName(env), ...ownProbes(env) }; },
     // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.
     councilRecord: (project, council, options = {}) => withTimeout(councilReads.settingsOf(project, council, options), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true })),
     // Issue #1358: what a person asked for through New task, and what became of it (new-task-view.mjs).
@@ -10376,33 +10416,43 @@ export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.
  * is an empty history). At most `max` records are kept, the mirror's own cap (`RUNS_INDEX_MAX` by default; the fleet
  * reader passes the deployment's PI_RUN_MIRROR_MAX_RUNS), so the index costs what the fleet view already does; `capped`
  * says older ones exist on disk that no page reaches.
+ *
+ * `ready()` (issue #1328) makes the same read ahead of `records()` in slices, shared by everyone who asks while it runs, so
+ * thousands of files do not hold the console. A caller that cannot wait asks `records()` alone and reads at once.
  */
 export function makeLocalRunIndex({ logsDir, fs = nodeFs, now = () => Date.now(), ttlMs = DOLLAR_RECORDS_TTL_MS, max = RUNS_INDEX_MAX } = {}) {
   let cache = null;
+  let reading = null;
+  const fresh = (at) => cache !== null && at >= cache.at && at - cache.at < ttlMs;
+  function* walk() {
+    let names;
+    try {
+      names = fs.readdirSync(logsDir);
+    } catch (err) {
+      return err?.code === "ENOENT" ? { records: [], capped: false } : { unreachable: `logs dir unreadable (${err?.code ?? "read-error"})` };
+    }
+    const records = [];
+    for (const name of names) {
+      yield;
+      if (!name.endsWith(".json")) continue;
+      const record = readJsonFile(join(logsDir, name), fs);
+      if (record && typeof record === "object" && !Array.isArray(record)) records.push(shownRecord(record));
+    }
+    yield;
+    records.sort(byRunAtDesc);
+    return { records: records.slice(0, max), capped: records.length > max };
+  }
   return {
     records() {
       const at = now();
-      if (cache && at >= cache.at && at - cache.at < ttlMs) return cache.value;
-      let names;
-      let value;
-      try {
-        names = fs.readdirSync(logsDir);
-      } catch (err) {
-        names = null;
-        value = err?.code === "ENOENT" ? { records: [], capped: false } : { unreachable: `logs dir unreadable (${err?.code ?? "read-error"})` };
-      }
-      if (names !== null) {
-        const records = [];
-        for (const name of names) {
-          if (!name.endsWith(".json")) continue;
-          const record = readJsonFile(join(logsDir, name), fs);
-          if (record && typeof record === "object" && !Array.isArray(record)) records.push(shownRecord(record));
-        }
-        records.sort(byRunAtDesc);
-        value = { records: records.slice(0, max), capped: records.length > max };
-      }
-      cache = { at, value };
-      return value;
+      if (!fresh(at)) cache = { at, value: whole(walk()) };
+      return cache.value;
+    },
+    async ready() {
+      const at = now();
+      if (fresh(at)) return;
+      reading ??= inSlices(walk()).then((value) => { if (cache === null || cache.at < at || !fresh(at)) cache = { at, value }; }).finally(() => { reading = null; });
+      await reading;
     },
   };
 }
@@ -10469,6 +10519,9 @@ export async function readRunsPage(redis, { logsDir, before = null, limit = 50, 
   if (before !== null && before !== undefined && !(Number.isSafeInteger(before) && before >= 0)) return { refusal: "before must be a non-negative whole number of milliseconds" };
   const bound = before === null || before === undefined ? null : before;
   const index = localIndex ?? makeLocalRunIndex({ logsDir, fs, now });
+  await index.ready?.();
+  // A page filters and merges up to thousands of records in one go (issue #1328): several asked for at once take turns.
+  await turn();
   const read = index.records();
   // This host's files unreadable (issue #1073): the mirror is still asked, and the page is what it holds, with the
   // reader's `unreachable` beside it so a caller says this host's part is missing. It answered no run and a mirror it

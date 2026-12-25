@@ -42,7 +42,7 @@ import { mergeGateKeyOf } from "./merge-gate-view.mjs";
 import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { APPLIES_NOTICE } from "./applies-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
-import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
+import { hrefOf, projectViewsAddressOf, timelineAddressOf } from "./console/addresses.mjs";
 import { isProtectedChange } from "./protected-change-view.mjs";
 import { waitingSinceOf } from "./work-view.mjs";
 import { agentWorkflowsStopped } from "./dispatchers-view.mjs";
@@ -498,8 +498,15 @@ export async function projectsForChat(_input, d, who) {
   if (!Array.isArray(file?.projects)) return { read: false, unread: file?.unset ? "no projects file is set" : file?.missing ? "the projects file does not exist" : "the projects file could not be read", page: "/projects" };
   const parkedRead = Array.isArray(s.parked) && !s.parkedUnreachable;
   const waitingRead = Array.isArray(s.waiting?.rows) && !s.waiting.unreachable;
-  const parked = list(s.parked).filter((p) => p?.answered !== true);
-  const nowRows = Array.isArray(data.roadmapNow?.rows) ? data.roadmapNow.rows : null;
+  // One whose answer a run works on now asks nobody (`needsOf`'s rule).
+  const parked = list(s.parked).filter((p) => p?.answered !== true && typeof p?.answering !== "string");
+  // Issue #1363: each project's Now, from the roadmaps the page itself draws; one that was not read is not known, never empty.
+  const nowRows = Array.isArray(data.roadmaps?.rows) ? data.roadmaps.rows : null;
+  const nowOf = (pid) => {
+    const row = nowRows?.find((r) => r?.project === pid);
+    if (nowRows === null || Boolean(row?.read?.unreadable)) return null;
+    return list(row?.read?.current?.roadmap?.lanes?.now).map(id).filter(Boolean);
+  };
   const shown = file.projects.slice(0, CHAT_PROJECTS_MAX).filter((p) => project(p?.id));
   // Each project's own page's read (`projectView`), through its model-facing copy: the window's amounts, never a name of
   // a secret. All at once, sharing one read of the run history (this host's scan and the fleet's pages), the allocation
@@ -532,7 +539,7 @@ export async function projectsForChat(_input, d, who) {
       roadmap: word(["off", "advise", "keep", "drive"], p.roadmap?.mode) ?? "off",
       // Issue #1242: its council, never the notes nor what a member looks for (`agentCouncilSettings`).
       council: agentCouncilSettings(p.council ?? null) ?? null,
-      now: nowRows === null ? null : list(nowRows.find((r) => r.project === p.id)?.now).map(id).filter(Boolean),
+      now: nowOf(p.id),
       spend,
       page: `/projects/${encodeURIComponent(p.id)}`,
     });
@@ -656,7 +663,7 @@ const WATCH_ISSUE_REASONS = ["watch-issue-close-uncertain", "watch-issue-close-r
 function watchFacts(w) {
   const rules = list(w.rules).filter((r) => id(r?.id));
   return {
-    sources: sourceSummaries({ rules, sources: list(w.sources).filter((x) => id(x?.id)) }).map((x) => ({ id: id(x.id), verify: id(x.verify), maxPerDay: count(x.maxPerDay), lastDeliveryAt: ms(x.lastDeliveryAt), suppressed: count(x.suppressed) ?? 0, capped: count(x.capped) ?? 0 })),
+    sources: sourceSummaries({ rules, sources: list(w.sources).filter((x) => id(x?.id)) }).map((x) => ({ id: id(x.id), verify: id(x.verify), ...(x.health ? { measuredHere: true } : {}), maxPerDay: count(x.maxPerDay), lastDeliveryAt: ms(x.lastDeliveryAt), suppressed: count(x.suppressed) ?? 0, capped: count(x.capped) ?? 0 })),
     rules: rules.map((r) => ({ id: r.id, source: id(r.source), maxPerDay: count(r.maxPerDay), flow: id(r.flow), mode: id(r.mode), lastIssue: word(WATCH_ISSUE_STATUSES, r.summary?.lastIssueStatus), lastIssueReason: word(WATCH_ISSUE_REASONS, r.summary?.lastIssueReason), page: `/automation/watch/board?rule=${encodeURIComponent(r.id)}` })),
     selectedRule: id(w.selectedRule),
     findings: list(w.findings).map((f) => ({ id: id(f?.id) ?? id(f?.fingerprint), severity: id(f?.severity), count: count(f?.count), outcome: id(f?.verdict) ?? id(f?.status), run: id(f?.runId) })),
@@ -694,7 +701,9 @@ async function automationSection(section, input, d, who, load) {
     if (unreadOf(data)) return { unread: unreadOf(data), page: "/automation/watch" };
     const w = data.watch ?? null;
     if (w === null || w.unavailable) return { unread: w?.triggersFile ?? "the watch rules could not be read", page: "/automation/watch" };
-    return { ...watchFacts(w), page: "/automation/watch" };
+    // Issue #1316: the health targets with their states, for everyone the same: a model reads no probe's path, an operator's included.
+    const health = typeof d.fleet?.health === "function" ? await settled(dl, () => d.fleet.health({ role: "agent" })) : null;
+    return { ...watchFacts(w), ...(health === null ? {} : { health: unreadOf(health) ? { unread: unreadOf(health) } : health }), page: "/automation/watch" };
   }
   if (section === "dispatchers") {
     const data = await load("dispatchers", typeof input?.dispatcher === "string" ? { id: input.dispatcher } : {});
@@ -933,6 +942,9 @@ export function chatPageOf(path, pages) {
   const found = pages.pageOfPath(url.pathname, url.searchParams);
   if (found === null) return { refusal: `the console has no page at ${url.pathname}` };
   if (found.refusal) return { refusal: found.refusal };
+  // Issue #1328: and a project's view asked for on its Overview is on its Views page.
+  const views = found.name === "project-home" ? projectViewsAddressOf(found.searchParams) : null;
+  if (views !== null) return chatPageOf(views, pages);
   const parsed = pages.parsePageQuery(found.name, found.searchParams);
   if (parsed.refusal) return { refusal: parsed.refusal };
   return { name: found.name, query: parsed.query, path: `${url.pathname}${url.search}` };

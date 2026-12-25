@@ -11,6 +11,7 @@
  *   trigger-follow-up the follow-ups a trigger's pull requests get, on its page (issue #1309)
  *   envelope-rebase   `alloc:envelope:expected` set back to the envelope the fleet runs on, on Spend's budget split
  *   watch-set         a watch source and the rule on it, from New automation's watch form or a rule's Edit tab (issue #1359)
+ *   health-set        one health target, its source and the rule that keeps its issue (issue #1316)
  *   dispatcher-set    a learning automation, a dispatcher, from New automation's learning form (issue #1359)
  *
  * Every one is a person's (`action-policy.mjs`, policy `person`): no tool, no agent token, no fleet chat card, and no
@@ -24,9 +25,10 @@ import { FOLLOW_UP_COST_MOVED, followUpCostText, followUpShadowText, followUpsGo
 import { FORGE_LABELS } from "../words.mjs";
 import { diffHtmlOf } from "./confirm-view.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE } from "../watch-learn-forms.mjs";
+import { HEALTH_FORM_FIELDS } from "../health-forms.mjs";
 
-/** The seven actions, by name. */
-export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "watch-set", "dispatcher-set"]);
+/** The actions, by name. */
+export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "watch-set", "dispatcher-set", "health-set"]);
 
 /** Each action's fields, the body keys its form and its Undo send. */
 const FIELDS = Object.freeze({
@@ -39,10 +41,11 @@ const FIELDS = Object.freeze({
   // Issue #1359: each form's boxes, or the values its Undo puts back (`source`, `rule`, `at`; `dispatcher`), never both.
   "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"],
   "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
+  "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
 });
 
 /** Issue #1359: the keys of a form's Undo, which hold the values themselves; a body with none of them is the form's boxes. */
-const RAW_KEYS = Object.freeze({ "watch-set": ["source", "rule", "at"], "dispatcher-set": ["dispatcher"] });
+const RAW_KEYS = Object.freeze({ "watch-set": ["source", "rule", "at"], "dispatcher-set": ["dispatcher"], "health-set": ["source", "rule", "at"] });
 /**
  * The loader's refusals a box answers for, which the form cannot judge itself: whether pi's catalog admits a decision model is the
  * loader's to say, at the dry run, and the person reads it under Asks.
@@ -95,7 +98,7 @@ const runSetAction = {
   },
 };
 
-const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", "trigger-run-set", "watch-set", "dispatcher-set"].includes(name)).map((name) => ({
+const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", "trigger-run-set", "watch-set", "dispatcher-set", "health-set"].includes(name)).map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
@@ -114,7 +117,7 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
  * planner lays over what the page drew (`watch-learn-forms.mjs`); an Undo sends the values themselves. A refusal of the loader that a
  * box answers for is said under that box.
  */
-const formActions = ["watch-set", "dispatcher-set"].map((name) => ({
+const formActions = ["watch-set", "dispatcher-set", "health-set"].map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["fileForms"],
   async preview(body, ctx) {
     const sent = pick(name, body);
@@ -125,7 +128,7 @@ const formActions = ["watch-set", "dispatcher-set"].map((name) => ({
       if (field !== undefined) return { ...out, field };
     }
     if (out.afterText === undefined) return out;
-    const deletes = raw && (sent.source === null || sent.rule === null || sent.dispatcher === null);
+    const deletes = sent.remove === "yes" || raw && (sent.source === null || sent.rule === null || sent.dispatcher === null);
     const summary = out.plan?.stopsWorkflows ? await workflowsStopping(out.summary, typeof sent.id === "string" ? sent.id.trim() : "", ctx) : out.summary;
     return { ...out, summary, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(deletes ? { danger: true } : {}) };
   },

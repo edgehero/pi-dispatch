@@ -14,9 +14,11 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
 1. Read `/job/roadmap.json`. It holds:
    - `roadmap`: the id of the roadmap in force (null when there is none yet);
    - `goals`: the person's own goals for the project, in their words;
-   - `limits.now`: how many items Now holds at most; `limits.movesPerUpdate`: how many moves between Next and Later
-     apply in one update;
-   - `alone`: what applies without a person (`reorder`, `next-later`, `add-later`);
+   - `goal`: what the project works towards and its day, `{ name, date }`, or null (absent from an older worker);
+   - `limits.now`: how many items Now holds at most; `limits.movesPerUpdate`: how many items may change lanes without a
+     person in one update;
+   - `alone`: what applies without a person (`reorder`, `next-later`, `add-later`, and, where a person switched them on,
+     `into-now`, `out-of-now` and `drop`);
    - `items`: each open item in the roadmap's order, with `ref`, `kind`, `lane` and `position` (null when no lane holds
      it yet), `pinned` (a lane a person fixed, which you keep), `draft`, `updatedAt`, and its forge links (`blockedBy`,
      `blocks`, `parent`, `children`, `closes`);
@@ -37,9 +39,11 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
    is weighed like any other.
 3. Decide the lanes, against the goals:
    - Now holds the few items being worked on, at most `limits.now`. Moving an item into or out of Now is a request a
-     person answers, so move one only when it matters.
+     person answers unless `alone` holds `into-now` and `out-of-now`, so move one only when it matters.
    - Next is what comes after Now, in order. Later is the rest worth doing, in order.
-   - Not planned is what you would not do, each with a one line reason.
+   - Not planned is what you would not do, each with a one line reason. A drop is a request too, unless `alone` holds `drop`.
+   - With a `goal`, what it needs comes first: put it on Now or Next, and give each of those items a `forecast`. The days left
+     until its day are counted from your forecasts, and one item without a forecast leaves them unknown.
    - Keep every pinned item in its lane. An item blocked by another goes after it.
 4. Write `/outbox/roadmap.json`:
 

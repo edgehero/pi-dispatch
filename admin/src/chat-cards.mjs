@@ -90,6 +90,25 @@ const narrowed = (b) => [...(b.queue ? [["Queue", clip(b.queue)]] : []), ...(b.r
 const jobsOf = (out) => (Array.isArray(out?.targets) ? out.targets : []);
 const jobRow = (out, b) => ["Jobs", jobsOf(out).length > 0 ? listed(jobsOf(out).map((t) => t.jobId)) : clip(b.jobId ?? "as its preview finds them")];
 
+/** Issue #1328: a view as the model wrote it, every field of its spec that is set; what each may be is the validator's, which the action's preview runs. */
+const oneOrMore = (v) => (Array.isArray(v) ? v : [v]).map((x) => clip(x, 120)).join(" or ");
+/** A view's filter in as many rows as it takes: a row is cut at 600 characters, and a field cut away would not be on the card a person confirms. */
+const filterRows = (filter) => {
+  const rows = [];
+  for (const [k, v] of Object.entries(isObject(filter) ? filter : {})) {
+    const part = `${k} ${oneOrMore(v)}`;
+    if (rows.length > 0 && rows.at(-1).length + part.length < 598) rows[rows.length - 1] += `, ${part}`;
+    else rows.push(part);
+  }
+  return rows.map((words, i) => [i === 0 ? "Only" : "And only", words]);
+};
+const viewRows = (s) => [
+  ["View", [s.id, s.title].filter((v) => v !== undefined).map((v) => clip(v, 120)).join(": ")], ["Shows", `${clip(s.source ?? "")} as ${clip(s.layout ?? "")}`],
+  ...filterRows(s.filter),
+  ["Fields", (Array.isArray(s.columns) ? s.columns : []).map((c) => (isObject(c) ? `${clip(c.field, 40)} as ${clip(c.label ?? c.field, 80)}` : clip(c, 40))).join(", ")],
+  ...[["Grouped by", s.groupBy], ["Rows", s.rows], ["Columns", s.cols], ["Sorted by", s.sort], ["At most", s.limit]].filter(([, v]) => v !== undefined).map(([k, v]) => [k, clip(v)]),
+];
+
 /** Each action's card, `(body, out, action) => { title, rows, foot? }`. */
 const CARDS = {
   "trigger-add": (b) => {
@@ -175,6 +194,8 @@ const CARDS = {
   "roadmap-apply": (b, _out, action) => ({ title: "Apply a roadmap request", rows: [["Project", clip(b.project ?? "")], ["Request", said(b.request)], writes("the roadmap", action)] }),
   "roadmap-dismiss": (b, _out, action) => ({ title: "Leave a roadmap as it is", rows: [["Project", clip(b.project ?? "")], ["Request", b.request === undefined ? "all that wait" : said(b.request)], writes("the roadmap", action)] }),
   "roadmap-view": (b, _out, action) => ({ title: "How a roadmap opens", rows: [["Project", clip(b.project ?? "")], ["Opens as", clip(b.view ?? "")], writes("the roadmap's view", action)] }),
+  "project-view-propose": (b, _out, action) => ({ title: `Propose a view of ${clip(b.project ?? "", 80)}`, rows: [...viewRows(isObject(b.spec) ? b.spec : {}), ["Then", "it waits on the project's page until a person adopts it"], writes("one proposed view", action)] }),
+  "project-view-default": (b, _out, action) => ({ title: `Choose the view ${clip(b.project ?? "", 80)} opens with`, rows: [["Opens with", clip(b.view ?? "work-board")], ["Keeps", "every view"], writes("the project's views", action)] }),
   "roadmap-drive-on": (b, _out, action) => ({ title: `Let ${clip(b.project ?? "", 80)}'s roadmap start work`, rows: [["Starts", "the first task in Now, after each update, when every check holds"], ["Costs", "each start is a paid run"], ["Stops", "when a person says so"], writes("the roadmap", action)] }),
   "roadmap-drive-off": (b, _out, action) => ({ title: `Stop ${clip(b.project ?? "", 80)}'s roadmap starting work`, rows: [["Stops", "a run it queued and that has not started"], writes("the roadmap", action)] }),
   "roadmap-drive-stop": (_b, _out, action) => ({ title: "Stop every roadmap starting work", rows: [["Until", "a person resumes it"], writes("every roadmap", action)] }),

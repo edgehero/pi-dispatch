@@ -349,13 +349,13 @@ test("Podman's bare-hex image id is published in docker's sha256: spelling, and 
 // --- the capability gates are ONE table (issues #501, #502) ---
 
 test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502), costCap (#501), mcp, forgeMcp, awaitInput (#625), reportProgress (#644), recover (#645), steer (#646), sandboxLayout (#683) and observableRunner (#730), each keyed once, each free for a job without its feature", async () => {
-	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "taskDraft", "resident", "dispatcherWorkflow", "runThinkingLevel", "council", "mcpSignIn", "mainVerdict"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
+	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "taskDraft", "resident", "dispatcherWorkflow", "runThinkingLevel", "council", "mcpSignIn", "notePropose", "viewPropose", "mainVerdict"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
 	for (const key of ["token", "result", "reason", "event"]) {
 		assert.equal(new Set(CAPABILITY_GATES.map((gate) => gate[key])).size, CAPABILITY_GATES.length, `${key} is unique per row`);
 	}
 	const label = (caps) => `sha256:abc${FIELD_SEP}0.99.1${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
 	// A job carrying EVERY gated feature, on an image that declares none: the first row refuses.
-	const all = { mainCheck: { head: "a".repeat(40) }, purpose: "merge-review", taskDraft: {}, modelPoolCheck: {}, council: {}, secretFiles: { DEVICE_KEY: "ref" }, mayMerge: true, packageCanary: { name: "a", version: "1.0.0" }, excludeExtensions: ["pi-lint"], answerDraft: {}, questionGrouping: {}, watch: {}, modelRoles: { editor: "anthropic/claude-x" }, kind: "local", replica: 2, replicas: 2, command: "wf run", excludeTools: ["bash"], models: ["anthropic/claude-x"], maxCostMicros: 2_500_000, mcp: ["docs", "forge"], awaitInput: true, progress: true, recover: true, steer: true, fork: {}, gates: ["deploy:staging"], fallbackModels: ["anthropic/claude-x"], maxSubscriptionMicros: 5_000_000, resident: { forge: { profile: "acme-labeler-app", host: "github.com" } }, workflowStep: { dispatcherId: "release-watch", wfId: "a".repeat(32), step: 1, attempt: 0 } };
+	const all = { mainCheck: { head: "a".repeat(40) }, purpose: "merge-review", taskDraft: {}, modelPoolCheck: {}, council: {}, secretFiles: { DEVICE_KEY: "ref" }, mayMerge: true, packageCanary: { name: "a", version: "1.0.0" }, excludeExtensions: ["pi-lint"], answerDraft: {}, questionGrouping: {}, watch: {}, modelRoles: { editor: "anthropic/claude-x" }, kind: "local", replica: 2, replicas: 2, command: "wf run", excludeTools: ["bash"], models: ["anthropic/claude-x"], maxCostMicros: 2_500_000, mcp: ["docs", "forge"], awaitInput: true, progress: true, proposeNotes: true, proposeViews: true, recover: true, steer: true, fork: {}, gates: ["deploy:staging"], fallbackModels: ["anthropic/claude-x"], maxSubscriptionMicros: 5_000_000, resident: { forge: { profile: "acme-labeler-app", host: "github.com" } }, workflowStep: { dispatcherId: "release-watch", wfId: "a".repeat(32), step: 1, attempt: 0 } };
 	const none = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label("")) });
 	assert.deepEqual(await none(all), { replicaUnsupported: "i", declared: [] });
 	// Declare tokens one at a time: each declaration moves the refusal to the next row, then passes.
@@ -411,7 +411,7 @@ test("subscriptionRoles (#946): a subscription job with a role map needs it; one
 	const label = (caps) => `sha256:abc${FIELD_SEP}1.6.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "subscriptionRoles");
 	assert.deepEqual([row.result, row.reason, row.event], ["subscriptionRolesUnsupported", "job-image-subscription-roles-unsupported", "refused_image_subscription_roles_unsupported"]);
-	assert.equal(CAPABILITY_GATES.at(-11), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the task draft row (#1358), the resident row (#1136), the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264) and the test of main row (#1581), so a job lacking an older feature is refused for that one as before");
+	assert.equal(CAPABILITY_GATES.at(-13), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the task draft row (#1358), the resident row (#1136), the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264), the proposed notes row (#1317), the proposed view row (#1328) and the test of main row (#1581), so a job lacking an older feature is refused for that one as before");
 	// An image with every other row's token: only this row can refuse.
 	const declared = CAPABILITY_GATES.filter((gate) => gate !== row).map((gate) => gate.token);
 	const older = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
@@ -441,6 +441,22 @@ test("reportProgress (#644): a job armed with run.progress needs it; an unarmed 
 	assert.match(row.comment("img", "is absent"), /run\.progress/);
 	const fresh = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...declared, "reportProgress"].join(","))) });
 	assert.equal((await fresh({ kind: "github", progress: true })).ok, true);
+});
+
+test("notePropose (#1317): a job whose live trigger has run.proposeNotes needs it; an unarmed one never does", async () => {
+	const label = (caps) => `sha256:abc${FIELD_SEP}0.99.1${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
+	const declared = ["replicas", "commands", "excludeTools", "anyUid", "costCap", "modelPolicy", "exitAuth", "mcp", "forgeMcp", "awaitInput"];
+	const old = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
+	assert.deepEqual(await old({ kind: "github", proposeNotes: true }), { notesUnsupported: "i", declared });
+	for (const job of [{ kind: "github" }, { kind: "github", proposeNotes: false }, { kind: "github", proposeNotes: "true" }]) {
+		assert.equal((await old(job)).ok, true, JSON.stringify(job));
+	}
+	const row = CAPABILITY_GATES.find((gate) => gate.token === "notePropose");
+	assert.equal(row.reason, "job-image-notes-unsupported");
+	assert.equal(row.event, "refused_image_notes_unsupported");
+	assert.match(row.comment("img", "is absent"), /run\.proposeNotes/);
+	const fresh = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...declared, "notePropose"].join(","))) });
+	assert.equal((await fresh({ kind: "github", proposeNotes: true })).ok, true);
 });
 
 test("recover (#645): a job armed with run.recover needs it; an unarmed one never does", async () => {
@@ -601,7 +617,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "resident");
 	assert.deepEqual([row.result, row.reason, row.event], ["residentUnsupported", "image-capability", "refused_image_resident_unsupported"]);
 	assert.deepEqual([...row.also], ["exitAuth"]);
-	assert.equal(CAPABILITY_GATES.at(-6), row, "last but the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264) and the test of main row (#1581), which no resident start reads, so a start that also lacks an older feature is refused for that one");
+	assert.equal(CAPABILITY_GATES.at(-8), row, "last but the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240), the MCP sign-in row (#1264), the proposed notes row (#1317), the proposed view row (#1328) and the test of main row (#1581), which no resident start reads, so a start that also lacks an older feature is refused for that one");
 	const keyless = { image: "lab-resident@sha256:abc", command: "serve", resident: { command: "/serve", venue: "local" } };
 	const writer = { ...keyless, resident: { ...keyless.resident, forge: { profile: "acme-labeler-app", host: "github.com" } } };
 	assert.deepEqual(row.alsoFor(keyless), []);
@@ -626,7 +642,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	// A job never carries `resident`, so an image without the token runs every job as before, a command job included.
 	const old = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(base.join(","))) });
 	for (const job of [{ kind: "github" }, { kind: "local", command: "serve" }, { kind: "github", forge: { profile: "p" } }]) assert.equal((await old(job)).ok, true, JSON.stringify(job));
-	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the Assistant, `desk` for a starter's desk, `residentMessages` for one that declares messages, `residentForgeRead` for one whose worker reads items for it, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
+	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the Assistant, `desk` for a starter's desk, `residentMessages` for one that declares messages, `residentForgeRead` for one whose worker reads items for it, `notePropose` for one that may propose notes, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
 	// Issue #1218: a model side on a subscription (the worker's own `subscribed`) needs the runner that reads its lease.
 	const subscribed = { image: "lab-resident@sha256:abc", resident: { name: "fleet-chat", side: "model", models: ["anthropic/claude-sonnet-5-5"], subscribed: true } };
 	const noSub = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "credentialRefresh"].join(","))) });
@@ -658,6 +674,12 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const withRead = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk", "residentForgeRead"].join(","))) });
 	assert.equal((await withRead(readJob)).ok, true);
 	assert.equal((await withDesk({ ...readJob, resident: { ...readJob.resident, forgeRead: undefined } })).ok, true, "an entry without forgeRead needs none of it");
+	// Issue #1317: one that may propose notes needs the runner that offers a resident note_propose, refused before its container too.
+	const notesJob = { ...readJob, resident: { ...readJob.resident, forgeRead: undefined, project: "web", proposeNotes: true } };
+	assert.deepEqual(row.alsoFor(notesJob), ["desk", "notePropose"]);
+	assert.deepEqual(await withDesk(notesJob), { residentUnsupported: "lab-resident@sha256:abc", declared: [...base, "resident", "exitAuth", "desk"] });
+	const withNotes = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk", "notePropose"].join(","))) });
+	assert.equal((await withNotes(notesJob)).ok, true);
 });
 
 test("issue #789 (#1226's read): a workflow step needs dispatcherWorkflow with watch and exitAuth, refused before spend without any of them", async () => {

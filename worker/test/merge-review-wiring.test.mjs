@@ -42,7 +42,7 @@ test("the review prepares its own folder, skips the folder project, runs read on
 	assert.match(prepare, /if \(job\.purpose === "merge-review"\) return mergeReview \? discardOnPolicy\(await mergeReview\.prepare\(job, \{ jobDir, capabilities \}\), jobDir\) : discardOnPolicy\(/, "a refused prepare leaves no clone behind");
 	const processor = source("processor.mjs");
 	// Issue #1310: the job image's capabilities reach the review alone, so it asks for findings only of a runner that records them.
-	assert.match(processor, /prepareWorkspace\(stagedJob, token, \{ piVersion, \.\.\.\(settledFor !== null \? \{ settledFor \} : \{\}\), \.\.\.\(finishFor !== null \? \{ finishFor \} : \{\}\), \.\.\.\(partsFor !== null \? \{ partsFor \} : \{\}\), \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
+	assert.match(processor, /prepareWorkspace\(knows === null \? stagedJob : deps\.knowledge\.named\(stagedJob, knows\.text\), token, \{ piVersion, \.\.\.\(settledFor !== null \? \{ settledFor \} : \{\}\), \.\.\.\(finishFor !== null \? \{ finishFor \} : \{\}\), \.\.\.\(partsFor !== null \? \{ partsFor \} : \{\}\), \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
 	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && !job\.taskDraft && typeof folderProject === "function"/);
 	assert.match(processor, /await deps\.mergeReview\?\.collect\(\{ job, prepared, completed: watchCompleted \}\)/);
 	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
@@ -64,8 +64,7 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.match(start, /const ownPlacement = makeOwnPlacement\(\{ readFleet: \(\) => readLiveHosts\(redis, \{ now, prune: false \}\), now \}\);/);
 	// A follow-up and a drive's start: placed, asked after, held for a pause and added by their claim's queue.
 	for (const [part, more] of [[start.slice(start.indexOf("makeFollowUpsFn({"), start.indexOf("makeFollowUpsFn({") + 6_000), /jobState: async \(jobId, queue\) => \{\n\t\t\tconst job = await queueNamed\(queue\)\.getJob\(jobId\);/], [start.slice(start.indexOf("makeDriveStarter({"), start.indexOf("makeDriveStarter({") + 2_500), /\n\t\tbusyRefs,/]]) for (const wired of [/enqueue: \(kind, fields, queue\) => enqueueLateForgeJob\(queueNamed\(queue\), kind, fields\),/, /queuePaused: ownQueuePaused,/, /placement: ownPlacement,/, more]) assert.match(part, wired);
-	assert.match(start, /const driveQueues = makeDriveQueues\(\{ every: everyJobQueue, before: \(\) => \(cronQueue === runtimeQueue \? \[runtimeQueue\] : \[runtimeQueue, cronQueue\]\), runs: /);
-	assert.match(start, /const busyRefs = async \(\) => \{\n\t\tconst queues = await driveQueues\(\);/, "an item worked on another machine is being worked");
+	assert.match(start, /const busyRefs = makeWorkReader\(workReads\);/, "an item worked on another machine is being worked: every queue, or no start (issue #1363)");
 	assert.match(start, /const ownQueuePaused = makeOwnQueuePaused\(\{ shared: runtimeQueue, queueNamed \}\);/);
 	assert.match(start, /enqueueReview: reviewStart\.ask,\n\t\treviewAway: reviewStart\.away,/);
 	assert.equal([...start.matchAll(/onReview: reviewNote,/g)].length, 2, "the gate's deadline and the review's verdict note the same work record (issue #1310)");

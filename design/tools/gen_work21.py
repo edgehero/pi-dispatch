@@ -105,6 +105,8 @@ def host_page():
                                                     ("Queues", code("pi-jobs@build3") + " " + code("pi-jobs")), ("Secret profiles", "npm-publish: a job that asks for it comes here"),
                                                     ("Triggers file", code("9f3c21ab") + " as the others"), ("Last heartbeat", "12s ago; its row goes after 90s without one")]), sub="its row, 12s ago"), id_="p-who-labels", end='<a class="link" href="#">Change</a>')
     secs = "".join(f'<span class="hd-sec{t}">{sm(g)}{n}</span>' for n, g, t in [("network", "failed", " tone-failed"), ("sizes", "attention", " tone-attention"), ("valkey", "done", ""), ("worker", "done", ""), ("image", "done", ""), ("venues", "done", ""), ("secrets", "done", ""), ("subscriptions", "minus", " hd-sec--off")])
+    probes = wcard("Health probes", wt([("Name", False), ("Script", False), ("", False)], [["error-rate", code("/srv/pi/probes/error-rate.sh"), btn("Change", "ghost", "edit") + btn("Remove", "ghost")]]) + acts(btn("Add a probe", "", "plus")) +
+                   note("A health target names a probe; this says which script answers to it here. This machine only. A viewer reads the names and never a path. The preview says what the machine refuses."), id_="p-who-probes")
     doc = wcard("Doctor", '<ul class="wf-next">' + check("fix", "The network proxy does not answer", "No answer on 127.0.0.1:3128.", "Start it, or see what its log says.", "npx pi-dispatch egress-proxy") +
                 check(None, "2 jobs at once may ask for more memory than there is", "Lower Jobs at once, or give jobs a size.") + "</ul>" + acts(btn("Run doctor", "", "doctor")) +
                 fold("What it looked at", f'<div class="hd-secs">{secs}</div><p class="wf-sys__l">33 parts. A part with a line has nothing to check here.</p>', sub="33 parts"), sub="1 failing, 1 warning, 38 passing, 2m ago", id_="p-who-doctor")
@@ -125,7 +127,7 @@ def host_page():
         state_tile("fix", "Its clock is off", "build3&#39;s clock is 4 minutes ahead of this console&#39;s. A token with a short life can fail there.", ""),
         state_tile(None, "As a viewer", "The same page without a button, an address, a path, a description or a check&#39;s words.", "")), id_="p-who-states", sub="each is drawn in place, where it holds")
     inner = (head("build3", "Linux build box in the office · podman · pi-dispatch 5.6.1", end=btn("Run doctor", "", "doctor") + btn("Pause its own queue", "danger", "pause")) + views(MACHINE_VIEWS, "Overview", "Machine views") +
-             f'<div class="wf-cols"><div class="wf-stack">{now}{jobs}{disk}{venues}{kept}</div><div class="wf-stack">{room}{week}{labels}{doc}</div></div>' + cols2_(pause, rund) + restart + states)
+             f'<div class="wf-cols"><div class="wf-stack">{now}{jobs}{disk}{venues}{kept}</div><div class="wf-stack">{room}{week}{labels}{probes}{doc}</div></div>' + cols2_(pause, rund) + restart + states)
     return wshell("Fleet", ["System", "Fleet", "build3"], inner)
 
 
@@ -209,9 +211,10 @@ README21 = {
                    "- **Where jobs run here**: each venue, whether it is allowed, what the machine asks of it and when it was checked for real.\n"
                    "- **Kept sandboxes**, with what each keeps, Open and Pin.\n"
                    "- **Labels and versions** (#1321), Upgrade where this console runs a newer release, and the machine's whole row folded.\n"
+                   "- **Health probes** (#1316): which script answers to a name a health target uses, on this machine alone; add, change and remove, each with a preview. A change made from a page that another tab has overtaken is refused.\n"
                    "- **Doctor**: what fails and warns, each with its fix and command, and the 33 parts it looked at.\n"
                    "- **Run doctor** and **Pause its own queue** stand in the head, each with its preview. The **Settings** tab is WorkHostSettings.",
-                   ["p-who-now", "p-who-jobs", "p-who-room", "p-who-week", "p-wdk-now", "p-who-venues", "p-who-kept", "p-who-labels", "p-who-doctor", "p-who-pause", "p-who-run", "p-who-restart", "p-who-states"],
+                   ["p-who-now", "p-who-jobs", "p-who-room", "p-who-week", "p-wdk-now", "p-who-venues", "p-who-kept", "p-who-labels", "p-who-probes", "p-who-doctor", "p-who-pause", "p-who-run", "p-who-restart", "p-who-states"],
                    "The machine's registry row with its budget, its disk, its venues and the state of each queue consumer, its running and waiting jobs, its capacity history, the disk record, the kept sandboxes and doctor's published result.",
                    "It replaces HostDetail: a person opens a machine because something is wrong, so the fix comes first.\n\n"
                    "**Corrected by #1361.** The card said that what a venue declares is checked. A promise that something else keeps is asserted, and pi-dispatch cannot check it.", PMAC),

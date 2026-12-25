@@ -178,14 +178,14 @@ test("a standing answer is checked and previewed as the writer writes it: stampe
   const next = planStandingAnswerAdd({ params: { ...params, title: "Second convention" }, paths: stamped.paths, now: () => AT, versions });
   assert.ok(next.plan?.afterText.startsWith('{\n  "version": 2,\n  "triggers": ['), JSON.stringify(next));
 
-  // A hand-written "version": 1 is dropped by the writer, so the preview the service confirms and its digest drop it too.
+  // A hand-written "version": 1 is dropped by the writer, so the preview and its digest drop it too.
   const one = setup();
   const raw = JSON.parse(readFileSync(one.paths.triggersPath, "utf8"));
   writeFileSync(one.paths.triggersPath, JSON.stringify({ version: 1, ...raw }));
-  const plan = (await one.service.preview("standing-answer-add", params)).plan;
+  const plan = planStandingAnswerAdd({ params, paths: one.paths, now: () => AT }).plan;
   assert.ok(plan);
   assert.doesNotMatch(plan.afterText, /"version"/);
-  assert.deepEqual(await one.service.apply("standing-answer-add", { payload: { params, adoptedAt: plan.answer.adoptedAt }, beforeDigest: plan.beforeDigest, afterDigest: plan.afterDigest }), { ok: true });
+  assert.deepEqual(applyStandingAnswerAdd({ plan, paths: one.paths }), { ok: true });
   assert.equal(readFileSync(one.paths.triggersPath, "utf8"), plan.afterText);
 
   // With every table empty the same answer is accepted unstamped, in today's exact bytes.

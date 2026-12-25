@@ -94,9 +94,9 @@ test("a start: the audit row first, then the claim's job, then the item's note; 
 	assert.equal(notes.length, 1);
 	assert.match(notes[0][2], /roadmap drive started a run/);
 	assert.equal((await s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "claimed");
-	await s.release("web", roadmapOf([]));
-	assert.deepEqual(await redis.hgetall(driveClaimsKey("web")), {}, "the item left Now: its claim goes");
-	assert.equal((await s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "started", "its next entry into Now starts once more");
+	await s.release("web");
+	assert.deepEqual(Object.keys(await redis.hgetall(driveClaimsKey("web"))), [A(2)], "the backstop leaves the claim of an item in Now; what frees one is the store's write (issue #1363)");
+	assert.equal((await s.start({ project: "web", would: A(2), facts: FACTS })).outcome, "claimed");
 });
 
 test("every check holds again before a start, and any that fails starts nothing", async () => {

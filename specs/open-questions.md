@@ -215,6 +215,12 @@ Status values: `OPEN` (unanswered) · `WATCH` (not a question — a known-incomi
 
 ## OQ-005 — pi's `modelRuntime` migration: NOT in the pin; lands when we bump
 
+- **Re-checked at pi 1.12.0 (2026-12-25, #1363)**: reviewed 1.12.0 and its published artifacts. The SDK's options, model
+  wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog host was added or removed
+  (`pi-derived.mjs`), and no provider key candidate changed. The catalog drops 23 models, twelve of them Bedrock names without
+  a region, and adds others; a removed one is refused before spend wherever it is named (`docs/upgrading.md`). Of the sign-in
+  files on the owner host the Google AI Ultra protocol alone changed: a pasted address is read by its callback file.
+
 - **Re-checked at pi 1.11.0 (2026-12-22, #1563)**: reviewed 1.11.0 and its published artifacts. The SDK's options (one
   doc comment moved), model wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog
   host was added or removed (`pi-derived.mjs`), and no provider key candidate changed. The catalog drops 63 models and
@@ -1813,6 +1819,11 @@ adversarial passes did.
   denials. It is a degradation rather than a hang — a starved job stamps its hold clock on the first denial
   and terminates at the maximum wait naming the deployment's capacity rather than the condition — which is
   why this is a risk row and not a defect.
+- **A health target's probe is the third script of this kind (AMENDED 2026-12-24, #1316).** It answers a number and not a code, so
+  no answer of it can be read as another: `{"value": n}` and exit 0, or the target is unknown. What cannot be enforced is that the
+  number is true. A probe that prints 0 when its own source is down says that a target is met, and closes its issue after
+  `closeAfter`; `docs/watch.md` says to fail instead. Its cost is bounded and unmetered as a check's is: 30 seconds a target, four at
+  once, 16 a source, once an interval of at least 15 minutes.
 - **What would close it**: nothing this project can do alone, for `OQ-027`'s stated reason — the
   alternative is interpreting the check's stderr, which `image-preflight.mjs` refuses for its own reasons
   and which this contract refuses more strongly still, since a check's output is a third party's text. The
@@ -3618,5 +3629,7 @@ adversarial passes did.
 | 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can keep a machine that is being renamed from taking jobs. |
 | 2026-12-22 (#1241, a council that decides) | **`OQ-051` CLOSED for a project's council**, whose measured rate is its own shadow record against one bar, and still OPEN for an answer rule, whose drafts a person sends. `OQ-057` UNCHANGED, checked: a dispatcher gains nothing from the council's clause. `OQ-014` and `OQ-059` UNCHANGED, checked: who may answer on a forge is as it was. |
 | 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |
+| 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |
 | 2026-12-24 (#1383, an item's comments measured live) | **`OQ-062` AMENDED**, still OPEN: the row "What each forge's read leaves out" names github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 as measured, says what the measurement corrected (comments on code and reviews' words on GitHub and Forgejo), and leaves Azure DevOps as the one forge that is not measured. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |
+| 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |

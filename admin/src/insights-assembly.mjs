@@ -12,7 +12,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { restoreHolders } from "./counter-restore.mjs";
-import { deliveredIn, lostCounters, paidByDay, paidTables } from "./spend-data.mjs";
+import { deliveredIn, lostCounters, paidByDay, paidTables, spendPartOf } from "./spend-data.mjs";
 import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
@@ -30,6 +30,7 @@ import {
   readCapacity,
   readProjects,
   scanRunRecords,
+  scanRunRecordsInSlices,
   readSubscriptions,
   GRAPH_LIMITS,
   cronRunStats,
@@ -60,6 +61,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 import { fromNewerRelease, readableRecords } from "./newer-release.mjs";
+import { inSlices } from "./in-slices.mjs";
 import { windowState } from "@edgehero/pi-dispatch/budget";
 import { fileCaseOfView } from "./file-case.mjs";
 
@@ -152,6 +154,53 @@ export function assembleCosts(paths, window, { flow, repo, project, pricing, now
   if (newerSkipped > 0) fold.newerSkipped = newerSkipped;
   if (triggerJoin === null) fold.triggersFile = triggersCase;
   return { fold, records: scoped, triggerJoin };
+}
+
+/** How long one read of every project's spend stands, for every view, tab and reader of the console. */
+export const PROJECT_SPEND_KEEP_MS = 15_000;
+
+/**
+ * What the projects' own views of their spend are folded from (issue #1328), as `read(project)`: `{ parts, newer }`, `parts` the project's runs of the
+ * last 30 days each with what it was paid (`spendPartOf`, the Spend page's own rule), `newer` how many a newer pi-dispatch wrote, or the scan's `{ unreachable }`.
+ *
+ * ONE SCAN FOR THEM ALL. The records are one folder whatever the project, so the folder is walked once and split by project, kept
+ * `PROJECT_SPEND_KEEP_MS` and shared while it runs: eight tabs on eight projects cost what one does. The walk and the split give the event loop back
+ * as they go (`inSlices`). A read that failed is not kept. The records are chosen as `assembleCosts` chooses them, and a test holds the two equal.
+ */
+export function makeProjectSpendReader({ paths, pricing, now = () => Date.now(), scanFn = scanRunRecordsInSlices }) {
+  let held = null;
+  function* split(scanned, subscriptions, nowMs) {
+    const projects = new Map();
+    for (const record of scanned) {
+      yield;
+      const id = projectKeyOf(record);
+      if (id === null || !(recordInstant(record) <= nowMs)) continue;
+      if (!projects.has(id)) projects.set(id, { parts: [], newer: 0 });
+      const own = projects.get(id);
+      if (fromNewerRelease(record)) { own.newer += 1; continue; }
+      own.parts.push(spendPartOf(record, { subscriptions, pricing }));
+    }
+    return projects;
+  }
+  const readAll = async (nowMs) => {
+    needPricing(pricing);
+    const scanned = await scanFn({ logsDir: paths.logsDir, sinceMs: costsSinceMs("30d", nowMs), nowMs });
+    if (!Array.isArray(scanned)) return scanned;
+    const subs = readSubscriptions({ subscriptionsPath: paths.subscriptionsPath });
+    return inSlices(split(scanned, Array.isArray(subs?.subscriptions) ? subs.subscriptions : [], nowMs));
+  };
+  const none = Object.freeze({ parts: Object.freeze([]), newer: 0 });
+  return async (project) => {
+    const at = now();
+    if (held === null || at < held.at || at >= held.at + PROJECT_SPEND_KEEP_MS) {
+      const entry = { at, promise: readAll(at) };
+      held = entry;
+      const drop = () => { if (held === entry) held = null; };
+      entry.promise.then((got) => { if (!(got instanceof Map)) drop(); }, drop);
+    }
+    const got = await held.promise;
+    return got instanceof Map ? got.get(project) ?? none : got;
+  };
 }
 
 /**

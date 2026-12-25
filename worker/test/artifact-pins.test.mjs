@@ -20,7 +20,8 @@ test("a pin's id is its four parts, held to their rules, and splits back into ex
   assert.equal(artifactPinValue({ ...run("a.txt"), by: { role: "operator", who: "a b" } }), null);
 });
 
-const VALKEY = process.env.VALKEY_TEST_URL ? Object.assign(new URL(process.env.VALKEY_TEST_URL), { pathname: "/8" }).href : undefined;
+// Database 11, where no other file keeps a pin: a deployment's pins have one name, and resident-pins.test.mjs writes it too.
+const VALKEY = process.env.VALKEY_TEST_URL ? Object.assign(new URL(process.env.VALKEY_TEST_URL), { pathname: "/11" }).href : undefined;
 if (!VALKEY && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS) throw new Error("artifact-pins.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS is set");
 const live = { skip: VALKEY ? false : "needs VALKEY_TEST_URL (CI sets it)" };
 async function withValkey(fn) {

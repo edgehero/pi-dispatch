@@ -32,7 +32,7 @@ import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
-import { RESERVED_PROJECT_IDS, ROADMAP_DEFAULTS, ROADMAP_SETTING_ALONE, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
   BUNDLE_FORMATS,
@@ -1363,6 +1363,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.followUps === false ? { followUps: false } : {}),
     // Issue #1240: nor its council, which a person sets and this edit never changes.
     ...(cur.council ? { council: cur.council } : {}),
+    // Issue #1363: nor its goal, a person's own action's (project-goal-plan.mjs).
+    ...(cur.goal ? { goal: cur.goal } : {}),
     // Issue #1416: nor its egress lists, whose loss would open a host the project blocks.
     ...(cur.egress ? { egress: cur.egress } : {}),
   };
@@ -1389,6 +1391,10 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
   });
 }
 
+/** What the flow may change alone, in words (`alone`'s own): into Now and out of it are one switch, said once. */
+const ALONE_WORDS = Object.freeze({ reorder: "reorder", "next-later": "move between Next and Later", "add-later": "add to Later", "into-now": "move into and out of Now", "out-of-now": "move into and out of Now", drop: "drop to Not planned" });
+const aloneWords = (kinds) => [...new Set(kinds.map((k) => ALONE_WORDS[k] ?? k))].join(", ");
+
 /**
  * Issue #1254: work out a change to a project's roadmap settings (`roadmap-settings`): its mode, the person's goals, the Now
  * limit, the moves an update may make and what the flow may change alone. A project with no roadmap block gets one from
@@ -1405,7 +1411,8 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const next = { ...(before ?? ROADMAP_DEFAULTS) };
   for (const key of ["mode", "goals", "nowLimit", "movesPerUpdate", "hour", "alone"]) if (params[key] !== undefined) next[key] = params[key];
   if (params.goals === null) next.goals = null;
-  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next, ...(cur.followUps === false ? { followUps: false } : {}), ...(cur.council ? { council: cur.council } : {}), ...(cur.egress ? { egress: cur.egress } : {}) };
+  // Everything else the project holds as it is, whatever a later release adds to it.
+  const merged = { ...cur, roadmap: next };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
@@ -1415,11 +1422,15 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   if ((was?.mode ?? "none") !== after.mode) lines.push(`mode ${was?.mode ?? "(no roadmap)"} to ${after.mode}${after.mode === "keep" ? ": updates apply within what the flow may change alone, and the rest waits for you" : after.mode === "advise" ? ": each update waits for you to apply it" : after.mode === "off" ? ": no update is judged or kept" : ": as keep, and drive records what it would start (its shadow); it starts nothing until a person switches its real starts on"}`);
   if ((was?.goals ?? null) !== (after.goals ?? null)) lines.push(after.goals === null ? "goals cleared" : "goals changed (yours: the flow steers by them and may only propose a change)");
   for (const key of ["nowLimit", "movesPerUpdate", "hour"]) if ((was?.[key] ?? null) !== (after[key] ?? null)) lines.push(`${key} ${was?.[key] ?? "(default)"} to ${after[key] ?? "(none)"}`);
-  const wasAlone = new Set(was?.alone ?? ROADMAP_SETTING_ALONE);
+  const wasAlone = new Set(was?.alone ?? ROADMAP_ALONE_DEFAULT);
   const widened = (after.alone ?? []).filter((k) => !wasAlone.has(k));
   const narrowed = [...wasAlone].filter((k) => !(after.alone ?? []).includes(k));
-  if (widened.length > 0) lines.push(`the flow may now ${widened.join(", ")} alone`);
-  if (narrowed.length > 0) lines.push(`${narrowed.join(", ")} now waits for you`);
+  if (widened.length > 0) lines.push(`the flow may now do alone: ${aloneWords(widened)}`);
+  if (narrowed.length > 0) lines.push(`now waits for you: ${aloneWords(narrowed)}`);
+  // Issue #1363: what a person should know before pi fills Now by itself, and before drive stops counting on an old record.
+  if (widened.includes("into-now")) lines.push(`Now still holds at most ${after.nowLimit}, a pinned item stays, and drive starts nothing the flow put there: only what you, an agent, a job or a resident put in Now, or what is pinned there; ordering an item inside Now does not count`);
+  if (widened.includes("drop")) lines.push("it may drop an item you placed too, unless you pinned it");
+  if (widened.includes("into-now") || widened.includes("drop")) lines.push("an item with a job queued or running, or a question open, is not dropped or taken out of Now this way: the flow asks");
   // Issue #1363: a change that only narrows what the flow may do applies at once, as a council's does (DES-COUNCIL-NARROWS-ALONE):
   // a mode no higher, limits no higher, nothing more it may do alone, the goals and the hour as they were. Anything else, a goal
   // changed included, waits for a person's Confirm. A roadmap that had no block is no narrowing: its first block may start it.
@@ -1487,7 +1498,7 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
     mutate,
     planned: judged.planned,
     title: `Delete project ${cur.id}`,
-    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id.${moves}`,
+    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id. Its answers, health targets and views are not removed: a project made again as ${cur.id} can get them back.${moves}`,
     extra: { deleted: cur.id, ...(moves !== "" && { egressMoves: true }) },
     optOutEnds: judged.planned.optOutEnds,
     fs,

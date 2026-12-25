@@ -91,6 +91,9 @@ import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile }
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
+import { createNotePropose, noteProposeShadow } from "./src/note-propose.mjs";
+import { createResidentNotes } from "./src/resident-notes.mjs";
+import { createViewPropose } from "./src/view-propose.mjs";
 import { createDoneMeans, writeDoneMeansFile } from "./src/done-means.mjs";
 import { createMainVerdict, writeMainVerdictFile } from "./src/main-verdict.mjs";
 import { promptWithSteps, readProgressSteps } from "./src/progress-steps.mjs";
@@ -755,6 +758,8 @@ async function main() {
 	// its prompt would name a tool the session does not have.
 	const declaredSteps = cfg.reportProgress && !watchReadOnly && !answerDraftInput ? readProgressSteps({ log }) : null;
 	const reportProgress = cfg.reportProgress ? createReportProgress({ steps: declaredSteps?.steps ?? null }) : null;
+	// Issue #1328: the tool a job armed with run.proposeViews proposes a view of its project with, one file in its outbox.
+	const viewPropose = cfg.proposeViews !== null ? createViewPropose() : null;
 	// Issue #1568: the tool pi writes down when its task is done with, where nobody did yet.
 	const doneMeans = cfg.doneMeans && cfg.sessionFile ? createDoneMeans() : null;
 	// Issue #1581: the tool a test of main says its result with.
@@ -763,6 +768,8 @@ async function main() {
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
+	// Issue #1317: the tool a job of a trigger with run.proposeNotes proposes a note with, or a resident whose entry has proposeNotes.
+	const notePropose = resident?.proposeNotes === true ? createResidentNotes() : cfg.proposeNotes ? createNotePropose() : null;
 	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true, person: mergeReview.person === true }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
@@ -850,11 +857,13 @@ async function main() {
 				messages: resident.messages === true,
 				// Issue #1263: the items it asked its worker for, framed by the worker, in its prompt, and its asks into its outbox.
 				reads: resident.forgeRead === true,
+				// Issue #1317: the notes it proposes about its project, into its /pages/notes.json.
+				notes: resident.proposeNotes === true,
 				beatPath: resident.heartbeat,
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(doneMeans?.factories ?? []), ...(mainVerdict?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(viewPropose?.factories ?? []), ...(doneMeans?.factories ?? []), ...(mainVerdict?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(notePropose?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
@@ -877,6 +886,8 @@ async function main() {
 		excludeExtensions: cfg.excludeExtensions,
 		log: loadTee.log,
 		...(extensionFactories.length > 0 && { extensionFactories }),
+		// Issues #1317, #1328: a forge job's outbox is there for the notes or the view it proposes alone. It can chain no job, so its prompt is told of none.
+		...((cfg.proposeViews === "only" || cfg.proposeNotes === "only") && { outboxMount: "" }),
 		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
 		// buildResidentResourceLoader), and none of the job's tiers above.
 		...(resident !== null && { resident: true, agentDir, adapterRoots: subscriptionEntries.filter((entry) => !subscriptionRoute(entry.provider).native && typeof entry.root === "string").map((entry) => entry.root) }),
@@ -1077,6 +1088,10 @@ async function main() {
 	if (reportProgress) {
 		const shadow = reportProgressShadow(session.getAllTools());
 		if (shadow !== null) throw configError(`another extension registers ${shadow}, which only the job may`, "report-progress-shadowed");
+	}
+	if (notePropose) {
+		const shadow = noteProposeShadow(session.getAllTools());
+		if (shadow !== null) throw configError(`another extension registers ${shadow}, which only the job may`, "note-propose-shadowed");
 	}
 	if (jobMcp) {
 		const shadow = mcpShadow({ tools: session.getAllTools(), commands: session.extensionRunner.getRegisteredCommands() });

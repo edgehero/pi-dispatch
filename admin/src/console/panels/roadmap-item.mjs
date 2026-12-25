@@ -21,6 +21,7 @@ import { hrefOf } from "../addresses.mjs";
 import { WORK_FORGE_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { ITEM_COST_DAYS } from "@edgehero/pi-dispatch/portfolio-evidence";
+import { personsNow } from "@edgehero/pi-dispatch/roadmap-store";
 import { workSpentTail } from "../../work-view.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
@@ -28,7 +29,7 @@ import { itemMark } from "../needs-you.mjs";
 import { dayText, exactTimeHtml, moneyHtml, snapshotMissingText, timeHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
-import { WHY_WAITS, addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, workOf } from "./roadmap-tab.mjs";
+import { addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, whyWaits, workOf } from "./roadmap-tab.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
 export const ROADMAP_ITEM_WORDS = Object.freeze({
@@ -39,7 +40,7 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   historyTitle: "Its history",
   offTitle: "Not on the roadmap",
   openTask: "Open the task",
-  pinNote: "A pin keeps an item where you put it: no update of the flow moves a pinned item.",
+  pinNote: (you) => `A pin keeps an item where ${you} put it: no update of the flow moves a pinned item.`,
   councilTile: "Yours to settle",
   councilTileViewer: "A person's to settle",
   depsNote: "From the forge solid, from the roadmap dashed, as on the Timeline.",
@@ -231,10 +232,14 @@ function startsWords(x) {
   if (x.lane === "notPlanned") return "not while it is Not planned";
   if (x.lane === "now") {
     if (it?.status?.running?.length > 0) return `being worked now${drive}`;
-    return `${it?.blockers.length > 0 ? "once what blocks it closes" : "not started yet: a person, its automation or drive starts it"}${drive}`;
+    // Issue #1363: one only the flow put there is not drive's to start, so the page never says that it is.
+    const counts = personsNow(m.read?.current ?? null, m.read?.pins ?? {}, m.settings?.alone ?? null).has(x.ref);
+    const starts = counts ? "not started yet: a person, its automation or drive starts it" : "not started yet: a person or its automation starts it; drive leaves it until it is pinned to Now, or moved into it from another lane";
+    return `${it?.blockers.length > 0 ? "once what blocks it closes" : starts}${drive}`;
   }
   const forecast = it?.forecast ? `from ${it.forecast.start}, ${it.forecast.days} day${it.forecast.days === 1 ? "" : "s"}, the flow's forecast; ` : "";
-  return `${forecast}once it is in Now: a person moves it there, and the flow only asks to`;
+  const flows = Array.isArray(m.settings?.alone) && m.settings.alone.includes("into-now");
+  return `${forecast}once it is in Now: ${flows ? "a person or the flow's own update moves it there, and drive starts none the flow put there" : "a person moves it there, and the flow only asks to"}`;
 }
 
 /** A request on the item that waits for a person, with what the project's council made of it; null where none does. */
@@ -247,7 +252,7 @@ function requestLine(x) {
   const council = m.councils?.rows?.[n] ?? null;
   // The flow's reason is the item's own, under Why there; one a member of the council flagged has the flag's triangle (#1242).
   // In the reader's words, as the tab's Waiting for you: a viewer reads that it waits for a person, and answers nothing.
-  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${WHY_WAITS[r.kind] ?? "the flow may not make it alone"}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
+  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${whyWaits(r, m.settings, m.you)}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
 }
 
 /**
@@ -324,7 +329,7 @@ export function roadmapItemOn(view) {
   const marks = it ? html`<div class="tk__acts">${laneBadge(it, x.card)}${itemTags(m, it)}</div>` : null;
   const acts = m.act && !it?.closed ? html`<div class="tk__acts">${ui.actForm({ action: Object.hasOwn(m.pins, x.ref) ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: Object.hasOwn(m.pins, x.ref) ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}</div>${moveFold(x)}` : null;
   const legend = html`<p class="rm-legend">${m.operator ? html`<span><b>Title</b>: from the issue</span><span>${ui.icon("edit", { size: "sm" })}the flow's reason</span>` : null}<span>${ui.icon("shield", { size: "sm" })}pi-dispatch's facts</span></p>`;
-  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${councilTile(m)}${acts}${note(W.pinNote)}${legend}${viewer}` });
+  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${councilTile(m)}${acts}${note(W.pinNote(m.you))}${legend}${viewer}` });
 }
 
 // ---- its parent and parts ---------------------------------------------------------------------------------------------------
@@ -459,7 +464,7 @@ export function roadmapItemCost(view) {
  * person" for a viewer, as the tab's Waiting for you says it); nothing for one that applied.
  */
 const historyOutcomes = (who) => ({
-  request: `asked of ${who}: the flow may not make it alone`,
+  request: `asked of ${who}: it was not the flow's to make alone`,
   proposed: `proposed, for ${who} to apply whole`,
   pinned: "not made: it is pinned",
   clamped: "not made: the update had moved as many items as it may",

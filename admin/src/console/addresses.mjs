@@ -103,6 +103,10 @@ export const PAGE_PATHS = Object.freeze({
   // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
   "project-roadmap-item": "/projects/:id/roadmap/:item",
   "project-skills": "/projects/:id/skills",
+  // Issue #1317: what a project knows (the WorkKnowledge card), the form it has open in its query.
+  "project-knowledge": "/projects/:id/knowledge",
+  // Issue #1328: a project's views, one at a time (the WorkViews card), the one, the proposal or the form it has open in its query.
+  "project-views": "/projects/:id/views",
   council: "/projects/:id/council",
   project: "/projects/:id/settings",
   automation: "/automation",
@@ -339,11 +343,39 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-roadmap-settings": "p-wrm-keep",
   "p-roadmap-changes": "p-wrm-changed",
   "p-projects-timeline": "p-wtl-chart",
+  // Issue #1363: the Projects list's cards and a project's Overview's, before the WorkProjects and WorkProject cards.
+  "p-projects-list": "p-wps-grid",
+  "p-projects-stuck": "p-wps-across",
+  "p-roadmap-now": "p-wps-grid",
+  "p-project-board": "p-wp-board",
+  "p-project-now": "p-wp-goal",
+  "p-project-goals": "p-wp-goal",
+  "p-project-waiting": "p-wp-you",
+  "p-project-spend": "p-wp-spend",
+  "p-project-runs": "p-wp-runs",
+  "p-project-settings-sum": "p-wp-settings",
   "p-lists-state": "p-wl-board",
   "p-lists": "p-wl-lists",
   "p-list-lanes": "p-wl-board",
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
+  // Issue #1363: a project's Settings' cards of #751, #800, #1242, #1309 and #1568. What it spent and its newest runs stand on its Overview:
+  // its Settings has its share of the budget and its last 24 hours.
+  "p-proj-spend": "p-wps-alloc",
+  "p-proj-runs": "p-wps-runs",
+  "p-proj-size": "p-wps-size",
+  "p-proj-council": "p-wps-council",
+  "p-proj-loads": "p-wps-loads",
+  "p-proj-members": "p-wps-members",
+  "p-proj-sizing": "p-wps-size",
+  "p-proj-recent": "p-wps-runs",
+  "p-proj-defaults": "p-wps-defaults",
+  "p-proj-settled": "p-wps-settled",
+  "p-proj-alloc": "p-wps-alloc",
+  "p-proj-limits": "p-wps-limits",
+  "p-proj-bundle": "p-wps-bundle",
+  "p-proj-triggers": "p-wps-runs",
+  "p-proj-delete": "p-wps-delete",
   // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
   "p-waiting": "p-ws-line",
   "p-waitlists": "p-ws-line",
@@ -504,6 +536,15 @@ export const TIMELINE_QUERY_KEYS = Object.freeze(["rows", "zoom", "project", "an
 export function timelineAddressOf(searchParams = new URLSearchParams()) {
   const params = new URLSearchParams(searchParams);
   return TIMELINE_QUERY_KEYS.some((key) => params.has(key)) ? hrefOf("timeline", params) : null;
+}
+
+/**
+ * Issue #1328: one of a project's views, or a proposed one, was `?view=` and `?proposal=` on its Overview until the views got a page of
+ * their own. The Overview with either answers 308 there, its query kept; null for one that carries neither or names no one project.
+ */
+export function projectViewsAddressOf(searchParams = new URLSearchParams()) {
+  const params = new URLSearchParams(searchParams);
+  return params.getAll("id").length === 1 && (params.has("view") || params.has("proposal")) ? hrefOf("project-views", params) : null;
 }
 
 /** A regular expression source matching the path of every page in `BECAUSE_RUN_PAGES`, a path parameter as one segment. */
