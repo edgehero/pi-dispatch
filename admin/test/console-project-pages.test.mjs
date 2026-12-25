@@ -73,7 +73,7 @@ test("each read of the list that fails says so on its own line, and none is a ze
 const twoHosts = ({ mine = [], theirs = [], fleet = {}, over = {} } = {}) => ({ split: { unset: true }, runs: { files: mine, fleet: { runs: [...mine, ...theirs], incomplete: false, ...fleet } }, ...over });
 const spendOn = async (opts, id = "api") => {
   const card = panel((await drawProjectPage("projects", opts)).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id })));
-  return [/This week (?:of \$[\d.]+ )?((?:at least )?\$[\d.]+|not known)/, /(\$[\d.]+ more is held for its runs that are going\.|What of it is only held[^.]*\.)/].map((re) => re.exec(textOf(card))?.[1] ?? null);
+  return [/This week (?:of \$[\d.]+ )?((?:at least )?\$[\d.]+|not known)/, /((?:At least )?\$[\d.]+ (?:more is|of it is only) held for its runs that are going\.|What of it is only held[^.]*\.)/].map((re) => re.exec(textOf(card))?.[1] ?? null);
 };
 const spendAt = async (opts, id = "api") => {
   const drawn = await said("p-wp-spend", { ...opts, query: `id=${id}` });
@@ -116,6 +116,17 @@ test("under a budget both pages say what was paid and what is held apart, and wh
   // A machine whose list was not read: the count still has what it holds in it, and says so.
   await same({ split, over: { hostBudgets: [{ name: "old" }] } }, "$12.40", "What of it is only held for its runs is not known.");
   assert.deepEqual((await spendOn({ split: null }))[0], "not known");
+  // One machine said what it holds and another did not (#1363): that part is at least, and the Overview says why.
+  const part = [...holding(5_000_000), { name: "old" }];
+  await same({ split, over: { hostBudgets: part } }, "$12.40", "At least $5.00 of it is only held for its runs that are going.");
+  assert.match(await said("p-wp-spend", { split, over: { hostBudgets: part } }), /that are going\. Not every machine said what its runs hold\./);
+  assert.match(await said("p-wp-spend", { split, over: { hostBudgets: part, queue: { fleetDegraded: true } } }), /What of it is only held for its runs is not known\. The machines could not be read\./);
+  assert.match(await said("p-wp-spend", { split, over: { hostBudgets: part, queue: { fleetDegraded: true, registryReadInPart: true } } }), /is not known\. The machines were read in part\./);
+  assert.match(await said("p-wp-spend", { ...twoHosts({ mine: [paidRun("gh-1", "api", 3)] }), over: { hostBudgets: part } }), /\$3\.00 At least \$5\.00 more is held for its runs that are going\. Not every machine/);
+  // The bar is what is gone of the share, paid or held, as the budget counts it: 12.40 of 40 is 31 percent.
+  const bar = async (opts) => /<svg class="pbar[^>]*aria-valuenow="(\d+)"[^>]*aria-label="([^"]*)"/.exec(panel((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, "p-wp-spend")).slice(1);
+  assert.deepEqual(await bar({ split, over: { hostBudgets: holding(5_000_000) } }), ["31", "api: $12.40 of $40.00 paid or held"]);
+  assert.deepEqual(await bar({ split, over: { hostBudgets: holding(0) } }), ["31", "api: $12.40 of $40.00"]);
   // Without a budget what is held is in no amount, so it is said once for the whole list.
   const list = await said("p-wps-grid", { ...twoHosts({ mine: [paidRun("gh-1", "api", 3)] }), over: { hostBudgets: [{ name: "old" }] } }, "projects");
   assert.equal(list.split(PROJECTS_WORDS.heldUnread).length, 2);
@@ -434,7 +445,7 @@ test("a project's delivered numbers are its own group's, null where the report d
 });
 
 test("facts keep null for what is not known, drop what is no project's id, and never pass a word on", () => {
-  assert.deepEqual(splitFacts({ state: "unread", window: "week", projects: { api: { settledMicros: "12", floor: 1 }, "not a project": { usedMicros: 1 } } }), { state: "unread", window: "week", projects: { api: { settledMicros: null, usedMicros: null, heldMicros: null, shareMicros: null, floor: false } } });
+  assert.deepEqual(splitFacts({ state: "unread", window: "week", projects: { api: { settledMicros: "12", floor: 1 }, "not a project": { usedMicros: 1 } } }), { state: "unread", window: "week", projects: { api: { settledMicros: null, usedMicros: null, heldMicros: null, heldKnownMicros: null, shareMicros: null, floor: false } } });
   assert.equal(splitFacts({ state: "made up" }).state, "unread");
   assert.deepEqual(Object.keys(healthFacts({ state: "read", projects: { api: {}, "../x": {}, __proto__x: {} } }).projects), ["api"]);
   assert.deepEqual(healthFacts(HEALTH).projects.api.targets.map((t) => t.state), ["off", "met", "met", "unknown"]);

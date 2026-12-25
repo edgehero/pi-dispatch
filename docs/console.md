@@ -5663,8 +5663,8 @@ The page updates itself. A card's heading opens the project's Overview.
 - **Its health** (how many targets are off, not known or fine), **its council** (the mode, and its record where it has one)
   and **its roadmap** (how it is kept, how many of its items another open item blocks, and what is in Now).
 - **The status mark**, in the card's corner, where something of the project needs a person or is wrong.
-- **This week's money** against its share of the budget split, or what it paid where no split is set, over the runs of every
-  machine: the figure its Overview gives. What its runs still hold is not in it and is said beside it. Where a machine's runs
+- **This week's money** against its share of the budget split (the bar counts what its runs hold too, as the budget does), or what it paid where no split is set, over the runs of every
+  machine: the figure its Overview gives. What its runs still hold is not in the amount and is said beside it, "at least" where not every machine said so. Where a machine's runs
   could not be read, or there were more than are read, it says "at least", and "not known" where none were counted.
 
 A request that a project's council looks at first is not yours yet, so it is counted apart, here as on the project's own page.
@@ -5804,8 +5804,10 @@ there are not enough runs yet. It is the size it has only where memory and CPUs 
 the ones that did not are named.
 
 An automation can have [a size of its own](triggers.md#its-own-job-size), which its jobs get instead of the project's. **Given** then ends with
-"unless its automation sets its own", and each such flow has a line with its size, what its own runs suggest and **Change its automation**. A
-flow without one has a line when its runs ask for another size than the project's. Past four flows the rest are folded.
+"unless its automation sets its own", and each such flow has a line with its size, what its own runs suggest and **Change its automation**. Where
+several automations run one flow at different sizes, the line says which trigger gives which. A flow without one has a line when its runs ask
+for another size than the project's. An automation that runs a command has a line of its own with its size. So has one that is off or has
+run its one time: it starts no job now, so Given leaves it out, and only its jobs still in line get its size. Past four lines the rest are folded.
 
 ### A project's members, its share and Delete
 

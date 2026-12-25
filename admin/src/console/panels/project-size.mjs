@@ -94,11 +94,32 @@ const upperFirst = (text) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
 /** The most flows the panel says before it folds the rest. */
 const FLOWS_SHOWN = 4;
 
+/** The automations that set a size of their own and may run for this project (`sizedByOf`). */
+const sizedBy = (s) => (Array.isArray(s?.sizedBy) ? s.sizedBy : []);
+/** What a job of automation `t` gets, in words: `null` for one that sets none: its own, and the project's where it sets no more. */
+function jobSize(t, size) {
+  const mib = t?.memMiB ?? size?.memMiB, centi = t?.cpuCenti ?? size?.cpuCenti;
+  if (!Number.isFinite(mib) && !Number.isFinite(centi)) return "a size that is not known";
+  if (!Number.isFinite(centi)) return `${sizeText(mib)} a job, CPUs not known`;
+  return Number.isFinite(mib) ? `${sizeText(mib)} and ${cpusText(centi)} a job` : `${cpusText(centi)} a job, memory not known`;
+}
+/** What a flow's jobs get: one size where every automation that runs it gives the same, else each automation's own. */
+function flowGiven(f, s, size) {
+  const own = new Map(sizedBy(s).map((t) => [t.index, t]));
+  const groups = new Map();
+  for (const index of f.triggers) {
+    const t = own.get(index) ?? null, words = `${jobSize(t, size)}${t === null ? ", the project's size" : ""}`;
+    groups.set(words, [...(groups.get(words) ?? []), index]);
+  }
+  if (groups.size === 1) return `${[...groups.keys()][0]}${own.has(f.triggers[0]) ? ", set on its automation" : ""}`;
+  return [...groups].map(([words, list]) => `${words}, on ${listed(list.map((index) => `trigger #${index + 1}`))}`).join("; ");
+}
+
 /**
  * What each flow's own runs suggest (issue #1610). A size suggested for one flow is set on its automation, on that page's Limits part:
  * linked where one automation runs the flow for this project alone, said in words where a size would reach further.
  */
-function flowSizes(v, s) {
+function flowSizes(v, s, size) {
   const unread = s?.flowsUnread === true ? note("No flow is judged by itself, since the triggers file could not be read or does not load: every run counts in the project's own figures.") : null;
   const flows = flowSizesShown(s);
   // An agent's copy holds `true` where a sentence stood: the verdict stays, and what it rests on is not said.
@@ -113,8 +134,11 @@ function flowSizes(v, s) {
   };
   const more = (f) => [f.words?.refusal, f.words?.byHand].map(text).filter(Boolean).map((words) => ` ${upperFirst(words)}.`);
   const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#p-wae-limits">Change its automation</a>` : null);
-  const lines = flows.map((f) => say(html`<b>Flow ${f.flow}:</b> ${sizeText(f.memory.current)} and ${cpusText(f.cpu.current)} ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${more(f)}${open(f)}`));
-  return html`${lines.slice(0, FLOWS_SHOWN)}${lines.length <= FLOWS_SHOWN ? null : foldHtml(`${plural(lines.length - FLOWS_SHOWN, "more flow")}`, html`${lines.slice(FLOWS_SHOWN)}`)}${unread}`;
+  const lines = flows.map((f) => say(html`<b>Flow ${f.flow}:</b> ${flowGiven(f, s, size)}. ${said(f)}${more(f)}${open(f)}`));
+  // An automation that sets a size and stands in no flow's line: one that runs a command, and one that starts no job now.
+  const alone = sizedBy(s).filter((t) => t.flow === null || t.idle === true).map((t) => say(html`<b>Trigger #${t.index + 1}:</b> ${jobSize(t, size)}, set on it. It runs ${t.flow === null ? "a command" : `flow ${t.flow}`}.${t.idle ? " It starts no job now, and one of its jobs still in line gets this size." : ""}`));
+  const all = [...lines, ...alone];
+  return html`${all.slice(0, FLOWS_SHOWN)}${all.length <= FLOWS_SHOWN ? null : foldHtml(plural(all.length - FLOWS_SHOWN, alone.length === 0 ? "more flow" : "more line"), html`${all.slice(FLOWS_SHOWN)}`)}${unread}`;
 }
 
 export function projectSizing(v) {
@@ -124,8 +148,9 @@ export function projectSizing(v) {
   const cpus = (centi) => (Number.isFinite(centi) ? cpusText(centi) : "CPUs not known");
   const known = size !== null && size !== undefined;
   const from = !known || !size.memorySource || !size.cpuSource ? null : size.memorySource === size.cpuSource ? `from ${size.memorySource === "project row" ? "the project row" : size.memorySource}` : `memory from ${size.memorySource}, CPUs from ${size.cpuSource}`;
-  // A size on an automation wins over this one (issue #1610). Where one has a size, or where nobody could look, the project's is not every job's.
-  const others = !s || s.flowsUnread === true || flowSizesShown(s).some((f) => f.sized);
+  // A size on an automation wins over this one (issue #1610), a command's as a flow's. Where one that starts jobs has a size, or where nobody
+  // could look, the project's is not every job's. One that is off starts none, so its line alone says what its jobs still in line get.
+  const others = !s || s.flowsUnread === true || sizedBy(s).some((t) => t.idle !== true);
   const given = known ? `${Number.isFinite(size.memMiB) ? sizeText(size.memMiB) : "memory not known"} and ${cpus(size.cpuCenti)} a job` : "not known: its settings could not be read";
   const suggested = suggestedText(s, cpus);
   const notRead = p.sizingReadInPart === true ? hostsNotRead(v) : [];
@@ -134,6 +159,6 @@ export function projectSizing(v) {
   const action = changesOffered(v) ? s?.action ?? null : null;
   return card({
     title: "Job size", sub: "peak memory a run, last 30 days",
-    body: html`${props([["Given", given, from === null || !others ? from : `${from}, unless its automation sets its own`], ["Suggested", suggested]])}${projectSizingChart(p)}${s ? html`${verdict("Memory", s.memory, s.words?.memory)}${verdict("CPUs", s.cpu, s.words?.cpu)}${more.map((words) => note(words.charAt(0).toUpperCase() + words.slice(1)))}` : note("No size suggestion could be read.")}${flowSizes(v, s)}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(notRead.length === 0 ? PROJECT_SIZING_PART : `${PROJECT_SIZING_PART} Not read: ${listed(notRead)}.`) : null}${note(action === null ? "Measured inside the jobs, so it advises." : action.row === null ? `Measured inside the jobs, so it advises. Adds a scoped-limits row for project:${p.id}.` : `Measured inside the jobs, so it advises. Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${action === null ? null : html`${acts(ui.actForm({ action: action.action, hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size", icon: "eye" }))}${foldHtml("The same change as a call", html`<div class="cmd"><code>${sizeCallText(action)}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${note("For the admin tools, which ask for a Confirm of their own.")}`, { sub: `dispatch_${action.action.replace("-", "_")}` })}`}`,
+    body: html`${props([["Given", given, from === null || !others ? from : `${from}, unless its automation sets its own`], ["Suggested", suggested]])}${projectSizingChart(p)}${s ? html`${verdict("Memory", s.memory, s.words?.memory)}${verdict("CPUs", s.cpu, s.words?.cpu)}${more.map((words) => note(words.charAt(0).toUpperCase() + words.slice(1)))}` : note("No size suggestion could be read.")}${flowSizes(v, s, size)}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(notRead.length === 0 ? PROJECT_SIZING_PART : `${PROJECT_SIZING_PART} Not read: ${listed(notRead)}.`) : null}${note(action === null ? "Measured inside the jobs, so it advises." : action.row === null ? `Measured inside the jobs, so it advises. Adds a scoped-limits row for project:${p.id}.` : `Measured inside the jobs, so it advises. Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${action === null ? null : html`${acts(ui.actForm({ action: action.action, hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size", icon: "eye" }))}${foldHtml("The same change as a call", html`<div class="cmd"><code>${sizeCallText(action)}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${note("For the admin tools, which ask for a Confirm of their own.")}`, { sub: `dispatch_${action.action.replace("-", "_")}` })}`}`,
   });
 }

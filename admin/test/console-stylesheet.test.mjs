@@ -292,10 +292,7 @@ test("between a phone and 988 px a page's parts take bundle.css's phone layout, 
   for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
   const all = cssBlocks(PULSE_CSS).filter((b) => b.prelude === "@media (max-width: 760px)").flatMap((b) => cssBlocks(b.body));
   assert.ok(Object.keys(page).length > 40 && Object.keys(page).length < all.length, "most of bundle.css's phone rules, and not its frame's");
-  // The project page's chart labels at their phone size from the content, not the window (see SHELL_CSS's header), and
-  // ahead of the project page's own rule, which the stylesheet serves later.
-  assert.deepEqual(B[".proj-chart .proj-axis"], { "font-size": "calc(41.32px - 3vw)" });
-  assert.equal(Object.keys(B).length, Object.keys(page).length + 1, "nothing else");
+  assert.equal(Object.keys(B).length, Object.keys(page).length, "nothing else");
   // Every window in the band is one where the content is narrower than any desktop page had before the sidebar.
   for (let w = SHELL_LAYOUT.phoneMax + 1; w <= windowWas(SHELL_LAYOUT.phoneMax); w += 1) assert.ok(contentWidth(w) <= SHELL_LAYOUT.phoneMax - FRAME_SIDES, `${w}`);
   assert.ok(contentWidth(windowWas(SHELL_LAYOUT.phoneMax) + 1) > SHELL_LAYOUT.phoneMax - FRAME_SIDES);

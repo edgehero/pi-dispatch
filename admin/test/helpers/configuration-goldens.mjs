@@ -94,6 +94,8 @@ export function secretFilesFixture() {
     projects: { projects: [{ id: "shop", members: ["/srv/shop"] }] },
   };
 }
+/** The automations that set a size: review's, one that runs a command, and one that is off (issue #1363, `sizedBy`). */
+const FLOWS_SIZED_BY = [{ index: 3, flow: "review", memMiB: 6144, cpuCenti: null, idle: false }, { index: 6, flow: null, memMiB: 12288, cpuCenti: null, idle: false }, { index: 7, flow: "fix", memMiB: null, cpuCenti: 200, idle: true }];
 /** Three flows' own figures, as `readSizeSuggestions` hands them over (issue #1610). */
 const flowSizes = () => {
   const words = (memory, more = {}) => ({ memory, cpu: "p95 3.4 cores used, largest 3.9 cores, over 24 runs", memoryHeld: "", memoryFact: "", cpuFact: "", memoryCeiling: "", refusal: "", byHand: "", ...more });
@@ -288,8 +290,8 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "project-no-envelope.operator": () => project((p) => { p.spend.envelope = false; p.spend.shareMicros = null; p.allocation.unset = true; p.allocation.shareMicros = null; }),
   "project-no-suggestion.viewer": () => project((p) => { p.sizing = { memory: { reason: "not-enough-runs" }, cpu: { reason: "not-enough-runs" }, words: { memory: "not enough measured runs", cpu: "not enough measured runs" }, call: null, series: [] }; }, "viewer"),
   // Issue #1610: a flow whose automation sets its size, one that two automations run, and one that suggests nothing.
-  "project-flow-sizes.operator": () => project((p) => { p.sizing.flows = flowSizes(); }),
-  "project-flow-sizes.viewer": () => project((p) => { p.sizing.flows = flowSizes(); }, "viewer"),
+  "project-flow-sizes.operator": () => project((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }),
+  "project-flow-sizes.viewer": () => project((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }, "viewer"),
   "project-oom.operator": () => project((p) => { p.sizing.series[9].oom = true; p.sizing.series[9].peakMiB = 8192; }),
   // Fractional GiB tick labels are wider than whole GiB labels. The real width/CSP sweep
   // checks their font and bounds at every phone width, including the 320px shell floor.

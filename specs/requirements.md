@@ -3064,7 +3064,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`makeProjectOutcomes`, kept a minute), what was paid one read for every project (`readProjectsSpend`).
   - **ONE FIGURE FOR ONE PROJECT.** What a project paid shall be one count (`projectSpendOf`) on the list, its Overview and its Settings:
     under an envelope the allocation's own, else what its runs settled in the window over EVERY machine, the local files and the fleet's
-    mirror. What is held shall be in no amount and said beside it, or said not to be known. Where the mirror did not answer or was read
+    mirror. What is held shall be in no amount and said beside it, or said not to be known; where only some machines said it (AMENDED
+    2026-12-25, #1363), "at least" what they said, and the Overview why. A bar against a share counts paid and held, as the budget does. Where the mirror did not answer or was read
     short of the window's first moment, an amount is "at least", and one of which nothing was counted is not known, never $0.00.
   - **ONE RULE FOR WHOSE A REQUEST IS.** Every count and word of both pages shall take it from Needs you's (`needsOf`): one a council looks at
     first, and a To do held until a day, are no person's yet, on a card, across projects, on a goal's path and in Now.
@@ -3211,7 +3212,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   target, with the action's own preview, Confirm and audit row; a preview that leaves an automation that repairs targets (`run.healthRepair`) no
   issue to repair shall name it. A size suggestion shall read "the size it has" only where memory and CPUs both fit: runs killed for memory ask for more
   than it has, or than this host offers, and too few runs are said as that. Where an automation sets a size of its own (`REQ-TRIGGER-JOB-SIZE`), or where that could not be read, the size
-  given shall be said to be the project's unless an automation sets its own, and each such flow shall have its size, what its runs suggest and the way to its automation. Network shall say what the project's `egress` allows and blocks and what
+  given shall be said to be the project's unless an automation sets its own, and each such flow shall have its size, what its runs suggest and the way to its automation.
+  AMENDED 2026-12-25 (#1363): so shall an automation that runs a command, which is in no flow; a flow whose automations give different sizes says each; a
+  dimension nobody could read is not known, never a default; and one that is off or spent, which starts no job, is not in what Given says and
+  has a line that its jobs still in line get its size. Network shall say what the project's `egress` allows and blocks and what
   its jobs were refused in the log's 7 days, and where a machine records none it shall not say none were refused. **A viewer** reads
   how many hosts, never which, and no form, Delete, decision note, answer or host link; **an agent's token** reads counts, closed words and times, and a
   target's label only when it is an id (`agentProjectHealth`, `agentProjectNetwork`). What an
@@ -17114,3 +17118,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the two fields on the Edit form and in `PAGE_RUN_FIELDS`. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |
 | 2026-12-25 (#1363, #1610, an automation's own size on a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "a project's Settings from its card": the size given is no longer said to be every job's where an automation sets its own, and such a flow has a line in Job size. **`REQ-TRIGGER-JOB-SIZE`, `REQ-SIZE-SUGGESTIONS` UNCHANGED, checked**: the figures are the ones they name. |
 | 2026-12-25 (#1363, what needs a person across projects, and an item with its council) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, three passages, the owner's decisions of that day: Across projects counts everything Needs you counts, by the one number, and says what it is made of, whose it is and what belongs to no project; a roadmap item whose request its council looks at first is *with its council* and no longer parked, on every page that draws an item's state; and the timeline draws and lists it apart. **`REQ-PROJECT-COUNCIL` UNCHANGED, checked**: which requests a council has, and for how long, is as it was. |
+| 2026-12-25 (#1363, #1610, every automation's own size, and held money read in part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages: on a project's Settings a size set on a command's automation, on one of several of a flow, or on one that is off is said for what it is; and on the list and the Overview held money that not every machine reported is "at least" and in the bar. **`REQ-TRIGGER-JOB-SIZE` UNCHANGED, checked**: which size a job gets is as it was. |

@@ -43,7 +43,7 @@ export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "
  * no envelope is a deployment without shares, whose amounts are what its runs settled.
  */
 export function splitFacts(value) {
-  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
+  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), heldKnownMicros: int(v?.heldKnownMicros), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
 }
 
 const MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days", "probe"]);

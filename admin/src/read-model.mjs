@@ -130,7 +130,7 @@ import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
 import { capacityText, deploymentFacts, onlyHost } from "@edgehero/pi-dispatch/capacity-cli";
-import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
+import { parseCpus, parseMemory, resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { triggerSizeShown } from "./trigger-size-shown.mjs";
 import { projectFlows, sizedTriggers } from "@edgehero/pi-dispatch/trigger-projects";
 import { projectBudgetRow, publishedBudget } from "@edgehero/pi-dispatch/host-budget";
@@ -3705,6 +3705,16 @@ export async function scanFleetRunRecords({ redis = null, logsDir, sinceMs, nowM
 }
 
 /**
+ * The triggers of `sized` (`sizedTriggers`) that may run for `project`, `[{ index, flow, memMiB, cpuCenti, idle }]`: `flow` null for one
+ * that runs a command, a dimension null where the trigger leaves it to the project, and `idle` for one that is off or spent, which starts
+ * no job now and whose jobs still in line take its size.
+ */
+const sizedByOf = (sized, project) => sized.filter((t) => t.projects.includes(project)).map(({ index, entry, size, idle }) => ({
+  index, flow: typeof entry.run.flow === "string" ? entry.run.flow : null,
+  memMiB: size.memory === undefined ? null : parseMemory(size.memory), cpuCenti: size.cpus === undefined ? null : parseCpus(size.cpus), idle,
+}));
+
+/**
  * The size suggestions of the given projects (issue #596, phase 3, DES-SIZE-SUGGESTIONS), for the PROJECTS view, the
  * `dispatch_limit_edit` preview and the insights page: per project id, the worker's own `suggestSize` over this host's
  * run records, with the exact call that applies it (`suggestionCall`) and its evidence in words. The records are read
@@ -3723,7 +3733,8 @@ export async function scanFleetRunRecords({ redis = null, logsDir, sinceMs, nowM
  *
  * With `triggersPath` (issue #1610) each project's suggestion also carries `flows`, one per flow a trigger runs for it, with that
  * flow's own call, refusal and words, and a flow whose trigger sets a size leaves the project's verdict and its series. A file that
- * does not load gives none, and `flowsUnread: true`: the project's verdict is then over all of its runs, as doctor's is.
+ * does not load gives none, and `flowsUnread: true`: the project's verdict is then over all of its runs, as doctor's is. `sizedBy` is every
+ * trigger that sets a size and may run for the project, a command's and one that is off among them, which are in no flow (`sizedByOf`).
  */
 export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env = {}, hostBudgets = null, nowMs, withSeries = false, triggersPath = null, projects: projectList = [], fs = nodeFs }) {
   const read = readSizingRecords(logsDir, { nowMs, fs });
@@ -3733,6 +3744,7 @@ export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env
   let entries = null;
   if (triggersPath) readTriggersWithInstructions({ triggersPath, fs, onEntries: (list) => { entries = list; } });
   const flowsUnread = Boolean(triggersPath) && entries === null && readTriggers({ triggersPath, fs })?.missing !== true;
+  const sized = sizedTriggers(entries ?? [], projectList);
   // THE ONE RULE doctor uses too (`sizeRefusal`): the call is withheld exactly when every live host that published an
   // integer budget would refuse the suggested pair for ever; with no such host, admission refuses nothing, so it is offered.
   const worded = (s, share) => {
@@ -3751,7 +3763,7 @@ export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env
     const share = projectBudgetRow(limits, id).hostShare;
     const flows = projectFlows(entries ?? [], projectList, id);
     const { flows: perFlow, ...s } = suggestSize({ project: id, records, current, hosts: Array.isArray(hostBudgets) ? hostBudgets : null, hostShare: share, flows, now: nowMs });
-    projects[id] = { ...worded(s, share), flows: (perFlow ?? []).map((f) => worded(f, share)), ...(flowsUnread ? { flowsUnread: true } : {}), ...(withSeries ? { series: peakSeries({ project: id, records, flows, now: nowMs }) } : {}) };
+    projects[id] = { ...worded(s, share), flows: (perFlow ?? []).map((f) => worded(f, share)), sizedBy: sizedByOf(sized, id), ...(flowsUnread ? { flowsUnread: true } : {}), ...(withSeries ? { series: peakSeries({ project: id, records, flows, now: nowMs }) } : {}) };
   }
   // Issue #761: how many records of the window a newer pi-dispatch wrote, which the worker's reader left out, when any.
   return { projects, skipped: read.skipped, ...(read.newerSkipped > 0 ? { newerSkipped: read.newerSkipped } : {}) };

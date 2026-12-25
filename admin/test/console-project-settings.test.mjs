@@ -112,13 +112,18 @@ test("the suggested size is a press that previews it, and the same change as a l
 /** One flow's own figures, as `readSizeSuggestions` hands them over (issue #1610). */
 const flowSize = (flow, over = {}) => ({ flow, triggers: [3], sized: true, shared: [], memory: { current: 6144, suggested: 4096, reason: "oversized", held: null }, cpu: { current: 100, suggested: null, reason: "fits", held: null }, call: `dispatch_trigger_edit {"index":3,"memory":"4g"}`, refusal: null, words: { memory: "p95 peak 2g, largest 3g, over 24 runs", cpu: "", memoryHeld: "", refusal: "", byHand: "" }, ...over });
 
+/** One automation's own size, as `sizedBy` holds it (issue #1363). */
+const ownSize = (index, over = {}) => ({ index, flow: null, memMiB: null, cpuCenti: null, idle: false, ...over });
+
 test("a size an automation sets is not called the project's: Given says so, and its flow has a line of its own (issue #1610)", () => {
   const p = fixture();
   assert.match(fact(projectSizing(view(p)), "Given"), /from the project row$/, "no automation has a size");
   p.sizing.flows = [flowSize("fix", { sized: false, memory: { current: 8192, suggested: 10240, reason: "oom-killed", held: null } })];
   assert.match(fact(projectSizing(view(p)), "Given"), /from the project row$/, "a flow at the project's size changes nothing of it");
-  assert.match(words(projectSizing(view(p))), /Flow fix: 8 GiB and 1 CPU a job, the project's size\. Its runs suggest 10\.0 GiB of memory/);
+  assert.match(words(projectSizing(view(p))), /Flow fix: 8 GiB and 4 CPUs a job, the project's size\. Its runs suggest 10\.0 GiB of memory/);
   p.sizing.flows.push(flowSize("review"));
+  p.sizing.flows[0].triggers = [5];
+  p.sizing.sizedBy = [ownSize(3, { flow: "review", memMiB: 6144, cpuCenti: 100 })];
   assert.match(fact(projectSizing(view(p)), "Given"), /from the project row, unless its automation sets its own$/);
   assert.match(words(projectSizing(view(p))), /Flow review: 6 GiB and 1 CPU a job, set on its automation\. Its runs suggest 4\.0 GiB of memory: p95 peak 2\.0 GiB, largest 3\.0 GiB, over 24 runs\. Change its automation/);
   assert.match(String(projectSizing(view(p))), /href="\/automation\/triggers\/4\/edit#p-wae-limits"/);
@@ -134,8 +139,39 @@ test("a size an automation sets is not called the project's: Given says so, and 
   assert.match(said, /Flow review: 6 GiB and 1 CPU a job, set on its automation\. Its runs suggest 4\.0 GiB of memory\./);
   assert.doesNotMatch(said, /undefined|true\./);
   // Thirty flows: four, and the rest folded.
+  p.sizing.sizedBy = Array.from({ length: 30 }, (_, i) => ownSize(3, { flow: `flow-${i + 1}` })).slice(0, 1);
   p.sizing.flows = Array.from({ length: 30 }, (_, i) => flowSize(`flow-${i + 1}`));
   assert.match(words(projectSizing(view(p))), /Flow flow-4: .* 26 more flows .*Flow flow-30:/);
+});
+
+test("a command's own size is said, one of several automations of a flow says its own alone, and one that is off starts no job (issue #1363)", () => {
+  const p = fixture();
+  p.sizing.flows = [];
+  p.sizing.sizedBy = [ownSize(6, { memMiB: 12288 })];
+  assert.match(fact(projectSizing(view(p)), "Given"), /unless its automation sets its own$/);
+  assert.match(words(projectSizing(view(p))), /Trigger #7: 12 GiB and 4 CPUs a job, set on it\. It runs a command\./);
+  // Off or spent: it starts no job, so the project's size is every new job's, and its line says who still gets its own.
+  p.sizing.sizedBy = [ownSize(6, { memMiB: 12288, idle: true }), ownSize(7, { flow: "fix", cpuCenti: 200, idle: true })];
+  assert.match(fact(projectSizing(view(p)), "Given"), /from the project row$/);
+  assert.match(words(projectSizing(view(p))), /Trigger #7: 12 GiB and 4 CPUs a job, set on it\. It runs a command\. It starts no job now, and one of its jobs still in line gets this size\./);
+  assert.match(words(projectSizing(view(p))), /Trigger #8: 8 GiB and 2 CPUs a job, set on it\. It runs flow fix\. It starts no job now/);
+  // Two automations run fix, and one sets a size: the other's jobs get the project's.
+  p.sizing.flows = [flowSize("fix", { triggers: [1, 3] })];
+  p.sizing.sizedBy = [ownSize(3, { flow: "fix", memMiB: 12288 })];
+  assert.match(words(projectSizing(view(p))), /Flow fix: 8 GiB and 4 CPUs a job, the project's size, on trigger #2; 12 GiB and 4 CPUs a job, on trigger #4\. /);
+  // Both set the same: one size, of the flow.
+  p.sizing.sizedBy = [ownSize(1, { flow: "fix", memMiB: 12288 }), ownSize(3, { flow: "fix", memMiB: 12288 })];
+  assert.match(words(projectSizing(view(p))), /Flow fix: 12 GiB and 4 CPUs a job, set on its automation\. /);
+  // Limits that do not load: what the automation sets is known, and the rest is no default.
+  const lost = words(projectSizing(view({ ...p, size: null })));
+  assert.match(lost, /Given not known: its settings could not be read/);
+  assert.match(lost, /Flow fix: 12 GiB a job, CPUs not known, set on its automation\. /);
+  p.sizing.sizedBy = [];
+  assert.match(words(projectSizing(view({ ...p, size: null }))), /Flow fix: a size that is not known, the project's size\. /);
+  // An agent reads the same numbers.
+  p.sizing.sizedBy = [ownSize(6, { memMiB: 12288 })];
+  const agent = agentReadProjection({ projectView: p });
+  assert.match(words(projectSizing(view(agent.projectView, { role: "agent" }))), /Trigger #7: 12 GiB and 4 CPUs a job, set on it\. It runs a command\./);
 });
 
 /** Job size over a suggestion of the worker's shape, with the worker's own sentences for it. */

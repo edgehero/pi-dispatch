@@ -64,15 +64,19 @@ export function spendWords(spend) {
   const used = settled ?? micros(spend?.usedMicros);
   const held = micros(spend?.heldMicros);
   const known = used !== null && !(used === 0 && spend.floor === true);
+  // What the machines that did say it hold, where not all of them did.
+  const part = held === null ? micros(spend?.heldKnownMicros) ?? 0 : 0;
   return {
-    used: known ? used : null, share: micros(spend?.shareMicros), paid: known ? `${spend.floor === true ? "at least " : ""}${usd2(used)}` : "not known", heldKnown: held !== null,
-    held: used !== null && settled === null ? "What of it is only held for its runs is not known." : held === null || held === 0 ? null : `${usd2(held)} more is held for its runs that are going.`,
+    used: known ? used : null, share: micros(spend?.shareMicros), paid: known ? `${spend.floor === true ? "at least " : ""}${usd2(used)}` : "not known", heldKnown: held !== null, taken: micros(spend?.usedMicros),
+    held: used !== null && settled === null ? (part > 0 ? `At least ${usd2(part)} of it is only held for its runs that are going.` : "What of it is only held for its runs is not known.") : held === null ? (part > 0 ? `At least ${usd2(part)} more is held for its runs that are going.` : null) : held === 0 ? null : `${usd2(held)} more is held for its runs that are going.`,
+    why: held !== null ? null : spend?.heldUnread !== true ? "Not every machine said what its runs hold." : spend.heldReadInPart === true ? "The machines were read in part." : "The machines could not be read.",
   };
 }
-/** What a project paid in the budget's window, against its share where it has one. */
+/** What a project paid in the budget's window, against its share where it has one. The bar is what is gone of the share: a budget counts what is held for runs that go with what was paid. */
 export function spendRow({ label, spend }) {
-  const { used, share, paid } = spendWords(spend);
-  const bar = used !== null && share !== null && share > 0 ? ui.meter({ value: used, max: share, label: `${label}: ${paid} of ${usd2(share)}` }) : html`<span></span>`;
+  const { used, taken, share, paid } = spendWords(spend);
+  const gone = used === null ? null : Math.max(used, taken ?? 0);
+  const bar = gone !== null && share !== null && share > 0 ? ui.meter({ value: gone, max: share, label: gone > used ? `${label}: ${usd2(gone)} of ${usd2(share)} paid or held` : `${label}: ${paid} of ${usd2(share)}` }) : html`<span></span>`;
   return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
 }
 
