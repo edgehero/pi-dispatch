@@ -107,19 +107,21 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
 
     stage = "subscription facts, role restrictions, phone field widths and actual CSP";
     const subscriptionClock = fixture.state.subscriptionAuth.now;
+    // A login is a `.lgn` in a `.wf-card` on Connections (issue #1605) and a `.sa-account` in a `.card` on Models.
     const subscriptionPaint = async ({ page, role, width, theme, readOnly = false, name = "subscription" }) => {
       const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
       stage = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
-      const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:panel.querySelectorAll('.sa-account .sa-commands .cmd').length,forms:panel.querySelectorAll('form').length,formActions:[...panel.querySelectorAll('form')].map(f=>f.getAttribute('data-action')),csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.sa-facts dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
+      const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:panel.querySelectorAll(':is(.sa-account,.lgn) .sa-commands .cmd').length,forms:panel.querySelectorAll('form').length,formActions:[...panel.querySelectorAll('form')].map(f=>f.getAttribute('data-action')),csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.sa-facts dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
       assert.ok(state.width <= width + 1, `${name} ${page} ${width}: viewport width`);
       assert.equal(state.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(state.fonts, "loaded"); assert.equal(state.css, true); assert.deepEqual(state.csp, []); assert.equal(state.glyphs, true);
       for (const badge of state.badges) assert.equal(badge.inside, true, `${name}: ${badge.word} text must fit its complete badge`);
       // Issue #1293 (PR 6b): an operator on a console that writes gets the host's own sign-in, sign-out and usage forms
       // (person-only host requests to the host that owns the connection); nobody else gets any form, and no other mutation.
-      if (role === "operator" && !readOnly) assert.ok(state.forms > 0 && state.formActions.every((a) => /^host-auth-(login|logout|usage|trial)$/.test(a ?? "")), `${name} ${page}: only the host's own sign-in forms, got ${state.formActions.join(", ")}`);
+      // Issue #1605: Connections also adds a login, changes what people read of it and removes it; this one is the default already.
+      if (role === "operator" && !readOnly) assert.ok(state.forms > 0 && state.formActions.every((a) => (page === "connections" ? /^host-auth-(login|logout|usage|trial|add|edit|remove)$/ : /^host-auth-(login|logout|usage|trial)$/).test(a ?? "")), `${name} ${page}: only the host's own sign-in and login forms, got ${state.formActions.join(", ")}`);
       else assert.equal(state.forms, 0, "Subscription sign-in has no browser authentication mutation but the operator's host requests");
       assert.equal(state.commands > 0, role === "operator" && !readOnly);
       assert.ok(state.text.includes("claude-work")); assert.ok(state.text.includes("mini1"));
@@ -133,7 +135,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       }
       subscriptionStyleChecks.push({ page, role, readOnly, width, theme, canvas: state.canvas, ink: state.ink, font: state.font, fonts: state.fonts, sharedStylesheet: state.css, fieldWidths: state.facts });
       await capture(`${name}-${page}-${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`);
-      if (role === "operator" && !readOnly) await capture(`${name}-${page}-card-${theme}-${width}`, `#${panel} .card`);
+      if (role === "operator" && !readOnly) await capture(`${name}-${page}-card-${theme}-${width}`, `#${panel} :is(.card,.wf-card)`);
       paints++;
     };
     for (const role of ["operator", "viewer", "agent"]) {
@@ -149,7 +151,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
       const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
-      const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll('.sa-account .sa-commands .cmd code')].map(e=>e.textContent),owner:panel.querySelector('.sa-account .sa-facts a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector('.sa-account .sa-facts a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('.pk-guide a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.sa-title h3,.sa-facts dd,.sa-note,.sa-commands > div,.sa-commands .cmd,.sa-commands code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
+      const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card,.wf-card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll(':is(.sa-account,.lgn) .sa-commands .cmd code')].map(e=>e.textContent),owner:panel.querySelector(':is(.sa-account,.lgn) .sa-facts a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector(':is(.sa-account,.lgn) .sa-facts a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('.pk-guide a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.sa-title h3,.sa-facts dd,.sa-note,.sa-commands > div,.sa-commands .cmd,.sa-commands code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
       assert.ok(result.width <= width + 1, `${page} ${theme} ${width}: maximum valid names must fit the viewport`);
       assert.ok(result.text.includes(longId) && result.text.includes(longHost), "The complete accepted identifiers remain present");
       assert.equal(result.owner, `/fleet/host?name=${longHost}`);
@@ -166,7 +168,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       }
       subscriptionStyleChecks.push({ name: "maximum-valid-names", page, theme, width, boxes: result.boxes.length, renderedLines: result.boxes.reduce((count, box) => count + box.lines.length, 0), completeCommands: result.commands });
       await capture(`subscription-long-${page}-${theme}-${width}`);
-      await capture(`subscription-long-${page}-card-${theme}-${width}`, `#${panel} .card`); paints++;
+      await capture(`subscription-long-${page}-card-${theme}-${width}`, `#${panel} :is(.card,.wf-card)`); paints++;
     }
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock);
     stage = "subscription keyboard Copy writes the exact terminal command";
@@ -174,10 +176,10 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     const originalSubscription = JSON.stringify(fixture.state.subscriptionAuth), originalReplies = await evaluate("window.__modelsReplies.length");
     await browser.send("Browser.grantPermissions", { origin: fixture.origin, permissions: ["clipboardSanitizedWrite"] });
     // Issue #1293: the command is folded below the host's own Sign in, so a person opens "Or on the host" first.
-    await evaluate("document.querySelector('#p-subscription-auth .sa-account .sa-commands details.fallback').open=true");
-    await until("document.querySelector('#p-subscription-auth .sa-account .sa-commands [data-copy]').getClientRects().length>0");
-    await evaluate("document.querySelector('#p-subscription-auth .sa-account .sa-commands [data-copy]').focus()"); await key("Enter", "Enter", 13);
-    await until("document.querySelector('#p-subscription-auth .sa-account .sa-commands [data-copy]').textContent==='Copied'");
+    await evaluate("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands details.fallback').open=true");
+    await until("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands [data-copy]').getClientRects().length>0");
+    await evaluate("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands [data-copy]').focus()"); await key("Enter", "Enter", 13);
+    await until("document.querySelector('#p-subscription-auth :is(.sa-account,.lgn) .sa-commands [data-copy]').textContent==='Copied'");
     assert.equal(await evaluate("window.__modelsClipboard"), "pi-dispatch auth login claude-work");
     assert.equal(JSON.stringify(fixture.state.subscriptionAuth), originalSubscription, "Copying sign-in changes no credential or observation");
     assert.equal(await evaluate("window.__modelsReplies.length"), originalReplies, "Copy makes no authentication request");
@@ -279,7 +281,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const page of ["connections", "models"]) {
         await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
         const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
-        assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial)$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
+        assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial${page === "connections" ? "|add|edit|remove" : ""})$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
         await capture(`subscription-${page}-${role}-no-javascript`);
       }
       await tab.send("Emulation.setScriptExecutionDisabled", { value: false });

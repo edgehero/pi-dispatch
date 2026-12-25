@@ -2071,12 +2071,13 @@ input.cst-n { width: 76px; }
 
 /* ============ several logins, and the credit a plan includes (#1605, #1606) ============ */
 .lgns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.lgns > :not(.lgn) { grid-column: 1 / -1; }  /* a preview under the card that asked has the row */
 .lgn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; min-width: 0; padding: 18px; border-radius: var(--radius-lg); background: var(--surface-2); }
 .lgn__h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lgn__h > b { min-width: 0; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
 .lgn__h .badge { margin-left: auto; }
 .lgn__p, .lgn__u, .lgn__n { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); overflow-wrap: anywhere; }
-.lgn__p .code { white-space: normal; }
+:is(.lgn, .lgw, .lgn2, .lgo, .crd-more, .lgn-new, .lgn-t) .code { white-space: normal; overflow-wrap: anywhere; }
 .lgn__u b { color: var(--ink); }
 .lgn .pbar__bed { fill: var(--surface-3); }
 .lgn .meterrow { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
@@ -2090,6 +2091,7 @@ input.cst-n { width: 76px; }
 .lgn-f > .act > .field { width: 100%; }
 .lgn-c { margin: 14px 0; }
 .wf-check.lgn-c { white-space: normal; }
+.lgn2 > * { min-width: 0; }
 .lgn2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 32px; align-items: start; }
 .lgn-w { display: inline-flex; align-items: center; gap: 6px; }
 .lgn-t td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
@@ -2107,6 +2109,10 @@ input.cst-n { width: 76px; }
 .crd-more .tk__acts { align-items: flex-start; }
 .crd-more .tk__acts > .wl-open[open] { flex-basis: 100%; }
 .lgn-new .field, .lgn-f .field { min-width: 0; }
+:is(.lgn-new, .crd-more) .seg { flex-wrap: wrap; max-width: 100%; height: auto; border-radius: var(--radius-lg); }  /* many logins to pick from */
+:is(.lgn-new, .crd-more) .seg label { max-width: 100%; height: auto; min-height: 30px; white-space: normal; overflow-wrap: anywhere; }
+.setr > span { overflow-wrap: anywhere; }
+:is(.lgn2, .lgn-t, .lgn-list, .lgn-new, .crd-more) :is(b, small, p, span, .link) { min-width: 0; overflow-wrap: anywhere; }
 .lgn-f .input, .lgn-f .select { width: 100%; }
 .lgo li:first-child > .btn { display: none; }  /* the first goes nowhere up */
 .lgn-list { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
