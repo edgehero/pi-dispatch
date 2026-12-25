@@ -4727,20 +4727,29 @@ and closed codes, and an agent's copy names a local job's folder by its last par
 into the same files only for a job its cancels remove before the job ran (writer `console`), whichever host the job was
 queued for.
 
-### Spend and Zero touch as JSON
+### Spend, Zero touch and Outcomes as JSON
 
-`GET /api/spend?range=<range>&project=<id>` and `GET /api/zero-touch?range=<days>&project=<id>` give the numbers of
-[Spend](insights.md) and of the Zero touch page, for a dashboard of your own (issue #1312). They take the pages' own ranges
-(`24h`, `7d`, `30d`, `90d` or `mtd`, and `7`, `30` or `90` days) and nothing else: any other key, one given twice and a
+`GET /api/spend?range=<range>&project=<id>`, `GET /api/zero-touch?range=<days>&project=<id>` and
+`GET /api/outcomes?range=<days>&project=<id>` give the numbers of [Spend](insights.md), of the Zero touch page and of
+[Outcomes](outcomes.md), for a dashboard of your own (issue #1312). They take the pages' own ranges (Spend `24h`, `7d`, `30d`,
+`90d` or `mtd`, the other two `7`, `30` or `90` days), a project's id (the other two also `~`, for runs of no project) and nothing else: any other key, one given twice and a
 range the page has not got are a `400`. They answer a sign-in alone: an operator's, a viewer's, or one with an agent token,
 which gets exactly the viewer's body. A token in a header is a `401` here as everywhere on the console; a collector reads
 [the metrics file](metrics.md).
 
 Each body has a `version`, 1, that only gains fields. Money is whole millionths of a US dollar. A sum that may be too low
 has `atLeast` true, `coverage` says whether every run was read, and a number nobody knows is null, never 0: `merged` of a day before `delivered.followedFromMs`, for one. Numbers that
-could not be put together are a `503`; Zero touch says it in `state` (`ready`, or `unavailable`, `not-started` or `waiting` with
-no totals), as its page does. An automation is its row and its kind, never the name you gave it; a folder is its last
+could not be put together are a `503`; Zero touch and Outcomes say it in `state` (`ready`, or `unavailable`, `not-started`,
+Zero touch's `waiting` or Outcomes' `off` with no totals), as their pages do. An automation is its row and its kind, never the name you gave it; a folder is its last
 part. Zero touch's question groups are in an operator's body alone, by id and without their names.
+
+Outcomes has `totals` and the same numbers `byProject`, `byAutomation`, `bySkill`, `byModel` and `byForge`, in one body for every
+role. A count is `n`, null where a zero is not known, with `atLeast` true where a run may be missing; `of` is how many a share,
+a time or a mean cost is over, and `notKnown` how many merged ones it leaves out. `costPerMerged.inPart` says that a mean may miss a
+run's cost, `recorded` false marks the runs whose own record is gone, and a pull request counts in each row a run on it belongs to.
+`coverage` says from when the runs are followed (`fromMs`, with `cut` true where that is later than the range begins), how many were
+not followed and since when, and the runs on a forge that is not followed (`elsewhere`). `followedHere` is false where the console's
+own machine follows none. No repository, run or pull request is named: the page keeps those from an agent token, which reads this body too.
 
 Without a session, `/api/state` answers 401 with a JSON error, never a redirect to the sign-in page:
 `{"error": "sign in first", "ended": "idle"}`, where `ended` says why the session behind your cookie ended (one of the

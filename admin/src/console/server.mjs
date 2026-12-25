@@ -122,6 +122,7 @@ import { themeOf } from "./theme.mjs";
 import { TRANSCRIPT_FORMATS } from "./transcript.mjs";
 import { gatewayApi, gatewayLanding } from "./gateway.mjs";
 import { ENDED_OF_DEVICE_REASON, REMEMBER_FRESH_MS, bindingFailure } from "./device-trust.mjs";
+import { outcomesApi } from "../outcomes-view.mjs";
 import { spendApi, zeroTouchApi } from "../spend-view.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { streamEndOf } from "./session-ends.mjs";
@@ -1072,7 +1073,7 @@ async function getListBoard(ctx) {
 }
 
 /**
- * `GET /api/spend` and `GET /api/zero-touch` (issue #1312): the numbers of the two pages as JSON, for a dashboard that reads with a
+ * `GET /api/spend`, `/api/zero-touch` and `/api/outcomes` (issue #1312): the numbers of the three pages as JSON, for a dashboard that reads with a
  * session. The page's own load, query rules and role; no route of the console takes a bearer header. A session signed in with an agent
  * token gets the viewer's copy, loaded and written as a viewer's from the start, so there is no third body to keep apart. A page whose
  * data could not be put together is a 503, never a body of zeros.
@@ -1084,19 +1085,23 @@ async function dashboardJson(ctx, name, { keys, query, body }) {
   const parsed = pageQueryOr400(ctx, name, query(ctx.searchParams));
   if (!parsed) return;
   const { pages, pageDeps, config } = ctx.deps;
-  const data = await pages.loadPageData(name, parsed.query, pageDeps, { role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
-  const answer = body(data, role);
+  const data = await pages.loadPageData(name, parsed.query, pageDeps, { role, readOnly: Boolean(config.readOnly), person: ctx.session.name, dashboard: true });
+  const answer = body(data, role, parsed.query);
   return answer === null ? sendJson(ctx.res, 503, { error: "the numbers could not be read; try again" }) : sendJson(ctx.res, 200, answer);
 }
 const getSpendApi = (ctx) => dashboardJson(ctx, "insights", {
   keys: ["range", "project"], query: (given) => given,
   body: (data) => (data.insights ? spendApi(data.insights) : null),
 });
+/** Two of the pages call their range `days`; a dashboard's three routes call it the same. */
+const rangeAsDays = (given) => { const own = new URLSearchParams(); if (given.has("range")) own.set("days", given.get("range")); if (given.has("project")) own.set("project", given.get("project")); return own; };
 const getZeroTouchApi = (ctx) => dashboardJson(ctx, "zero-touch", {
-  keys: ["range", "project"],
-  // The page calls its range `days`; a dashboard's two routes call it the same.
-  query: (given) => { const own = new URLSearchParams(); if (given.has("range")) own.set("days", given.get("range")); if (given.has("project")) own.set("project", given.get("project")); return own; },
+  keys: ["range", "project"], query: rangeAsDays,
   body: (data, role) => (data.zeroTouch ? zeroTouchApi(data.zeroTouch, { role }) : null),
+});
+const getOutcomesApi = (ctx) => dashboardJson(ctx, "outcomes", {
+  keys: ["range", "project"], query: rangeAsDays,
+  body: (data, _role, asked) => (data.outcomes ? outcomesApi(data.outcomes, { nowMs: data.now, project: asked.project ?? null }) : null),
 });
 
 /**
@@ -1438,9 +1443,10 @@ export const ROUTES = Object.freeze([
   // Issue #1294: the Roadmap tab's board drawn again after a move, for the page's own roles (`getRoadmapBoard`).
   { method: "GET", path: "/api/roadmap/board", auth: "viewer", write: false, handler: getRoadmapBoard },
   { method: "GET", path: "/api/roadmap/list-board", auth: "viewer", write: false, handler: getListBoard },
-  // Issue #1312: Spend's and Zero touch's numbers for a dashboard, by a session alone (`dashboardJson`).
+  // Issue #1312: Spend's, Zero touch's and Outcomes' numbers for a dashboard, by a session alone (`dashboardJson`).
   { method: "GET", path: "/api/spend", auth: "viewer", write: false, handler: getSpendApi },
   { method: "GET", path: "/api/zero-touch", auth: "viewer", write: false, handler: getZeroTouchApi },
+  { method: "GET", path: "/api/outcomes", auth: "viewer", write: false, handler: getOutcomesApi },
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
   // times, counts and closed codes, and an agent's through the agent projection.
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },

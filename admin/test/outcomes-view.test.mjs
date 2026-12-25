@@ -1,14 +1,20 @@
 // What the Outcomes page draws, over the worker's one report (issue #1308, REQ-RUN-OUTCOMES): which runs stand behind a number, when a
 // count is a floor and when a zero is not known, what each role gets, and each state that has no number at all.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { OUTCOME_KINDS } from "@edgehero/pi-dispatch/outcome-record";
+import { readDeliveredByName } from "../src/read-model.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeOutcomeService } from "../src/outcome-view.mjs";
-import { OUTCOME_ROWS, OUTCOME_SHOWS, OUTCOME_SPLITS, leftNoChange, outcomeCount, outcomesView } from "../src/outcomes-view.mjs";
-import { outcomeChangeText, outcomeFirstPassText, outcomeReviewText, notFollowedText, pullText } from "../src/console/outcome-words.mjs";
+import { OUTCOME_ROWS, OUTCOME_SHOWS, OUTCOME_SPLITS, leftNoChange, outcomeCount, outcomesApi, outcomesView } from "../src/outcomes-view.mjs";
+import { NO_CHANGE_WORD, outcomeChangeText, outcomeFirstPassText, outcomeReviewText, notFollowedText, pullText } from "../src/console/outcome-words.mjs";
 import { countText, outcomeNumbers } from "../src/console/panels/outcome-parts.mjs";
-import { OUTCOME_NAMES, fewWorld, missedWorld, outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
+import { usd } from "../src/console/panels/spend-parts.mjs";
+import { durText } from "../src/console/panels/common.mjs";
+import { OUTCOME_NAMES, LONG_WORK, fewWorld, missedWorld, outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
 import { endedOutcome } from "./helpers/run-ended-goldens.mjs";
 
 const viewOf = (query = {}, over = {}, options = {}) => outcomesView(outcomeReport(over.world ?? outcomeWorld(), { days: query.days ?? 7, ...options }), { query, role: over.role ?? "operator", names: OUTCOME_NAMES });
@@ -134,4 +140,84 @@ test("#1308 a word is true of every state it is said of: still to come, asked an
   assert.match(notFollowedText("gitlab"), /not followed yet on GitLab/);
   assert.match(notFollowedText("azure"), /not followed yet on Azure DevOps/);
   for (const kind of OUTCOME_KINDS) assert.match(notFollowedText(kind), /no record/);
+});
+
+// ---- the same numbers for a dashboard (issue #1312) --------------------------------------------------------------------------------
+
+const KINDS = OUTCOME_NAMES.map((n, i) => ({ ...n, type: ["label", "label", "cron"][i] }));
+const apiOf = (query = {}, over = {}, options = {}) => {
+  const report = "report" in over ? over.report : outcomeReport(over.world ?? outcomeWorld(), { days: query.days ?? 7, ...(query.project ? { filters: { project: query.project } } : {}), ...options });
+  return outcomesApi(outcomesView(report, { query, role: "viewer", names: over.names ?? KINDS, dashboard: true }), { nowMs: NOW, project: query.project ?? null });
+};
+/** What the page would write of a dashboard's numbers, from the body alone. */
+function asDrawn(b, short) {
+  const none = short ? "not known" : "none merged", many = (c) => (c.n === null ? "not known" : `${c.atLeast ? "≥" : ""}${c.n}`);
+  const pct = (part) => `${Math.round(100 * part)}%`, merged = b.merged.n ?? 0, ofMerged = (text) => (merged === 0 ? none : text);
+  return {
+    "Pull requests": many(b.pullRequests), Merged: many(b.merged), "Merge share": b.mergeShare.share === null ? (short ? "not known" : "none decided") : pct(b.mergeShare.share),
+    "First pass": ofMerged(b.firstPass.share === null ? "not known" : pct(b.firstPass.share)), "Time to merge": ofMerged(b.timeToMerge.medianMs === null ? "not known" : durText(b.timeToMerge.medianMs)),
+    "Paid, each merged": ofMerged(b.costPerMerged.paidMicros === null ? "not known" : usd(b.costPerMerged.paidMicros)), "On plans, each merged": ofMerged(b.costPerMerged.planListMicros === null ? "not known" : usd(b.costPerMerged.planListMicros)),
+    "Merged with no touch": ofMerged(many(b.mergedNoTouch)), [NO_CHANGE_WORD]: many(b.noChange), Reverted: ofMerged(many(b.reverted)), "Checks failed after": ofMerged(many(b.checksFailed)), Stable: ofMerged(many(b.stable)),
+  };
+}
+const drawnOf = (numbers, o) => Object.fromEntries(outcomeNumbers(numbers, o).map((x) => [x.title, x.value]));
+
+test("#1312 GET /api/outcomes' numbers are the page's, for the same range and project: in all, and in every split", () => {
+  const gone = outcomeWorld();
+  gone.records = gone.records.filter((_, i) => i !== 2 && i !== 5);
+  for (const [name, world] of [["whole", outcomeWorld()], ["in part", missedWorld()], ["few", fewWorld()], ["records gone", gone], ["none", outcomeWorld({ rows: [] })]]) for (const days of [7, 30, 90]) for (const project of [undefined, "api", "~"]) {
+    const at = `${name}, ${days} days, ${project ?? "every project"}`, filters = project === undefined ? {} : { project }, query = { days, ...filters };
+    const report = outcomeReport(world, { days, filters }), body = apiOf(query, { report });
+    const page = (by) => outcomesView(report, { query: { ...query, by }, role: "viewer", names: OUTCOME_NAMES }), all = page("project");
+    assert.deepEqual([body.version, body.range, body.project, body.state, body.followedHere], [1, days, project ?? null, "ready", true], at);
+    assert.deepEqual([body.coverage.short, body.coverage.fromMs, body.coverage.toMs, body.coverage.elsewhere], [all.short, all.coverage.fromMs, all.coverage.toMs, all.coverage.elsewhere], at);
+    assert.deepEqual(asDrawn(body.totals, all.short), drawnOf(all.totals, all), at);
+    assert.equal(body.totals.runs.n ?? 0, all.totals.runs, at);
+    assert.equal(body.totals.runsOnPullRequests.n ?? 0, all.onPulls, at);
+    for (const [key, by, field] of [["byProject", "project", "project"], ["bySkill", "flow", "skill"], ["byModel", "model", "model"], ["byForge", "forge", "forge"], ["byAutomation", "trigger", null]]) {
+      const drawn = page(by).by.rows;
+      assert.deepEqual(body[key].map((g) => [g.recorded, asDrawn(g, all.short)]), drawn.map((g) => [g.recorded, drawnOf(g, all)]), `${at}, ${key}`);
+      if (field !== null) assert.deepEqual(body[key].map((g) => g[field]), drawn.map((g) => g.key), `${at}, ${key}`);
+    }
+  }
+});
+
+test("#1312 a number nobody can vouch for is null or marked in the body, never a zero", () => {
+  const few = apiOf({}, { world: fewWorld() });
+  assert.deepEqual([few.totals.merged, few.totals.pullRequests, few.totals.reverted, few.totals.costPerMerged], [{ n: null, atLeast: false }, { n: 1, atLeast: true }, { n: null, atLeast: false, notKnown: 0 }, { paidMicros: null, planListMicros: null, of: 0, notKnown: 0, inPart: true }]);
+  assert.deepEqual([few.coverage.short, few.coverage.runsNotFollowed], [true, 1]);
+  assert.ok(few.coverage.notFollowedFromMs < NOW && few.coverage.reasons.includes("runs-not-followed"));
+  // Whole, but one merge is not known to have stood: that number alone is a floor.
+  const whole = apiOf();
+  assert.deepEqual([whole.coverage.short, whole.totals.merged.atLeast, whole.totals.reverted.atLeast, whole.totals.reverted.notKnown], [false, false, true, 1]);
+  assert.deepEqual(apiOf({}, { world: missedWorld() }).coverage.elsewhere, [{ forge: "gitlab", runs: 1 }, { forge: "azure", runs: 1 }], "a forge that is not followed");
+  const cut = apiOf({ days: 30 }, {}, { fromMs: NOW - 12 * 86_400_000 }).coverage;
+  assert.deepEqual([cut.cut, cut.short, cut.fromMs], [true, false, NOW - 12 * 86_400_000], "from when it is followed");
+  assert.equal(apiOf({}, {}, { followedHere: false }).followedHere, false);
+  for (const [state, over] of [["off", { options: { state: "off", followedHere: false } }], ["not-started", { options: { state: "not-started" } }], ["unavailable", { options: { state: "unavailable" } }], ["unavailable", { report: null }]]) {
+    const { version, asOf, money, range, project, state: said, followedHere, ...numbersOf } = apiOf({}, over, over.options);
+    assert.deepEqual([version, asOf, money, range, project, said, followedHere], [1, new Date(NOW).toISOString(), "millionths of a US dollar", 7, null, state, state !== "off"]);
+    assert.deepEqual(numbersOf, { coverage: null, totals: null, byProject: null, byAutomation: null, bySkill: null, byModel: null, byForge: null }, `${state}: no number, and no empty list`);
+  }
+});
+
+test("#1312 no repository, run, pull request or name goes out in the body: an automation is its row and its kind", () => {
+  const evil = [{ key: "rule:0", label: "Acme's secret plan", index: 0, type: "label" }, { key: "cron:docs-weekly", label: "docs (Trigger 3)", index: 2, type: "cron" }];
+  const world = missedWorld(), body = apiOf({ days: 90 }, { world, names: evil }), said = JSON.stringify(body), report = outcomeReport(world, { days: 90 });
+  for (const word of ["acme", "secret plan", "docs-weekly", "docs (", "rule:", "gh-", "repository", ...report.pulls.map((p) => p.key)]) assert.ok(!said.toLowerCase().includes(word.toLowerCase()), word);
+  assert.ok(report.pulls.length > 20 && report.pulls.every((p) => !said.includes(`"number":${p.number}`)));
+  const places = body.byAutomation.map((g) => [g.row, g.kind]);
+  assert.ok(places.some(([row, kind]) => row === 1 && kind === "label"), "as the triggers file has it now");
+  assert.ok(places.some(([row, kind]) => row === 2 && kind === null), "one that is gone from the file keeps its recorded row");
+  const cron = outcomeWorld({ rows: [[{ project: "docs", target: "acme/docs", forge: "github", triggerIndex: null, flow: "fix", provider: "openrouter", model: "qwen3-coder" }, 1, { delivery: "none", usd: 0.1 }]] });
+  cron.records[0] = { ...cron.records[0], kind: "github" };
+  assert.deepEqual(apiOf({}, { world: cron }).byAutomation.map((g) => [g.row, g.kind, g.recorded]), [[null, null, true]], "a run of no automation");
+  assert.equal(apiOf({}, { world: outcomeWorld({ rows: [[LONG_WORK, 0.5, { delivery: "none", usd: 1 }]] }) }).byProject[0].project, LONG_WORK.project);
+});
+
+test("#1312 an automation's kind is what the triggers file says of its row, read with its name", async () => {
+  const triggersPath = join(tempDir("outcomes-names-"), "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } }, { on: { type: "cron", id: "docs-weekly", pattern: "0 6 * * 1" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "T" } }] }));
+  const { names } = await readDeliveredByName({ triggersPath, url: "redis://127.0.0.1:1", env: {}, now: () => NOW, redisFn: () => { throw new Error("no store here"); } });
+  assert.deepEqual(names.map(({ key, index, type }) => [key, index, type]), [["rule:0", 0, "label"], ["cron:docs-weekly", 1, "cron"]]);
 });

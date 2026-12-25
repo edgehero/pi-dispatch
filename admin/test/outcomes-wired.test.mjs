@@ -91,6 +91,11 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   assert.match(text(await page(`/run?id=${quiet}`), "p-wr-outcome"), /Completed, no change/);
   assert.match(await page("/runs"), /Completed, no change/);
   assert.doesNotMatch(await page("/runs/outcomes?by=repository", await enter(agent)), /acme\//, "an agent's page names no repository");
+  // The same numbers for a dashboard (issue #1312), off the same store and the same triggers file.
+  const json = await call("/api/outcomes?range=30", { cookie: await enter(agent) }), dash = JSON.parse(json.text);
+  assert.deepEqual([json.status, dash.state, String(dash.totals.merged.n)], [200, "ready", merged]);
+  assert.deepEqual(dash.byAutomation.filter((g) => g.row === 1).map((g) => g.kind), ["label"], "its row and kind, as the file has it now");
+  assert.doesNotMatch(json.text, /acme|Fix frontend issues/);
 
   // This machine's own setting, as its Confirm writes it: the next page says it, with no wait for what is kept, and the numbers stand.
   const setting = async (line) => { writeFileSync(join(dir, ".env"), `${line}\n`, { mode: 0o600 }); return page("/runs/outcomes?days=30"); };

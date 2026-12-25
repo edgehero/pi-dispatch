@@ -27,7 +27,7 @@ Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it a
 
 ## The numbers for a dashboard of your own
 
-`pi-dispatch metrics` writes a file for Prometheus ([metrics](metrics.md)), and `/api/spend` and `/api/zero-touch` give the two pages' numbers as JSON to a session that is signed in, an agent token's included, which reads what a viewer reads ([the console](console.md#spend-and-zero-touch-as-json)).
+`pi-dispatch metrics` writes a file for Prometheus ([metrics](metrics.md)), and `/api/spend`, `/api/zero-touch` and `/api/outcomes` give the numbers of Spend, Zero touch and [Outcomes](outcomes.md) as JSON to a session that is signed in, an agent token's included, which reads what a viewer reads ([the console](console.md#spend-zero-touch-and-outcomes-as-json)).
 
 ## Settled, held and caps
 

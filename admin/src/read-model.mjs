@@ -2501,7 +2501,7 @@ export async function readDelivered({ url, env = process.env, now = () => Date.n
 
 /**
  * `readDelivered` with what the triggers file calls each automation, `{ report, names }`, both from one reading of that file: a name read
- * later would stand beside the numbers of another row. `names` is `[{ key, label, index }]` by the report's trigger key, none where the
+ * later would stand beside the numbers of another row. `names` is `[{ key, label, index, type }]` by the report's trigger key, none where the
  * file does not read; a run's trigger is then told by its own record alone.
  */
 export async function readDeliveredByName({ triggersPath, fs, ...io }) {
@@ -2511,7 +2511,7 @@ export async function readDeliveredByName({ triggersPath, fs, ...io }) {
 }
 
 function automationNamesOf(triggers) {
-  return triggers.map((t) => ({ key: t.type === "cron" ? `cron:${t.id}` : `rule:${t.index}`, label: automationName(t, t.index), index: t.index }));
+  return triggers.map((t) => ({ key: t.type === "cron" ? `cron:${t.id}` : `rule:${t.index}`, label: automationName(t, t.index), index: t.index, type: t.type }));
 }
 
 /** The trigger a run came from as the triggers file's rows stand now: `rule:<row>`, `cron:<id>`, or null. */

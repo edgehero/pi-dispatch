@@ -19544,12 +19544,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-STATE-API
 
-**Spend and Zero touch as JSON (AMENDED 2026-12-24, #1312).** `GET /api/spend?range=&project=` and
-`GET /api/zero-touch?range=&project=` answer the numbers their pages draw, made by the same functions (`spendNumbers`,
-`zeroTouchView`), so a body and a page cannot disagree. Auth viewer, by session alone: no bearer header (401). A session
+**Spend, Zero touch and Outcomes as JSON (AMENDED 2026-12-25, #1312).** `GET /api/spend?range=&project=`,
+`GET /api/zero-touch?range=&project=` and `GET /api/outcomes?range=&project=` answer the numbers their pages draw, made by the same functions
+(`spendNumbers`, `zeroTouchView`, `outcomesView`), so a body and a page cannot disagree. Auth viewer, by session alone: no bearer header (401). A session
 signed in with an agent token gets the viewer's body, byte for byte (decided 2026-12-09). `range` is the page's own word (`24h`, `7d`, `30d`, `90d`,
-`mtd`; `7`, `30`, `90`), `project` its own rule; any other key, a repeated one or a value the page refuses is a 400. Numbers
-that could not be put together are a 503, never a body of zeros; Zero touch says it in `state`.
+`mtd`; `7`, `30`, `90` for the other two), `project` its own rule; any other key, a repeated one or a value the page refuses is a 400. Numbers
+that could not be put together are a 503, never a body of zeros; Zero touch and Outcomes say it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
 whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
 `byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Numbers put
@@ -19563,7 +19563,17 @@ is true where the range has such a run, over every project too, whose merges are
 others, and `costInPart` is true where runs of the range are missing or a run nobody followed may have been on one of them: a mean over a part is no lower bound of the whole.
 For every role alike an automation is its row and its kind and never its label, and a folder its last part. Zero touch's is the
 role's own view: a viewer's has no `groups` and no `ungroupedRunIds` key, an operator's groups carry no name. No actor, plan
-reason, question text or path is in either. Acceptance: `admin/test/console-server.test.mjs`, `admin/test/spend-view.test.mjs`.
+reason, question text or path is in any of the three.
+Outcomes' (2026-12-25): `money`, `range` (days), `project`, `state` (`ready`, `off`, `not-started`, `unavailable`), `followedHere`, `coverage`
+(`fromMs`, `toMs`, `cut`, `short`, `reasons`, `runsNotFollowed`, `notFollowedFromMs`, `elsewhere`: `[{ forge, runs }]`), `totals`, `byProject`, `byAutomation` (`row`, `kind`),
+`bySkill`, `byModel` and `byForge`; with any state but `ready`, `coverage`, `totals` and every split are null. Totals and rows hold one set of numbers
+(a row also `recorded`, the totals also `runsOnPullRequests`): `runs`, `completed`, `noChange`, `pullRequests`, `merged`, `closedUnmerged`, `open` and
+`watching` as `{ n, atLeast }`, by the page's floors (`outcomeCount`: a zero nobody can vouch for is null); `mergedNoTouch`, `reverted`, `checksFailed` and
+`stable` with `notKnown` beside them; `mergeShare` `{ share, of }`, `firstPass` `{ share, of, notKnown }`, `timeToMerge` `{ medianMs, of, notKnown }` and
+`costPerMerged` `{ paidMicros, planListMicros, of, notKnown, inPart }`; and the plain counts `runsNotRead` and `pullRequestsNotRead`. One body for every
+role, with no repository, run id, pull request number, task or name, since the page keeps repositories from an agent's token: there is no split by
+repository, and `repository`, `by` and every other filter of the page are a 400.
+Acceptance: `admin/test/console-server.test.mjs`, `admin/test/spend-view.test.mjs`, `admin/test/outcomes-view.test.mjs`.
 
 **What the egress proxies refused (AMENDED 2026-12-23, #1416).** The state gains `refusedHosts`,
 `{ read, recorded, requests, hosts, suggested }`: `whole` or `unreadable` (then three nulls); whether the proxies record now, `all`, `some`,
@@ -24787,3 +24797,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1361, the word that a lost job waited paused) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `run:question:pause:run:<queue>:<job>` moves with its job in the one step that moves the job. No shape changes. |
 | 2026-12-25 (#1361, a backup takes the portfolio manager's folder) | **`INT-BACKUP-MANIFEST` AMENDED**: one more store, `portfolio-manager`, a `dir` beside the triggers file, copied and restored as `starters` is. `format` stays 1. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_EGRESS`. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `egressHosts`, its bounds and `held.hosts`. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: NEW `egress:refused:run:<job id>` and `m:<id>:<machine>`, and its readers. **The audit log AMENDED**: `egress-answer`. The question record's and the run record's `v`, job data 28 and triggers file 24 are UNCHANGED, checked. |
+| 2026-12-25 (#1312, Outcomes as JSON) | **`INT-CONSOLE-STATE-API` AMENDED**: NEW `GET /api/outcomes`, the Outcomes page's numbers under a `version` that only gains fields, one body for every role and no repository in it. `INT-RUN-OUTCOME` and `INT-METRICS-FILE` UNCHANGED, checked: its report is read as it is, and the file's metrics stay the same. |

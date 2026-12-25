@@ -533,6 +533,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   const fixed = Object.fromEntries(ROUTES.filter((r) => !r.page).map((r) => [`${r.method} ${r.path}`, r.auth]));
   assert.equal(fixed["GET /api/state"], "viewer");
   assert.equal(fixed["GET /api/events"], "viewer");
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) assert.equal(fixed[`GET ${path}`], "viewer", path);
   assert.equal(fixed["GET /static/console.css"], "none");
   assert.equal(fixed["GET /favicon.ico"], "none");
   // Issue #642: two operator write routes per action, generated from the table; #640's paths stay as aliases.
@@ -2774,7 +2775,7 @@ test("central lists: GET /api/roadmap/list-board draws a list's board again for 
   assert.equal(lookupRoute("GET", "/api/roadmap/list-board").route.auth, realPages.PAGES["projects-lists"].auth);
 });
 
-// ---- a dashboard's two JSON reads (issue #1312) -------------------------------------------------------------------------------------
+// ---- a dashboard's three JSON reads (issue #1312) -------------------------------------------------------------------------------------
 
 const AGENT_TOKEN = `pdc_${"g".repeat(43)}`;
 secrets.add(AGENT_TOKEN);
@@ -2782,16 +2783,24 @@ async function dashboards(over = {}) {
   const { fleetPayload } = await import("./helpers/spend-fleet.mjs");
   const { zeroTouchFixture } = await import("./helpers/zero-touch-goldens.mjs");
   const { spendNumbers } = await import("../src/spend-view.mjs");
+  const { cannedOutcomes } = await import("./helpers/outcome-goldens.mjs");
   const asked = [];
   const groups = [{ id: "g1", name: "which colour is right", count: 3, projects: ["web"] }];
   const pageDeps = {
     now: () => T0, readZeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }),
     insights: async (window, opts) => (asked.push(["insights", window, opts.role, opts.project]), fleetPayload("spend", { range: window, role: opts.role, project: opts.project })),
-    pricedModels: () => [], fleet: { snapshot: async () => ({}), parkedCount: async () => 0, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }) }, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }), ...over,
+    pricedModels: () => [], fleet: { snapshot: async () => ({}), parkedCount: async () => 0, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }) }, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }),
+    outcomes: async ({ days, filters }) => (asked.push(["outcomes", days, filters]), cannedOutcomes({ days, filters })), ...over,
   };
   const file = { ...FILE, tokens: [...FILE.tokens, { name: "bot", role: "agent", sha256: sha256(AGENT_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" }] };
   const c = await start({ pages: realPages, pageDeps, readTokens: () => ({ file }) });
-  return { c, asked, spendNumbers, fleetPayload, get: async (path, token = VIEW_TOKEN) => { const { cookie } = await c.login(token); return c.send({ path, headers: { cookie } }); } };
+  // One sign-in a token: a console takes only so many of them a minute.
+  const cookies = new Map();
+  const get = async (path, token = VIEW_TOKEN) => {
+    if (!cookies.has(token)) cookies.set(token, (await c.login(token)).cookie);
+    return c.send({ path, headers: { cookie: cookies.get(token) } });
+  };
+  return { c, asked, spendNumbers, fleetPayload, get };
 }
 
 test("GET /api/spend gives a signed-in person the page's own numbers for one range and one project, for a viewer as for an operator", async () => {
@@ -2823,9 +2832,31 @@ test("GET /api/zero-touch gives the page's shares, its question groups to an ope
   assert.ok(!operator.text.includes("which colour"));
 });
 
-test("the two JSON reads take a session alone: none and a bearer header are refused, and an agent's sign-in reads exactly the viewer's copy", async () => {
+test("GET /api/outcomes gives a signed-in person the Outcomes page's own numbers for one range and one project, and one body for every role", async () => {
+  const titles = [];
+  const { get, asked } = await dashboards({ fleet: { snapshot: async () => ({}), parkedCount: async () => 0, workTitles: async (items) => (titles.push(items), { titles: {} }) } });
+  for (const [query, page, days, filters] of [["", "", 7, {}], ["?range=30&project=api", "?days=30&project=api", 30, { project: "api" }], ["?range=90&project=~", "?days=90&project=~", 90, { project: "~" }]]) {
+    asked.length = 0; titles.length = 0;
+    const res = await get(`/api/outcomes${query}`);
+    assert.equal(res.status, 200, res.text);
+    assertSecurityHeaders(res, "/api/outcomes");
+    assert.match(res.headers["content-type"], /^application\/json/);
+    const body = res.json();
+    assert.deepEqual([body.version, body.range, body.project, body.state], [1, days, filters.project ?? null, "ready"]);
+    assert.deepEqual(asked, [["outcomes", days, filters]], "read once, as the page reads it");
+    assert.equal((await get(`/api/outcomes${query}`, OP_TOKEN)).text, res.text, "an operator's is the same body");
+    assert.deepEqual(titles, [], "no task's title is read for it");
+    const drawn = (await get(`/runs/outcomes${page}`)).text;
+    assert.deepEqual(asked.at(-1), ["outcomes", days, filters]);
+    const cell = (title) => new RegExp(`>${title}</[a-z]+><[a-z]+[^>]*>(?:<a[^>]*>)?([^<]+)<`).exec(drawn)?.[1];
+    assert.deepEqual([cell("Pull requests"), cell("Merged")], [String(body.totals.pullRequests.n), String(body.totals.merged.n)], `${page}: the page draws these`);
+    assert.ok(!/acme|gh-[0-9a-f]/.test(res.text), "no repository and no run");
+  }
+});
+
+test("the three JSON reads take a session alone: none and a bearer header are refused, and an agent's sign-in reads exactly the viewer's copy", async () => {
   const { c, get, asked } = await dashboards();
-  for (const path of ["/api/spend", "/api/zero-touch"]) {
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) {
     assert.equal((await c.send({ path })).status, 401, path);
     for (const token of [OP_TOKEN, VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.send({ path, headers: { authorization: `Bearer ${token}` } })).status, 401, `${path}: a token in a header is no session`);
     for (const query of ["", "?project=web"]) {
@@ -2840,10 +2871,27 @@ test("the two JSON reads take a session alone: none and a bearer header are refu
   }
 });
 
-test("the two JSON reads refuse a key they do not take, one given twice and a range they do not have, and answer 503 where the numbers could not be read", async () => {
+test("the three JSON reads refuse a key they do not take, one given twice and a range they do not have, and answer 503 where the numbers could not be read", async () => {
   const { get } = await dashboards({ insights: async () => { throw new Error("fold failed"); } });
-  for (const path of ["/api/spend?paths=full", "/api/spend?whatif=a%2Fb", "/api/spend?range=7d&range=30d", "/api/spend?range=12h", "/api/spend?project=..%2Fx", "/api/zero-touch?days=7", "/api/zero-touch?range=7&range=30", "/api/zero-touch?range=8"]) assert.equal((await get(path)).status, 400, path);
+  for (const path of ["/api/spend?paths=full", "/api/spend?whatif=a%2Fb", "/api/spend?range=7d&range=30d", "/api/spend?range=12h", "/api/spend?project=..%2Fx", "/api/zero-touch?days=7", "/api/zero-touch?range=7&range=30", "/api/zero-touch?range=8", "/api/outcomes?days=7", "/api/outcomes?by=repository", "/api/outcomes?repository=github%3Aacme%2Fweb", "/api/outcomes?range=7&range=30", "/api/outcomes?range=7d", "/api/outcomes?project=..%2Fx"]) assert.equal((await get(path)).status, 400, path);
   const down = await get("/api/spend");
   assert.equal(down.status, 503);
   assert.ok(!/"paid|\b0\b/.test(down.text), "no body of zeros");
+  // What the runs delivered says it in its state, as its page does.
+  const unread = await dashboards({ outcomes: async () => { throw new Error("no answer"); } }), body = (await unread.get("/api/outcomes")).json();
+  assert.deepEqual([body.state, body.coverage, body.totals, body.byProject], ["unavailable", null, null, null]);
+});
+
+test("who may read the dashboard's reads: the fleet chat's own session may not, and a console with no page's data gives no number", async () => {
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) {
+    const { route } = lookupRoute("GET", path);
+    assert.deepEqual([route.auth, route.write, route.prefix ?? false], ["viewer", false, false], path);
+  }
+  const CHAT = `pdc_${"h".repeat(43)}`;
+  secrets.add(CHAT);
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "fleet-chat", role: "fleet-chat", sha256: sha256(CHAT), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const asked = [], c = await start({ pages: realPages, pageDeps: { outcomes: async () => { asked.push("outcomes"); return null; } }, readTokens: () => ({ file }) });
+  const { cookie } = await c.login(CHAT);
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) assert.equal((await c.send({ path, headers: { cookie } })).status, 403, path);
+  assert.deepEqual(asked, [], "refused before anything is read");
 });

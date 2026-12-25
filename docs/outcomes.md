@@ -35,7 +35,8 @@ that it was asked for and not told. Neither is ever counted as a success, or as 
 
 System > Runs > [Outcomes](console.md#outcomes) counts the runs of 7, 30 or 90 days, by project, repository, automation, skill,
 model or forge, with the runs behind each number. A run's page says what it delivered; an automation's page, Runs, Home, Spend
-and Models each show their part. All count with one reader, so a number is the same on each.
+and Models each show their part. All count with one reader, so a number is the same on each. `/api/outcomes` gives Outcomes'
+numbers as JSON, without a repository or a run ([the console](console.md#spend-zero-touch-and-outcomes-as-json)).
 
 An operator and a viewer read the same numbers and rows. An agent token reads the numbers and the runs, and no repository or
 task on Outcomes, nor a number narrowed to a repository.

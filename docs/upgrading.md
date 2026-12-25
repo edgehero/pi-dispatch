@@ -644,7 +644,8 @@ automation's page and a run's page.
 - **Plans, model proposals and the portfolio manager have forms.** The portfolio job's snapshot says what each project delivered
   (#1318). If you copied the example manager, copy its flow again to have the report name it.
 - **For a dashboard of your own** (#1312): `pi-dispatch metrics` writes a file for Prometheus, off until you turn its timer on
-  ([metrics](metrics.md)), and `/api/spend` and `/api/zero-touch` answer a signed-in session.
+  ([metrics](metrics.md)), and `/api/spend`, `/api/zero-touch` and
+  `/api/outcomes` answer a signed-in session.
 - **`pi-dispatch backup` takes the portfolio manager's folder**, with the priorities you wrote.
 
 ### Pause windows hold dispatchers, and end on time when the clock changes
@@ -1949,7 +1950,7 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | `dispatch_models` | GAINS `comparison`: per pool and role what each model delivered, and the advice. No tool can adopt one. |
 | `portfolio-manager/` beside the triggers file | NEW folder, only where the console set the manager up: its flow and your priorities. A set-up you made by hand stays as it is, and the console finds it. |
 | `alloc:plan`, `alloc:envelope:expected` | UNCHANGED in format, checked. A button can delete them once no machine names an envelope. |
-| `/api/spend`, `/api/zero-touch` | NEW, each with a `version`, 1, that only gains fields. For a signed-in session: an agent token's reads what a viewer's does. |
+| `/api/spend`, `/api/zero-touch`, `/api/outcomes` | NEW, each with a `version`, 1, that only gains fields. For a signed-in session: an agent token's reads what a viewer's does. |
 | Spend's addresses | UNCHANGED, and an old link to a panel lands on what took its part. With no `range`, Spend and Breakdown show 7 days, no longer 30: a saved link that names one keeps it. |
 | Audit log | Six new action names: `dollar-counter-restore`, `plan-save`, `plan-remove`, `model-checks-save`, `portfolio-manager-setup` and `split-remove`. An earlier release shows a row under its bare name. |
 | Job data, run records, triggers file | UNCHANGED, checked. |

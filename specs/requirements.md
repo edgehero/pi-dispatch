@@ -5107,7 +5107,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       Budget split, each an operator's action with its preview. **Remove the split** stands there while Valkey holds one, with a manager
       or without, also where this machine names no envelope or one that does not load, and the page shall never say there is no split
       while one is stored, nor where Valkey did not answer. **For your dashboards** says where `/api/spend`,
-      `/api/zero-touch` (`INT-CONSOLE-STATE-API`) and the metrics file (`INT-METRICS-FILE`) are, whether that file is written
+      `/api/zero-touch`, `/api/outcomes` (`INT-CONSOLE-STATE-API`) and the metrics file (`INT-METRICS-FILE`) are, whether that file is written
       here, what it holds (the metrics `metricsOf` prints, no more and no fewer), and holds its switch (`host-metrics-timer`). An automation's row opens its page. A viewer sees each of these
       without its buttons, a full path, a plan's reasons or an actor. Every address stays; an old panel's anchor lands on
       what took its part (`OLD_SPEND_ANCHORS`), as the roadmap pages' do. No page is drawn from the
@@ -17167,3 +17167,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1361, sentences that waited for something that is there) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the slack and the path to a goal wait for #1363 (outcomes are kept since #1308), pi suggests waits for #1314 and #1268 (advice about a model stands on Spend > Models, #1313), and a machine's Services draws the metrics timer in every case where its console has the command. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a job may ask, a person alone opens, and whose list it is. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_EGRESS`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Network from its card, and its parts on four other pages. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a host a question names. |
 | 2026-12-25 (#1361, a machine that has missed three heartbeats) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Fleet has five views, Network among them, and a machine that is late or gone says who takes the shared jobs and what waits for it alone. |
+| 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |

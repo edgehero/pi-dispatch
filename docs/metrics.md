@@ -100,9 +100,9 @@ old file, so a chart shows old numbers rather than wrong ones.
 
 ## The same numbers from the console
 
-A signed-in session also gets Spend's and Zero touch's numbers as JSON, at `/api/spend` and `/api/zero-touch`
-([the console](console.md#spend-and-zero-touch-as-json)); one signed in with an agent token reads what a viewer reads.
-Neither takes a token in a header, so a collector takes the file.
+A signed-in session also gets the numbers of Spend, Zero touch and Outcomes as JSON, at `/api/spend`, `/api/zero-touch` and
+`/api/outcomes` ([the console](console.md#spend-zero-touch-and-outcomes-as-json)); one signed in with an agent token reads
+what a viewer reads. None takes a token in a header, so a collector takes the file.
 
 ## Labels
 

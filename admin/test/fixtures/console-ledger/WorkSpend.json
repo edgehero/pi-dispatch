@@ -1,12 +1,12 @@
 {
   "card": "WorkSpend",
   "pr": 1361,
-  "words": "d29e27ec39012a66505050b8e489c52accb1ad4352d87a363fa3eeef4dd4bfbb",
+  "words": "356b2a3d00c426dbf36d3979a4ef069507bcc0bcfee40a4d7d011711102abebd",
   "elements": [
     {"el":"p-wsp-top","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid today","Merged, 7 days","On plans, 7 days"]},
     {"el":"p-wsp-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendDays","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid in the last 7 days, by day","day cap $25.00"]},
     {"el":"p-wsp-projects","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendProjects","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Allocated a week","Paid for each"]},
-    {"el":"p-wsp-export","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendExport","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["For your dashboards","/api/spend?range=7d"]},
+    {"el":"p-wsp-export","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendExport","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["For your dashboards","/api/spend?range=7d","/api/outcomes"]},
     {"el":"p-wsp-plans","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendPlans","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Each plan in its own unit, never added to what was paid."},
     {"el":"p-wsp-missing","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendStates","golden":["panels/spend-costs-unreadable.viewer"],"shows":"The run records were not read","reason":"a card only while something could not be read: why a number is not known"},
     {"el":"Four numbers: today, the last 7 days, merged in them, and cost per merged change (#1308).","kind":"readme","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.operator"],"shows":["$11.04","≥$43.26","≥5","$1.30 each, 1 of 5 with no known cost"]},

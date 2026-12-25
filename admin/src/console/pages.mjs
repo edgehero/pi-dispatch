@@ -2332,7 +2332,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const kind = [err?.code, err?.name].find((v) => typeof v === "string" && /^[A-Za-z0-9_]{1,40}$/.test(v)) ?? "error";
       if (!(err instanceof PageDeadlinePassed)) try { deps.log?.(`console: the outcomes read failed (${kind})`); } catch { /* a log that cannot be written fails no page */ }
     }
-    return outcomesView(got?.report, { query: { ...query, days }, role: who?.role, names: got?.names ?? [] });
+    return outcomesView(got?.report, { query: { ...query, days }, role: who?.role, names: got?.names ?? [], dashboard: who?.dashboard === true });
   };
   const outcomesRead = async () => {
     if (!reads.includes("outcomes")) return;
@@ -2345,7 +2345,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       return;
     }
     data.outcomes = await outcomesAsk({ days: q.days, query: q, filters: Object.fromEntries(OUTCOME_SPLITS.filter(([key]) => typeof q[key] === "string").map(([key]) => [key, q[key]])) });
-    // The tasks the list draws, by name: a stranger's text, so an operator's own load alone.
+    // The tasks the list draws, by name: a stranger's text, so an operator's own load alone. A dashboard's copy has no list, so none (#1312).
     if (who?.role !== "operator" || who?.chat === true || typeof deps.fleet?.workTitles !== "function") return;
     const items = [...new Set((data.outcomes.list?.rows ?? []).map((r) => workItemOfRun(r)).filter((item) => typeof item === "string"))];
     if (items.length > 0) data.workTitles = await askedOr(() => titlesInParts(deps.fleet, items), { unreachable: true });
