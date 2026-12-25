@@ -1,4 +1,6 @@
 /** The logins of a deployment and who uses each (issue #1605): the closed view, who may read a name, and Connections' cards. */
+import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "../src/console/panels/automation-login.mjs";
+import { loginsOf } from "../src/console/panels/logins.mjs";
 import { AUTOMATION_DRAW } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -108,6 +110,11 @@ test("Connections: a card a login, its buttons for a person, its state before it
   assert.equal(part(await drawLogins({ role: "agent" }), "p-wlg-who").trim(), "", "an agent token reads no choice of login");
 });
 
+test("Connections: a provider's logins stand together, whichever machine keeps them", async () => {
+  const page = part(await drawLogins({ logins: (s) => { const k = s.connections.findIndex((c) => c.id === "claude-own"); s.connections.push(...s.connections.splice(k, 1)); } }), "p-subscription-auth");
+  assert.deepEqual([...text(page).matchAll(/ · (\S+) · kept on/g)].map((m) => m[1]), ["claude-team", "claude-own", "chatgpt-main", "ultra-main"]);
+});
+
 test("Connections: signed out, away and of an earlier release each say what its jobs do and offer only what works", async () => {
   const out = card(await drawLogins({ logins: (s, { row }) => { row("claude-own").state = "disconnected"; } }), "claude-own");
   assert.match(text(out), /Signed out.*7 days at most/);
@@ -139,13 +146,16 @@ test("Go on with the next login: only a machine whose file holds two has a form,
   assert.match(text(off), /Claude, own is not in mini1's connections file.*Write the login's row there by hand first/);
   const on = part(await drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next");
   assert.match(text(on), /On: Claude, own, then Claude, work/);
-  assert.deepEqual([...on.matchAll(/data-in-list="logins" value="([^"]+)"/g)].map((x) => x[1]), ["claude-own", "claude-team"], "in the list's own order");
+  assert.deepEqual([...on.matchAll(/name="logins" data-in-list="logins" value="([^"]+)"/g)].map((x) => x[1]), ["claude-own", "claude-team"], "in the list's own order, each with the name without which the script sends nothing");
   assert.match(on, /href="https:\/\/www\.anthropic\.com\/legal\/aup"/);
   assert.match(on, /<input type="hidden" name="logins" value="" data-sends-empty>/, "taking it away sends an empty list");
   assert.doesNotMatch(on, /name="terms"[^>]*checked/);
   const viewer = part(await drawLogins({ role: "viewer", logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next");
   assert.match(text(viewer), /On: claude-own, then claude-team/);
   assert.doesNotMatch(viewer, /<form|by hand/);
+  const older = part(await drawLogins({ logins: both, work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [], capsSeen: true }); } }), "p-wlg-next");
+  assert.doesNotMatch(older.split("Claude on mini2")[0], /<form/);
+  assert.match(text(older), /mini1's worker takes no change of this from here/);
 });
 
 test("the included credit: a viewer reads the amounts and the day, never the key, and an agent token nothing of it", async () => {
@@ -159,6 +169,8 @@ test("the included credit: a viewer reads the amounts and the day, never the key
 
 test("the included credit: nothing a person must read off the provider's page is filled in, and what mends a closed one stands first", async () => {
   const html = part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = undefined; row("claude-own").credit = creditFixture(now, { closed: "provider-closed" }); row("chatgpt-main").credit = creditFixture(now, { key: "missing" }); } }), "p-wpc-each");
+  const shared = part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { key: "shared" }); } }), "p-wpc-each");
+  assert.match(shared.slice(0, shared.indexOf("PI_PLAN_CREDIT_KEY_CLAUDE_OWN")), /Store another key<\/summary>[^]*<option value="replace" selected>/, "a slot whose value is another one's too is set");
   const add = /<form class="act" data-action="host-auth-credit" autocomplete="off">[^]*?<\/form>/.exec(html)[0];
   assert.match(add, /name="host" value="mini1"><input type="hidden" name="connection" value="claude-team"/);
   assert.doesNotMatch(add, /name="usd"[^>]* value=|name="nextBilling"[^>]* value=|name="confirmed"[^>]*checked/);
@@ -211,4 +223,14 @@ test("nobody but an operator reads a login's name on that tab, and one login wit
   const one = String(await AUTOMATION_DRAW["automation-edit-login-one.operator"]());
   assert.equal(loginPart(one), "");
   assert.doesNotMatch(one, /included credit/);
+  // The part itself, given all there is to read: it keeps to an operator whatever its page did.
+  const published = loginsFixture(NOW), t = { type: "issue", maxCostUsd: "2", planCredit: true, logins: { anthropic: "claude-own" } };
+  const given = (role, more = {}) => ({ role, now: NOW, data: { now: NOW, loginText: published.text, snapshot: { subscriptionAuth: published.status }, ...more } });
+  const at = { index: 0, pageDigest: "a".repeat(64), slot: "x" };
+  assert.match(String(automationLoginPart(given("operator"), t, at).body), /Claude, own/);
+  assert.match(automationCreditLine(given("operator"), t), /goes on with the included credit/);
+  for (const role of ["viewer", "agent", undefined]) assert.deepEqual([automationLoginPart(given(role), t, at), automationCreditLine(given(role), t)], [null, null], String(role));
+  for (const [role, name] of [["operator", "Claude, own"], ["viewer", null], ["agent", null]]) assert.equal(loginsOf(given(role)).logins.find((l) => l.id === "claude-own").name, name, role);
+  const unread = automationLoginPart(given("operator", { loginText: null, snapshot: { subscriptionAuth: { state: "unavailable", partial: true, connections: [] } } }), t, at);
+  assert.deepEqual([unread.says, String(unread.body).includes(AUTOMATION_LOGIN_WORDS.unread)], ["claude-own", true], "a choice stays said where the logins were not read");
 });

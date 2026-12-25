@@ -34,6 +34,7 @@ import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispa
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
+import { loginsFixture } from "./helpers/logins-fixture.mjs";
 import { LOGIN_ACTION_NAMES } from "../src/console/login-actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
@@ -9604,7 +9605,8 @@ const lineOf = (rows, more = {}) => ({ snapshot: async () => ({ waiting: { rows,
 test("a person marks an automation for its plan's included credit, only with dollars a run, and one Undo takes it off (#1606)", async () => {
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   const { paths } = deployment();
-  const credit = { connections: [{ connection: "claude-team", credit: { amount: 100_000_000 } }, { connection: "gpt-b", credit: null }], hosts: {} };
+  // The published status itself, so its keys are the real ones.
+  const credit = loginsFixture(T0).status;
   const c = await start({ paths, a: { readSubscriptionStatus: async () => credit, fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
   const first = () => JSON.parse(read(paths.triggersPath)).triggers[0];
   const ask = (on, more = {}) => ({ index: 0, pageDigest: triggerDigest(paths), on, ...more });
@@ -9626,7 +9628,7 @@ test("a person marks an automation for its plan's included credit, only with dol
   const said = on.preview.summary.join("\n");
   assert.match(said, /\$2\.00 a run at most, its own limit/);
   assert.match(said, /It never spends another login's credit/);
-  assert.match(said, /Set up for claude-team$/m);
+  assert.match(said, /Set up for claude-team, claude-own and chatgpt-main$/m);
   assert.match(said, /1 job in line takes it when it starts, unless an attempt already ran: .*gh-1/);
   const undo = on.confirm.json().change.inverse;
   assert.deepEqual(undo, { action: "plan-credit-use", body: { index: 0, pageDigest: triggerDigest(paths), on: false } });
@@ -9718,6 +9720,65 @@ test("a plan's included credit is set by a person who says no credits were bough
   const rows = [...c.audit.rows, ...lost.audit.rows].filter((row) => String(row.kind ?? "").startsWith("host-auth-credit"));
   assert.ok(rows.some((row) => row.outcome === "failed") && rows.some((row) => row.action === "write-applied"));
   assert.doesNotMatch(JSON.stringify([...c.audit.rows, ...lost.audit.rows]), /PI_PLAN_CREDIT|sk-made-up|@/);
+});
+
+/** A machine whose own planner answers over a real connections file, so no plan here has a shape made up by a test. */
+async function loginMachine({ path, connections, bindings, uses = {}, missing = [] }) {
+  const { makeLoginOperations } = await import("../../worker/src/host-logins.mjs");
+  const { acquireSetupLock } = await import("../../worker/src/setup-lock.mjs");
+  const { hostInputOf } = await import("../../worker/src/setup-contract.mjs");
+  writeFileSync(path, `${JSON.stringify({ version: 2, connections, bindings }, null, 2)}\n`, { mode: 0o600 });
+  const ops = makeLoginOperations({ host: "mini1", path, stagedAdapters: () => [], stateOf: async (id) => (missing.includes(id) ? "disconnected" : "connected"), alsoOn: async () => [], usesOf: async ({ id }) => ({ uses: uses[id] ?? [], unread: [] }), lock: () => acquireSetupLock(dirname(path)), keyState: () => "missing", now: () => Date.parse("2027-01-15T00:00:00Z"), counter: { kept: async () => null, setUp: async () => {}, set: async () => {} } });
+  return { asked: [], async askHost({ op, phase, input, expected }) { const got = hostInputOf(op, input); return got === null ? { state: "refused", reason: "unsupported" } : phase === "plan" ? ops.plan(op, got) : ops.apply(op, got, expected); } };
+}
+
+test("each preview and each refusal of a login and of a plan's credit that a person can meet, in the words they read (#1605, #1606)", async () => {
+  const { paths } = deployment();
+  const file = JSON.parse(read(paths.triggersPath));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, maxCostUsd: "2.00" } }] }, null, 2)}\n`);
+  const credit = { usd: "100", renews: "monthly", nextBilling: "2027-02-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked", confirmsNoPaidCredits: true };
+  const machine = await loginMachine({ path: join(nodeFs.realpathSync(tempDir("pd-logins-")), "auth-connections.json"), uses: { "gpt-b": [{ kind: "project", name: "web" }] }, missing: ["gpt-c"], bindings: { openai: "gpt-a" },
+    connections: ["gpt-a", "gpt-b", "gpt-c"].map((id) => ({ id, name: `Name of ${id}`, provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1", plan: "ChatGPT Pro", ...(id === "gpt-a" ? { credit } : {}) })) });
+  const c = await start({ paths, a: { hostRequests: machine, readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
+  const row = { index: 0, pageDigest: triggerDigest(paths) }, at = { host: "mini1" };
+  const amount = { ...at, connection: "gpt-b", usd: "20", renews: "monthly", nextBilling: "2027-02-10", confirmed: "true" };
+  const asks = {
+    "add a login": ["host-auth-add", { ...at, connection: "gpt-night", provider: "openai", name: "Night", plan: "ChatGPT Pro" }],
+    "add one whose id is taken": ["host-auth-add", { ...at, connection: "gpt-a", provider: "openai" }],
+    "add one whose name is taken": ["host-auth-add", { ...at, connection: "gpt-night", provider: "openai", name: "Name of gpt-a" }],
+    "add Claude with no package": ["host-auth-add", { ...at, connection: "claude-a", provider: "anthropic" }],
+    "add Google without its terms": ["host-auth-add", { ...at, connection: "ultra-a", provider: "google-ai-ultra", client: "pi" }],
+    "change its name and take its plan away": ["host-auth-edit", { ...at, connection: "gpt-b", name: "Evening", plan: "" }],
+    "change nothing": ["host-auth-edit", { ...at, connection: "gpt-b", name: "Name of gpt-b" }],
+    "make it the default": ["host-auth-default", { ...at, connection: "gpt-b" }],
+    "make a signed-out one the default": ["host-auth-default", { ...at, connection: "gpt-c" }],
+    "remove one that work names": ["host-auth-remove", { ...at, connection: "gpt-b" }],
+    "remove one that is signed out": ["host-auth-remove", { ...at, connection: "gpt-c" }],
+    "remove one that is not there": ["host-auth-remove", { ...at, connection: "gpt-z" }],
+    "go on with the next": ["host-auth-next", { ...at, provider: "openai", logins: ["gpt-b", "gpt-a"], terms: "true" }],
+    "go on with the next, terms not read": ["host-auth-next", { ...at, provider: "openai", logins: ["gpt-b", "gpt-a"] }],
+    "go on with one": ["host-auth-next", { ...at, provider: "openai", logins: ["gpt-b"], terms: "true" }],
+    "add a credit": ["host-auth-credit", amount],
+    "add a credit, not confirmed": ["host-auth-credit", { ...amount, confirmed: undefined }],
+    "add a credit whose day has passed": ["host-auth-credit", { ...amount, nextBilling: "2026-01-10" }],
+    "set the count": ["host-auth-credit-count", { ...at, connection: "gpt-a", spent: "41.20" }],
+    "set the count of a login with no credit": ["host-auth-credit-count", { ...at, connection: "gpt-b", spent: "1" }],
+    "stop using the credit": ["host-auth-credit-stop", { ...at, connection: "gpt-a" }],
+    "an automation on a login": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-b" }],
+    "an automation on a login no machine has": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-x" }],
+    "an automation on everyone's already": ["login-choose", { level: "automation", ...row, provider: "openai", login: "" }],
+    "an automation may use the credit": ["plan-credit-use", { ...row, on: "true" }],
+    "an automation that does not use it already": ["plan-credit-use", { ...row, on: "false" }],
+  };
+  const said = {};
+  for (const [name, [action, body]] of Object.entries(asks)) {
+    const got = await c.act(action, body), json = got.json();
+    said[name] = got.status === 200 ? { danger: json.danger === true, says: json.summary, undo: json.undo ?? null } : { refused: got.status, says: json.error };
+    assert.doesNotMatch(JSON.stringify(said[name]), /not a change the machine takes|undefined|null,|\[object/, name);
+  }
+  const fixture = new URL("./fixtures/console/login-previews.json", import.meta.url);
+  if (process.env.UPDATE_CONSOLE_FIXTURES) writeFileSync(fixture, `${JSON.stringify(said, null, 2)}\n`);
+  assert.deepEqual(said, JSON.parse(read(fixture)));
 });
 
 test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {

@@ -2089,6 +2089,7 @@ input.cst-n { width: 76px; }
 .lgn-f > .act { display: grid; gap: 10px; justify-items: start; min-width: 0; }
 .lgn-f > .act > .field { width: 100%; }
 .lgn-c { margin: 14px 0; }
+.wf-check.lgn-c { white-space: normal; }
 .lgn2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 32px; align-items: start; }
 .lgn-w { display: inline-flex; align-items: center; gap: 6px; }
 .lgn-t td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
@@ -2096,7 +2097,21 @@ input.cst-n { width: 76px; }
 .crd-more > td { border-top: 0; padding-top: 0; }
 .crd-more > td > .lgn__n { margin-bottom: 8px; }
 .wf-card__h + .lgn-list { margin-top: 0; }
-.lgn-new { display: grid; gap: 10px; }
+.lgn-new { display: grid; gap: 10px; margin-bottom: 12px; }
+.wl-open[open]:is(:has(> .lgn-new), .lgn *, .crd-more *)::details-content { justify-self: stretch; }  /* its form has the row's whole width */
+:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
+:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > .lgn-f { width: 100%; margin: 0; }
+:is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > :is(p, .lgn-c) { margin: 0; }
+.crd-more .cn-env-form .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; margin-top: 10px; }
+.crd-more .cn-env-form .field { width: 100%; }
+.lgn .sa-login:has([data-host-login-live]:not([hidden])) { flex: 1 1 100%; }  /* an open sign-in has the card's width */
+.lgn [data-host-login-live]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; margin-top: 12px; overflow-wrap: anywhere; }
+.lgn [data-host-login-live] p { margin: 0; }
+.lgn .sa-login__live .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; text-align: left; }
+.lgn .sa-login__ask { display: grid; gap: 8px; justify-items: start; width: 100%; }
+.lgn .sa-login__ask .input { width: 100%; }
+.crd-more .tk__acts { align-items: flex-start; }
+.crd-more .tk__acts > .wl-open[open] { flex-basis: 100%; }
 .lgn-new .field, .lgn-f .field { min-width: 0; }
 .lgn-f .input, .lgn-f .select { width: 100%; }
 .lgo li:first-child > .btn { display: none; }  /* the first goes nowhere up */

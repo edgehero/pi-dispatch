@@ -66,7 +66,8 @@ export function loginsView({ auth, status = null, text = undefined, files = null
     defaults: [...new Set(logins.filter((l) => l.provider === provider && (l.defaultOn.length > 0 || l.active === true)))],
   }));
   return {
-    logins, providers, machines, partial, unread: auth.unread === true,
+    // A provider's logins stand together, whatever machine keeps them.
+    logins: [...providers.flatMap((p) => p.logins), ...logins.filter((l) => l.provider === null)], providers, machines, partial, unread: auth.unread === true,
     choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: !partial && !has(c.provider, c.login), title: logins.find((l) => l.provider === c.provider && l.id === c.login)?.title ?? c.login })),
     // What could not be read of who uses what; no projects file is no choice, and nothing unread.
     unreadFiles: [...(triggers === null ? ["automations"] : []), ...(projects === null && !noProjects ? ["projects"] : []), ...(residents === null ? ["always-on automations"] : [])],

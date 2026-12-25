@@ -148,7 +148,7 @@ async function creditLines(ctx) {
   const late = new Promise((resolve) => { timer = setTimeout(resolve, 3000, null); });
   const status = await Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
   if (!Array.isArray(status?.connections)) return ["Which logins have an included credit could not be read just now"];
-  const ids = [...new Set(status.connections.filter((row) => row?.credit).map((row) => row.connection))];
+  const ids = [...new Set(status.connections.filter((row) => row?.credit && typeof row.id === "string").map((row) => row.id))];
   return ids.length === 0 ? ["No login that runs now says it has an included credit, so nothing changes until one is set up on Connections"] : [`Set up for ${listed(ids)}`];
 }
 
