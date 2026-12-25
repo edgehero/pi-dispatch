@@ -135,6 +135,11 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
             out.append(f'<rect class="gt-b gt-b--parked{crit}" x="{x1}" y="{yy + 7}" width="{max(xs - x1, 4)}" height="{row_h - 14}" rx="4"/>'
                        f'<rect class="gt-b gt-b--stall" x="{xs}" y="{yy + 7}" width="{max(x(r["stall"]) - xs, 4)}" height="{row_h - 14}" rx="4"/>')
             x2 = x(r["stall"])
+        elif k == "council":
+            # Its council looks first (#1240): no person's yet, so in the idle tone to today, and an estimate after it.
+            xs = x(TODAY)
+            out.append(f'<rect class="gt-b gt-b--council{crit}" x="{x1}" y="{yy + 7}" width="{max(xs - x1, 4)}" height="{row_h - 14}" rx="4"/>'
+                       f'<rect class="gt-b gt-b--later" x="{xs}" y="{yy + 7}" width="{max(x2 - xs, 4)}" height="{row_h - 14}" rx="4"/>')
         elif k == "blocked":
             out.append(f'<rect class="gt-b gt-b--blocked{crit}" x="{x1}" y="{yy + 7}" width="{max(x2 - x1, 6)}" height="{row_h - 14}" rx="4" fill="url(#{gid}-hatch)"/>')
         elif k in ("fin", "np"):
@@ -155,6 +160,7 @@ def gantt(rows, gid, caption, label_w=270, day_w=16, row_h=30, grp_h=28, head_h=
 
 GT_LEGEND = (f'<p class="rm-legend gt-legend"><span><i class="gt-k gt-k--done"></i>done</span><span><i class="gt-k gt-k--now"></i>running</span>'
              f'<span><i class="gt-k gt-k--parked"></i>parked: waits for a person</span><span><i class="gt-k gt-k--stall"></i>stalled until answered</span>'
+             f'<span><i class="gt-k gt-k--council"></i>with its council first</span>'
              f'<span><i class="gt-k gt-k--blocked"></i>blocked by a parked item</span><span><i class="gt-k gt-k--plan"></i>forecast</span>'
              f'<span><i class="gt-k gt-k--crit"></i>on the path to a goal date</span><span><i class="gt-k gt-k--dep"></i>depends on (forge)</span>'
              f'<span><i class="gt-k gt-k--flow"></i>depends on (the flow)</span><span><i class="gt-k gt-k--ms"></i>goal date</span>'

@@ -36,13 +36,13 @@ def subtabs(names, cur, label):
 # ---------------------------------------------------------------- WorkProjects
 PROJS = [
     dict(p="api", repos="acme/api, acme/api-docs", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[1, 1, 1, 2, 0],
-         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10", mark="ask", road="its roadmap is kept, 1 blocked", now="api#131 and api#158", held="$1.00 more is held for its runs that are going."),
+         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10", mark="ask", road="its roadmap is kept, 1 blocked", now="api#131 and api#158", off="Not on its board: 1 roadmap to decide for you.", held="$1.00 more is held for its runs that are going."),
     dict(p="web", repos="acme/web", goal=("flag", "Billing launch, 15 Jan", "on its path: Date format for exports"), lanes=[1, 1, 1, 1, 1],
-         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council="", mark="decide", road="its roadmap is kept, drive in shadow, 1 blocked", now="web#520 and web#415"),
+         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council="", mark="decide", road="its roadmap is kept, drive in shadow, 1 blocked", now="web#520 and web#415", off="Not on its board: 1 failed job for you."),
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
          merged="9", cpm="$2.05", spend=paid_week("billing", 25), health=("ok", "2 health targets met"), council="", mark="fix", road="its roadmap is advised, none blocked", now="nothing"),
     dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=paid_week("docs", 5), health=None, council="", mark="ask", road="no roadmap"),
-    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=paid_week("ops", 5), health=None, council="", mark="ask", road="no roadmap", off="Not on its board: 1 request for you, 1 job in line."),
+    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=paid_week("ops", 5), health=None, council="", mark=None, road="no roadmap", off="Not on its board: 1 job in line."),
 ]
 LANE_TONES = ["idle", "running", "parked", "attention", "ok"]
 
@@ -72,9 +72,9 @@ def projects_page():
     cards = "".join(project_card(d) for d in PROJS)
     grid = f'<div class="pcs" id="p-wps-grid" data-panel>{cards}<a class="pc pc--new" href="#">{ic("plus")}<b>New project</b><small>Group repositories and folders, give it a goal and a budget</small></a></div>'
     across = wcard("Across projects", f"""<ul class="wf-next">
-  <li>{sm("parked")}<span><b>5 requests wait for you, and hold up 2 items</b><small>api#163 and web#419 are each blocked by one of them. <a class="link" href="#">Needs you</a></small></span></li>
+  <li>{sm("parked")}<span><b>{NEEDS} requests wait for you, and hold up 2 items</b><small>api#163 and web#419 each wait on what one of them decides. <a class="link" href="#">Needs you</a></small><small>3 questions, 1 approval, 1 To do, 1 roadmap to decide, 1 failed job and 3 more to fix.</small><small>api 2, web 2, billing 1, docs 2, and 3 of no project. 1 more is with its council first.</small></span></li>
   <li>{sm("flag")}<span><b>Billing launch, 15 Jan</b><small>api, web and billing: 7 days of slack. api#131 waits for you on its path.</small></span></li>
-  <li>{sm("info")}<span><b>1 run in line belongs to no project</b><small>its repository is in none of them. <a class="link" href="#">Tasks</a></small></span></li>
+  <li>{sm("info")}<span><b>1 job in line and 3 requests belong to no project</b><small>an always-on automation and a subscription are no project&#39;s; the job&#39;s repository is in none of them. <a class="link" href="#">Tasks</a></small></span></li>
 </ul>
 <div class="stts stts--2">{state_tile(None, "One change in two repositories", "Merged together, in order, as one piece of work. Not built yet: #1319.")}</div>""", id_="p-wps-across", end='<a class="link" href="#">Timeline</a>')
     field = lambda l, h, v: f'<div class="field"><label>{l}</label><input class="input" aria-label="{l}" value="{v}"><p class="field__help">{h}</p></div>'
@@ -732,9 +732,10 @@ README2 = {
 **Built by #1363, part of #1352.** One change in two repositories waits for #1319: the page draws a tile that names the issue.
 
 **How a person uses it.**
-- **Each project's card**: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with the requests and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost (#1308); what its runs on every machine paid in the split's window against its share (#1318), and what is held apart; its health targets (#1316), its council's mode (#1242), and how its roadmap is kept with how many of its items are blocked. Its name opens the project.
+- **Each project's card**: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with what waits for a person and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost (#1308); what its runs on every machine paid in the split's window against its share (#1318), and what is held apart; its health targets (#1316), its council's mode (#1242), and how its roadmap is kept with how many of its items are blocked. Its name opens the project.
 - **What its council looks at first** is counted apart from what waits for a person, on the card and across projects, as on the project's own page.
-- **Across projects**: how many requests wait for a person and how many roadmap items they hold up, each goal with a day and its slack, and the work that belongs to no project.
+- **Across projects**: how many requests wait for a person, the number the sidebar and Needs you say (questions, approvals, To dos, roadmaps, failed jobs and what else is to fix), what it is made of, how many of them each project has and how many roadmap items they hold up; each goal with a day and its slack; and what belongs to no project, with why.
+- **The cards and this number**: what the cards say and what belongs to no project add up to it. A card counts its tasks, so a task with two requests is one there, which is then said.
 - **New project**: its id, a name and its members, with a preview under the form before anything is written. The button above opens the form.
 - **Views**: Cards, Timeline (the Gantt), Lists.
 - **A viewer** reads the same cards without a goal's name and without the form.

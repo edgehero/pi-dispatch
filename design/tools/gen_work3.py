@@ -91,7 +91,7 @@ WORK_FLEET_ROWS = [
     R("api#163", "Retry exports on HTTP 429", "plan", "12 Dec", "16 Dec", flow_deps=["api#147"]),
     G("web"),
     R("web#415", "Finish the browser tests", "parked", "1 Dec", None, note="needs you: a limit raise", stall="11 Dec"),
-    R("web#520", "Date format for exports", "now", "5 Dec", "10 Dec", note="running gh-8d14"),
+    R("web#520", "Date format for exports", "council", "5 Dec", "13 Dec", note="with its council: gh-8d14 asks"),
     R("web#433", "New checkout tests", "blocked", "11 Dec", "15 Dec", deps=["web#415"], note="blocked by web#415"),
     R("web#527", "Filter controls for exports", "plan", "10 Dec", "15 Dec", deps=["api#160"]),
     G("billing"),

@@ -4,6 +4,7 @@ Projects > Timeline: every project on one timeline, dependencies across projects
 
 **How a person uses it.**
 - **The chart**: each project's tasks with forecasts; dependencies from the forge solid, from the roadmaps dashed; blocked hatched; parked stalls what follows.
+- **With its council**: a request the project's council looks at first is no person's yet. Its bar is grey and its note says *with its council*, it has no mark and no Decide, and it is in no count of what waits for a person. It is not finished, so what it holds up is said all the same, and what it blocks says *with its council* where a person's wait says its days. Once the council left it to a person, or could not be read, it is parked as any other.
 - **The path** to the goal and its slack: a goal is a project's, its name and its day, one for every project that names it. Slack is counted from the last day of the last forecast on the path, and one item without a forecast makes it not known, never a guess; **Parked** with what each holds up, **Blocked** with what it waits for.
 
 **Panels.** `p-wtl-chart`, `p-wtl-path`, `p-wtl-parked`, `p-wtl-blocked`.
