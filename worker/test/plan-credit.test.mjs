@@ -7,7 +7,7 @@ import { authBindingSignature } from "../src/auth-connections.mjs";
 import { envKeyOrSlotOf, envValueProblem } from "../src/env-registry.mjs";
 import { forwardEnvList } from "../src/config.mjs";
 import { loginsRowDigest } from "../src/merge-policy.mjs";
-import { CREDIT_ENDS_ITSELF, CREDIT_WHYS, creditCycle, creditKeyNameOf, creditOf, creditRefusalOf, creditVerdict, isCreditKeyName, neverOnCredit, ownCapMicros, spentMicrosOf } from "../src/plan-credit.mjs";
+import { CYCLE_EDGE_MS, CREDIT_ENDS_ITSELF, CREDIT_WHYS, creditCycle, creditKeyNameOf, creditOf, creditRefusalOf, creditVerdict, isCreditKeyName, neverOnCredit, ownCapMicros, spentMicrosOf } from "../src/plan-credit.mjs";
 import { makeCreditKeys } from "../src/plan-credit-keys.mjs";
 import { keyMark } from "../src/plan-credit-runtime.mjs";
 import { isReservedEnvName, parseTriggers } from "../src/triggers.mjs";
@@ -39,7 +39,7 @@ test("the credit is outside the login's signature, so setting one changes no job
 	assert.notEqual(authBindingSignature(gpt("a")), authBindingSignature(gpt("a", { ownerHost: "x" })));
 });
 
-test("a cycle starts on the day that was written, in UTC, on the last day of a month without it, and one month or one year long", () => {
+test("a cycle starts on the day that was written, in UTC, never past the day before it in a shorter month, and is one month or one year long", () => {
 	assert.deepEqual(span(credit(), day("2027-01-09")), ["2026-12-10", "2027-01-10"]);
 	assert.deepEqual(span(credit(), day("2027-01-10") - 1), ["2026-12-10", "2027-01-10"], "the last millisecond is the old cycle's");
 	assert.deepEqual(span(credit(), day("2027-01-10")), ["2027-01-10", "2027-02-10"]);
@@ -48,7 +48,10 @@ test("a cycle starts on the day that was written, in UTC, on the last day of a m
 	assert.deepEqual(span(last, day("2027-03-01")), ["2027-02-28", "2027-03-31"]);
 	assert.deepEqual(span(last, day("2027-04-30")), ["2027-04-30", "2027-05-31"]);
 	assert.deepEqual(span(last, day("2028-02-29")), ["2028-02-29", "2028-03-31"], "a leap year's 29th");
-	assert.deepEqual(span(credit({ nextBilling: "2027-01-30" }), day("2027-02-28")), ["2027-02-28", "2027-03-30"]);
+	// A 28th, 29th or 30th may be the day before a 29th, 30th or 31st, which a shorter month has on its last day.
+	assert.deepEqual(span(credit({ nextBilling: "2027-01-30" }), day("2027-02-28")), ["2027-02-27", "2027-03-30"]);
+	assert.deepEqual(span(credit({ nextBilling: "2027-01-30" }), day("2027-04-29")), ["2027-04-29", "2027-05-30"]);
+	assert.deepEqual(span(credit({ nextBilling: "2027-01-28" }), day("2028-02-28")), ["2028-02-28", "2028-03-28"], "nothing before it in a month that has the next day");
 	// Never later than the provider's own: a day is the day as written, also where it is the last one of its month.
 	assert.deepEqual(span(credit({ nextBilling: "2027-02-28" }), day("2027-03-29")), ["2027-03-28", "2027-04-28"]);
 	assert.deepEqual(span(credit({ nextBilling: "2028-02-29" }), day("2028-03-30")), ["2028-03-29", "2028-04-29"]);
@@ -70,6 +73,30 @@ test("a cycle starts on the day that was written, in UTC, on the last day of a m
 			before = now;
 		}
 	}
+});
+
+test("the provider's cycle begins between our start and our `sure`, at any hour of any zone, for every day of a month, by the month and by the year", () => {
+	// What the page shows is a date of the person's own clock; ahead of UTC the day before it is written. The dates are of months that have the day.
+	const date = (ms) => new Date(ms).toISOString().slice(0, 10);
+	const last = (year, month) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+	const HOUR = 3_600_000;
+	let most = 0;
+	for (const zone of [14, 9, 1, 0, -5, -8, -12]) for (const renews of ["monthly", "yearly"]) for (let billed = 1; billed <= 31; billed++) for (let month = 0; month < 12; month++) {
+		if (billed > last(2028, month)) continue;
+		const one = credit({ renews, nextBilling: date(Date.UTC(2028, month, billed - (zone > 0 ? 1 : 0))) });
+		for (let index = 0; index < 36; index++) {
+			const [year, of] = [2028 + Math.floor(index / 12), index % 12];
+			if (renews === "yearly" && of !== month) continue;
+			for (const hour of [0, 12, 23.9]) {
+				const theirs = Date.UTC(year, of, Math.min(billed, last(year, of))) + (hour - zone) * HOUR;
+				const ours = creditCycle(one, theirs);
+				assert.ok(theirs < ours.sure, JSON.stringify({ zone, renews, billed, wrote: one.nextBilling, hour, theirs: new Date(theirs), sure: new Date(ours.sure) }));
+				assert.ok(ours.sure < ours.end);
+				if (one.nextBilling.endsWith("-15")) most = Math.max(most, ours.sure - ours.start);
+			}
+		}
+	}
+	assert.equal(most, CYCLE_EDGE_MS, "48 hours for a day in the middle of a month");
 });
 
 test("a slot is a login's own, never a provider's variable, and no job can name or be forwarded one", () => {
@@ -172,6 +199,7 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 		["key-refused", { view: { ...ok.view, closed: "key-refused" } }],
 		["provider-closed", { view: { ...ok.view, closed: "provider-closed", opens: END } }, END],
 		["refused-for-now", { view: { ...ok.view, closed: "refused-for-now", opens: 3_000 } }, 3_000],
+		["renewal-pending", { view: { ...ok.view, left: 0, before: 2_000_000, sure: 4_000 } }, 4_000],
 		["used-up", { view: { ...ok.view, left: 0 } }, END],
 		["too-little-left", { view: { ...ok.view, left: 1_999_999 } }, END],
 	];
@@ -186,6 +214,8 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 		if (["view", "job", "credit", "key"].some((part) => part in steps[i][1] && part in later)) continue;
 		assert.equal(creditVerdict({ ...ok, ...later, ...steps[i][1] }).why, steps[i][0], `${steps[i][0]} before ${why}`);
 	}
+	const edge = (left, before) => creditVerdict({ ...ok, view: { ...ok.view, left, before, sure: 4_000 } });
+	assert.deepEqual([edge(-1_000_000, 3_000_000).why, edge(0, 1_999_999).why, edge(1_000_000, 500_000).why, edge(2_000_000, 18_000_000).ok], ["renewal-pending", "used-up", "too-little-left", true], "only what the old cycle alone keeps closed waits for that moment");
 	assert.deepEqual(creditVerdict({ ...ok, job: { maxCostUsd: 30, maxCostMicros: 30_000_000 } }), { ok: false, why: "too-little-left", until: null }, "a limit above the whole amount fits in no cycle");
 	for (const field of ["canary", "packageCanary", "modelPoolCheck", "resident", "chat", "taskDraft", "dispatcherDecision"]) assert.equal(neverOnCredit({ [field]: true }), true, field);
 	assert.equal(neverOnCredit({ canary: undefined, chat: false }), false);

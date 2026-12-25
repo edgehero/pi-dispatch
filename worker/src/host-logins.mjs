@@ -83,7 +83,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 			if (op === "auth-credit-count") {
 				if (!row.credit) return refused("credit-missing");
 				const seen = doc === null || doc.closed?.why === "count-unknown" ? null : creditView(doc, row.credit, Number(now()));
-				return { edit: null, count: () => counter.set(row.id, row.credit, spent), plan: { ...base, usd: creditUsdOf(creditMicros(row.credit)), before: seen?.spent ?? null, after: spent, end: creditCycle(row.credit, Number(now())).end } };
+				return { edit: null, count: () => counter.set(row.id, row.credit, spent), plan: { ...base, usd: creditUsdOf(creditMicros(row.credit)), before: seen?.spent ?? null, after: spent, previous: seen?.before ?? 0, sure: seen?.sure ?? null, end: creditCycle(row.credit, Number(now())).end } };
 			}
 			// The amount a person says is all that is spent, so it says that the provider adds nothing to it.
 			if (input.confirmed !== true) return refused("credit-unconfirmed");

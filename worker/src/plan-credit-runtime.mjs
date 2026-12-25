@@ -94,8 +94,8 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 			const { credit, view, key } = await standing(id);
 			if (credit === null) return null;
 			const said = { usedBy: credit.usedBy, renews: credit.renews, amount: creditMicros(credit), key };
-			return view === null ? { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", opens: null, counted: null }
-				: { ...said, spent: view.spent, reserved: view.reserved, left: view.left, start: view.start, end: view.end, closed: view.closed, opens: view.opens, counted: view.counted };
+			return view === null ? { ...said, spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null, counted: null }
+				: { ...said, spent: view.spent, reserved: view.reserved, left: view.left, before: view.before, sure: view.sure, start: view.start, end: view.end, closed: view.closed, opens: view.opens, counted: view.counted };
 		},
 	};
 }
@@ -106,7 +106,7 @@ export function publishedCredits({ viewOf, marked = async () => false }) {
 		async look({ job, provider, routes, id }) {
 			const said = viewOf(id);
 			const credit = said === null ? null : { usedBy: said.usedBy };
-			const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, closed: said.closed, opens: said.opens, end: said.end };
+			const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, before: said.before, sure: said.sure, closed: said.closed, opens: said.opens, end: said.end };
 			const mark = credit !== null && credit.usedBy !== "every" ? await marked(job) === true : false;
 			const got = creditVerdict({ job, provider, routes, credit, marked: mark, view, key: said?.key ?? "missing" });
 			return { ...got, set: credit !== null, spend: ownCapMicros(job), left: view?.left ?? null };

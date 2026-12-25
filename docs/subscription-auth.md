@@ -199,10 +199,15 @@ This shows what it will write and asks. Then put the key in this machine's `.env
 - **`usd`** is what your plan gives for one cycle. There is no default: read it on the provider's page. The amount above is an example.
 - **`renews`** is `monthly` or `yearly`. Anthropic gives a plan that is paid by the year its credit every month: choose `monthly`. OpenAI
   gives a Business workspace that is billed by the year all of it at once: choose `yearly`.
-- **`nextBilling`** is a billing day: the day on the provider's page, and in doubt a day earlier, never later. A cycle that starts later here
-  than at the provider spends the new credit on the old cycle's count. The cycle starts at 00:00 UTC on that day of every month, or
-  of that month every year. For a plan that renews on the 29th, 30th or 31st, write a date in a month that has that day: a shorter month then
-  has it on its last day.
+- **`nextBilling`** is a billing day. Write the day the provider's page shows. Only where your own clock is ahead of UTC, as in Europe and
+  Asia, write the day before it: such a page may show a day that has not begun in UTC. A cycle that starts later here than at the provider spends
+  the new credit on the old cycle's count. The cycle starts at 00:00 UTC on that day of every month, or of that month every year.
+  - **The first two days.** The provider's own renewal comes at an hour we do not know. For 48 hours what was spent of the old cycle counts as
+    well, so that no credit is spent twice. If the old one was used up, its jobs wait for that moment, and nothing of the new amount is lost.
+  - **A 29th, 30th or 31st.** Take the date from a month that has that day. A shorter month has it on its last day, and the cycle may then start a
+    day before that.
+  - **The last day of a month**, as 28 February, may be the day before a 1st. In a longer month the old cycle then counts until two days after the
+    last of that month. For a plan that renews on the 28th or the 30th, a date from another month is shorter.
 - **`usedBy`** is `marked` (the default: only automations with `"planCredit": true` in their `run`) or `every`.
 
 **Which jobs.** A job goes on with the credit when all of this is true:
@@ -255,7 +260,7 @@ A job that was refused before it spent anything waits and uses no attempt, but i
 something fails as any other job does.
 
 In the first two days of a cycle "used up" closes the credit for a while only, whatever the words. The provider's new credit may not be there
-yet: ours starts at midnight, and Anthropic's arrives shortly after your payment. A provider that goes on refusing keeps such a job waiting,
+yet. A provider that goes on refusing keeps such a job waiting,
 with one try in six hours. Stop it, or take the credit away (`auth credit-stop`). Setting the count opens a credit that the provider closed.
 
 **Where you see it.** The run's record says how much of the credit it took. It is in no dollar window, and Spend counts it neither as paid nor

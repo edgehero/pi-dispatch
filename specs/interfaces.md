@@ -19154,7 +19154,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     paid credit is behind the key. `auth-credit-stop` `{ connection }`, `auth-credit-count` `{ connection, spent }`. Never the key's value.
   - **The plans**: `{ connection, provider, before, after, counted, spent, keyState }`, `before` and `after` the setting with its variable's name,
     `counted` whether this host has a count of it already, which then stays; `{ connection, provider, before }`; and
-    `{ connection, provider, usd, before, after, end }`, amounts in micro-dollars.
+    `{ connection, provider, usd, before, after, previous, sure, end }`, amounts in micro-dollars, `previous` what the cycle before counts beside it until `sure`, 0 and null when it does not.
   - **The order**: the count is written before the file, so no credit is in a file with no count beside it. A stopped credit's count stays.
   - **Refused**: `credit-provider`, `credit-unconfirmed`, `credit-key-taken`, `credit-missing` and `credit-count-unwritten`. The operation that writes a
     secret of the `.env` refuses a key that another variable there has as `key-shared`.
@@ -22508,6 +22508,12 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
   host with a credit and a journal in neither gets one that says the same. A journal that cannot be written fails the restore. Residual: a backup put back by hand.
 - **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that
   are over, taken over ones too. A step that the client sent twice stands once. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
+- **A cycle's edge** (`creditCycle` `{ start, end, sure }`, `creditView`). `start` is 00:00 UTC of the day written, so that it is never after the provider's
+  renewal, and `sure` the moment by which that has come: 48 hours (`CYCLE_EDGE_MS`) after the latest day the written one can mean. From `start` to `sure` the view's
+  `spent` holds what the cycle before spent as well, `before` says how much that is, and `left` is less by it. A run that fits but for `before`
+  waits as `renewal-pending`, until `sure`. One function decides it for a look and the reserve (`creditRoom`). A written 28th, 29th or 30th that is not its
+  month's last day may be the day before a 29th, 30th or 31st, so in a month without the next day `start` is the day before its last; the last day of a month may be the day
+  before a 1st, so `sure` is counted from the last day of the month. A person's count is of the cycle that is current here, and leaves the one before as it was.
 - A cycle that ends keeps its open holds, which settle in it: `late` is the part of its `spent` that was settled after its end, and when. Every
   cycle counts the holds open in it and what was settled since it began, whichever cycle they are of, since the provider may have taken it
   from the new credit. A cycle stays for 400 days, which a yearly one that lies over it needs. Another amount changes no count; another day or renewal moves the current count and

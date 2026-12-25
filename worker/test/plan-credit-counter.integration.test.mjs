@@ -206,13 +206,22 @@ it("a process that ended leaves its reserve, and the worker that starts after it
 	assert.deepEqual(await w.counter.takeOver(w.id), { holds: 0, micros: 0 });
 });
 
-it("a new cycle starts at nothing but for a run still at work, which counts in it too and is the old one's in the record", async () => {
+it("a new cycle counts the old one's spending too until the provider's has begun for certain, then only what was still at work in it", async () => {
 	const w = world({ clock: { at: at("2027-02-09T23:59:59Z") } });
 	await w.counter.setUp(w.id, CREDIT);
 	const old = await w.take("late", 15);
 	await w.cost(await w.take("x", 5) && "x", 5, old);
 	assert.equal((await w.seen()).left, 0);
 	w.clock.at = at("2027-02-10T00:00:00Z");
+	const sure = at("2027-02-12T00:00:00Z");
+	assert.deepEqual(await w.seen(), { spent: 5, reserved: 15, left: 0, closed: null }, "the provider may still take it from the old credit");
+	assert.deepEqual(await w.take("new", 5), { ok: false, why: "renewal-pending", until: sure }, "the room is there, but for the old cycle's");
+	assert.equal((await w.take("new", 6)).why, "used-up", "and here it is not");
+	const { before, sure: until, end } = await w.counter.read(w.id, CREDIT);
+	assert.deepEqual([before, until, end], [5 * M, sure, at("2027-03-10")]);
+	w.clock.at = sure - 1;
+	assert.equal((await w.take("new", 5)).ok, false);
+	w.clock.at = sure;
 	assert.deepEqual(await w.seen(), { spent: 0, reserved: 15, left: 5, closed: null }, "what the run at work may still take of the new credit");
 	assert.equal((await w.take("new", 6)).why, "too-little-left");
 	assert.equal((await w.take("new", 5)).start, at("2027-02-10"));
@@ -226,8 +235,20 @@ it("a new cycle starts at nothing but for a run still at work, which counts in i
 	assert.equal((await w.take("back", 7)).ok, false);
 	// The cycle after that has neither of it.
 	await w.cost("new", 1, { start: at("2027-02-10"), end: at("2027-03-10") });
-	w.clock.at = at("2027-03-10T00:00:00Z");
+	w.clock.at = at("2027-03-12T00:00:00Z");
 	assert.deepEqual(await w.seen(), { spent: 0, reserved: 0, left: 20, closed: null });
+});
+
+it("what the old cycle's run cost counts once at the edge, where it counts in both", async () => {
+	const w = world({ clock: { at: at("2027-02-09T23:59:59Z") } });
+	await w.counter.setUp(w.id, CREDIT, { spent: 2 * M });
+	const old = await w.take("late", 3);
+	w.clock.at = at("2027-02-10T06:00:00Z");
+	assert.deepEqual(await w.seen(), { spent: 2, reserved: 3, left: 15, closed: null });
+	await w.cost("late", 1, old);
+	assert.deepEqual(await w.seen(), { spent: 3, reserved: 0, left: 17, closed: null });
+	w.clock.at = at("2027-02-12");
+	assert.deepEqual(await w.seen(), { spent: 1, reserved: 0, left: 19, closed: null });
 });
 
 it("a run over the edge whose worker is killed is spent whole in both, and a person's count takes the place of it", async () => {
@@ -238,8 +259,36 @@ it("a run over the edge whose worker is killed is spent whole in both, and a per
 	await w.counter.takeOver(w.id);
 	assert.deepEqual(await w.seen(), { spent: 15, reserved: 0, left: 5, closed: null });
 	await w.counter.set(w.id, CREDIT, 2 * M);
+	assert.deepEqual(await w.seen(), { spent: 17, reserved: 0, left: 3, closed: null }, "beside the old one's, which nobody took back");
+	w.clock.at = at("2027-02-12");
 	assert.deepEqual(await w.seen(), { spent: 2, reserved: 0, left: 18, closed: null });
 	assert.equal((await w.counter.kept(w.id)).cycles[0].spent, 15 * M);
+});
+
+it("no credit of the provider is asked for more than its amount, wherever in the day and the world it renews", async () => {
+	const HOUR = 3_600_000;
+	const lastOf = (year, month) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+	const rows = [["monthly", 10, 0], ["monthly", 31, 0], ["monthly", 1, 0], ["monthly", 29, 1], ["yearly", 10, 1], ["yearly", 29, 1]];
+	for (const [renews, billed, month] of rows) for (const [zone, hours] of [[9, [0, 5, 23.9]], [-8, [0, 20, 23.9]], [0, [0, 9, 23.9]]]) for (const hour of hours) {
+		const credit = creditOf({ ...CREDIT, renews, nextBilling: new Date(Date.UTC(2028, month, billed - (zone > 0 ? 1 : 0))).toISOString().slice(0, 10) });
+		// The provider's own renewals, a shorter month's on its last day, around the first two of them.
+		const theirs = Array.from({ length: 4 }, (_, i) => { const index = month + i * (renews === "yearly" ? 12 : 1), year = 2028 + Math.floor(index / 12), of = index % 12; return Date.UTC(year, of, Math.min(billed, lastOf(year, of))) + (hour - zone) * HOUR; });
+		const w = world({ clock: { at: theirs[0] + 100 * HOUR } });
+		await w.counter.setUp(w.id, credit);
+		const asked = new Map();
+		let n = 0;
+		for (const renewal of theirs.slice(1, 3)) for (let from = -100; from <= 180; from += 7) {
+			w.clock.at = renewal + from * HOUR;
+			for (;;) {
+				const got = await w.take(`r${n}`, 10, credit);
+				if (!got.ok) break;
+				await w.cost(`r${n++}`, 10, got);
+				const of = theirs.filter((one) => one <= w.clock.at).length;
+				asked.set(of, (asked.get(of) ?? 0) + 10);
+			}
+		}
+		assert.deepEqual([...asked], [[1, 20], [2, 20], [3, 20]], JSON.stringify([renews, billed, zone, hour, credit.nextBilling]));
+	}
 });
 
 it("a yearly plan that was monthly before counts every month of its year", async () => {

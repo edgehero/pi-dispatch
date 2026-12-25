@@ -185,6 +185,7 @@ export const DEFER_CREDIT_WHYS = Object.freeze({
 	"key-refused": "The provider refused the included credit's key",
 	"provider-closed": "The provider says the included credit is used up, sooner than was counted",
 	"refused-for-now": "The provider refused the included credit for something that may pass, so it is asked again a while later",
+	"renewal-pending": "The included credit's new cycle has just begun, and what was spent of the old one counts until the provider's new credit is there for certain",
 	"used-up": "The included credit is used up until its next cycle",
 	"too-little-left": "Less is left of the included credit than this run may spend",
 });

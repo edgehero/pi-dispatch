@@ -49,7 +49,8 @@ export function loginPlanLines(op, plan, { host }) {
 				before === null ? `Use the API credit that comes with ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}` : `Change the included credit of ${about} on ${host}: ${amountOf(after)} a ${after.renews === "yearly" ? "year" : "month"}${amountOf(before) === amountOf(after) ? "" : `, not ${amountOf(before)}`}`,
 				"It is spent only while the plan is full, and never past that amount",
 				USED_BY[after.usedBy],
-				`It starts again on the billing day, next on ${after.nextBilling}: the day on the provider's page, and in doubt a day earlier, never later`,
+				`It starts again on the billing day, next on ${after.nextBilling}: the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC`,
+				"In a cycle's first two days what was spent of the one before counts too, since the provider's new credit may not be there yet",
 				plan.spent === null ? "What was spent of it is not known since a backup was restored, so nothing uses it until you say what was" : plan.counted ? `${usd(plan.spent)} of it is counted as spent this cycle, and that stays` : `${usd(plan.spent)} of it counts as spent this cycle so far`,
 				"You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
 				`${KEY_SAYS[plan.keyState]} ${after.key} in the .env of ${host}`,
@@ -57,7 +58,7 @@ export function loginPlanLines(op, plan, { host }) {
 			];
 		}
 		case "auth-credit-stop": return [`Stop using the included credit of ${about} on ${host}`, "A job on it now ends on it. New work waits until the plan has room again", "What was counted is kept, for when it is used again", ...more];
-		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, "Take the number from the provider's own page: a number too low spends past the credit", ...more];
+		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, ...(plan.previous > 0 ? [`Beside it, ${usd(plan.previous)} of the cycle before counts until ${dayOf(plan.sure)}`] : []), "Take the number from the provider's own page: a number too low spends past the credit", ...more];
 		case "auth-remove": return [`Take ${about} off ${host}`, "Nothing names it. To use it again, add it and sign it in", ...more];
 		default: return [];
 	}

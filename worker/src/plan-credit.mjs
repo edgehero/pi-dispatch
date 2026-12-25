@@ -39,14 +39,15 @@ export const creditKeyNameOf = (id) => {
  *   key-refused       the provider refused the key
  *   provider-closed   the provider said for certain that it is used up, sooner than the count
  *   refused-for-now   the provider refused a run on it for something that may pass; it is asked again a while later
+ *   renewal-pending   a cycle has just begun, and what was spent in the one before counts too until the provider's new credit is there for certain
  *   used-up           nothing of it is left until the next cycle
  *   too-little-left   less is left than this run may spend
  */
-export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "refused-for-now", "used-up", "too-little-left"]);
+export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "refused-for-now", "renewal-pending", "used-up", "too-little-left"]);
 /** How a login's slot stands on its host. `refused` is the count's to say, and joins these where both are read. */
 export const CREDIT_KEY_STATES = Object.freeze(["ok", "missing", "shared"]);
 /** The ones that end by themselves, with the next cycle or sooner; any other needs a person. */
-export const CREDIT_ENDS_ITSELF = Object.freeze(["provider-closed", "refused-for-now", "used-up", "too-little-left"]);
+export const CREDIT_ENDS_ITSELF = Object.freeze(["provider-closed", "refused-for-now", "renewal-pending", "used-up", "too-little-left"]);
 /** Whether a run held to the credit waits for a person, and not for the moment that `resetAt` names. */
 export const creditNeedsPerson = ({ credit, resetAt }) => typeof credit === "string" && !(CREDIT_ENDS_ITSELF.includes(credit) && Number.isSafeInteger(resetAt));
 
@@ -81,24 +82,35 @@ export function spentMicrosOf(value) {
 export const creditUsdOf = (micros) => Number(formatMicros(micros));
 
 /**
- * The cycle `at` (ms) is in: `{ start, end }`, ms, the end not in it. It starts at 00:00 UTC on the billing day, a day of every month or
- * of one month a year, and it is the day a person wrote: 28 February is the 28th of every month. A shorter month has a 29th, 30th or
- * 31st on its last day, so a plan of the 31st is written with a day in a month that has one. It may never start later than the provider's
- * own: until it did, what the old one had left would be spent from the new credit. In doubt a person writes a day earlier.
+ * How long after the latest day that a written one can mean the provider's own cycle has begun for certain. Ours starts at 00:00 UTC, and
+ * theirs at an hour nobody names, in a time zone nobody names: a day that a page shows lies between 14 hours before that midnight and 36 after it.
+ */
+export const CYCLE_EDGE_MS = 48 * 3_600_000;
+
+/**
+ * The cycle `at` (ms) is in: `{ start, end, sure }`, ms, the end not in it. It starts at 00:00 UTC on the billing day, a day of every month
+ * or of one month a year. It may never start later than the provider's own, or what the old one had left would be spent from the new credit;
+ * and until `sure` the provider's may not have begun, so what the old one spent counts too (plan-credit-counter.mjs `creditView`).
+ *
+ * A person writes the day the provider's page shows, or the day before where their clock is ahead of UTC, from a month that has that day.
+ * Which of the two it was is not known, and where months differ in length both must hold:
+ * - A 28th, 29th or 30th may be the day before a 29th, 30th or 31st, which a shorter month has on its last day: there ours starts one
+ *   day before its last.
+ * - The last day of a month may be the day before a first, which comes after the last day of every month, however long it is: `sure` is counted from that.
  */
 export function creditCycle(credit, at) {
 	const anchor = dayOf(credit.nextBilling);
 	const { day } = anchor;
+	const monthEnd = day === lastDay(anchor.year, anchor.month);
 	const yearly = credit.renews === "yearly";
 	const step = yearly ? 12 : 1;
-	const starts = (index) => {
-		const year = Math.floor(index / 12), month = index - year * 12;
-		return Date.UTC(year, month, Math.min(day, lastDay(year, month)));
-	};
+	const on = (index, dayIn) => { const year = Math.floor(index / 12), month = index - year * 12; return Date.UTC(year, month, dayIn(lastDay(year, month))); };
+	const starts = (index) => on(index, (last) => Math.min(day, monthEnd ? last : last - 1));
+	const latest = (index) => on(index, (last) => (monthEnd ? last : Math.min(day, last)));
 	const date = new Date(at);
 	let index = date.getUTCFullYear() * 12 + (yearly ? anchor.month : date.getUTCMonth());
 	if (starts(index) > at) index -= step;
-	return { start: starts(index), end: starts(index + step) };
+	return { start: starts(index), end: starts(index + step), sure: latest(index) + CYCLE_EDGE_MS };
 }
 
 const micros = (value) => Number.isSafeInteger(value);
@@ -109,10 +121,10 @@ const micros = (value) => Number.isSafeInteger(value);
 export function creditSaid(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value) || !CREDIT_USED_BY.includes(value.usedBy) || !CREDIT_RENEWS.includes(value.renews) || !micros(value.amount) || value.amount <= 0 || !CREDIT_KEY_STATES.includes(value.key)) return null;
 	const said = { usedBy: value.usedBy, renews: value.renews, amount: value.amount, key: value.key };
-	const { spent, reserved, left, start, end, counted } = value;
-	if (left === null) return { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", opens: null, counted: null };
-	if (![spent, reserved, left, start, end].every(micros) || !(value.closed === null || CREDIT_WHYS.includes(value.closed)) || !(counted === null || micros(counted)) || !(value.opens === null || micros(value.opens))) return null;
-	return { ...said, spent, reserved, left, start, end, closed: value.closed, opens: value.opens, counted };
+	const { spent, reserved, left, before, sure, start, end, counted } = value;
+	if (left === null) return { ...said, spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null, counted: null };
+	if (![spent, reserved, left, before, start, end].every(micros) || !(sure === null || micros(sure)) || !(value.closed === null || CREDIT_WHYS.includes(value.closed)) || !(counted === null || micros(counted)) || !(value.opens === null || micros(value.opens))) return null;
+	return { ...said, spent, reserved, left, before, sure, start, end, closed: value.closed, opens: value.opens, counted };
 }
 
 /** A job's own dollar limit in micro-dollars, or null: the deployment's does not count, since nobody chose it for this work. */
@@ -149,6 +161,17 @@ const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "resid
 export const neverOnCredit = (job) => NEVER.some((field) => job?.[field] !== undefined && job[field] !== null && job[field] !== false);
 
 /**
+ * Whether `micros` fit in what is left, for a look and for the reserve itself: `{ ok: true }`, or `{ ok: false, why, until }`. `view` is the
+ * counter's: `before` is what the cycle before spent of `left` until `sure`, so a run that would fit without it waits for that moment and no longer.
+ * `cap` is the job's whole limit: above the whole amount it fits in no cycle, which is a person's to change and never a wait for the next one.
+ */
+export function creditRoom(view, micros, cap = micros) {
+	if (view.left > 0 && micros <= view.left) return { ok: true };
+	if (view.sure !== null && view.before > 0 && micros <= view.left + view.before) return { ok: false, why: "renewal-pending", until: view.sure };
+	return view.left <= 0 ? { ok: false, why: "used-up", until: view.end } : { ok: false, why: "too-little-left", until: cap > view.amount ? null : view.end };
+}
+
+/**
  * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` whether the job's automation says
  * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `priced` whether every
  * model of the job has a price here; `view` the counter's (`creditView`), null where it cannot
@@ -167,8 +190,5 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, p
 	if (view === null) return no("count-unknown");
 	if (key !== "ok") return no(`key-${key === "shared" || key === "refused" ? key : "missing"}`);
 	if (view.closed !== null) return no(view.closed, view.opens ?? null);
-	if (view.left <= 0) return no("used-up", view.end);
-	// A limit above the whole amount fits in no cycle: a person's to change, and never a wait for the next one.
-	if ((micros ?? cap) > view.left) return no("too-little-left", cap > view.amount ? null : view.end);
-	return { ok: true };
+	return creditRoom(view, micros ?? cap, cap);
 }

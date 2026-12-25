@@ -440,6 +440,9 @@ test("what a credit's plan says: that it is spent after the plan and never past 
 	assert.match(lines(), /\$20\.00 a month[\s\S]*only while the plan is full, and never past that amount[\s\S]*run\.planCredit[\s\S]*auto-reload is off[\s\S]*not used until its key is in PI_PLAN_CREDIT_KEY_A/);
 	assert.match(lines({ before: { ...after, usd: 5 }, counted: true, spent: 1_500_000, keyState: "shared" }), /not \$5\.00[\s\S]*\$1\.50 of it is counted as spent this cycle, and that stays[\s\S]*same value/);
 	assert.match(loginPlanLines("auth-credit-count", { connection: "gpt-a", provider: "openai", usd: 20, before: null, after: 0, end: Date.parse("2027-02-10T00:00:00Z") }, { host: "h" }).join("\n"), /not known now[\s\S]*2027-02-10[\s\S]*too low spends past the credit/);
+	assert.match(lines(), /the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC\n.*first two days/);
+	const edge = { connection: "gpt-a", provider: "openai", usd: 20, before: 20_000_000, after: 2_000_000, previous: 18_000_000, sure: Date.parse("2027-01-12T00:00:00Z"), end: Date.parse("2027-02-10T00:00:00Z") };
+	assert.match(loginPlanLines("auth-credit-count", edge, { host: "h" }).join("\n"), /Beside it, \$18\.00 of the cycle before counts until 2027-01-12/);
 	assert.match(loginPlanLines("auth-credit-stop", { connection: "gpt-a", provider: "openai", before: after }, { host: "h" }).join("\n"), /Stop using/);
 });
 

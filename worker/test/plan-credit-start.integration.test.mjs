@@ -8,7 +8,8 @@ import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Redis } from "ioredis";
-import { creditOf } from "../src/plan-credit.mjs";
+import { creditOf, creditSaid } from "../src/plan-credit.mjs";
+import { publishedCredits } from "../src/plan-credit-runtime.mjs";
 import { loginPinKey } from "../src/login-pins.mjs";
 import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
@@ -190,10 +191,35 @@ it("the provider says the credit is used up: it closes until its next cycle with
 	w.clock.at += 6 * HOUR;
 	const again = await w.start({ container: ranFor(1), attemptsMade: 1 });
 	assert.deepEqual([again.end?.name, again.handed.length, again.deferred.credit], ["DelayedError", 0, "provider-closed"], "the plan has room again, and the run is held to the credit");
-	w.clock.at = CYCLE.end + HOUR;
+	w.clock.at = CYCLE.end + 48 * HOUR;
 	const later = await w.start({ container: ranFor(1), attemptsMade: 1 });
 	assert.deepEqual([later.end?.outcome, later.handed[0]?.planCredit], ["completed", w.id], JSON.stringify([later.end?.message, later.logs]));
 	assert.equal((await w.view()).spent, 1, "of the new cycle");
+});
+
+it("a job that only the old cycle keeps from the credit waits for hour 48 of the new one, says so, and goes on then", async () => {
+	const w = await credited({ spent: 19 });
+	const full = async () => { await w.quota.record(await w.identity("openai", w.id), normalizeSubscriptionQuotaError({ provider: "openai", code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: w.clock.at + 5 * HOUR }, { observedAt: w.clock.at })); };
+	w.clock.at = CYCLE.end + HOUR;
+	await full();
+	const sure = CYCLE.end + 48 * HOUR;
+	const out = await w.start({ container: ranFor(1) });
+	assert.deepEqual([out.end?.name, out.handed.length, out.deferred.credit, out.job.attemptsMade], ["DelayedError", 0, "renewal-pending", 0], "new work, which goes on sooner where its plan does");
+	const said = await w.planCredits.view(w.id);
+	assert.deepEqual([said.left, said.before, said.sure], [M, 19 * M, sure], "what everybody reads is what the reserve goes by");
+	assert.deepEqual(creditSaid(JSON.parse(JSON.stringify(said))), said);
+	const { look } = publishedCredits({ viewOf: () => said, marked: async () => true });
+	const { why, until } = await look({ job: { maxCostUsd: 3, maxCostMicros: 3 * M }, provider: "openai", routes: [{ provider: "openai" }], id: w.id });
+	assert.deepEqual([why, until], ["renewal-pending", sure], "another machine says the same");
+	w.clock.at = sure;
+	await full();
+	assert.deepEqual((await w.start({ container: ranFor(1) })).handed.map((one) => one.planCredit), [w.id]);
+	// A run that is held to the credit has only that moment to wait for.
+	const held = await credited({ spent: 19 });
+	held.clock.at = CYCLE.end + HOUR;
+	await held.pin("gh-1", { openai: held.id }, { payers: { openai: "credit" } });
+	const waits = await held.start({ container: ranFor(1), attemptsMade: 1 });
+	assert.deepEqual([waits.handed.length, waits.deferred.credit, Number(waits.deferred.resetAt)], [0, "renewal-pending", sure]);
 });
 
 it("a run on the credit whose tools ran is not started again after any limit, and a throttle that passes closes nothing", async () => {

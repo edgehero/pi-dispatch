@@ -90,7 +90,7 @@ export function loginPlanOk(op, plan, states) {
 	if (op === "auth-edit") return with_("before", "after") && texts(plan.before) && texts(plan.after);
 	if (op === "auth-credit") return with_("before", "after", "spent", "counted", "keyState") && orNull(credited)(plan.before) && credited(plan.after) && (plan.spent === null ? plan.counted === true : micros(plan.spent)) && bool(plan.counted) && CREDIT_KEY_STATES.includes(plan.keyState);
 	if (op === "auth-credit-stop") return with_("before") && credited(plan.before);
-	if (op === "auth-credit-count") return with_("usd", "before", "after", "end") && typeof plan.usd === "number" && orNull(micros)(plan.before) && micros(plan.after) && micros(plan.end);
+	if (op === "auth-credit-count") return with_("usd", "before", "after", "previous", "sure", "end") && typeof plan.usd === "number" && orNull(micros)(plan.before) && micros(plan.after) && micros(plan.previous) && orNull(micros)(plan.sure) && micros(plan.end);
 	if (op === "auth-default") return with_("defaultNow", "state") && orNull(id)(plan.defaultNow) && states.includes(plan.state);
 	if (op === "auth-remove") return with_("uses", "usesMore", "unread", "only") && orNone(bool)(plan.only) && Array.isArray(plan.uses) && plan.uses.length <= LOGIN_USES_LISTED && plan.uses.every((use) => keys(use, ["kind", "name"]) && LOGIN_USE_KINDS.includes(use.kind) && short(use.name, 300)) && Number.isSafeInteger(plan.usesMore) && plan.usesMore >= 0 && list(plan.unread, (word) => LOGIN_UNREAD.includes(word), LOGIN_UNREAD.length);
 	return false;

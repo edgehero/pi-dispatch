@@ -15001,7 +15001,9 @@ says so in its own words.
 - **Never past its amount.** The provider offers no read of what is left, so pi-dispatch counts. A job's whole dollar limit is set aside
   before its container and settled once from its verified exit line. What cannot be known counts as spent whole. A lost count is never
   zero: it closes the credit until a person says what was spent, and so does a restored backup, whose count is of another day. The credit is never topped up from anything. A cycle starts on the day a
-  person wrote, at 00:00 UTC, never later than that; a shorter month has it on its last day. A run at work when a cycle ends counts in both.
+  person wrote, at 00:00 UTC: the day the provider's page shows, or the one before it where the person's clock is ahead of UTC. It never starts later than the
+  provider's own, at any hour of any zone, and in its first 48 hours what the cycle before spent counts too, for a look, the reserve and what is published alike,
+  so that no credit of the provider is asked for more than its amount. A run at work when a cycle ends counts in both, once.
 - **When it pays.** Only where the login's plan is at its limit, by a reading that is valid. Not for a login that is signed out, that
   another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due, and not for a
   plan that goes on with its paid extra usage. Then, in this order, the first that fails being the reason the wait names:
@@ -15009,7 +15011,7 @@ says so in its own words.
   did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
   positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
   known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the
-  provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); something is left (`used-up`); and the job's whole limit fits in it
+  provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); it fits but for what the old cycle spent, in a cycle's first 48 hours (`renewal-pending`, which waits for that moment); something is left (`used-up`); and the job's whole limit fits in it
   (`too-little-left`). Every one of them waits for the plan and costs nothing.
 - **Asked twice more.** When the limit is set aside, and right before the container: a person who switched it off by then has the job put
   back at no attempt, and every reserve given back.
@@ -15030,7 +15032,7 @@ says so in its own words.
   (`providerRefusal`, `INT-RUNNER-EXIT-CODE-PROTOCOL`) closes the credit until its next cycle, with the count kept beside it. A refused key (401)
   closes it until another key or another setting is there. Every refusal that may pass closes it for 15 minutes, twice as long at each next
   one, six hours at most, and 15 again after a run the provider took: a 403, "used up" with no code of the provider, any refused credential of
-  an image from before `providerRefusal`, and a certain "used up" in the first 48 hours of a cycle, which may be of the cycle before. A
+  an image from before `providerRefusal`, and a certain "used up" in the first 48 hours of a cycle (`sure`), which may be of the cycle before. A
   throttle with an end of its own closes nothing. A run refused before it spent anything or used a tool waits for the credit, at no attempt
   and still held to it, but where its key was refused. A refusal that closes the credit puts no cooldown on the model for it.
 - **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). The job-count
