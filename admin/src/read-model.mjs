@@ -5876,8 +5876,8 @@ export function createFleetReader(
     // pointer reads the deployment's `.env`. Empty by default, so a test or a caller that passes none sees the
     // overlay's caps alone.
     dollarEnvFn = () => ({}),
-    // Issue #1316: the same as the deployment's `.env` says it now, for this machine's own probes: a form sends the others back as they are,
-    // so one drawn from the values of the console's start would drop a probe added since.
+    // Issue #1316: the same, read from the deployment's `.env` at each call, for this machine's own probes. A form sends the others back as
+    // they are, so one drawn from the values of the console's start would drop a probe added since.
     probeEnvFn = dollarEnvFn,
     // Issue #964: this host's own queue for the kill switch (`deploymentOwnQueues` over the deployment's `.env`, which
     // each surface passes), none by default. Read at each press and each switch read; never the merged env above, whose
