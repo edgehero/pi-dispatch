@@ -111,7 +111,7 @@ def net_page():
         [code("registry.yarnpkg.com"), "on no list", "3m ago"]]) + acts(btn("Allow or block on Fleet &gt; Network", "ghost", "chev-r")) +
         note("What this run asked for and did not get. A viewer reads how many."), id_="p-wnet-run", sub="gh-77b1")
     ask = wcard("On a request: pi asks to reach a host", say("I need the package registry to run the tests. May I reach it?") + f"""<ul class="wnet-list"><li>{code("registry.yarnpkg.com")}<small class="wnet-flag">on no list</small></li></ul>""" +
-        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of Fix frontend issues, then pi is told that it may go on. Nothing is open before that. An answer in your own words opens nothing, and neither does a comment on the issue, an answer rule or a council."),
+        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of the automation that goes on with this, and pi is told so. Nothing is open before that. An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."),
         id_="p-wnet-ask", sub="asked by Fix frontend issues")
     inner = (head("Fleet", "Network: what the proxy refused, and the lists that decide what each job may reach.") + views(FLEET_VIEWS, "Network", "Fleet views") +
              blocked + f'<div class="wf-cols"><div class="wf-stack">{suggest}{lists}{edit}</div><div class="wf-stack">{reach}{inbound}</div></div>' + states + f'<div class="cards-2">{run}{ask}</div>')
@@ -135,7 +135,7 @@ README10 = {
                       ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound", "p-wnet-states", "p-wnet-run", "p-wnet-ask"],
                       "Each machine's proxy refusals, read from the proxy's own log by that machine's worker, tied to a run by the address the request came in on, scrubbed with that run's secrets, counted in Valkey for 7 days. The lists from egress-allowlist.conf, egress-blocklist.conf, projects.json and triggers.json.",
                       "Deny by default already holds; what was missing is seeing it. A refused host is the moment a person knows what a job needs, so the allow is one press from it, at the narrowest scope that works. A refused name can carry data a job tried to send out, so it is scrubbed and kept from viewers.", PNET) + """
-**Changed while building it (#1416).** The count is of 7 days, as it is kept, not of 24 hours. Not now is gone from a proposal: it leaves by itself once a list has the host, or 7 days after the last refusal. A row whose host is partly taken out offers no block: the name that would be blocked is not known. Refresh the rules is a command to run on the machine, since making a proxy again ends the connections of running jobs.
+**Changed while building it (#1416).** The count is of 7 days, as it is kept, not of 24 hours. Not now is gone from a proposal: it leaves by itself once a list has the host, or 7 days after the last refusal. A row whose host is partly taken out offers no block: the name that would be blocked is not known. Refresh the rules is a command to run on the machine, since making a proxy again ends the connections of running jobs. A saved conversation goes on under the automation its reply goes through, so that one's list gets the host, and the preview says so where it is not the one that asked. The answer pi gets names no host: it is quoted in a comment on the issue.
 """,
 }
 

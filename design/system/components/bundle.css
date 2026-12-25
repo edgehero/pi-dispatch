@@ -2228,13 +2228,14 @@ input.cst-n { width: 76px; }
 .wnet-menu button { display: grid; gap: 2px; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; white-space: normal; font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
 .wnet-menu button:hover, .wnet-menu button:focus-visible { background: var(--surface-3); }
 .wnet-menu small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wnet-sug, .wnet-steps, .wnet-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wnet-sug, .wnet-steps, .wnet-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .wnet-sug li, .wnet-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
 .wnet-sug li > span:first-child { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; font-size: 14px; line-height: 20px; }
 .wnet-sug small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wnet-steps li { display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
 .wnet-steps span:not(.code) { color: var(--ink-muted); }
 .wnet-list .code, .wnet-sug .code, .wnet-sug b, .wnet-steps span { overflow-wrap: anywhere; min-width: 0; }
-.wnet-add, .wnet-add > form { display: grid; gap: 10px; justify-items: start; }
+.wnet-add, .wnet-add > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
 .wnet-add .field { width: 100%; }
-.wnet-host { overflow-wrap: anywhere; min-width: 170px; }
+.wnet-host { white-space: normal; overflow-wrap: anywhere; min-width: 170px; }
+.wnet-ago { white-space: nowrap; }
