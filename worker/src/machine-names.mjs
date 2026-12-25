@@ -25,7 +25,6 @@ import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
 import { carryIds, endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
-import { carryPausedRun } from "./question-pause-store.mjs";
 import { RECOVER_PENDING_KEY, pointedJobDirs } from "./recovery-queue.mjs";
 import { SANDBOX_INVENTORY_HOSTS, sandboxInventoryKey } from "./sandbox-inventory.mjs";
 import { hostSkillsKey } from "./skill-asks.mjs";
@@ -131,7 +130,7 @@ export async function jobsOn(queue, { now = Date.now(), gone = false } = {}) {
  * A RUN THAT WAS CUT SHORT IS ENDED, NEVER RUN AGAIN: one that is active with nobody's lock on it goes along with the mark a stall
  * check gives, so the next pickup fails it as every stalled job is, with its comment and its record, and starts nothing.
  * `{ moved, stayed, taken }`, each a list of ids; `stayed` has those of `taken` too. One that
- * waited paused for an answer when it was cut short still ends on its question there (`carryPausedRun`).
+ * waited paused for an answer when it was cut short still ends on its question there: the word of it goes in that one step too.
  */
 export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data } = {}) {
 	const { waiting, active } = await jobsOn(from);
@@ -141,9 +140,7 @@ export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.dat
 		const to = await placeOf(job, over);
 		if (to === null) { stayed.push(job.id); continue; }
 		const data = dataOf(job, over);
-		const back = active.includes(job) ? await carryPausedRun(redis, from.name, to.name, job.id) : null;
 		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id) });
-		if (got !== "moved") await back?.();
 		if (got === "taken") taken.push(job.id);
 		if (got === "taken" || got === "locked") stayed.push(job.id);
 		if (got === "moved") moved.push(job.id);

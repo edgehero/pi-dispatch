@@ -22593,7 +22593,7 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
                            PX 60 s while it waits (paused, turn, lock, asleep, waking), rewritten at most every 15 s; 14 days once woken, closed or none
   ask:<question id>        keep:<generation> | free:<generation>, a person's, PX 5 minutes; taken once, by the wait on that generation alone
   woken:<id>:<generation>  goes:<the job's queue key> from right before anything may run with this answer, 1 once the run said that it read it, lost while its question is being opened again; PX 14 days
-  run:<queue>:<job id>     what the waiting run's record would say had it ended here, PX 14 days
+  run:<queue>:<job id>     what the waiting run's record would say had it ended here, PX 14 days; moves with its job to another queue, in one step
   of:<run id>              the question the run waited on last, PX 14 days
 ```
 
@@ -24768,3 +24768,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
 | 2026-12-25 (#1361, the pages that change the fleet, after a second review) | **`INT-HOST-REQUESTS` AMENDED**: `host:renamed:<host>` holds the names in order and is marked where a machine goes by the name again. **`INT-FLEET-UPGRADE` AMENDED**: `console-by-hand` for a console that takes an upgrade up after its own machine was done. |
+| 2026-12-25 (#1361, the word that a lost job waited paused) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `run:question:pause:run:<queue>:<job>` moves with its job in the one step that moves the job. No shape changes. |
