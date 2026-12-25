@@ -1,0 +1,291 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import * as fs from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { Redis } from "ioredis";
+import { createAuthStore } from "../src/auth-store.mjs";
+import { creditOf } from "../src/plan-credit.mjs";
+import { PLAN_CREDIT_KEY_PREFIX, PLAN_CREDIT_TTL_MS, checkCreditRow, creditDocument, laterCopy, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
+import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #1606: the count of a credit against a real Valkey and a real private folder: the reserve is a script there, and what a lost,
+// restored or half written copy does is the whole point. Each test has a login id of its own and deletes its one key.
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("plan-credit-counter.integration REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
+const it = (name, fn) => test(name, { skip: url ? false : "needs VALKEY_TEST_URL" }, fn);
+const redis = url ? new Redis(url) : null;
+const used = [];
+after(async () => { if (redis) { if (used.length > 0) await redis.del(used.map(planCreditKey)); redis.disconnect(); } });
+
+const DAY = 86_400_000;
+const at = (text) => Date.parse(text);
+const CREDIT = creditOf({ usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_A", usedBy: "every", confirmsNoPaidCredits: true });
+const M = 1_000_000;
+
+function world({ host = "h", dir = join(fs.realpathSync(tempDir("credit-")), "plan-credit"), id = `t-${randomUUID()}`, client = redis, clock = { at: at("2027-01-15T12:00:00Z") } } = {}) {
+	used.push(id);
+	const store = createAuthStore({ dir, checkRow: checkCreditRow });
+	const file = join(dir, `${id}.json`);
+	const counter = makeCreditCounter({ redis: client, store, host, now: () => clock.at });
+	const seen = async (credit = CREDIT) => { const view = await counter.read(id, credit); return view && { spent: view.spent / M, reserved: view.reserved / M, left: view.left / M, closed: view.closed }; };
+	return {
+		id, dir, store, clock, counter, file, seen, key: planCreditKey(id),
+		take: (hold, usd, credit = CREDIT) => counter.reserve(id, credit, { hold, micros: usd * M }),
+		cost: (hold, usd, cycle) => counter.settle(id, hold, usd * M, cycle),
+		again: (more) => world({ host, dir, id, client, clock, ...more }),
+	};
+}
+
+it("a credit is spent to its amount and not a micro-dollar further, and what a run did not use comes back", async () => {
+	const w = world();
+	assert.equal(await w.seen(), null, "nobody set it up");
+	assert.deepEqual(await w.take("a", 1), { ok: false, why: "count-unknown", until: null }, "a job never makes the first count");
+	assert.deepEqual(await w.counter.setUp(w.id, CREDIT, { spent: 5 * M }), { made: true });
+	assert.deepEqual(await w.seen(), { spent: 5, reserved: 0, left: 15, closed: null });
+	const got = await w.take("a", 10);
+	assert.deepEqual(got, { ok: true, start: at("2027-01-10"), end: at("2027-02-10") });
+	assert.deepEqual(await w.take("b", 5.000001), { ok: false, why: "too-little-left", until: got.end });
+	assert.equal((await w.take("b", 5)).ok, true, "exactly what is left");
+	assert.deepEqual(await w.take("c", 0.000001), { ok: false, why: "used-up", until: got.end });
+	await w.cost("a", 2, got);
+	assert.deepEqual(await w.seen(), { spent: 7, reserved: 5, left: 8, closed: null });
+	await w.cost("b", 6, got);
+	assert.deepEqual(await w.seen(), { spent: 13, reserved: 0, left: 7, closed: null }, "a run that cost more than it set aside is counted as it was");
+	await assert.rejects((async () => { await w.take("d", 1); await w.take("d", 1); })(), "one attempt takes once");
+	assert.deepEqual(await w.counter.release(w.id, "d"), { ok: true });
+	assert.deepEqual(await w.counter.release(w.id, "d"), { ok: false });
+	assert.equal((await w.seen()).left, 7);
+	assert.deepEqual(await w.take("e", 30), { ok: false, why: "too-little-left", until: null }, "no cycle holds it");
+	assert.ok(await redis.pttl(w.key) > PLAN_CREDIT_TTL_MS - DAY, "the count outlives a year");
+	assert.deepEqual(JSON.parse(await redis.get(w.key)), JSON.parse(fs.readFileSync(w.file, "utf8")).count, "both copies are one document");
+	assert.equal(fs.statSync(w.file).mode & 0o777, 0o600);
+	assert.ok(w.key.startsWith(PLAN_CREDIT_KEY_PREFIX) && !w.key.includes(w.id));
+});
+
+it("two processes that ask at once for the last of it: one gets it", async () => {
+	for (const n of [2, 4]) {
+		// These processes read the real clock, so the count is made in the cycle of now.
+		const w = world({ clock: { at: Date.now() } });
+		await w.counter.setUp(w.id, CREDIT, { spent: 17 * M });
+		const go = join(w.dir, "..", "go");
+		const children = Array.from({ length: n }, (_, i) => {
+			const child = spawn(process.execPath, [fileURLToPath(new URL("./helpers/plan-credit-take.mjs", import.meta.url)), url, w.dir, w.id, JSON.stringify(CREDIT), `p${i}`, String(2 * M), go], { stdio: ["ignore", "pipe", "inherit"] });
+			let text = "";
+			const said = {};
+			const ready = new Promise((resolve) => { said.ready = resolve; });
+			child.stdout.on("data", (chunk) => { text += chunk; if (text.includes("ready\n")) said.ready(); });
+			return { ready, done: new Promise((resolve) => { child.on("close", () => resolve(JSON.parse(text.split("\n")[1]))); }) };
+		});
+		await Promise.all(children.map((one) => one.ready));
+		fs.writeFileSync(go, "");
+		const got = await Promise.all(children.map((one) => one.done));
+		assert.equal(got.filter((one) => one.ok).length, 1, JSON.stringify(got));
+		assert.deepEqual([...new Set(got.filter((one) => !one.ok).map((one) => one.why))], ["too-little-left"]);
+		assert.deepEqual(await w.seen(), { spent: 17, reserved: 2, left: 1, closed: null });
+	}
+});
+
+it("many at once in one process, each with its own connection and store: the sum never passes the amount", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const clients = [new Redis(url), new Redis(url), new Redis(url)];
+	try {
+		const got = await Promise.all(Array.from({ length: 12 }, (_, i) => w.again({ client: clients[i % 3] }).take(`h${i}`, 3)));
+		assert.equal(got.filter((one) => one.ok).length, 6, "six threes in twenty");
+		assert.deepEqual(await w.seen(), { spent: 0, reserved: 18, left: 2, closed: null });
+	} finally { for (const client of clients) client.disconnect(); }
+});
+
+it("without the file's lock two hosts' processes still cannot both take the last of it: Valkey decides", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 17 * M });
+	// The same journal copied into folders of their own, so no lock is shared.
+	const apart = Array.from({ length: 5 }, () => { const dir = join(fs.realpathSync(tempDir("credit-apart-")), "plan-credit"); fs.cpSync(w.dir, dir, { recursive: true }); fs.chmodSync(dir, 0o700); return w.again({ dir }); });
+	const got = await Promise.all(apart.map((one, i) => one.take(`h${i}`, 2)));
+	assert.equal(got.filter((one) => one.ok).length, 1);
+	assert.equal((await w.seen()).left, 1);
+});
+
+it("a lost or older copy never gives money back: the later one counts, and with neither nobody spends", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const first = { valkey: await redis.get(w.key), file: fs.readFileSync(w.file) };
+	const got = await w.take("a", 4);
+	await w.cost("a", 4, got);
+	const now = { valkey: await redis.get(w.key), file: fs.readFileSync(w.file) };
+	const stands = { spent: 4, reserved: 0, left: 16, closed: null };
+	await redis.del(w.key);
+	assert.deepEqual(await w.seen(), stands, "Valkey emptied");
+	assert.equal((await w.take("b", 16)).ok, true, "and the next reserve goes on from the file");
+	assert.deepEqual(await w.take("c", 1), { ok: false, why: "used-up", until: got.end });
+	await w.counter.release(w.id, "b");
+	await redis.set(w.key, first.valkey);
+	assert.deepEqual(await w.seen(), stands, "Valkey restored from before");
+	assert.equal((await w.take("c", 17)).ok, false);
+	fs.writeFileSync(w.file, first.file);
+	await redis.set(w.key, now.valkey);
+	assert.deepEqual(await w.seen(), stands, "the store restored from before");
+	fs.writeFileSync(w.file, "{ damaged");
+	assert.deepEqual(await w.seen(), stands, "a damaged file");
+	assert.equal((await w.take("d", 1)).ok, true, "which the next change writes whole again");
+	assert.equal(JSON.parse(fs.readFileSync(w.file, "utf8")).count.cycles[0].spent, 4 * M);
+	await redis.set(w.key, "not a count");
+	assert.deepEqual(await w.seen(), { spent: 4, reserved: 1, left: 15, closed: null }, "and a damaged key");
+	fs.unlinkSync(w.file);
+	assert.equal(await w.seen(), null, "neither");
+	assert.deepEqual(await w.take("e", 1), { ok: false, why: "count-unknown", until: null });
+	await w.cost("d", 1, got);
+	assert.equal(await w.seen(), null, "a run that ends does not make one up");
+	assert.equal((await redis.get(w.key)), "not a count");
+	await w.counter.set(w.id, CREDIT, 12 * M);
+	assert.deepEqual(await w.seen(), { spent: 12, reserved: 0, left: 8, closed: null }, "a person says it");
+});
+
+it("a count a newer release wrote is not read as none, and is not written over", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const newer = JSON.stringify({ ...JSON.parse(await redis.get(w.key)), v: 2 });
+	await redis.set(w.key, newer);
+	await assert.rejects(w.seen(), { code: "plan-credit-newer" });
+	await assert.rejects(w.take("a", 1), { code: "plan-credit-newer" });
+	assert.equal(await redis.get(w.key), newer);
+});
+
+it("with Valkey away nothing is set aside, and a journal that cannot be written gives the reserve back", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const away = w.again({ client: { get: async () => { throw new Error("gone"); }, eval: async () => { throw new Error("gone"); } } });
+	await assert.rejects(away.seen());
+	await assert.rejects(away.take("a", 1));
+	const credits = makePlanCredits({ creditOf: () => CREDIT, counter: away.counter, keys: { read: () => ({ state: "ok", value: "sk" }) } });
+	const look = await credits.look({ job: { maxCostUsd: 1, maxCostMicros: M }, provider: "openai", routes: [{ provider: "openai" }], id: w.id });
+	assert.equal(look.why, "count-unknown");
+	// Between the script and the file: the store throws at the write.
+	const broken = makeCreditCounter({ redis, host: "h", now: () => w.clock.at, store: { ...w.store, transaction: (id, fn, options) => w.store.transaction(id, (saved) => fn(saved, async () => { throw new Error("disk full"); }), options) } });
+	await assert.rejects(broken.reserve(w.id, CREDIT, { hold: "a", micros: M }), /disk full/);
+	assert.deepEqual(await w.seen(), { spent: 0, reserved: 0, left: 20, closed: null });
+	assert.equal((await w.take("b", 20)).ok, true, "and the count goes on after it");
+	// Settling is not taken back: what was spent stays spent in the one copy that has it.
+	await assert.rejects(broken.settle(w.id, "b", 3 * M, { start: 0, end: 1 }), /disk full/);
+	assert.deepEqual(await w.seen(), { spent: 3, reserved: 0, left: 17, closed: null });
+});
+
+it("a process that ended leaves its reserve, and the worker that starts after it counts it as spent", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	// Killed right after Valkey answered, before the file: the file is one step behind.
+	const before = fs.readFileSync(w.file);
+	await w.take("dead", 6);
+	fs.writeFileSync(w.file, before);
+	assert.equal((await w.seen()).reserved, 6);
+	assert.deepEqual(await w.counter.takeOver(w.id), { holds: 1, micros: 6 * M });
+	assert.deepEqual(await w.seen(), { spent: 6, reserved: 0, left: 14, closed: null });
+	assert.deepEqual(await w.counter.takeOver(w.id), { holds: 0, micros: 0 });
+});
+
+it("a new cycle starts at nothing, and a run of the old one ends in the old one", async () => {
+	const w = world({ clock: { at: at("2027-02-09T23:59:59Z") } });
+	await w.counter.setUp(w.id, CREDIT);
+	const old = await w.take("late", 15);
+	await w.cost(await w.take("x", 5) && "x", 5, old);
+	assert.equal((await w.seen()).left, 0);
+	w.clock.at = at("2027-02-10T00:00:00Z");
+	assert.deepEqual(await w.seen(), { spent: 0, reserved: 0, left: 20, closed: null });
+	assert.equal((await w.take("new", 20)).start, at("2027-02-10"));
+	await w.cost("late", 9, old);
+	assert.deepEqual(await w.seen(), { spent: 0, reserved: 20, left: 0, closed: null }, "what it cost is not in this one");
+	const doc = await w.counter.kept(w.id);
+	assert.deepEqual(doc.cycles.map((one) => [one.start, one.spent]), [[at("2027-01-10"), 14 * M], [at("2027-02-10"), 0]]);
+	// A clock set back opens nothing that was over.
+	w.clock.at = at("2027-01-20T00:00:00Z");
+	assert.equal((await w.seen()).left, 0);
+	assert.equal((await w.take("back", 1)).ok, false);
+});
+
+it("another amount keeps what was spent, and another billing day or a year gives nothing twice", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 12 * M });
+	const lower = creditOf({ ...CREDIT, usd: 10 });
+	assert.deepEqual(await w.seen(lower), { spent: 12, reserved: 0, left: -2, closed: null });
+	assert.equal((await w.take("a", 1, lower)).why, "used-up");
+	assert.deepEqual(await w.counter.setUp(w.id, lower), { made: false }, "setting it again does not start again");
+	assert.equal((await w.seen(lower)).spent, 12);
+	for (const more of [{ nextBilling: "2027-01-14" }, { nextBilling: "2027-02-01" }, { renews: "yearly", nextBilling: "2027-12-01" }]) {
+		const moved = creditOf({ ...CREDIT, ...more });
+		assert.equal((await w.seen(moved)).spent, 12, JSON.stringify(more));
+		assert.equal((await w.take("a", 9, moved)).ok, false, JSON.stringify(more));
+	}
+	const moved = creditOf({ ...CREDIT, nextBilling: "2027-01-14" });
+	assert.equal((await w.take("b", 8, moved)).ok, true);
+	assert.equal((await w.seen()).left, 0, "and set back again it is still counted");
+});
+
+it("a person's count takes the place of what was counted, and runs at work keep what they set aside", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const got = await w.take("run", 5);
+	await w.counter.close(w.id, CREDIT, "provider-closed");
+	assert.deepEqual([(await w.seen()).closed, (await w.take("b", 1)).why], ["provider-closed", "provider-closed"]);
+	assert.equal((await w.take("b", 1)).until, got.end);
+	const old = { valkey: await redis.get(w.key), file: fs.readFileSync(w.file) };
+	await w.counter.set(w.id, CREDIT, 3 * M);
+	assert.deepEqual(await w.seen(), { spent: 3, reserved: 5, left: 12, closed: null });
+	await redis.set(w.key, old.valkey);
+	assert.equal((await w.seen()).spent, 3, "an older copy does not bring the old count back");
+	await w.cost("run", 1, got);
+	assert.deepEqual(await w.seen(), { spent: 4, reserved: 0, left: 16, closed: null });
+});
+
+it("closed by the provider until the next cycle, or for the refused key until it is another one", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 7 * M });
+	await w.counter.close(w.id, CREDIT, "provider-closed");
+	assert.equal((await w.counter.read(w.id, CREDIT)).counted, 7 * M, "what was counted when it said so");
+	w.clock.at = at("2027-02-10T00:00:00Z");
+	assert.equal((await w.seen()).closed, null);
+	const slot = { state: "ok", value: "sk-one" };
+	const credits = makePlanCredits({ creditOf: () => CREDIT, counter: w.counter, keys: { read: () => slot } });
+	const asked = { job: { maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai" }], id: w.id };
+	await credits.close(w.id, "key-refused", { key: "sk-one" });
+	assert.equal((await credits.look(asked)).why, "key-refused");
+	assert.equal((await credits.take({ ...asked, hold: "a" })).why, "key-refused");
+	w.clock.at = at("2027-03-10T00:00:00Z");
+	assert.equal((await credits.look(asked)).why, "key-refused", "a cycle does not mend a key");
+	slot.value = "sk-two";
+	const got = await credits.take({ ...asked, hold: "a" });
+	assert.deepEqual(got, { ok: true, key: "sk-two", micros: 2 * M, cycle: { start: at("2027-03-10"), end: at("2027-04-10") } });
+	assert.equal((await w.seen()).closed, null);
+	await credits.close(w.id, "key-refused", { key: "sk-two" });
+	await w.counter.setUp(w.id, CREDIT);
+	assert.equal((await w.seen()).closed, null, "and setting it again asks again");
+	const kept = `${await redis.get(w.key)}${fs.readFileSync(w.file, "utf8")}${JSON.stringify(await credits.view(w.id))}`;
+	assert.doesNotMatch(kept, /sk-|PI_PLAN_CREDIT/, "no key and no slot in the count or in what is published");
+});
+
+it("one machine counts a login: another that has its id spends nothing until a person sets it up there", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 4 * M });
+	const other = w.again({ host: "other", dir: join(fs.realpathSync(tempDir("credit-other-")), "plan-credit") });
+	assert.equal(await other.seen(), null);
+	assert.equal((await other.take("a", 1)).why, "count-unknown");
+	assert.deepEqual(await other.counter.takeOver(w.id), { holds: 0, micros: 0 });
+	assert.deepEqual(await other.counter.setUp(w.id, CREDIT), { made: false });
+	assert.deepEqual(await other.seen(), { spent: 4, reserved: 0, left: 16, closed: null }, "it goes on from the same count");
+	assert.equal(await w.seen(), null, "and the first one spends no more");
+	assert.equal((await w.take("b", 1)).why, "count-unknown");
+});
+
+test("of two copies the later one is known, and of the same step the higher of each", () => {
+	const doc = (epoch, seq, spent, holds = {}) => ({ v: 1, id: "a", host: "h", epoch, seq, at: 5, cycles: [{ start: 1, end: 9, spent, holds }], closed: null });
+	assert.equal(laterCopy(null, null), null);
+	assert.equal(laterCopy(doc(0, 3, 5), null).seq, 3);
+	assert.equal(laterCopy(doc(0, 9, 5), doc(1, 2, 0)).epoch, 1, "a person's count wins over a longer history without it");
+	assert.equal(laterCopy(doc(0, 3, 5), doc(0, 4, 1)).seq, 4);
+	assert.deepEqual(laterCopy(doc(0, 3, 5, { a: 1 }), doc(0, 3, 2, { a: 4, b: 2 })).cycles[0], { start: 1, end: 9, spent: 5, holds: { a: 4, b: 2 } });
+	for (const bad of [null, [], {}, { ...doc(0, 1, 1), v: 2 }, { ...doc(0, 1, 1), host: "" }, doc(0, 1, -1), doc(0, 1, 1.5), doc(0, 1, 1, { "a b": 1 }), { ...doc(0, 1, 1), closed: { why: "x" } }]) assert.equal(creditDocument(bad), null, JSON.stringify(bad));
+	assert.equal(creditDocument(doc(0, 1, 1), "other"), null, "a file under another login's name");
+});

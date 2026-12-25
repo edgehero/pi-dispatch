@@ -1,0 +1,132 @@
+/**
+ * The API credit that comes with a provider plan (issue #1606, `REQ-PLAN-CREDIT`): what a person sets on a login, which days a cycle
+ * has, and THE one answer to "the plan is full: may this job go on with the credit?" (`creditVerdict`). Pure: the counter
+ * (plan-credit-counter.mjs), the key and the triggers file are read by the caller (plan-credit-runtime.mjs).
+ *
+ * It is money that is paid for already and that the provider keeps on an API key of its own, so it is spent as an API key's calls
+ * are, up to the amount a person said and never past it, and only where the plan itself has no room.
+ */
+import { formatMicros, parseUsdMicros } from "./money.mjs";
+import { isNoLimit } from "./no-limit.mjs";
+
+/** The providers whose plans can bring one. A row of any other provider that names a credit is refused by name. */
+export const CREDIT_PROVIDERS = Object.freeze(["anthropic", "openai"]);
+export const CREDIT_RENEWS = Object.freeze(["monthly", "yearly"]);
+export const CREDIT_USED_BY = Object.freeze(["marked", "every"]);
+/** The fields of `credit` on a login's row. `confirmsNoPaidCredits` says auto-reload is off and no credits were bought. */
+export const CREDIT_FIELDS = Object.freeze(["usd", "renews", "nextBilling", "key", "usedBy", "confirmsNoPaidCredits"]);
+/** The slot of the host's `.env` a credit's key is in: one a login, never a provider's own variable. */
+export const CREDIT_KEY_RE = /^PI_PLAN_CREDIT_KEY_[A-Z0-9](?:[A-Z0-9_]{0,38}[A-Z0-9])?$/;
+export const isCreditKeyName = (name) => typeof name === "string" && CREDIT_KEY_RE.test(name);
+/** The slot a login gets where a person names none. Two ids that differ only in case or signs get the same one: the second is refused by name. */
+export const creditKeyNameOf = (id) => {
+	const word = String(id).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40).replace(/_+$/, "");
+	return `PI_PLAN_CREDIT_KEY_${word === "" ? "LOGIN" : word}`;
+};
+
+/**
+ * Why a full plan's job does not go on with the credit, a closed word for its wait's record, in the order they are asked:
+ *   other-provider    the job may call a model of another provider, so two would pay for it
+ *   not-for-this-work a canary, a pool check, an always-on automation or the chat
+ *   held-to-plan      the run started on the plan, and a run never changes who pays
+ *   none              the login has no credit set up
+ *   not-marked        it is for marked automations, and this is none
+ *   no-limit          the job has no dollar limit of its own
+ *   count-unknown     what was spent of it cannot be known; a person sets it
+ *   key-missing       its slot holds no key on the login's host
+ *   key-shared        another login there has the same key
+ *   key-refused       the provider refused the key
+ *   provider-closed   the provider said it is used up, sooner than the count
+ *   used-up           nothing of it is left until the next cycle
+ *   too-little-left   less is left than this run may spend
+ */
+export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "used-up", "too-little-left"]);
+/** How a login's slot stands on its host. `refused` is the count's to say, and joins these where both are read. */
+export const CREDIT_KEY_STATES = Object.freeze(["ok", "missing", "shared"]);
+/** The ones the next cycle ends by itself; any other needs a person. */
+export const CREDIT_ENDS_WITH_CYCLE = Object.freeze(["provider-closed", "used-up", "too-little-left"]);
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const lastDay = (year, month) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+/** A real calendar day of this century as `{ year, month, day }` (month from 0), or null. */
+function dayOf(text) {
+	const match = typeof text === "string" ? DAY.exec(text) : null;
+	if (match === null) return null;
+	const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+	return year >= 2020 && year <= 2099 && month >= 0 && month <= 11 && day >= 1 && day <= lastDay(year, month) ? { year, month, day } : null;
+}
+
+/**
+ * A row's `credit` as the file holds it, checked and rebuilt with its defaults, or null where it is not one. `usd` is a plain dollar
+ * amount above 0; there is no default amount, no default renewal and no default day.
+ */
+export function creditOf(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).every((key) => CREDIT_FIELDS.includes(key))) return null;
+	try { parseUsdMicros(value.usd, "credit.usd"); } catch { return null; }
+	if (!CREDIT_RENEWS.includes(value.renews) || dayOf(value.nextBilling) === null || !isCreditKeyName(value.key)) return null;
+	if (value.usedBy !== undefined && !CREDIT_USED_BY.includes(value.usedBy)) return null;
+	if (value.confirmsNoPaidCredits !== true) return null;
+	return { usd: value.usd, renews: value.renews, nextBilling: value.nextBilling, key: value.key, usedBy: value.usedBy ?? "marked", confirmsNoPaidCredits: true };
+}
+export const creditMicros = (credit) => parseUsdMicros(credit.usd, "credit.usd");
+/** What a person says was spent, in micro-dollars: a dollar amount, or 0, which no other dollar setting may be. Null for anything else. */
+export function spentMicrosOf(value) {
+	if (value === 0 || (typeof value === "string" && /^0(\.0{1,6})?$/.test(value))) return 0;
+	try { return parseUsdMicros(value, "spent"); } catch { return null; }
+}
+export const creditUsdOf = (micros) => Number(formatMicros(micros));
+
+/**
+ * The cycle `at` (ms) is in: `{ start, end }`, ms, the end not in it. It starts at 00:00 UTC on the billing day, a day of every month or
+ * of one month a year. A day that is the last of its month stays the last of every month: a 31st is the 30th in April and the 28th or
+ * 29th in February. So a plan that renews on the 28th, set in February, has its cycle some days late in March until the day is set
+ * again: late and never early, since a new cycle that opens before the provider's own would spend the old one twice.
+ */
+export function creditCycle(credit, at) {
+	const anchor = dayOf(credit.nextBilling);
+	const day = anchor.day === lastDay(anchor.year, anchor.month) ? 31 : anchor.day;
+	const yearly = credit.renews === "yearly";
+	const step = yearly ? 12 : 1;
+	const starts = (index) => {
+		const year = Math.floor(index / 12), month = index - year * 12;
+		return Date.UTC(year, month, Math.min(day, lastDay(year, month)));
+	};
+	const date = new Date(at);
+	let index = date.getUTCFullYear() * 12 + (yearly ? anchor.month : date.getUTCMonth());
+	if (starts(index) > at) index -= step;
+	return { start: starts(index), end: starts(index + step) };
+}
+
+/** A job's own dollar limit in micro-dollars, or null: the deployment's does not count, since nobody chose it for this work. */
+export function ownCapMicros(job) {
+	if (job?.maxCostUsd === undefined || job.maxCostUsd === null || isNoLimit(job.maxCostUsd)) return null;
+	try { parseUsdMicros(job.maxCostUsd, "maxCostUsd"); } catch { return null; }
+	return Number.isSafeInteger(job.maxCostMicros) && job.maxCostMicros > 0 ? job.maxCostMicros : null;
+}
+
+/** The fields of work that never spends a credit, whoever it is for. */
+const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "resident", "chat"]);
+export const neverOnCredit = (job) => NEVER.some((field) => job?.[field] !== undefined && job[field] !== null && job[field] !== false);
+
+/**
+ * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` whether the job's automation says
+ * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `view` the counter's (`creditView`), null where it cannot
+ * be known; `key` one of `ok`, `missing`, `shared`, `refused`. Answers `{ ok: true }` or `{ ok: false, why, until }`, `until` the end of
+ * the cycle where that is what ends it.
+ */
+export function creditVerdict({ job, provider, routes, credit, marked = false, view = null, key = "missing" }) {
+	const no = (why, until = null) => ({ ok: false, why, until });
+	if (!routes.every((ref) => ref.provider === provider)) return no("other-provider");
+	if (neverOnCredit(job)) return no("not-for-this-work");
+	if (credit === null) return no("none");
+	if (credit.usedBy !== "every" && marked !== true) return no("not-marked");
+	const cap = ownCapMicros(job);
+	if (cap === null) return no("no-limit");
+	if (view === null) return no("count-unknown");
+	if (key !== "ok") return no(`key-${key === "shared" || key === "refused" ? key : "missing"}`);
+	if (view.closed !== null) return no(view.closed, view.closed === "provider-closed" ? view.end : null);
+	if (view.left <= 0) return no("used-up", view.end);
+	// A limit above the whole amount fits in no cycle: a person's to change, and never a wait for the next one.
+	if (cap > view.left) return no("too-little-left", cap > view.amount ? null : view.end);
+	return { ok: true };
+}
