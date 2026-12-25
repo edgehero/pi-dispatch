@@ -3165,7 +3165,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     without a host is said with why, and a number that may be too low says "at least".
   - "Not recorded yet" wherever no proxy records, and each machine that records nothing, does not answer, has no policy or runs on OpenShell in
     `p-wnet-states` with what to do. A read that failed says so and draws no zero.
-  - `p-wnet-suggest`, `p-wnet-lists`, `p-wnet-edit` (`?list=everyone`, `project:<id>` or `automation:<row>`), `p-wnet-reach` and `p-wnet-inbound`: that
+  - `p-wnet-suggest`, `p-wnet-lists`, `p-wnet-edit` (`?list=everyone`, `project-<id>` or `automation-<place in the file, from 0>`), `p-wnet-reach` and `p-wnet-inbound`: that
     nothing connects to a job from outside.
   - To a viewer every number and no host; to a read-only console no button. No address of the page holds a host.
   - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings (`p-wps-network`), a run's refused hosts on its page
@@ -6245,7 +6245,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a moment; a project's and an automation's name each host whose proxy does not hold lists yet. A name that is refused is
   never said back. The change of a member of a project that has lists (`project-edit`, `project-delete`) moves what its jobs
   reach, so it says so and is a person's too, refused to a tool.
-- **AMENDED 2026-12-25 (#1416): `egress-answer`** (fields `id` and `generation`), a person's alone, paid as the answer is: it opens the hosts an open
+- **AMENDED 2026-12-25 (#1416): `egress-answer`** (fields `questionId` and `generation`), a person's alone, paid as the answer is: it opens the hosts an open
   question asks to reach and answers it. No body names a host: the names are the record's, bound to the generation the page drew. The preview is
   the answer's own, then the list's. The Confirm writes the list first and then answers; where the answer is then refused or not known, it says that
   the hosts are on the list and where to take them off. It is refused where the write would take the question from its automation. Its audit row holds no host.
