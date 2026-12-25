@@ -32,10 +32,12 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { dayText, residentQuestionHref } from "./common.mjs";
-import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, listTimelineRows, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./roadmap.mjs";
-import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_TO_GOAL, GANTT_WEEKS_MAX, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
+import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_TO_GOAL, GANTT_WEEKS_MAX, councilDrawnText, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
 import { ROADMAP_PARTS } from "./roadmap-tab.mjs";
+import { NOT_YET, itsCouncilLink } from "./project-list-parts.mjs";
+import { COUNCILS_UNREAD_TEXT } from "./overview.mjs";
 import { datedGoals, goalLines, goalLink, goalOnGantt, goalDays, goalSaid } from "../goal-part.mjs";
 import { fromPlanTag } from "./goal.mjs";
 
@@ -52,10 +54,11 @@ export const TIMELINE_WORDS = Object.freeze({
   none: "Nothing on a roadmap yet",
   noneBody: "A project's items appear here once its roadmap is on and has kept an update.",
   noneStuck: "Nothing is blocked or parked",
-  noneStuckBody: "No item on these roadmaps waits for a person or for an open item the forge says blocks it.",
+  noneStuckBody: "No item on these roadmaps waits for a person, for its council or for an open item the forge says blocks it.",
   noneInRange: (range, weeks) => (range === "2w" ? "Nothing in these weeks" : `Nothing in the ${weeks} weeks drawn`),
   howDrawn: "How the bars are drawn",
   stalls: "A parked task stalls everything after it until it is answered: its arrows turn amber.",
+  councilDrawn: "An item with its council is no person's yet, so its bar is grey. Until the council settles it, it is not finished and may hold up others.",
   listsDrawn: "A central list's items are drawn again under the list, with the arrows between them.",
   foot: "Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.",
   asTable: "The same, as a table",
@@ -80,9 +83,9 @@ const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one :
 /** A list of references in words, the first three and how many more. */
 const refsWords = (refs) => (refs.length <= 3 ? refs.join(", ") : `${refs.slice(0, 3).join(", ")} and ${refs.length - 3} more`);
 
-const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
+const STATUS_WORDS = Object.freeze({ parked: "parked", council: WITH_COUNCIL, held: "held", running: "being worked" });
 const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
-const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (waiting since)` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
+const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (${r.status === "council" ? "asked" : "waiting since"})` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
 const DONE_FROM_WORDS = Object.freeze({ lane: "entered the roadmap", created: "opened", closed: "" });
 
 const models = new WeakMap();
@@ -110,7 +113,7 @@ export function timelineModel(view) {
   let doneCut = false;
   let doneUnread = 0;
   for (const { project, read } of Array.isArray(got.rows) ? got.rows : []) {
-    const m = roadmapModel({ query: { id: project }, role: view?.role, readOnly: true, now, data: { snapshot: view?.data?.snapshot ?? null, roadmap: read, now, residentItems: view?.data?.residentItems ?? null, ...(kept === null ? {} : { roadmapTitles: { titles } }) } });
+    const m = roadmapModel({ query: { id: project }, role: view?.role, readOnly: true, now: Number.isFinite(view?.now) ? view.now : now, data: { snapshot: view?.data?.snapshot ?? null, roadmap: read, now, residentItems: view?.data?.residentItems ?? null, ...(kept === null ? {} : { roadmapTitles: { titles } }) } });
     if (m.project === null) continue;
     // A roadmap that could not be read, or does not decode, is named: never drawn as one with nothing on it.
     if (m.unreadable || read?.current?.corrupt) {
@@ -179,6 +182,21 @@ export function timelineModel(view) {
     }
     return from;
   };
+  // Whether one of `refs`, or what those wait on, is with its council: what waits on it waits on no person yet.
+  const councilAbove = (refs) => {
+    const seen = new Set();
+    const stack = [...refs];
+    while (stack.length > 0) {
+      const ref = stack.pop();
+      if (seen.has(ref)) continue;
+      seen.add(ref);
+      for (const o of rowsOf.get(ref) ?? []) {
+        if (o.status === "council") return true;
+        stack.push(...o.edges);
+      }
+    }
+    return false;
+  };
   const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
   const reads = new Map((Array.isArray(got.rows) ? got.rows : []).map((r) => [r.project, r.read]));
   const goals = datedGoals({ projects: view?.data?.snapshot?.projects?.projects, reads, now });
@@ -188,13 +206,13 @@ export function timelineModel(view) {
   const project = typeof query.project === "string" ? query.project : null;
   const only = query.only === "stuck";
   const range = GANTT_RANGES.includes(query.range) ? query.range : "all";
-  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, heldUp, waitedSince, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
+  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, heldUp, waitedSince, councilAbove, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
   if (view) models.set(view, model);
   return model;
 }
 
-/** Whether a row is stuck: waiting for a person, or blocked by an open item. */
-const stuck = (r) => r.status === "parked" || r.blocked;
+/** Whether a row is stuck: waiting for a person, with its council (its run is parked too), or blocked by an open item. */
+const stuck = (r) => r.status === "parked" || r.status === "council" || r.blocked;
 /** Whether a row stands under the page's project filter. */
 const inFilter = (t, project) => t.project === null || project === t.project;
 
@@ -212,7 +230,7 @@ function toolsHtml(t) {
 }
 
 /** A row's note on a central list's band: its project and its lane on the list, in the tone of its bar. */
-const listNoteKind = (r) => (r.closed ? "fin" : r.status === "parked" ? "parked" : r.blocked ? "blocked" : r.status === "running" ? "now" : "plan");
+const listNoteKind = (r) => (r.closed ? "fin" : r.status === "parked" ? "parked" : r.status === "council" ? "council" : r.blocked ? "blocked" : r.status === "running" ? "now" : "plan");
 
 /** Whether a row of a project or a list stands under the page's filters: its project, and what is blocked or parked alone. */
 const kept = (t, r) => inFilter(t, r.project) && (!t.only || stuck(r));
@@ -272,7 +290,8 @@ export function timelineChart(view) {
   const listed = t.lists.rows.filter((r) => kept(t, r));
   const unbarred = t.only || t.project !== null ? [] : t.lists.unbarred;
   const estimated = projectRows.filter((r) => r.estimated && !r.waiting).length;
-  const waiting = projectRows.filter((r) => r.waiting).length;
+  const waiting = projectRows.filter((r) => r.waiting && r.status !== "council").length;
+  const council = projectRows.filter((r) => r.waiting && r.status === "council").length;
   const more = Number.isSafeInteger(t.got.more) && t.got.more > 0 ? `${plural(t.got.more, "more project")} with a roadmap ${t.got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${t.got.rows.length}.` : null;
   const listsRead = t.listsRead;
   const notes = [
@@ -291,10 +310,11 @@ export function timelineChart(view) {
   }
   // Under the legend the card's one line, what its arrows and a list's band say, after what the drawing leaves out whenever it does
   // (each part a line of its own, said every time). How an estimate and a wait are drawn, and that neither is a promise, fold under it.
-  const lines = [...leftWords(t, drawn), ...doneWords(t), [W.stalls, bands.some((b) => b.kind === "list") ? W.listsDrawn : null].filter(Boolean).join(" ")];
+  const lines = [...leftWords(t, drawn), ...doneWords(t), [W.stalls, bands.some((b) => b.kind === "list") ? W.listsDrawn : null].filter(Boolean).join(" "), ...(projectRows.some((r) => r.status === "council") ? [W.councilDrawn] : [])];
   const how = [
     estimated > 0 ? `${plural(estimated, "item")} ${estimated === 1 ? "has" : "have"} no forecast yet: drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in its roadmap's order, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
     waiting > 0 ? `${plural(waiting, "item")} ${waiting === 1 ? "waits" : "wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
+    councilDrawnText(council),
     W.foot,
   ].filter(Boolean);
   return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend({ goals: bands.some((b) => (b.goals ?? []).length > 0) })}${notes.map(note)}${lines.map(note)}${fold(W.howDrawn, null, how.map(note))}${tables}` });
@@ -370,7 +390,8 @@ export function timelinePath(view) {
   const goals = goalsShown(t);
   if (goals.length === 0) return card({ title: W.pathTitle, body: note(W.pathNone) });
   const waits = new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref));
-  const lines = (g) => goalLines(g, { now: t.now, short: t.short, waits, operator: t.operator, then: true, parts: ROADMAP_PARTS });
+  const council = new Set(t.rows.filter((r) => r.status === "council").map((r) => r.ref));
+  const lines = (g) => goalLines(g, { now: t.now, short: t.short, waits, council, operator: t.operator, then: true, parts: ROADMAP_PARTS });
   const named = (g) => (t.operator && g.name !== null ? g.name : `the goal on ${goalDays(g, t.now)}`);
   if (goals.length === 1) return card({ title: `The path to ${named(goals[0])}`, body: lines(goals[0]) });
   const said = goals.slice(0, GOALS_SAID_MAX);
@@ -403,30 +424,37 @@ function decideHref(r, p) {
 
 /**
  * `p-wtl-parked`: every item on these roadmaps that waits for a person, the one that holds up most first, each with what it holds
- * up (followed down every arrow, across projects) and Decide where the console takes the answer.
+ * up (followed down every arrow, across projects) and Decide where the console takes the answer. The items with their council come after,
+ * in no count, with no Decide: what each holds up is said, and that no person has to decide it yet.
  */
 export function timelineParked(view) {
   const t = timelineModel(view);
   if (t === null) return null;
   const seen = new Set();
   const parked = t.rows.filter((r) => r.status === "parked" && inFilter(t, r.project) && !seen.has(r.ref) && seen.add(r.ref)).map((r) => ({ r, held: t.heldUp(r.ref) }));
-  if (parked.length === 0) return card({ title: W.parkedTitle, body: note(W.parkedNone) });
-  parked.sort((a, b) => b.held.length - a.held.length || (a.r.parkedFrom ?? Infinity) - (b.r.parkedFrom ?? Infinity) || a.r.ref.localeCompare(b.r.ref));
+  const council = t.rows.filter((r) => r.status === "council" && inFilter(t, r.project) && !seen.has(r.ref) && seen.add(r.ref)).map((r) => ({ r, held: t.heldUp(r.ref) }));
+  const most = (a, b) => b.held.length - a.held.length || (a.r.parkedFrom ?? Infinity) - (b.r.parkedFrom ?? Infinity) || a.r.ref.localeCompare(b.r.ref);
+  const holds = (r, held) => {
+    const path = pathsOf(t, r.ref);
+    const held3 = held.length === 0 ? null : refsWords(held.map(t.short));
+    return held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`;
+  };
+  const later = council.length === 0 ? null : html`<ul class="wf-next">${council.sort(most).map(({ r, held }) => nextRow("fleet", `${r.label}: ${WITH_COUNCIL}`, html`${holds(r, held)}. ${NOT_YET} ${itsCouncilLink()}`))}</ul>`;
+  if (parked.length === 0) return card({ title: W.parkedTitle, body: html`${note(W.parkedNone)}${later}` });
+  parked.sort(most);
   const rows = parked.map(({ r, held }) => {
     const p = r.item?.status?.parked?.[0] ?? { by: "question" };
     const href = t.act ? decideHref(r, p) : null;
-    const path = pathsOf(t, r.ref);
-    const held3 = held.length === 0 ? null : refsWords(held.map(t.short));
-    const small = held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`;
+    const small = holds(r, held);
     const act = href === null ? null : html`<span class="tk__acts">${ui.btn({ href, label: W.decide, kind: ["sm"], icon: "parked" })}</span>`;
     return nextRow("parked", `${r.label}: ${waitsWords(t, r, p)}`, small, act);
   });
-  return card({ title: W.parkedTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${rows}</ul>` });
+  return card({ title: W.parkedTitle, sub: rows.length === 1 && council.length === 0 ? null : String(rows.length), body: html`<ul class="wf-next">${rows}</ul>${later}${view.data?.snapshot?.councilsUnreachable === true ? note(COUNCILS_UNREAD_TEXT) : null}` });
 }
 
 /**
  * `p-wtl-blocked`: every item the forge says is blocked by an open item, in any project, by what, and how long the person its
- * blocker waits on has waited; the longest first.
+ * blocker waits on has waited; the longest first. Where none has and something up its chain is with its council, that is said in its place.
  */
 export function timelineBlocked(view) {
   const t = timelineModel(view);
@@ -439,6 +467,6 @@ export function timelineBlocked(view) {
     return { r, days: from === null ? null : Math.max(0, Math.floor((t.now - from) / DAY_MS)) };
   });
   rows.sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || a.r.ref.localeCompare(b.r.ref));
-  const list = rows.map(({ r, days }) => nextRow("attention", r.label, `by ${refsWords(r.blockedBy.map(t.short))}${days === null ? "" : `, waiting ${plural(days, "day")}`}`));
+  const list = rows.map(({ r, days }) => nextRow("attention", r.label, `by ${refsWords(r.blockedBy.map(t.short))}${days !== null ? `, waiting ${plural(days, "day")}` : t.councilAbove(r.blockedBy) ? `, ${WITH_COUNCIL}` : ""}`));
   return card({ title: W.blockedTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${list}</ul>` });
 }

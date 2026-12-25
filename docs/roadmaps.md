@@ -405,6 +405,9 @@ Each item on the lanes says what it is doing now:
 - **being worked**: a run of it is queued or running;
 - **parked: waiting for an answer**, or **parked: waiting for approval of** an action: its run ended asking you, with
   the way to [Needs you](console.md#needs-you) and the run;
+- **with its council**: its run asked, and the project's [council](council.md) looks at the request first. No person has to
+  decide it yet, so it is in no count of what waits for you and has no mark. When the council does not settle it, or could not
+  be read, it is parked and waits for you as any other;
 - **held until** a date: its request waits for its time;
 - **parked: awaiting owner decision** (or another cue's words): a resident asks about it on its living page, a
   question block whose `item` names it ([residents.md](residents.md#its-questions)), with the way to the
@@ -434,10 +437,11 @@ and, for an operator, its title where pi-dispatch knows it. Every item is a bar:
 (dashed, in the running tint), otherwise an estimate (dashed, grey): the roadmap's order in time, three days an item,
 your Now limit at a time, never before what it depends on. An item being worked is solid up to today and its forecast
 after it; one parked is solid from when it began to wait and stalled (dashed) after today; one blocked on the forge is
-hatched in the attention tone. An item that waits for a person (a run of it parked, a resident's question about it, the
+hatched in the attention tone. One with its council is solid grey from when its run asked, and grey dashed after today: it is
+not finished, and nobody has to decide it yet. An item that waits for a person (a run of it parked, a resident's question about it, the
 flow's word that it waits) and has no forecast takes no Now slot: it is drawn from the day it began waiting to three
 days after today, and what depends on it starts after that. One note beside each bar says what holds it, in your words
-(needs you and which run asks, needs your approval, a resident's cue, waits for you since a day, blocked by, running,
+(needs you and which run asks, needs your approval, with its council, a resident's cue, waits for you since a day, blocked by, running,
 held until a day, its open pull request, after an item that waits for you, from a plan, pinned). What an item waits on
 is an arrow from the end of that item to its start: solid for the forge's links, dashed where only the flow named it,
 in the attention tone from an item that is stuck. Today is a dashed red line, and the weeks start on Mondays (UTC). The
@@ -474,14 +478,15 @@ forge's blocked-by link from another project's open item blocks the item too. An
 project's order, so it may be drawn starting before another project's item it waits on ends. The chart draws at most 12
 items a band and 96 in all, the rest in its table, and the line under it always says what it leaves out: a bar that runs on
 past the weeks drawn is cut at their edge, and an item wholly outside them is in the table. The project filter (`?project=`) and **Only what is blocked or parked**
-(`?only=stuck`) narrow it, and its range is **2 weeks** or **To the end** (**To the goal** where a goal is drawn). Each goal is a diamond under the last of its projects'
+(`?only=stuck`, which keeps the items with their council, whose runs are parked too) narrow it, and its range is **2 weeks** or **To the end** (**To the goal** where a goal is drawn). Each goal is a diamond under the last of its projects'
 bands, with the bars and links of its path outlined.
 
 Under it, **Needs you, and what each holds up** lists every item a person is waited on for (a run's question, approval or To
 do, a resident's question about it, the flow's wait for you), with everything that waits on it, followed down every arrow and
 across projects, the one that holds up most first, and **Decide**, which opens where it is answered: its task's page, or the
-resident's question. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
-chain has waited. **The path to a goal** says, for each goal with a day, the earliest first, its slack and the items it still needs
+resident's question. The items with their council stand under it, in no count and with no Decide, each with what it holds up and
+the way to its council. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
+chain has waited, or that what blocks it is with its council. **The path to a goal** says, for each goal with a day, the earliest first, its slack and the items it still needs
 ([a goal and its day](#a-goal-and-its-day)); a row of Needs you that is on such a path says so.
 
 ### What was done

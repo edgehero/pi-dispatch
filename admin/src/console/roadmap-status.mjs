@@ -20,6 +20,7 @@
 
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS } from "@edgehero/pi-dispatch/roadmap-items";
+import { councilHas } from "../council-view.mjs";
 import { waitingSinceOf } from "../work-view.mjs";
 
 const DAY_MS = 86_400_000;
@@ -109,7 +110,7 @@ export function shortRefOf(ref, members = []) {
 }
 
 /**
- * Each item's state now, as `Map<ref, { running, parked, held }>`: `running` the jobs queued or running for it
+ * Each item's state now, as `Map<ref, { running, parked, council, held }>`: `running` the jobs queued or running for it
  * (`{ jobId }`), `parked` its runs waiting for a person (`{ by: "question" | "approval", action?, jobId, since }`,
  * `since` since when it has waited, epoch ms or null: a question since it opened under its key, however often it was asked
  * again since (`waitingSinceOf`, issue #1461), an approval since its run parked), `held` its requests waiting for a time or a condition (`{ until, jobId }`,
@@ -122,11 +123,15 @@ export function shortRefOf(ref, members = []) {
  * `residentQuestionItems`); without it no resident's question marks anything. Its row in the snapshot is there while
  * the question is open (`readParkedRuns`), so an answered, withdrawn or expired one parks nothing. A To do a person holds until a
  * day at `now` (issue #1470) asks nobody, so its item is held until that day and not parked.
+ *
+ * A request its project's council looks at first at `now` is nobody's yet, by Needs you's own rule (`councilHas`, as `needsOf` asks
+ * it): it is in `council` (`{ by, jobId, since }`) and never in `parked`. One whose council ended without settling it, or could not be
+ * read, so that its row has none, is parked as any other.
  */
 export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null) {
   const out = new Map();
   const at = (ref) => {
-    if (!out.has(ref)) out.set(ref, { running: [], parked: [], held: [] });
+    if (!out.has(ref)) out.set(ref, { running: [], parked: [], council: [], held: [] });
     return out.get(ref);
   };
   const labels = (Array.isArray(members) ? members : []).filter((m) => typeof m === "string" && m.includes(":"));
@@ -152,7 +157,8 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
       at(ref).held.push({ until: hold.until, jobId: typeof p.jobId === "string" ? p.jobId : null });
       continue;
     }
-    at(ref).parked.push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
+    const first = typeof p.answering !== "string" && councilHas(p.council, now);
+    at(ref)[first ? "council" : "parked"].push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {
     if (typeof project === "string" && typeof h?.project === "string" && h.project !== project) continue;
@@ -162,10 +168,14 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
   return out;
 }
 
-/** What waits on an item, as the one word a bar and a chip say first: `parked`, `held`, `running`, or null. */
+/** What an item is called whose request its council looks at first: in no count of what waits for a person, and not finished either. */
+export const WITH_COUNCIL = "with its council";
+
+/** What waits on an item, as the one word a bar and a chip say first: `parked`, `council`, `held`, `running`, or null. */
 export function statusWordOf(status) {
   if (!status) return null;
   if (status.parked.length > 0) return "parked";
+  if (status.council?.length > 0) return "council";
   if (status.held.length > 0) return "held";
   if (status.running.length > 0) return "running";
   return null;

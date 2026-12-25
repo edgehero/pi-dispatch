@@ -35,7 +35,7 @@ import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.
 import { comesFirst } from "../pause-part.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
-import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { SEARCH_MAX, projectsNamed, runsTake, taskMatcher } from "../search.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, timeHtml } from "./common.mjs";
@@ -88,7 +88,7 @@ export const TASK_WORDS = Object.freeze({
   gateNote: "its merge gate merges it when its wait ends",
   asksUnread: "What it asks could not be read. The next refresh tries again.",
   answering: "Its answer is being worked on. The task moves in a moment.",
-  withCouncil: "With the council",
+  withCouncil: COUNCIL_LANE_WORDS,
   settled: "Settled by the council",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",

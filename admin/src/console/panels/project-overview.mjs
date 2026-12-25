@@ -29,13 +29,13 @@ import { foldHtml, itemMark, itemWordOf } from "../needs-you.mjs";
 import { projectGoalForm } from "../project-goal-actions.mjs";
 import { LAYOUT_WORDS, madeText, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewName } from "../project-view-draw.mjs";
 import { projectViewEntry } from "../project-view-page.mjs";
-import { ROADMAP_DONE_DAYS } from "../roadmap-status.mjs";
+import { ROADMAP_DONE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { shortBoardOf } from "../task-board.mjs";
 import { startsHtml } from "./automation.mjs";
 import { changesOffered, clockHtml, count, durText, outcomeCell, plural, runLink, snapshotMissingText, timeHtml, triggerNameAt, waitHtml } from "./common.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { askItemOf, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./overview.mjs";
-import { card, forPersons, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
+import { card, forPersons, withItsCouncil, healthAmount, healthBound, healthTitle, healthUnknownWords, line, membersShort, NEXT_TRY, operatorOf, projectTag, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -133,9 +133,9 @@ export function projectHomeEnd(view) {
 
 // ---- the goal -----------------------------------------------------------------------------------------------------------------
 
-/** What an item of Now has to say beside its reference: whom it waits for, what blocks it, or its open pull request. */
-function itemWords(view, m, item, persons) {
-  const waits = persons(item.status) ? `waits for ${youOf(view)}` : null;
+/** What an item of Now has to say beside its reference: whom it waits for or that it is with its council, what blocks it, or its open pull request. */
+function itemWords(view, m, item) {
+  const waits = forPersons(item.status) ? `waits for ${youOf(view)}` : withItsCouncil(item.status) ? WITH_COUNCIL : null;
   const blocked = item.blockers.length > 0 ? `blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}` : null;
   const said = [waits, blocked, item.pull ? "its pull request is open" : null, item.closed ? "closed on the forge" : null, item.pinned !== null ? `pinned by ${youOf(view)}` : null].filter((w) => w !== null);
   return html`<span class="code" title="${item.ref}">${m.short(item.ref)}</span>${said.length === 0 ? null : ` (${said.join(", ")})`}`;
@@ -143,8 +143,7 @@ function itemWords(view, m, item, persons) {
 const laneLine = (view, m, lane, max) => {
   const items = m.lanes[lane];
   if (items.length === 0) return lane === "now" ? "nothing is being worked" : "nothing planned";
-  const persons = forPersons(view);
-  return html`${joined(items.slice(0, max).map((i) => itemWords(view, m, i, persons)), ", ")}${items.length > max ? ` and ${items.length - max} more` : null}`;
+  return html`${joined(items.slice(0, max).map((i) => itemWords(view, m, i)), ", ")}${items.length > max ? ` and ${items.length - max} more` : null}`;
 };
 
 /** `p-wp-goal`: its goal with the day, the slack and the path, the decisions it waits for, Now and Next, and the form that sets it. */
@@ -168,7 +167,7 @@ export const overviewGoal = onOverview((view) => {
     }
     const slack = slackWords(g);
     const path = g.got?.path ?? [];
-    const named = path.slice(0, 4).map((r) => `${got.short(r.ref)}${got.waits.has(r.ref) ? ` (waits for ${youOf(view)})` : ""}`);
+    const named = path.slice(0, 4).map((r) => `${got.short(r.ref)}${got.waits.has(r.ref) ? ` (waits for ${youOf(view)})` : got.council.has(r.ref) ? ` (${WITH_COUNCIL})` : ""}`);
     const way = path.length === 0 ? null : ` On its path: ${named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")}, then ${named.at(-1)}`}${path.length > named.length ? ` and ${path.length - named.length} more` : ""}.`;
     if (slack !== null) parts.push(goalLine("flag", html`<b>${slack.charAt(0).toUpperCase()}${slack.slice(1)}.</b>${way}`));
     // A roadmap that is on and has had no update yet is said once, below, and not as one that is not kept.

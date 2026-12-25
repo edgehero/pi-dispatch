@@ -63,7 +63,7 @@ test("the Automations list says what it could not read, never none, and a trigge
 test("Projects says a parked read that failed and a waiting read cut short as such, never a bare count", () => {
   const s = { projects: { projects: [{ id: "billing", members: ["github:acme/billing"] }] }, parked: [], parkedUnreachable: "down", waiting: { rows: [{ project: "billing" }], truncated: true } };
   assert.match(text(projectsGrid(view(s))), /How many requests wait for you is not known, at least 1 job in line\./);
-  assert.match(text(projectsAcross(view(s))), /The requests that wait are not known .* at least 1 job in line over every project/);
+  assert.match(text(projectsAcross(view(s))), /How many requests wait is not known .* at least 1 job in line over every project/);
   assert.match(text(overviewYou(view(s, { query: { id: "billing" } }))), /What waits for a person could not be read, so nothing here says that nothing does/);
   const whole = { ...s, parkedUnreachable: undefined, parked: [{ jobId: "gh-1", project: "billing", reason: "awaiting-input" }], waiting: { rows: [{ project: "billing" }] } };
   assert.match(text(projectsGrid(view(whole))), /1 request waits for you, 1 job in line\./);

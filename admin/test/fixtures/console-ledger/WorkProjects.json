@@ -1,7 +1,7 @@
 {
   "card": "WorkProjects",
   "pr": 1363,
-  "words": "800989e3e5e22e2dd52c8dbf1cba4804f8f2814332cc0111b961639ffa742604",
+  "words": "3da0b4499185c6925cf9a59c8c2ca54859451f87ac7b28fdf9f4d78b998bacc2",
   "elements": [
     {
       "el": "p-wps-grid",
@@ -49,7 +49,7 @@
       "reason": "an operator's on a console that takes changes; it posts today's project-add with its preview"
     },
     {
-      "el": "Each project's card: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with the requests and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost; what its runs on every machine paid against its share, and what is held apart; its health targets, its council's mode, and how its roadmap is kept with how many of its items are blocked",
+      "el": "Each project's card: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with what waits for a person and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost; what its runs on every machine paid against its share, and what is held apart; its health targets, its council's mode, and how its roadmap is kept with how many of its items are blocked",
       "kind": "readme",
       "status": "new",
       "panel": "p-wps-grid",
@@ -82,7 +82,7 @@
       ],
       "shows": [
         "1 with a council",
-        "Not on its board: 2 requests for you, 1 job in line"
+        "Not on its board: 2 questions for you, 1 job in line"
       ]
     },
     {
@@ -113,19 +113,33 @@
       "shows": "href=\"/projects/api\""
     },
     {
-      "el": "Across projects: how many requests wait for a person and how many roadmap items they hold up, each goal with a day and its slack, and the work that belongs to no project",
+      "el": "Across projects: how many requests wait for a person, the number the sidebar and Needs you say, what it is made of, how many each project has and how many roadmap items they hold up, each goal with a day and its slack, and what belongs to no project, with why",
       "kind": "readme",
       "status": "new",
       "panel": "p-wps-across",
       "source": "admin/src/console/panels/projects.mjs#projectsAcross",
       "golden": [
-        "panels/projects-cards.operator"
+        "panels/projects-everything.operator"
       ],
       "shows": [
-        "4 requests wait for you, and hold up 1 item",
+        "10 requests wait for you, and hold up 1 item",
+        "3 questions, 1 approval, 1 roadmap to decide, 1 failed job and 4 more to fix.",
+        "api 2, web 1, docs 1, billing 1, and 5 of no project.",
         "api and web: 13 days of slack",
-        "1 request belongs to no project"
+        "5 requests belong to no project"
       ]
+    },
+    {
+      "el": "The cards and this number: what the cards say and what belongs to no project add up to it, and a task with two requests, which is one on a card, is said",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-across",
+      "source": "admin/src/console/panels/projects.mjs#projectsAcross",
+      "golden": [
+        "panels/projects-everything-unread.operator"
+      ],
+      "shows": "A card counts its tasks",
+      "reason": "What the cards count is said only where it makes another sum, so the golden is the one whose cards were read a moment before the requests."
     },
     {
       "el": "New project: its id, a name and its members, with a preview before anything is written. The button above opens the form",

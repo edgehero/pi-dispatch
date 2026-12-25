@@ -17,6 +17,7 @@ import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { dayText } from "./when.mjs";
+import { WITH_COUNCIL } from "./roadmap-status.mjs";
 
 const DAY_MS = 86_400_000;
 /** The link from `on` to `ref`, as a path's links are looked up. */
@@ -117,11 +118,11 @@ function slackSentence(g, { now }) {
   return [bold, null];
 }
 
-/** The path in words, as the card says it: each item in order, the ones that wait for a person marked, then the goal's day. */
-function pathSentence(g, { now, short, waits, operator, then = false }) {
+/** The path in words, as the card says it: each item in order, the ones that wait for a person or are with their council marked, then the goal's day. */
+function pathSentence(g, { now, short, waits, council, operator, then = false }) {
   const { path } = g.got;
   if (path.length === 0) return null;
-  const mark = (ref) => `${short(ref)}${waits.has(ref) ? (operator ? " (needs you)" : " (needs a person)") : ""}`;
+  const mark = (ref) => `${short(ref)}${waits.has(ref) ? (operator ? " (needs you)" : " (needs a person)") : council.has(ref) ? ` (${WITH_COUNCIL})` : ""}`;
   const more = path.length - NAMED_MAX;
   const refs = path.slice(0, NAMED_MAX).map((row) => mark(row.ref));
   // The last is said after a "then" where nothing follows it; on the timeline the goal's own day does.
@@ -131,14 +132,15 @@ function pathSentence(g, { now, short, waits, operator, then = false }) {
 
 /**
  * What a goal's panel says under its heading: the slack and the path in one line, then each thing that keeps the slack unknown,
- * and, folded, every item of the path with its forecast. `waits` the references that wait for a person, `short` a reference as
+ * and, folded, every item of the path with its forecast. `waits` the references that wait for a person, `council` the ones that are with
+ * their council and no person's yet, `short` a reference as
  * the page draws it, `parts` the page's own `say`, `note` and `fold`.
  */
-export function goalLines(g, { now, short, waits, operator, then = false, parts }) {
+export function goalLines(g, { now, short, waits, council = new Set(), operator, then = false, parts }) {
   const { say, note, fold } = parts;
   if (g.got === null) return note(W.unshared);
   const [bold, text] = slackSentence(g, { now });
-  const path = pathSentence(g, { now, short, waits, operator, then });
+  const path = pathSentence(g, { now, short, waits, council, operator, then });
   const why = missingWords(g, short);
   const table = g.got.path.length === 0 ? null : fold(W.whole, plural(g.got.path.length, "item"), ui.tbl({
     label: "The path to the goal",

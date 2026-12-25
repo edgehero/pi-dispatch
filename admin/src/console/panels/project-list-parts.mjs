@@ -7,8 +7,10 @@
 import { count, plural } from "./common.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { usd2 } from "../../panel.mjs";
-import { needsOf, projectSlot } from "./overview.mjs";
+import { projectSlot } from "./overview.mjs";
+import { statusWordOf } from "../roadmap-status.mjs";
 import { HEALTH_REASON_WORDS } from "./project-health.mjs";
 
 export const operatorOf = (view) => view?.role === "operator";
@@ -19,14 +21,16 @@ export const card = ({ title, sub = null, end = null, mark = null, body }) => ht
 export const NEXT_TRY = "The next refresh tries again.";
 
 /**
- * Whether a roadmap item's state (`itemStatuses`) waits for a person now, by Needs you's own rule (`needsOf`): one of its waits is none of the
- * requests a council looks at first or a person holds until a day.
+ * Whether a roadmap item's state (`itemStatuses`) waits for a person now, by Needs you's own rule, which that state is read by: a request a
+ * council looks at first is in `council` and a To do a person holds until a day in `held`, so neither is in `parked`.
  */
-export function forPersons(view) {
-  const need = needsOf(view?.data?.snapshot ?? null, { now: view?.now });
-  const later = new Set([...need.withCouncil, ...need.onHold].map((p) => p.jobId).filter((id) => typeof id === "string"));
-  return (status) => (status?.parked ?? []).some((p) => !later.has(p.jobId));
-}
+export const forPersons = (status) => (status?.parked ?? []).length > 0;
+/** Whether an item is with its council and nothing else of it waits for a person (`statusWordOf`). */
+export const withItsCouncil = (status) => statusWordOf(status) === "council";
+
+/** What is said of one, with the way to its votes: the list of Needs you that every request a council has stands in. */
+export const NOT_YET = "No person has to decide it yet.";
+export const itsCouncilLink = () => html`<a class="link" href="${`${hrefOf("parked")}#p-wrq-council`}">Its council</a>`;
 
 /** A project's own tag, in its colour (`projectSlot`); a link where `href` is given. */
 export function projectTag(id, s, href = null) {

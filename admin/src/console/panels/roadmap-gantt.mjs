@@ -35,6 +35,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { goalLink } from "../goal-part.mjs";
+import { ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { dayText } from "./common.mjs";
 
 const DAY_MS = 86_400_000;
@@ -74,6 +75,7 @@ export const GANTT_LEGEND = Object.freeze([
   ["now", "running"],
   ["parked", "parked: waits for a person"],
   ["stall", "stalled until answered"],
+  ["council", `${WITH_COUNCIL} first`],
   ["blocked", "blocked"],
   ["plan", "forecast"],
   ["later", "estimate"],
@@ -83,6 +85,9 @@ export const GANTT_LEGEND = Object.freeze([
   ["ms", "goal date"],
   ["np", "closed: not planned"],
 ]);
+
+/** How the bars of `n` items with their council are drawn, for the notes under both timelines; null for none. */
+export const councilDrawnText = (n) => (n > 0 ? `${n} ${n === 1 ? "item is with its" : "items are with their"} council: drawn from the day its run asked to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${n === 1 ? "it" : "them"} after that.` : null);
 
 const mondayOnOrBefore = (ms) => {
   const day = Math.floor(ms / DAY_MS) * DAY_MS;
@@ -149,6 +154,11 @@ function noteOf(m, r, item, fromPlan) {
     if (r.parkedBy === "approval") return [`needs your approval${p?.action ? ` of ${p.action}` : ""}${p?.jobId ? `: ${p.jobId}` : ""}`, "parked"];
     return [`needs you${p?.jobId ? `: ${p.jobId} asks` : ""}`, "parked"];
   }
+  // Its council looks first: not a person's yet, so none of the parked words, and an operator reads which run asks.
+  if (r.status === "council") {
+    const asks = who ? item?.status?.council?.[0]?.jobId ?? null : null;
+    return [`${WITH_COUNCIL}${asks ? `: ${asks} asks` : ""}`, "council"];
+  }
   if (r.blocked) return [`blocked by ${r.blockedBy.slice(0, 2).map(m.short).join(", ")}${r.blockedBy.length > 2 ? " and more" : ""}`, "blocked"];
   if (r.status === "running") {
     const job = item?.status?.running?.[0]?.jobId ?? null;
@@ -158,6 +168,7 @@ function noteOf(m, r, item, fromPlan) {
   if (r.status === "held") return ["held: waiting for its condition", "plan"];
   if (r.pull) return [`pull request ${m.short(r.pull)} open`, "now"];
   if (r.afterWaits) return [`after ${m.short(r.afterWaits.ref)} (waits for ${r.afterWaits.who})`, "plan"];
+  if (r.afterCouncil) return [`after ${m.short(r.afterCouncil)} (${WITH_COUNCIL})`, "plan"];
   if (fromPlan) return ["from a plan", "plan"];
   if (r.pinned) return [`pinned by ${r.pinnedWho}`, "plan"];
   return null;
@@ -280,7 +291,7 @@ function goalRow(goal, { win, x, top, from, prefix }) {
 
 /**
  * A row's bar, as the card says its state: running solid to today and its forecast after it; parked solid to today and stalled
- * after; blocked hatched (the drawing's own pattern, `<prefix>-gt-hatch`); an estimate grey, a forecast dashed; done in the ok
+ * after; one with its council in the idle tone; blocked hatched (the drawing's own pattern, `<prefix>-gt-hatch`); an estimate grey, a forecast dashed; done in the ok
  * tone, closed as not planned dotted (`done`); one closed on the forge done. `today` is where today stands, held to the chart.
  */
 function barHtml(r, x1, x2, today, barY, prefix, done = false) {
@@ -289,6 +300,9 @@ function barHtml(r, x1, x2, today, barY, prefix, done = false) {
   if (r.closed) return rect("gt-b--fin", x1, x2);
   if (r.status === "parked" && x1 < today && today < x2) return html`${rect("gt-b--parked", x1, today)}${rect("gt-b--stall", today, x2)}`;
   if (r.status === "parked") return rect(x2 <= today ? "gt-b--parked" : "gt-b--stall", x1, x2);
+  // With its council: solid in the idle tone to today, and after it an estimate, since nobody knows when it is settled.
+  if (r.status === "council" && x1 < today && today < x2) return html`${rect("gt-b--council", x1, today)}${rect("gt-b--later", today, x2)}`;
+  if (r.status === "council") return rect(x2 <= today ? "gt-b--council" : "gt-b--later", x1, x2);
   if (r.blocked) return rect("gt-b--blocked", x1, x2, html` fill="${`url(#${prefix}-gt-hatch)`}"`);
   if (r.status === "running" && x1 < today && today < x2) return html`${rect("gt-b--now", x1, today)}${rect("gt-b--plan", today, x2)}`;
   if (r.status === "running") return rect("gt-b--now", x1, x2);

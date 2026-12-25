@@ -17,7 +17,7 @@ import { hrefOf } from "../addresses.mjs";
 import { decisionsWait } from "./goal-decisions.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEED_GROUP_WORDS, NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
-import { shortRefOf } from "../roadmap-status.mjs";
+import { WITH_COUNCIL, itemStatuses, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml, unaskedQueuesText, waitingFloor } from "./common.mjs";
@@ -659,7 +659,9 @@ export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
     return shown === r ? html`<span class="code">${r}</span>` : html`<span class="code" title="${r}">${shown}</span>`;
   };
   const byItem = s.work?.byItem ?? {};
-  const stateOf = (r) => HOME_LANES[byItem[String(r).toLowerCase()]]?.state ?? null;
+  // A task its council has stands in the Needs you lane and waits for no person yet, so it is not said to wait for you.
+  const council = new Set([...itemStatuses(s, [], null, null, view.now)].filter(([, status]) => statusWordOf(status) === "council").map(([ref]) => ref.toLowerCase()));
+  const stateOf = (r) => { const lane = byItem[String(r).toLowerCase()]; return lane === "you" && council.has(String(r).toLowerCase()) ? WITH_COUNCIL : HOME_LANES[lane]?.state ?? null; };
   const nextRows = rows.flatMap((row) => (Array.isArray(row.next) ? row.next : []).slice(0, 1).map((r) => ({ project: row.project, r }))).slice(0, HOME_NEXT_MAX);
   const nextHtml = nextRows.map(({ project, r }) => html`<li>${ptagHtml(project, s)}<span><b>${refHtml(project, r)}</b><small>${stateOf(r) ?? `next on ${project}'s roadmap`}</small></span></li>`);
   const nowHtml = rows.map((row) => {

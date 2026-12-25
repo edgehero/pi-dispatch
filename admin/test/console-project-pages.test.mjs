@@ -48,7 +48,7 @@ test("a viewer's list has no goal's name, no title and no form", async () => {
   const { html } = await drawProjectPage("projects", { role: "viewer" });
   assert.doesNotMatch(html, /Stable exports|Billing launch|data-action="project-add"|href="#p-wps-new"/);
   assert.match(textOf(panel(html, "p-wps-grid")), /Its goal, 25 Oct · 13 days of slack/);
-  assert.match(textOf(panel(html, "p-wps-across")), /4 requests wait for a person, and hold up 1 item/);
+  assert.match(textOf(panel(html, "p-wps-across")), /5 requests wait for a person, and hold up 1 item/);
   assert.equal(textOf(panel(html, "p-wps-new")), `id="p-wps-new" data-panel> New project ${PROJECTS_WORDS.newViewer}`);
 });
 
@@ -65,8 +65,8 @@ test("each read of the list that fails says so on its own line, and none is a ze
     assert.ok(got.includes(kept) && !whole.includes(words), words);
   }
   const requests = await one({ over: { parked: [], parkedUnreachable: "timeout" } });
-  assert.match(requests, /The requests that wait are not known/);
-  assert.doesNotMatch(requests, /No request waits/);
+  assert.match(requests, /How many requests wait is not known/);
+  assert.doesNotMatch(requests, /Nothing needs you/);
 });
 
 /** Two machines' runs, no budget: `mine` this one's files, `theirs` what the mirror has of the other. */
@@ -143,10 +143,10 @@ test("a card says the requests and the jobs in line that are no task on its boar
   const inLine = { project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", queuedAt: PAGES_NOW - 60_000 };
   const cards = async (opts, role) => textOf(panel((await drawProjectPage("projects", { role, ...opts })).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id: "ops" }))));
   const none = { tasks: { list: [], running: [], waiting: [inLine], parked: [loose("gh-q1"), loose("gh-q2")] } };
-  assert.match(await cards(none), /No open task\. Not on its board: 2 requests for you, 1 job in line\./);
-  assert.match(await cards(none, "viewer"), /Not on its board: 2 requests for a person, 1 job in line\./);
+  assert.match(await cards(none), /No open task\. Not on its board: 2 questions for you, 1 job in line\./);
+  assert.match(await cards(none, "viewer"), /Not on its board: 2 questions for a person, 1 job in line\./);
   // One that is a task on the board is in its lane, and is not said twice.
-  assert.match(await cards({ tasks: { parked: [loose("gh-q1"), { ...loose("gh-q2"), kind: "github", target: "acme/ops#16" }], waiting: [] } }), /1 needs you Not on its board: 1 request for you\./);
+  assert.match(await cards({ tasks: { parked: [loose("gh-q1"), { ...loose("gh-q2"), kind: "github", target: "acme/ops#16" }], waiting: [] } }), /1 needs you Not on its board: 1 question for you\./);
   assert.doesNotMatch(await cards({}), /Not on its board/);
 });
 
@@ -157,13 +157,15 @@ test("what a council looks at first is no person's on the list, as on its projec
   const held = await pages([ask("gh-c1", 131, { council })]);
   assert.match(held[0], /1 with a council/);
   assert.doesNotMatch(held[0], /1 needs you/);
-  assert.match(held[1], /No request waits/);
+  assert.doesNotMatch(held[1], /1 question\b/);
+  assert.match(held[1], /1 request is with its council first/);
   assert.match(held[2], /Nothing here waits for a person.*1 request is with its council first/);
   assert.match(held[3], /Needs you 0/);
   assert.doesNotMatch(held[4], /api#131 \(waits for you/);
   const both = await pages([ask("gh-c1", 131, { council }), ask("gh-c2", 158)]);
   assert.match(both[0], /1 needs you and 1 with a council/);
-  assert.match(both[1], /1 request waits for you/);
+  assert.match(both[1], / 1 question and 1 to fix\..*1 request is with its council first/);
+  assert.match(both[1], /api#158 waits for you on its path/);
   assert.match(both[4], /api#158 \(waits for you/);
 });
 

@@ -35,7 +35,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { dayText, exactTimeHtml, snapshotMissingText, timeHtml } from "./common.mjs";
-import { itemStatuses, shortRefOf } from "../roadmap-status.mjs";
+import { WITH_COUNCIL, itemStatuses, shortRefOf } from "../roadmap-status.mjs";
+import { withItsCouncil } from "./project-list-parts.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, writerText } from "./roadmap.mjs";
 import { CHANGED_ROWS_MAX, ROADMAP_PARTS, changeLines } from "./roadmap-tab.mjs";
 import { projectSlot } from "./overview.mjs";
@@ -138,7 +139,7 @@ export function listsModel(view) {
   // What each item is doing now, from the snapshot this page reads: a run's question or approval marks it, as the card's lanes
   // do. No resident's question: the item one names is the resident's own words, which this page does not read.
   const now = Number.isFinite(view?.data?.now) ? view.data.now : 0;
-  const statuses = list === null ? new Map() : itemStatuses(s, members, null, null, now);
+  const statuses = list === null ? new Map() : itemStatuses(s, members, null, null, Number.isFinite(view?.now) ? view.now : now);
   const lanes = {};
   for (const lane of ROADMAP_LANE_ORDER) {
     lanes[lane] = (Array.isArray(roadmap?.lanes?.[lane]) ? roadmap.lanes[lane] : []).map((e) => (lane === "notPlanned" ? e?.ref : e)).filter((ref) => typeof ref === "string").map((ref) => {
@@ -196,9 +197,10 @@ function markOf(m, item) {
   return ui.mark(kind, { you: m.operator });
 }
 
-/** The marks under an item, what holds it first: blocked on the forge, not open, its pin, its open pull request, a pull request. */
+/** The marks under an item, what holds it first: with its council (which is no mark of a person's), blocked on the forge, not open, its pin, its open pull request, a pull request. */
 function tagsHtml(m, item) {
   const tags = [
+    withItsCouncil(item.status) ? tag("fleet", WITH_COUNCIL) : null,
     item.blockers.length > 0 ? tag("chain", `blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, item.blockers.join(", ")) : null,
     item.open ? null : tag(null, "not an open item of this list"),
     item.pinned !== null ? tag("flag", `pinned by ${m.operator ? "you" : "a person"}`) : null,

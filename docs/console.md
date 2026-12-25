@@ -5631,7 +5631,7 @@ projects. Page by page:
   with its reason and result, what the flow read, the checks worker code made and every state a roadmap can be in ([An
   update's own page](roadmaps.md#an-updates-own-page)).
 - **Timeline** (`/projects/timeline`, WorkTimeline): every project on one timeline, drawn by the server, each central list's
-  band under them and Done (14 days) at the foot; each goal at its day, and the path to it with its slack; what needs you, with what each item holds up and Decide; and what is blocked, and for how long.
+  band under them and Done (14 days) at the foot; each goal at its day, and the path to it with its slack; what needs you, with what each item holds up and Decide, and under it the items that are with their council; and what is blocked, and for how long.
   `?project=`, `?only=stuck` and `?range=2w` narrow it ([The Timeline](roadmaps.md#the-timeline)).
 - **Lists** (`/projects/lists`, `?id=` naming the list, WorkLists): the chosen central list's board, every list in a table
   with Add a list, what changed and who may move its items ([Central lists](roadmaps.md#central-lists)).
@@ -5656,7 +5656,8 @@ The page updates itself. A card's heading opens the project's Overview.
 - **Its goal**, with the day and how many days of slack are left or how late it is, and how many decisions it waits for, or that this could
   not be read. A viewer reads "the goal" and the day; the name is an operator's.
 - **Its open tasks**, as a bar by lane with the counts under it, how many need a person among them, and under it
-  the requests and the jobs in line that are no task on its board. Where some lanes could not be read a count is "at least",
+  what else of the project needs a person (a question, a failed job, a change to its roadmap) and the jobs in line that are no
+  task on its board. Where some lanes could not be read a count is "at least",
   and where none could it is not known.
 - **What it merged** in 30 days and what each merged change cost, from the same report as its Overview.
 - **Its health** (how many targets are off, not known or fine), **its council** (the mode, and its record where it has one)
@@ -5668,9 +5669,16 @@ The page updates itself. A card's heading opens the project's Overview.
 
 A request that a project's council looks at first is not yours yet, so it is counted apart, here as on the project's own page.
 
-**Across projects**, under the cards, says how many requests wait for a person and how many roadmap items they hold up, each
-goal that has a day, the jobs in line, and the work that belongs to no project. **Timeline** and **Lists** are the section's
-other views.
+**Across projects**, under the cards, says how many requests wait for a person, which is the number [Needs you](#needs-you)
+and the sidebar say, and how many roadmap items they hold up. Under it stands what the number is made of (questions, approvals,
+To dos, roadmaps, workflows and merges to decide, failed jobs, and what else is to fix), how many each project has and how many
+belong to no project. Where a part could not be read it says "at least" and names the part, and where the questions could not
+be read the number is not known. "Nothing needs you" is said only when every part was read. Then each goal that has a day, the
+jobs in line, and what belongs to no project, with why: a machine, a subscription and an always-on automation are no
+project's, and a run's repository may be in none of them.
+
+What the cards say and what belongs to no project add up to the number. A card counts its tasks, though, so a task with two
+requests is one there, and then the page says so. **Timeline** and **Lists** are the section's other views.
 
 **New project**, in the head and under the cards, opens a form for the id, the name and the members, one a line. **Preview the
 project** shows what would be written, and nothing is written before you confirm. A viewer, an agent's token and a read-only

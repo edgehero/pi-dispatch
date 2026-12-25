@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "11750895bb07ff77969d4210c0792ff9c8ddf64a20aa6ef41ceeed3dda90d087";
+export const PULSE_CSS_SHA256 = "c0e397e0b95b57eda7a7e9a807306fdbb54c3735ffc981663da6af888508b86d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1603,12 +1603,13 @@ input.cst-n { width: 76px; }
 .gt-b--ghost { fill: none; stroke: var(--ink-muted); stroke-dasharray: 2 3; }
 .gt-b--parked { fill: var(--parked); stroke: var(--parked); }
 .gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
+.gt-b--council { fill: var(--idle); stroke: var(--ink-muted); }  /* its council looks first (#1240): no person's yet, so no parked tone */
 .gt-b--blocked { stroke: var(--attention); }
 .gt-b--fin { fill: var(--ok); stroke: var(--ok); }
 .gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
 .gt-note--fin { fill: var(--ok-ink); }
 .gt-note--failed { fill: var(--failed-ink); }  /* how a run ended: no item of a roadmap fails */
-.gt-note--plan, .gt-note--later { fill: var(--ink-muted); }  /* a forecast's or an estimate's note (held, after, pinned, from a plan): the note's own tone */
+.gt-note--council, .gt-note--plan, .gt-note--later { fill: var(--ink-muted); }  /* a forecast's or an estimate's note (held, after, pinned, from a plan): the note's own tone */
 .gt-hatch-bg { fill: var(--attention-tint); }
 .gt-hatch { stroke: var(--attention); stroke-width: 2; }
 .gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
@@ -1625,6 +1626,7 @@ input.cst-n { width: 76px; }
 .gt-k--now { background: var(--running); }
 .gt-k--parked { background: var(--parked); }
 .gt-k--stall { background: var(--parked-tint); border: 1.5px dashed var(--parked); }
+.gt-k--council { background: var(--idle); border-color: var(--ink-muted); }
 .gt-k--blocked { background: repeating-linear-gradient(45deg, var(--attention) 0 2px, var(--attention-tint) 2px 5px); border-color: var(--attention); }
 .gt-k--plan { background: var(--running-tint); border: 1.5px dashed var(--running); }
 .gt-k--later { background: var(--surface-2); border: 1.5px dashed var(--ink-faint); }

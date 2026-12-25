@@ -6,6 +6,7 @@ import { projectLoadsOf } from "../../src/loaded-words.mjs";
 import { billingRecords } from "./loaded-samples.mjs";
 import { answer, keptOf, listOf, skillMd } from "./skills-goldens.mjs";
 import { active, tasksFleet, tasksSnapshot, TASKS_NOW, TESTS_MISSING } from "./task-goldens.mjs";
+import { needsSnapshot } from "./needs-goldens.mjs";
 import { pricing, run, spec } from "./project-view-goldens.mjs";
 import { runSpendOf } from "../../src/costs.mjs";
 import { recordSpendOf } from "../../src/insights-assembly.mjs";
@@ -194,6 +195,14 @@ const BESIDE = Object.freeze({
   split: { unset: true }, runs: { files: [paidRun("gh-m1", "api", 3)], fleet: { runs: [paidRun("gh-m2", "web", 12, { host: "mini2" })], incomplete: true } }, over: { hostBudgets: [{ name: "mini2" }] },
   tasks: { running: [], waiting: [{ project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", queuedAt: ago(20 * MIN) }], parked: [asked("gh-q1", "ops"), asked("gh-q2", "ops"), asked("gh-q3", "api", { kind: "github", target: "acme/api#131", council: { id: "c1", state: "queued", at: ago(20_000) } })] },
 });
+/** Everything Needs you's story holds (`needsSnapshot`), with a failing machine, and a request more that api's council has: what Across projects counts. */
+export async function everythingOver(over = {}) {
+  const s = await needsSnapshot();
+  const { projects, triggers, ...rest } = s;
+  const doctor = { hosts: [{ name: "mini2", at: ago(4 * MIN), ageMs: 4 * MIN, counts: { ok: 20, warn: 1, fail: 1 }, checks: [{ id: "runtime.docker", level: "fail", label: "Docker does not answer", fix: "start Docker on mini2" }] }], more: 0 };
+  return { ...rest, doctor, parked: [...s.parked, asked("gh-c9", "api", { kind: "github", target: "acme/api#165", council: { id: "c9", state: "queued", at: ago(20_000) } })], ...over };
+}
+const everything = (opts = {}) => async () => { const got = await drawProjectPage("projects", { ...opts, over: await everythingOver(opts.over) }); assert.equal(got.status, 200); return got.html; };
 const DOWN = Object.freeze({ health: null, outcomes: null, split: null, knowledge: null, views: null, roadmaps: null, read: null, tally: null, day: null, decisions: { unreadable: "timeout" }, over: { work: { read: "unreadable", lanes: null, items: [], cards: null }, waiting: { rows: [], unreachable: "timeout" }, parked: [], parkedUnreachable: "timeout" } });
 const all = (name, over = {}) => Object.fromEntries(Object.keys(SESSIONS).filter((role) => role !== "agent").map((role) => [role, draw(name, { role, ...over })]));
 const both = (key, name, over) => Object.fromEntries(Object.entries(all(name, over)).map(([role, of]) => [`${key}.${role}`, of]));
@@ -205,6 +214,11 @@ export const PROJECT_PAGE_DRAW = Object.freeze({
   // Requests and a job in line of runs that are no task on a board, one a council has for now, no budget, and a second machine whose list was not read.
   "projects-beside.operator": draw("projects", BESIDE),
   "projects-beside.viewer": draw("projects", { ...BESIDE, role: "viewer" }),
+  // Everything Needs you counts, beside what a council has: questions, approvals, a failed job, a roadmap, a machine, a subscription, an always-on automation.
+  "projects-everything.operator": everything(),
+  "projects-everything.viewer": everything({ role: "viewer" }),
+  // The same with the failed jobs and the councils not read: at least, and the request the council had is a person's.
+  "projects-everything-unread.operator": everything({ over: { failed: { rows: [], more: 0, unreachable: "timeout" }, councilsUnreachable: true, parked: [asked("gh-c9", "api", { kind: "github", target: "acme/api#165" })] } }),
   "projects-none.operator": draw("projects", { projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-none.viewer": draw("projects", { role: "viewer", projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-one.operator": draw("projects", NOTHING),

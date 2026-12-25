@@ -83,7 +83,7 @@ export function roadmapModel(view) {
   const statusOf = (ref, lane) => {
     const st = statuses.get(ref) ?? null;
     const wait = lane === "notPlanned" ? null : waitOf(roadmap?.waitsFor?.[ref]);
-    return wait === null ? st : { running: st?.running ?? [], parked: [...(st?.parked ?? []), { by: "wait", ...wait, jobId: null }], held: st?.held ?? [] };
+    return wait === null ? st : { running: st?.running ?? [], parked: [...(st?.parked ?? []), { by: "wait", ...wait, jobId: null }], council: st?.council ?? [], held: st?.held ?? [] };
   };
   const dependsOf = (ref) => (Array.isArray(roadmap?.dependsOn?.[ref]) ? roadmap.dependsOn[ref].filter((r) => typeof r === "string") : []);
   // The open pull request that closes each item, as the last read says (GitHub's closing links, a pi/issue-<n> branch elsewhere).
@@ -167,9 +167,10 @@ const DAY_MS = 86_400_000;
  */
 export function roadmapTimelineRows(m, now) {
   const items = [];
-  // An item parked or waiting for a person since a known day is drawn from that day, and takes no Now slot.
+  // An item parked or waiting for a person since a known day is drawn from that day, and takes no Now slot; so is one with its council,
+  // whose run is parked too.
   const sinceOf = (st) => {
-    const days = (st?.parked ?? []).map((p) => p.since).filter(Number.isFinite);
+    const days = (st?.parked?.length > 0 ? st.parked : st?.council ?? []).map((p) => p.since).filter(Number.isFinite);
     return days.length > 0 ? Math.min(...days) : null;
   };
   for (const lane of ["now", "next", "later"]) for (const item of m.lanes[lane]) items.push({ ref: item.ref, lane, forecast: item.forecast, after: [...new Set([...item.dependsOn, ...item.blockers])], item, ...(Number.isFinite(sinceOf(item.status)) && { waitSince: sinceOf(item.status) }) });
@@ -179,11 +180,13 @@ export function roadmapTimelineRows(m, now) {
     const p = i.item.status.parked[0];
     return [i.ref, p.by === "wait" ? waitWho(p, m.operator) : m.operator ? "you" : "a person"];
   }));
+  const withCouncil = new Set(items.filter((i) => statusWordOf(i.item.status) === "council").map((i) => i.ref));
   return bars.map((bar, n) => {
     const item = items[n].item;
     const st = item.status;
     const first = st?.parked[0] ?? null;
     const waitingOn = bar.after.find((r) => whoOf.has(r)) ?? null;
+    const councilOn = waitingOn === null ? bar.after.find((r) => withCouncil.has(r)) ?? null : null;
     // Issue #1291: the chart's row label and the references its note may name, short by the project's members, so the
     // browser draws the page's own rule rather than one of its own.
     const named = [...new Set([...bar.after, ...item.blockers, ...(item.pull ? [item.pull] : [])])];
@@ -213,6 +216,8 @@ export function roadmapTimelineRows(m, now) {
       ...(first?.by === "wait" && { parkedWho: waitWho(first, m.operator), parkedSince: first.since }),
       // What it is after that waits for a person: "after api#131 (waits for you)", never "starts when a Now slot frees".
       ...(waitingOn !== null && { afterWaits: { ref: waitingOn, who: whoOf.get(waitingOn) } }),
+      // Or what it is after is with its council, which no person has to decide yet: "after web#520 (with its council)".
+      ...(councilOn !== null && { afterCouncil: councilOn }),
       heldUntil: st?.held.find((h) => Number.isFinite(h.until))?.until ?? null,
       pull: item.pull,
       // The flow's one-line reason, model text: an operator's to read (drawn as text), never a viewer's.

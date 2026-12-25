@@ -10,7 +10,8 @@
  * WHO SEES WHAT. A viewer and an agent read ids, references, counts and closed words; a goal's name is a person's words, an operator's.
  */
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
-import { cardItems, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { needParts, needsAcross, loneOf } from "../project-needs.mjs";
+import { cardItems, needsOffTask, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
@@ -21,7 +22,7 @@ import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from
 import { fileTrouble } from "./config.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { HOME_LANES } from "./home.mjs";
-import { hrefTo, needsOf, pageMarks, slotOf } from "./overview.mjs";
+import { COUNCILS_UNREAD_TEXT, hrefTo, needsOf, needsUnreadText, pageMarks, slotOf } from "./overview.mjs";
 import { timelineModel } from "./projects-timeline.mjs";
 import { card, forPersons, healthShort, line, membersShort, operatorOf, projectTag, ROADMAP_MODE_WORDS, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
@@ -67,8 +68,7 @@ const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const projectOfRow = (row) => (typeof row?.project === "string" && PROJECT_RE.test(row.project) ? row.project : null);
 
 /**
- * Each project's counts from the snapshot: `{ parked, waiting, council, off }` by id, and the rows of no project (`unassigned` parked,
- * `unassignedWaiting` in line). Whose a request is is Needs you's rule (`needsOf`), as on the project's own page: `parked` are a person's now,
+ * Each project's counts from the snapshot: `{ parked, waiting, council, off }` by id, and the jobs in line of no project (`unassignedWaiting`). Whose a request is is Needs you's rule (`needsOf`), as on the project's own page: `parked` are a person's now,
  * `council` the ones its council looks at first, and a To do a person holds until a day (issue #1470) asks nobody, so it is in line. `off` counts
  * the same of the runs that are no task on the board, which its lanes do not say.
  */
@@ -78,13 +78,11 @@ export function countsOf(s, now) {
   const tasks = new Set(cards.flatMap(cardItems).map((item) => String(item).toLowerCase()));
   const jobs = new Set(cards.flatMap((c) => [...(c.asks ?? []), ...(c.holds ?? []), ...(c.waits ?? [])]));
   const none = { parked: 0, waiting: 0, council: 0 };
-  let unassigned = 0;
   let unassignedWaiting = 0;
   const add = (row, key, item) => {
     const id = projectOfRow(row);
     if (id === null) {
       if (key === "waiting") unassignedWaiting += 1;
-      else if (key === "parked") unassigned += 1;
       return;
     }
     const c = by.get(id) ?? { ...none, off: { ...none } };
@@ -98,7 +96,7 @@ export function countsOf(s, now) {
   for (const p of need.onHold) add(p, "waiting", workItemOfRun(p));
   for (const w of Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []) add(w, "waiting", w?.item);
   // A parked read that failed keeps an empty list beside `parkedUnreachable`; a waiting read may be whole or a floor.
-  return { by, unassigned, unassignedWaiting, parkedRead: need.questionsKnown, waitingRead: Array.isArray(s?.waiting?.rows) && !s.waiting.unreachable, waitingFloor: waitingFloor(s?.waiting) !== null };
+  return { by, unassignedWaiting, parkedRead: need.questionsKnown, waitingRead: Array.isArray(s?.waiting?.rows) && !s.waiting.unreachable, waitingFloor: waitingFloor(s?.waiting) !== null };
 }
 
 /**
@@ -135,12 +133,15 @@ const LANE_KEYS = Object.freeze({ line: "in line", work: "working", review: "in 
 /** The most pieces a project's bar of tasks has: past it a piece stands for more than one, and each lane with a task keeps one. */
 const BAR_PIECES = 24;
 
-/** Its requests and its jobs in line in words, each with what is not known of it: of all of them, or of the ones off the board. */
-function waitsLine(view, c, of, { all }) {
+/** What of a project's items (Needs you's) stands on no task of its board's Needs you lane, one by one by the rule Home counts such by (`needsOffTask`). */
+const offTask = (view, across, id) => (across.by.get(id) ?? []).filter((it) => needsOffTask(view.data.snapshot, [it], 1) !== 0);
+
+/** What waits for a person and its jobs in line in words, each with what is not known of it: of all of them (`items`), or of the ones off the board. */
+function waitsLine(view, c, of, { all, items }) {
   const waiting = `${c.waitingFloor ? "at least " : ""}${plural(of.waiting, "job")} in line`;
   const council = of.council === 0 ? null : `${plural(of.council, "request")} with its council`;
-  if (all) return line(`${[c.parkedRead ? `${plural(of.parked, "request")} ${of.parked === 1 ? "waits" : "wait"} for ${youOf(view)}` : `How many requests wait for ${youOf(view)} is not known`, council, c.waitingRead ? waiting : "how many jobs are in line is not known"].filter((w) => w !== null).join(", ")}.`);
-  const parts = [of.parked === 0 ? null : `${plural(of.parked, "request")} for ${youOf(view)}`, council, of.waiting === 0 ? null : waiting].filter((w) => w !== null);
+  if (all) return line(`${[c.parkedRead ? `${plural(items.length, "request")} ${items.length === 1 ? "waits" : "wait"} for ${youOf(view)}` : `How many requests wait for ${youOf(view)} is not known`, council, c.waitingRead ? waiting : "how many jobs are in line is not known"].filter((w) => w !== null).join(", ")}.`);
+  const parts = [items.length === 0 ? null : `${andList(needParts(items))} for ${youOf(view)}`, council, of.waiting === 0 ? null : waiting].filter((w) => w !== null);
   return parts.length === 0 ? null : line(`${W.offBoard}: ${parts.join(", ")}.`);
 }
 
@@ -149,8 +150,8 @@ function lanesHtml(view, id, c) {
   const board = shortBoardOf(s, id, view.now);
   const mine = c.by.get(id) ?? { parked: 0, waiting: 0, council: 0, off: { parked: 0, waiting: 0, council: 0 } };
   // The lanes were not read: the requests and the jobs in line are read apart, and still stand.
-  if (board === null) return html`${line(W.tasksUnread)}${c.parkedRead || c.waitingRead ? waitsLine(view, c, mine, { all: true }) : null}`;
-  const off = waitsLine(view, c, mine.off, { all: false });
+  if (board === null) return html`${line(W.tasksUnread)}${c.parkedRead || c.waitingRead ? waitsLine(view, c, mine, { all: true, items: needsAcross(view).by.get(id) ?? [] }) : null}`;
+  const off = waitsLine(view, c, mine.off, { all: false, items: c.parkedRead ? offTask(view, needsAcross(view), id) : [] });
   const total = board.flight;
   const least = board.read === "partial" ? "at least " : "";
   if (total === 0) return html`<p class="pc__goal pc__goal--none">${least === "" ? W.noTasks : "No open task in what was read; more may be open."}</p>${off}`;
@@ -248,27 +249,60 @@ export const GOALS_ACROSS = 5;
 const nextLi = (icon, title, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html`<small>${small}</small>`}</span></li>`;
 const refsWords = (refs) => (refs.length < 2 ? refs.join("") : refs.length <= 3 ? `${refs.slice(0, -1).join(", ")} and ${refs.at(-1)}` : `${refs.slice(0, 3).join(", ")} and ${refs.length - 3} more`);
 
-/** The roadmap items that wait for a person now: one whose requests are all with a council waits for nobody yet. */
-const parkedFor = (view, t) => { const persons = forPersons(view); return [...new Set(t.rows.filter((r) => r.status === "parked" && persons(r.item?.status)).map((r) => r.ref))]; };
+/** The roadmap items that wait for a person now (`forPersons`); with `asked`, by one of Needs you's requests and not by the flow's own word. */
+const parkedFor = (t, { asked = false } = {}) => [...new Set(t.rows.filter((r) => forPersons(r.item?.status) && (!asked || r.item.status.parked.some((p) => p.by !== "wait"))).map((r) => r.ref))];
 
-/** How many requests wait for a person, and the roadmap items that wait on them, down every arrow and across projects. */
-function requestsLi(view, c, t) {
+/** The most projects named with how many each has; the rest are counted. */
+export const PROJECTS_NAMED = 5;
+const andList = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
+/** Whose the requests are: how many each project has, the most first, and of no project; with why the cards' tasks add up to another number. */
+function whoseText(view, across) {
+  const s = view.data.snapshot;
+  const each = [...across.by].map(([id, items]) => [id, items.length]).sort((a, b) => b[1] - a[1]);
+  const rest = each.slice(PROJECTS_NAMED);
+  const parts = [...each.slice(0, PROJECTS_NAMED).map(([id, n]) => `${id} ${count(n)}`), ...(rest.length === 0 ? [] : [`${plural(rest.length, "more project")} ${count(rest.reduce((sum, [, n]) => sum + n, 0))}`])];
+  const tail = [across.lone.length === 0 ? null : `${count(across.lone.length)} of no project`, across.unlisted === 0 ? null : `${count(across.unlisted)} past the ones read, whose project is not known`].filter((w) => w !== null);
+  // A card says how many tasks need a person and what is on none of them, so a task with two requests is one there.
+  const tasks = each.map(([id]) => ({ id, you: shortBoardOf(s, id, view.now)?.lanes.you ?? null }));
+  const cards = tasks.some(({ you }) => you === null) ? null : tasks.reduce((sum, { id, you }) => sum + you.total - (you.council ?? 0) + offTask(view, across, id).length, 0);
+  const things = each.reduce((sum, [, n]) => sum + n, 0);
+  const why = cards === null || cards === things ? null : cards < things ? " A card counts its tasks, so a task with two of them is one there." : " A card counts its tasks, which were read a moment before, so it may say more.";
+  const all = [...parts, ...tail];
+  return all.length === 0 ? "" : `${all.length === 1 ? all[0] : `${all.slice(0, -1).join(", ")}, and ${all.at(-1)}`}.${why ?? ""}`;
+}
+
+/**
+ * How many requests wait for a person: Needs you's own number (`needsCountOf`), what it is made of and whose they are, and the roadmap
+ * items that wait on them, down every arrow and across projects. "Nothing needs you" is said only where every part was read.
+ */
+function requestsLi(view, t) {
   const link = html`<a class="link" href="${hrefOf("parked")}">Needs you</a>`;
-  if (!c.parkedRead) return nextLi("parked", "The requests that wait are not known", html`${W.requestsUnread} ${link}`);
-  const n = [...c.by.values()].reduce((sum, k) => sum + k.parked, 0) + c.unassigned;
-  if (n === 0) return nextLi("done", "No request waits", html`nothing is held up by one. ${link}`);
-  const waits = `${plural(n, "request")} ${n === 1 ? "waits" : "wait"} for ${youOf(view)}`;
-  if (t === null) return nextLi("parked", waits, html`${W.roadmapsUnread}. ${link}`);
-  const parked = parkedFor(view, t);
-  const held = [...new Set(parked.flatMap((ref) => t.heldUp(ref)))].filter((ref) => !parked.includes(ref));
+  const across = needsAcross(view);
+  const { need, number } = across;
+  const unread = needsUnreadText(need);
+  const council = need.withCouncil.length === 0 ? null : `${plural(need.withCouncil.length, "request")} ${need.withCouncil.length === 1 ? "is with its council" : "are with their councils"} first.`;
+  const li = (icon, title, ...lines) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${lines.filter((words) => words !== null && words !== "").map((words) => html`<small>${words}</small>`)}</span></li>`;
+  if (number === null) return li("parked", "How many requests wait is not known", html`${W.requestsUnread} ${link}`);
+  const you = youOf(view);
+  const n = number.count;
+  if (n === 0) return number.atLeast ? li("parked", `What needs ${you} is not all known`, html`${unread} ${link}`, council) : li("done", `Nothing needs ${you}`, html`${council === null ? null : `${council} `}${link}`);
+  const waits = `${number.atLeast ? "At least " : ""}${plural(n, "request")} ${n === 1 ? "waits" : "wait"} for ${you}`;
+  const made = `${andList(needParts([...across.by.values(), across.lone].flat(), { questions: need.questionsMore, failed: Math.max(0, across.unlisted - need.questionsMore) }))}.`;
+  const whose = [whoseText(view, across), council].filter((w) => w !== null && w !== "").join(" ");
+  // Councils nobody could read hide no request: each is counted here, and that is said.
+  const last = [unread, need.councilsUnread ? COUNCILS_UNREAD_TEXT : null].filter((w) => w !== null && w !== "").join(" ");
+  if (t === null) return li("parked", waits, html`${W.roadmapsUnread}. ${link}`, made, whose, last);
+  const asked = parkedFor(t, { asked: true });
+  const held = [...new Set(asked.flatMap((ref) => t.heldUp(ref)))].filter((ref) => !asked.includes(ref));
   const cut = t.unread.length === 0 ? null : ` The roadmap of ${t.unread.join(", ")} could not be read, so it may be more.`;
-  if (held.length === 0) return nextLi("parked", waits, html`no other roadmap item waits on them.${cut} ${link}`);
-  return nextLi("parked", `${waits}, and ${n === 1 ? "holds" : "hold"} up ${plural(held.length, "item")}`, html`${refsWords(held.map(t.short))} ${held.length === 1 ? "waits on what one of them decides" : "each wait on what one of them decides"}.${cut} ${link}`);
+  if (held.length === 0) return li("parked", waits, html`no other roadmap item waits on them.${cut} ${link}`, made, whose, last);
+  return li("parked", `${waits}, and ${n === 1 ? "holds" : "hold"} up ${plural(held.length, "item")}`, html`${refsWords(held.map(t.short))} ${held.length === 1 ? "waits on what one of them decides" : "each wait on what one of them decides"}.${cut} ${link}`, made, whose, last);
 }
 
 /** A goal over its projects: its day, its slack, and what on its path waits for a person. */
 function goalLi(view, g, t) {
-  const parked = t === null ? [] : parkedFor(view, t);
+  const parked = t === null ? [] : parkedFor(t);
   const waits = (g.got?.path ?? []).map((row) => row.ref).filter((ref) => parked.includes(ref));
   const slack = slackWords(g);
   const on = waits.length === 0 ? null : ` ${refsWords(waits.map(t.short))} ${waits.length === 1 ? "waits" : "wait"} for ${youOf(view)} on its path.`;
@@ -281,9 +315,14 @@ function loneLis(view, c) {
   const n = [...c.by.values()].reduce((sum, k) => sum + k.waiting, 0) + c.unassignedWaiting;
   const tasks = html`<a class="link" href="${hrefTo(view, "tasks", {})}">Tasks</a>`;
   const inLine = nextLi("hourglass", !c.waitingRead ? "How many jobs are in line is not known" : n === 0 && !c.waitingFloor ? "No job is in line" : `${c.waitingFloor ? "at least " : ""}${plural(n, "job")} in line`, !c.waitingRead ? html`the waiting jobs could not be read. ${tasks}` : html`over every project. ${tasks}`);
-  const lone = [c.waitingRead && c.unassignedWaiting > 0 ? `${plural(c.unassignedWaiting, "job")} in line` : null, c.parkedRead && c.unassigned > 0 ? plural(c.unassigned, "request") : null].filter((part) => part !== null);
-  const total = (c.waitingRead ? c.unassignedWaiting : 0) + (c.parkedRead ? c.unassigned : 0);
-  const none = lone.length === 0 ? null : nextLi("info", `${lone.join(" and ")} ${total === 1 ? "belongs" : "belong"} to no project`, html`${total === 1 ? "its repository or folder is" : "their repositories or folders are"} in none of them. ${tasks}`);
+  // What needs a person and is no project's stands on no card, so it is said here with why: the cards and these add up to the number above.
+  const things = c.parkedRead ? needsAcross(view).lone : [];
+  const jobs = c.waitingRead ? c.unassignedWaiting : 0;
+  const lone = [jobs > 0 ? `${plural(jobs, "job")} in line` : null, things.length > 0 ? plural(things.length, "request") : null].filter((part) => part !== null);
+  const { whose, work } = loneOf(things);
+  const homeless = work + jobs;
+  const why = [whose.length === 0 ? null : `${andList(whose)} ${whose.length === 1 ? "is" : "are"} no project's`, homeless === 0 ? null : `${homeless === 1 ? "the repository or folder of one is" : `the repositories or folders of ${count(homeless)} are`} in none of them`].filter((w) => w !== null).join("; ");
+  const none = lone.length === 0 ? null : nextLi("info", `${lone.join(" and ")} ${jobs + things.length === 1 ? "belongs" : "belong"} to no project`, html`${why}. ${tasks}`);
   return Array.isArray(s?.projects?.projects) ? html`${inLine}${none}` : inLine;
 }
 
@@ -295,7 +334,7 @@ export function projectsAcross(view) {
   const rest = goals.length - GOALS_ACROSS;
   const more = rest <= 0 ? null : nextLi("flag", `${plural(rest, "more goal")}`, html`each on the <a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>.`);
   const tile = html`<div class="stts stts--2"><article class="stt">${ui.mark()}<div><b>${W.twoTitle}</b><p>${W.two}</p></div></article></div>`;
-  return card({ title: W.acrossTitle, end: html`<a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>`, body: html`<ul class="wf-next">${requestsLi(view, c, t)}${goals.slice(0, GOALS_ACROSS).map((g) => goalLi(view, g, t))}${more}${loneLis(view, c)}</ul>${tile}` });
+  return card({ title: W.acrossTitle, end: html`<a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>`, body: html`<ul class="wf-next">${requestsLi(view, t)}${goals.slice(0, GOALS_ACROSS).map((g) => goalLi(view, g, t))}${more}${loneLis(view, c)}</ul>${tile}` });
 }
 
 // ---- a new project ------------------------------------------------------------------------------------------------------------

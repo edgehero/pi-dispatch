@@ -659,6 +659,8 @@ function viewReadsUnread(d) {
   if (r === null || typeof r !== "object") return false;
   return (r.lanes === true && lanesUnread(d.snapshot)) || r.runs?.state === "unread" || r.outcomes?.state === "unread" || Boolean(r.roadmap?.unreadable) || [...(r.spend ?? []), ...(r.residents ?? [])].some((one) => one.state === "unread");
 }
+/** What the number of everything that needs a person stands on in the snapshot (`needsOf`), which Needs you and the Projects list both say where it was not read. */
+const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || d.snapshot?.councilsUnreachable === true;
 /** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
 const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread";
 
@@ -716,8 +718,8 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  * says.
  */
 const PAGE_UNREAD = Object.freeze({
-  // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed.
-  projects: (d) => projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmaps?.unreadable) || d.projectSplit?.state === "unread" || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (d.roadmaps?.rows ?? []).some((r) => Boolean(r?.read?.unreadable)),
+  // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed; the list also what Across projects counts.
+  projects: (d) => projectPartsUnread(d) || needsPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmaps?.unreadable) || d.projectSplit?.state === "unread" || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (d.roadmaps?.rows ?? []).some((r) => Boolean(r?.read?.unreadable)),
   "project-home": (d, operator) => d.projectViews?.unread === true || viewReadsUnread(d) || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (operator && d.workTitles?.unreachable === true) || ((d.projectView !== undefined || d.healthByProject !== undefined) && (projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmap?.unreadable) || d.projectView?.state !== "ready" || (d.projectKnowledge !== undefined && d.projectKnowledge.state !== "read"))),
   council: (d) => d.councils?.unreachable === true || Boolean(d.snapshot?.projects?.unreadable) || (Boolean(d.snapshot?.parkedUnreachable) && d.councils?.council?.person === null),
   "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),
@@ -763,8 +765,7 @@ const PAGE_UNREAD = Object.freeze({
   parked: (d, operator) => {
     // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes, the
     // roadmaps and, #1359, the workflows that stopped for a person), each said under the list where it was not read, and an operator's read of the requests' words.
-    if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable)) return true;
-    if (d.snapshot?.councilsUnreachable === true || d.councilsSettled?.unreachable === true) return true;
+    if (needsPartsUnread(d) || d.councilsSettled?.unreachable === true) return true;
     if (operator && (d.requestTexts?.unreachable === true || (Array.isArray(d.requestTexts?.partial) && d.requestTexts.partial.length > 0))) return true;
     if (draftsUnread(d.answerer) || checksUnread(d.parkedChecks)) return true;
     const rows = Array.isArray(d.snapshot?.parked) ? d.snapshot.parked : [];

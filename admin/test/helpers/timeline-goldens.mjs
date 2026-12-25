@@ -71,6 +71,15 @@ const SNAPSHOT = () => ({
     { target: null, kind: null, jobId: null, resident: "planner", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null },
   ],
 });
+/**
+ * The same, where the request of each run in `jobs` is one its project's council looks at first (issue #1363): it asked a moment ago and
+ * votes now. With `unread` the councils could not be read, so no row has one and every request is a person's.
+ */
+export const councilSnapshot = (jobs, { unread = false } = {}) => {
+  const s = SNAPSHOT();
+  const council = (jobId) => ({ id: `council-${jobId}`, state: "voting", at: NOW - 90_000, startedAt: NOW - 60_000, deadlineAt: NOW + 4 * 60_000 });
+  return { ...s, ...(unread ? { councilsUnreachable: true } : {}), parked: s.parked.map((p) => (!unread && jobs.includes(p.jobId) ? { ...p, council: council(p.jobId) } : p)) };
+};
 /** Which item the resident's open question names: an operator's load reads it (`residentQuestionItems`), nobody else's. */
 const RESIDENT_ITEMS = { items: { [QID]: WEB(527) } };
 /** The titles pi-dispatch keeps of the items it worked on, which an operator's load reads (`roadmapTitles`). Sample data. */
@@ -138,6 +147,11 @@ export const TIMELINE_DRAW = Object.freeze({
   "projects-timeline-goals.viewer": () => draw({ ...goals(), role: "viewer" }),
   // One goal alone, as the card draws it: the path to it, and the item a person is waited on for on that path.
   "projects-timeline-goal.operator": () => draw({ ...goals(), query: "project=billing" }),
+  // api#131's request is with its council, on the path to the billing launch and holding up three items; and the councils not read,
+  // where it is a person's again.
+  "projects-timeline-council.operator": () => { const g = goals(); return draw({ ...g, snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
+  "projects-timeline-council.viewer": () => { const g = goals(); return draw({ ...g, role: "viewer", snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
+  "projects-timeline-council-unread.operator": () => { const g = goals(); return draw({ ...g, snapshot: { ...councilSnapshot(["gh-2f6a"], { unread: true }), projects: { projects: g.projects } } }); },
   // One project alone, and only what is blocked or parked.
   "projects-timeline-project.operator": () => draw({ query: "project=api" }),
   "projects-timeline-stuck.operator": () => draw({ query: "only=stuck" }),

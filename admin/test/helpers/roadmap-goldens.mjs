@@ -53,6 +53,8 @@ const WORKING = {
   // Issue #1363: #12's task, being worked, and what it cost so far, which its facts line says.
   work: { cards: { line: [], work: [{ item: R(12), project: "web", spentMicros: 1_870_000 }], you: [], review: [], merge: [], done: [] } },
 };
+/** The same, web#15's request with its council: it votes now, and its task is the board's Needs you's all the same. */
+const WITH_ITS_COUNCIL = { ...WORKING, parked: WORKING.parked.map((p) => (p.jobId === "gh-5c2d" ? { ...p, parkedAt: NOW - 60_000, council: { id: "c1", state: "voting", at: NOW - 50_000, startedAt: NOW - 40_000, deadlineAt: NOW + 260_000 } } : p)), work: { cards: { ...WORKING.work.cards, you: [{ item: R(15), project: "web", spentMicros: 310_000 }] } } };
 const RESIDENT_ITEMS = { items: { [QID]: R(30) } };
 // Issue #1291: a second repository whose owner and name are 31 characters, so the lanes, the dependency lists and the
 // chart's row labels hold a long reference: the project's members share a forge and no owner, so its references drop the
@@ -221,6 +223,10 @@ export const ROADMAP_DRAW = Object.freeze({
   "roadmap-goal-late.operator": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL("2026-10-12") } }),
   "roadmap-goal-unknown.operator": () => draw({ roadmap: working(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-goal-unknown.viewer": () => draw({ roadmap: working(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, residentItems: RESIDENT_ITEMS, members: MEMBERS, role: "viewer" }),
+  // Issue #1363: web#15's question is with its council, on the lanes, under what waits and on the timeline: no person's yet.
+  "roadmap-with-council.operator": () => draw({ roadmap: working(), live: WITH_ITS_COUNCIL, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
+  "roadmap-with-council.viewer": () => draw({ roadmap: working(), live: WITH_ITS_COUNCIL, residentItems: RESIDENT_ITEMS, role: "viewer", members: MEMBERS }),
+  "roadmap-gantt-council.operator": () => draw({ roadmap: working(), live: WITH_ITS_COUNCIL, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   // A hundred and one items with a Now of one: the timeline cut at 16 weeks, and how it says so.

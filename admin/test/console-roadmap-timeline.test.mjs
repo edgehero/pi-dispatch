@@ -147,10 +147,10 @@ test("what an item is doing and what depends on what: its parked, held and runni
     held: { rows: [{ jobId: "gh-5", target: "acme/web#4", after: NOW }, { jobId: "gh-6", target: "other/repo#4", after: NOW }] },
   }, ["github:acme/web"]);
   assert.deepEqual(Object.fromEntries([...statuses].map(([ref, s]) => [ref, s])), {
-    [R(1)]: { running: [{ jobId: "gh-1" }], parked: [], held: [] },
-    [R(2)]: { running: [], parked: [{ by: "question", jobId: "gh-3", since: null }], held: [] },
-    [R(3)]: { running: [], parked: [{ by: "approval", action: "deploy:prod", jobId: "gh-4", since: null }], held: [] },
-    [R(4)]: { running: [], parked: [], held: [{ until: NOW, jobId: "gh-5" }] },
+    [R(1)]: { running: [{ jobId: "gh-1" }], parked: [], council: [], held: [] },
+    [R(2)]: { running: [], parked: [{ by: "question", jobId: "gh-3", since: null }], council: [], held: [] },
+    [R(3)]: { running: [], parked: [{ by: "approval", action: "deploy:prod", jobId: "gh-4", since: null }], council: [], held: [] },
+    [R(4)]: { running: [], parked: [], council: [], held: [{ until: NOW, jobId: "gh-5" }] },
   });
   // Two at a time from today; #3 waits for #1, its dependency, and a cycle falls back to the lanes' order.
   const day = 86_400_000;

@@ -3068,10 +3068,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
     short of the window's first moment, an amount is "at least", and one of which nothing was counted is not known, never $0.00.
   - **ONE RULE FOR WHOSE A REQUEST IS.** Every count and word of both pages shall take it from Needs you's (`needsOf`): one a council looks at
     first, and a To do held until a day, are no person's yet, on a card, across projects, on a goal's path and in Now.
+    **AMENDED 2026-12-25 (#1363, the owner's decision), with its council**: a roadmap item whose request a council looks at first has a
+    state of its own, *with its council*, on every page that draws an item's state (`itemStatuses`, by `councilHas`: the Roadmap tab, an
+    item's page, every project's timeline, a central list, a project's view, the Overview and Home's Now). It shall be in no count of
+    what waits for a person and have no person's mark and no Decide; it is not finished, so what it holds up shall still be said. One
+    whose council did not settle it, or could not be read, is a person's again.
   - **The list** (`p-wps-grid`, `p-wps-across`, `p-wps-new`): a card a project in the file's order: the status slot's mark, its goal with
-    day, slack and the decisions it waits for, its open tasks by lane with the requests and jobs in line that are no task on its board, what it merged in 30 days and what each cost, the window's money
-    against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects: the requests
-    that wait and the roadmap items they hold up, each goal with a day, the jobs in line and the work of no project. New project is
+    day, slack and the decisions it waits for, its open tasks by lane with what needs a person and the jobs in line that are no task on its board, what it merged in 30 days and what each cost, the window's money
+    against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects (AMENDED 2026-12-25,
+    #1363, the owner's decision): EVERYTHING that needs a person, the one number (`needsCountOf`) the sidebar and Needs you say for the
+    same data and reader, with what it is made of, how many each project has and of none, and the roadmap items its requests hold up;
+    "at least" with the parts not read, not known where the questions were not, and "Nothing needs you" only where every part was. The
+    cards' numbers and what belongs to no project shall add up to it, and where a card's count of tasks makes another sum that is
+    said. Then each goal with a day, the jobs in line and what is of no project, with why. New project is
     `project-add` as it was, with its preview, Confirm and audit row.
   - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
     (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
@@ -3249,8 +3258,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   blocked or parked (`?only=stuck`) and the range (`?range=2w`, else to the end), each a link; then, in a row of three, the
   path to a goal (`p-wtl-path`, AMENDED 2026-12-24, #1363: the slack and the path of each goal with a day), what needs a person
   and what each holds up (`p-wtl-parked`, followed down every arrow and across projects, the most first, with Decide for an
-  operator on a console that takes changes, to the task's page or the resident's question) and what is blocked
-  (`p-wtl-blocked`, by what, and how long the person up its chain has waited). The page reads, for an operator's load alone
+  operator on a console that takes changes, to the task's page or the resident's question; AMENDED 2026-12-25, #1363: the items with
+  their council after them, uncounted and with no Decide, and in the chart a grey bar of their own in the legend) and what is blocked
+  (`p-wtl-blocked`, by what, and how long the person up its chain has waited, or that it is with its council). The page reads, for an operator's load alone
   and never the fleet chat's, the titles pi-dispatch keeps of the items on every roadmap; a viewer reads references, bars,
   arrows and "a person". No page loads the browser's timeline library for a roadmap. The old card it replaced
   (ProjectsTimeline) stayed in `design/legacy` with a ledger that named where each part went, until the issue's last part
@@ -17103,3 +17113,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1608, #1611, a lost answer and the file mask) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's answer, a To do's change, a question's withdrawal and an approval request's end that were sent and not answered say they may or may not have been made. **`REQ-FOLDER-TASK` AMENDED**, its acceptance: what two Applies make at one moment has the mode the host's file mask gives. |
 | 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the two fields on the Edit form and in `PAGE_RUN_FIELDS`. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |
 | 2026-12-25 (#1363, #1610, an automation's own size on a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "a project's Settings from its card": the size given is no longer said to be every job's where an automation sets its own, and such a flow has a line in Job size. **`REQ-TRIGGER-JOB-SIZE`, `REQ-SIZE-SUGGESTIONS` UNCHANGED, checked**: the figures are the ones they name. |
+| 2026-12-25 (#1363, what needs a person across projects, and an item with its council) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, three passages, the owner's decisions of that day: Across projects counts everything Needs you counts, by the one number, and says what it is made of, whose it is and what belongs to no project; a roadmap item whose request its council looks at first is *with its council* and no longer parked, on every page that draws an item's state; and the timeline draws and lists it apart. **`REQ-PROJECT-COUNCIL` UNCHANGED, checked**: which requests a council has, and for how long, is as it was. |

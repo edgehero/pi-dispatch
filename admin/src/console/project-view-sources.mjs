@@ -431,8 +431,8 @@ const runs = {
   },
 };
 
-const STATE_WORDS = Object.freeze({ closed: "Closed on the forge", parked: "Waits for a person", held: "Held", running: "Being worked", blocked: "Blocked", open: "Open" });
-const STATE_TONE = Object.freeze({ closed: "ok", parked: "parked", held: "idle", running: "running", blocked: "attention", open: "idle" });
+const STATE_WORDS = Object.freeze({ closed: "Closed on the forge", parked: "Waits for a person", council: "With its council", held: "Held", running: "Being worked", blocked: "Blocked", open: "Open" });
+const STATE_TONE = Object.freeze({ closed: "ok", parked: "parked", council: "idle", held: "idle", running: "running", blocked: "attention", open: "idle" });
 const dayOf = (ms) => (Number.isFinite(ms) ? said(new Date(ms).toISOString().slice(0, 10), new Date(ms).toISOString().slice(0, 10), { sort: ms }) : none("no date"));
 const roadmap = {
   read(spec, view) {
@@ -465,7 +465,7 @@ const roadmap = {
     start: (i) => dayOf(i.bar?.start),
     end: (i) => dayOf(i.bar?.end),
   },
-  bar: (i, view) => (i.bar === null ? null : { ...i.bar, done: false, scope: "v", after: i.bar.after.map((ref) => ({ ref, flow: !i.blockers.includes(ref) })), note: [STATE_WORDS[i.closed ? "closed" : statusWordOf(i.status) ?? (i.blockers.length > 0 ? "blocked" : "open")].toLowerCase(), i.closed ? "fin" : statusWordOf(i.status) === "parked" ? "parked" : i.blockers.length > 0 ? "blocked" : statusWordOf(i.status) === "running" ? "now" : "plan"] }),
+  bar: (i, view) => (i.bar === null ? null : { ...i.bar, done: false, scope: "v", after: i.bar.after.map((ref) => ({ ref, flow: !i.blockers.includes(ref) })), note: [STATE_WORDS[i.closed ? "closed" : statusWordOf(i.status) ?? (i.blockers.length > 0 ? "blocked" : "open")].toLowerCase(), i.closed ? "fin" : statusWordOf(i.status) === "parked" ? "parked" : statusWordOf(i.status) === "council" ? "council" : i.blockers.length > 0 ? "blocked" : statusWordOf(i.status) === "running" ? "now" : "plan"] }),
   doneRows: (got) => (got.m ? roadmapDoneRows(got.m) : []),
 };
 

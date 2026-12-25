@@ -36,13 +36,14 @@ import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
-import { forPersons } from "./project-list-parts.mjs";
+import { NOT_YET, forPersons, itsCouncilLink, withItsCouncil } from "./project-list-parts.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml } from "./common.mjs";
-import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
+import { COUNCIL_LANE_WORDS } from "../task-board.mjs";
 import { DONE_WORDS, DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
-import { GANTT_RANGES, GANTT_RANGE_WORDS, GANTT_TO_GOAL, GANTT_WEEKS_MAX, ganttLegend, ganttOutside, ganttSvg } from "./roadmap-gantt.mjs";
+import { GANTT_RANGES, GANTT_RANGE_WORDS, GANTT_TO_GOAL, GANTT_WEEKS_MAX, councilDrawnText, ganttLegend, ganttOutside, ganttSvg } from "./roadmap-gantt.mjs";
 
 /** The tab's own words, exported for the ledger and the tests. */
 export const ROADMAP_TAB_WORDS = Object.freeze({
@@ -153,8 +154,8 @@ function statesHtml(view, m) {
 }
 
 /**
- * This project's goal with its path worked out over every project that shares it, `{ goal, waits, short }`, or null where it has
- * none: `waits` the items of them all that wait for a person now (`forPersons`), `short` a reference as the project that holds it draws it.
+ * This project's goal with its path worked out over every project that shares it, `{ goal, waits, council, short }`, or null where it has
+ * none: `waits` the items of them all that wait for a person now (`forPersons`), `council` the ones with their council (`withItsCouncil`), `short` a reference as the project that holds it draws it.
  */
 export function goalOf(view) {
   const m = roadmapModel(view);
@@ -165,10 +166,11 @@ export function goalOf(view) {
   if (goal === null) return null;
   // Each project's own model, whole whatever repository the page is filtered to: whom its items wait for, and their short names.
   const models = goal.projects.filter((id) => reads.has(id)).map((id) => roadmapModel({ query: { id }, role: view?.role, readOnly: true, now: view?.now, data: { snapshot: view?.data?.snapshot ?? null, roadmap: reads.get(id), now: view?.data?.now, residentItems: view?.data?.residentItems ?? null } }));
-  const persons = forPersons(view);
-  const waits = new Set(models.flatMap((of) => ["now", "next", "later"].flatMap((lane) => of.lanes[lane].filter((i) => persons(i.status)).map((i) => i.ref))));
+  const refsWhere = (is) => new Set(models.flatMap((of) => ["now", "next", "later"].flatMap((lane) => of.lanes[lane].filter((i) => is(i.status)).map((i) => i.ref))));
+  const waits = refsWhere(forPersons);
+  const council = refsWhere(withItsCouncil);
   const short = (ref) => [m, ...models].map((of) => of.short(ref)).find((s) => s !== ref) ?? ref;
-  return { goal, waits, short };
+  return { goal, waits, council, short };
 }
 
 /**
@@ -188,7 +190,7 @@ export function roadmapGoal(view) {
   // Its heading as the card's, "Goal: the billing launch, 15 Jan"; its name is a person's words, which a viewer's page leaves out.
   const title = own === null ? W.goalTitle : `${W.goalTitle}${m.operator && own.goal.name !== null ? `: ${own.goal.name}` : ""}, ${goalDays(own.goal, m.now)}`;
   const shared = own === null || own.goal.projects.length < 2 ? null : note(`Shared with ${own.goal.projects.filter((id) => id !== m.id).join(", ")}: one goal, by its name.`);
-  const lines = own === null ? note(m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, operator: m.operator, parts: ROADMAP_PARTS })}${shared}`;
+  const lines = own === null ? note(m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, council: own.council, operator: m.operator, parts: ROADMAP_PARTS })}${shared}`;
   const form = m.act ? fold(own === null ? GOAL_DATE_WORDS.set : GOAL_DATE_WORDS.change, "its name and its day", projectGoalForm({ id: m.id, goal: m.project.goal ?? null, prefix: "wrm" }), { attrs: html` id="${GOAL_FORM_ID}"` }) : null;
   // How far it is: what closed in the last 14 days against that and what is open on Now, Next and Later, under the filter.
   const open = ["now", "next", "later"].reduce((a, lane) => a + m.lanes[lane].filter((i) => !i.closed).length, 0);
@@ -213,10 +215,12 @@ export function workOf(m) {
 
 /**
  * An item's lane badge, as the card draws it: its task's lane where pi-dispatch works on it (In line, Working, Needs you, In
- * review, Ready to merge, Done), else what the snapshot says holds it, else Blocked or Not started.
+ * review, Ready to merge, Done), else what the snapshot says holds it, else Blocked or Not started. A task its council has stands in
+ * the Needs you lane and is no person's yet, so it is called what that lane calls it, With the council.
  */
 export function laneBadge(item, work) {
   if (item.closed) return ui.badge("ok", HOME_LANES.done.name, { icon: "done" });
+  if (withItsCouncil(item.status) && (work?.lane ?? "you") === "you") return html`<span class="badge tone-idle">${ui.icon("fleet")}${COUNCIL_LANE_WORDS}</span>`;
   const lane = work?.lane ?? (item.status?.parked?.length > 0 ? "you" : item.status?.running?.length > 0 ? "work" : item.status?.held?.length > 0 ? "line" : item.pull ? "review" : null);
   if (lane !== null && Object.hasOwn(HOME_LANES, lane)) return html`<span class="${`badge tone-${HOME_LANES[lane].tone}`}">${ui.icon(HOME_LANES[lane].icon)}${HOME_LANES[lane].name}</span>`;
   return html`<span class="badge tone-idle">${ui.icon("clock")}${item.blockers.length > 0 ? "Blocked" : "Not started"}</span>`;
@@ -250,9 +254,10 @@ export function holdWords(m, item) {
     if (p.by === "wait") return `waits for ${waitWho(p, m.operator)} since ${dayText(p.since, m.now)}`;
     return p.todo === true ? "parked: waiting for a person to do it" : "parked: waiting for an answer";
   });
+  const council = withItsCouncil(st) ? [WITH_COUNCIL] : [];
   const held = st.held.slice(0, 1).map((h) => (Number.isFinite(h.until) ? html`held until ${exactTimeHtml(h.until)}` : "held: waiting for its condition"));
   const running = st.running.length > 0 ? [st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked"] : [];
-  return [...words, ...held, ...running];
+  return [...words, ...council, ...held, ...running];
 }
 
 /** pi-dispatch's facts of an item: what holds it, what it cost so far, its forecast, and what it waits on and holds up. */
@@ -276,10 +281,11 @@ function factsLine(m, item, work) {
 function answerLine(m, item) {
   const st = item.status;
   if (!st || !m.operator) return null;
-  const runs = [...st.parked, ...st.running].map((r) => r.jobId).filter((id) => typeof id === "string").slice(0, 2);
+  const runs = [...st.parked, ...(st.council ?? []), ...st.running].map((r) => r.jobId).filter((id) => typeof id === "string").slice(0, 2);
   const asked = st.parked.filter((p) => p.by === "resident").slice(0, 1);
   const bits = [
     st.parked.some((p) => p.by === "question" || p.by === "approval") ? html`<a class="link" href="${hrefOf("parked", {})}">Answer it in Needs you</a>` : null,
+    withItsCouncil(st) ? itsCouncilLink() : null,
     ...runs.map((id) => html`<a class="link code" href="${hrefOf("run", { id })}">${id}</a>`),
     ...asked.map((p) => html`<a class="link" href="${residentQuestionHref(p.resident, p.questionId)}">Read ${p.resident}'s question</a>`),
   ].filter(Boolean);
@@ -448,9 +454,9 @@ export function roadmapPlanTab(view) {
 // ---- the timeline -------------------------------------------------------------------------------------------------------------
 
 const isoDay =(ms) => new Date(ms).toISOString().slice(0, 10);
-const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
+const STATUS_WORDS = Object.freeze({ parked: "parked", council: WITH_COUNCIL, held: "held", running: "being worked" });
 const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
-const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (waiting since)` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
+const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (${r.status === "council" ? "asked" : "waiting since"})` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
 const DONE_FROM_WORDS = Object.freeze({ lane: "entered the roadmap", created: "opened", closed: "" });
 
 /**
@@ -484,10 +490,11 @@ export function roadmapTimelineTab(view) {
     empty: W.timelineEmpty,
   });
   const estimated = rows.filter((r) => r.estimated && !r.waiting).length;
-  const waiting = rows.filter((r) => r.waiting).length;
+  const waiting = rows.filter((r) => r.waiting && r.status !== "council").length;
   const notes = [
     estimated > 0 ? `${estimated} item${estimated === 1 ? " has" : "s have"} no forecast yet: ${estimated === 1 ? "it is" : "they are"} drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in the roadmap's order, ${Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : 2} at a time, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
     waiting > 0 ? `${waiting} item${waiting === 1 ? " waits" : "s wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
+    councilDrawnText(rows.filter((r) => r.waiting && r.status === "council").length),
     m.facts?.doneCut === true ? `The forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier in the window may be missing.` : null,
     doneUnreadOf(m.facts) > 0 ? `The closed lists of ${doneUnreadOf(m.facts)} repositor${doneUnreadOf(m.facts) === 1 ? "y" : "ies"} did not answer at the last read, so what ${doneUnreadOf(m.facts) === 1 ? "it" : "they"} closed is not shown.` : null,
     outsideWords(out, range, m.now),
@@ -622,6 +629,9 @@ function parkedRows(m) {
   return rows;
 }
 
+/** The items with their council, under what waits for a person and in no count of it: they are not finished, and nobody has to decide them yet. */
+const councilRows = (m) => ["now", "next", "later"].flatMap((lane) => m.lanes[lane].filter((item) => withItsCouncil(item.status)).map((item) => nextRow("fleet", `${m.short(item.ref)} is ${WITH_COUNCIL}`, html`${NOT_YET} ${itsCouncilLink()}`)));
+
 /**
  * `p-wrm-waiting`: what waits for you on this roadmap: the items a run or a resident parks, and the flow's waits for you; then an
  * advise-mode proposal to apply whole, or a keep-mode update's requests one by one, each with what the project's council made of it.
@@ -650,10 +660,12 @@ export function roadmapWaitingTab(view) {
   rows.push(...requests.map((r, n) => requestHtml(m, r, n)));
   const unreached = requests.length > 0 && m.councils?.unreachable ? note("What the project's council made of them could not be read.") : null;
   const decisions = decisionsOpenOf(view, m.id);
-  if (rows.length === 0) return card({ title: W.waitingTitle, body: note(decisions > 0 ? `No change to this roadmap waits for you. ${decisions === 1 ? "One decision does" : `${decisions} decisions do`}, under Decisions.` : W.waitingNone) });
+  const council = councilRows(m);
+  const later = council.length === 0 ? null : html`<ul class="wf-next">${council}</ul>`;
+  if (rows.length === 0) return card({ title: W.waitingTitle, body: html`${note(decisions > 0 ? `No change to this roadmap waits for you. ${decisions === 1 ? "One decision does" : `${decisions} decisions do`}, under Decisions.` : W.waitingNone)}${later}` });
   const at = parked.length + (p?.roadmap ? 1 : 0) + (typeof p?.goalsProposal === "string" && p?.roadmap ? 1 : 0);
   const list = flag === null ? rows : [...rows.slice(0, at), flag, ...rows.slice(at)];
-  return card({ title: W.waitingTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${list}</ul>${unreached}${p ? note(W.waitingFoot) : null}` });
+  return card({ title: W.waitingTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${list}</ul>${later}${unreached}${p ? note(W.waitingFoot) : null}` });
 }
 
 // ---- what changed --------------------------------------------------------------------------------------------------------------

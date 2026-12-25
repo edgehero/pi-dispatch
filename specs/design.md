@@ -27569,7 +27569,9 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   all, the rest in its table. Rejected: keeping the library for every project's timeline (its seed, its script and its
   stylesheet were the old layout's, and its marks were not the card's); scheduling estimates across projects so that an item
   never starts before another project's item it waits on ends (a project's own tab would then draw dates its own roadmap does
-  not give, and the two pictures of one item would disagree); and a separate read of what an item holds up (it follows the
+  not give, and the two pictures of one item would disagree); telling a request its council has from a person's on each page (AMENDED
+  2026-12-25, #1363: `itemStatuses` splits it off once, since the pages that filtered it themselves agreed and the timeline, which
+  did not, said that a person had to decide it); and a separate read of what an item holds up (it follows the
   arrows the page already draws, down every one, so the list and the picture cannot disagree). Since the roadmap pages'
   last part (AMENDED 2026-12-21, #1363) the library's bundle holds the run timeline alone: the roadmap chart's mount, the
   timeline-arrows add-on it drew its arrows with (the bullet of 2026-12-08 above) and the chart's stylesheet
@@ -29132,3 +29134,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`DES-CONSUMER-LIVENESS` AMENDED**: the connect that was broken off no longer ends a client, the sandbox-control consumer is replaced, a fatal end waits up to one hour for running jobs unless their locks are lost, and the log names the connection. **UNCHANGED, checked**: `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` (what the mark stores and its 15 minutes stand; who it speaks to changed, and a job that cleared is ended by no other's hold, `REQ-WAIT-FOR`), `DES-AWAIT-INPUT-ENDS-THE-JOB` (the `parked` mark still decides whether there is a conversation to go on with) and `DES-QUESTION-RECORD-IS-THE-TRUTH` (the pickup reads the record and writes nothing). |
 | 2026-12-24 (#1611, the file mask) | **`DES-FOLDER-TASK` AMENDED**, NEW bullet "The file mask is read once": where, why, and who is handed it. |
 | 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
+| 2026-12-25 (#1363, an item with its council) | **`DES-ROADMAPS` AMENDED**, one sentence in "Every roadmap's timeline is the server's": the state is split off where an item's status is made, not on each page. |
