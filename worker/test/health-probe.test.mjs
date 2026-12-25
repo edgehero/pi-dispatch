@@ -15,7 +15,10 @@ const script = (dir, name, body) => {
 	return path;
 };
 const at = { project: "web", target: "coverage" };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// A process that has ended and that nobody waited for still answers signal 0: it is gone all the same. Who waits for an orphan is
+// the machine's first process, which in a container may never do it.
+const ended = (pid) => { try { return /^\d+ \(.*\) [ZX] /s.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
+const alive = (pid) => { try { process.kill(pid, 0); return !ended(pid); } catch { return false; } };
 
 test("PI_HEALTH_PROBES: names and absolute paths, refused by place or name and never by path", () => {
 	assert.deepEqual({ ...parseHealthProbes(" coverage:/a/b , size:/c/d:e ,") }, { coverage: "/a/b", size: "/c/d:e" });
