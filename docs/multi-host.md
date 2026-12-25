@@ -209,7 +209,8 @@ receiver and the console.
 A host has to be *beating* to attract routed work, not merely unexpired. The ninety second TTL answers
 "has this host definitely gone" and is deliberately six missed beats so a blip cannot evict a working host
 from the panel. Routing needs the opposite: a job sent to a stopped host's queue waits there for it to come
-back, so a host stops attracting work after three missed beats, long before its row expires.
+back, so a host stops attracting work after three missed beats, long before its row expires. The machine's page says it
+in one sentence, under **Who takes its jobs**.
 
 **Why routing at enqueue rather than a check at pickup.** The obvious alternative is to let any host take
 the job and put it back if it cannot serve it. That does not work here. BullMQ promotes a delayed job on

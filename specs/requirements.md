@@ -5172,8 +5172,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     - Every view draws explicit empty, unreadable and invalid-input states, labels unknown money with the unknown
       word and icon, and uses escaped hidden chart tooltip/node lists without inline script/style. The six card
       ledgers, page/panel goldens, real browser CSP/width checks and interaction tests hold the design and behavior.
-  - (f) **Fleet** (`/fleet`, #748; AMENDED 2026-12-24, #1361: four views at their own addresses, the WorkFleet, WorkJobs,
-    WorkLocks and WorkVenues cards). A link to a panel of the one page Fleet was opens the view that has its part now.
+  - (f) **Fleet** (`/fleet`, #748; AMENDED 2026-12-24, #1361 and #1416: five views at their own addresses, the WorkFleet, WorkJobs,
+    WorkLocks, WorkNetwork and WorkVenues cards). A link to a panel of the one page Fleet was opens the view that has its part now.
     - **Machines** (`/fleet`): viewer-readable and live. One card a machine, and on it one leading problem with its one action,
       the others named under it: a consumer that stopped, a late beat, its disk guard's hold, a failing doctor check, an older
       release, older settings, its own queue's pause, a slot a cancelled job holds, no name of its own, a doctor result that is
@@ -5210,7 +5210,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
       did not read for another cause is said as that, never as an engine without an image. A volume or a part that was not measured is
       "not measured" and its disk is not split. A leftover is a job that ended whose container was not seen to stop, on Fleet, Jobs and
       here, and is never called cancelled, since no row says why it ended; one found before its worker started, or published as a
-      digest, is a leftover container. Every form of this page and of Machine settings shall send each field its action needs
+      digest, is a leftover container. Under Who takes its jobs, a machine that has missed three heartbeats (`ROUTE_FRESH_MS`, the bound
+      from which no job is sent to it that another can run) or is gone shall say in one sentence who takes the jobs that any machine may
+      run and how many wait for it alone, and that nobody takes the shared ones only where the registry was read whole. Every form of this page and of Machine settings shall send each field its action needs
       (`admin/test/console-machine-forms.test.mjs`).
       Room shall count what paused sandboxes hold (#1567). The seven days use one-hour buckets, show no history separately, and are
       read on the first load only, never on a live tick. Doctor is drawn in full, its parts from `DOCTOR_SECTIONS`, with every stale,
@@ -17164,3 +17166,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1361, the pages that change the fleet, after a second review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): how the password of Valkey is written on a new machine. **UNCHANGED, checked**: the page of an old name gives the name its machine has, now also after another rename. |
 | 2026-12-25 (#1361, sentences that waited for something that is there) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the slack and the path to a goal wait for #1363 (outcomes are kept since #1308), pi suggests waits for #1314 and #1268 (advice about a model stands on Spend > Models, #1313), and a machine's Services draws the metrics timer in every case where its console has the command. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a job may ask, a person alone opens, and whose list it is. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_EGRESS`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Network from its card, and its parts on four other pages. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a host a question names. |
+| 2026-12-25 (#1361, a machine that has missed three heartbeats) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Fleet has five views, Network among them, and a machine that is late or gone says who takes the shared jobs and what waits for it alone. |

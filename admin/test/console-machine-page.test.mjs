@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { ROUTE_FRESH_MS } from "@edgehero/pi-dispatch/capabilities";
 import { liveJobsOf, parseLiveJobs } from "@edgehero/pi-dispatch/live-jobs";
 import { DOCTOR_SECTIONS } from "@edgehero/pi-dispatch/doctor-results";
 import { NOW } from "../../launch/fixture-deployment.mjs";
@@ -198,6 +199,23 @@ test("Jobs: a list that could not be read whole says what is missing, and is nev
   const jobs = async (more) => card(await drawFleetPage("host", { snap: one(calm, more) }), "p-who-jobs").text;
   assert.match(await jobs({ active: [], waiting: { rows: [], byBucket: {}, byQueue: [], scheduled: [] } }), /No job runs here, and none waits for this machine\./);
   assert.match(await jobs({ active: [], activeUnreachable: true, waiting: { unreachable: true } }), /None was read\..*Waiting jobs could not be read\./);
+});
+
+test("three missed heartbeats: who takes the shared jobs and what waits for this machine alone is said, and at a beat less nothing is", async () => {
+  const line = async (hostBudgets, counts = { waiting: 1, delayed: 1 }, more = {}) => card(await drawFleetPage("host", { snap: fleetSnapshot({ hostBudgets, queueCounts: [{ queue: "pi-jobs@build3", counts, paused: false }], ...more }), ...(hostBudgets.some((h) => h.name === "build3") ? {} : { history: [{ jobId: "gh-last", host: "build3", endedAt: new Date(NOW - HOUR).toISOString(), outcome: "completed" }] }) }), "p-who-jobs").text;
+  const late = (age, name = "build3") => machineRow({ name, staleMs: age, ttlAgeMs: age });
+  const mini1 = late(5000, "mini1");
+  // The receiver's own bound: a machine attracts routed work up to it, so the sentence starts right past it.
+  assert.doesNotMatch(await line([late(ROUTE_FRESH_MS), mini1]), /Until it is back/);
+  assert.match(await line([late(ROUTE_FRESH_MS + 1), mini1]), /Who takes its jobs ?It has missed three heartbeats\. Until it is back, another machine takes the jobs that any may run, and those for build3 alone wait in its line\. 2 wait there now\./);
+  assert.match(await line([late(3 * MIN), mini1], { waiting: 1 }), /1 waits there now\./);
+  assert.doesNotMatch(await line([late(3 * MIN), mini1], { waiting: 0 }), /there now/);
+  // One machine, and a fleet whose others are late too: nobody takes the shared jobs. A registry read in part cannot say so.
+  for (const others of [[], [late(3 * MIN, "mini1")]]) assert.match(await line([late(3 * MIN), ...others]), /no other machine is there to take the jobs that any may run, and those for build3 alone wait in its line too\./);
+  const inPart = await line([late(3 * MIN)], undefined, { queue: { counts: {}, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true } });
+  assert.match(inPart, /Until it is back, whether another machine takes the jobs that any may run is not known, and those for build3 alone wait in its line\. 2 wait there now\./);
+  // Its row is gone: silent for good, the same sentence.
+  assert.match(await line([mini1]), /It is gone\. Until it is back, another machine takes/);
 });
 
 test("a job in line for this machine offers what would start it, and no link to the page it stands on", async () => {

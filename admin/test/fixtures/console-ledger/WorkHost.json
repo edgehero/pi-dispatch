@@ -1,7 +1,7 @@
 {
   "card": "WorkHost",
   "pr": 1361,
-  "words": "1d57aa5db41aabf928e86d1cb8c69c8f24055a79c153987b8b26d82a1ce7b8ae",
+  "words": "cce796e8f1bac732b448507450a27c276b07d2e604f55b49edae4b967b019895",
   "elements": [
     {
       "el": "p-who-now",
@@ -1113,6 +1113,20 @@
       ],
       "shows": [
         "60 in line"
+      ]
+    },
+    {
+      "el": "After three missed heartbeats a sentence there says who takes the shared jobs and what waits for this machine alone.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-stale.operator"
+      ],
+      "shows": [
+        "It has missed three heartbeats. Until it is back",
+        "alone wait in its line"
       ]
     },
     {

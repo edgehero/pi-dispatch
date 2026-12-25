@@ -9,6 +9,7 @@
  * fold a card. A VIEWER reads the same page without a button, an address, a path, a description or the words of doctor's checks.
  */
 import { jobContainerName, sandboxNameOf } from "@edgehero/pi-dispatch/container-names";
+import { ROUTE_FRESH_MS } from "@edgehero/pi-dispatch/capabilities";
 import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { DOCTOR_SECTIONS } from "@edgehero/pi-dispatch/doctor-results";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
@@ -204,6 +205,29 @@ function takers(view, h) {
   return html`${table}${list(h.consumerHealth?.rows).some((c) => c.role === "sandbox" && ["failed", "stalled"].includes(c.verdict)) ? note("The one that prepares sandboxes has stopped, so a new sandbox is not made here.") : null}`;
 }
 
+/** The jobs in a machine's own line, waiting or due later, or null where its counts were not read. */
+const lineOf = (s, name) => {
+  const counts = list(s.queueCounts).find((q) => q.queue === hostQueueName(name))?.counts ?? null;
+  return counts === null ? null : ["waiting", "paused", "delayed", "prioritized"].reduce((n, k) => n + (Number(counts[k]) || 0), 0);
+};
+/**
+ * What becomes of its jobs while a machine is late or gone, in one sentence, or null while it beats. Late here is the receiver's own
+ * bound (`ROUTE_FRESH_MS`, three missed beats), from which no job is sent to it that another can run; the page's word Late comes at a
+ * minute. Where the registry was read whole and no other machine beats, nothing takes the shared jobs either.
+ */
+export function silentText(s, name, h) {
+  const age = h === null ? null : beatAgeOf(h);
+  if (h !== null && (h.notRead === true || age === null || age <= ROUTE_FRESH_MS)) return null;
+  const others = list(s.hostBudgets).filter((o) => o.name !== name && beatAgeOf(o) !== null && beatAgeOf(o) <= ROUTE_FRESH_MS).length;
+  const own = lineOf(s, name);
+  const now = own === null || own === 0 ? "" : ` ${own} ${own === 1 ? "waits" : "wait"} there now.`;
+  const theirs = `those for ${name} alone wait in its line`;
+  const said = others > 0 ? `another machine takes the jobs that any may run, and ${theirs}`
+    : hostsUnread(s) || registryReadInPart(s) ? `whether another machine takes the jobs that any may run is not known, and ${theirs}`
+      : `no other machine is there to take the jobs that any may run, and ${theirs} too`;
+  return `${h === null ? "It is gone" : "It has missed three heartbeats"}. Until it is back, ${said}.${now}`;
+}
+
 export function hostJobs(view) {
   const name = nameOf(view);
   const title = `Jobs on ${name}`;
@@ -247,9 +271,11 @@ export function hostJobs(view) {
     !readWaits ? "the line was not read" : waiting.length > 0 ? `${floor === null ? "" : "at least "}${waiting.length} in line` : null,
   ].filter((x) => x !== null);
   const unnamed = leftovers.filter((j) => orphanContainer(j) === null).length;
+  const gone = h === null && noRow(view).kind === "gone";
+  const silent = h !== null || gone ? silentText(s, name, h) : null;
   return wfCard({
     title, sub: rows.length === 0 && gap === null && readWaits && floor === null ? null : parts.join(", "),
-    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close wt--at" }) : note(gap !== null || !readWaits ? "None was read." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wj-held">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${h === null ? null : html`<h3 class="wf-h3">Who takes its jobs</h3>${takers(view, h)}${note(h.notRead === true || beatAgeOf(h) === null ? `Its last heartbeat was not read this time. ${proves(h)}` : `Last heartbeat ${ageText(beatAgeOf(h))} ago; one is late past 1 minute. ${proves(h)}`)}`}`,
+    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close wt--at" }) : note(gap !== null || !readWaits ? "None was read." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wj-held">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${h === null ? (gone ? html`<h3 class="wf-h3">Who takes its jobs</h3>${note(silent)}` : null) : html`<h3 class="wf-h3">Who takes its jobs</h3>${silent === null ? null : note(silent)}${takers(view, h)}${note(h.notRead === true || beatAgeOf(h) === null ? `Its last heartbeat was not read this time. ${proves(h)}` : `Last heartbeat ${ageText(beatAgeOf(h))} ago; one is late past 1 minute. ${proves(h)}`)}`}`,
   });
 }
 

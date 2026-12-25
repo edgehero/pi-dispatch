@@ -1015,7 +1015,7 @@ opens the page it pointed at.
 
 ### Fleet, host and venue detail
 
-Fleet has four views, each at its own address: Machines, Jobs, Locks and Venues. A link to a panel of the one page Fleet was
+Fleet has five views, each at its own address: Machines, Jobs, Locks, Network and Venues. A link to a panel of the one page Fleet was
 opens the view that has it now.
 
 #### Machines
@@ -1087,7 +1087,8 @@ doctor** and **Pause its own queue** stand beside its name.
   cancelled. A leftover container has **Remove**, and the list **Remove all leftovers**, asked of the machine's own worker ([Host
   operations](#host-operations)); the runtime's command is folded below. A published digest or a missing venue names no
   container, so only Remove all reaches it, never a guessed container name. Under them stand its queues, each with its worker's
-  last look and last job: a heartbeat alone does not prove a queue is served.
+  last look and last job: a heartbeat alone does not prove a queue is served. Once the machine has missed three heartbeats (45
+  seconds), or is gone, a sentence there says who takes the jobs that any machine may run and how many wait for this machine alone.
 - **Disk**: what is free of what, and what takes it: what pi-dispatch may remove, what it keeps and why, and other files on the
   machine. **Free space now** cleans up at once; its preview names the job images that go and those that stay, how many
   kept sandboxes go, and how much build cache may go. It gives no size for an image. A machine that takes no new job says why and
