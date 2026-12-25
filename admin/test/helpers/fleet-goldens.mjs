@@ -1,4 +1,5 @@
 /** #748: exceptional Fleet, host and venue states, rendered by the production page table. */
+import { ownProbes } from "../../src/health-view.mjs";
 import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
 import { DEFER_BUCKETS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
@@ -60,11 +61,16 @@ export const FLEET_CARD_SNAPSHOT = (over = {}) => snapshot({ waiting: waiting([w
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null } = {}) {
+/** Issue #1316: build3 is this console's machine here, and its row advertises two probes: one it declares, one its worker has from before. */
+const PROBED = () => snapshot({ doctorSelf: "build3", hostBudgets: [host({ caps: ["b:local", "h:error-rate", "h:old-count"], capsSeen: true })] });
+/** Its settings file as an operator reads it: the probe its worker has, and one added since it started. */
+const PROBES = Object.freeze({ state: "read", probes: [{ name: "error-rate", path: "/srv/pi/probes/error-rate.sh" }, { name: "coverage", path: "/srv/pi/probes/coverage.sh" }] });
+
+async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null, probes = null, granted = true } = {}) {
   role = readerOf(page, role);
   const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks", "upgrade"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(probes === null ? {} : { healthProbes: () => ({ host: "build3", ...probes }) }), ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted || (probes !== null && granted), ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${q ?? name}`);
   return String(result.html);
@@ -212,6 +218,14 @@ const states = {
   "fleet-upgrade-no-requests.operator": () => draw("fleet", { consoleVersion: "5.7.0", snap: snapshot({ hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, hostRequests: null })) }) }),
   "host-upgrade.operator": () => draw("host", { consoleVersion: "5.7.0" }),
   "host-upgrade-asked.operator": () => draw("host", { consoleVersion: "5.7.0", asks: [{ host: "build3", op: "upgrade", at: NOW - 90_000, startedAt: NOW - 5 * HOUR, to: "5.7.0" }] }),
+  // Issue #1316: the machine's health probes, on this console's own machine and on another, and a value its worker refuses.
+  "host-probes.operator": () => draw("host", { snap: PROBED(), probes: PROBES }),
+  "host-probes.viewer": () => draw("host", { snap: PROBED(), probes: PROBES, role: "viewer" }),
+  "host-probes-read-only.operator": () => draw("host", { snap: PROBED(), probes: PROBES, readOnly: true }),
+  "host-probes-no-grant.operator": () => draw("host", { snap: PROBED(), probes: PROBES, granted: false }),
+  "host-probes-elsewhere.operator": () => draw("host", { snap: { ...PROBED(), doctorSelf: "mini9" } }),
+  "host-probes-unread.operator": () => draw("host", { snap: PROBED() }),
+  "host-probes-refused.operator": () => draw("host", { snap: PROBED(), probes: ownProbes({ PI_HEALTH_PROBES: "error-rate:probes/error-rate.sh" }) }),
   "host-fresh.operator": () => draw("host"),
   // Issue #1321: the labels it holds, its venues in their own row, and what a person wrote about it, escaped.
   "host-labels.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ caps: ["b:local", "b:podman", "l:arch:arm64", "l:gpu", "s:prod"], capsSeen: true })], hostDescriptions: { build3: "Mac mini in the hall, <b>not</b> on the UPS" } }) }),

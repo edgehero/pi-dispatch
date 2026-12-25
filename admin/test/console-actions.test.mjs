@@ -31,6 +31,9 @@ import { CONSOLE_STOPPING, makeWritesInFlight, STOPPED_UNCONFIRMED } from "../sr
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "../src/console/page-deadline.mjs";
 import { makeConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
+import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
+import { makeProjectViewsService } from "../src/project-views.mjs";
+import { VIEW_FORM_FIELDS } from "../src/console/project-view-form.mjs";
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -73,7 +76,7 @@ import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
-import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
+import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal, residentWidenings } from "../src/resident-plans.mjs";
 import { STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
 import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
@@ -81,6 +84,7 @@ import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, watchFormValues } from "../src/watch-learn-forms.mjs";
+import { HEALTH_FORM_FIELDS } from "../src/health-forms.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
@@ -95,6 +99,8 @@ import { makeFolderApply, serveFolderChanges } from "@edgehero/pi-dispatch/folde
 import { heldOpen, makeFolderTaskService, misfitWay } from "../src/folder-task-view.mjs";
 import { lookAtFolder, makeFolderLook } from "../../worker/src/folder-look.mjs";
 import { keepAsked } from "../src/console/project-keep.mjs";
+import { projectEntries, projectSettledOf } from "@edgehero/pi-dispatch/settled";
+import { makeKnowledgeService } from "../src/knowledge-data.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
@@ -439,14 +445,16 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
+    // Issue #1317: what a person does with a project's knowledge.
+    "knowledge-adopt": "knowledge-adopt", "knowledge-dismiss": "knowledge-dismiss", "knowledge-reconfirm": "knowledge-reconfirm",
     "model-role-edit": "model-role-edit",
     "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
     "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
-    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set",
+    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set", "health-set": "health-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -462,6 +470,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
+    // Issue #1328: a project's own views.
+    "project-view-set": "project-view-set", "project-view-delete": "project-view-delete", "project-view-default": "project-view-default", "project-view-propose": "project-view-propose", "project-view-adopt": "project-view-adopt", "project-view-dismiss": "project-view-dismiss", "project-view-repository": "project-view-repository",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -547,7 +557,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
 test("every action has frozen fields, a danger flag never beside paid, and its undo, inverse and confirm label", () => {
   const pause = ["scope", "from", "to", "tz", "days", "dateFrom", "dateTo"];
   const FIELDS = {
-    "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "runId"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
+    "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "kept", "about"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
@@ -559,7 +569,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
-    "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
+    "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
@@ -587,15 +597,16 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
-    "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
-    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
-    "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
+    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
+    "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
+    "project-view-set": ["project", "spec", "digest", ...VIEW_FORM_FIELDS], "project-view-delete": ["project", "view", "digest"], "project-view-default": ["project", "view"], "project-view-propose": ["project", "spec"], "project-view-adopt": ["project", "proposal", "digest", "as", "replace"], "project-view-dismiss": ["project", "proposal"], "project-view-repository": ["project", "repository"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -627,9 +638,13 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
+  // Issue #1363: a project's goal, its name and date, a person's.
+  // Issue #1316: a health target as a form, a person's.
+  // Issue #1328: a project's own views: made, deleted, opened with, proposed, adopted, dismissed, and the repository they come from too.
+  // Issue #1317: a note a run proposed adopted or dismissed, and an answer agreed to again.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 234 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 246 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -641,7 +656,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -730,10 +745,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
     // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
-    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "watch-set", "dispatcher-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
+    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "watch-set", "dispatcher-set", "health-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
+    ["project-goal", { plan: { project: "web", before: null, after: { name: "Launch", date: "2027-01-15" } } }, twice("Clear web's goal again"), { action: "project-goal", body: { project: "web", clear: true } }, "Set the goal", "Set web's goal"],
+    ["project-goal", { plan: { project: "web", before: { name: "Launch", date: "2027-01-15" }, after: null } }, twice("Set web's goal back to what it was"), { action: "project-goal", body: { project: "web", name: "Launch", date: "2027-01-15" } }, "Clear the goal", "web has no goal now"],
     ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
     ["task-end", { plan: { ref: "web#538", choice: "last", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "One last round for up to $2.00", "Its last round was asked for on web#538; the next look at its pull request sends it"],
     ["task-end", { plan: { ref: "web#538", choice: "close" } }, twice("Open both again on the forge. pi goes on with the issue once its label or a comment asks for a run."), null, "Close this task", "web#538 closes at the next look"],
@@ -751,13 +768,37 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1254: a person's changes to a roadmap.
     // Issue #1294: each item back in its lane and at its place; one that came from no lane off the lanes again; several
     // (from several lanes) back as places.
-    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Moved github:acme/api#12 to Now"],
-    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null } }, "Move", "Moved github:acme/api#12 to Later"],
-    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Took github:acme/api#12 off the roadmap's lanes"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2, back: true } }, "Move", "Moved github:acme/api#12 to Now"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null, back: true } }, "Move", "Moved github:acme/api#12 to Later"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2, back: true } }, "Move", "Took github:acme/api#12 off the roadmap's lanes"],
     ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 4, to: "next", toAt: 1 }, { ref: "github:acme/api#9", from: null, fromAt: null, to: "next", toAt: 2 }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "later", position: 4 }, { ref: "github:acme/api#9", lane: null }] } }, "Move", "Moved 2 items to Next"],
     ["roadmap-move", { payload: { project: "api", back: true, changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 1, to: "later", toAt: 4 }, { ref: "github:acme/api#9", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "next", position: 1 }, { ref: "github:acme/api#9", lane: "next", position: 2 }] } }, "Move", "Put 2 items back where they were"],
     ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
     ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
+    // Issue #1328: a project's own views. The digest an Undo sends is the one the view has after the change.
+    ...(() => {
+      const spec = { id: "lag", layout: "counts", source: "work" };
+      const was = { ...spec, limit: 5 };
+      const made = { project: "web", spec, before: null };
+      const gone = { action: "project-view-delete", body: { project: "web", view: "lag", digest: projectViewDigest(spec) } };
+      const back = { action: "project-view-set", body: { project: "web", spec: was, digest: projectViewDigest(spec) } };
+      return [
+        ["project-view-set", { payload: made }, twice("Delete the view lag again"), gone, "Make the view", "Made the view lag"],
+        ["project-view-set", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was"), back, "Change the view", "Changed the view lag"],
+        ["project-view-delete", { payload: { project: "web", view: "lag", before: spec, wasDefault: true } }, twice("Make the view lag again, as yours; the project opens with the work board until you choose it again"), { action: "project-view-set", body: { project: "web", spec, digest: "" } }, "Delete the view lag", "Deleted the view lag"],
+        ["project-view-delete", { payload: { project: "web", view: "lag", before: null, wasDefault: false } }, twice("No undo: this release cannot read the view, so it cannot be made again"), null, "Delete the view lag", "Deleted the view lag"],
+        ["project-view-default", { payload: { project: "web", view: "lag", was: null } }, twice("Open web with work-board again"), { action: "project-view-default", body: { project: "web", view: "work-board" } }, "Open with this view", "web opens with the view lag"],
+        ["project-view-propose", { payload: { project: "web", spec } }, twice("A person dismisses the proposal on the project's page"), null, "Propose the view", "Proposed the view lag for web"],
+        ["project-view-adopt", { payload: made }, twice("Delete the view lag"), gone, "Adopt the view", "Adopted the view lag"],
+        ["project-view-adopt", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was, as yours"), back, "Replace the view lag", "Adopted the view lag"],
+        // Over one this release cannot read there is nothing to put back, and an Undo that deleted the new one would leave neither.
+        ["project-view-set", { payload: { ...made, expect: "a".repeat(16) } }, twice("No undo: this release cannot read the view it replaces, so that one cannot be made again"), null, "Change the view", "Changed the view lag"],
+        ["project-view-adopt", { payload: { ...made, replace: "a".repeat(16) } }, twice("No undo: this release cannot read the view it replaces, so that one cannot be made again"), null, "Replace the view lag", "Adopted the view lag"],
+        ["project-view-dismiss", { payload: { project: "web", view: "lag" } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view lag"],
+        ["project-view-dismiss", { payload: { project: "web", view: null } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view"],
+        ["project-view-repository", { payload: { project: "web", repository: "github:acme/web", was: null } }, twice("Take them from no repository again"), { action: "project-view-repository", body: { project: "web", repository: "" } }, "Save the choice", "web takes views from github:acme/web too"],
+      ];
+    })(),
     // Central lists: a declaration's add, change and delete, a person's; a list's moves and pins as a project's roadmap's.
     ["list-add", { payload: { list: { id: "launch", name: "Launch", projects: ["web", "api"] } } }, twice("Delete the list launch again"), { action: "list-delete", body: { id: "launch" } }, "Declare the list", "Declared the list Launch (launch)"],
     ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Go", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 2 } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 2, projectEdits: true } }, "Change the list", "Changed the list Go (launch)"],
@@ -771,11 +812,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["list-pin", { payload: { list: "launch", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "list-unpin", body: { list: "launch", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now on list launch"],
     ["list-unpin", { payload: { list: "launch", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "list-pin", body: { list: "launch", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12 on list launch"],
     ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
-    ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Apply the request", "Applied request 2"],
+    ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", back: true } }, "Apply the request", "Applied request 2"],
     ["roadmap-dismiss", { payload: { project: "api", request: null } }, twice("Nothing to put back: the roadmap did not change, and the next update may ask again"), null, "Keep as is", "Dropped the proposal; the roadmap is as it was"],
     // Issue #1294: an add the last read holds undoes as its move does; an ask, and a make, offer Undo on their line once placed.
-    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "next", toAt: 1 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null } }, "Add", "Added github:acme/api#12 to Next"],
-    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 2, to: "next", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Later, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "later", position: 2 } }, "Add", "Moved github:acme/api#12 to Next"],
+    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "next", toAt: 1 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null, back: true } }, "Add", "Added github:acme/api#12 to Next"],
+    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 2, to: "next", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Later, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "later", position: 2, back: true } }, "Add", "Moved github:acme/api#12 to Next"],
     ["roadmap-add", { payload: { project: "api", mode: "ask", ask: { kind: "add", ref: "github:acme/api#40", member: "github:acme/api", lane: "now" } } }, twice("once the host has placed it, its line under the board offers Undo, which takes it off the lanes again"), null, "Add", "Asked the host that keeps api's roadmap to read github:acme/api#40 and add it to Now"],
     ["roadmap-make", { payload: { project: "api", ask: { kind: "make", member: "gitlab:grp/ui", title: "T", body: null, lane: "next", position: null } } }, twice("once it is made and placed, its line under the board offers Undo, which takes it off the lanes; the issue stays open on the forge, since nothing is deleted on a forge"), null, "Make the issue", "Asked the host that keeps api's roadmap to make an issue on gitlab:grp/ui and put it in Next"],
     ["roadmap-view", { payload: { project: "api", view: "timeline", was: "lanes" } }, twice("Open api's roadmap as the Lanes by default again"), { action: "roadmap-view", body: { project: "api", view: "lanes" } }, "Make it the default", "api's roadmap opens as the Timeline"],
@@ -793,6 +834,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["council-settings", { plan: { project: "api", before: null, after: COUNCIL_SAID, changes: [{ field: "mode" }], noStart: "No council starts yet" } }, twice("Turn api's council off again"), { action: "council-settings", body: { project: "api", mode: "off" } }, "Save the council", "api has a council"],
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
+    ["knowledge-adopt", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt the note", "Adopted the note"],
+    ["knowledge-dismiss", {}, twice("Add the answer yourself; a later run may propose it again after 30 days."), null, "Dismiss the note", "Dismissed the note"],
+    ["knowledge-reconfirm", { plan: { title: "Agree to this answer again?" } }, twice("Change the answer again on this page."), null, "Agree again", "Agreed to the answer again"],
+    ["knowledge-reconfirm", { plan: { title: "Change this answer?" } }, twice("Change the answer again on this page."), null, "Change the answer", "Changed the answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
     ["sandbox-prepare", { payload: { params: { host: "mini1" } } }, twice("The machine sweeps the prepared clone when its retention window ends. No shell starts until you open it."), null, "Prepare sandbox", "Requested sandbox preparation on mini1"],
     // Issue #1293: a host's operations; a restart cannot be taken back, and doctor changes nothing to put back.
@@ -1139,7 +1184,7 @@ function goldenForms() {
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...shared, key, ...boxes.filter((b) => b[1] === value).flatMap((b) => [...b[2].matchAll(/\sname="([^"]+)"/g)].map((n) => n[1]))] });
         continue;
       }
-      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
+      forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starter-upgrade|review|probe)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
       // or nothing for the row whose words are the answer.
       names: [...m[2].matchAll(/<(?:input|select|textarea|button)\b[^>]*\sname="([^"]+)"[^>]*>/g)].flatMap((n) => (/ type="radio"/.test(n[0]) ? (/ data-key="([^"]+)"/.exec(n[0])?.[1] ?? []) : [n[1]])) });
     }
@@ -1177,6 +1222,13 @@ test("every form a golden draws names a known action and sends only fields that 
         assert.equal(action, "trigger-run-set");
         for (const name of names) assert.ok(["index", "pageDigest", "on", "flow", "maxCostUsd"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
         for (const n of ["index", "pageDigest", "key", "value"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        continue;
+      }
+      // Issue #1316: one health probe, joined with the machine's others to PI_HEALTH_PROBES' one value.
+      if (structured === "probe") {
+        assert.equal(action, "host-env-set");
+        for (const name of names) assert.ok(["host", "key", "rest", "seen", "name", "path"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of ["host", "key", "value", "seen"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
@@ -4924,14 +4976,18 @@ test("a one-line change in a 3000-line file previews small and shows the change;
 
 // ---- the browser script ----------------------------------------------------------------------------------------------
 
-test("the script writes markup in exactly seven places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, and the transcript append into [data-transcript]", () => {
+test("the script writes markup in exactly eight places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, a view the Assistant proposed, and the transcript append into [data-transcript]", () => {
   // Issue #737: the preview's bar goes into the page's ONE confirm slot (the answer's `html`, and the skeleton it
   // restores), never into the form or its section; a panel swap stays behind data-panel; the transcript append as before.
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "place.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
   // Issue #1470: `part` is one the server marked for the question the tick names (a hash, checked), and takes the confirm's own steps.
   assert.match(CONSOLE_SCRIPT, /return \/\^\[a-f0-9\]\{64\}\$\/\.test\(String\(t\.body\.questionId\)\) \? document\.querySelectorAll\('\[data-todo-steps="' \+ t\.body\.questionId \+ '"\]'\) : \[\];/);
   assert.equal((CONSOLE_SCRIPT.match(/\bpart\.innerHTML/g) ?? []).length, 1);
+  // Issue #1328: `place` is an element the bundle marked for a proposed view, and takes the server's card (a string, checked).
+  assert.equal((CONSOLE_SCRIPT.match(/\bplace\.innerHTML/g) ?? []).length, 1);
+  assert.match(CONSOLE_SCRIPT, /if \(!place \|\| [^\n]*!place\.hasAttribute\("data-chat-view"\)[^\n]*\) return;/);
+  assert.match(CONSOLE_SCRIPT, /if \(!body \|\| typeof body\.html !== "string"\) return;\n\s+place\.innerHTML = body\.html;/);
   // Issue #643: `tbox` is bound once, to the page's [data-transcript] element, and the append writes the entry's
   // server-rendered html (a string, checked) at its end and nowhere else.
   assert.deepEqual(CONSOLE_SCRIPT.match(/\btbox\s*=(?!=)/g), ["tbox ="]);
@@ -7463,7 +7519,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   assert.equal(asked, 0, "refused before the refusal's record is read");
   // Every other configuration action changes a file alone, and takes it.
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 30);
+  // Issue #1363: and a project's goal.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 31);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -7748,13 +7805,19 @@ test("a run an agent starts by itself says so to its enqueue, and one a person c
 
 test("the local start and person-owned answer actions use the same HTTP ticket funnel", async () => {
   const { paths } = deployment();
-  let enqueues = 0, adopted = 0, dropped = 0;
+  let enqueues = 0, dropped = 0;
+  const known = [];
   const c = await start({ paths, a: {
     grantsEnv: { PI_DISPATCH_RUN_ROOTS: "/srv/repos", PI_DISPATCH_RUN_PER_HOUR: "3" },
     rm: { ...RM, checkDispatchRun: async () => ({}), enqueueDispatchRun: async () => { enqueues++; return { ok: true, jobId: "local-123" }; } },
     answerer: {
-      preview: async (name, params) => ({ plan: { target: params.runId ?? "standing", summary: [name === "standing-answer-add" ? "Adopt reviewed answer" : "Drop draft"], expect: { digest: "a".repeat(64) } } }),
-      apply: async name => { if (name === "standing-answer-add") adopted++; else dropped++; return { ok: true }; },
+      preview: async (name, params) => ({ plan: { target: params.runId ?? "standing", summary: ["Drop draft"], expect: { digest: "a".repeat(64) } } }),
+      apply: async () => { dropped++; return { ok: true }; },
+    },
+    // Issue #1317: the four acts of a person on what a project knows. Who acts is the session's own, never the body's.
+    knowledge: {
+      preview: async (name, params, { by }) => { known.push(["preview", name, by, Object.keys(params)]); return { plan: { target: "web", summary: ["Change what web knows"], beforeText: "a\n", afterText: "b\n", title: "Change", standingAnswers: [], note: { project: "web", id: "1" } } }; },
+      apply: async (name, entry) => { known.push(["apply", name, entry.payload.plan]); return { ok: true }; },
     },
   } });
   const agent = await c.cookieFor(AGENT_TOKEN);
@@ -7763,15 +7826,21 @@ test("the local start and person-owned answer actions use the same HTTP ticket f
   const queued = await c.confirm("run-enqueue", p.json().ticket, agent);
   assert.equal(queued.status, 200, queued.text); assert.equal(enqueues, 1);
   assert.deepEqual(queued.json().change.inverse, { action: "cancel-queued", body: { jobId: "local-123", queue: "pi-jobs" } });
-  for (const [name, body] of [["standing-answer-add", { title: "reviewed", text: ANSWER, projects: ["web"], repo: "github:acme/web" }], ["answer-draft-drop", { runId: "gh-source", draftRunId: "gh-draft", digest: "b".repeat(64) }]]) {
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of [["standing-answer-add", { title: "reviewed", text: ANSWER, projects: ["web"], repo: "github:acme/web" }], ["knowledge-adopt", { project: "web", id: "1" }], ["knowledge-dismiss", { project: "web", id: "1" }], ["knowledge-reconfirm", { id: "a", seen: "b", title: "" }], ["answer-draft-drop", { runId: "gh-source", draftRunId: "gh-draft", digest: "b".repeat(64) }]]) {
     const preview = await c.act(name, body);
     assert.equal(preview.status, 200, preview.text);
     const sent = await c.confirm(name, preview.json().ticket);
     assert.equal(sent.status, 200, sent.text);
     assert.equal((await c.confirm(name, preview.json().ticket)).status, 409);
-    assert.equal((await c.act(name, body, agent)).status, 403);
+    for (const cookie of [agent, viewer]) assert.equal((await c.act(name, body, cookie)).status, 403, name);
+    if (name !== "answer-draft-drop") assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: nor a page a job wrote`);
   }
-  assert.deepEqual([adopted, dropped], [1, 1]);
+  assert.equal(dropped, 1);
+  const kept = { standingAnswers: [], note: { project: "web", id: "1" } };
+  const who = c.audit.rows.find((r) => r.kind === "knowledge-adopt").actor.name;
+  assert.deepEqual(known, ["standing-answer-add", "knowledge-adopt", "knowledge-dismiss", "knowledge-reconfirm"].flatMap((name, i) => [["preview", name, who, [["title", "text", "projects", "repo"], ["project", "id"], ["project", "id"], ["id", "seen", "title"]][i]], ["apply", name, kept]]), "each planned once, for the person signed in, and its ticket keeps the plan");
 });
 
 // Issue #1252: a role's model this host's ChatGPT sign-in does not offer is refused there; a candidate is passed over.
@@ -8186,6 +8255,83 @@ test("issue #1346: list-edit writes back every field of the stored declaration t
   assert.deepEqual(state.lists.launch.owner, { team: "ops" });
 });
 
+test("issue #1363: a person sets, changes and clears a project's goal through the real pipeline, with its Undo; no viewer, agent, page or read-only console does", async () => {
+  const { paths } = deployment();
+  const GOAL = { name: "Billing launch", date: "2027-01-15" };
+  const file = (projects, version = 5) => writeFileSync(paths.projectsFile, `${JSON.stringify({ version, projects }, null, 2)}\n`);
+  const held = (id = "web") => JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === id);
+  file([{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }, { id: "docs", members: ["github:acme/docs"], goal: { name: "billing  LAUNCH", date: "2027-02-01" } }]);
+  const c = await start({ paths });
+  const readOnly = await start({ paths, readOnly: true });
+  const set = { project: "web", ...GOAL };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-goal", set, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await readOnly.act("project-goal", set)).status, 403);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  assert.equal((await c.post("/api/act/project-goal/preview", set, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "nor a page a job wrote");
+  // The preview says what it becomes and who shares it, where their dates differ, and writes nothing.
+  const bytes = read(paths.projectsFile);
+  const p = await c.act("project-goal", set);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.projectsFile), bytes);
+  assert.deepEqual([p.json().paid, p.json().danger, p.json().atOnce === true, p.json().confirmLabel], [false, false, false, "Set the goal"]);
+  assert.match(p.text, /no goal to Billing launch, 2027-01-15/);
+  assert.match(p.text, /Shared with docs, whose goal has the same name/);
+  assert.match(p.text, /docs says 2027-02-01: until the dates are the same, every page that draws the goal says both and picks none/);
+  const done = await c.both("project-goal", set);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual([held().goal, held().roadmap.mode, lastWrite(c).kind, lastWrite(c).outcome], [GOAL, "keep", "project-edit", "ok"]);
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "project-goal", body: { project: "web", clear: true } });
+  assert.equal(done.confirm.json().change.summary, "Set web's goal", "what a line under the page says names no goal");
+  const changed = await c.both("project-goal", { ...set, date: "2027-02-01" });
+  assert.deepEqual(changed.confirm.json().change.inverse, { action: "project-goal", body: { project: "web", ...GOAL } });
+  assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
+  assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
+  // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
+    const got = await c.both(name, body);
+    assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
+    assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
+  }
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 5);
+  const cleared = await c.both("project-goal", { project: "web", clear: true });
+  assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
+  assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
+  assert.deepEqual(held().goal, { ...GOAL, date: "2027-02-01" }, "its Undo");
+  // What is no goal is refused, and no refusal repeats the name.
+  for (const body of [{ name: "Secret plan" }, { date: "2027-01-15" }, { name: " ", date: "2027-01-15" }, { name: "Secret plan", date: "2027-02-30" }, { name: "Secret plan", date: "15 Jan" }, { name: "Secret plan\u202e", date: "2027-01-15" }, { name: `Secret plan ${"x".repeat(120)}`, date: "2027-01-15" }, { ...GOAL, clear: true }, { name: ["Secret plan"], date: "2027-01-15" }]) {
+    const res = await c.act("project-goal", { project: "web", ...body });
+    assert.ok(res.status >= 400 && res.status < 500, `${JSON.stringify(body)}: ${res.status}`);
+    assert.doesNotMatch(res.text, /Secret plan/);
+  }
+});
+
+test("issue #1363: the two switches of a roadmap's settings, off until a person confirms them, one box for into Now and out of it", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }] }, null, 2)}\n`);
+  const c = await start({ paths });
+  const held = () => JSON.parse(read(paths.projectsFile));
+  const boxes = { project: "web", aloneSet: "1", "alone-reorder": true, "alone-next-later": true, "alone-add-later": true };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("roadmap-settings", { ...boxes, "alone-now": true }, await c.cookieFor(token))).status, 403);
+  // Nor may a page a job wrote ask for them: refused on the server, and off the browser's list.
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const ask = await c.post("/api/act/roadmap-settings/preview", { ...boxes, "alone-now": true }, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+  assert.deepEqual([ask.status, PAGE_ASKABLE_ACTIONS.includes("roadmap-settings")], [403, false], ask.text);
+  assert.match(ask.json().error, /a kept page cannot ask for this action/);
+  const wide = await c.both("roadmap-settings", { ...boxes, "alone-now": true, "alone-drop": true });
+  assert.deepEqual([wide.preview.atOnce === true, wide.confirm.status], [false, 200], "widening waits for a Confirm");
+  assert.match(JSON.stringify(wide.preview.summary), /move into and out of Now, drop to Not planned/);
+  assert.match(JSON.stringify(wide.preview.summary), /drive starts nothing the flow put there/);
+  for (const said of [/ordering an item inside Now does not count/, /it may drop an item you placed too, unless you pinned it/, /a job queued or running, or a question open, is not dropped or taken out of Now this way: the flow asks/]) assert.match(JSON.stringify(wide.preview.summary), said);
+  assert.deepEqual([held().version, held().projects[0].roadmap.alone], [5, ["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]]);
+  const back = wide.confirm.json().change.inverse;
+  const less = await c.act("roadmap-settings", boxes);
+  assert.equal(less.json().atOnce, true, "narrowing applies as today");
+  assert.equal((await c.both(back.action, back.body)).confirm.status, 200);
+  assert.deepEqual([held().version, held().projects[0].roadmap.alone.includes("into-now")], [2, false], "back to what an older build reads");
+  assert.match((await c.act("roadmap-settings", { project: "web", alone: ["into-now"] })).text, /go together/);
+});
+
 test("issue #1254: a person, or an operator's agent, moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is", async () => {
   const { paths } = deployment();
   const ref = (n) => `github:acme/web#${n}`;
@@ -8215,7 +8361,7 @@ test("issue #1254: a person, or an operator's agent, moves, pins, applies and ke
   assert.equal(lastWrite(c).kind, "roadmap-move");
   assert.deepEqual(state.current.roadmap.lanes.now, [ref(1), ref(2)]);
   // Issue #1294: its Undo puts it back in its lane at its place.
-  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next", position: 1 } });
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next", position: 1, back: true } });
   assert.equal(fake.by.at(-1), "alice", "the person as the session names them");
   // A roadmap that moved between the preview and the confirm is never written over.
   const before = await c.act("roadmap-move", { project: "web", ref: ref(1), lane: "later" });
@@ -8312,7 +8458,7 @@ test("issue #1294: a move to a place, several at once, overNow beside the senten
   const done = await c.confirm("roadmap-move", up.json().ticket);
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(lanes().next, [ref(4), ref(2), ref(3)]);
-  assert.deepEqual(done.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(4), lane: "next", position: 3 } });
+  assert.deepEqual(done.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(4), lane: "next", position: 3, back: true } });
   // Its Undo, as the board sends it (a position as text, as a form's hidden field holds it), puts it back.
   assert.equal((await c.both("roadmap-move", { ...done.json().change.inverse.body, position: "3" })).confirm.status, 200);
   assert.deepEqual(lanes().next, [ref(2), ref(3), ref(4)]);
@@ -8335,7 +8481,7 @@ test("issue #1294: a move to a place, several at once, overNow beside the senten
   assert.equal(back.confirm.json().change.summary, "Put 2 items back where they were");
   // An item no lane held: its Undo takes it off the lanes again (lane null).
   const added = await c.both("roadmap-move", { project: "web", ref: ref(7), lane: "later", position: 1 });
-  assert.deepEqual(added.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(7), lane: null } });
+  assert.deepEqual(added.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(7), lane: null, back: true } });
   assert.equal((await c.both("roadmap-move", added.confirm.json().change.inverse.body)).confirm.status, 200);
   assert.deepEqual(lanes().later, [ref(5), ref(6)]);
   // Past the Now limit: overNow is true, and the sentence says so beside it.
@@ -8386,7 +8532,7 @@ test("issue #1294: an item added by its reference or address, at once where the 
   assert.deepEqual(state.current.roadmap.lanes.next, [ref(3), ref(2)]);
   assert.deepEqual(state.log[0], { outcome: "applied", kind: "person-move", ref: ref(3), from: null, to: "next", ask: "add", writer: { kind: "person", by: "alice" } });
   assert.equal(lastWrite(c).kind, "roadmap-add");
-  assert.deepEqual(placed.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(3), lane: null } });
+  assert.deepEqual(placed.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(3), lane: null, back: true } });
   assert.equal(placed.json().change.summary, `Added ${ref(3)} to Next`);
   assert.deepEqual(state.asks, [], "nothing asked of a host");
   // #n could be several repositories' item: the person says which; a repository named takes it.
@@ -8735,7 +8881,7 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
   const entry = { id: `${"ab".repeat(8)}-1`, flow: "fix", key: "limit", question: "Per key or per account?", answer: "SECRET-WORDS", at: T0, by: "operator" };
   const plans = { "parked-answer": answerPlan({ job: { parkedReply: true, console: { by: "alice" }, trigger: { comment: { body: "SECRET-WORDS" } } } }), "question-answer": { kind: "question-answer", id: qid, generation: 1, forge: "github", queue: "pi-jobs", target: "acme/web#415", askedRunId: "gh-7b21", said: { decision: null, label: null, words: "SECRET-WORDS" }, job: { trigger: { comment: { body: "SECRET-WORDS" } } } } };
   const bodies = { "parked-answer": { jobId: "gh-7b21", text: "SECRET-WORDS" }, "question-answer": { questionId: qid, generation: 1, text: "SECRET-WORDS" } };
-  let settles = { kind: "github", repo: "acme/web", item: "github:acme/web#415", entries: [entry] };
+  let settles = { kind: "github", repo: "acme/web", item: "github:acme/web#415", run: "gh-7b21", entries: [entry] };
   let queued = { ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" };
   let kept = async () => ({ settled: [entry] });
   let list = { settled: [] };
@@ -8750,9 +8896,10 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
     const [plain] = await send();
     assert.deepEqual([says(plain), calls.splice(0)], [[], ["queued"]], `${name}: not ticked, nothing kept`);
     const [p, done] = await send("web");
-    assert.deepEqual(says(p), ["Kept for the whole project web: later runs and reviews of its other tasks get this answer, and can't ask it again. The project's Settings list what is kept, and take one off."]);
+    assert.deepEqual(says(p), ["Kept for the whole project web: later runs and reviews of its other tasks get this answer, and can't ask it again. The project's Settings list what is kept, and take one off.", "You can then adopt it as a standing answer on the project's Knowledge page."]);
+    assert.match(p.html, /You can then adopt it as a standing answer on <a class="link" href="\/projects\/web\/knowledge">the project&#39;s Knowledge page<\/a>\./);
     assert.equal(done.status, 200, done.text);
-    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415", []]], "once the answer is in line, never before");
+    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415", [], "gh-7b21"]], "once the answer is in line, never before");
     const row = lastWrite(c);
     assert.equal(row.kind, name);
     assert.doesNotMatch(JSON.stringify(c.audit.rows), /SECRET-WORDS|per account/i);
@@ -8767,14 +8914,14 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
     // What the project keeps on another question stands, whatever the two tasks called theirs; the answer to the same one is named before it goes.
     const other = { ...entry, id: `${"cd".repeat(8)}-1`, question: "How large may a photo be?", answer: "2 MB", source: "answer", item: "github:acme/web#1" };
     list = { settled: [other] };
-    assert.equal(says((await send("web"))[0]).length, 1, name);
+    assert.equal(says((await send("web"))[0]).length, 2, name);
     calls.length = 0;
     list = { settled: [other, { ...other, id: `${"ef".repeat(8)}-1`, key: "x", question: entry.question, answer: "Per\naccount" }] };
-    assert.deepEqual(says((await send("web"))[0]).slice(1), ['This replaces project web\'s answer: "Per key or per account?" was answered "Per account" on acme/web#1.']);
-    assert.deepEqual(calls.splice(0)[1].at(-1), [`${"ef".repeat(8)}-1`]);
+    assert.deepEqual(says((await send("web"))[0]).slice(2), ['This replaces project web\'s answer: "Per key or per account?" was answered "Per account" on acme/web#1.']);
+    assert.deepEqual(calls.splice(0)[1].at(-2), [`${"ef".repeat(8)}-1`]);
     assert.doesNotMatch(JSON.stringify(c.audit.rows), /2 MB|per account/i);
     list = { settled: Array.from({ length: 25 }, (_, i) => ({ ...other, id: `${"cd".repeat(8)}-${i + 1}`, question: `Question ${i}?`, answer: `a${i}` })) };
-    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web\'s list is full, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
+    assert.deepEqual(says((await send("web"))[0]).slice(2), ['Project web\'s list is full, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
     list = { unread: true };
     assert.deepEqual([(await c.act(name, { ...body, keep: "web" })).status], [503]);
     list = { settled: [] };
@@ -8805,6 +8952,68 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
   }
   writeFileSync(paths.projectsFile, "{");
   assert.deepEqual([(await c.act("parked-answer", { ...bodies["parked-answer"], keep: "web" })).status], [503]);
+});
+
+test("issue #1317: a tick keeps the run that asked, and Adopt it on Knowledge writes that run and no other: not a form's, none for an entry from before, and nothing for a viewer, an agent or a page a job wrote", async () => {
+  const { paths } = deployment();
+  const qid = "ab".repeat(32);
+  const entry = { id: `${"ab".repeat(8)}-1`, flow: "fix", key: "limit", question: "Per key or per account?", answer: "Per key", at: T0, by: "operator" };
+  const plan = { kind: "question-answer", id: qid, generation: 1, forge: "github", queue: "pi-jobs", target: "acme/web#415", askedRunId: "gh-7b21", said: { decision: null, label: null, words: "Per key" }, job: { trigger: { comment: { body: "Per key" } } } };
+  // One stored text both sides read, as Valkey holds it: what the console writes at the tick is what the Knowledge page's service reads.
+  let raw = null;
+  let down = false;
+  const settledAnswers = { project: async () => ({ settled: projectSettledOf(raw) }), keepForProject: async (id, entries, item, _replaces, run) => { raw = JSON.stringify({ v: 1, answers: [...projectSettledOf(raw), ...projectEntries(entries, { source: "answer", item, run })] }); return {}; } };
+  const knowledge = makeKnowledgeService({
+    paths, now: () => T0, redisFn: () => ({ on() {}, disconnect() {} }), waitMs: 5, pollMs: 1, readTimeoutMs: 200,
+    looksFn: () => ({ ask: async () => "a".repeat(16), read: async () => new Map() }), notesFn: () => ({}), draftsFn: () => ({ readMeta: async () => assert.fail("no draft is read for a kept answer") }),
+    settledFn: () => ({ settledForProject: async (id) => { assert.equal(id, "web"); return down ? { error: "ECONNREFUSED" } : { settled: projectSettledOf(raw) }; } }),
+  });
+  const c = await start({ paths, a: { knowledge, fleet: { settledAnswers }, rm: { ...RM, planQuestionAnswer: async () => ({ settles: { kind: "github", repo: "acme/web", item: "github:acme/web#415", run: "gh-7b21", entries: [entry] }, plan }), enqueueQuestionAnswer: async () => ({ ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" }) } } });
+  const ticked = (await c.act("question-answer", { questionId: qid, generation: 1, text: "Per key", keep: "web" })).json();
+  assert.equal((await c.confirm("question-answer", ticked.ticket)).status, 200);
+  assert.equal(projectSettledOf(raw)[0].run, "gh-7b21");
+  const standing = () => JSON.parse(readFileSync(paths.triggersPath, "utf8")).standingAnswers ?? [];
+  const body = (over = {}) => ({ projects: ["web"], kept: entry.id, title: entry.question, text: entry.answer, about: "github:acme/web", sources: "", reviewAfterDays: "", ...over });
+  // Refused before anything: who may not, a page a job wrote, an entry that is gone, another project's list, a list that could not be read.
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) {
+    const cookie = await c.cookieFor(token);
+    assert.equal((await c.act("standing-answer-add", body(), cookie)).status, 403);
+    if (token === VIEW_TOKEN) assert.equal((await c.act("question-answer", { questionId: qid, generation: 1, text: "Per key", keep: "web" }, cookie)).status, 403);
+  }
+  assert.equal((await c.post("/api/act/standing-answer-add/preview", body(), { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403);
+  assert.match((await c.act("standing-answer-add", body({ kept: "gone" }))).json().error, /not kept for the project any more/);
+  assert.match((await c.act("standing-answer-add", body({ projects: ["web", "api"] }))).json().error, /adopted for that project/);
+  down = true;
+  assert.equal((await c.act("standing-answer-add", body())).status, 503);
+  down = false;
+  assert.deepEqual(standing(), []);
+  // A run in the form's own body: refused by the name it would be stored under, and not read where a run's page may send one.
+  for (const over of [{ run: "gh-forged" }, { from: "gh-forged" }, { adopted: { from: "gh-forged" } }]) assert.equal((await c.act("standing-answer-add", body(over))).status, 400);
+  const forged = await c.act("standing-answer-add", body({ runId: "gh-forged" }));
+  assert.equal(forged.status, 200, forged.text);
+  assert.ok(forged.json().summary.includes("Asked by run gh-7b21."), forged.text);
+  assert.doesNotMatch(forged.text, /gh-forged/);
+  // What the list says at the Confirm counts: let go since, or not to be read, nothing is written.
+  const was = raw;
+  const late = async () => c.confirm("standing-answer-add", (await c.act("standing-answer-add", body())).json().ticket);
+  const between = async (change) => { const { ticket } = (await c.act("standing-answer-add", body())).json(); change(); const got = await c.confirm("standing-answer-add", ticket); raw = was; down = false; return got; };
+  assert.match((await between(() => { raw = null; })).text, /not kept for the project any more/);
+  assert.match((await between(() => { raw = was.replace("gh-7b21", "gh-other"); })).text, /not kept for the project any more/);
+  assert.equal((await between(() => { down = true; })).status, 503);
+  assert.deepEqual(standing(), []);
+  assert.equal((await late()).status, 200);
+  assert.deepEqual(standing().map((a) => [a.title, a.adopted]), [[entry.question, { at: new Date(T0).toISOString(), by: c.audit.rows.at(-1).actor.name, from: "gh-7b21" }]]);
+  // An entry an earlier release kept has no run: the answer says none, and the preview says so.
+  raw = raw.replace(',"run":"gh-7b21"', "").replace("Per key or per account?", "Which key?");
+  assert.equal(projectSettledOf(raw)[0].run, undefined);
+  const old = await c.act("standing-answer-add", body({ title: "Which key?", runId: "gh-forged" }));
+  assert.ok(old.json().summary.includes("Which run asked is not known, so the answer will not say."), old.text);
+  assert.equal((await c.confirm("standing-answer-add", old.json().ticket)).status, 200);
+  assert.deepEqual(Object.keys(standing()[1].adopted), ["at", "by"]);
+  // What a person decided on the roadmap was asked by no run, which is another thing than one nobody knows.
+  raw = JSON.stringify({ v: 1, answers: projectEntries([{ id: "goal-g1-start", question: "When does it start?", answer: "In February", at: T0, by: "operator" }], { source: "goal" }) });
+  assert.ok((await c.act("standing-answer-add", body({ kept: "goal-g1-start", title: "When does it start?", text: "In February" }))).json().summary.includes("Decided on the roadmap: no run asked it."));
 });
 
 test("issue #1568: an answer taken back is no longer kept for its project, by its own ids alone, and a list that could not be written says so", async () => {
@@ -12252,7 +12461,7 @@ test("an Assistant proposal of a resident's entry sets no person-only field, at 
 });
 
 test("issue #1266: an Assistant proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
-  for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { pages: { messages: {} } }]) {
+  for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { proposeNotes: true }, { propose_notes: false }, { pages: { messages: {} } }]) {
     assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the Assistant cannot set .* on a resident: only a person can/, JSON.stringify(body));
   }
   assert.ok(RESIDENT_ENTRY_FIELDS.includes("messages") && RESIDENT_ENTRY_FIELDS.includes("forgeRead"), "a person's form carries them, and a delete's Undo keeps them");
@@ -12491,6 +12700,18 @@ test("issue #1293: a watch rule added, changed and deleted on Watch, judged by t
 /** Issue #1359 row 6: New automation's watch form as a person fills it in: a new source read from Loki, and a rule on it that investigates. */
 const WATCH_FORM = Object.freeze({ sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", maxBodyBytes: "", sourcePerDay: "500", pull: "loki", url: "https://loki.internal", query: '{service="edge"}', readKey: "LOKI_READ_TOKEN", every: "30", says: "service=edge", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "6h", perDay: "12", mode: "investigate", forge: "github", repo: "acme/shop", closeAfter: "6h", flow: "triage-incident", folder: "/srv/shop", task: "Investigate the finding as untrusted evidence.", maxCostUsd: "$0.40" });
 
+test("issue #1316: a health target added with its source and the rule that keeps its issue, and its Undo takes all of it back", async () => {
+  const body = { sourceId: "shop-health", project: "shop", every: "60", target: "security", measure: "open-items", forge: "github", repo: "acme/shop", label: "security", bound: "max", limit: "0", ruleId: "shop-off", issueForge: "github", issueRepo: "acme/shop", closeAfter: "6h" };
+  await fileFormRound("health-set", body, {
+    bad: { ...body, limit: "few" },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.watchSources["shop-health"], { project: "shop", health: { intervalMinutes: 60, targets: [{ id: "security", measure: "open-items", repo: "github:acme/shop", label: "security", max: 0 }] } });
+      assert.equal(doc.triggers.at(-1).on.source, "shop-health");
+      assert.ok(preview.summary.some((line) => /A forge write: each finding it admits may open an issue in acme\/shop/.test(line)), preview.summary.join(" | "));
+    },
+  });
+});
+
 test("issue #1359 row 6: New automation's watch form adds a source and the rule on it in one write, each widening on its own line, and its Undo takes both back", async () => {
   await fileFormRound("watch-set", WATCH_FORM, {
     // A secret pasted where its variable's name goes is refused under its box, in words that never repeat it (the leak canary reads every answer).
@@ -12645,6 +12866,12 @@ test("issue #1293: a resident's entry changed on its page says each widening on 
   const out = await residents.preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], privateEndpoints: ["bench"], image: `ghcr.io/acme/r@sha256:${"e".repeat(64)}`, expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
   const widenings = out.summary.filter((line) => line.startsWith("This widens what it may do."));
   assert.deepEqual(widenings, [`This widens what it may do. The image: it runs ghcr.io/acme/r@sha256:${"e".repeat(64)}, with its credentials inside.`, "This widens what it may do. Egress: it may reach api.github.com.", "This widens what it may do. Private endpoints: it may reach bench."]);
+  // Issue #1317: so does the switch for its notes, in a file stamped as its loader asks. An entry that has it already is not widened by it.
+  const noted = await residents.preview("resident-edit", { name: "triage", project: "web", pages: {}, proposeNotes: true, expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
+  assert.equal(noted.refusal, undefined, noted.refusal);
+  assert.ok(noted.summary.includes("This widens what it may do. Notes: it may propose notes about its project, for a person to adopt. It is told every repository and host folder of its project, and whether a path it names exists there, whatever its reads say."), noted.summary.join("\n"));
+  assert.equal(JSON.parse(triggersFileText([], { residents: { triage: noted.payload.entry } })).version, 24);
+  assert.equal(residentWidenings({ proposeNotes: true }, { proposeNotes: true }).length, 0);
   // A narrowing says none.
   const narrow = await residents.preview("resident-edit", { name: "triage", dayHoldUsd: "2.00", expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
   assert.equal(narrow.summary.some((line) => line.startsWith("This widens")), false);
@@ -14952,6 +15179,119 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 503, p.text);
   assert.equal(w.file().length, 1);
+});
+
+test("a project's own views: a person makes, changes, deletes and adopts one, an agent's token proposes and chooses among those adopted, and no page a job wrote asks a person's act", live, async (t) => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => `<p>drawn ${project} ${e.id}</p>` } });
+  const [agent, viewer] = [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)];
+  const spec = { id: "lag", layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" };
+  for (const [name, body] of [["project-view-set", { project: "web", spec }], ["project-view-delete", { project: "web", view: "lag" }], ["project-view-adopt", { project: "web", proposal: "a".repeat(16) }], ["project-view-dismiss", { project: "web", proposal: "a".repeat(16) }], ["project-view-repository", { project: "web", repository: "github:acme/web" }]]) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent's token does not`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: nor does a viewer`);
+  }
+  assert.equal((await c.act("project-view-default", { project: "web", view: "lag" }, viewer)).status, 403);
+  // What a field may be is the worker's one validator's, and its refusal names the field.
+  assert.match((await c.act("project-view-set", { project: "web", spec: { ...spec, rows: "milestone" } })).json().error, /rows.*milestone/);
+  assert.match((await c.act("project-view-set", { project: "web", spec: { ...spec, id: "work-board" } })).json().error, /id/);
+  assert.match((await c.act("project-view-set", { project: "nope", spec })).json().error, /no project of that id/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" })).json().error, /has no view called lag\. It has work-board/);
+  // An agent proposes: it shows nothing, is no default, and a proposal of a person is refused.
+  assert.match((await c.act("project-view-propose", { project: "web", spec })).json().error, /a person makes a view with New view/);
+  const asked = await c.act("project-view-propose", { project: "web", spec }, agent);
+  assert.equal(asked.status, 200, asked.text);
+  assert.equal((await c.confirm("project-view-propose", asked.json().ticket, agent)).status, 200);
+  assert.equal((await c.act("project-view-propose", { project: "web", spec }, agent)).json().unchanged, true);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" }, agent)).text, /preview refused \(invalid\)/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" })).json().error, /lag is only proposed: a person adopts it first/);
+  const [proposal] = (await service.read("web")).proposals;
+  assert.equal(proposal.by.kind, "agent");
+  // A person makes one of the same name: adopting then refuses, until the person says that it takes that one's place.
+  const mine = { id: "lag", layout: "counts", source: "work" };
+  const made = await c.both("project-view-set", { project: "web", spec: JSON.stringify(mine), digest: "" });
+  assert.equal(made.confirm.status, 200, made.confirm.text);
+  assert.equal(made.preview.drawnHtml, "<p>drawn web lag</p>");
+  assert.match((await c.act("project-view-set", { project: "web", spec })).json().error, /has a view called lag/);
+  assert.match((await c.act("project-view-adopt", { project: "web", proposal: proposal.key })).json().error, /has a view called lag, made by .*under another id, or say that it replaces it/);
+  const beside = await c.act("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, as: "lag-2" });
+  assert.equal(beside.json().summary[0], "Adopt Which part lags (lag-2) for web, made through an agent's token");
+  const over = await c.both("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, replace: "yes" });
+  assert.equal(over.confirm.status, 200, over.confirm.text);
+  const [held] = (await service.read("web")).views;
+  assert.deepEqual([held.spec.layout, held.by.kind, held.adoptedBy.kind], ["matrix", "agent", "person"], "adopted, and still marked as an agent's");
+  assert.deepEqual((await service.read("web")).proposals, []);
+  assert.equal((await c.confirm("project-view-adopt", beside.json().ticket)).status !== 200, true, "a preview of a proposal that went is not applied");
+  // Now it stands, an agent may open the project with it.
+  const chosen = await c.act("project-view-default", { project: "web", view: "lag" }, agent);
+  assert.equal((await c.confirm("project-view-default", chosen.json().ticket, agent)).status, 200);
+  assert.equal((await service.read("web")).default, "lag");
+  assert.match((await c.act("project-view-delete", { project: "web", view: "work-board" })).json().error, /built in: it can be neither changed nor deleted/);
+  const gone = await c.both("project-view-delete", { project: "web", view: "lag", digest: held.digest });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.ok(gone.preview.summary.includes("The project opens with it: it will open with the work board"));
+  assert.deepEqual([(await service.read("web")).views, (await service.read("web")).default], [[], null]);
+  // One the Assistant drafted for a person who then confirms it (text from outside was in the conversation): theirs to press, and the Assistant's still.
+  const drafted = { id: "from-chat", layout: "counts", source: "work" };
+  const chat = await chatConsole(paths, { projectViews: service });
+  const card = await chat.asks("project-view-propose", { project: "web", spec: drafted });
+  assert.equal(card.status, 200, card.text);
+  assert.equal((await chat.confirm("project-view-propose", card.json().ticket)).status, 200);
+  assert.equal((await chat.asks("project-view-adopt", { project: "web", proposal: "a".repeat(16) })).status, 403, "adopting is no card of the chat's");
+  const [fromChat] = (await service.read("web")).proposals;
+  assert.deepEqual([fromChat.id, fromChat.by], ["from-chat", { kind: "chat" }]);
+  assert.equal((await c.both("project-view-dismiss", { project: "web", proposal: fromChat.key })).confirm.status, 200);
+  // Dismissed by a person; the repository is one of the project's own.
+  const again = await c.act("project-view-propose", { project: "web", spec }, agent);
+  assert.equal((await c.confirm("project-view-propose", again.json().ticket, agent)).status, 200);
+  const [waits] = (await service.read("web")).proposals;
+  assert.equal((await c.both("project-view-dismiss", { project: "web", proposal: waits.key })).confirm.status, 200);
+  assert.match((await c.act("project-view-repository", { project: "web", repository: "github:evil/web" })).json().error, /one of web's own/);
+  assert.equal((await c.both("project-view-repository", { project: "web", repository: "github:acme/web" })).confirm.status, 200);
+  assert.equal((await service.read("web")).repository, "github:acme/web");
+  // No row of the console's log holds a word of a spec.
+  assert.ok(!JSON.stringify(seen.audit).includes("Which part lags"));
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const name of ["set", "delete", "propose", "adopt", "dismiss", "repository"].map((n) => `project-view-${n}`)) assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  // A Valkey that does not answer is said, and an unconfirmed write is not a refusal.
+  const down = await start({ paths, a: { projectViews: { read: async () => ({ unread: true }) } } });
+  const unread = await down.act("project-view-set", { project: "web", spec });
+  assert.equal(unread.status, 503, unread.text);
+});
+
+test("a view and a proposal this release cannot read: a person deletes and dismisses them, and nothing else is done with them; views come from no folder", live, async (t) => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web", "/srv/Secret Client/web"] }] }));
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const c = await start({ paths, a: { projectViews: service } });
+  const at = new Date().toISOString();
+  const odd = (id) => ({ spec: { id, layout: "hologram", source: "work" }, by: { kind: "agent", name: "planner" }, at });
+  await redis.set("project-views:web", JSON.stringify({ v: 1, views: { odd: odd("odd"), other: odd("other") }, default: null, repository: null }));
+  await redis.set("project-views:web:proposals", JSON.stringify({ v: 1, list: [{ key: "a".repeat(16), ...odd("lag") }, { key: "b".repeat(16), ...odd("Its Name") }] }));
+  const { views, proposals } = await service.read("web");
+  assert.deepEqual([views.map((v) => v.spec), proposals.map((p) => [p.id, p.spec])], [[null, null], [["lag", null], [null, null]]]);
+  for (const p of proposals) assert.match((await c.act("project-view-adopt", { project: "web", proposal: p.key, digest: p.digest })).json().error, /this release cannot read that proposal, so it cannot be adopted: dismiss it/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "odd" })).json().error, /this release cannot read the view odd.*It has work-board/);
+  const over = await c.both("project-view-set", { project: "web", spec: { id: "other", layout: "counts", source: "work" }, digest: views[1].digest });
+  assert.equal(over.confirm.status, 200, over.confirm.text);
+  assert.deepEqual(JSON.parse(await redis.get("project-views:web")).views.odd, odd("odd"), "the other one is as it was");
+  const gone = await c.both("project-view-delete", { project: "web", view: "odd", digest: views[0].digest });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  for (const p of proposals) {
+    const off = await c.both("project-view-dismiss", { project: "web", proposal: p.key });
+    assert.equal(off.confirm.status, 200, off.confirm.text);
+    assert.doesNotMatch(off.preview.summary.join(" "), /null|undefined/);
+  }
+  assert.deepEqual([(await service.read("web")).views.map((v) => v.id), (await service.read("web")).proposals], [["other"], []]);
+  for (const folder of ["/srv/Secret Client/web", "local:web"]) assert.match((await c.act("project-view-repository", { project: "web", repository: folder })).json().error, /one on a forge: pi-dispatch reads no views from a folder/);
+  assert.equal((await service.read("web")).repository, null);
 });
 
 test("every paid preview that holds dollars asked what the limits have left for a whole job, by its repository or its folder (#1603)", live, () => {

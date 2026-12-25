@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7e191e3923d41000555671998badcb62442da7016d26407fc77b7105893f46ce";
+export const PULSE_CSS_SHA256 = "3cae8fb6946595a32730584ea262969e26645e993ef7149282c108408900a404";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -609,7 +609,8 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-sub { margin-top: 4px; color: var(--ink-muted); font-size: 15px; line-height: 22px; }
 .wf-head__end { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 .wf-views { display: flex; gap: 22px; border-bottom: 1px solid var(--line); }
-.wf-views a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; }
+.wf-views a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 2px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+@media (min-width: 761px) { .wf-views { flex-wrap: wrap; gap: 0 22px; } }  /* a project has a tab for each of its own views: a row too long for the page goes on under itself */
 .wf-views a[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
 .wf-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .wf-tools__f { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -940,6 +941,7 @@ a.chip { text-decoration: none; }
 .wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; }
 .wf-act__t, .wf-act__t time { white-space: normal; }  /* but in this narrow column "yesterday 17:39" takes two lines (#1325) */
 .wf-act .ic { margin-top: 1px; color: var(--ink-faint); }
+.wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .wf-goal { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--attention-tint); color: var(--attention-ink); font-size: 13px; line-height: 18px; }
 .wf-goal .ic { flex: none; margin-top: 2px; }
 .wf-sys { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
@@ -1238,6 +1240,43 @@ input.cst-n { width: 76px; }
 .cst-rm:has(input:checked) span + span { display: inline; }
 .cst-m:has(.cst-rm input:checked) .wf-box { color: var(--ink-faint); text-decoration: line-through; }
 @media (max-width: 760px) { .cst-m__f { grid-template-columns: minmax(0, 1fr); } }  /* on a phone a model's whole name is read, so it has its own line */
+
+/* ============ a project's Settings beside its council (WorkProjectSettings, #1363) ============ */
+.wt--wrap td { overflow-wrap: anywhere; vertical-align: top; }  /* a repository, a host or a list of names wraps in its cell */
+.wt--wrap .wt__t { min-width: 96px; }
+.wt--wrap .code, .wps-forms .code { white-space: normal; overflow-wrap: anywhere; }
+.wps .wf-props dd .code { display: inline; }  /* a comma stays on the line of the name before it */
+.wps .wf-hint .code, .wps .wf-props dd > .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.wps-forms { display: grid; gap: 8px; min-width: 0; }  /* a form a target, each folded under its name */
+.wps-forms .ae-forms { grid-template-columns: minmax(0, 1fr); }  /* the target over its issue: beside each other a choice of three forges has no room */
+.wps-wide { grid-column: 1 / -1; }
+.wps .wf-sys__l { overflow-wrap: anywhere; }
+.wps-forms .wf-fold summary > span { flex: none; max-width: 45%; text-align: right; overflow-wrap: anywhere; }  /* a target's id has no space to break at */
+.wps form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
+.wps form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
+.wps .wl-open:not([open]) > form.act { display: none; }  /* closed, a form of boxes is not laid out either: the grid above would lay it out at its button's width, past the card */
+.wps .tk__acts > .wl-open[open] { flex-basis: 100%; }  /* an open form has the card's width, its button the others' line */
+.wps-later { grid-template-columns: minmax(0, 1fr); }  /* the parts that wait for their own issue */
+.wps-chart { display: grid; gap: 6px; min-width: 0; margin: 0; container-type: inline-size; }
+.wps-chart figcaption { color: var(--ink-muted); font-size: 11px; line-height: 14px; }
+.wps-chart svg { display: block; width: 100%; height: auto; }
+.wps-grid { stroke: var(--line); stroke-width: 1; }
+.wps-axis { fill: var(--ink-muted); font-family: var(--font-sans); font-size: 11px; }
+.wps-given { stroke: var(--ink-muted); stroke-width: 2; }
+.wps-suggested { stroke: var(--attention); stroke-width: 2; stroke-dasharray: 6 5; }
+.wps-peak { fill: var(--running); }
+.wps-peak--oom { fill: var(--failed); stroke: var(--failed-ink); stroke-width: 1; }
+.wps-key { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wps-key span { display: inline-flex; align-items: center; gap: 6px; }
+.wps-key i { flex: none; width: 16px; border-top: 2px solid var(--ink-muted); }
+.wps-key .wps-key--suggested { border-top: 2px dashed var(--attention); }
+.wps-key :is(.wps-key--peak, .wps-key--oom) { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--running); }
+.wps-key .wps-key--oom { background: var(--failed); }
+@media (max-width: 760px) { .wt--rows.wt--wrap th { width: 84px; } .wps-forms .wf-fold__b { padding-inline: 10px; } }
+/* The chart shrinks with its card, its words do not: 10 px or more on screen at every width of the card. */
+@container (max-width: 560px) { .wps-axis { font-size: 14px; } }
+@container (max-width: 400px) { .wps-axis { font-size: 19px; } }
+@container (max-width: 295px) { .wps-axis { font-size: 25px; } }
 
 /* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmap, WorkRun, WorkBoard, #1470, #1310) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a To do's mark, steps and what Done asks, and a goal's
@@ -1570,11 +1609,13 @@ input.cst-n { width: 76px; }
 .gt-b--ghost { fill: none; stroke: var(--ink-muted); stroke-dasharray: 2 3; }
 .gt-b--parked { fill: var(--parked); stroke: var(--parked); }
 .gt-b--stall { fill: var(--parked-tint); stroke: var(--parked); stroke-dasharray: 3 3; }
+.gt-b--council { fill: var(--idle); stroke: var(--ink-muted); }  /* its council looks first (#1240): no person's yet, so no parked tone */
 .gt-b--blocked { stroke: var(--attention); }
 .gt-b--fin { fill: var(--ok); stroke: var(--ok); }
 .gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
 .gt-note--fin { fill: var(--ok-ink); }
-.gt-note--plan, .gt-note--later { fill: var(--ink-muted); }  /* a forecast's or an estimate's note (held, after, pinned, from a plan): the note's own tone */
+.gt-note--failed { fill: var(--failed-ink); }  /* how a run ended: no item of a roadmap fails */
+.gt-note--council, .gt-note--plan, .gt-note--later { fill: var(--ink-muted); }  /* a forecast's or an estimate's note (held, after, pinned, from a plan): the note's own tone */
 .gt-hatch-bg { fill: var(--attention-tint); }
 .gt-hatch { stroke: var(--attention); stroke-width: 2; }
 .gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
@@ -1591,6 +1632,7 @@ input.cst-n { width: 76px; }
 .gt-k--now { background: var(--running); }
 .gt-k--parked { background: var(--parked); }
 .gt-k--stall { background: var(--parked-tint); border: 1.5px dashed var(--parked); }
+.gt-k--council { background: var(--idle); border-color: var(--ink-muted); }
 .gt-k--blocked { background: repeating-linear-gradient(45deg, var(--attention) 0 2px, var(--attention-tint) 2px 5px); border-color: var(--attention); }
 .gt-k--plan { background: var(--running-tint); border: 1.5px dashed var(--running); }
 .gt-k--later { background: var(--surface-2); border: 1.5px dashed var(--ink-faint); }
@@ -1600,10 +1642,6 @@ input.cst-n { width: 76px; }
 .gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
 .gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
 .gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
-.gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
-.gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
-.gt-path li span { color: var(--ink-muted); }
-.gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 /* A board dragged (#1294): an item of Now, Next or Later taken by the pointer, the place it will land, several picked together,
    an empty lane to drop into, and the line above the board that says what moved, with its Undo. A timeline's row is dragged
    within its lane by the band under its label (#1363), a line at the edge where it will land. */
@@ -2218,6 +2256,77 @@ input.cst-n { width: 76px; }
 .as-plan small { white-space: pre-wrap; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
 .as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
+/* A project's own view (issue #1328): lanes of any field's values, a matrix's worst state under its count, the proposals, and the
+   frame that says an always-on automation's words and numbers are its own. */
+.vw-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; align-items: start; }  /* every lane in sight: one that is scrolled away reads as an empty board */
+.vw-card .vw-lanes > .ln, .vw-props .vw-lanes > .ln { background: var(--surface-2); }
+.vw-lanes .tk__meta, .vw-lanes .tk__t { min-width: 0; overflow-wrap: anywhere; }
+.vw-worst .wt__s { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.vw-props { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.vw-prop { display: grid; gap: 10px; min-width: 0; }
+.vw-prop + .vw-prop { padding-top: 18px; border-top: 1px solid var(--line); }
+.vw-prop .tk__top { flex-wrap: wrap; }
+.vw-prop .tk__top b { min-width: 0; overflow-wrap: anywhere; }  /* a proposal's name is an agent's: 64 characters with no space wrap */
+.field > .seg { max-width: 100%; border-radius: 18px; flex-wrap: wrap; justify-self: start; }  /* what a view shows and its shape wrap in their field on a phone */
+.vw-prop .wt-wrap, .vw-card .wt-wrap { min-width: 0; }
+.vw-own { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-md); }
+.vw-own__h { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.vw-own__h > span { flex: 1 1 200px; min-width: 0; }
+/* The Projects list and a project's Overview (issue #1363): a project as a card with its tasks by lane as one bar (pc, lb), health
+   targets and runs as a list with a mark or a dot (htl), a note pi proposes (kn), the project's views (vw) and its automations' chains (cr). */
+.pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
+.pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
+.pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
+.pc__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
+.pc__r { flex: 1 1 150px; color: var(--ink-muted); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.pc__goal { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
+.pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
+.pc__goal--none { color: var(--ink-faint); }
+.pc__n { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.pc__n div { display: grid; gap: 1px; }
+.pc__n dt { color: var(--ink-faint); font-size: 11.5px; font-weight: 650; }
+.pc__n dd { margin: 0; font-size: 18px; font-weight: 800; }
+.pc__f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.pc__h { margin: 0; display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
+.pc__h .dot, .htl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+.pc__h--none { color: var(--ink-faint); font-weight: 500; }
+.pc__c { display: inline-flex; gap: 5px; align-items: center; min-width: 0; overflow-wrap: anywhere; color: var(--ink-muted); }
+.pc > * { min-width: 0; }
+.pc .meterrow { grid-template-columns: minmax(64px, .8fr) minmax(40px, 1fr) auto; margin: 0; }  /* a card is narrow: the bar keeps a length to read */
+.lb { display: grid; gap: 6px; }
+.lb__bar { display: flex; gap: 3px; height: 8px; }
+.lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
+.lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
+.lb__k span { display: inline-flex; gap: 4px; align-items: center; }
+.lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
+.htl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.htl li { display: flex; gap: 10px; align-items: flex-start; }
+.htl li .dot { margin-top: 6px; }
+.htl li > span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.htl small { color: var(--ink-muted); font-size: 12.5px; }
+.htl .code { white-space: normal; overflow-wrap: anywhere; }  /* a schedule's run has an id as long as its name: it wraps in the card */
+.kn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.kn .code { white-space: normal; }
+.kn > *, .kn__h > b { min-width: 0; overflow-wrap: anywhere; }  /* a model's words, a path and a title with no space in them wrap, and push no page aside (#1317) */
+.kn__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kn__h small, .kn__s { color: var(--ink-faint); font-size: 12px; }
+.vw { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.vw li > span:not(.mk) { flex: 1 1 140px; display: grid; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.vw small { color: var(--ink-muted); font-size: 12px; }
+.vw li > .btn, .vw li > form { flex: none; margin: 0; }
+.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cr__n { display: grid; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.cr__n small { color: var(--ink-muted); font-size: 12px; }
+.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.cr__a { color: var(--ink-faint); font-style: normal; }
+.cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
+@media (max-width: 1180px) { .pcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .pcs, .cr li { grid-template-columns: minmax(0, 1fr); } .vw li { flex-wrap: wrap; } }
 /* A machine's own page and its settings (#1361), with its disk (#1422). */
 .wdk-n { margin: 0 0 12px; font-size: 15px; line-height: 24px; color: var(--ink-muted); }
 .wdk-n b { color: var(--ink); font-size: 26px; line-height: 32px; font-weight: 750; }

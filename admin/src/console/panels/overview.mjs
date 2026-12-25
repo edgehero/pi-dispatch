@@ -442,11 +442,11 @@ export function waitsNeedingAPerson(s, now = null) {
 /**
  * What an agent's copy of snapshot `s` takes beside it (issue #1309), so that the one number is the same for it. Its copy names no
  * subscription on a waiting job, and by that name these waits are judged: so they are worked out here, over the snapshot as it was read,
- * and handed on without it. With them whether the subscriptions were read for every wait, and the machines that make the number a floor.
+ * and handed on without it. With them whether the subscriptions were read for every wait, and how many machines make the number a floor, without a name.
  */
 export const needsForAgent = (s, now = null) => ({
   personWaits: waitsNeedingAPerson(s, now).map(({ id, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
-  ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers } : {}),
+  ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers.map(() => null) } : {}),
 });
 
 /**
@@ -818,7 +818,7 @@ export function askHref(view, p, over = {}) {
 }
 
 /** The task a request is on: the card that names its run, or (issue #1470) that waits in line for its day; else the item its run names. */
-function askItemOf(view, p) {
+export function askItemOf(view, p) {
   const cards = view?.data?.snapshot?.work?.cards;
   const on = (lane, names) => (Array.isArray(cards?.[lane]) ? cards[lane] : []).find((c) => typeof p?.jobId === "string" && names(c));
   const card = on("you", (c) => Array.isArray(c?.asks) && c.asks.includes(p.jobId)) ?? on("line", (c) => Array.isArray(c?.holds) && c.holds.some((h) => h.jobId === p.jobId)) ?? null;

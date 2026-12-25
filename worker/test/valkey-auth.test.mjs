@@ -645,11 +645,12 @@ test("a freshContext client whose deployment now names another Valkey keeps the 
 
 // PR #475's review, round 2: a stale VALKEY_URL in the shell made `pause` "succeed" on the wrong Valkey while the
 // service's kept taking jobs. On a shell/.env disagreement `pause` pauses BOTH and says so, `status` shows both, and
-// `resume` and `cancel` refuse until `--valkey-url` names which. Two databases of the test Valkey stand in for two.
+// `resume` and `cancel` refuse until `--valkey-url` names which. Databases 11 and 14 of the test Valkey stand in for two:
+// no file empties them (12 and 13, which these tests took before, are emptied by job-actions and console-actions), or counts on their switch.
 test("the kill switch on a shell/.env disagreement: pause pauses both, status shows both, resume and cancel refuse until named (#468)", { timeout: 60_000 }, async (t) => {
 	const base = process.env.VALKEY_TEST_URL;
 	if (!base) return t.skip("needs a Valkey (VALKEY_TEST_URL); CI runs it");
-	const shellUrl = `${base}/13`;
+	const shellUrl = `${base}/11`;
 	const fileUrl = `${base}/14`;
 	const dir = tempDir("valkey-kill-");
 	writeFileSync(join(dir, ".env"), `VALKEY_URL=${fileUrl}\n`);
@@ -681,12 +682,12 @@ test("the kill switch on a shell/.env disagreement: pause pauses both, status sh
 	try {
 		const p = await run(["pause"]);
 		assert.equal(p.code, 0, p.err);
-		assert.match(p.err, /warning: VALKEY_URL is redis:\/\/127\.0\.0\.1:\d+\/13 in this shell and redis:\/\/127\.0\.0\.1:\d+\/14 in .*\.env \(what the service uses\): pausing both/);
-		assert.equal((p.out.match(/^\[redis:\/\/127\.0\.0\.1:\d+\/1[34]\] paused/gm) ?? []).length, 2, p.out);
+		assert.match(p.err, /warning: VALKEY_URL is redis:\/\/127\.0\.0\.1:\d+\/11 in this shell and redis:\/\/127\.0\.0\.1:\d+\/14 in .*\.env \(what the service uses\): pausing both/);
+		assert.equal((p.out.match(/^\[redis:\/\/127\.0\.0\.1:\d+\/1[14]\] paused/gm) ?? []).length, 2, p.out);
 		assert.deepEqual([await paused(shellUrl), await paused(fileUrl)], [true, true], "both, so the service's is stopped whichever is right");
 		const st = await run(["status"]);
 		const rows = st.out.trim().split("\n").map((l) => JSON.parse(l));
-		assert.deepEqual(rows.map((r) => [r.valkey.endsWith("/13") || r.valkey.endsWith("/14"), r.pausedState]), [[true, true], [true, true]], "one row per Valkey, each named");
+		assert.deepEqual(rows.map((r) => [r.valkey.endsWith("/11") || r.valkey.endsWith("/14"), r.pausedState]), [[true, true], [true, true]], "one row per Valkey, each named");
 		const r = await run(["resume"]);
 		assert.equal(r.code, 1);
 		assert.match(r.err, /resume would start jobs on one of them, so it names neither\. Say which: pi-dispatch resume --valkey-url <url>/);
@@ -703,7 +704,7 @@ test("the kill switch on a shell/.env disagreement: pause pauses both, status sh
 		// A URL that is neither side's is used, and said.
 		const third = await run(["status", "--valkey-url", `${base}/15`]);
 		assert.equal(third.code, 0, third.err);
-		assert.match(third.err, /warning: using --valkey-url redis:\/\/127\.0\.0\.1:\d+\/15, which is neither this shell's VALKEY_URL \(redis:\/\/127\.0\.0\.1:\d+\/13\) nor .*\.env's \(redis:\/\/127\.0\.0\.1:\d+\/14\)/);
+		assert.match(third.err, /warning: using --valkey-url redis:\/\/127\.0\.0\.1:\d+\/15, which is neither this shell's VALKEY_URL \(redis:\/\/127\.0\.0\.1:\d+\/11\) nor .*\.env's \(redis:\/\/127\.0\.0\.1:\d+\/14\)/);
 		const named = await run(["resume", "--valkey-url", fileUrl]);
 		assert.equal(named.code, 0, named.err);
 		assert.doesNotMatch(named.err, /which is neither/, "the .env's own URL is not a surprise");
@@ -873,7 +874,7 @@ test("claimValkeyOwner records pi-dispatch:owner once and reads it back: a secon
 	const base = process.env.VALKEY_TEST_URL;
 	if (!base) return t.skip("needs a Valkey (VALKEY_TEST_URL); CI runs it");
 	const { claimValkeyOwner } = await import("../src/connection.mjs");
-	const url = `${base}/12`;
+	const url = `${base}/11`;
 	const dir = tempDir("valkey-owner-");
 	const context = valkeyClientContext({ env: {}, cwd: dir });
 	const wipe = makeRedisClient(url, { context });

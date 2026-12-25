@@ -1,7 +1,7 @@
 {
   "card": "WorkRoadmapRun",
   "pr": 1363,
-  "words": "456c3374100a5d34ea95eddfe0d82718620f70c1cc7c6099c6d5cda7dac5c646",
+  "words": "36381078570408291f006d1ca69bdf1e7bf42c3bf766e7e8288c22c7cdf29317",
   "elements": [
     {
       "el": "p-wru-read",
@@ -101,7 +101,7 @@
       "reason": "Open items from the forge's read in place of tasks from work records: the snapshot holds no work record."
     },
     {
-      "el": "The checks: made by worker code, never a model: items exist, inside limits, nothing into Now without a person; the pinned issue as the flow reports it",
+      "el": "The checks: made by worker code, never a model: items exist, inside limits, nothing into Now without a person, or the switch a person set for it; the pinned issue as the flow reports it",
       "kind": "readme",
       "status": "new",
       "panel": "p-wru-judge",
@@ -431,7 +431,7 @@
       "kind": "readme",
       "status": "new",
       "panel": "p-wru-judge",
-      "source": "admin/src/console/panels/roadmap-update.mjs#ROADMAP_CHANGE_WORDS",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapChangeWords",
       "holds": "clamped",
       "golden": [
         "panels/roadmap-update.operator"

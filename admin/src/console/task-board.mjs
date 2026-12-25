@@ -43,6 +43,8 @@ export function waitsForCouncil(snapshot, now) {
 }
 /** Whether a Needs you item is there for its own task's page alone: one its council has for now, or a To do held until a day (issue #1470). Neither counts as a person's, so no number takes it. */
 export const asksNobodyNow = (it) => it?.withCouncil === true || it?.onHold === true;
+/** What a task its council has is called where its lane is drawn, on the board and on a roadmap. */
+export const COUNCIL_LANE_WORDS = "With the council";
 /** A lane's number where some of its tasks are with a council, `and 3 with a council`, beside how many only a person can move; null where none are. */
 export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `${held} with a council` : `and ${held} with a council`);
 

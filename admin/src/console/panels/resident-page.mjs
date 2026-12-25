@@ -311,6 +311,9 @@ function summaryHtml(summary, tone) {
   return say(html`<b>${lead}</b>${rest}`, tone === "ok" || tone === "attention" || tone === "failed" ? tone : null);
 }
 
+/** A page's summary and blocks for a project's own view of it (issue #1328), an operator's to read; `only` draws the blocks of one type. */
+export const residentBlocksHtml = (page, view, { only = null } = {}) => html`${only === null && typeof page?.summary === "string" ? summaryHtml(page.summary, page.tone) : null}${list(page?.blocks).filter((b) => b.type !== "question" && (only === null || b.type === only)).map((b) => pageBlock(b, view))}`;
+
 /** The seven steps from the file to an answer and back, and the five rules that stay as they are (the card's fold). */
 export const RESIDENT_PAGE_STEPS = Object.freeze([
   ["In its container", "writes page.json in /pages, whole each time. No port, no terminal"],
@@ -582,6 +585,7 @@ function readsRows(r, view, local) {
     rows.push(["Forge read", `their issues, through its worker: ${Number.isSafeInteger(said?.count) ? `${said.count} of ${RESIDENT_READS_HOUR_MAX}` : "how many not known"} this hour`]);
     subs.push("issues");
   }
+  if (local?.proposeNotes === true) rows.push(["Notes", "it may propose notes about its project, at most 3 a day, for a person to adopt"]);
   const m = local?.block === "read" && local.known ? local.entryMessages : null;
   if (m) {
     const both = list(m.to).filter((x) => list(m.from).includes(x));

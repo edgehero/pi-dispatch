@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hrefOf, matchPagePath } from "../src/console/addresses.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { ROADMAP_CHANGE_WORDS, ROADMAP_PLAN_WORDS, ROADMAP_SNAPSHOT_ITEM_WORDS, ROADMAP_SNAPSHOT_WORDS, UPDATE_ROWS_MAX, roadmapUpdateModel } from "../src/console/panels/roadmap-update.mjs";
+import { ROADMAP_PLAN_WORDS, ROADMAP_SNAPSHOT_ITEM_WORDS, ROADMAP_SNAPSHOT_WORDS, UPDATE_ROWS_MAX, roadmapChangeWords, roadmapUpdateModel } from "../src/console/panels/roadmap-update.mjs";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_PLAN_KEYS } from "@edgehero/pi-dispatch/roadmap-plan";
 import { buildRoadmapSnapshot } from "../../worker/src/roadmap-snapshot.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../src/roadmap-view.mjs";
@@ -119,7 +119,7 @@ test("the checks are the judge's ladder: a refusal fails the check its reason na
   assert.deepEqual(kept.map(([, t]) => t), ["A plan in the contract&#39;s shape", "Every item exists and is open", "Its basis is the roadmap in force", "Inside its limits", "Nothing moved into Now without a person", "Pinned items stay", "The pinned issue"]);
   assert.deepEqual(kept.map(([i]) => i), ["done", "done", "done", "done", "done", "done", "info"]);
   const judge = panel(await page(data()), "p-wru-judge");
-  assert.match(judge, /2 moves between Next and Later, of at most 2; 2 more stayed where they were; the run spent <span title="\$0\.31">\$0\.31<\/span> of the <span title="\$0\.40">\$0\.40<\/span> it held/);
+  assert.match(judge, /2 moves from lane to lane, of at most 2; 2 more stayed where they were; the run spent <span title="\$0\.31">\$0\.31<\/span> of the <span title="\$0\.40">\$0\.40<\/span> it held/);
   assert.match(judge, /1 pinned item kept its lane and place/);
   // The store keeps the flow's last report of its pinned issue, which an update that reports none carries over: never "this update's".
   assert.match(judge, /the flow's last report of it: it wrote <span class="code"[^>]*>web#100<\/span>, this update's or an earlier one's; pi-dispatch does not read it back/);
@@ -202,7 +202,7 @@ test("the contract's words are the worker's: the snapshot's keys, the plan's key
   assert.deepEqual(ROADMAP_SNAPSHOT_WORDS.map(([k]) => k), Object.keys(body));
   assert.deepEqual(ROADMAP_SNAPSHOT_ITEM_WORDS.map(([k]) => k), Object.keys(body.items[0]));
   assert.deepEqual(Object.keys(ROADMAP_PLAN_WORDS), [...ROADMAP_PLAN_KEYS]);
-  assert.deepEqual(Object.keys(ROADMAP_CHANGE_WORDS), [...ROADMAP_CHANGE_OUTCOMES]);
+  assert.deepEqual(Object.keys(roadmapChangeWords("you")), [...ROADMAP_CHANGE_OUTCOMES]);
 });
 
 test("its load reads the newest update's run record, and drive's last started run, for every role", async () => {

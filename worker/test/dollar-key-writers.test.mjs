@@ -21,6 +21,7 @@ const KNOWN = {
 	"worker/src/run-budget-ledger.mjs": ["incrby"], // reserveHold; its settle and release run settle_key
 	"worker/src/budget.mjs": ["incr", "decr", "incrby"], // job counts, and the day's tokens
 	"worker/src/dispatch-run.mjs": ["incr"], // runs asked for in an hour
+	"worker/src/knowledge-looks.mjs": ["incrby"], // what a day may read of the knowledge files
 	"worker/src/protected-change-store.mjs": ["incr"], // tries at one protected change
 	"worker/src/resident-lease.mjs": ["incr"], // a lease's generation
 	"worker/src/resident-messages.mjs": ["incr", "incr", "incr"], // a thread's changes, and messages and reads in an hour

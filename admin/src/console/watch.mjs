@@ -235,6 +235,7 @@ const noWatch = (data) => rows(data.rules).length === 0 && rows(data.sources).le
 
 /** How a source is read, in the card's words. */
 function sourceHow(source) {
+  if (source.health) return `measured here, ${num(source.health.targets)} ${source.health.targets === 1 ? "target" : "targets"} every ${num(source.health.everyMinutes)} minutes`;
   if (source.pull === "file") return "read from a file on the machine that receives";
   if (source.pull === "journald") return "read from journald on the machine that receives";
   if (source.pull === "loki") return "read from Loki";
@@ -253,7 +254,7 @@ export function watchSources(view) {
   const body = list.map((s) => {
     const form = forms?.watchSources?.find((x) => x.id === s.id) ?? null;
     const acts = form ? html`<span class="tk__acts">${ui.btn({ label: "Change", href: watchSourceFormHref(s.id), kind: "sm" })}${ui.actForm({ action: "watch-source-set", hidden: [["id", s.id], ["expectedDigest", form.digest], ["source", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
-    const takes = Number.isSafeInteger(s.maxPerDay) ? s.maxPerDay : s.verify ? WATCH_SOURCE_MAX_PER_DAY : null;
+    const takes = Number.isSafeInteger(s.maxPerDay) ? s.maxPerDay : s.verify || s.health ? WATCH_SOURCE_MAX_PER_DAY : null;
     return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b>${s.id}</b><small>${sourceHow(s)}</small></span></td><td>${s.lastDeliveryAt ? timeHtml(s.lastDeliveryAt, view.now) : "none yet"}</td><td>${takes === null ? "not known" : `at most ${num(takes)} a day`}</td><td>${heldBack(s.suppressed, s.capped)}</td><td>${acts}</td></tr>`;
   });
   return cardHtml({ title: WATCH_WORDS.sources, sub: num(list.length), end: add, body: html`${tableOf("Sources", [["", "Its state"], ["Source"], ["Last delivery"], ["Takes"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.secret)}${note(WATCH_WORDS.refused)}` });

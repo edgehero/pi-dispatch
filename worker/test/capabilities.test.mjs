@@ -162,3 +162,8 @@ test("host ORDER does not change the answer, so two receivers agree", () => {
 		assert.equal(routeForgeJob({ hosts: forward, needs: ["s:prod"], jobId: id }), routeForgeJob({ hosts: reversed, needs: ["s:prod"], jobId: id }));
 	}
 });
+test("a host advertises its health probes by name, a peer's row keeps them, and no job is routed on one (issue #1316)", () => {
+	const caps = capabilityTokens({ healthProbes: { coverage: "/private/coverage", "bad name": "/x" } });
+	assert.deepEqual(caps, ["h:coverage"]);
+	assert.deepEqual([...parseCaps("h:coverage,h:../x,s:vault")], ["h:coverage", "s:vault"]);
+});

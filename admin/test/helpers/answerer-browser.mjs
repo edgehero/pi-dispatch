@@ -17,6 +17,7 @@ import { makeLiveHub } from "../../src/console/live.mjs";
 import * as pages from "../../src/console/pages.mjs";
 import { createConsoleServer } from "../../src/console/server.mjs";
 import { makeAnswererService } from "../../src/answerer-data.mjs";
+import { makeKnowledgeService } from "../../src/knowledge-data.mjs";
 import * as RM from "../../src/read-model.mjs";
 import { parkedAnswerRefusalOf } from "../../src/job-actions.mjs";
 import { readAgentWritesToday } from "../../src/agent-write-count.mjs";
@@ -98,7 +99,7 @@ export async function startAnswererBrowserFixture(dir, { url = process.env.VALKE
   const timers = { setInterval: (fn, ms) => setInterval(() => { if (ticks) fn(); }, ms), clearInterval };
   hub = makeLiveHub({ timers, loadPageData: (page, query, who) => pages.loadPageData(page, query, pageDeps, who), pagePanels: pages.pagePanels, queryKeyOf: pages.pageQueryString, dataQueryOf: pages.dataQueryOf, peekSession: (id, file) => sessions.peek(id, file), endedReason: (id, file) => sessions.verdict(id, file).ended ?? null, readTokens: () => ({ file: tokens }), readOnly, now });
   const logs = [];
-  server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit, readTokens: () => ({ file: tokens }), findToken, hub, pageDeps, actionDeps: { answerer, rm: RM, paths, fleet, env: {} }, log: line => logs.push(line) });
+  server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit, readTokens: () => ({ file: tokens }), findToken, hub, pageDeps, actionDeps: { answerer, knowledge: makeKnowledgeService({ paths, now, waitMs: 500 }), rm: RM, paths, fleet, env: {} }, log: line => logs.push(line) });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   return { server, origin: `http://127.0.0.1:${server.address().port}`, paths, service, store, queue, redis, sourceRunId, model, tokens, logs, state, agentWrites: pageDeps.agentWrites,
     document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")), saveDocument: saveDoc,

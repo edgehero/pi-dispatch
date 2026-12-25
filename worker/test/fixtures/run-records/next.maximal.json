@@ -443,6 +443,16 @@
     },
     "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
+  "knowledge": {
+    "given": 6,
+    "stale": 1,
+    "left": 2
+  },
+  "notes": {
+    "proposed": 3,
+    "kept": 2,
+    "why": "no-source"
+  },
   "localEvent": {
     "id": "maintain-prs",
     "forge": "github",

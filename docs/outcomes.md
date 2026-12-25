@@ -34,12 +34,12 @@ that it was asked for and not told. Neither is ever counted as a success, or as 
 ## Where to read it
 
 System > Runs > [Outcomes](console.md#outcomes) counts the runs of 7, 30 or 90 days, by project, repository, automation, skill,
-model or forge, with the runs behind each number. A run's page says what it delivered; an automation's page, Runs, Home, Spend
-and Models each show their part. All count with one reader, so a number is the same on each. `/api/outcomes` gives Outcomes'
+model or forge, with the runs behind each number. A run's page says what it delivered; an automation's page, Runs, Home, Spend,
+Models, Projects and a project's Overview and [views](project-views.md) each show their part. All count with one reader, so a number is the same on each. `/api/outcomes` gives Outcomes'
 numbers as JSON, without a repository or a run ([the console](console.md#spend-zero-touch-and-outcomes-as-json)).
 
 An operator and a viewer read the same numbers and rows. An agent token reads the numbers and the runs, and no repository or
-task on Outcomes, nor a number narrowed to a repository.
+task on Outcomes or in a project's view of it, nor a number narrowed to a repository.
 
 A run's project, automation, skill, model and cost are on the run's own record, which can be gone while what it delivered is kept.
 Such a run is "not recorded" in a split by one of those, and a number narrowed to one says that it is at least what it shows.

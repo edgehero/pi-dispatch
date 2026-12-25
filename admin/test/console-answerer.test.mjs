@@ -187,6 +187,13 @@ test("the answer rules' page is the card's: what each rule drafts, how its draft
   assert.ok(!unread.includes("No answer was sent from a draft today"), unread);
   assert.match(String(standingAnswers({ role: "operator", now: AT, env: {}, data: { answerer: { state: "ok", rules: [] } } })), /could not be read/);
   assert.match(String(standingAnswers({ role: "operator", now: AT, env: {}, data: { answerer: { state: "ok", rules: [], standing: [] } } })), /No standing answer has been adopted\./);
+  // Issue #1317: the person's own agreement counts as when it was adopted, and an answer with a character nobody sees is named, by its character.
+  const drawn = (over) => String(standingAnswers({ role: "operator", now: AT, env: {}, data: { answerer: { state: "ok", rules: [], standing: [{ id: "tests", title: "Tests?", text: "npm test", projects: ["web"], repo: "github:acme/web", used: 0, ...over }] } } }));
+  assert.match(drawn({}), /when it was adopted is not recorded/);
+  assert.match(drawn({ adopted: { by: "rob", at: "2026-10-30T08:00:00Z" } }), /adopted 2026-10-30T08:00:00/);
+  assert.match(drawn({ adoptedAt: "2026-10-29T08:00:00.000Z" }), /adopted 2026-10-29T08:00:00/);
+  assert.ok(!drawn({}).includes("nobody sees"));
+  for (const over of [{ title: "Tests?\u200b" }, { text: "npm test\u200b" }]) assert.match(drawn(over), /It holds a character nobody sees \(U\+200B\), so nothing reads this answer\. Take it out in triggers\.json\./);
   for (const role of ["viewer", "agent"]) for (const draw of [answerRules, standingAnswers]) assert.equal(String(draw({ role, now: AT, env: {}, data: { answerer: answererFixture(AT) } })), "", role);
 });
 

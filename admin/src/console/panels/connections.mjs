@@ -9,6 +9,7 @@ import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { hrefOf } from "../addresses.mjs";
 import { mcpSignInFix, mcpSignInList } from "./mcp-sign-ins.mjs";
+import { PROBES_KEY, probesText } from "../probe-change.mjs";
 
 const data = (view) => view.data?.connections ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -258,9 +259,13 @@ function envControl(view, e, { host, own }) {
   const slug = `env-${e.key.toLowerCase().replace(/_/g, "-")}`;
   const consoleKey = entry.component.includes("console") && entry.component.every((c) => c === "console" || c === "cli");
   const input = entry.input;
+  // Issue #1316: this one value holds every health probe, so its forms say what this page was drawn from, or are not drawn.
+  const drawn = e.key !== PROBES_KEY ? null : view.data?.hostProbes?.host === host ? view.data.hostProbes : { state: "unread" };
+  if (drawn !== null && drawn.state !== "read") return html`<span class="muted">${drawn.state === "refused" ? `The worker refuses the value it holds now: ${drawn.why}. Change it whole on the machine.` : "It could not be read just now, so it is not changed from here. Reload to try again."}</span>`;
+  const extra = drawn === null ? [] : [{ name: "seen", value: probesText(drawn.probes), sendsEmpty: true }];
   const values = input === "switch" ? [{ value: "1", label: "1 (on)" }, { value: "0", label: "0 (off)" }] : input && typeof input === "object" ? input.choices.map((c) => ({ value: c, label: c })) : null;
-  const set = hostSettingForm(view, { id: slug, key: e.key, host, values, number: input === "number" ? {} : null, label: `New value of ${e.key}`, consoleKey, cls: "cn-env-form" });
-  const unset = ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", e.key], ["restart", consoleKey ? "now" : "drained"]], label: "Unset it", kind: ["sm"] });
+  const set = hostSettingForm(view, { id: slug, key: e.key, host, values, number: input === "number" ? {} : null, label: `New value of ${e.key}`, consoleKey, extra, cls: "cn-env-form" });
+  const unset = ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", e.key], ["restart", consoleKey ? "now" : "drained"], ...extra], label: "Unset it", kind: ["sm"] });
   return html`<details class="cn-env-edit"><summary>Change</summary>${set}${unset}${entry.widens ? html`<p class="muted">${ui.icon("attention", { size: "sm" })} A change that widens what jobs may do is previewed on its own line: ${entry.widens.reason}.</p>` : null}</details>`;
 }
 

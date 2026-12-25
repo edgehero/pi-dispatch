@@ -13,7 +13,7 @@ const SPACES = /^(?:host|doctor|updates|skills|receiver|poller|hook|sandbox)$/;
 /** A key by a name that is no machine's, or that only looks like a key. Each with why. */
 const NOT_A_MACHINE = {
 	"updates:canary": "a package's name and version, one row for the fleet",
-	local: "a folder task's item", "resident:roadmap": "a resident's name", "skills:repo": "a repository's",
+	local: "a folder task's item", "resident:roadmap": "a resident's name", "resident:views": "a resident's name", "resident:notes": "a resident's name", resident: "who proposed a note, in the note", "skills:repo": "a repository's",
 	"sandbox:end": "a session's own number", "sandbox:ended": "a session's own number",
 };
 const read = (dirs) => dirs.flatMap((dir) => readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith(".mjs")).map((f) => [f, readFileSync(new URL(dir + f, import.meta.url), "utf8")]));
@@ -97,7 +97,7 @@ test("every queue of one machine is in the table", () => {
 const COMPARED = {
 	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
 	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"],
-	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "status.host", "task.change.host", "task.host", "v.host"],
+	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "row.host", "status.host", "task.change.host", "task.host", "v.host"],
 	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
 	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
 };

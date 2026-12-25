@@ -71,6 +71,15 @@ const SNAPSHOT = () => ({
     { target: null, kind: null, jobId: null, resident: "planner", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null },
   ],
 });
+/**
+ * The same, where the request of each run in `jobs` is one its project's council looks at first (issue #1363): it asked a moment ago and
+ * votes now. With `unread` the councils could not be read, so no row has one and every request is a person's.
+ */
+export const councilSnapshot = (jobs, { unread = false } = {}) => {
+  const s = SNAPSHOT();
+  const council = (jobId) => ({ id: `council-${jobId}`, state: "voting", at: NOW - 90_000, startedAt: NOW - 60_000, deadlineAt: NOW + 4 * 60_000 });
+  return { ...s, ...(unread ? { councilsUnreachable: true } : {}), parked: s.parked.map((p) => (!unread && jobs.includes(p.jobId) ? { ...p, council: council(p.jobId) } : p)) };
+};
 /** Which item the resident's open question names: an operator's load reads it (`residentQuestionItems`), nobody else's. */
 const RESIDENT_ITEMS = { items: { [QID]: WEB(527) } };
 /** The titles pi-dispatch keeps of the items it worked on, which an operator's load reads (`roadmapTitles`). Sample data. */
@@ -94,6 +103,20 @@ const long = () => ({
   lists: { lists: [{ id: "launch", list: { id: "launch", name: "The billing launch, every export and the pages that explain them", projects: [LONG_ID, "api"] }, current: { id: "fedcba9876543210", roadmap: { version: 1, list: "launch", lanes: { now: [LONG(1589)], next: [API(140)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} } } }] },
 });
 
+// Goals (issue #1363): the billing launch, one goal api and billing share, a week after the last forecast on its path; and web's own.
+const goals = () => {
+  const on = (project, goal, roadmap) => ({ project, goal, roadmap });
+  const rows = [on("api", { name: "Billing launch", date: "2026-11-01" }, api()), on("web", { name: "New checkout", date: "2026-10-23" }, web()), on("billing", { name: "Billing launch", date: "2026-11-01" }, billing()), on("docs", null, docs())];
+  const forecast = { [API(131)]: { start: "2026-10-08", days: 2 }, [API(140)]: { start: "2026-10-10", days: 4 }, [API(163)]: { start: "2026-10-13", days: 1 }, [BILL(270)]: { start: "2026-10-14", days: 12 } };
+  for (const { roadmap } of rows) for (const lane of ["now", "next"]) for (const r of roadmap.current.roadmap.lanes[lane]) if (forecast[r]) roadmap.current.roadmap.forecast[r] = forecast[r];
+  return {
+    projects: PROJECTS.map((p) => ({ ...p, ...(rows.find((r) => r.project === p.id).goal && { goal: rows.find((r) => r.project === p.id).goal }) })),
+    roadmaps: { rows: rows.map(({ project, roadmap }) => ({ project, read: roadmap })), more: 0 },
+    // What the fleet reader keeps for every page (`parkedCount`): the badge, and each project's open tasks in the sidebar.
+    kept: { count: 3, atLeast: false, side: { projects: [["api", 1, 5], ["web", 2, 5], ["billing", 3, 2], ["docs", 4, 2]].map(([id, slot, open]) => ({ id, slot, open, atLeast: false })), problems: { count: 0, atLeast: false } } },
+  };
+};
+
 // Many: twelve projects of fifteen items each, more than the drawing takes in a band and in all.
 const many = () => {
   const ids = Array.from({ length: 12 }, (_, i) => `team-${String.fromCharCode(97 + i)}`);
@@ -105,13 +128,13 @@ const many = () => {
   return { projects, roadmaps: { rows, more: 0 } };
 };
 
-async function draw({ role = "operator", readOnly = false, query = "", roadmaps = ROADMAPS(), projects = PROJECTS, lists = LISTS(), snapshot = null }) {
+async function draw({ role = "operator", readOnly = false, query = "", roadmaps = ROADMAPS(), projects = PROJECTS, lists = LISTS(), snapshot = null, kept = null }) {
   const parsed = parsePageQuery("projects-timeline", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names, and the titles of the items, are read for an operator's load alone, as the loader does.
   const own = role === "operator" ? { residentItems: RESIDENT_ITEMS, roadmapTitles: { titles: TIMELINE_TITLES } } : {};
   const snap = snapshot === null ? { ...SNAPSHOT(), projects: { projects } } : snapshot;
-  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, centralLists: lists, ...own }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -120,6 +143,17 @@ export const TIMELINE_DRAW = Object.freeze({
   // Every project on one timeline: what each item is doing, what holds what across projects, the Launch list and what closed.
   "projects-timeline-working.operator": () => draw({}),
   "projects-timeline-working.viewer": () => draw({ role: "viewer" }),
+  // Issue #1363: two goals the projects name. The billing launch, api's and billing's, every item it needs forecast; and web's
+  // checkout, whose slack is not known while three of its items have no forecast.
+  "projects-timeline-goals.operator": () => draw(goals()),
+  "projects-timeline-goals.viewer": () => draw({ ...goals(), role: "viewer" }),
+  // One goal alone, as the card draws it: the path to it, and the item a person is waited on for on that path.
+  "projects-timeline-goal.operator": () => draw({ ...goals(), query: "project=billing" }),
+  // api#131's request is with its council, on the path to the billing launch and holding up three items; and the councils not read,
+  // where it is a person's again.
+  "projects-timeline-council.operator": () => { const g = goals(); return draw({ ...g, kept: { ...g.kept, count: 2 }, snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
+  "projects-timeline-council.viewer": () => { const g = goals(); return draw({ ...g, kept: { ...g.kept, count: 2 }, role: "viewer", snapshot: { ...councilSnapshot(["gh-2f6a"]), projects: { projects: g.projects } } }); },
+  "projects-timeline-council-unread.operator": () => { const g = goals(); return draw({ ...g, snapshot: { ...councilSnapshot(["gh-2f6a"], { unread: true }), projects: { projects: g.projects } } }); },
   // One project alone, and only what is blocked or parked.
   "projects-timeline-project.operator": () => draw({ query: "project=api" }),
   "projects-timeline-stuck.operator": () => draw({ query: "only=stuck" }),

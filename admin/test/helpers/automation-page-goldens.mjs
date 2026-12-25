@@ -280,6 +280,8 @@ export async function drawNew({ query = "", role = "operator", readOnly = false,
   return String(drawn.html);
 }
 
+/** Issues #1316, #1317, #1328: an automation that is told what its project knows, may propose, and repairs web's health targets. */
+export const KNOWS_RUN = Object.freeze({ knowledge: true, proposeNotes: true, proposeViews: true, healthRepair: { project: "web" } });
 /** Issue #1321: what each machine of the story holds: both are arm64, and mini2 alone has a label of its own. */
 export const LABELS_HELD = Object.freeze({ mini1: ["arch:arm64"], mini2: ["arch:arm64", "gpu"] });
 /** The goldens, `panels/<state>.<role>`: the card's page, its tabs and each state its card draws. */
@@ -323,6 +325,10 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-review.operator": () => drawAutomation({ file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } }, chain: CHAIN_REVIEW }),
   // Issue #1567: one that waits for an answer, with a lock it gives back meanwhile.
   "automation-edit-waits.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { awaitInput: true, pauseHours: 4, locks: ["staging-stack", { name: "billing-turns", whilePaused: "give-back" }] } } }),
+  // Issues #1316, #1317, #1328: what its jobs are told, may propose and repair; each on, for each reader.
+  "automation-edit-knows.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: KNOWS_RUN } }),
+  "automation-edit-knows.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer", file: { grant: null, run: KNOWS_RUN } }),
+  "automation-edit-knows-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent", file: { grant: null, run: KNOWS_RUN } }),
   "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
   // Issue #1359 row 5, the WorkAutomationEdit card: the Edit tab of a pool with servers, a schedule's, one with No limit, an agent
   // token's and a read-only console's; New automation for each kind, with and without an Assistant, and from a recipe.

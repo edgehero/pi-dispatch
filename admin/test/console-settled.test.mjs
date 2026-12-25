@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { makeWorkStore } from "../../worker/src/work-record.mjs";
 import { projectOfItem } from "../src/console/project-keep.mjs";
-import { PROJECT_SETTLED_WORDS } from "../src/console/panels/project.mjs";
+import { PROJECT_SETTLED_WORDS } from "../src/console/panels/project-settings.mjs";
 import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM, drawProject } from "./helpers/settled-goldens.mjs";
 import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
@@ -86,7 +86,7 @@ test("the box that keeps the answers for the whole project is on Submit and on a
 });
 
 test("a project's Settings list what is kept for all its tasks, with the task each came from and a button; a viewer reads how many, and an agent nothing", async () => {
-  const card = (page) => part(page, "p-proj-settled");
+  const card = (page) => part(page, "p-wps-settled");
   const html = card(await SETTLED_DRAW["project-settled.operator"]());
   assert.match(text(html), /^Settled for the whole project 3 answers Later runs and reviews of every task here work by these answers\./);
   const rows = [...html.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
@@ -120,7 +120,7 @@ test("on Valkey: the console's own read model reads what a worker kept, and take
     assert.equal((await fleet.settledAnswers.drop(item, SETTLED[1].id)).dropped.id, SETTLED[1].id);
     assert.equal((await store.settledOn(item)).settled.length, 3);
     const project = `settled-${randomBytes(4).toString("hex")}`;
-    assert.deepEqual((await fleet.settledAnswers.keepForProject(project, SETTLED.slice(0, 1), item)).settled, [{ ...SETTLED[0], source: "answer", item }]);
+    assert.deepEqual((await fleet.settledAnswers.keepForProject(project, SETTLED.slice(0, 1), item, [], "gh-7c21")).settled, [{ ...SETTLED[0], source: "answer", item, run: "gh-7c21" }]);
     assert.deepEqual((await fleet.settledAnswers.project(project)).settled, (await store.settledForProject(project)).settled);
     assert.equal((await fleet.settledAnswers.dropForProject(project, [SETTLED[0].id])).dropped.length, 1);
     assert.deepEqual(await fleet.settledAnswers.project(project), { settled: [] });

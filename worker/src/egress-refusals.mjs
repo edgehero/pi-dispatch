@@ -81,7 +81,8 @@ export function readRefusalsArgs(proxy, confirm = null) {
 		"exec 9>$p.lock && flock -w 5 9 || exit 1",
 		"i=; o=; b=; if [ -f $p ]; then read -r i o b < $p; fi",
 		'case "$i" in *[!0-9a-f-]*) i=;; esac; case "$o$b" in *[!0-9]*) i=;; esac; [ -n "$o" ] && [ -n "$b" ] || i=',
-		"s=$(stat -c %s $f) && t=$(date +%s%3N) && u=$(cut -d' ' -f1 /proc/uptime) || exit 1",
+		// `%s%N | cut`, never `%s%3N`: the `date` of Ubuntu 26.04 (uutils 0.10.0) says 285 for the milliseconds of .028, which reads as a clock that was set.
+		"s=$(stat -c %s $f) && t=$(date +%s%N | cut -c1-13) && u=$(cut -d' ' -f1 /proc/uptime) || exit 1",
 		"c=$((t-${u%.*}${u#*.}0)); e=1",
 		"keep() { echo \"$i $o $b\" > $p.new && mv $p.new $p; }",
 		'if [ -z "$i" ] || [ $s -lt $o ]; then i=$(cat /proc/sys/kernel/random/uuid) || exit 1; o=0; b=0; keep || exit 1; fi',

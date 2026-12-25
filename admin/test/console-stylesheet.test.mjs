@@ -43,7 +43,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "7e191e3923d41000555671998badcb62442da7016d26407fc77b7105893f46ce", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "3cae8fb6946595a32730584ea262969e26645e993ef7149282c108408900a404", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -95,12 +95,13 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "answer-rules", "resident"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger-edit", "answer-rules", "resident"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
   for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) assert.equal(Object.hasOwn(PAGE_CSS, page), false, `${page} (issue #1361) is drawn with the bundle's rules alone`);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
+  assert.equal(Object.hasOwn(PAGE_CSS, "project"), false, "a project's Settings (issue #1363, the WorkProjectSettings card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "project-roadmap"), false, "a project's Roadmap tab (issue #1363) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
@@ -292,10 +293,7 @@ test("between a phone and 988 px a page's parts take bundle.css's phone layout, 
   for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
   const all = cssBlocks(PULSE_CSS).filter((b) => b.prelude === "@media (max-width: 760px)").flatMap((b) => cssBlocks(b.body));
   assert.ok(Object.keys(page).length > 40 && Object.keys(page).length < all.length, "most of bundle.css's phone rules, and not its frame's");
-  // The project page's chart labels at their phone size from the content, not the window (see SHELL_CSS's header), and
-  // ahead of the project page's own rule, which the stylesheet serves later.
-  assert.deepEqual(B[".proj-chart .proj-axis"], { "font-size": "calc(41.32px - 3vw)" });
-  assert.equal(Object.keys(B).length, Object.keys(page).length + 1, "nothing else");
+  assert.equal(Object.keys(B).length, Object.keys(page).length, "nothing else");
   // Every window in the band is one where the content is narrower than any desktop page had before the sidebar.
   for (let w = SHELL_LAYOUT.phoneMax + 1; w <= windowWas(SHELL_LAYOUT.phoneMax); w += 1) assert.ok(contentWidth(w) <= SHELL_LAYOUT.phoneMax - FRAME_SIDES, `${w}`);
   assert.ok(contentWidth(windowWas(SHELL_LAYOUT.phoneMax) + 1) > SHELL_LAYOUT.phoneMax - FRAME_SIDES);

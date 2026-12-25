@@ -44,6 +44,8 @@ import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { knowledgeRows, proposedLinks, viewProposalText } from "./run-knowledge.mjs";
+export { viewProposalText };
 import { rerunRefusal } from "./run-actions.mjs";
 import { ASKING, COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, neededText, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
@@ -383,7 +385,7 @@ function sessionPairs(r) {
   ];
 }
 
-export const runSession = withRun("Session and plan", (r) => facts(sessionPairs(r)));
+export const runSession = withRun("Session and plan", (r) => facts([...sessionPairs(r), ...(r.viewProposal ? [["Proposed view", viewProposalText(r.viewProposal)]] : [])]));
 
 /**
  * A roadmap job's update as one line (issue #1254): its project and outcome, the counts, and a refusal's reason with the
@@ -588,10 +590,11 @@ function loadedParts(view, { narrow = false } = {}) {
   const small = v.small.map((text) => html`<small>${text}</small>`);
   const also = v.also.map((entry) => html`<p class="ld-top">${stateLine(entry.tone, entry.icon, line(entry))} ${fix(entry)}</p>`);
   const used = operator && r && !refusedBeforeStart(r) ? skillsUsedRow(view.data?.toolLog, r.flow) : null;
-  const rows = r ? [...loadedRows(r), ...(used ? [used] : [])] : [];
+  // Issues #1317, #1328: what it was told of its project and what it proposed for it, on the ended run's page (`narrow`).
+  const rows = r ? [...loadedRows(r), ...(used ? [used] : []), ...(narrow ? knowledgeRows(r) : [])] : [];
   const fold = r ? loadedFold(r) : [];
   const folded = fold.length === 0 ? null : html`<details class="ld-more"><summary>${LOADED_WORDS.fold}</summary>${narrow ? html`<ul class="wf-att ld-items">${fold.map((row) => html`<li><span><b>${row.kind}</b> ${wordsHtml(row.name)}${row.version ? html` ${row.version}` : null}</span><span class="muted">${wordsHtml(row.from, { repositoryHref })}</span></li>`)}</ul>` : html`<div class="tbl-wrap"><table class="tbl tbl--stack ld-fold"><caption class="sr">What ${r.jobId} loaded</caption><thead><tr><th scope="col">Kind</th><th scope="col">Name or count</th><th scope="col">Version</th><th scope="col">From</th></tr></thead><tbody>${fold.map((row) => html`<tr><td>${row.kind}</td><td class="ld-fold__n">${wordsHtml(row.name)}</td><td${row.version ? html` data-l="Version"` : null}>${row.version}</td><td class="wide">${wordsHtml(row.from, { repositoryHref })}</td></tr>`)}</tbody></table></div>`}</details>`;
-  return { verdict: v, body: html`<p class="ld-top">${top} ${fix(v)}${small}</p>${also}${rows.length > 0 ? loadedList(rows) : null}${folded}${fold.length > 0 ? loadedFoot(LOADED_WORDS.foot) : null}` };
+  return { verdict: v, body: html`<p class="ld-top">${top} ${fix(v)}${small}</p>${also}${rows.length > 0 ? loadedList(rows) : null}${narrow && r ? proposedLinks(r, operator) : null}${folded}${fold.length > 0 ? loadedFoot(LOADED_WORDS.foot) : null}` };
 }
 
 /** The states the Artifacts panel draws, in docs/console.md's order (console-doc-tables.test.mjs holds the table). */

@@ -3075,7 +3075,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 23 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 27 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3529,7 +3529,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 19 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 23 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3556,7 +3556,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 20 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 24 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3740,7 +3740,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 19 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 23 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -9568,23 +9568,47 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	const dir = tempDir("pi-council-start-");
 	const [projects, triggers] = [join(dir, "projects.json"), join(dir, "triggers.json")];
 	const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
-	writeFileSync(projects, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
+	writeFileSync(projects, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web", "azure:acme/web/web"], council }] }));
 	const standing = { id: "limits", title: "Limits", text: "Per key.", projects: ["web"], repo: "github:acme/web" };
 	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing] }));
 	const asked = [];
 	const refused = [];
 	let options = null;
+	let drafts = null;
+	const owned = [];
+	let supervisor = null;
+	let noted = null;
 	let state = null;
 	let preparer = null;
 	const { captured, registered } = await runStart({
 		env: { PI_PROJECTS_FILE: projects, PI_TRIGGERS_FILE: triggers, GITLAB_TOKEN: "glpat-x", FORGEJO_URL: "https://forge.example", FORGEJO_TOKEN: "x", FORGEJO_WEBHOOK_SECRET: "y" },
 		makeAuth: async () => ({ mintToken: async (ask) => (asked.push(ask), "gh-tok"), selfId: 1, source: "gh" }),
-		whileRunning: async () => { state = await options.jobState("council-none"); },
+		whileRunning: async () => {
+			state = await options.jobState("council-none");
+			// And a note a resident proposes is judged with this host's projects and forges, and kept in its Valkey.
+			const file = { digest: "d".repeat(64), notes: [{ title: "Who?", text: "Us.", about: "github:acme/web", sources: [] }, { title: "Where?", text: "There.", about: "azure:acme/web/web", sources: ["a.md"] }] };
+			noted = await supervisor.notes.sync({ name: "wiring-desk", project: "web", file, inbox: dir });
+			const redis = (await import("../src/connection.mjs")).makeRedisClient(VALKEY_URL, {});
+			await redis.del("resident:notes:wiring-desk", "knowledge:notes:web", ...await redis.keys("knowledge:note:web:*"));
+			redis.disconnect();
+			for (const repo of ["github:acme/web", "github:acme/other"]) owned.push((await drafts.fresh([{ ...standing, sources: [{ repo, path: "a.md", sha: "a".repeat(40) }] }])).length);
+		},
 		makePrepareWorkspace: (given) => { preparer = given; return async () => { throw new Error("never run here"); }; },
+		durable: { makeAnswerDraftRuntime: (given) => (drafts = given, makeAnswerDraftRuntime(given)) },
+		makeResidentSupervisor: (given) => (supervisor = given, { reservations: () => ({ memMiB: 0, cpuCenti: 0, count: 0 }), boot: async () => {}, close: async () => {} }),
 		makeCouncilRuntime: (given) => { options = given; const runtime = real(given); return { ...runtime, refused: async (data, result) => refused.push([data, result]) }; },
 	});
 	assert.deepEqual(options.projects().map((p) => [p.id, p.council.mode]), [["web", "shadow"]]);
-	assert.deepEqual(options.standingAnswers().map((a) => a.id), ["limits"]);
+	assert.deepEqual((await options.standingAnswers()).map((a) => a.id), ["limits"]);
+	// Issue #1317: the answers nothing holds back, for a council and for a draft: by its words here, which needs no look.
+	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing, { ...standing, id: "unseen", text: "Per key.\u{e0041}" }] }));
+	assert.deepEqual((await options.standingAnswers()).map((a) => a.id), ["limits"], "none that is held back");
+	assert.deepEqual((await drafts.fresh([standing, { ...standing, id: "unseen", text: "Per key.\u{e0041}" }])).map((a) => a.id), ["limits"], "nor for a draft");
+	assert.deepEqual((await drafts.fresh([{ ...standing, reviewAfterDays: 7, adoptedAt: "2020-01-01T00:00:00.000Z" }])), []);
+	// And by the projects as this host has them: a file of a repository that is the project's, and one that is not.
+	assert.deepEqual(owned, [1, 0]);
+	assert.deepEqual(noted, { results: [{ kept: true }, { why: "not-here" }] });
+	assert.ok(captured.extraClosers.includes(supervisor.notes), "its read ends with the worker");
 	writeFileSync(triggers, JSON.stringify({ version: 999, triggers: [] }));
 	assert.throws(() => options.standingAnswers(), (error) => error.newer === true, "a later release's file is said as one");
 	assert.deepEqual(await options.approvalPolicy({ kind: "github", trigger: { matched: { index: 0 } } }, { action: "budget-raise" }), { newer: true });
@@ -10025,6 +10049,16 @@ test("issue #1358: a booted worker takes a folder's task by its own roots and pr
 	});
 });
 
+test("issue #1363: a roadmap's collector reads what is being worked whole, pull requests too, from the queues and the questions drive reads", () => {
+	// BY SHAPE: a collector given no reader leaves every item where it is, so a wire that fell off would look like a quiet flow.
+	const source = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(source, /const everyJobQueue = makeEveryJobQueue\(\{ redis, queueOf: queueNamed \}\);/);
+	assert.match(source, /const workReads = \{ queues: everyJobQueue, questions: \(\) => questionStore \};/, "every host's queue, not this one's alone");
+	assert.match(source, /const busyRefs = makeWorkReader\(workReads\);/);
+	assert.match(source, /const workingRefs = makeWorkReader\(\{ \.\.\.workReads, refOf: jobItemRefOf \}\);/);
+	assert.match(source, /makeCollectRoadmap\(\{[^\n]*\bbusyRefs, workingRefs,/);
+});
+
 test("#1308: a booted worker follows what became of every forge run whose outcome is final, however it ended, and the run's record is the same with it and without", { skip }, async () => {
 	if (!process.env.VALKEY_TEST_URL) return;
 	const { outcomeBeforeKey, outcomeKey } = await import("../src/outcome-store.mjs");
@@ -10085,6 +10119,7 @@ test("#1308: a booted worker follows what became of every forge run whose outcom
 test("issue #1422, BY SHAPE: every read of the jobs in line that decides whether work is under way counts those that wait for their machine", () => {
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	const part = (from, to) => { const i = src.indexOf(from); assert.ok(i !== -1, from); return src.slice(i, src.indexOf(to, i)); };
-	for (const [from, to] of [["const busyRefs = async () => {", "const open = await"], ["const roadmapRunPending = async (schedule) => {", "\n\t};"], ["already: async (id) =>", "latch:"]]) assert.match(part(from, to), /lostJobsOf\)?\(?/, from);
+	for (const [from, to] of [["const roadmapRunPending = async (schedule) => {", "\n\t};"], ["already: async (id) =>", "latch:"]]) assert.match(part(from, to), /lostJobsOf\)?\(?/, from);
 	assert.match(part("isJobLive: async (id, queueName) => {", "\n\t\t\t},"), /return jobIsLive\(/);
+	assert.match(readFileSync(new URL("../src/roadmap-drive.mjs", import.meta.url), "utf8"), /const lists = await Promise\.all\([^\n]*lostJobsOf\(q\)\]\)\);/, "the one reader of drive, a repair and an update (issue #1363)");
 });

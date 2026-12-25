@@ -1026,6 +1026,18 @@ The image cannot ask a question that a fresh job answers: it needs both `questio
 
 The image cannot report progress, so its runner would ignore `run.progress`.
 
+### job-image-notes-unsupported
+
+The image cannot propose notes, so its runner would ignore `run.proposeNotes`. No container started and nothing was
+spent. See [knowledge.md](knowledge.md#notes-a-run-proposes).
+
+### job-image-view-propose-unsupported
+
+The trigger sets `run.proposeViews`, and the image does not declare `viewPropose`, so its runner would offer the job no way
+to propose a view of its project. No container started and nothing was spent.
+
+What to do: rebuild the job image from this release. See [project-views.md](project-views.md#what-may-propose-one).
+
 ### job-image-recover-unsupported
 
 The image cannot continue a lost run from a checkpoint, so its runner would ignore `run.recover`. See
@@ -1843,6 +1855,13 @@ Another extension in the job registers the tool a run uses to report its progres
 
 What to do: remove that extension, or the trigger's `run.progress`. See [triggers.md](triggers.md).
 
+### note-propose-shadowed
+
+Another extension in this job registers `note_propose`, the tool a run of a trigger with `run.proposeNotes` proposes a note
+with. The run ended before the agent started.
+
+What to do: remove that extension, or this trigger's `run.proposeNotes`.
+
 ### exclude-tool-not-loaded
 
 Stopped: run.excludeExtensionTools names a tool no staged package or overlay extension in this job registered when it loaded, so the run ended before the agent started. That key names what those bring: a repository's own tool of that name does not count, though the key still removes it from the session. The name may be misspelled, the package that brings the tool may be missing on this host, or the extension may register it later. The operator needs to fix the name, stage the package, exclude that extension, or take off a tool only a repository registers. Not retried.
@@ -2004,6 +2023,21 @@ and if refused, why. See [roadmaps.md](roadmaps.md).
 | `plan-too-soon` | The update came less than 10 minutes after the last one. | Nothing to fix. |
 | `plan-busy` | Another write held the roadmap at the same moment. | Run the roadmap job again if this update should still apply. |
 | `plan-collect-error` | The worker could not finish judging the update; nothing was written. | Check the worker log. |
+
+## View proposal reasons
+
+A job whose trigger sets `run.proposeViews` may propose one view of its project. Its record then carries `viewProposal`: whether
+the proposal was kept, said nothing new, or was refused, and if refused, why. See [project-views.md](project-views.md).
+
+| Reason | What happened | What to do |
+|---|---|---|
+| `view-oversize` | The view was larger than 8 KiB. | Check the skill: a view is a small file. |
+| `view-not-regular-file` | The view was not a plain file. | Check the skill: the `view_propose` tool writes it. |
+| `view-unreadable` | The view could not be read. | Check the worker log. |
+| `view-invalid` | The view broke a rule; the run page names the field. | Check the skill. |
+| `view-full` | 20 proposals were waiting on the project already. | Adopt or dismiss some. |
+| `view-busy` | Another change held the project's views at the same moment. | Run the job again if its view should still be proposed. |
+| `view-store-unread` | The project's views could not be read; nothing was written over them. | Check the worker log and Valkey. |
 
 ## Bundle skipped reasons
 
@@ -2388,9 +2422,9 @@ What to do: Inspect existing issue mappings and reduce fingerprint cardinality.
 
 ### watch-issue-uncertain
 
-An earlier issue creation has an uncertain result; another issue was not created.
+An earlier attempt to create this issue got no answer, and a search of the forge did not find it; no other was created.
 
-What to do: Reconcile its stable marker on the forge before retrying or changing the mapping.
+What to do: Nothing is needed: the next finding looks for it again, and creates it once an hour has passed since that attempt and the forge says it is not there. If it stays, check that the worker may create issues in that repository.
 
 ### watch-issue-close-policy-changed
 

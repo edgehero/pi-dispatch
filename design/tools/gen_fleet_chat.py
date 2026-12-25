@@ -1,4 +1,4 @@
-"""The fleet chat's old look (#1191), drawn now only beside the setup cards that #1365 replaces (gen_starters.py, gen_structure.py). The
+"""The fleet chat's old look (#1191), drawn now only beside the setup cards that #1365 replaces (gen_starters.py). The
 Assistant is WorkAssistant, WorkAssistantPage and WorkAssistantChanges (gen_work.py, gen_work19.py), built by #1364. It writes no card,
 and build.py does not run it."""
 from pulse import *

@@ -49,7 +49,7 @@ export function resolveJobImage(job, defaultImage) {
  *                            excludeToolsUnsupported, loadExclusionsUnsupported, modelPolicyUnsupported, costCapUnsupported, mcpUnsupported,
  *                            forgeMcpUnsupported, awaitInputUnsupported, progressUnsupported, recoverUnsupported,
  *                            steerUnsupported, subscriptionAllowanceUnsupported, subscriptionRolesUnsupported,
- *                            questionsUnsupported, residentUnsupported)
+ *                            questionsUnsupported, residentUnsupported, notesUnsupported)
  *                            => POLICY
  *
  * A non-zero `docker image inspect` is AMBIGUOUS -- an absent image and an unreachable daemon both exit 1 --
@@ -448,14 +448,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		// and hands a desk its framed messages, `residentMessages`: an older one refuses the variable as a config error.
 		// Issue #1263: an entry with `forgeRead` needs the runner that reads PI_RESIDENT_FORGE_READ, offers item_text and
 		// lets a desk ask for items, `residentForgeRead`: an older one refuses the variable as a config error too.
+		// Issue #1317: an entry with `proposeNotes` needs the runner that reads PI_RESIDENT_PROPOSE_NOTES and offers a resident
+		// `note_propose`, `notePropose`, the token a job's switch asks for: both came in one release.
 		// Each token once (`new Set`): a writer on a subscription asks `credentialRefresh` twice, and a Google AI Ultra plan
 		// asks `subscriptionLease` and `credentialRefresh` again (issue #1397).
-		alsoFor: (job) => [...new Set([...(typeof job?.resident?.command === "string" && job.resident.command.startsWith("/desk ") ? ["desk"] : []), ...(job?.resident?.messages ? ["residentMessages"] : []), ...(job?.resident?.forgeRead === true ? ["residentForgeRead"] : []), ...(job?.resident?.forge ? ["credentialRefresh"] : []), ...(job?.resident?.forge && job.resident.secretFiles && Object.keys(job.resident.secretFiles).length > 0 ? ["secretFiles"] : []), ...(job?.resident?.console === true ? ["fleetChat"] : []), ...(job?.resident?.subscribed === true ? ["residentSubscription", "subscriptionLease", "credentialRefresh", ...subscriptionHeaderTokens(job.resident.subscriptionProviders)] : [])])],
+		alsoFor: (job) => [...new Set([...(typeof job?.resident?.command === "string" && job.resident.command.startsWith("/desk ") ? ["desk"] : []), ...(job?.resident?.messages ? ["residentMessages"] : []), ...(job?.resident?.forgeRead === true ? ["residentForgeRead"] : []), ...(job?.resident?.proposeNotes === true ? ["notePropose"] : []), ...(job?.resident?.forge ? ["credentialRefresh"] : []), ...(job?.resident?.forge && job.resident.secretFiles && Object.keys(job.resident.secretFiles).length > 0 ? ["secretFiles"] : []), ...(job?.resident?.console === true ? ["fleetChat"] : []), ...(job?.resident?.subscribed === true ? ["residentSubscription", "subscriptionLease", "credentialRefresh", ...subscriptionHeaderTokens(job.resident.subscriptionProviders)] : [])])],
 		needed: (job) => job?.resident !== undefined,
 		result: "residentUnsupported",
 		reason: "image-capability",
 		event: "refused_image_resident_unsupported",
-		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the Assistant, \`desk\` for a starter's desk, \`residentMessages\` for one that declares messages, \`residentForgeRead\` for one whose worker reads items for it, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (with \`googleAiUltraAuth\` on a Google AI Ultra plan) (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the Assistant, \`desk\` for a starter's desk, \`residentMessages\` for one that declares messages, \`residentForgeRead\` for one whose worker reads items for it, \`notePropose\` for one that may propose notes, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (with \`googleAiUltraAuth\` on a Google AI Ultra plan) (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 	// Issue #789: a workflow dispatcher's step needs the dispatcher_wait tool and the wait file's digest on the signed line,
 	// with `watch` (its read-only investigation path) and `exitAuth` (the signed line that proves its wait), #1226's read.
@@ -493,6 +495,26 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-mcp-sign-in-unsupported",
 		event: "refused_image_mcp_sign_in_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare MCP servers a host signs in to (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not use the access token this job would be handed, or the one that replaces it. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #1317: a runner that predates run.proposeNotes reads no PI_PROPOSE_NOTES, so no job of the trigger ever proposes a note,
+	// on runs that read as though there was nothing to propose. Refused for the awaitInput row's reason.
+	Object.freeze({
+		token: "notePropose",
+		needed: (job) => job?.proposeNotes === true,
+		result: "notesUnsupported",
+		reason: "job-image-notes-unsupported",
+		event: "refused_image_notes_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing notes (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeNotes\`. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #1328: a runner that predates run.proposeViews offers no view_propose, so the trigger's jobs would propose nothing on a
+	// run that reads as fine. Refused for `reportProgress`' reason, before anything is spent.
+	Object.freeze({
+		token: "viewPropose",
+		needed: (job) => job?.proposeViews === true,
+		result: "viewProposeUnsupported",
+		reason: "job-image-view-propose-unsupported",
+		event: "refused_image_view_propose_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing a project's view (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeViews\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 

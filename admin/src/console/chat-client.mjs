@@ -13,7 +13,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_LEFT_NOTE, answerAskedBy, answerNoteText, askStates, confirmedKeys, messageView, proposalLine, settledCards, waitingWords, cardKey } from "./chat-parts.mjs";
+import { CHAT_LEFT_NOTE, CHAT_VIEWS_DRAWN, answerAskedBy, answerNoteText, askStates, confirmedKeys, messageView, proposalLine, settledCards, waitingWords, cardKey } from "./chat-parts.mjs";
 import { h, treeNode } from "./chat-tree.mjs";
 import { conversationTree, convTree, messageTree, stateLineTree } from "./chat-view.mjs";
 
@@ -217,6 +217,16 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   };
   // The cards the console refused on this page, until a new one is asked for.
   const refused = new Set();
+  // Issue #1328: the newest proposed views, each filled once by the console's own script with the card the console draws.
+  const placed = new WeakSet();
+  const placeViews = () => {
+    if (typeof window.piDispatchProposedView !== "function") return;
+    for (const place of [...log.querySelectorAll("[data-chat-view]")].slice(-CHAT_VIEWS_DRAWN)) {
+      if (placed.has(place)) continue;
+      placed.add(place);
+      window.piDispatchProposedView(place);
+    }
+  };
   const draw = () => {
     if (drawPending) return;
     drawPending = true;
@@ -268,6 +278,8 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
           (to ?? box)?.focus();
         }
       }
+      // Not while an answer comes: its message is drawn again with each word of it.
+      if (!busy) placeViews();
       const last = chat.messages[chat.messages.length - 1];
       if (queuedSaid && last?.role === "assistant" && messageView(last)?.parts.length > 0) {
         queuedSaid = false;

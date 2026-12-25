@@ -939,6 +939,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     });
   }
   try { openLaneInView(); } catch (e) { /* the board stays at its first lane */ }
+  try { openAtToday(document); } catch (e) { /* the timeline stays at its first week */ }
   // A filter bar's GET (the runs page's, the audit log's) carries only the fields in use: each named field that is
   // empty, a list left at "Any" included, is disabled as the form is sent, and a disabled control is not sent, so the
   // address reads /runs?outcome=failed rather than every field of the bar with no value. A tick later, once the browser
@@ -2478,6 +2479,18 @@ ${FIT_JS}
     }
     lanes.scrollLeft += by;
   }
+  // A view's timeline is wider than its panel (issue #1328), and its first weeks are the ones behind: it opens with today in the
+  // middle of its box, where today is out of sight. Once, as the page opens: from there keepPlaces has the reader's own place.
+  function openAtToday(root) {
+    var boxes = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-at-today]") : [];
+    for (var i = 0; i < boxes.length; i++) {
+      var line = boxes[i].querySelector(".gt-today");
+      if (!line || typeof line.getBoundingClientRect !== "function") continue;
+      var box = boxes[i].getBoundingClientRect();
+      var at = line.getBoundingClientRect().left - box.left;
+      if (at < 0 || at > box.width - 40) boxes[i].scrollLeft = (boxes[i].scrollLeft || 0) + Math.round(at - box.width / 2);
+    }
+  }
   // What holds the focus inside el, as new markup can find it again: a form's control by its form (formKey), else a
   // link by its href, else a region that scrolls by its name, else what opens a fold or a ? by its name; null when the focus
   // is elsewhere or on el itself.
@@ -3235,7 +3248,8 @@ ${FIT_JS}
       // Issue #1456: a tick that sends a word of its own (\`data-sends\`), as No limit beside a number sends "none" over it.
       if (el.type === "checkbox") { if (el.checked) out[el.name] = el.getAttribute("data-sends") || true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
-      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
+      // Of a part one choice draws (\`data-with\`) that is not picked, a radio is sent no more than a box is (issue #1316).
+      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key") && withPicked(el, els)) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
       var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;
       for (var r = 0; of && r < els.length; r++) if (els[r].type === "radio" && els[r].checked && els[r].value === of.getAttribute("data-with")) on = true;
       if (!on) continue;
@@ -3337,6 +3351,8 @@ ${FIT_JS}
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
     // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
     if (structured === "resident-entry") return entryBody(form, out);
+    // Issue #1316: one health probe, joined to the machine's others as the one value of PI_HEALTH_PROBES.
+    if (structured === "probe") return { host: out.host, key: out.key, value: (out.rest ? out.rest + "," : "") + (out.name || "").trim() + ":" + (out.path || "").trim(), seen: out.seen || "" };
     // Issue #1310: an automation's own review, its switch and its two boxes as the one value of run.review, or none.
     if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}) : null };
     return out;
@@ -4494,6 +4510,21 @@ ${FIT_JS}
     if (typeof action !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(action) || action.indexOf("setup-") === 0) return;
     if (body === null || typeof body !== "object" || Array.isArray(body)) return;
     askAction(card, action, body, true);
+  };
+  // Issue #1328: a view the Assistant proposed, drawn by the console in its place in the conversation (\`data-chat-view\`): the names go
+  // out, and the server's own card comes back, its Adopt the form every page's is. The place keeps its link where nothing came.
+  if (typeof window !== "undefined" && window) window.piDispatchProposedView = function (place) {
+    if (!place || typeof place.hasAttribute !== "function" || !place.hasAttribute("data-chat-view") || typeof fetch !== "function") return;
+    var headers = {};
+    if (pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
+    var digest = place.getAttribute("data-chat-view-digest");
+    fetch("/api/chat/view?project=" + encodeURIComponent(place.getAttribute("data-chat-view-of") || "") + "&view=" + encodeURIComponent(place.getAttribute("data-chat-view") || "") + (digest ? "&digest=" + encodeURIComponent(digest) : ""), { credentials: "same-origin", headers: headers }).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (body) {
+      if (!body || typeof body.html !== "string") return;
+      place.innerHTML = body.html;
+      try { localTimes(place); openAtToday(place); } catch (e) { /* the times stay UTC, and a timeline at its first week */ }
+    }).catch(function () { /* the link stays */ });
   };
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("message", function (e) {

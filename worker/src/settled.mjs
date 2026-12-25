@@ -52,6 +52,8 @@ const ID_RE = /^[0-9a-f]{16}-[1-9][0-9]{0,8}(?:-[1-5])?$/;
 export const PROJECT_SETTLED_SOURCES = Object.freeze({ answer: ID_RE, goal: /^goal-[A-Za-z0-9._-]{1,80}$/ });
 const ITEM_RE = /^(?:github|gitlab|forgejo|azure):\S{1,280}$/;
 const FLOW_RE = /^[A-Za-z0-9._-]{1,64}$/;
+/** A run's id, as a standing answer's `adopted.from` holds one (`knowledge.mjs`). */
+const RUN_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 /** Who gave an answer, as the question's record says it: in the console or the terminal, in the pi panel, or on the forge. */
 export const SETTLED_BY = Object.freeze(["operator", "panel", "forge"]);
 
@@ -73,15 +75,19 @@ function entryOf(e, { ids = ID_RE, flowless = false } = {}) {
 	return { id: e.id, ...(e.flow !== undefined ? { flow: e.flow } : {}), ...(key !== undefined ? { key } : {}), question: e.question, answer: e.answer, at: e.at, by: e.by, ...(covers.length > 0 ? { covers } : {}) };
 }
 
-/** The same for an entry of a project's list: its `source`, and the item it was given on where there was one. */
+/**
+ * The same for an entry of a project's list: its `source`, the item it was given on where there was one, and for a person's answer the `run` that
+ * asked (issue #1317), which a standing answer made of it names. An entry from before that has none, and a run that is no run's id is none: the
+ * answer counts all the same.
+ */
 function projectEntryOf(e) {
 	if (!isObject(e) || !Object.hasOwn(PROJECT_SETTLED_SOURCES, e.source)) return null;
 	const entry = entryOf(e, { ids: PROJECT_SETTLED_SOURCES[e.source], flowless: e.source !== "answer" });
-	return entry === null ? null : { ...entry, source: e.source, ...(typeof e.item === "string" && ITEM_RE.test(e.item) ? { item: e.item } : {}) };
+	return entry === null ? null : { ...entry, source: e.source, ...(typeof e.item === "string" && ITEM_RE.test(e.item) ? { item: e.item } : {}), ...(e.source === "answer" && typeof e.run === "string" && RUN_RE.test(e.run) ? { run: e.run } : {}) };
 }
 
 /** `entries` as a project's list keeps them, each held to its shape. */
-export const projectEntries = (entries, { source, item }) => entries.map((e) => projectEntryOf({ ...e, source, item })).filter((e) => e !== null);
+export const projectEntries = (entries, { source, item, run }) => entries.map((e) => projectEntryOf({ ...e, source, item, run })).filter((e) => e !== null);
 
 /** A stored value read back, the oldest first: `[entry]`, empty for none, for one that cannot be read and for a newer release's. */
 export const settledOf = (raw) => listOf(raw, entryOf);

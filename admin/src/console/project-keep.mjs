@@ -10,10 +10,12 @@
  * named in the preview with its answer, and a list that changed since keeps what it has.
  *
  * WHAT IS KEPT is what the answer settles on its own task (`settledEntries`), under the same ids: a question asked back keeps nothing, a
- * decision is about the one thing it was asked of, and taking the answer back takes it off the project again.
+ * decision is about the one thing it was asked of, and taking the answer back takes it off the project again. The run that asked is kept beside
+ * it (issue #1317), so that a standing answer made of it on the project's Knowledge page says where it came from (`knowledge-data.mjs`).
  */
 import { isProjectId, projectOf } from "@edgehero/pi-dispatch/projects";
 import { projectEntries, replacedBy } from "@edgehero/pi-dispatch/settled";
+import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
 
 /** The box's words: the card's, for a set and for one question. */
@@ -22,6 +24,14 @@ export const keepWords = (project, many) => `Use ${many ? "them" : "it"} for oth
 export const keepBox = (project, many) => html`<label class="wq-keep"><input type="checkbox" name="keep" data-sends="${project}"> ${keepWords(project, many)}</label>`;
 
 const answers = (n) => (n === 1 ? "this answer, and can't ask it again" : `these ${n} answers, and can't ask them again`);
+const KNOWLEDGE_PAGE = "the project's Knowledge page";
+/** The preview's line that a kept answer can become a standing one: `said` for a dialog that holds words alone, `bar` with its link for the console's own. */
+function adoptLine(project, n) {
+  const start = `You can then adopt ${n === 1 ? "it as a standing answer" : "them as standing answers"} on `;
+  return { said: `${start}${KNOWLEDGE_PAGE}.`, bar: html`${start}<a class="link" href="${hrefOf("project-knowledge", { id: project })}">${KNOWLEDGE_PAGE}</a>.` };
+}
+/** An answer's preview lines as the console's bar draws them: `{ barLines }` where one of them has a link, else nothing. */
+export const keepBar = (summary, kept) => (kept.adopt === undefined ? {} : { barLines: summary.slice(1).map((line) => (line === kept.adopt.said ? kept.adopt.bar : line)) });
 const refuse = (refusal, status = 409) => ({ refusal, status });
 
 /** The project a task's own reference is in, or null: compared without case, since a reference is kept in lower case and a member as it was written. */
@@ -42,7 +52,7 @@ export const quoted = (text) => { const chars = [...String(text).replace(/\s+/gu
 export const goneLine = (project) => ({ entry, why }) => `${why === "same" ? `This replaces project ${project}'s answer` : `Project ${project}'s list is full, so its oldest goes`}: "${quoted(entry.question)}" was answered "${quoted(entry.answer)}"${entry.item === undefined ? "" : ` on ${entry.item.replace(/^[a-z]+:/, "")}`}.`;
 
 /**
- * What a person's tick keeps, for the answer's preview: `{ lines, keep }`, both empty without one, or a refusal. `asked` is the project
+ * What a person's tick keeps, for the answer's preview: `{ lines, keep, adopt? }`, the first two empty without one, or a refusal. `adopt` is the line of `lines` that has a link (`keepBar`). `asked` is the project
  * the box named, null where it was not ticked, and `settles` the planner's reading of the answer.
  */
 export async function keepAsked(asked, settles, ctx) {
@@ -58,13 +68,14 @@ export async function keepAsked(asked, settles, ctx) {
   const list = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.project(project)).catch(() => ({ unread: true }));
   if (!Array.isArray(list?.settled)) return refuse(`What project ${project} keeps already could not be read, so what this would replace is not known. Nothing was queued`, 503);
   const gone = replacedBy(list.settled, projectEntries(settles.entries, { source: "answer", item: settles.item }));
-  return { lines: [`Kept for the whole project ${project}: later runs and reviews of its other tasks get ${answers(n)}. The project's Settings list what is kept, and take one off.`, ...gone.map(goneLine(project))], keep: { project, item: settles.item, entries: settles.entries, replaces: gone.map(({ entry }) => entry.id) } };
+  const adopt = adoptLine(project, n);
+  return { adopt, lines: [`Kept for the whole project ${project}: later runs and reviews of its other tasks get ${answers(n)}. The project's Settings list what is kept, and take one off.`, adopt.said, ...gone.map(goneLine(project))], keep: { project, item: settles.item, run: settles.run, entries: settles.entries, replaces: gone.map(({ entry }) => entry.id) } };
 }
 
 /** Keep it, once the answer is in line. What stands behind the banner's words where it could not be, or null. */
 export async function keepNow(keep, ctx) {
   if (keep === null || keep === undefined) return null;
-  const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces)).catch(() => ({ error: "error" }));
+  const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces, keep.run)).catch(() => ({ error: "error" }));
   return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : got.error === "moved" ? `it is not kept for project ${keep.project}: what it keeps changed since the preview, and this would take off an answer you were not shown` : got.mayStand === true ? `Valkey did not answer keeping it for project ${keep.project}, so it may or may not be kept there: look in the project's Settings` : `it is not kept for project ${keep.project}: its list could not be written`;
 }
 
