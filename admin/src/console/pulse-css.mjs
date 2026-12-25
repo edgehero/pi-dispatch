@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "294f3017616a02c6b44c8986ca21c73810b04f59f87d289bcba17380a8f3f311";
+export const PULSE_CSS_SHA256 = "646dce0eabe498ec44395e0b1e2eb3b3cfc0b0110f5031b96db214b9deba9a12";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2128,7 +2128,7 @@ input.cst-n { width: 76px; }
 .as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
 /* A project's own view (issue #1328): lanes of any field's values, a matrix's worst state under its count, the proposals, and the
    frame that says an always-on automation's words and numbers are its own. */
-.vw-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 6px; }
+.vw-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; align-items: start; }  /* every lane in sight: one that is scrolled away reads as an empty board */
 .vw-card .vw-lanes > .ln, .vw-props .vw-lanes > .ln { background: var(--surface-2); }
 .vw-lanes .tk__meta, .vw-lanes .tk__t { min-width: 0; overflow-wrap: anywhere; }
 .vw-worst .wt__s { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
