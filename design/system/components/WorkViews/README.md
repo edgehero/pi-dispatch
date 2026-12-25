@@ -11,7 +11,7 @@ Project > a view it made: the five ways one is drawn from pi-dispatch's records 
 - **Proposed views**: a spec only, drawn with the console's kit, no agent markup; Adopt, Replace where the name is taken, or Dismiss.
 - **An always-on automation's**: inside a frame that says they are its own words and numbers.
 - **From the repository**: merged files under .pi/views/, by commit; one that is no view, and one an adopted view stands over, are said, and a person chooses the repository.
-- **Matrix, timeline, board, counts**: beside the view that is open, the first other view of each shape, drawn small, each with its own tab.
+- **Matrix, timeline, board, counts**: a page draws one view, so each of these stands where the open view is of that shape; the card shows them side by side.
 
 **Panels.** `p-wv-view`, `p-wv-matrix`, `p-wv-timeline`, `p-wv-board`, `p-wv-counts`, `p-wv-shape`, `p-wv-form`, `p-wv-proposed`, `p-wv-resident`, `p-wv-all`, `p-wv-repository`, `p-wv-states`.
 

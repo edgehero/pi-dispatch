@@ -2157,6 +2157,7 @@ MAP_PAGES = [
     ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
     ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkills"),
     ("Knowledge", "/projects/:id/knowledge", [], "Projects &gt; a project &gt; Knowledge", "WorkKnowledge"),
+    ("Views", "/projects/:id/views", [], "Projects &gt; a project &gt; Views", "WorkViews"),
     ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil"),
     ("Automations", "/automation", ["/automation/triggers", "/triggers"], "Automations &gt; All", "WorkAutomations"),
     ("Automation", "/automation/triggers/:index", ["/config/trigger"], "Automations &gt; an automation", "WorkAutomation"),
