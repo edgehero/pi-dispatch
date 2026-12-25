@@ -106,6 +106,17 @@
     },
     {
       "kind": "env",
+      "snippet": "VALKEY_PASSWORD=",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there, the password between the quotes (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "env",
       "snippet": "VALKEY_URL=redis://10.0.0.5:6379",
       "until": "D",
       "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
@@ -353,17 +364,6 @@
       "reason": "The 421 page's tunnel: the browser reached the console by a name it does not answer to, so the way in is a tunnel from the person's own computer (section D).",
       "pages": [
         "error-421"
-      ]
-    },
-    {
-      "kind": "env",
-      "snippet": "VALKEY_PASSWORD=",
-      "until": "D",
-      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there, the password between the quotes (issue #1361, #1293's section D).",
-      "pages": [
-        "host-add",
-        "panels/host-add-elsewhere",
-        "panels/host-add-step"
       ]
     }
   ]
