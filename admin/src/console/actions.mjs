@@ -23,7 +23,7 @@ import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
  *     `{ invalid, partial: true }` (refused after part of it was done: the kill switch reached some queues), or
  *     `{ unreachable }` (Valkey).
  *   - `danger` (a destructive act: a cancel, a removal, a pause, a delete) draws the red bar and button; never together
- *     with `paid`, which draws the yellow ones. `undo(out, body, result)` is the bar's and the banner's Undo sentence
+ *     with `paid`, which draws the yellow ones, but for an entry with `redOverPaid` whose preview says `danger`. `undo(out, body, result)` is the bar's and the banner's Undo sentence
  *     (one, or `{ bar, after }` when the bar's points at the preview); `inverse(out, body, result)` the write that undoes
  *     it, `{ action, body }` with a body that action's `fields` take, or null when none can (`UNDO_SENTENCES` then says
  *     what to do instead, after "No undo:"); `confirmLabel(out)` the confirm button's words; `done(out, body, result)`
@@ -4181,7 +4181,7 @@ const WRITE_RULES = {
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   // Issue #1416: the answer can be taken back as any other; the list keeps the host, which its own Take off undoes.
-  "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. The list keeps ${out.payload.hosts.length === 1 ? "the host" : "the hosts"}: take ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
+  "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
   "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
@@ -5033,8 +5033,9 @@ function metaOf(action, out, body) {
   const inverse = action.inverse(out, body) ?? null;
   checkInverse(action, inverse);
   const said = undoSaid(action.undo(out, body));
-  // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way.
-  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoElsewhere: said.elsewhere, undoable: inverse !== null || said.elsewhere || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && !previewPaid(action, out)), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null, lines: action.bannerLines === null ? null : action.bannerLines(out).map(String) };
+  // Issue #1293: a preview may say its own act is destructive (`out.danger`, a host restart now), never the other way. Issue #1416: one that
+  // opens a host and starts a paid run (`redOverPaid`) is as red as the same opening alone; its money stands in its line and its button.
+  return { title: String(summary[0] ?? action.name), undo: said.bar, undoAfter: said.after, inverse, undoElsewhere: said.elsewhere, undoable: inverse !== null || said.elsewhere || (action.atConfirm === true && out.free !== true), danger: Boolean(action.danger) || (out.danger === true && (action.redOverPaid === true || !previewPaid(action, out))), done: action.bulk ? null : String(action.done(out, body)), open: out.open ?? null, lines: action.bannerLines === null ? null : action.bannerLines(out).map(String) };
 }
 
 /**
@@ -5224,7 +5225,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
   });
 }
 

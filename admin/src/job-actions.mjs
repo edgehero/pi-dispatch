@@ -3176,11 +3176,18 @@ async function readTodoAtConfirm({ url, id, generation, redisFn, now, timeoutMs 
  * everybody reads, so two people, two tabs or a card that stood open are stopped here, before one is queued. A queue that could not be
  * read whole stops nobody: the preview says it, and that rule of the worker still holds.
  */
-async function reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs, target = targetFor(record.kind, record) }) {
+async function reportInLine(record, { target = targetFor(record.kind, record), ...where }) {
+  return reportOf(await questionAnswerInLine(record, where), target);
+}
+/**
+ * The job that carries an answer to question `record`, as it asks now, asked of the queue at this moment and kept nowhere:
+ * `readPendingQuestionAnswer`'s `{ jobId, by }`, `jobId` null where none waits, or neither where nobody could say.
+ */
+export async function questionAnswerInLine(record, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   const connected = await connectedQueue({ url, options: { name: QUEUE }, queueFn, parseConnectionFn, connectTimeoutMs: timeoutMs });
-  if (!connected.queue) return { unread: true };
+  if (!connected.queue) return { unreachable: true };
   try {
-    return reportOf(await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs }), target);
+    return await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs });
   } finally {
     void closeWithin(connected.queue, QUEUE_CLOSE_TIMEOUT_MS);
   }
