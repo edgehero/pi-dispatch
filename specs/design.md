@@ -761,6 +761,18 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   `--cgroup-parent=piresident.slice`, a sibling of `pidispatch.slice`, each with its own hard `--cpus` and an equal
   `--memory` and `--memory-swap`; measured on Docker 27.5 (`cpu.max 50000 100000` for 0.5 CPUs), unmeasured on user
   Podman (`OQ-062`).
+- **AMENDED 2026-12-24 (#1610): sizes per trigger.** The ledger, the gate and the holds are UNCHANGED, checked: they take the resolved
+  size, which may now be the trigger's (`REQ-TRIGGER-JOB-SIZE`). Jobs of one project then differ in size, so what doctor says of a
+  project's minimum is judged on the largest size its jobs can have on that host: a trigger's own, where the trigger may run for the
+  project, is on, its jobs run on that host, and its size can start there at all. A container found at boot without a size label is
+  still counted at the largest size of any project: only a worker from before labels leaves one, and it knew no trigger size.
+- **AMENDED 2026-12-24 (#1617): a waiter is as old as its job.** Its age was its first refusal by this worker process, and the
+  map of waiters forgets a job whose attempt failed and everything at a restart, so a job queued hours earlier stood behind younger
+  ones. Now `gate` and `wake` take `dueAt` (`dueInLineMs`, run-history.mjs), read off the job alone: `timestamp` plus the delay it was
+  added with, a cron job's slot, and not before a date it was asked for (`run.waitFor`'s `after`, a request's own date, or the moment
+  Start now took that date's place). A check, a pause window or a full scope is no such date, so a job they held keeps its place. A
+  retry keeps it and a recovery has its run's, as in the line for a named lock. The waiter itself is still dropped when its attempt
+  fails: a job that waits for its next try keeps no room free.
 - **Decision** (issue #596, phase 2): each worker keeps ONE ledger of the sizes its running jobs were started at, and
   starts a job only when that size fits beside them inside the host's budget, in memory AND CPU AND the job count
   (`PI_CONCURRENCY`, one per job), with its project
@@ -796,7 +808,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     two pickups on one host cannot take the same room.
   - **Holds, so nothing starves**: a deferred job goes to the back of the delayed set, so a 20g job behind a stream of
     2g jobs would never find 20g free. Tier 1: the oldest waiter of each project running fewer than its `minJobs`
-    here; tier 2: the single oldest waiter of all. A waiter keeps its `firstAt` across deferrals. A hold is SUSPENDED
+    here; tier 2: the single oldest waiter of all. A waiter's age is when its job was due (AMENDED
+    2026-12-24, #1617, below), across deferrals. A hold is SUSPENDED
     while another gate defers its job (scope, project `concurrent`, endpoint, pause, wait), so room is kept only for a
     job whose ONLY obstacle is the budget. A hold whose job has not come back for 15 s is verified with the job's own
     `getState`: dropped when completed, failed, gone, or active and not in this host's processors; kept while waiting
@@ -1111,6 +1124,21 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 
 ## DES-SIZE-SUGGESTIONS
 
+- **AMENDED 2026-12-24 (#1610): a suggestion per flow.** `suggestSize` stays the one pure function and takes one more input, `flows`:
+  what the triggers that may run for the project run, and the size each sets (`projectFlows`, `worker/src/trigger-projects.mjs`). With
+  it the answer gains one suggestion per flow, by the same rules, bounds and caps.
+  - *Whose runs*: a run whose `source` is `trigger` is not evidence for the project's size, or a 10 GiB build would hold up the size of
+    every review. Per dimension: where every trigger of the flow that sets a size leaves one of the two to the project, the run was at the project's size
+    there and still counts, or a lowering of the project's memory would starve a flow that only sets its CPUs.
+  - *Which flows get a line*: one with a size of its own always. Any other only where triggers run more than one flow for the project and
+    its own runs suggest or hold back a change, so a deployment with one flow per project and no trigger sizes reads as before.
+  - *The current size* is the largest of each dimension over the flow's triggers, since a lowering must hold for all of them.
+  - *The call* names a trigger by its index, so only one trigger running the flow can have one. It is also withheld where that trigger ran
+    the flow for another project in the window: one size serves both, and a lowering judged on one project's peaks could end the other's
+    runs `oom-killed`. And where a watch rule runs the flow: the loader refuses a size there, and its jobs keep the project's.
+    `flowCallWords` says what to set instead.
+  - *Residuals*: a repository in no project has records with no project, so runs of the same trigger there are not seen. A run records its
+    flow and not its trigger, so two triggers of one flow at two sizes are judged together.
 - **Decision** (issue #596, phase 3): a project's size is SUGGESTED from what its recent runs used, by ONE pure
   function (`worker/src/size-suggest.mjs`, `suggestSize`), and only suggested: doctor, the panel's PROJECTS view, the
   `dispatch_limit_edit` preview and the insights page all call it and show its answer, and each names the exact
@@ -3486,6 +3514,23 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   close/reconnect, local pause and deliberate close do not. The failure drain stops local pickup, uses the
   existing cancellation/cleanup path and exits 1 within 30 seconds even if queue close never resolves.
   The service manager performs the restart. A bare command exits for its caller to restart.
+- **AMENDED 2026-12-24 (#1595), a lost connection ends no running job.** Four parts, and what was rejected:
+  - *The cause found.* BullMQ breaks off a connection that stays silent too long (`disconnect(true)`) and asks for a new one. Where
+    that happened while `JudgedConnector` was still checking the address, `connect()` threw, and ioredis answers a connector that
+    throws with a terminal `end`. It now returns a destroyed socket, as a failed address check does, so ioredis decides by its own rule:
+    reconnect, or end where the close was meant. That this is what happened in the incident of #1595 is not proven.
+  - *The sandbox-control consumer is replaced.* It takes no job, so its end concerns no running one. The supervisor closes the dead one
+    once what it was preparing ended (10 minutes at most) and has a new one take its role (`attach(…, { replace })`), and logs
+    `consumer_replaced`. A fourth time within 10 minutes, or a replacement that fails, is fatal as before.
+  - *A fatal end lets the jobs finish.* `drainFailedConsumer` holds every pickup (`consumer-failed`) and waits until no job runs, for
+    at most one hour (`FAILED_DRAIN_MS`), and only then the shutdown above starts, its 30 seconds counted from there. It waits no longer
+    where the connection that renews the jobs' locks has ended (`locksLost`): the lock then runs out and another worker marks the job as
+    failed (`maxStalledCount: 0`), so its recovery could run beside it and both would be paid. A drained restart a person asks for meanwhile
+    stops the pickup, not the wait. What BullMQ still asks a client that ended, once its worker closes, is given up: it tries such a
+    command again without a limit or a pause, a loop in which no timer and no signal is heard, so the process never ended. `consumer_failed_drained` says how the wait ended (`idle`, `limit`, `locks-lost`, `stopped`).
+  - *The log says which.* `consumer_failed` and `consumer_replaced` carry `client` (`queue` or `blocking`) and `lastError`, scrubbed.
+  - *Rejected*: replacing a job consumer in the process, since BullMQ keeps the locks of its running jobs in the dead one; and waiting
+    without a bound, since the worker takes no new job meanwhile.
 - **Evidence:** BullMQ 5.80.4's consumer uses `_getNextJob`, `moveToActive` and `waitForJob`; the public
   `getNextJob` is not its loop. `waitForJob` catches connection failures and returns Infinity, so only a finite
   result counts as successful progress. The ordinary and blocking ioredis 5.11.1 clients can independently end.
@@ -3504,7 +3549,7 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   Valkey 9.1.3 (both BullMQ 5.80.4 and ioredis 5.11.1) recovered all three harmless consumers, due work
   and a recurring schedule.
   It did not reproduce the incident. Forced reconnect and terminal-end tests distinguish those paths;
-  no connector change is justified by that experiment. CI also exercises the repository's pinned Valkey.
+  no connector change is justified by that experiment (one was found necessary later, by #1595, above). CI also exercises the repository's pinned Valkey.
 - **UNCHANGED, checked:** `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`, paid workers'
   `maxStalledCount: 0`, job admission gates, pause state and scheduler reconciliation. Restarting the
   process does not authorize another paid execution or introduce a second queue consumer owner.
@@ -4795,7 +4840,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   version with `npm view` and for the release's pi pin, and plans what restarts. The apply writes the record Undo reads,
   answers at once (an install outlasts the console's wait, as a doctor run does), then resolves the lockfile alone and
   checks it against the preview before anything is extracted (security review of PR 8: a check after npm had replaced
-  the files left foreign code for the next restart), then installs with the npm beside its own node, with no shell and an argument vector built from the plan, under umask 022 around the spawn alone, checks that
+  the files left foreign code for the next restart), then installs with the npm beside its own node, with no shell and an argument vector built from the plan, under umask 022 around the spawn alone (the worker's own mask with 022 added, never read there: #1611), checks that
   the lockfile records the integrity the preview bound and the entry its services run as the setup child would, restarts the receiver by its manager, and restarts itself last,
   drained. Going back is Undo's alone and only to the exact versions the record names, so a writer of Valkey (`OQ-063`)
   can ask a host to move only to a published release newer than its own, or back to what it ran before. The console
@@ -5259,7 +5304,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   REJECTED: the switch preview's bound for the failed read, for the cost above. Not done here: the console panels
   that draw `waiting` do not read `queuesShort` yet.
 
-- **A person's change to what a trigger's jobs get (#800)**: `trigger-environment-edit` edits `CARD_FIELDS`: `flow`, `provider`, `model`, `maxCostUsd`, `maxSubscriptionUsd`, `models`, `fallbackModels`, `modelSelection`, `mcp`, `packages`, `excludeTools`, `excludeExtensions`, `excludeExtensionTools`, with one preview and one Confirm. It is declared `person` and audited as `trigger-edit`. It adds no tool: the model-callable enumeration below is UNCHANGED, checked, and `dispatch_trigger_edit` keeps its nine fields. The planner is `admin/src/trigger-environment-plans.mjs`, outside `write-plans.mjs` on purpose, because `tool-actions.mjs` hands a tool `{ ...writePlans }`, every export. Only the console's `cli.mjs` loads it, and it reaches the action through `ctx.a`, which a tool's context does not carry. The action table takes the field names from `admin/src/trigger-edit-core.mjs`, which holds the trigger edit's body and no way to a person-only key. `admin/test/trigger-environment-boundary.test.mjs` walks the import graph of `tool-actions.mjs` and of `index.ts` and finds the planner in neither, records what `planTriggerEdit` reads (six arguments, no more), and calls the real tool adapter with each field and near miss. `run.excludeTools` and `run.packages` joined `TOOL_PROOF_FIELDS`: `planTriggerEdit` read neither, so a call carrying one planned without it, and only the tool adapter's field check stood behind that, once it had planned, with no reason named. The sweep now refuses by name before any plan. `run.excludeExtensions` and `run.excludeExtensionTools` joined it with their own near misses, the loader's (`excludeExtensionsNearMiss`, `excludeExtensionToolsNearMiss`), asked after `run.excludeTools` and the shorter name first, because a key outside plain ASCII is judged by which targets could hold its plain letters and the longest holds the others. The near misses of `run.packages` live beside the tool sweep and not in the loader, which has never swept that key, so a file that loads today keeps loading. REJECTED: a parameter on `planTriggerEdit`, which any call that reaches it can pass; and this planner in `write-plans.mjs` behind a role check, which would leave one check between a model and a cap.
+- **A person's change to what a trigger's jobs get (#800)**: `trigger-environment-edit` edits `CARD_FIELDS`: `flow`, `provider`, `model`, `maxCostUsd`, `maxSubscriptionUsd`, `models`, `fallbackModels`, `modelSelection`, `mcp`, `packages`, `excludeTools`, `excludeExtensions`, `excludeExtensionTools`, with one preview and one Confirm. It is declared `person` and audited as `trigger-edit`. It adds no tool: the model-callable enumeration below is UNCHANGED, checked, and `dispatch_trigger_edit` keeps its eleven fields. The planner is `admin/src/trigger-environment-plans.mjs`, outside `write-plans.mjs` on purpose, because `tool-actions.mjs` hands a tool `{ ...writePlans }`, every export. Only the console's `cli.mjs` loads it, and it reaches the action through `ctx.a`, which a tool's context does not carry. The action table takes the field names from `admin/src/trigger-edit-core.mjs`, which holds the trigger edit's body and no way to a person-only key. `admin/test/trigger-environment-boundary.test.mjs` walks the import graph of `tool-actions.mjs` and of `index.ts` and finds the planner in neither, records what `planTriggerEdit` reads (six arguments, no more), and calls the real tool adapter with each field and near miss. `run.excludeTools` and `run.packages` joined `TOOL_PROOF_FIELDS`: `planTriggerEdit` read neither, so a call carrying one planned without it, and only the tool adapter's field check stood behind that, once it had planned, with no reason named. The sweep now refuses by name before any plan. `run.excludeExtensions` and `run.excludeExtensionTools` joined it with their own near misses, the loader's (`excludeExtensionsNearMiss`, `excludeExtensionToolsNearMiss`), asked after `run.excludeTools` and the shorter name first, because a key outside plain ASCII is judged by which targets could hold its plain letters and the longest holds the others. The near misses of `run.packages` live beside the tool sweep and not in the loader, which has never swept that key, so a file that loads today keeps loading. REJECTED: a parameter on `planTriggerEdit`, which any call that reaches it can pass; and this planner in `write-plans.mjs` behind a role check, which would leave one check between a model and a cap.
 
 - **What that preview judges (#800)**: the file's parser cannot know a deployment's cap, a model's first call or the jobs in line, so the preview says them before anything is written, and still dry-runs `writeTriggers` for the last word on the file. A model field or the cap, when sent, is judged against what a job would call: the first-call bound (`firstCallFloorMicros` and its helpers, moved from doctor to `worker/src/model-catalog.mjs` so a preview can read them without loading doctor, and re-exported, so doctor's lines are UNCHANGED, checked), the catalog, the allowed list and the fallback rule. Any other edit is not, so nobody is refused or warned over a pairing they did not touch. An edit of any of `model`, `provider`, `models` and `fallbackModels` judges the proposed entry whole, the bound included, since those decide together what a job runs on. REJECTED: asking only of what moved, which said nothing when taking the fallbacks off left a main the worker refuses, or when a main moved on a row with no usable list. The first-call bound of the trigger's main model or the model a job starts on and a cap above the deployment's refuse, because each costs more than a free refusal: a paid container (`CONST-BUDGET-BEFORE-TOKENS`), or the whole file at the loader. Any other model the trigger names under the cap warns that a job cannot use it under this cap, and says no more. REJECTED: "a call to it stops the job as `cost-cap`, and a job moved to it starts a paid container first", which is true of a cooldown moving a job and false of a fallback selection answers `model-not-allowed` on a list of one or `model-unpriced`, of a listed model a job with fallbacks is never handed, and of a main passed over for being off the list. What pickup refuses for free and this host's overlay or `.env` decides (a model it does not know, a list from its `PI_ALLOWED_MODELS`) warns; a list the file itself contradicts is the loader's to refuse, in the funnel. A job with no fallbacks starts on its main model, and pickup refuses that one as `model-unknown` or `model-not-allowed`. A job with fallbacks meets neither, because selection passes over such a model, so the preview asks the worker's own `selectFailoverJob` and `checkFailoverCandidate` what the file and this host's settings hold against each candidate (`failoverOrder`, through the worker package's `./model-failover` export), with this host's overlay and no new read: `redis` answers no cooldown and no limit or endpoint is handed over. A candidate with nothing against it is answered as if it had failed, or the loop would stop at the first and say nothing of one behind it. It says of the model alone, "On this host a job cannot use X (why)", which holds whatever else the job has, or `model-failover-no-candidate` where every candidate fails. The first with nothing against it is judged by the bound as the main model is, and it is never named. REJECTED: "skips X and starts on Y". A key, an egress entry, a cooldown or a busy endpoint can each pass over a candidate, and a preview reads none of them for a model, so it named models selection refused as `provider-unconfigured` or `model-host-unlisted`, and said an unknown fallback was skipped behind a main that never reaches it. Also REJECTED: a second list of what selection skips, which drifts from what starts the job; and `model-unknown` of a main model selection passes over, which is false of every such job. Of a model said to be one a job cannot use, a bound that cannot be computed is not said, and any other such model gets no amount beside it. The trigger's main model is judged whenever its amount is known, whatever this host's list says and whether or not it has fallbacks: the file and the catalog decide that, and a host whose list holds it starts on it, pays for a container and stops at the first call. A Radius or unboundable main refuses only with no fallbacks, since selection answers `model-unpriced` and no container starts on it. REJECTED: skipping the bound of every model said to be unusable, and judging the main by this host's selection, each of which warned on the host without the model and refused the same row on the host with it. A job with no fallbacks is told only the first of pickup's refusals, in pickup's order. It judges the main model and what the trigger itself names, and not the deployment's list or a role map's other models: a job under a cap simply cannot call one it does not fit, and lowering this trigger's cap is no fault of a model it never asked for. The floor decides whether a call can be sent at all, and a cap below it refuses of the main model or the model a job starts on. It is never the amount a person is told: a cap at the floor admits a 4,096-byte request, and no job sends one (the default prompt and tools alone come to about 5 KB at the pin, and a one-line task adds little; `worker/test/first-call-bytes.pinned.test.mjs` computes that and holds it between the two constants), so that number would read as the answer and refuse every real job. A person is told what a short task's first call needs (`firstCallBoundMicros` at `FIRST_CALL_SHORT_TASK_BYTES`, held equal to the runner's own bound for every builtin chat model), and a cap between the two previews with a warning. A first call it cannot bound fails open and says which, on a line of the preview, "could not be bounded here" and no more. REJECTED: "so the runner judges it when a job runs", since no runner judges a model pickup refuses. A `models.json` it could not read is not that: a cap edit says of the file what a model edit says, and claims no bound. Settings that could not be read and settings that do not hold are one answer from `readOverlay`, so one sentence says both, and a read the pickup check names by what failed (the egress allowlist, the model endpoints) is not called an overlay file. A cap above the deployment's is refused in words that say a trigger can only lower it, and no refusal offers raising the deployment's cap as the way out. A trigger's own cap, below the deployment's, may be offered: that is the page's to set. The ceiling is the lower of the merged cap and the env's, because `loadSchedules` refuses the whole file over one above the env's whichever way an overlay moved the merged one. An edit of `mcp` or `excludeTools` runs the worker's own `makeMcpCheck`, with this host's overlay, the deployment's `.env`, allowlist and endpoints, and `reservedJobNames` is one function for the pickup and the preview. A preview refuses only what the file alone decides: exclusions that cut a server off with every server taken as a host's most generous routing could offer (`mcpRouteCuts`, new cuts only). Everything else it hears from the check is a warning in the check's reason, with the reason's own next step, and the person can still Confirm. Each added server is asked alone and without the exclusions, so an untouched server neither speaks nor hides one behind it, and a warning names a project where only that project's jobs would be refused. One sentence says of an added server, true of every shape, that "a job that reaches its container connects to" it. REJECTED: leaving that out where a warning stands, since one source of warnings cannot know of another's; a copy of the check, which drifts from what refuses the job; and refusing on this host's answer, which stopped a person over a server nobody touched and a change that works on the host that will run it, for a refusal pickup makes for free in its own reason. The `.env` is the deployment's file alone: this console's shell is not the service's, so a value only the shell holds would pass a job the worker refuses, and one it overrides would refuse a job the worker runs. A line the reader cannot vouch for comes back by name and reads "could not be read as the worker reads it", never as absent. Where that leaves the deployment's job cap or its list unjudged it stays a warning, since another host may read its own, and it names the consequence: a trigger's cap above what the worker reads makes it refuse the whole file. REJECTED: believing the key's own plain line beside a line its loader reads differently. A sourcing shell may run that other line: measured with `/bin/sh`, `OTHER=ab cd` leaves the key alone, while `OTHER=ab export PI_MAX_COST_USD=9` moves it, `unset PI_MAX_COST_USD` loses it and `exit 0` above it ends the shell, each with the key's own line reading plain (`admin/test/trigger-environment-plans.test.mjs` runs them). An open quote above it loses it too, and that one the reader already reads as no plain line. Systemd reads each line by itself, so a line that is only a value it cannot read is no such line: the key's value stands and the cap is judged. A line a sourcing shell runs that spells no key is said too (`shellRunsLine`, from `deploymentServiceEnv`), since `hazardSkipped` needs the key spelled and `. ./more.env` or an `eval` can set it without: every line that is not blank, a comment or an assignment, which `export KEY=value` is. A carriage return on a comment line is left out, since the shell reads past it. What this cannot see stays unjudged and is said: another host's overlay (per host, from its publication, an old or cut one reading unknown), what the worker's own service environment sets beyond that file, on a line beside any pickup warning, and whether a worker serves GitLab (the check is given gitlab.com when this host names none), which is the check's own refusal at pickup. An image's capabilities and a provider's credential are not asked of at all: each is a free refusal only the worker holding that image or that environment can make. Of the image one sentence says what such an image does, where a change first gives a job either list (`needsLoadExclusions`, held to the worker's `CAPABILITY_GATES` row by a test, since that table is not exported), and where to look, and it names no host: no host publishes that label to this page, and `run.image` can name any image. Jobs in line are judged on the PROPOSED entry, by handing `readTriggerSkew` the dry run's file system; a queue it cannot read whole says so and refuses nothing, since that refusal is free at pickup. A job in line runs without this change unless it is named: only a field in `AUTHORED_NARROWING_FIELDS` it lacks refuses it, a test holds that to each field the card writes against the real `makeCheckWaitSkew`, and a schedule's or a watch rule's jobs carry no index to compare, so nothing reads them. Each live host's `triggersVersion` and `jobDataVersion` are held to the proposed file's need, refusing on lower, absent or an unreadable registry; nothing reads a host while the need is 1, which is every file with no field in `TRIGGER_RUN_FIELD_VERSIONS`. A stale page is refused by the sha256 of the ENTRY the page drew (`triggerEntryDigest`), and `expect` covers preview to Confirm. REJECTED: a digest of the whole file, which sends a person back over another trigger's edit or the worker's disarm of another one-shot. Whether a job may call more models is read from the real resolver before and after, per project, and names what becomes callable. REJECTED: judging it from whether `run.models` was there, since under a role map the resolver unions the main model and every role's into the list, so a list added to a trigger with none can widen and removing one can leave a real list in place. What the preview says of when a change takes effect is held to this file on this host: syncing the file between hosts is the operator's (`docs/multi-host.md`, trap 2), and a host with its own copy keeps what it has until that copy changes. REJECTED: "new deliveries use this", which is false on such a fleet and for a receiver reading a compose single-file mount until its restart. An Undo is an edit like any other, previewed the same way: the old value as JSON reads it from the file, `null` for a key the edit added, `keyOrder` where a deleted key would otherwise come back at the end. A key the file held as `null`, a file the loader refused as it was, or a trigger the file alone would refuse, gets a sentence by hand rather than a button that refuses. The Undo says "as it was" only where it writes the bytes it found, asked of the writer's own `triggersFileText` for the entry as it was over the file as this write leaves it: on a hand-written one the first write rewrites all of it, the Confirm says so, and the Undo says it restores the values. REJECTED: asking the layout, since the writer owns the stamp, and a stamp placed below `"triggers"` comes back first and one nothing needs does not come back, each with the layout whole and the row back. The Confirm's line is of spacing and line breaks, its stamp wherever the file holds it. REJECTED: what the writer writes changing nothing, which moves a stamp that says more or less than the file needs, so "rewrites all of it" stood beside the sentence that says what happens to the stamp; a `"version": 1`, or one the loader cannot read, has a sentence of its own, since no sentence of a version above 1 speaks of it. A name taken off the list beside another that means one of its entries (`alsoNaming`, the runner's own rule asked both ways) is said as off the list, back on less what the other still leaves out, which holds of every host without reading one. With no live host the sentence of a name says no running host vouches for it, and that the card's rows read last publications: REJECTED: "nothing says", under a row that says. A tool taken out of `run.excludeTools` is judged on the loader's list against `DEFAULT_ON_TOOL_NAMES` (bolted to the pin's `DEFAULT_TOOL_NAMES`), because pi's other built-in tools stay off unless an extension turns them on and a watch rule's list keeps four tools off whatever the file says. A change of flow to a name the hosts that answered do not list says a job there runs without its flow "unless something else it loads holds it, such as its repository": one sentence true of every row. REJECTED: naming where else a skill may load from, since a `packages: false` row does not load one of them. A row is found by the file's position (`triggerAt`, for `trigger-edit` and `trigger-delete`), and a position the file holds with an entry the display list drops refuses without a count, since the list's count is false of the file. REJECTED: letting a delete take such an entry, which finding a row by its place in that list did by accident, with a Confirm naming the row below it.
 
@@ -6243,10 +6288,12 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 
 - **AMENDED 2026-11-04 (#807)**: Spend's Today picks today's records by the day the counter does. The deployment's day counter holds a run's money in the UTC day the run reserved in, so a run that reserved before midnight and ended after it was, by its end time, in today's records and in yesterday's counter: the remainder fell by its amount and, below zero, the page said "Counter reconciliation mismatch" on a deployment where nothing was wrong. Where Today is judged against the deployment's own day counter (the day's basis is `deployment` and a day counter is configured and was read), a record whose `dollars.reservedIn` (`reservedInOf`) names a `day` and the tag of the Valkey the page reads that counter from (`valkeyEndpointTag(paths.valkeyUrl)`, the console's raw `VALKEY_URL`) is today's exactly when that day is today's bucket (`deploymentWindowsAt(nowMs).day.bucket`, the worker's own key rule), whenever it ended; the `<= nowMs` bound still cuts every record. Every other record keeps the end-time rule (`endedAt`, else `startedAt`): one written before `reservedIn`, one with no `day` (its day counter held less than its settled amount, or no deployment day window held it), one tagged with another Valkey, a malformed one, and every record under a project's own day window, which `reservedIn` never names. Without a counter, or with one that could not be read, nothing is reconciled, so the records' "used today" and settled amount still agree with the overview's settled today. Holds already count by the day they reserved in (`heldMoneyOf`), so both sides of the remainder now pick the day the same way. The daily chart (`spendChartsOf`), the 24-hour average and `dollar-windows.mjs`'s settled lines keep their rules, since none of them is set against a counter; today's bar can therefore be higher than Today's settled amount by the runs that crossed midnight. Rejected: reading `reservedIn.day` without its tag, which would set a day that another Valkey's counter holds against this one (two deployments can share a logs directory and not a Valkey, the reason the tag exists); and tagging the address the worker pins, which would need the worker's Linux-only startup judgement inside the Spend read (the console's client pins the address on connect but never rewrites the URL it tags), while a tag that differs only leaves a record on the end-time rule, how the page counted before. Residual: where the page's tag differs from the one the worker wrote, the mismatch can still show after a run crosses midnight: on Linux, where the worker tags the address it pinned a local Valkey named by a host name to (`localhost` to `127.0.0.1`); where a worker names the Valkey by another host or address than the console does; and for another host's records in a shared `PI_LOGS_DIR` that reach the same Valkey by another name.
 
+- **AMENDED 2026-12-24 (#1312)**: the fold lives in the worker, `worker/src/cost-fold.mjs`, and Spend's sums beside it in `worker/src/spend-money.mjs`; `admin/src/costs.mjs` and `admin/src/insights-assembly.mjs` hand the same names on. The metrics file (`INT-METRICS-FILE`) prints Spend's money from the worker's CLI, and two copies of a money rule are two amounts. Both modules stay pure and take the pricing as an argument. **What was paid** (`recordPaidOf`, `paidOf`) is a separate sum from what the caps count: a call a declared plan or a subscription carried was billed to nobody, so its list price is `planListMicros` and never in `paidMicros`, while `recordSpendOf` keeps counting a plan's implied price because the dollar caps do. A run whose cost is not known makes the paid sum a floor and is counted. **Whole windows** (`recordsWholeFrom`, `worker/src/capacity-records.mjs`): with another machine in the deployment the records are whole from the run mirror's own start, with one machine from its own files, and never where the mirror did not answer.
+
 - **Decision**: Cost aggregation is a **read-only, filename-keyed scan** of the run-history sidecars
   (`scanRunRecords` in the admin read-model — `listRuns`' sibling without the 50-record clamp), bounded by
   `PI_LOG_RETENTION_DAYS` and hard-capped at **92 days** even when retention is the keep-forever `0`, folded
-  by a **pure, fs-free module** (`admin/src/costs.mjs`) into per-day/per-flow/per-model aggregates and plan
+  by a **pure, fs-free module** (`worker/src/cost-fold.mjs`) into per-day/per-flow/per-model aggregates and plan
   verdicts. Classification — metered / plan / zero-rated / estimated / seeded / unknown — happens **at fold
   time and is never stored**: the sidecars hold immutable **facts** (what ran, what it spent, at which
   rates-version), and everything derived from the operator's opinions (`subscriptions.json`, the pinned
@@ -6313,7 +6360,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     different sentences.
 - **Traces to**: `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-SUBSCRIPTIONS-ARE-COUNTERFACTUAL-ONLY`,
   `INT-PRICING-EXPORT-CONTRACT`, `REQ-TOKEN-ACCOUNTING-AND-CAPS`; implemented in
-  `admin/src/read-model.mjs` (`scanRunRecords`) and `admin/src/costs.mjs`.
+  `admin/src/read-model.mjs` (`scanRunRecords`), `worker/src/cost-fold.mjs` and `worker/src/spend-money.mjs`.
 
 ## DES-GRAPH-EDGE-DERIVATION
 
@@ -8235,7 +8282,7 @@ decision model is still refused under a cap as `unboundable`.
      spend line: the amount is the job's effective per-job cap (`maxCostMicros`), which the runner enforces before
      every call, so it bounds the run and the worker needs no prices. Per active window `INCRBY key amount`, the TTL on
      the first write, then `total > cap` refuses (equal fits). A refusal gives back every key it touched at once,
-     BEST EFFORT PER KEY: each key's `DECRBY` is tried whatever happened to the one before, and a key that fails is
+     BEST EFFORT PER KEY: each key's give-back is tried whatever happened to the one before, and a key that fails is
      logged (`dollar_giveback_error`, with the key) and left holding the amount, which the record then shows as a
      `floor`. The job returns `{ outcome: "policy", reason: "dollar-cap" }` with every job-count slot given back (a
      ledger that did not issue the refusal gives back, the scoped ledger's rule), so `budgetReserved` is `false`
@@ -8414,6 +8461,27 @@ decision model is still refused under a cap as `unboundable`.
        host's doctor sees its own records only), lower the cap by what was already spent, or
        `pi-dispatch pause` and resume once the window ends (its end printed, UTC). A counter lowered on purpose is named
        until its window ends.
+     - **Put back from the console** (#1361, `counted-dollars`, `admin/src/counter-restore.mjs`). The counter is raised to what every
+       machine's records settled in it and what its running jobs have in it with no record yet: `processor.mjs` tells the running entry
+       (`onDollarCounted`) what it holds and what it settled, each in the windows of its own hold, and says `moving` from before a step
+       that moves money until its answer is known. **Why the write needs more than the value it was compared with**: a settlement into a
+       missing key changes nothing, one into a key at 0 is clamped back to 0, and a reserve with its refund in between ends where it began,
+       so the counter reads the same while the sum, which holds that job's reservation, is too high. So the Confirm puts a random token at
+       `counter-restore:usd` before it reads anything, `settle_key` deletes that key whenever its delta is not 0, and
+       `RAISE_COUNTER_SCRIPT` writes only while the token is its own and the value is the one read. A flush takes the token along and a
+       second restore replaces it. A settlement at exactly the reservation deletes nothing, since the sum holds that amount already. A
+       refused reserve's own give-back (`giveBack`) runs the same script (CORRECTED 2026-12-24): a bare `DECRBY` left the token, so the
+       amount could be in the counter as it was read, come off, and be put there again by another job's reserve before the write, and on a
+       counter lost in between it left one below zero. `dollar-key-writers.test.mjs` lists every command in the source that moves a
+       number in Valkey, so a new one is looked at. REJECTED: writing first and taking
+       it back where a run turned out to have settled, since the button would then lower a counter. A resident may hold money that no run
+       record says (`resident:budget:*` has no window names a sum could use), so its machine answers `residents` and nothing is raised. **What a record cannot say** (CORRECTED 2026-12-24): a worker that dies leaves
+       its jobs' reservations in the counters and no record, a run that waited then had settled with none, and a retry writes over the record
+       of the try before it. So each try's amounts are written to a small file before and after every step that moves them
+       (`taken-dollars.mjs`), and the answer takes the larger of the file and the record per window. A try whose container never started
+       leaves nothing there that was spent, so its last word is what is still in the counter by its record. REJECTED: a short word for every
+       crash and retry, which would close the button for the rest of the month after each; the run's budget ledger in Valkey, which is lost
+       with the counter; a file taken away at the run's end, since its record may be written over later.
      - **Not checked**: the job-count windows and the token counter (no record says which of their windows it counted
        in), the scoped, project, `_other` and model dollar windows (each key a hash per ledger), and a deployment
        window whose only cap is an allocation envelope's total (the caps are read from the settings alone).
@@ -9944,6 +10012,10 @@ What became of a run's work is read from the forge in a few looks that a worker 
 - **Decision** (#1358, its third part): pi-dispatch keeps the task of a project with no forge itself, in a store of its own beside the work records; the machine that has the folder takes it, runs it on a copy, keeps what changed, and writes
   that into the folder when a person says so. `worker/src/folder-tasks.mjs` is the store and its steps, `folder-task-taker.mjs` the host's side, `folder-task-runtime.mjs` the run, `folder-git.mjs` the one way its git is asked, `folder-clone.mjs` the copy, `folder-work.mjs` what of the uncommitted work goes in it, `folder-change.mjs` the change, `folder-kept.mjs` what an Apply keeps, `folder-apply.mjs` and
   `folder-apply-operation.mjs` the Apply, `folder-look.mjs` what New task is told of a folder.
+- **The file mask is read once** (#1611): `startWorker` reads `process.umask()` as its first statement and hands it to the Apply and to the npm runner of an upgrade
+  and of an image's release lookup (`worker/src/umask.mjs`). Node reads the mask by setting it to 0 and back for the whole process, so a file another of its threads
+  makes in between is open to every account on the machine. Whoever is handed no mask refuses to go on. **REJECTED**: a mask read where it is needed, and one
+  read at a module's load, which a test or a command that imports it would do at any moment.
 - **The task is apart from the work record.** A work record holds no free text, every role reads it, and it is thrown away 35 days after its last run. A task has words and waits for a person for as long as they take. So the words live in one hash, which an operator's page alone reads, and
   the record keeps what it keeps for every item: runs, causes, cost. REJECTED: text on the work record, which every reader of it would have to leave out; a file on the folder's machine, which a console elsewhere cannot list.
 - **Every step is one compare and set on the task.** Created, taken, run again, asked to be applied, begun, done: each is written only over the bytes it was judged on, by Valkey's clock. That alone makes two tabs, two consoles, two hosts that have the folder and a host that comes back one of each. The job's id is made of the task and the run, so an add repeated adds nothing.
@@ -10992,7 +11064,12 @@ What became of a run's work is read from the forge in a few looks that a worker 
   at pickup beside the other gates, so the size, the caps and the leases come from one snapshot (`resolveJobSize`,
   called next to `projectOf` in the pickup gate, and handed to the container as an argument); a size is what one
   project's jobs need, so the project is its natural key; and a per-trigger size would be a per-trigger relaxation of
-  a safety bound, the shape this entry already rejects for limits (*Per-trigger `run.*` fields*, below). Repo and
+  a safety bound, the shape this entry already rejects for limits (*Per-trigger `run.*` fields*, below). SUPERSEDED IN PART
+  2026-12-24 (#1610, `REQ-TRIGGER-JOB-SIZE`): the third reason did not hold. A size is not the bound. The host's budget and the
+  project's `hostShare` are, both are judged on the resolved size, and neither can be set on a trigger. So a trigger may carry
+  `run.memory` and `run.cpus`, which win over the row's, and the row stays the size of every other job of the project. It is read from
+  the live triggers file and not carried in job data for the reason the row's is: whoever can write a payload must not size a
+  container. The price is that a job whose trigger was edited away takes the project's size, which the log says. Repo and
   folder sizes are deferred: a repo belongs to one project at most, and two rules for one job would need a precedence
   ladder. Sizes are integers (`memMiB`, `cpuCenti`) and written in one spelling each, so the record, the panel and
   the argv agree, and the argv's memory is the spelling `memoryBytes` reads (pinned over the whole range), which the
@@ -15302,6 +15379,13 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   `container-infra-exit`. **Code evidence**: worker/src/comment-tables.mjs -> FAILED_COMMENT_BY_PROVIDER_FAILURE;
   worker/src/start.mjs -> failedComment; worker/test/start-wiring.test.mjs, worker/test/reason-catalog.test.mjs.
 
+- **A returned failure that ends the job (2026-12-24, #1592)**: `subscription-limit-after-tools` is returned, so it
+  reaches the completed listener, as `recovery-failed` does. It pages once (`RETURNED_FAILURES`, also when the job lost
+  its lock after returning), its fixed sentence is its row of `FAILED_COMMENT_BY_REASON`, posted by the processor before
+  it returns, and a label job gets the ended receipt as `failed`. `recovery-failed` gets none, since the binding refuses
+  a recovery. **Code evidence**: worker/src/start.mjs -> pagesAsReturnedFailure; worker/src/terminal-receipt.mjs ->
+  endedDetails; worker/test/start-wiring.test.mjs, worker/test/terminal-receipt.test.mjs.
+
 - **Completed label-job receipts (#920 follow-up)**: the existing BullMQ `completed` listener posts
   `INT-FORGE-TERMINAL-RECEIPT` through the existing forge comment adapter. The pure eligibility/renderer checks the
   original poll delivery, route, target and actual queue job identity; it reads no model prose or artifact names.
@@ -18140,6 +18224,18 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   events several dispatchers took from the watch store's findings of today, which costs a read of every finding of every
   shared rule on each page load, and leaves a shadow event that names none unmatched anyway. REJECTED: reading the whole
   snapshot on a dispatcher's page to draw its stopped workflow, when its own record read makes the same item.
+- **AMENDED 2026-12-24 (#1308, #1361), what became of the work.** `/runs/outcomes` is read once and is not live, since its facts come from looks hours apart. `outcomesView` (`admin/src/outcomes-view.mjs`) is PURE and
+  counts no pull request: it narrows the report of `readOutcomes`, as Spend and Models do. The words are in one leaf (`outcome-words.mjs`), the numbers in one kit (`panels/outcome-parts.mjs`), and Runs, Home, an automation's page and Outcomes draw from both, so no page says a state another way.
+  A count is short, and a zero none, by the reader's own reasons: each but a cut window, an unknown cost or touch and a cut list of pull requests, which are said beside the number they touch. An automation's spend is Spend's Breakdown read, every run of it, and stands apart from what one merged change cost, which counts the runs of any automation on it.
+  A list asks which of its completed runs changed nothing in one read, and draws "Completed" where that read failed. REJECTED: one number for merged and first pass over runs, since three runs on one pull request would be three merges; a zero with a note under it, which is read without the note; the page live, which would ask Valkey for two weeks of records every two seconds.
+  Residuals: Home's sentence of a run says that it finished, also of one that changed nothing.
+- **AMENDED 2026-12-24 (#1361, #1313), Models in two pages.** `/spend/models` reads and `/spend/models/edit` changes, so a page of numbers has
+  no form in it and an advice, a banner and a role each link to the one place that changes it. `p-model-pools` is `p-wm2-pools`, `p-cooldowns` is `p-wm2-cool` and
+  `p-models` is `p-wm2-use`; the old names still lead there (`OLD_PAGE_ANCHORS`). The comparison is PURE (`admin/src/model-comparison.mjs`): the
+  outcome report, the run records and the clock are handed in. A mean that may lack a run is never put against another: a cost too low is
+  how a model comes out cheaper than it is. A pull request counts for the model of its first run. REJECTED: counting it for each model that
+  worked on it, since a repair by the stronger model would raise the weaker one's merges; and a digest over the whole table, since each run that ends would make
+  every open form stale.
 - **AMENDED 2026-12-04 (#1108), pool candidates checked.** Models gains `p-model-pools`, "Random model pools", in the
   left column under the roles: one table per random pool (its row, flow and candidate count), each candidate with its
   check line and how and when it was checked (`DES-MODEL-FAILOVER` "Checked before a run draws them"), the line's tone
@@ -18948,7 +19044,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   without a hand list (one route since #882 is matched by its prefix, a run's short link, which is a redirect and no
   page: "A run's short link", below). `/` is the overview (since #737 PR 3b with the timeline's `rows`, `zoom` and `project`),
   `/runs` the run history (the run filters and a `before` cursor), `/run?id=` one run, `/parked` the parked inbox (Tasks' Needs you since 2026-12-13, #1357),
-  `/spend?range=7d|30d|mtd` the spend and insights sections (since
+  `/spend?range=24h|7d|30d|90d|mtd` the spend and insights sections (24h and 90d since 2026-12-24, #1361; since
   2026-10-18 also `whatif=` with `flow=`, and `paths=full`), `/fleet` the
   machines and what waits for one (since 2026-12-24, #1361, with `label`, `venue`, `state` and `version`), `/fleet/jobs` the queues, schedules, held and failed jobs, `/settings` the configuration and `/settings/audit` the audit log (operator only).
   Beside them: `GET /api/state` (`INT-CONSOLE-STATE-API`), `GET /api/events?page=` (`INT-CONSOLE-EVENT-STREAM`) and
@@ -19508,7 +19604,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     shown through `textContent`, where no `<time>` can live), day labels and daily buckets, the receiver's counts an hour,
     the split's short `MM-DD HH:MM` outside-edit notice (the panel's own words, held equal to `render.mjs` by a test), the
     count and dollar windows, the runs table's day rows, and the timeline's axis, now cap, pill titles and pill times (SVG
-    `<text>` and `<title>`). No inline script or style: the CSP is unchanged. REJECTED: formatting a zone on the server (it
+    `<text>` and `<title>`). AMENDED 2026-12-24 (#1361): the axis of Capacity's charts does not stay UTC, since the instants
+    beside it are the reader's: a `<tspan data-axis-at="<ms>" data-axis="hour|day">` is written again by the same
+    `timeWords`, and `[data-axis-zone]` says in words which zone it is. No inline script or style: the CSP is unchanged. REJECTED: formatting a zone on the server (it
     does not know the reader's, and a cookie carrying it would make a page differ per reader); `Intl.RelativeTimeFormat` and
     `Intl` zone names (no unit is "a weekday and a clock", and engines differ); a second function in the script, which is
     what each of eight files had for its own ages, each with its own words (`data-ago`, gone with `data-day`); leaving an
@@ -20527,7 +20625,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     Departures from the cards: Host for the cards' machine, the console's word;
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
-    names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+    names where every client reads them; telling a viewer how many files the list leaves out.
   - **The page of a run that still goes on, from its card (AMENDED 2026-12-24, #1360).** `panels/run-live.mjs` draws it, over
     `runStateOf`, which answers with ONE KEY of `run-states.mjs`'s table: the page asks which state it is in once, and the head, the
     card at the top and every panel go by that answer. THE TABLE HOLDS NO SENTENCE ANOTHER LIST HAS: a wait's words are `wait-words.mjs`'s, a
@@ -20542,7 +20640,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     THE LATER TRY: an infra retry keeps the id, so a record can be an earlier try's. The try that works now is read from the live
     facts, also where a record exists. The transcript stands beside the page, so the old card with its last lines is gone and `#p-tail` leads
     to it. Departures from the card: "Started by" goes by the ended page's rule over the id and the automation's row, and says what
-    is known only at the end, and what waits for #1308 names its issue.
+    is known only at the end.
     A SANDBOX THAT WAITS (AMENDED 2026-12-24, #1567) is read by the run (`questionPause.ofRun`, a recovery by the run it recovers), and is
     this run's only while its job is active and the question's generation is the wait's (`runPauseOf`). It is asked before every other state,
     since its job reads active and its progress is written on by its worker while nothing in it moves; so the last word is never later than
@@ -20565,10 +20663,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
     is old the moment it is drawn. `readForkPoints` also asks for the first point's files, kept 30 seconds, since a list of points
     does not tell that the files under them are gone. One later point whose own files are damaged is still only refused by its
-    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text, sender's name or
-    delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
-    what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
-    REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
+    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text
+    in the Inbox, since a text is never listed (who sent it and when pi read it are shown since #1603); the fork's provider has a field of its own, as its action does.
+    WHAT A LIMIT HAS LEFT (#1603, which reverses a rejection of #1360: a second budget check that could disagree with the worker's).
+    It is no second check. `admin/src/dollars-left.mjs` imports every rule from the worker, which limits a job is held to, their keys and windows,
+    and what fits, and holds none of its own; a test compares it with the worker's own reservation over 400 random deployments. It reads
+    counters and reserves nothing, says "now", and the worker still decides at pickup. The preview's `left` stands BESIDE `reserve` and
+    never in it, since a confirm compares the reserve and a counter that moved is no change of the act. A limit is named by its kind and never
+    its scope, which for a folder is a path of the host. What could not be read is "not known", never "it fits". An act with no job of its own
+    (a canary, a model pool's check) is held to the deployment's limits alone, and its sentence says so. REJECTED: refusing a run that does
+    not fit in the preview, since money another run holds may be back before the worker takes it.
     AFTER ITS REVIEW: that a run goes on is the planners' too (`goesOnRefusal`), since a page that hides a form refuses nobody. A
     queue that answered is believed over a progress key, because a worker that died leaves a key that never says it ended for up
     to 7 days, and nothing would then start from that run; the key counts where the queue did not answer. AN ANSWER IS PLANNED AGAIN AT
@@ -20633,8 +20737,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     greets by the console's clock, UTC on every page. REJECTED: greeting in the reader's zone (a page is drawn on the
     server; a script rewriting the heading would flash, and the goldens hold the server's words); keeping the overview's
     two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
-    page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records now
-    (#1308's outcome records are their source, and a second reckoning would drift from it); a composer or suggestions
+    page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records
+    (the outcome records are their source since 2026-12-24, #1308, and a second reckoning would drift from it); a composer or suggestions
     with buttons that do nothing (#1358 built the composer; #1314, #1268 and #1313 the suggestions). Residuals, said: the week's read assembles Spend's 7-day
     view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
     shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
@@ -23651,7 +23755,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   and **Clear cooldown** on any wait whose `models` names a model held by its cooldown (the first, in the order the wait
   looked). Each page draws them as buttons for an operator who may act (Waitlists, Fleet's Delayed, the queued job's run
   page, Models' Cooling down) and drops the link that would say the same; a viewer and an agent get the page where a
-  person does it (`Start it now`: the job's run page; `Clear a cooldown`: Models' `p-cooldowns`), since both actions are
+  person does it (`Start it now`: the job's run page; `Clear a cooldown`: Models' `p-wm2-cool`), since both actions are
   `person`. `size-never-fits` says the job's size and what it does not fit ("Needs 8 GiB of memory; build3's job budget
   gives at most 4 GiB", or its project's share), with its host, its project's size (and share) and the other hosts as
   levers; `newer-release` says what is newer, the version it declares and the one the host reads where known, else
@@ -24729,7 +24833,7 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
 
 - **Checked before a run draws them (2026-12-04, #1108)**: a random pool's candidate that cannot answer at all (a spent
   budget, a refused key) was first seen when a real job drew it and ended after one call (#1106). Each candidate now
-  has a check line on the Models page (`p-model-pools`) and in doctor, the same words from one function
+  has a check line on the Models page (`p-wm2-pools`) and in doctor, the same words from one function
   (`poolCheckLine`, worker/src/model-pool-checks.mjs). Where the provider answers a free read of the key's budget
   (OpenRouter's, `INT-OPENROUTER-KEY-READ`), doctor makes it on every run with the worker's own key; any other
   candidate is Not checked. A candidate whose key comes from `run.secrets` is not read by doctor and says so. Little
@@ -25280,6 +25384,77 @@ read the row as invalid).
   which can name a host, a path or a credential, and no code that is not such a token. The longest token still fits
   the 120 characters `job_failed` keeps. **Code evidence**: worker/src/index.mjs -> `preparedCodeNote`;
   worker/test/model-failover.test.mjs.
+- **A limit after the tools ran (2026-12-24, #1592)**: `observe` answered `quotaExhausted` or nothing, a usage read
+  that failed threw, and index.mjs turned both into a retry from the beginning. `observe` now has a third answer,
+  `limitStands`: a limit of a connection of the attempt that is confirmed on an auxiliary route, or that nothing rules
+  out (the binding is another one by now, the fresh reading names no state, the refusal could not be recorded, a used-up
+  quota with no code or no provider named). It grants no random draw another candidate, which stays `quotaExhausted`
+  alone. A reading of `available` is the only one that answers nothing for a limit on a route with a usage read. It is
+  judged as admission judges it, for each model the attempt could call (`statusForModel`): a used-up Fable week is no
+  limit of an Opus 5.5 job, and only the root's own model confirms the root's limit. A throttle that names no connection
+  stays no evidence, and so does one on a route with no usage read: there only a used-up quota counts as a limit.
+  Another binding is another connection, sign-in, account group, owner, adapter or policy row (`sameBinding`): its plan
+  says nothing of the one that refused, so the limit is not ruled out, nothing is recorded, and the job ends. A token
+  renewed during the run is none of these, so the reading, the refusal and a trial's settlement go under the sign-in as
+  it is now. (`settleTrial` compared the generation, which left the trial of a renewed token used, and the plan shut
+  until its next retest.) The generation cannot tell the two apart, since a sign-in and a renewal both raise it, and
+  neither can the account group, which a sign-in keeps for the quota stored under it. So `login` writes a random id of
+  the sign-in beside the credential, and a renewal keeps it (`signInIdOf`). The same account signed in again has another
+  id too: nothing tells it from another account, so that job ends as well, which is the safe side. A credential of an
+  older release has no id: none on both sides is the same sign-in, one on one side alone is not. The id counts only at
+  the generation it was written with, because an older release copies the field when it signs in or renews and raises
+  the generation: its sign-in then reads as one with no id, never as the one before it. Who compares it: `observe` and
+  `settleTrial`, through `sameBinding`, against the sign-in its container was started under. Who does not: `extend` and
+  `current`, so a running job, a resident and a run that slept go on after a new sign-in, which is the remedy where a
+  renewal was refused; `validate`, which compares the generation itself right before the container, and that is
+  stricter; `releaseUnstartedTrial`, which only undoes the attempt's own claim. So after a sign-in to another account a
+  job that runs may go on under that account, as before this change. Its next limit is then neither recorded nor ruled
+  out, so a job that used its tools ends. The id stays in the worker: no published status, record, log line, job data,
+  container or drop holds it. Rejected: a new account group per sign-in, which would lose the stored quota of the
+  account that signs in again; asking the vendor which account it is, which the store never keeps. `limitMayRepeatTools`
+  (`subscription-limit.mjs`) says whether another start could repeat work: `toolsStarted` must be `false` to say no,
+  except for the three jobs whose container runs no agent session (a council, a draft of a task, a model pool check).
+  Where it could, index.mjs takes each of its steps (the model attempt, the reading, the redraw, the cooldown) whatever
+  the one before did, so a failed one cannot throw the result away, and logs the first fault as
+  `provider_failure_unrecorded` with a fixed word. The processor is told by a closure set after the dependencies'
+  spread, never by a field of the container's answer. It RETURNS the end, for the reason a recovery returns
+  `recovery-failed`: a throw is what the queue retries. So what the failed listener does for a throw is done elsewhere:
+  the processor posts the comment and closes the approval the job ran on, and start.mjs pages and posts the ended
+  receipt (`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK`). A scheduled job whose completion the queue then refused is handed
+  back to run again: the lost-lock gate takes this one `failed` record as the attempt's end (`failedEnds`), for a record
+  this build reads. Rejected: `UnrecoverableError`, which would skip the settled result and its record's usage; the same
+  in `recordVerdict`, which the failed listener shares and which would then page nobody. **Code evidence**:
+  worker/src/subscription-limit.mjs; worker/src/run-history.mjs -> makeSettledRecord; worker/src/auth-connections.mjs ->
+  signInIdOf, login; worker/src/subscription-runtime.mjs -> observe, sameBinding; worker/src/index.mjs (the verified
+  exit 1); worker/src/processor.mjs -> notQueued; worker/test/subscription-limit.test.mjs,
+  worker/test/subscription-runtime.test.mjs, worker/test/subscription-usage.test.mjs,
+  worker/test/subscription-retest.test.mjs, worker/test/subscription-sign-in.test.mjs, worker/test/lost-lock.test.mjs.
+- **A usage read that fails before the start is waited for (2026-12-24, #1593)**: `prepare` answered
+  `auth-usage-unavailable`, or threw, and both were an attempt spent: a provider that was down for some minutes failed
+  the job. A passing fault now makes a free wait, `subscription-usage`. Passing is a closed list
+  (`subscription-usage-wait.mjs`): no reason named, no answer, a timeout, a 429, a 5xx, an answer that is no JSON, a
+  stream that broke off, a reading that lost its write to another each time, and any error that calls itself transient.
+  Not on it, with the result they had: a sign-in a person must see to, a changed binding, an adapter with no usage read,
+  a 401, a 403 or another 4xx, this host's own files where the error does not call itself transient, and any word the
+  list does not know. `auth-response-invalid` passes only from the usage read, which `prepare` marks on the error
+  (`usageOf`, the connection's id): from a renewal it says that the renewal is uncertain.
+  An attempt that is being stopped never waits, since the stop cut the reading short. The sorting is in index.mjs around
+  `prepare`, not in it, so a resident, which has its own pace, sees what it saw.
+  The job keeps the time held and its last look. Each look adds the time since the last one, at most ten minutes of it, and
+  only a usage that was read ends the count (`usageRead`: the job may start, or waits on the quota or the reserve). A
+  worker that was off for a day so adds ten minutes, and looks that a busy queue makes late still reach the end. The pace
+  is a quarter of the time held, between one minute and five. After six hours it ends as `subscription-usage-unread`;
+  the wait reserved and spent nothing, and its words allow for an earlier attempt that did. Six hours because a plan's
+  short window is five: an outage longer than that is for a person. Every pickup gives back its slots, its locks and a
+  retest trial before it waits. A stored exhaustion with a reset ahead is asked first (`check`), so such a job waits on
+  the reset as it did. A recovery
+  never ends so: work stands behind it, so it waits to its own deadline (`DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST`), its
+  checkpoint kept, as it did before. Rejected: the Podman hold's count, afresh after a gap of ten minutes (on a busy
+  queue every look comes late, so it would never end); starting without the reading, which can spend paid extra usage
+  nobody allowed; drawing another model of a random pool, since an unread plan is no proof of a used-up one. **Code
+  evidence**: worker/src/subscription-usage-wait.mjs; worker/src/index.mjs -> `prepareSubscriptionAuth`, the
+  `SubscriptionWait` branch; worker/src/community-auth-adapters.mjs -> usage; worker/test/subscription-usage-hold.test.mjs;
+  worker/test/community-auth-adapters.test.mjs.
 - **Quota reserve (2026-11-22, #1008)**: `check()` judges `PI_QUOTA_RESERVE_PERCENT` right after `quota.admit`
   succeeds, on Claude routes, against the status admission returned (already narrowed to the route's windows by
   `statusForModel`), through one exported rule, `quotaReserveBlock`, which doctor's lines use too. After admission, so
@@ -26670,18 +26845,23 @@ read the row as invalid).
     token, which none of them can narrow (`OQ-062`). No sign-in held for the repository's forge: `forge-unconfigured`. No token reaches the container, its environment or its
     mounts; the container gets `PI_RESIDENT_FORGE_READ=1` and nothing else.
   - **What each forge reads** (each host's `readItem` and a one-item `readComments`, the newest 20, oldest first):
-    GitHub an issue's or a pull request's conversation by `Link` paging (the last page, and the one before when short;
-    a pull request's review comments on code are not read); GitLab an issue's or merge request's notes, newest first,
+    GitHub an issue's or a pull request's conversation by `Link` paging (the last page, and the one before when short),
+    and since #1383 a pull request's comments on code and its reviews' own words beside it (`newestOfAll`: the newest 20 of
+    all together, by the time they were written; a 403 or 404 on those two leaves the conversation, `older` null); GitLab an issue's or merge request's notes, newest first,
     people's comments only (`activity_filter=only_comments`, and a `system` note skipped for an older instance), a merge
     request's notes on its code among them, by `X-Next-Page`; Forgejo an issue's or pull request's comments, by `Link`
-    where its answer pages them and whole where it does not; Azure DevOps a work item's comments newest first in one page
+    where its answer pages them and whole where it does not (14.0.5 answers whole), and since #1383 a pull request's reviews'
+    own words and their comments on code, which it keeps under each review: the newest reviews are asked one by one until
+    they hold 20; Azure DevOps a work item's comments newest first in one page
     (the comments API's `7.1-preview.4`) and a pull request's threads whole, people's comments only (`commentType`
     `text`, none deleted), threads on its code among them, its text HTML. At most 3 pages a read. Each says how many
     older comments it left out where it can tell (`older`): GitHub from its full pages before the last, Forgejo from
     `X-Total-Count` or its first page's length, GitLab where it read every page, Azure from all its threads or a work
     item's `totalCount`; null where some were left out and it cannot say how many. A comment also says its author's
     account (`by`) and when it was last changed (`editedAt`) where the forge does (2026-12-13, #1240, for a council); a
-    resident's file is rebuilt field by field and holds neither.
+    resident's file is rebuilt field by field and holds neither. A comment on code says `on: { file, line }` (#1383), which
+    a resident's file and its frame hold too, `line` null where the change no longer has the line. A Forgejo comment on code
+    has no `editedAt`: Forgejo writes it again at every push.
   - **The text** is scrubbed as a steer message is, cleaned of the resident's own secret values, then held to its caps
     (a title of 256 characters on one line, a body of 16 KiB, the newest 20 comments of 4 KiB, 64 KiB in all with the
     oldest comments dropped first, `cut` said, older comments left out among what it says, and `commentsLeftOut` their
@@ -28007,6 +28187,15 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: one reader, one list of words and one kit of numbers for every page that says what was delivered. `DES-OUTCOMES-FROM-FORGE-READS` UNCHANGED, checked. |
+| 2026-12-24 (#1361, #1313, Models and its editors) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Models in two pages, its panels' new names, and what a comparison counts. `DES-MODEL-FAILOVER` UNCHANGED, checked, but for the panel's name. |
+| 2026-12-24 (#1361, #1313, Models, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, Models in two pages: a mean that may lack a run is put against no other. `DES-MODEL-FAILOVER` UNCHANGED, checked. |
+| 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: what a crashed, a waiting and a retried try left in a counter is in the restore's sum, from a file each try writes as it takes money. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
+| 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: a refused reserve gives back by `settle_key` too, so it ends a restore that read its amount in the counter, and never makes a lost counter again below zero. |
+| 2026-12-24 (#1361, after a review of Spend) | **`DES-OPERATOR-CONSOLE` AMENDED**: the axis of Capacity's charts is in the reader's zone, by the one time rule (`data-axis-at`). `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked. |
+| 2026-12-24 (#1361, after a review of the lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: the raise goes under a token of its own, which every settlement and give-back that moves money deletes (`settle_key`), since a counter that is missing or clamped reads the same after a run settled into it |
+| 2026-12-24 (#1361, a lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a deployment window that lost its history is raised by one compare-and-raise script (`raiseWindowCounter`), to what the machines settled in it and their running jobs still hold. The reserve script UNCHANGED, checked |
+| 2026-12-24 (#1312) | **`DES-COST-FOLD-BY-SCAN` AMENDED**: the cost fold and Spend's sums live in the worker, so the metrics file and Spend add money up with one function; what was paid is a sum apart from what plans carried; from when on the records hold every machine's runs is one rule (`recordsWholeFrom`). `DES-SUBSCRIPTIONS-ARE-COUNTERFACTUAL-ONLY` UNCHANGED, checked: no plan's price is billed or capped by this. |
 | 2026-12-24 (#1594) | **`DES-QUEUE-BULLMQ-OVER-CUSTOM` AMENDED**: NEW bullet "A finished job is kept by its own time, never by another's": the forge `age` on every add and at every finish, a job's own time as `own`, and a paced removal by id in the worker, with what was rejected. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: the rule is in the job's options, not its data, and an older worker reads it without harm. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked: this sweep reads no file and no setting. |
 | 2026-12-22 (#1563, pi 1.11.0) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**, the write guard's resolution: since pi 1.11.0 a `write` opens its path as written and an `edit` the first of `readCandidates` that names an entry, so the guard judges every place an edit may open and, beside it, the rule before 1.11.0 for a host pi older than the pin (the extension loads there with an advisory, #96). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED** in three sentences: the plan's models, five since `gemini-helium`; its sign-in files re-read and their pins moved. `DES-DOLLAR-RESERVE-AND-SETTLE` (the notional twin, every plan model with a priced twin under `google`), `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` (the composer's image and classifier registry fallbacks are the composed provider's own methods, which the runtime half counts once), `DES-RECOVERY-REPLAY-CLASSES` (replay runs only a tool the turn has, so `missingToolError` never applies) and `DES-RESIDENT-SUPERVISOR` (its example names `nace-ai/drex-max-v2`) UNCHANGED, checked. |
 | 2026-12-17 (#1450) | **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` AMENDED**: the child ledger cache checks a non-repeating write revision in a fixed-size prefix as well as metadata, so inode reuse in one filesystem clock tick cannot hide spend. Legacy ledgers are read whole. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `INT-RUN-HISTORY-FILE-CONTRACT`: no cap, settlement or kept record changes. |
@@ -28955,3 +29144,10 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1361 with #1422 and #1321, a machine's page and its Settings) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: which module draws and which reads a machine's two pages, how its disk is split, whose problems it names, and an old anchor that leads to another page. **`DES-DISK-CLEANS-ONLY-ITS-OWN` UNCHANGED, checked**: the pages read its record and ask its requests. |
 | 2026-12-24 (#1361, the pages that change the fleet) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: which module reads and which draws, no scan on a live tick, no password in the step. **UNCHANGED, checked**: `DES-MACHINE-LEAVES-NOTHING-UNREAD` and `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, whose actions and records the pages use as they are. |
 | 2026-12-25 (#1361, the pages that change the fleet, after a review) | **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: a person may go on from another console, which restarts only itself. **`DES-OPERATOR-CONSOLE` AMENDED**: why a finished run's workspace has times and no button, and why only one console knows who holds Valkey. **UNCHANGED, checked**: `DES-MACHINE-LEAVES-NOTHING-UNREAD` (the new key is in its table, as kept). |
+| 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A limit after the tools ran": the third answer of `observe`, who may repeat work, why the end is returned, what another binding is, a sign-in's own id and who compares it, and how a scheduled job that stalled after it stays ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**, NEW bullet "A returned failure that ends the job". **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a safe retry still needs proof that no tool ran, so no switch and no redraw is lost. |
+| 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A usage read that fails before the start is waited for": what passes, how the time held is counted, why six hours and why not for a recovery, and what was rejected. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`DES-CONSUMER-LIVENESS` AMENDED**: the connect that was broken off no longer ends a client, the sandbox-control consumer is replaced, a fatal end waits up to one hour for running jobs unless their locks are lost, and the log names the connection. **UNCHANGED, checked**: `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` (what the mark stores and its 15 minutes stand; who it speaks to changed, and a job that cleared is ended by no other's hold, `REQ-WAIT-FOR`), `DES-AWAIT-INPUT-ENDS-THE-JOB` (the `parked` mark still decides whether there is a conversation to go on with) and `DES-QUESTION-RECORD-IS-THE-TRUTH` (the pickup reads the record and writes nothing). |
+| 2026-12-24 (#1611, the file mask) | **`DES-FOLDER-TASK` AMENDED**, NEW bullet "The file mask is read once": where, why, and who is handed it. |
+| 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
+| 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
+| 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |

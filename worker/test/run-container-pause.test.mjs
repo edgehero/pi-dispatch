@@ -271,3 +271,28 @@ test("issue #1567: a woken container finds its answer before its first instructi
 	await assert.rejects(nowhere.result, { reason: "container-never-started" });
 	assert.equal(nowhere.args, undefined, "no container");
 });
+
+test("issue #1603: what a run has spent is handed over from its signed lines alone, split chunks and all, with or without a question that may wait", { skip }, async () => {
+	for (const pausing of [{}, null]) {
+		const opened = [], said = [];
+		const w = attempt({ pausing, over: { openRunSpent: (args) => (opened.push(args), { said: (amounts) => said.push(amounts.billedMicros) }) }, bag: { job: { ...JOB, maxCostMicros: 5_000_000 } } });
+		await w.started;
+		assert.deepEqual(opened, [{ runId: "x1", goesOn: false, capMicros: 5_000_000 }]);
+		let line = "";
+		createExitWriter({ jobId: "x1", exit: () => {}, key: w.key, write: (text) => (line = text) }).writeSpent({ metered: true, cost: 0.25 });
+		w.say(line.slice(0, 30));
+		w.say(line.slice(30));
+		createExitWriter({ jobId: "x1", exit: () => {}, key: "d".repeat(64), write: (text) => w.say(text) }).writeSpent({ metered: true, cost: 9 });
+		w.say('{"event":"spent","jobId":"x1","tokens":{"metered":true,"cost":9}}\n');
+		assert.deepEqual(said, [250_000]);
+		if (pausing !== null) {
+			// The line a wait begins with carries the meter too, so a container put to sleep on it leaves nothing unsaid.
+			w.writer().writeWaiting(WAITING_EVENT, WAIT, { ...FACTS, tokens: { input: 1, output: 1, total: 2, cost: 0.3, metered: true } });
+			await w.waits;
+			assert.deepEqual(said, [250_000, 300_000]);
+		}
+		w.writer().writeExit({ code: 0, reason: "completed", turns: 1 });
+		w.child.emit("close", 0);
+		assert.equal((await w.result).code, 0);
+	}
+});

@@ -1,0 +1,29 @@
+{
+  "card": "WorkSpend",
+  "pr": 1361,
+  "words": "d29e27ec39012a66505050b8e489c52accb1ad4352d87a363fa3eeef4dd4bfbb",
+  "elements": [
+    {"el":"p-wsp-top","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid today","Merged, 7 days","On plans, 7 days"]},
+    {"el":"p-wsp-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendDays","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid in the last 7 days, by day","day cap $25.00"]},
+    {"el":"p-wsp-projects","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendProjects","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Allocated a week","Paid for each"]},
+    {"el":"p-wsp-export","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendExport","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["For your dashboards","/api/spend?range=7d"]},
+    {"el":"p-wsp-plans","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendPlans","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Each plan in its own unit, never added to what was paid."},
+    {"el":"p-wsp-missing","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendStates","golden":["panels/spend-costs-unreadable.viewer"],"shows":"The run records were not read","reason":"a card only while something could not be read: why a number is not known"},
+    {"el":"Four numbers: today, the last 7 days, merged in them, and cost per merged change (#1308).","kind":"readme","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.operator"],"shows":["$11.04","≥$43.26","≥5","$1.30 each, 1 of 5 with no known cost"]},
+    {"el":"The last 7 days, by day: spend as bars, with the merged count under each day.","kind":"readme","status":"new","panel":"p-wsp-days","source":"admin/src/console/panels/spend-parts.mjs#daysChart","golden":["panels/spend-populated.operator"],"shows":["$9.24","2 merged"]},
+    {"el":"By project (#1318): spend against allocation, merged, cost per merged change, Now and Next on the roadmap, and item cost as median and p80, or not known.","kind":"readme","status":"new","panel":"p-wsp-projects","source":"admin/src/console/panels/spend.mjs#spendProjects","golden":["panels/spend-populated.operator"],"shows":["3 now, 4 next","$0.91 median, $2.10 p80"]},
+    {"el":"For your dashboards (#1312): the JSON reads and the metrics file.","kind":"readme","status":"new","panel":"p-wsp-export","source":"admin/src/metrics-file.mjs#metricsFileState","golden":["panels/spend-populated.operator"],"shows":["The metrics file for Prometheus is written on build3","The metrics file is metrics/pi-dispatch.prom"]},
+    {"el":"The cost fold, outcome records (#1308), the portfolio snapshot (#1318).","kind":"provides","status":"new","panel":"p-wsp-top","source":"admin/src/spend-view.mjs#spendNumbers","golden":["panels/spend-populated.operator"],"shows":"$1.30 each, 1 of 5 with no known cost"},
+    {"el":"populated","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.operator"],"shows":"of $25.00, $4.00 of it held"},
+    {"el":"populated, for a viewer","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.viewer"],"shows":"Whether 1 more was merged is not known, so it is not counted."},
+    {"el":"read only","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-read-only.operator"],"shows":"$11.04"},
+    {"el":"project, for a viewer","kind":"state","status":"new","panel":"p-wsp-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-project.viewer"],"shows":"This project has no daily limit of its own"},
+    {"el":"runs nobody followed, on a machine that follows none","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend-parts.mjs#followedNote","golden":["panels/spend-not-followed-here.operator"],"shows":"This console's own machine does not follow its runs."},
+    {"el":"ninety days, for a viewer","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend-parts.mjs#coverageNote","golden":["panels/spend-ninety-days.viewer"],"shows":"Before that some are missing, so every sum is at least this much (≥)."},
+    {"el":"nothing","kind":"state","status":"new","panel":"p-wsp-projects","source":"admin/src/console/panels/spend.mjs#spendProjects","golden":["panels/spend-nothing.operator"],"shows":"No project is set up, so nothing is split by one."},
+    {"el":"long names","kind":"state","status":"new","panel":"p-byflow","source":"admin/src/console/panels/spend.mjs#spendByFlow","golden":["panels/spend-long-names.operator"],"shows":"a-very-long-name-of-a-skill"},
+    {"el":"metrics late","kind":"state","status":"new","panel":"p-wsp-export","source":"admin/src/console/panels/spend.mjs#spendExport","golden":["panels/spend-metrics-late.operator"],"shows":"The metrics file is old"},
+    {"el":"insights error, for a viewer","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendUnread","golden":["panels/spend-insights-error.viewer"],"shows":"This view could not be read"},
+    {"el":"costs unreadable, for a viewer","kind":"state","status":"new","panel":"p-wsp-missing","source":"admin/src/console/panels/spend.mjs#spendStates","golden":["panels/spend-costs-unreadable.viewer"],"shows":"The run records were not read"}
+  ]
+}

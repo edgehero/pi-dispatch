@@ -3106,6 +3106,11 @@ test("the live run facts allowlist excludes queue payload text, validates fields
     assert.ok(!JSON.stringify(facts).includes("PRIVATE"));
     delete job.data.maxTurns;
     assert.equal((await reader.runLiveFacts("gh-live", { live: true })).maxTurns, 40);
+    // Issue #1361: a job that draws its model names none, so the settings' is not said for it.
+    delete job.data.provider;
+    assert.deepEqual((({ provider, model }) => [provider, model])(await reader.runLiveFacts("gh-live", { live: true })), ["anthropic", "claude"]);
+    job.data.modelSelection = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
+    assert.deepEqual((({ provider, model }) => [provider, model])(await reader.runLiveFacts("gh-live", { live: true })), [null, null]);
   } finally {
     await reader.dispose();
   }

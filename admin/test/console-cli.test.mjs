@@ -1275,6 +1275,20 @@ test("cachedPerWindow: one call per window within the TTL on the injected clock,
   assert.deepEqual(optsSeen, [undefined, { fullPaths: true }]);
 });
 
+test("cachedPerWindow: what was read before a change is dropped, also a read still on its way (#1361)", async () => {
+  const answers = [];
+  const cached = cachedPerWindow(() => new Promise((resolve) => answers.push(resolve)), { now: () => T0 });
+  const before = cached("7d");
+  await Promise.resolve();
+  cached.clear();
+  const after = cached("7d");
+  await Promise.resolve();
+  assert.equal(answers.length, 2, "the load after the change does not share the read that began before it");
+  answers[0]("old");
+  answers[1]("new");
+  assert.deepEqual([await before, await after, await cached("7d")], ["old", "new", "new"], "nor does the old answer come back");
+});
+
 test("cachedFor and cachedPerWindow keep an answer that says a read failed for the short floor from when it came, never a good answer's window, and refuse a floor with no length (#1073)", async () => {
   assert.equal(FAILED_READ_KEEP_MS, 5_000);
   let t = T0;

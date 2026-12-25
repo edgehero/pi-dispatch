@@ -467,6 +467,7 @@ const FILE_READERS = {
 	makeFindLocks: { not: "the named locks a job waits for (issue #1394): a job whose trigger is not as it was takes the locks it carries, so no edit of the file refuses a job in line" },
 	makeFindThinkingLevel: { not: "the thinking level a job runs at (issue #1409): a job that carries none takes its trigger's live level, one that carries one keeps it, and an unreadable file leaves the job as it arrived, so no edit of the file refuses a job in line" },
 	makeFindRequires: { not: "the machine labels a job requires (issue #1321): what it carries and what its trigger's live entry names together, held against this machine and never against the file, so no edit of the file makes a job in line a refusal its next machine would not give" },
+	makeFindTriggerSize: { not: "the size a job's trigger sets (issue #1610): a trigger that is not as it was, or cannot be asked, leaves the job its project's size, so an edit moves the size of a job in line and never its identity; a size that fits no machine is refused by the host's budget, whatever set it" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
 	makeFindQuestionPause: { not: "how long a question's sandbox may wait paused (issue #1567), read once a run asks: it judges a run that lives, never a job in line, and a wait it does not allow is a run that ends as it always did" },
@@ -564,6 +565,10 @@ test("the question decision reads and never writes: a bind, a retry's rebind, a 
 	assert.deepEqual(Object.keys(await decide(cont, () => ({ refused: "question-policy-changed" }))).sort(), ["refused", "withdraw"]);
 	assert.deepEqual(await decide((await KINDS.plainComment(d)).job), { pass: true });
 	assert.equal((await decide({ ...cont, data: { ...cont.data, questionContinuation: { ...cont.data.questionContinuation, generation: 9 } } })).refused, "question-superseded");
+	// Issue #1601: an answer to a saved conversation that names its question, judged with the same three reads.
+	const saved = (named) => ({ id: "gh-saved-1", timestamp: AT, data: { ...answer.data, parkedReply: true, console: { by: "rob", question: named } } });
+	assert.equal((await decide(saved({ id: bound.bind.id, generation: 1 }))).refused, "question-already-answered");
+	assert.equal((await decide(saved({ id: "0".repeat(64), generation: 1 }))).refused, "question-superseded");
 	assert.deepEqual(writes, [], "no write was asked for");
 });
 
@@ -582,6 +587,8 @@ test("the gates hand the question check the store's three reads alone, so a writ
 	const comment = { kind: "github", repo: "org/r", target: item(1), flow: "fix", trigger: { ...actor, deliveryId: "c-1", matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix it" } } };
 	assert.deepEqual(await judge(comment, { queueJobId: "gh-c-1", queuedAt: AT }), { pass: true });
 	assert.deepEqual(await judge({ ...comment, questionContinuation: { id: "a".repeat(64), generation: 1 } }, { queueJobId: "gh-question-aaaaaaaaaaaa-1", queuedAt: AT }), { settled: true, gate: "question" }, "a record gone is question-state-unavailable, the worker's end of the job");
+	// Issue #1601: the preview of a trigger edit judges a console's answer to a saved conversation as the pickup will.
+	assert.deepEqual(await judge({ ...comment, parkedReply: true, console: { by: "rob", question: { id: "a".repeat(64), generation: 1 } } }, { queueJobId: "gh-saved-1", queuedAt: AT }), { settled: true, gate: "question" });
 	assert.ok(seen.length >= 3);
 	for (const keys of seen) assert.deepEqual(keys, ["answeredBy", "openOnItem", "read"]);
 });

@@ -66,7 +66,7 @@ export function consumerHealthOf(row, demand = {}) {
 export const withDiskHold = (health, hold) => (hold ? { ...health, state: health.state === "healthy" ? "held" : health.state, hold: { cause: "disk", since: hold.since, volumes: hold.volumes, text: hold.text } } : health);
 
 export function consumerHealthText(health) {
-	if (health?.state === "failed") return "Queue consumer stopped; the worker needs a restart.";
+	if (health?.state === "failed") return "Queue consumer stopped. No new job starts, the running ones finish first, for at most an hour, and then the worker restarts.";
 	if (health?.hold) return `Starts no new job: ${health.hold.text}. Jobs start again once a look at its disk finds room.`;
 	if (health?.state === "stalled") return "Queue consumption stalled: work is overdue while an idle consumer reports no recent queue progress.";
 	if (health?.state === "healthy") return "Queue consumers are responding.";

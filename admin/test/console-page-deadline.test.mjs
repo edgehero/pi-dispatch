@@ -12,6 +12,9 @@ import { makeSandboxService } from "../src/sandbox-data.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { makeMachineReads } from "../src/console/machine-read.mjs";
 import { makeZeroTouchService, ZERO_TOUCH_STORE_MS } from "../src/zero-touch-data.mjs";
+import { makeOutcomeService } from "../src/outcome-view.mjs";
+import { OUTCOMES_READ_MS } from "../src/console/cli.mjs";
+import { outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
 import { PUBLICATION_READ_MS, readConnections } from "../src/connections-view.mjs";
 import { MODELS_LIMITS, readModelsHistory, readModelsView } from "../src/models-view.mjs";
 import { ALLOCATION_READ_MS, readProjectFleetRuns, readProjectView } from "../src/project-view.mjs";
@@ -93,6 +96,10 @@ const READS = {
   "sandboxes.workspace": ["valkey", () => ({ unknown: true, notPublished: true })],
   zeroTouch: ["bound", () => ({ coverage: { partial: false, reasons: [] }, totals: {}, projects: [], touchedRunIds: [] })],
   zeroTouchRuns: ["bound", () => ({ runs: [], next: null, mirror: "off", truncated: false, examined: 0 })],
+  // Issue #1308: what the runs delivered, and what became of one run and of a list's.
+  outcomes: ["bound", () => ({ report: outcomeReport(outcomeWorld({ rows: [] })), names: [] })],
+  "outcome.run": ["valkey", () => ({ record: null })],
+  "outcome.unchanged": ["valkey", () => new Set()],
   triggerFireCheck: ["valkey", () => ({ ok: true })],
   "watch.listRules": ["valkey", () => [{ id: "r1", source: "s1" }]],
   "watch.listFindings": ["valkey", () => []],
@@ -167,6 +174,7 @@ const BOUNDS = {
   "fleet.locks": [LOCKS_READ_MS, (opts) => opts?.timeoutMs],
   zeroTouch: asks(ZERO_TOUCH_STORE_MS, 0),
   zeroTouchRuns: asks(ZERO_TOUCH_STORE_MS, 0),
+  outcomes: asks(OUTCOMES_READ_MS, 0),
   "answerer.read": asks(ANSWER_STORE_MS, 0),
   setup: asks(PUBLICATION_READ_MS.endpointStatus, 0),
   modelsView: asks(MODELS_LIMITS.timeoutMs, 1),
@@ -209,6 +217,7 @@ function outageAnswers() {
   const reader = noSnapshotFleet({}, { now: () => NOW, pinned: false });
   const services = { redisFn: () => downRedis(), now: () => NOW, env: {}, paths };
   const zeroTouch = makeZeroTouchService(services);
+  const outcome = makeOutcomeService({ redis: downRedis() });
   const answerer = makeAnswererService(services);
   const machine = makeMachineReads({ redis: downRedis() });
   const sandboxes = makeSandboxService({ ...services, deploymentDir: dirname(paths.triggersPath), fleet: reader });
@@ -219,6 +228,9 @@ function outageAnswers() {
     "sandboxes.workspace": (record) => sandboxes.workspace(record),
     zeroTouch: (query) => zeroTouch.read(query),
     zeroTouchRuns: (query) => zeroTouch.runs(query),
+    outcomes: () => ({ report: { state: "unavailable", followedHere: true }, names: [] }),
+    "outcome.run": (id) => outcome.run(id),
+    "outcome.unchanged": (ids) => outcome.unchanged(ids),
     // Issue #1359: the merge gate's service catches its own reads, in these words (merge-gate-view.mjs).
     "mergeGate.journal": () => ({ unread: true }),
     "mergeGate.stopOf": () => ({ unreadable: "error" }),
@@ -274,7 +286,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     if (verdict === "refuse") return Promise.reject(refused());
     return new Promise((_, reject) => { time.timers.setTimeout(() => reject(refused()), verdict); });
   };
-  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") }, councils: { ofProject: read("councils.ofProject"), one: read("councils.one") }, newTask: { read: read("newTask.read") } };
+  const fleet = { lookupQuestion: () => ({ asked: 1 }), fileViews: () => fileViewsFixture({ pinned: false }), artifacts: () => null, skills: { read: read("skills.read") }, councils: { ofProject: read("councils.ofProject"), one: read("councils.one") }, outcome: { run: read("outcome.run"), unchanged: read("outcome.unchanged") }, newTask: { read: read("newTask.read") } };
   for (const name of Object.keys(READS)) if (name.startsWith("fleet.") && !without.includes(name)) fleet[name.slice("fleet.".length)] = read(name);
   const deps = {
     now: () => NOW, env: {}, fleet,
@@ -287,6 +299,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), read: read("sandboxes.read"), workspace: read("sandboxes.workspace") },
     zeroTouch: read("zeroTouch"),
     zeroTouchRuns: read("zeroTouchRuns"),
+    outcomes: read("outcomes"),
     triggerFireCheck: read("triggerFireCheck"),
     watch: Object.fromEntries(["listRules", "listFindings", "listSources", "readBoard", "readFinding", "readTrace", "ruleCounts"].map((method) => [method, read(`watch.${method}`)])),
     setup: read("setup"),
@@ -304,6 +317,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     subscriptions: read("subscriptions"),
     triggerEditor: read("triggerEditor"),
     pricedModels: () => [],
+    modelChecks: () => ({ state: "missing", digest: null, value: { version: 1, lifecycleProviders: [] } }),
     devices: () => ({ devices: [] }),
     fleetChat: { state: read("fleetChat.state"), conversations: read("fleetChat.conversations"), conversation: read("fleetChat.conversation") },
     starters: read("starters"),
@@ -356,8 +370,10 @@ const run = (record, more = {}) => ({ page: "run", qs: "id=gh-1", answers: { "fl
 
 /** Every page kind, and for the pages whose reads depend on what an earlier read gave, each such state. */
 const CASES = [
-  { page: "setup" }, { page: "models" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
-  { page: "zero-touch" }, { page: "overview" }, { page: "system" }, { page: "timeline" }, { page: "timeline", qs: "rows=host" }, { page: "runs" }, { page: "runs", qs: "touched=1&days=30", label: "the touched runs" },
+  { page: "setup" }, { page: "models" }, { page: "models-edit" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
+  { page: "zero-touch" }, { page: "outcomes" }, { page: "overview" }, { page: "system" }, { page: "timeline" }, { page: "timeline", qs: "rows=host" }, { page: "runs" }, { page: "runs", qs: "touched=1&days=30", label: "the touched runs" },
+  // Issue #1308: which of a list's completed runs changed nothing is one read, after the list.
+  { page: "runs", label: "a run that completed", answers: { "fleet.runsPage": () => ({ runs: [RECORD], next: null, mirror: "off" }) } },
   { ...run(RECORD), label: "a record on this host" },
   { page: "run", qs: "id=gh-1", label: "no record anywhere" },
   // The chat of a parked run is one read that makes three, one after another (the job's state, a search of the run
@@ -391,11 +407,12 @@ const CASES = [
   { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-roadmap-update", qs: "id=web" }, { page: "project-roadmap-item", qs: "id=web&item=github%3Aacme%2Fweb%237" }, { page: "project-skills", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
   // for once the snapshot answered, beside what applies (issue #1359).
-  { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [1] } },
-  { page: "trigger", qs: "index=0" }, { page: "trigger-check" }, { page: "trigger-add" },
+  { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [1], outcomes: [1] } },
+  // Issue #1308: what an automation delivered is asked for by its own key, which the snapshot gives.
+  { page: "trigger", qs: "index=0", starts: { outcomes: [1] } }, { page: "trigger-check" }, { page: "trigger-add" },
   // Issue #1359: an automation's other tabs; a schedule's Overview asks which machines serve it, and one with a merge grant reads
   // the gate's journal and its stop beside what applies, all once the snapshot answered.
-  { page: "trigger", qs: "index=0", label: "a schedule with a merge grant", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "cron", id: "docs", flow: "tidy", forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300 } }] } }) }, starts: { "mergeGate.stopOf": [1] } },
+  { page: "trigger", qs: "index=0", label: "a schedule with a merge grant", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "cron", id: "docs", flow: "tidy", forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300 } }] } }) }, starts: { "mergeGate.stopOf": [1], outcomes: [1] } },
   { page: "trigger-merging", qs: "index=0", label: "a grant", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "cron", id: "docs", flow: "tidy", forge: "github", repository: "acme/web", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300 } }] } }) } },
   { page: "trigger-tasks", qs: "index=0" }, { page: "trigger-edit", qs: "index=0" }, { page: "trigger-merging", qs: "index=0" }, { page: "trigger-history", qs: "index=0" },
   { page: "watch" }, { page: "watch-board", qs: "rule=r1&finding=f1" }, { page: "audit" },
@@ -537,7 +554,7 @@ test("each read that takes a bound is handed what is left of the page's deadline
   const recovered = CASES.find((one) => one.label === "a replica that was recovered");
   const handoffs = [
     { read: "fleet.runsPage", page: "runs" }, { read: "fleet.runsWindow", page: "runs", own: D }, { read: "zeroTouchRuns", page: "runs", qs: "touched=1&days=30" },
-    { read: "zeroTouch", page: "zero-touch" }, { read: "zeroTouch", page: "runs" }, { read: "fleet.keptFiles", page: "kept-pages" }, { read: "answerer.read", page: "parked" }, { read: "updates", page: "updates" }, { read: "hostCapacity", page: "host", qs: "name=build3" },
+    { read: "zeroTouch", page: "zero-touch" }, { read: "zeroTouch", page: "runs" }, { read: "outcomes", page: "outcomes" }, { read: "outcomes", page: "runs" }, { read: "fleet.keptFiles", page: "kept-pages" }, { read: "answerer.read", page: "parked" }, { read: "updates", page: "updates" }, { read: "hostCapacity", page: "host", qs: "name=build3" },
     { read: "fleet.runById", page: "run", qs: "id=gh-1" }, { read: "fleet.runById", page: "sandboxes", qs: "id=gh-1" },
     { read: "setup", page: "setup", after: "fleet.snapshot" }, { read: "setup", page: "connections", after: "fleet.snapshot" }, { read: "connections", page: "connections", after: "fleet.snapshot" },
     { read: "modelsView", page: "models", after: "fleet.snapshot" }, { read: "projectView", page: "project", qs: "id=web", after: "fleet.snapshot" }, { read: "triggerList", page: "automation", after: "fleet.snapshot" },
@@ -680,8 +697,8 @@ test("a run whose record is in this host's files is drawn on a Valkey that answe
   assert.deepEqual([data.children, data.childrenIncomplete], [[], true], "the reader's own answer: this host's runs, the mirror not reached");
   // Everything only Valkey answers was asked for at the start, beside the record or as soon as it was read, and is the
   // read that failed; none of it was asked for after the deadline.
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(10).fill(0));
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "fleet.workTitles", "gatewayView", "hostLoads", "sandboxes.workspace"]);
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(11).fill(0));
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "fleet.workTitles", "gatewayView", "hostLoads", "outcome.run", "sandboxes.workspace"]);
   assert.deepEqual(data.transcript, { unreachable: true, exists: false });
   for (const field of ["progress", "inbox", "chat", "rerunCheck"]) assert.deepEqual(data[field], { unreachable: true }, field);
   assert.deepEqual(data.sandboxCheck, { elsewhere: true }, "what the files answer is drawn as read");
@@ -748,7 +765,7 @@ const STARTS = {
   // Issue #1394: the Locks tab's read, beside the snapshot.
   "fleet.locks": [0],
   "machine.overview": [0], "machine.settings": [0],
-  hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
+  hostLoads: [0], "answerer.read": [0], gatewayView: [0], "sandboxes.read": [0], zeroTouch: [0], zeroTouchRuns: [0], outcomes: [0], triggerFireCheck: [0], updates: [0], hostCapacity: [0], residentLocal: [0], "fleet.residentLivingPage": [0],
   // What waits for a resident's files (issue #1167): its pages from another host, which its entry says it keeps.
   "fleet.residentPages": [1],
   // What takes the snapshot.
@@ -756,6 +773,7 @@ const STARTS = {
   // Issue #1359: the merge stop needs nothing of the snapshot on the Merging tab; its Overview reads it for a grant the snapshot names.
   "mergeGate.stopOf": [0], "skills.read": [1], "councils.ofProject": [0], "councils.one": [0], "fleet.triggerSkew": [1], "fleet.parkedAnswerCheck": [1], "fleet.approvalEnds": [1],
   // What is keyed on a run's record.
+  "outcome.run": [1], "outcome.unchanged": [1],
   "fleet.progressOfRun": [1], "fleet.progress": [1], "fleet.jobStatus": [1], "fleet.rerunCheck": [1], "sandboxes.workspace": [1], "fleet.runHolds": [1],
   // Issue #1357: what the board reads for the tasks it draws, which the snapshot names.
   "fleet.workTitles": [1], "fleet.progressOfRuns": [1],
@@ -783,11 +801,11 @@ test("a page takes its longest chain of reads, not their sum: on every page each
     assert.equal(got.took, chain * T, `${nameOf(c)}: back after its longest chain of ${chain}`);
     assert.ok(!Object.hasOwn(got.data, "deadlineSpent"), `${nameOf(c)}: nothing is cut`);
   }
-  // In numbers: the page of a run that goes on as a recovery asks fifteen reads of half a second each. One after
-  // another that is seven and a half seconds, more than the deadline; its longest chain is three, a second and a half.
+  // In numbers: the page of a run that goes on as a recovery asks sixteen reads of half a second each. One after
+  // another that is eight seconds, more than the deadline; its longest chain is three, a second and a half.
   const c = CASES.find((one) => one.label === "a run that goes on as a recovery");
   const got = await loaded(c.page, queryOf(c), OP, { answers: c.answers, without: c.without, takes: T });
-  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [15, 1_500]);
+  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [16, 1_500]);
 });
 
 test("the Insights assembly is started as soon as the load has read its clock, before anything else of the load: its window and the page's instant stay together", async () => {

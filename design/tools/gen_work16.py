@@ -139,8 +139,8 @@ def disk_page():
 
 
 # ---------------------------------------------------------------- WorkAuditLog
-PAUD = ("**Planned (#1382).** Not built. Today this page reads the console's own log alone. What an always-on automation did stands on its own "
-        "page, and only in a console on its machine.")
+PAUD = ("**Built by #1382** at `/settings/audit` (`admin/src/console/audit-all.mjs`, `panels/audit.mjs`), with Export as JSON lines. "
+        "Each worker copies its rows to Valkey behind its own file, which stays the record.")
 CHAIN = lambda n: f'<span class="wal-by wal-by--chain">{sm("chain")}the chain, row {n}</span>'
 KEPT = lambda h: f'<span class="wal-by">{sm("fleet")}{h}</span>'
 AUDIT = [
@@ -241,7 +241,7 @@ README16 = {
                        ["p-wal-log", "p-wal-message", "p-wal-own", "p-wal-states"],
                        "The console's own hash-chained log, and a copy of each worker's resident audit rows with their machine, for 35 days (#1382). Ids, names, times and digests, never a text.",
                        "Who told this automation what was in two files on two machines, and this page answered half of it. One list answers it, and does not claim more for a row than its chain can.\n\n"
-                       "**35 days is a proposal**, the time a message is kept. The issue only asks for a bound.", PAUD),
+                       "**35 days** is the time a message is kept, or the machine's own shorter `PI_LOG_RETENTION_DAYS`, and at most its newest 5,000 rows.", PAUD),
 }
 
 CARDS16 = [

@@ -1,4 +1,5 @@
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
+import { cannedOutcomes } from "./outcome-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
@@ -68,6 +69,8 @@ const run = promisify(execFile);
 export const SHOTS = Object.freeze([
   ["setup", "setup", ""],
   ["models", "models", ""],
+  // Issue #1361: what is changed there, over a deployment with no file of checks yet.
+  ["models-edit", "models-edit", ""],
   ["overview", "overview", ""],
   // Issue #1356: the run timeline, a page of its own; and by machine over its widest window, its other grouping, through
   // its query (issue #737, the overview's until #1356).
@@ -77,6 +80,8 @@ export const SHOTS = Object.freeze([
   ["system", "system", ""],
   ["runs", "runs", ""],
   ["sandboxes", "sandboxes", ""],
+  // Issue #1308: what the runs delivered, over canned runs that were followed (`outcome-goldens.mjs`).
+  ["outcomes", "outcomes", ""],
   ["zero-touch", "zero-touch", "days=30"],
   ["runs-filtered", "runs", "project=web&outcome=completed"],
   // Issue #737: the runs that did not complete, and a search by a job id (the parked run's), its row found by its id.
@@ -534,6 +539,7 @@ async function renderInChild() {
     residentState: await import("../../../worker/src/resident-state.mjs"),
   };
   const RM = await import("../../src/read-model.mjs");
+  const { readModelChecks } = await import("../../src/model-checks-file.mjs");
   const { makeAppliesReader } = await import("../../src/applies-view.mjs");
   const { readTriggerDigests } = await import("../../src/trigger-gets-view.mjs");
   const { triggerListOf } = await import("../../src/trigger-list.mjs");
@@ -690,7 +696,8 @@ async function renderInChild() {
         coverage: { partial: snapshot.parkedUnreachable ? "a side of the fleet's run records could not be read" : false, whole: snapshot.recordDetails instanceof Map && snapshot.recordsWhole === true, cut: RM.WIDE_RUNS_CUT_TEXT },
       }),
       // The fixture serves GitHub webhooks. Presence is metadata, never a credential in rendered output.
-      modelsView: async (snapshot) => { const { readModelsView } = await import("../../src/models-view.mjs"); return readModelsView({ paths: fleetPaths, env, now: NOW, snapshot, fleet: reader }); },
+      modelsView: async (snapshot, { comparisonDays = null } = {}) => { const { readModelsView } = await import("../../src/models-view.mjs"); return readModelsView({ paths: fleetPaths, env, now: NOW, snapshot, fleet: reader, comparisonDays }); },
+      modelChecks: () => readModelChecks({ dir: deployment }),
       triggerEditor: () => RM.readTriggerEditor({ paths: fleetPaths, env: { ...env, WEBHOOK_SECRET: "fixture-webhook-configured" } }),
       // The transport endpoint comes from the test environment, not the fixture deployment. Keep its display
       // deterministic across local/CI ports; read-model tests separately assert the real urlShown projection.
@@ -703,6 +710,7 @@ async function renderInChild() {
       mergeGate: reader.mergeGate,
       // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
       dispatchers: dispatchersFixture(NOW).service,
+      outcomes: async (asked) => cannedOutcomes(asked),
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.
@@ -778,7 +786,7 @@ async function renderInChild() {
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

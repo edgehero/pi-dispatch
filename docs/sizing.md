@@ -188,7 +188,7 @@ counted at least (see [Reading the suggestions](#6-reading-the-suggestions)).
 Change nothing yet. Every run already records what it was given and what it used:
 
 - **`size`**: the memory and CPUs the job got (`memMiB`, `cpuCenti` in hundredths of a CPU) and where they came from
-  (`project`, `env` or `default`).
+  (`trigger`, `project`, `env` or `default`).
 - **`resources`**: what its container used, read from its own cgroup (the kernel's group that holds a container's
   processes and keeps count of, and limits, what they use) at the end of the run: the memory peak, CPU time,
   how long the CPU ceiling held it back, out of memory kills, memory pressure and the process peak. The fields are
@@ -252,6 +252,10 @@ A size lives on a project's row in the scoped-limits file, so first group the re
 - **An edit applies to the next pickup.** A running job keeps its size. A retry or a deferred job is a new pickup and
   takes the size in force then.
 
+- **One flow can have a size of its own.** Where a project's flows differ a lot, set `memory` or `cpus` on that flow's
+  trigger instead ([its own job size](triggers.md#its-own-job-size)). The trigger's value wins over the project's, each of the
+  two by itself.
+
 The full rules are in [job sizes](scoped-limits.md#job-sizes-version-3).
 
 ## 3. The host budget
@@ -303,7 +307,8 @@ Docker API on this computer) runs in a VM with 75% of it or more, with both size
 `memory_mib`, or the memory limit in the runtime's settings). On Linux the daemon is no VM, and nothing is said.
 
 **`PI_CONCURRENCY` is the third dimension.** The budget counts it beside memory and CPU, and whichever is reached
-first applies. Doctor says which one binds on this machine. On a small machine the budget may run fewer jobs than
+first applies. Doctor says which one binds on this machine. Smaller sizes make it the one that binds: on a budget of
+32 GiB, two jobs of 10 GiB and two of 6 GiB run together only when `PI_CONCURRENCY` is 4 or more. On a small machine the budget may run fewer jobs than
 `PI_CONCURRENCY` allows: a 4 CPU machine has a CPU budget of 3, which holds one default job of 2 CPUs at a time.
 
 **A job's `cpus` count as CPU set aside for it**, although the runtime only uses them as a weight. So a job's `cpus`
@@ -332,7 +337,9 @@ would wait forever. Two optional fields on a project row, and one rule that need
 
 - **Room kept for the oldest waiting job.** The worker keeps room for the oldest job that waits for the budget, in
   memory, CPU and a job slot, so a smaller job that arrives later cannot take it. While that room is kept the machine
-  may run below full for a moment: that is the price of not starving the big job.
+  may run below full for a moment: that is the price of not starving the big job. The oldest is the job that was due
+  first: when it was queued, or the time of its schedule or its date when that came later. A start that failed, a
+  Retry and a restart of the worker do not change that.
 - **`minJobs`** (an integer, at least 1) is a soft minimum per machine. While the project runs fewer than that many
   jobs here, its oldest waiting job has room kept for it ahead of the oldest waiting job of all. It never stops a job
   that is already running. It needs a `memory` or `cpus` on the same row and may not be above the row's
@@ -346,7 +353,8 @@ would wait forever. Two optional fields on a project row, and one rule that need
 
 Whether a machine can keep every minimum depends on its budget, so the file accepts any `minJobs`, and doctor warns
 when a project's `minJobs` times its size is more than its `hostShare` of the budget, or when all projects' minimums
-together are more than the budget.
+together are more than the budget. It counts the largest size a project's jobs can have on that machine, a trigger's own
+size included.
 
 ## 5. The CPU reserve across all jobs
 
@@ -458,6 +466,24 @@ How to read one:
 call, for example "run dispatch_limit_edit {"index":1,"memory":"12g"}". It shows you the row before and after, with
 the project's peaks, and asks you to confirm; nothing is written until you do, and it refuses where nobody can
 confirm. The panel's limit dialogs (`m` in `/dispatch`) cannot do this: they edit a row's counts and keep its size.
+
+### A size per flow
+
+Doctor also reads a project's runs per flow, for the flows its triggers run:
+
+- **A flow whose trigger has [its own size](triggers.md#its-own-job-size)** gets its own line, judged on that flow's runs at that size,
+  by the same rules and the same caps. Its runs do not count for the project's own suggestion: they were not at the project's size.
+  Where every trigger of the flow that sets a size sets only one of the two, its runs still count for the other.
+- **Any other flow** gets a line only where the project's triggers run more than one flow, and only when it suggests a change. That is
+  where a size of its own would help.
+- **The call** is `dispatch_trigger_edit {"index":1,"memory":"6g"}`, with the trigger's index in the file. Where more than one trigger
+  runs the flow, or the one trigger also ran it for another project, the line says in words what to set. One size then serves both, so
+  read the other project's line too before you lower it. A watch rule can set no size, so where one runs the flow its jobs keep the
+  project's, and the line says that too.
+
+The project's page, the insights page and the panel say the same per flow.
+
+A project whose triggers run one flow, with no size on any trigger, reads exactly as it did.
 
 The rules in full, with their rounding steps, are in [choosing a size from the
 runs](scoped-limits.md#choosing-a-size-from-the-runs).

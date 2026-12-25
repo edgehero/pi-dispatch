@@ -206,11 +206,11 @@ with a role map on it before it spends (`job-image-subscription-roles-unsupporte
 
 ## Editing in the console
 
-Open **More → Models** to inspect the role map by default and project scope. The page links each consuming
+Open **Spend → Models** to inspect the role map by default and project scope. The page links each consuming
 trigger by its displayed row number and flow. Repository-agent declarations are not readable here, so their
 role use is not counted. Existing scopes without a current project remain visible.
 
-An operator opens Edit, chooses a physical model and ordered fallbacks, then reviews the `modelRoles` diff
+An operator opens Change, chooses a physical model and ordered fallbacks, then reviews the `modelRoles` diff
 and confirms. Nothing runs now; the next delivery reads the new map, while recovery keeps its checkpoint's
 physical model. The preview checks the pinned catalog and overlay, effective provider/fallback conflicts and
 the combined sixteen-model ceiling, including literal-model triggers. Removing an override may reveal the

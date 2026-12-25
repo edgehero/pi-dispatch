@@ -219,3 +219,14 @@ test("a resident's question is never withdrawn by an operator: it goes when it l
   const got = await planQuestionWithdraw({ url: "redis://unused", id: RID, generation: 3, redisFn: reading(JSON.stringify(residentRecord())), now: () => T0 });
   assert.equal(got.refusal, "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed");
 });
+
+test("a write Valkey refused, or one that never reached a socket, changed nothing; one that did and was not answered may have (#1608)", async () => {
+  const p = (await residentPlan(JSON.stringify(residentRecord()), { decision: "approve" })).plan;
+  const failing = (error) => () => ({ on() {}, disconnect() {}, async get() { return JSON.stringify(residentRecord()); }, async eval() { throw error; } });
+  const answer = (error) => answerResidentQuestion(p, { url: "redis://unused", redisFn: failing(error), now: () => T0 });
+  const nothing = { unreachable: "Valkey did not answer; nothing was changed" };
+  assert.deepEqual(await answer(Object.assign(new Error("READONLY You can't write against a read only replica."), { name: "ReplyError" })), nothing);
+  assert.deepEqual(await answer(new Error("Stream isn't writeable and enableOfflineQueue options is false")), nothing);
+  const lost = await answer(Object.assign(new Error("Command timed out"), { code: "ETIMEDOUT", valkeyMayStillRun: true }));
+  assert.deepEqual([lost.partial, /may or may not have been taken/.test(lost.invalid)], [true, true]);
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { forkAskOf } from "../src/fork-job.mjs";
@@ -39,4 +39,9 @@ test("two forks are one request when the run, the point, the message, the model 
 	const others = [{ provider: "other" }, { model: "n" }, { thinkingLevel: undefined }, ...[{ fromJob: "gh-2" }, { fromEntry: "u2" }, { position: "at" }, { message: "SECRET word" }, { message: undefined }].map((over) => ({ fork: { ...asked.fork, ...over } }))];
 	assert.equal(new Set([ask, ...others.map((over) => forkAskOf({ ...asked, ...over }))]).size, others.length + 1);
 	assert.equal(forkAskOf({ ...asked, fork: { ...asked.fork, message: "" } }), forkAskOf({ ...asked, fork: { ...asked.fork, message: undefined } }), "no message is no message");
+});
+
+test("issue #1619: the worker hands both checks of a pool its own allowed list", () => {
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	for (const check of ["makeCheckForkPolicy", "makeCheckModelSelectionPolicy"]) assert.ok(start.includes(`${check}({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels })`), check);
 });

@@ -1,6 +1,6 @@
 Settings > Audit log: what people did and what the always-on automations did, on every machine, in one list.
 
-**Planned (#1382).** Not built. Today this page reads the console's own log alone. What an always-on automation did stands on its own page, and only in a console on its machine.
+**Built by #1382** at `/settings/audit` (`admin/src/console/audit-all.mjs`, `panels/audit.mjs`), with Export as JSON lines. Each worker copies its rows to Valkey behind its own file, which stays the record.
 
 **How a person uses it.**
 - **One list, newest first**: when, who, what, and who kept the row. Everything, People (agent tokens among them), or Always-on.
@@ -15,6 +15,6 @@ Settings > Audit log: what people did and what the always-on automations did, on
 
 **Why it works this way.** Who told this automation what was in two files on two machines, and this page answered half of it. One list answers it, and does not claim more for a row than its chain can.
 
-**35 days is a proposal**, the time a message is kept. The issue only asks for a bound.
+**35 days** is the time a message is kept, or the machine's own shorter `PI_LOG_RETENTION_DAYS`, and at most its newest 5,000 rows.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

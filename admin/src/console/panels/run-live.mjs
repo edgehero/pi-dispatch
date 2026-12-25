@@ -6,10 +6,12 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { RECOVERY_CAP, RECOVERY_MAX_WAIT_MS, RECOVERY_TTL_MS, recoveryJobId } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
 import { beatAgeOf, doctorCountsText, doctorHostsOf, doctorProblems } from "../../doctor-view.mjs";
+import { notOfferedRefs } from "../../held-models.mjs";
 import { neverInContainer, outcomeNote } from "../../loaded-words.mjs";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
 import { DECLARATION_TEXT, PROPERTY_LABEL, RUN_RECORD_UNREAD, forgeLinkOf, isProgressSnapshot, progressAbsentText, progressStaleFor, recordRecovery, runPlaces, runPlacesText, sandboxShellRefusal, transcriptAbsentText } from "../../read-model.mjs";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { stepLine } from "../../skill-steps-words.mjs";
 import { VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason, shortRef } from "../../words.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -234,7 +236,7 @@ function waitBody(view, wait) {
   const buttonAction = button !== null && move.action ? move.action.action : null;
   const others = act ? waitActionsOf(row, upgradeLeverCtx(view)).filter((a) => a.action !== buttonAction).map((a) => ui.actForm({ action: a.action, hidden: a.fields, label: a.label, kind: ["sm", "ghost"] })) : [];
   // This page is where Start now is pressed, so its own link is not said; nor is a cooldown's page beside its button.
-  const drawn = (l) => (l.page === "run" && l.query?.id === view.query?.id) || (l === move?.lever && button !== null) || (l.anchor === "p-cooldowns" && act && waitActionsOf(row, {}).some((a) => a.action === "cooldown-clear"));
+  const drawn = (l) => (l.page === "run" && l.query?.id === view.query?.id) || (l === move?.lever && button !== null) || (l.anchor === "p-wm2-cool" && act && waitActionsOf(row, {}).some((a) => a.action === "cooldown-clear"));
   const levers = leversHtml(ex.levers.filter((l) => !drawn(l)), { href: (name, query) => ui.pageHref(WAIT_LINKS, name, query), operator: operatorOf(view) });
   const free = ex.freeAt !== null && ex.freeAt !== ex.nextLookAt ? html` It frees up at ${exactTimeHtml(ex.freeAt)}.` : null;
   const by = ex.selfClears === true ? "It starts by itself once that is over." : ex.selfClears === false ? "It waits until somebody changes that." : null;
@@ -509,6 +511,22 @@ function starterHtml(view, record, facts) {
   if (!Number.isSafeInteger(facts.triggerIndex) && !startsById(live, view)) return "not known until it ends";
   return startsById(live, view) ? starterText(live, view) : html`${starterText(live, view)} <small class="muted">what else had a part in it is said when it ends</small>`;
 }
+/**
+ * What a run at work has spent so far (issue #1603), an operator's: against its own cap, a plan's at list price, and "at least"
+ * where it is not known whole. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
+ */
+function spentSoFar(view) {
+  const s = view.data?.runSpent ?? null;
+  if (s === null) return "said when it ends";
+  if (s.unreachable) return "could not be read now";
+  if (s.absent) return html`not said so far <small class="muted">its record has the amount when it ends</small>`;
+  const least = s.atLeast ? "at least " : "", cap = s.capMicros === null ? "" : ` of at most $${formatMicros(s.capMicros)}`;
+  // With every call of a plan so far at a price nobody knows there is no amount to say, only that.
+  const unpriced = s.planMicros === 0 && s.planAtLeast && !s.atLeast;
+  const plan = s.planMicros > 0 ? `${s.planAtLeast ? "at least " : ""}$${formatMicros(s.planMicros)} at list price on a plan` : null;
+  const said = plan !== null && s.billedMicros === 0 ? `${plan} so far, ${s.atLeast ? "and what was billed is not known" : "nothing billed"}` : `${least}$${formatMicros(s.billedMicros)}${cap} so far${unpriced ? ", and calls on a plan at no known price" : plan === null ? "" : `, and ${plan}`}`;
+  return html`${said} <small class="muted">${timeHtml(s.at, view.now)}</small>`;
+}
 /** Whether a run's id alone says what started it. */
 const startsById = (facts, view) => starterText({ ...facts, triggerIndex: null }, view) !== NOT_RECORDED;
 
@@ -537,7 +555,7 @@ export function runLiveFacts(view) {
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],
     ["Limit", r !== null ? null : Number.isSafeInteger(facts.maxTurns) ? `${facts.maxTurns} turns` : "its deployment's, not known here"],
     // Nothing is spent before a first try starts; what an earlier one spent is in a record this page does not have.
-    ["Spent", r !== null ? "nothing" : !operator ? null : inLine && first ? "nothing yet" : inLine ? "not known here" : "said when it ends"],
+    ["Spent", r !== null ? "nothing" : !operator ? null : inLine && first ? "nothing yet" : inLine ? "not known here" : spentSoFar(view)],
     ["Council", r === null ? null : councilLink(r)],
   ]);
   const terminal = operator && id !== null && r === null && !inLine && view.data?.chat?.mode === "live" ? foldHtml("Or follow it from your own pi", html`${ui.fallback([["pi-dispatch", "chat", id]], { host: facts.host ? `Run it on ${facts.host}, or a host that holds the session store (PI_SESSIONS_DIR).` : "Run it on a host that holds the session store (PI_SESSIONS_DIR)." })}`, { sub: "the same session" }) : null;
@@ -624,6 +642,20 @@ function familyLink(view, family, r) {
 const ownFix = (view, r, token) => (canAct(view) && typeof view.data?.selfHost === "string" && r.host === view.data.selfHost && Object.hasOwn(REASON_FIXES, token ?? "") ? REASON_FIXES[token] : null);
 
 /**
+ * Issue #1359: the model a sign-in does not offer, for a run refused for it: the run's own, by its record; else those its automation
+ * names now, said as now, since the list may have been changed since. Null where neither names one, and the reason stands alone.
+ */
+function notOfferedHtml(view, r) {
+  const named = (refs) => html`${refs.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${ref}</span>`)}`;
+  const own = notOfferedRefs(r.provider && r.model ? [`${r.provider}/${r.model}`] : []);
+  const role = typeof r.modelRole === "string" ? html` It came from the role <a class="link" href="${hrefOf("models")}#p-wm2-roles">${r.modelRole}</a>.` : null;
+  if (own.length > 0) return html`<p class="wf-say"><span>The model it does not offer: ${named(own)}.${role}</span></p>`;
+  const row = (view.data?.snapshot?.triggers?.triggers ?? []).find?.((t) => t?.index === r.triggerIndex);
+  const listed = notOfferedRefs([...(Array.isArray(row?.models) ? row.models : []), ...(Array.isArray(row?.fallbackModels) ? row.fallbackModels : [])]);
+  return listed.length === 0 ? null : html`<p class="wf-say"><span>Its automation names a model now that a sign-in does not offer: ${named([...new Set(listed)])}.</span></p>`;
+}
+
+/**
  * Why it was refused (`p-wrl-refused`), for a run that never started: the rule in the catalog's words, what to do, the one button
  * that puts the cause right (the proxy's Start on its host, a page's own form, else the page of the reason's family), and the facts
  * a person checks it by: the machine with its beat, its doctor and its queue, the venue's floor, and how often the same reason
@@ -664,7 +696,7 @@ export function runRefused(view) {
   const docs = said?.known && docsHref(said.anchor) ? html` ${ui.outLink({ href: docsHref(said.anchor), label: "What this reason means" })}` : null;
   return wfCard({
     title: s.id === "cancelled" ? LIFE_STATES.cancelled.title : "Why it was refused",
-    body: html`<p class="wf-say">${s.id === "cancelled" ? null : html`${ui.mark("fix", { beside: true })} `}<span>${reasonHtml(view, { token, said, word: "refused" })}</span></p>${startedNowHtml(r, view)}${said?.known ? html`<p class="wf-say"><span><b>What to do:</b> ${ui.withCode(said.next)}</span></p>` : null}${proxy}${acts(lead, config, again)}${facts}${small(html`Nothing was spent. It never started, so there is no workspace to open.${docs}`)}${doctorAsk}`,
+    body: html`<p class="wf-say">${s.id === "cancelled" ? null : html`${ui.mark("fix", { beside: true })} `}<span>${reasonHtml(view, { token, said, word: "refused" })}</span></p>${token === "auth-model-not-offered" ? notOfferedHtml(view, r) : null}${startedNowHtml(r, view)}${said?.known ? html`<p class="wf-say"><span><b>What to do:</b> ${ui.withCode(said.next)}</span></p>` : null}${proxy}${acts(lead, config, again)}${facts}${small(html`Nothing was spent. It never started, so there is no workspace to open.${docs}`)}${doctorAsk}`,
   });
 }
 

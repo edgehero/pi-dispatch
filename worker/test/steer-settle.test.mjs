@@ -35,6 +35,8 @@ function fakeInbox(reply) {
 	const calls = [];
 	return {
 		calls,
+		kept: [],
+		async keepInbox({ runId }) { this.kept.push(runId); return { ok: true }; },
 		// A reply that closed the inbox is the FIRST close unless it says otherwise (F2).
 		closeInbox: async (args) => {
 			calls.push(args);
@@ -68,7 +70,12 @@ test("settleInbox touches nothing for a job that is not steer, or an outcome tha
 	const inbox = fakeInbox({ entries: [], state: {} });
 	assert.equal(await settleInbox({ redis: {}, job: job({ data: { kind: "local" } }), result: { outcome: "completed" }, inbox }), null);
 	assert.equal(await settleInbox({ redis: {}, job: job(), error: infra(), inbox }), null);
+	assert.deepEqual(inbox.kept.length, 1, "a run that will be tried again keeps its messages (#1603)");
 	assert.equal(await settleInbox({ redis: {}, job: job(), result: { reason: RECOVERY_ENQUEUED }, inbox }), null);
+	assert.equal(inbox.kept.length, 2);
+	assert.equal(await settleInbox({ redis: {}, job: job(), result: { reason: RECOVERY_SUPERSEDED }, inbox }), null);
+	assert.equal(await settleInbox({ redis: {}, job: job({ data: { kind: "local" } }), error: infra(), inbox }), null);
+	assert.equal(inbox.kept.length, 2, "a recovery that continues nothing, and a job without an inbox, keep none");
 	assert.equal(inbox.calls.length, 0);
 });
 
@@ -106,7 +113,7 @@ test("BY SHAPE: every record write in index.mjs is immediately preceded by the s
 	}
 	// 3 above the gate (grouping source project, never-fits and wait refusals) and the 9 post-gate paths project-pickup counts,
 	// including a failover job with no eligible candidate.
-	assert.equal(sites.length, 17, "the sixteen pickup records (including a missing local workspace, issue #1126's pending dated request, and issue #1394's refused lock list and lock wait past its limit) and the shared pre-slot boundary recorder must all settle");
+	assert.equal(sites.length, 18, "the seventeen pickup records (including a missing local workspace, issue #1593's plan whose usage stayed unread, issue #1126's pending dated request, and issue #1394's refused lock list and lock wait past its limit) and the shared pre-slot boundary recorder must all settle");
 	let beforePickup = 0;
 	for (const i of sites) {
 		const l = code(lines[i]);
@@ -136,7 +143,7 @@ test("BY SHAPE: the host-lost sweep's record settles the run's inbox too (start.
 	assert.equal(at, -1, "the record carries the decorated error, not a fresh literal");
 	const lost = src.indexOf('const lostError = { reason: "recovery-host-lost" };');
 	assert.ok(lost !== -1);
-	const settle = src.indexOf("await settleInbox({ redis, job, error: lostError, log, onLateForge: lateForgeShared })", lost);
+	const settle = src.indexOf("await settleInbox({ redis, job, error: lostError, log, onLateForge: lateForgeShared, messagesTtlMs })", lost);
 	const record = src.indexOf("error: lostError, startedAt: null", lost);
 	assert.ok(settle !== -1 && settle < record, "settled before the record write");
 });
@@ -501,14 +508,18 @@ test("BY SHAPE: start.mjs wires one makeLateForge into all three settle sites (t
 	assert.match(src, /const lateForge = makeLateForge\(\{ redis, queues: recoveryQueues, comment, log, now, canPublish: draftReplyMayPost \}\);/);
 	assert.match(src, /const lateForgeShared = \(entries, context\) => lateForge\(entries, \{ \.\.\.context, queueName: QUEUE \}\);/);
 	assert.match(src, /deps: \{[\s\S]{0,400}onLateForge: lateForge,/);
-	assert.match(src, /void settleInbox\(\{ redis, job, error: \{ reason: [^}]+\}, log, onLateForge: lateForge \}\);/);
+	assert.match(src, /void settleInbox\(\{ redis, job, error: \{ reason: [^}]+\}, log, onLateForge: lateForge, messagesTtlMs \}\);/);
 	// Every settleInbox call in start.mjs carries a late seam: an unwired one would leave a late comment unanswered.
 	const calls = src.match(/settleInbox\(\{[^\n]*\}\)/g) ?? [];
 	assert.equal(calls.length, 2);
-	for (const c of calls) assert.match(c, /onLateForge: lateForge(Shared)? \}\)$/, c);
+	for (const c of calls) assert.match(c, /onLateForge: lateForge(Shared)?, messagesTtlMs \}\)$/, c);
 	// And the processor hands its deps' seam to every settle (index.mjs settleSteer).
 	const index = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
 	assert.match(index, /settleInbox\(\{ redis, job, result, error, log: [^\n]*onLateForge: deps\.onLateForge/);
+	// Issue #1603: and each keeps who wrote to the run, for as long as its record is listed.
+	assert.equal((index.match(/settleInbox\(\{[^\n]*messagesTtlMs: deps\?\.messagesTtlMs \?\? null \}\)/g) ?? []).length, 2);
+	assert.match(src, /const messagesTtlMs = mirrorWindowMs\(config\.logRetentionDays\);/);
+	assert.match(src, /\n\t\t\tonLateForge: lateForge,[\s\S]{0,1200}\n\t\t\tmessagesTtlMs,/);
 });
 
 // --- review round 1 (PR 2) -----------------------------------------------------------------------------------------

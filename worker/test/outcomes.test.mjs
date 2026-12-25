@@ -89,18 +89,18 @@ const covered = { fromMs: NOW - 60 * DAY, touchFromMs: NOW - 60 * DAY };
 const report = (over = {}) => computeOutcomes({ outcomes: OUTCOMES, records: RECORDS, events: EVENTS, nowMs: NOW, coverage: covered, ...over });
 const HAND = {
 	runs: 20, completed: 18, noChange: 3, unread: 0, pullRequests: 12, merged: 8, closedUnmerged: 2, open: 2, mergeShare: 0.8, firstPass: 5, firstPassUnknown: 0, firstPassShare: 0.625, timeToMergeMs: 4.5 * HOUR, timeToMergeUnknown: 0,
-	mergedBilledMicros: 2_760_000, costPerMergedMicros: 345_000, notionalPerMergedMicros: 112_500, costUnknown: 0, mergedNoTouch: 6, touchUnknown: 0, reverted: 1, checksFailed: 1, stable: 4, watching: 1, afterUnknown: 1, partial: false, reasons: [],
+	mergedBilledMicros: 2_760_000, costPerMergedMicros: 345_000, notionalPerMergedMicros: 112_500, costUnknown: 0, costInDoubt: 0, mergedNoTouch: 6, touchUnknown: 0, reverted: 1, checksFailed: 1, stable: 4, watching: 1, afterUnknown: 1, partial: false, reasons: [],
 };
 
 test("#1308 every number of the table reconciles with the hand count over 20 runs, 12 pull requests and two hosts", () => {
 	const got = report();
 	assert.deepEqual(got.totals, HAND);
-	assert.deepEqual(got.coverage, { requestedFromMs: NOW - 30 * DAY, fromMs: NOW - 30 * DAY, toMs: NOW, partial: false, reasons: [], unfollowed: 0 });
+	assert.deepEqual(got.coverage, { requestedFromMs: NOW - 30 * DAY, fromMs: NOW - 30 * DAY, toMs: NOW, partial: false, reasons: [], unfollowed: 0, unfollowedFromMs: null, elsewhere: [] });
 	assert.equal(new Set(RECORDS.map((r) => r.host)).size, 2);
 	assert.deepEqual(outcomes30dOf(got.totals, got.coverage), { pullRequests: 12, merged: 8, closedUnmerged: 2, open: 2, firstPass: 5, reverted: 1, noChange: 3, mergedNoTouch: 6, costPerMergedMicros: 345_000, complete: true });
 });
 
-test("#1308 split by project, repository, trigger, flow and model, and the same numbers asked for one at a time", () => {
+test("#1308 split by project, repository, trigger, flow, model and forge, and the same numbers asked for one at a time", () => {
 	const { groups } = report();
 	const by = (name, pick) => Object.fromEntries(groups[name].map((g) => [g.key, pick(g)]));
 	assert.deepEqual(by("flow", (g) => [g.runs, g.noChange]), { fix: [18, 2], answer: [1, 0], triage: [1, 1] });
@@ -108,13 +108,83 @@ test("#1308 split by project, repository, trigger, flow and model, and the same 
 	assert.deepEqual(by("project", (g) => g.pullRequests), { shop: 7, back: 5 });
 	assert.deepEqual(by("trigger", (g) => g.runs), { "rule:0": 9, "rule:1": 10, "cron:nightly": 1 });
 	assert.deepEqual(by("model", (g) => [g.merged, g.open]), { "anthropic/opus": [7, 1], "anthropic/haiku": [1, 1] });
+	assert.deepEqual(by("forge", (g) => [g.runs, g.pullRequests, g.merged]), { github: [12, 7, 5], forgejo: [8, 5, 3] });
 	const answer = groups.flow.find((g) => g.key === "answer");
 	assert.deepEqual([answer.merged, answer.firstPass, answer.costPerMergedMicros, answer.mergedNoTouch], [1, 0, 500_000, 0], "a pull request is judged by all of its runs, whichever one the split shows");
-	for (const [name, key] of [["project", "shop"], ["repository", "forgejo:acme/api"], ["trigger", "cron:nightly"], ["flow", "triage"], ["model", "anthropic/haiku"]]) {
-		const { key: _key, ...numbers } = groups[name].find((g) => g.key === key);
+	for (const [name, key] of [["project", "shop"], ["repository", "forgejo:acme/api"], ["trigger", "cron:nightly"], ["flow", "triage"], ["model", "anthropic/haiku"], ["forge", "forgejo"]]) {
+		const { key: _key, recorded, ...numbers } = groups[name].find((g) => g.key === key);
+		assert.equal(recorded, true);
 		assert.deepEqual(report({ filters: { [name]: key } }).totals, numbers, `${name} ${key}`);
 	}
 	assert.equal(report({ filters: { project: "~" } }).totals.runs, 0);
+});
+
+test("#1308 a row says what became of its own run and what that run cost, and never what its pull request did", () => {
+	const row = (n) => { const { checks, checksEditable, review, after, billedMicros, notionalMicros, forge } = report().rows.find((r) => r.runId === idOf(RUNS[n - 1])); return { checks, checksEditable, review, after, billedMicros, notionalMicros, forge }; };
+	assert.deepEqual(row(2), { checks: null, checksEditable: null, review: null, after: "stable", billedMicros: 300_000, notionalMicros: 0, forge: "github" });
+	assert.deepEqual(row(12), { checks: null, checksEditable: null, review: null, after: "unknown", billedMicros: 0, notionalMicros: 900_000, forge: "forgejo" });
+	const lost = report({ records: RECORDS.filter((r) => r.jobId !== "run-7") }).rows.find((r) => r.runId === "run-7");
+	assert.deepEqual([lost.billedMicros, lost.trigger, lost.forge], [null, null, "github"], "a run with no record cost nobody knows what");
+});
+
+test("#1308 a run that stopped to ask is neither completed nor without a change, and its row says why it stopped", () => {
+	const plain = report();
+	const quiet = OUTCOMES.find((o) => o.change === "none" && RECORDS.find((r) => r.jobId === o.runId)?.outcome === "completed");
+	const asked = report({ records: RECORDS.map((r) => (r.jobId === quiet.runId ? { ...r, reason: "awaiting-input" } : r)) });
+	assert.deepEqual([asked.totals.completed, asked.totals.noChange, asked.totals.runs], [plain.totals.completed - 1, plain.totals.noChange - 1, plain.totals.runs]);
+	const row = (of) => of.rows.find((r) => r.runId === quiet.runId);
+	assert.deepEqual([row(plain).reason, row(asked).reason], [null, "awaiting-input"]);
+	assert.equal(row(plain).pending, false, "it was looked at once, and no look is left");
+	const open = OUTCOMES.find((o) => o.change === "pushed");
+	const early = { ...open, checks: null, delivery: null, pullRequest: null, mergedAt: null, mergeSeenAt: null, mergeCommit: null, mergedBy: null, firstPass: null, after: null, afterChecks: null, looks: [], endedAt: new Date(NOW - 60_000).toISOString() };
+	assert.equal(report({ outcomes: OUTCOMES.map((o) => (o === open ? early : o)) }).rows.find((r) => r.runId === open.runId).pending, true);
+});
+
+test("#1308 a run on a forge nobody follows is counted beside the numbers and is in none of them", () => {
+	const on = (jobId, kind, over = {}) => ({ ...recordOf(RUNS[18]), jobId, kind, target: `acme/infra${kind === "azure" ? "!" : "#"}9`, project: "back", ...over });
+	const others = [on("gl-1", "gitlab"), on("gl-2", "gitlab", { project: "shop" }), on("az-1", "azure"), on("gl-old", "gitlab", { endedAt: new Date(NOW - 40 * DAY).toISOString() }), on("gl-never", "gitlab", { exitCode: null }), on("gl-draft", "gitlab", { purpose: "task-draft" })];
+	const got = report({ records: [...RECORDS, ...others] });
+	assert.deepEqual(got.totals, HAND, "no share, count or cost moves");
+	assert.deepEqual(got.coverage.elsewhere, [{ forge: "gitlab", runs: 2 }, { forge: "azure", runs: 1 }]);
+	assert.deepEqual(report({ records: [...RECORDS, ...others], filters: { project: "back" } }).coverage.elsewhere, [{ forge: "gitlab", runs: 1 }, { forge: "azure", runs: 1 }]);
+	assert.deepEqual(report({ records: [...RECORDS, ...others], filters: { forge: "github" } }).coverage.elsewhere, []);
+});
+
+test("#1308 a reader with the triggers file names a run's trigger itself, in the split, the filter and what was not followed", () => {
+	const triggerOf = (record) => (record.jobId === "run-3" ? null : outcomeTriggerOf(record));
+	const got = report({ triggerOf, filters: { trigger: "rule:1" } });
+	assert.deepEqual([got.totals.runs, got.rows.some((r) => r.runId === "run-3")], [9, false]);
+	assert.equal(report({ triggerOf }).groups.trigger.find((g) => g.key === null).runs, 1);
+	const outcomes = OUTCOMES.filter((o) => !["run-19", "run-3"].includes(o.runId));
+	assert.equal(report({ outcomes, filters: { trigger: "rule:1" }, windowDays: 7 }).coverage.unfollowed, 1);
+	assert.equal(report({ outcomes, filters: { trigger: "rule:1" }, windowDays: 7, triggerOf: () => null }).coverage.unfollowed, 0);
+});
+
+test("#1308 a count narrowed by what only a run record says is short where a record is gone, and by nothing else", () => {
+	// Web #1's one run, by `fix` on `opus` in `shop`, and a run of the other project: both records gone, both outcomes kept.
+	const records = RECORDS.filter((r) => !["run-1", "run-14"].includes(r.jobId));
+	const missing = (over = {}) => report({ records, ...over });
+	const says = (got) => [got.coverage.reasons.includes("run-records-missing"), got.totals.reasons.includes("run-records-missing"), got.totals.partial];
+	for (const filters of [{ project: "shop" }, { project: "back" }, { project: "~" }, { trigger: "rule:1" }, { flow: "fix" }, { flow: "triage" }, { model: "anthropic/opus" }, { flow: "fix", forge: "forgejo" }, { project: "nobody" }]) {
+		assert.deepEqual(says(missing({ filters })), [true, true, true], JSON.stringify(filters));
+		assert.ok(!report({ filters }).coverage.reasons.includes("run-records-missing"), `${JSON.stringify(filters)}: every record is here`);
+	}
+	const shop = missing({ filters: { project: "shop" } }).totals;
+	assert.deepEqual([shop.pullRequests, shop.merged, report({ filters: { project: "shop" } }).totals.merged], [6, 4, 5], "the one nobody can place is in neither number");
+	// The outcome itself names the repository and the forge, so a run on another of them is not missing here.
+	const one = RECORDS.filter((r) => r.jobId !== "run-1");
+	for (const filters of [{ forge: "forgejo" }, { repository: `forgejo:${A}` }, { forge: "forgejo", project: "back" }, { repository: `forgejo:${A}`, flow: "fix" }]) assert.deepEqual(says(report({ records: one, filters })), [false, false, false], JSON.stringify(filters));
+	// Nor is one that ended before the window.
+	assert.deepEqual(says(report({ records: one, windowDays: 7, filters: { project: "shop" } })), [false, false, false]);
+	// Each split by what a run record says has those runs in a row of their own, and every row of it may be short.
+	const { groups, rows } = missing();
+	for (const name of ["project", "trigger", "flow", "model"]) {
+		assert.deepEqual(groups[name].filter((g) => g.recorded === false).map((g) => [g.key, g.runs, g.pullRequests, g.merged]), [[null, 2, 2, 2]], name);
+		assert.ok(groups[name].every((g) => g.partial && g.reasons.includes("run-records-missing")), name);
+	}
+	for (const name of ["repository", "forge"]) assert.ok(groups[name].every((g) => g.recorded && g.key !== null), name);
+	assert.ok(report().groups.trigger.every((g) => g.recorded));
+	assert.deepEqual(rows.filter((r) => !r.recorded).map((r) => r.runId).sort(), ["run-1", "run-14"]);
 });
 
 test("#1308 a shorter window counts the runs that ended in it, and a pull request with every run it had", () => {
@@ -196,10 +266,43 @@ test("#1308 a cost that may be too low is not known and says so: a retry under o
 	const lost = { ...recordOf(RUNS[13]), jobId: "lost", tokens: { cost: 5 }, dollars: undefined, flow: "answer", endedAt: new Date(NOW - 9 * DAY).toISOString() };
 	const week = (over, record = {}) => report({ windowDays: 7, records: [...RECORDS, { ...lost, ...record }], ...over });
 	const got = week({ outcomes: long });
-	assert.deepEqual([got.coverage.unfollowed, got.totals.reasons], [1, ["runs-not-followed"]]);
-	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed"], "whichever split shows the pull request");
-	assert.deepEqual(week({}).totals.reasons, [], "it ended before every pull request shown was opened");
+	assert.deepEqual([got.coverage.unfollowed, got.coverage.unfollowedFromMs, got.totals.reasons], [1, NOW - 9 * DAY, ["runs-not-followed", "costs-unknown"]]);
+	assert.deepEqual([got.totals.costUnknown, got.pulls.find((p) => p.key === "forgejo:acme/api!4").billedMicros], [1, null], "it was on the item this pull request's own run was on");
+	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed", "costs-unknown"], "whichever split shows the pull request");
+	assert.deepEqual(week({}).totals.reasons, ["runs-not-followed", "costs-unknown"], "also where it ended before that pull request was opened: it was on the same item");
+	assert.deepEqual(week({}, { target: `${A}#200` }).totals.reasons, [], "on another item, it ended before every pull request shown was opened");
 	assert.deepEqual(week({ outcomes: long }, { target: `${W}#3` }).totals.reasons, [], "another repository's");
+});
+
+test("#1313 a run nobody followed takes the cost of the pull request it worked on, and only of that one; where it cannot be told, the cost is in doubt", () => {
+	// api #4 is of run 14, on item 114, and was merged five hours after it was opened.
+	const opened = day(6) - 5 * 60_000;
+	const missed = (over, start = opened + HOUR) => ({ ...recordOf(RUNS[13]), jobId: "missed", startedAt: instantOf(start), jobCreatedAt: instantOf(start), endedAt: instantOf(start + 20 * 60_000), ...over });
+	const api4 = (records, outcomes = OUTCOMES) => { const p = report({ records, outcomes }).pulls.find((x) => x.key === "forgejo:acme/api!4"); return [p.billedMicros, p.costInDoubt]; };
+	const beside = (...args) => api4([...RECORDS, missed(...args)]);
+	assert.deepEqual(api4(RECORDS), [110_000, false]);
+	assert.deepEqual(beside({}), [null, false], "on the item its own run was on");
+	assert.deepEqual(beside({ target: `${A}#4` }), [null, false], "on the pull request itself");
+	assert.deepEqual(beside({ target: `${A}#200` }), [110_000, false], "on another item, so on another branch");
+	assert.deepEqual(beside({ target: `${W}#114` }), [110_000, false], "another repository");
+	assert.deepEqual(beside({ kind: "github" }), [110_000, false], "another forge");
+	assert.deepEqual(beside({}, opened + 6 * HOUR), [110_000, false], "it started after the merge");
+	assert.deepEqual(beside({}, opened - HOUR), [null, false], "it ended before the pull request was there, on the item it is for: its push is in it");
+	assert.ok(report({ records: [...RECORDS, missed({}, opened - 40 * DAY)] }).coverage.reasons.includes("runs-not-followed"), "and the report says that a run was not followed, however long before");
+	assert.deepEqual(beside({ target: `${A}#200` }, opened - HOUR), [110_000, false], "on another item before it was there");
+	assert.deepEqual(beside({ target: A }), [110_000, true], "its record names no item");
+	assert.equal(report({ records: [...RECORDS, missed({ target: A })] }).totals.costInDoubt, 1, "and the numbers count how many of their costs are in doubt");
+	assert.deepEqual(beside({ jobId: "repeat:weekly:1700000000000", target: A }), [110_000, false], "another schedule has a branch of its own");
+	// None of its own runs ran when it was opened, and this one did: it may have been the one that opened it.
+	const later = RECORDS.map((r) => (r.jobId === "run-14" ? { ...r, startedAt: instantOf(opened + HOUR), jobCreatedAt: instantOf(opened + HOUR), endedAt: instantOf(opened + 2 * HOUR) } : r));
+	assert.deepEqual(api4([...later, missed({ target: `${A}#200` }, opened - 60_000)]), [110_000, true]);
+	assert.deepEqual(api4([...RECORDS, missed({ target: `${A}#200` }, opened - 60_000)]), [110_000, false], "its own run opened it");
+	// A schedule's pull request, and a run of the same schedule that nobody followed.
+	const cron = RUNS[5], of = (id) => ({ ...recordOf(cron), jobId: `repeat:${id}:${cron.at + HOUR}`, startedAt: instantOf(cron.at + 60_000), endedAt: instantOf(cron.at + 30 * 60_000) });
+	const web4 = (id) => report({ records: [...RECORDS, of(id)] }).pulls.find((x) => x.key === "github:acme/web!4").billedMicros;
+	assert.deepEqual([web4("nightly"), web4("weekly")], [null, 250_000]);
+	const sooner = { ...of("nightly"), startedAt: instantOf(cron.at - 5 * DAY), endedAt: instantOf(cron.at - 5 * DAY + 60_000) };
+	assert.equal(report({ records: [...RECORDS, sooner] }).pulls.find((x) => x.key === "github:acme/web!4").billedMicros, 250_000, "a schedule's run of days before was a task of its own");
 });
 
 /** Valkey as the three stores read it: one host's runs in the mirror, the outcomes and the touches. */
@@ -232,7 +335,12 @@ test("#1308 read from the stores: this host's files and the other host's mirror 
 	assert.equal((await read({}, { since: null, outcomes: [] })).state, "not-started");
 	const down = await read({}, { down: "outcomes" });
 	assert.deepEqual([down.state, down.totals.partial, down.totals.mergeShare], ["unavailable", true, null]);
-	assert.equal((await read({ enabled: false })).state, "off");
+	// Each machine has its own setting: one that is off still shows what the others followed, and is off only where nothing is kept.
+	const here = await read({ enabled: false });
+	assert.deepEqual([here.state, here.followedHere, here.totals], ["ready", false, HAND]);
+	assert.equal(got.followedHere, true);
+	for (const stores of [{ since: null, outcomes: [] }, { outcomes: [] }]) assert.equal((await read({ enabled: false }, stores)).state, "off");
+	assert.equal((await read({ enabled: false }, { down: "outcomes" })).state, "unavailable", "what did not answer is not off");
 	assert.equal((await read({ redis: null })).state, "unavailable");
 	const big = alphaFiles();
 	writeFileSync(join(big, "big.json"), JSON.stringify({ ...recordOf(RUNS[0]), jobId: "big", pad: "x".repeat(300 * 1024) }));

@@ -391,6 +391,9 @@ const CORE_NOT_IN_THE_TABLE = Object.freeze({
   // A tool's words, for its zero-based index and its call that sends no field. The form's own empty change is "already says this".
   "no trigger at index": "a tool's",
   "send at least one trigger field to edit": "a tool's",
+  // Issue #1610: a size's own words, the triggers file's; the form's planner says them first, under the box ("Refused: ").
+  "${row}: ${sizeFault}": "a tool's, and the Edit form's",
+  "${row} is a watch rule, whose jobs run at their project's size": "a tool's: a watch rule's Edit tab has no such box, and the loader says it there",
 });
 
 const REFUSAL_HEADER = "| It says | Why | What to do |";
@@ -810,8 +813,8 @@ test("docs/console.md says what a tool cannot reach, and names the fields a tool
   const carrying = /A tool call carrying (.*?), or a near miss of one/.exec(said)[1];
   assert.deepEqual(spans(carrying).sort(), [...proof.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort());
   const editable = ACTIONS.find((action) => action.name === "trigger-edit").fields.filter((key) => !["index", "becauseRun"].includes(key));
-  assert.equal(editable.length, 9);
-  assert.match(said, /`dispatch_trigger_edit` keeps its nine fields, flow, provider and model among them/);
+  assert.equal(editable.length, 11);
+  assert.match(said, /`dispatch_trigger_edit` keeps its eleven fields, flow, provider and model among them/);
   for (const key of ["flow", "provider", "model"]) assert.ok(editable.includes(key), key);
   // The deployment's caps are a setting, which a tool can raise behind a confirm: "those six" is as far as this holds, and the section says so.
   assert.match(read("admin/src/action-policy.mjs"), /"setting-set": rule\("confirm",[^\n]*"dispatch_set"\)/);
@@ -837,8 +840,8 @@ test("docs/triggers.md's two editors are the card's fields and the Edit form's, 
   assert.deepEqual(CARD_FIELDS.filter((key) => tool.includes(key)), CARD_FIELDS.slice(0, 3));
   assert.match(doc, /Of those fields, `dispatch_trigger_edit` can still set the first three, and no `dispatch_\*` tool can set the other ten/);
   // The opening of the optional fields: most are the file's alone, and which are not is read from what the Edit form and the tool take.
-  const flags = /\. ((?:`[A-Za-z]+`(?:, | and )?)+) change how a run is followed or picked up, and that page's Edit form and `dispatch_trigger_edit` take them too/.exec(doc);
-  assert.deepEqual(spans(flags[1]), EDIT_FIELDS.slice(2));
+  const flags = /\. ((?:`[A-Za-z]+`(?:, | and )?)+) change how a run is followed or picked up, and that page's Edit form and `dispatch_trigger_edit` take them too\. So do `memory` and `cpus`/.exec(doc);
+  assert.deepEqual(["memory", "cpus", ...spans(flags[1])], EDIT_FIELDS.slice(2));
   for (const key of EDIT_FIELDS.slice(2)) assert.ok(tool.includes(key), key);
   const proof = /const TOOL_PROOF_FIELDS = new Set\(\[([^]*?)\]\)/.exec(read("admin/src/write-plans.mjs"))[1];
   assert.deepEqual([...proof.matchAll(/"run\.([^"]+)"/g)].map((m) => m[1]).sort(), CARD_FIELDS.slice(3).sort());

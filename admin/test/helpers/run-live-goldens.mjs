@@ -21,18 +21,20 @@ export const liveProgress = (over = {}) => ({
   running: [{ tool: "bash", since: NOW - 34_000 }],
   recent: [{ tool: "read", status: "ok", durationMs: 120, at: NOW - 90_000 }, { tool: "bash", status: "error", durationMs: 2_300, at: NOW - 60_000 }, { tool: "edit", status: "ok", durationMs: 40, at: NOW - 45_000 }],
   phase: { index: 2, done: null, total: null }, phases: STEPS.map((s) => s.name), note: "the old format stays behind a setting for one release",
-  skillSteps: { skill: "frontend-fix", source: "repository", commit: "9c1e2f4".padEnd(40, "0"), reported: true, reached: [0, 1, 2], last: 2, steps: STEPS }, ...over,
+  skillSteps: { skill: "frontend-fix", source: "repository", commit: "9c1e2f4".padEnd(40, "0"), reported: true, reached: [0, 1, 2], last: 2, steps: STEPS }, stepsLastTook: [61_000, 190_000, 240_000, null, 9_000], ...over,
 });
 /** The live facts of a job (`runLiveFacts`). */
 export const liveFacts = (over = {}) => ({ target: TARGET, kind: "github", flow: "frontend-fix", backend: "podman", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 120, project: "web", host: "mini1", queue: "pi-jobs", queuedAt: iso(NOW - 16 * MIN), startedAt: iso(NOW - 14 * MIN), triggerIndex: 0, ...over });
-const INBOX = Object.freeze({ found: true, steer: true, state: "active", open: true, entries: [{ id: "a1b2c3d4e5f60718293a4b5c6d7e8f90", mode: "steer", source: "console", state: "delivered", at: NOW - 70_000, by: "ops", bytes: 57 }] });
+const INBOX = Object.freeze({ found: true, steer: true, state: "active", open: true, entries: [{ id: "a1b2c3d4e5f60718293a4b5c6d7e8f90", mode: "steer", source: "console", state: "delivered", at: NOW - 70_000, bytes: 57, author: { kind: "operator", by: "ops" }, readAt: NOW - 52_000 }] });
+/** What it has spent so far (`readRunSpent`), issue #1603. */
+export const SPENT = Object.freeze({ at: NOW - 6_000, billedMicros: 420_000, planMicros: 0, atLeast: false, planAtLeast: false, capMicros: 5_000_000 });
 const WORK = (over = {}) => endedWork({ item: ITEM, spentMicros: 0, runs: [], pr: null, checks: null, review: "none", ...over });
 
 /** A run at work: no record, an active job, its progress and its transcript. `fleet` stands in for a reader. */
 export const atWork = ({ fleet = {}, ...over } = {}) => ({
   id: LIVE_ID, record: null, state: { found: true, state: "active" }, work: { record: WORK() }, runLog: undefined,
   ...over,
-  fleet: { ...(over.record ? {} : { runById: async () => ({ missing: true }) }), progress: async () => liveProgress(), runLiveFacts: async () => liveFacts(), transcriptMeta: async () => ({ exists: true, ended: false, outcome: null, length: 40, lastId: "1-0" }), inbox: async () => INBOX, toolLog: async () => ({ absent: true }), ...fleet },
+  fleet: { ...(over.record ? {} : { runById: async () => ({ missing: true }) }), progress: async () => liveProgress(), runLiveFacts: async () => liveFacts(), transcriptMeta: async () => ({ exists: true, ended: false, outcome: null, length: 40, lastId: "1-0" }), inbox: async () => INBOX, toolLog: async () => ({ absent: true }), runSpent: async () => SPENT, ...fleet },
 });
 
 const waitRow = (over) => ({ jobId: LIVE_ID, queue: "pi-jobs", state: "delayed", bucket: "lock", why: null, known: true, dueAt: NOW + 5_000, queuedAt: NOW - 10 * MIN, recordedAt: NOW, untilAt: null, project: "web", projectFrom: "record", host: null, holder: null, endpoint: null, budgetWhy: null, trigger: null, attempt: null, attempts: null, attemptsMade: 0, stalled: 0, kind: "github", recovery: false, schedulerNext: false, item: ITEM, ...over });
@@ -162,7 +164,7 @@ export const LIVE_WORLDS = Object.freeze({
   refused: () => refused(),
   cancelled: () => refused({ record: refusedRecord({ reason: "operator-cancel" }) }),
   unread: () => atWork({ state: { found: false }, fleet: { runById: UNREAD, progress: async () => null, transcriptMeta: async () => ({ exists: false }), runLiveFacts: async () => null } }),
-  untold: () => atWork({ fleet: { inbox: UNREAD,  jobStatus: UNREAD, progress: UNREAD, transcriptMeta: UNREAD, runLiveFacts: UNREAD } }),
+  untold: () => atWork({ fleet: { inbox: UNREAD, runSpent: UNREAD,  jobStatus: UNREAD, progress: UNREAD, transcriptMeta: UNREAD, runLiveFacts: UNREAD } }),
   "ended-unread": () => atWork({ state: { found: true, state: "completed" }, fleet: { progress: async () => null, transcriptMeta: async () => ({ exists: false }), runLiveFacts: async () => null } }),
   unnamed: () => atWork({ state: { found: true, state: "resting" }, fleet: { progress: async () => null, transcriptMeta: async () => ({ exists: false }), runLiveFacts: async () => null } }),
 });
@@ -220,6 +222,8 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-refused.viewer": draw(LIVE_WORLDS.refused, "viewer"),
   "run-live-refused-readonly.operator": draw(LIVE_WORLDS.refused, "operator", { readOnly: true }),
   // Issue #1264: refused for a sign-in no host has; and one whose re-run the planner refuses.
+  // Issue #1361: a model its sign-in does not offer, named, with the role it came from.
+  "run-live-refused-model.operator": draw(() => refused({ record: refusedRecord({ reason: "auth-model-not-offered", provider: "openai", model: "gpt-5-nano", modelRole: "editor" }) })),
   "run-live-refused-sign-in.operator": draw(() => refused({ record: refusedRecord({ reason: "mcp-sign-in-needed" }), fleet: { rerunCheck: async () => ({ refusal: "its job is no longer kept, so there is nothing to run again" }) } })),
   "run-live-not-told.operator": draw(LIVE_WORLDS.untold),
   "run-live-record-unread.operator": draw(LIVE_WORLDS.unread),

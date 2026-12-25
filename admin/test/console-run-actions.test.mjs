@@ -26,7 +26,7 @@ test("a fork is offered where nothing refuses it, and every refusal takes the fo
   assert.ok(offered.includes(RERUN) && offered.includes(FORK));
   // Every code the reader of the saved session and the fork's planner can answer (`readForkPoints`, `judgeFork`).
   const reader = ["fork-source-store-unset", "fork-source-missing", "fork-source-base-missing", "fork-source-unavailable", "fork-source-unreadable", "fork-source-corrupt", "fork-source-expired", "openshell-fork-unsupported", "fork-unsafe-extensions"];
-  const planner = ["fork-target-unsupported", "fork-replicas-unsupported", "fork-await-input-unsupported", "fork-trigger-changed", "fork-trigger-unavailable", "openshell-fork-unsupported", "fork-reserve-invalid"];
+  const planner = ["fork-target-unsupported", "fork-pool-not-allowed", "fork-replicas-unsupported", "fork-await-input-unsupported", "fork-trigger-changed", "fork-trigger-unavailable", "openshell-fork-unsupported", "fork-reserve-invalid"];
   for (const [codes, data] of [[reader, (refusal) => ({ forkPoints: { refusal } })], [planner, (refusal) => ({ rerunCheck: { ...CHECK, fork: { refusal } } })]]) {
     for (const code of codes) {
       const [title, text] = FORK_WHY[code], page = draw(data(code));

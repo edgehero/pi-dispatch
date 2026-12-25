@@ -1359,7 +1359,8 @@ passing, on the record — issue #80.)
   association are that start's, which passed this gate) and drops any `console` field. **It widens no webhook path.** The receiver's gate, its HMAC and its author checks are untouched,
   a forge payload cannot set `console` (it lives at job level, outside `trigger`, written only by `enqueueForgeJob`'s
   console caller and refused there unless it is a token name), and the worker gates the job exactly as a delivery's:
-  an answer still needs the key's `parked` mark (`not-parked` otherwise), and every job still reserves before it
+  an answer still needs the key's `parked` mark (`not-parked` otherwise) and, where it names its question, that this question still
+  stands (`question-superseded` otherwise, #1601), and every job still reserves before it
   spends. A re-run repeats a start that already passed this gate, on the retained data of that start, at an
   operator's request. This clause adds an operator door beside the webhook one; it never lets a forge user through
   it.
@@ -1705,7 +1706,9 @@ passing, on the record — issue #80.)
   moves the scheduled job back to `wait`. Re-processing it is a second paid run of a job that already
   ended, and its record overwrites the first. So the processor's first gate asks, for a job with
   `stalledCounter > 0`, whether its record settles this attempt (`attempt` equal to `attemptsMade + 1`, an
-  outcome other than `failed`, started no earlier than the job less a 5 minute clock tolerance). If it
+  outcome other than `failed`, started no earlier than the job less a 5 minute clock tolerance). One
+  `failed` record settles it too, by every other part of that rule: `subscription-limit-after-tools`
+  (AMENDED 2026-12-24, #1592), whose job must never start from the beginning again. If it
   does, the job returns that recorded result without a container, a reservation or a new record, and
   logs `job_lost_lock_after_completion`. No record (a worker that really died mid-run) keeps today's
   behaviour, a record found and refused is logged as `job_lost_lock_record_rejected` before the job runs
@@ -1805,6 +1808,18 @@ passing, on the record — issue #80.)
   as uncertain and cannot be blindly repeated. Quota exhaustion is a free account-bucket deferral, not a
   licence to replay tool side effects or increase queue attempts. An unknown reset is not assigned an
   invented expiry; a person's single trial remains under all ordinary admission and replay rules.
+  **A subscription's limit met after the tools ran ends the job (2026-12-24, issue #1592).** The container's exit is
+  the infrastructure one (1), and the question above answers no: the same run passes once the limit has reset. But a
+  retry starts from the beginning, on a workspace of its own, so whatever the first attempt pushed, commented or
+  deployed is done twice, and the reset can lie days ahead. So such an attempt is never thrown for a retry. An armed
+  run (`REQ-RUN-RECOVERY`) goes on from its checkpoint through the recovery below. Every other job ends `failed` with
+  the reason `subscription-limit-after-tools`, its cost and usage kept in its record. That end is not a policy result:
+  nobody's rule was met, and the work may be asked for again. It holds only where the host itself reads it so:
+  a verified exit line whose code is the container's own, not a stopped run; a limit (`quota-exhausted` or
+  `rate-limited`) of a subscription the attempt ran on; tools that ran or are not proven not to have; and a limit that a
+  fresh reading confirms or that nothing rules out. A reading that shows room makes the refusal a passing throttle,
+  which is retried as before, and so is every limit of an attempt that provably used no tool. A recovery's own
+  container keeps the ends the next paragraph gives it.
   **A durable run is continued, not retried, and only through an explicit, capped job (issue #645).** A forge
   trigger that sets `run.recover` (`REQ-RUN-RECOVERY`) has its jobs checkpointed: at quiet points the worker freezes
   the container and stores the transcript and the workspace on its own host (`DES-RUN-CHECKPOINT-PAIRED`). When such
@@ -1872,7 +1887,11 @@ passing, on the record — issue #80.)
   comment; a policy exit, a completed run and a worker abort queue none; a third loss of the same run queues none
   (a recovery's infrastructure exit then returns `recovery-failed`); a never-started fault of a recovery job is held
   60 s without spending its attempt (`worker/test/processor-durable.test.mjs`, `worker/test/recovery-queue.test.mjs`,
-  `worker/test/start-wiring.test.mjs`).
+  `worker/test/start-wiring.test.mjs`). Given a job whose tools ran and whose subscription's limit is confirmed, or
+  could not be read, its container starts once and it ends `subscription-limit-after-tools` with its cost, also when
+  the queue lost the job's lock and hands a scheduled one back (`worker/test/lost-lock.test.mjs`); given the
+  same job and a reading that shows room, or no tool, the attempt throws and is retried
+  (`worker/test/subscription-limit.test.mjs`).
 
 ## CONST-PERSONA-IN-CACHED-PREFIX
 
@@ -2341,3 +2360,6 @@ passing, on the record — issue #80.)
 | 2026-12-23 (#1567, a sandbox that waits for its answer) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED**: a dated bullet and one mount in the Acceptance: a job's container may wait frozen for a person's answer, up to 24 hours by its trigger and 48 hours in all by a person (the owner's decision of 2026-12-24), and a job put to sleep goes on in a second container on its own workspace and transcript. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a wait settles what the run used and gives the rest back; nothing runs again before the rest of its cap is reserved, and a wake is no second job in the day's count), `CONST-TOKEN-SCOPED-PER-JOB` (one job's credentials in that job's container; a new token before it goes on; how long they stay is said in docs/secrets.md), `CONST-RETRY-INFRA-ONLY` (a wait that ends is the run's own end, completed on its question, and is never retried), `CONST-ISSUE-TEXT-IS-DATA` (an answer is fenced and framed as a new run gets it), `CONST-TRIGGER-AUTHOR-GATE` (who may answer is unchanged; the live trigger is asked again before a wake; Keep a day longer and Free it now are a person's), `CONST-MERGE-NEVER-AUTOMATIC` and `CONST-EGRESS-POLICY-IN-THE-ARGV` (nothing moves). |
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: a job that waited is handed one server's access token and never the grant, as at its start. |
 | 2026-12-25 (#1361, the pages that change the fleet, after a review) | UNCHANGED, checked: `CONST-TOKEN-SCOPED-PER-JOB` and `CONST-ISOLATION-CONTAINER-PER-JOB`. No password is drawn, and nothing new removes a workspace. |
+| 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, a paragraph in the Why and one sentence in the Acceptance: a limit that is confirmed or cannot be ruled out, met after the tools ran, ends the job or continues it from its checkpoint, and never starts it again, a scheduled job that stalled after it included. What throws and is retried is otherwise as it was. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the end settles what the run cost, as every other end after a container does. |
+| 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: a wait spends no attempt, and its end is thrown as one that is not retried. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the reading is before the first reservation, and nothing starts without it. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |

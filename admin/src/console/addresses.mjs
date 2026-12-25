@@ -27,6 +27,8 @@ export const PAGE_PATHS = Object.freeze({
   timeline: "/timeline",
   runs: "/runs",
   sandboxes: "/runs/sandboxes",
+  // Issue #1308: what the runs delivered.
+  outcomes: "/runs/outcomes",
   "zero-touch": "/runs/zero-touch",
   run: "/run",
   // Issue #1271: every kept file, whichever host keeps it; `/runs/kept` is one of them.
@@ -45,6 +47,8 @@ export const PAGE_PATHS = Object.freeze({
   "insights-capacity": "/spend/capacity",
   "insights-breakdown": "/spend/breakdown",
   models: "/spend/models",
+  // Issue #1361: Models > Change, a role, a pool's weights, a canary and what doctor asks about models.
+  "models-edit": "/spend/models/edit",
   fleet: "/fleet",
   host: "/fleet/host",
   "host-settings": "/fleet/host/settings",
@@ -428,6 +432,43 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-venue-fix": "#p-wvn-one",
     "p-venue-compare": "#p-wvn-compare",
   }),
+  // Models before it was drawn from its card: what changes something stands on Models > Change.
+  [PAGE_PATHS.models]: Object.freeze({
+    "p-model-problems": "#p-wm2-states",
+    "p-roles": "#p-wm2-roles",
+    "p-model-pools": "#p-wm2-pools",
+    "p-cooldowns": "#p-wm2-cool",
+    "p-models": "#p-wm2-use",
+    "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
+    "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
+  }),
+});
+
+/**
+ * Issue #1361: the panels of Spend's four pages before they were drawn from their cards, the same way. Two pages had a panel
+ * `p-split`: the first of its two the page draws is where it lands.
+ */
+export const OLD_SPEND_ANCHORS = Object.freeze({
+  "p-week": "p-wsp-today",
+  "p-today": "p-wsp-today",
+  "p-tokens": "p-wsp-today",
+  "p-avg": "p-wsp-today",
+  "p-over": "p-wsp-days",
+  "p-byproject": "p-wsp-projects",
+  "p-split": "p-wsv-split p-wsp-projects",
+  "p-env-kpi": "p-wsv-split",
+  "p-alloc-kpi": "p-wsv-split",
+  "p-spent-kpi": "p-wsv-split",
+  "p-plan-kpi": "p-wsv-split",
+  "p-cap-busy": "p-wsv-capacity",
+  "p-cap-peak": "p-wsv-capacity",
+  "p-cap-wait": "p-wsv-capacity",
+  "p-cap-mem": "p-wsv-capacity",
+  "p-cap-window": "p-wsv-capacity",
+  "p-bk-spend": "p-wsv-breakdown",
+  "p-bk-runs": "p-wsv-breakdown",
+  "p-bk-plans": "p-wsv-breakdown",
+  "p-bk-top": "p-wsv-breakdown",
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

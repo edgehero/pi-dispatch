@@ -1,7 +1,7 @@
 {
   "card": "WorkHost",
   "pr": 1361,
-  "words": "410d26b80428734285450c20a8b3343b82b235dc98bde9678b8b67779e758f78",
+  "words": "1d57aa5db41aabf928e86d1cb8c69c8f24055a79c153987b8b26d82a1ce7b8ae",
   "elements": [
     {
       "el": "p-who-now",
@@ -664,6 +664,22 @@
       ],
       "shows": [
         "12 more kept sandboxes, not listed here."
+      ]
+    },
+    {
+      "el": "host-waits-size.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-jobs",
+      "source": "admin/src/console/panels/host.mjs#hostJobs",
+      "golden": [
+        "panels/host-waits-size.operator"
+      ],
+      "shows": [
+        "It asks for 6 GiB, 2 cores.",
+        "PI_CONCURRENCY",
+        "Short of its project's share",
+        "or its automation"
       ]
     },
     {

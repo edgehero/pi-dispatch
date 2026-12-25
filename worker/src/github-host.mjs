@@ -28,7 +28,7 @@
 import { Octokit } from "@octokit/rest";
 import { BRANCH_PROTECTION_UNREADABLE } from "./comment-tables.mjs";
 import { configError } from "./config.mjs";
-import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf, newestByLinkPaging } from "./forge-comments.mjs";
+import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf, newestByLinkPaging, newestOfAll } from "./forge-comments.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
@@ -283,19 +283,45 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 	 * Issue #1263: `{ comments, older }`, the item's newest comments (`FORGE_COMMENTS_MAX`, 20), oldest first, each
 	 * `{ author, at, body }` with the author's login, and how many older ones are left out, for a resident its worker reads
 	 * an item for (resident-forge-read.mjs). GitHub lists an item's
-	 * comments oldest first, a pull request's conversation on the same route as an issue's (its review comments on code
-	 * are not read), and pages them by `Link`: the newest are on the page `rel="last"` names, a short one with the page
-	 * before it (`newestByLinkPaging`). Throws as `readItem` does, with the forge's `status`. Never logs a body.
+	 * comments oldest first, a pull request's conversation on the same route as an issue's, and pages them by `Link`: the
+	 * newest are on the page `rel="last"` names, a short one with the page before it (`newestByLinkPaging`). Throws as
+	 * `readItem` does, with the forge's `status`. Never logs a body.
+	 *
+	 * Issue #1383: a pull request's comments on code and what its reviews say stand in two lists of their own, read beside the
+	 * conversation: the newest 20 of all three together, each comment on code with its file and line. A token that may read the
+	 * conversation and not those two (403, or the 404 GitHub answers in its place) still hands over the conversation, with
+	 * `older` null, which says that some are missing.
 	 */
 	async function readComments(repo, target, token) {
 		const [owner, name] = splitRepo(repo);
 		const octokit = octokitFor(token);
-		const { list, older } = await newestByLinkPaging(async (page) => {
-			const { data, headers } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo: name, issue_number: target?.number, per_page: COMMENTS_PER_PAGE, page });
+		const newest = (route, params, max) => newestByLinkPaging(async (page) => {
+			const { data, headers } = await octokit.request(route, { owner, repo: name, ...params, per_page: COMMENTS_PER_PAGE, page });
 			if (!Array.isArray(data)) throw new InfraRetry(`github-host: the comments of ${owner}/${name} came back without a list`);
 			return { list: data, link: headers?.link };
-		}, FORGE_COMMENTS_MAX, { perPage: COMMENTS_PER_PAGE });
-		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at })), older };
+		}, max, { perPage: COMMENTS_PER_PAGE });
+		const said = (c, at, more = {}) => commentOf(c?.user?.login, at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at, ...more });
+		const conversation = async () => {
+			const { list, older } = await newest("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { issue_number: target?.number }, FORGE_COMMENTS_MAX);
+			return { comments: list.map((c) => said(c, c?.created_at)), older };
+		};
+		if (target?.type !== "pull_request") return conversation();
+		const onCode = async () => {
+			const { list, older } = await newest("GET /repos/{owner}/{repo}/pulls/{pull_number}/comments", { pull_number: target.number }, FORGE_COMMENTS_MAX);
+			// `line` is null once the change no longer has it. The line it was on then is one of an earlier version, so it is not said.
+			return { comments: list.map((c) => said(c, c?.created_at, { file: c?.path, line: c?.line })), older };
+		};
+		// Most reviews say nothing of their own, so their count says nothing of what is left out.
+		const reviews = async () => {
+			const { list, older } = await newest("GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews", { pull_number: target.number }, COMMENTS_PER_PAGE);
+			return { comments: list.filter((r) => r?.state !== "PENDING" && typeof r?.body === "string" && r.body !== "").map((r) => said(r, r?.submitted_at)), older: older > 0 ? null : 0 };
+		};
+		const orMissing = (read) => read.catch((error) => {
+			// A rate limit is a 403 too, and is over in a while: read on without them, the item would miss its newest words for good.
+			if ((error?.status !== 403 && error?.status !== 404) || isTransientStatus(error.status, octokitHeaderReader(error), error?.message)) throw error;
+			return { comments: [], older: null };
+		});
+		return newestOfAll(await Promise.all([conversation(), orMissing(onCode()), orMissing(reviews())]));
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };

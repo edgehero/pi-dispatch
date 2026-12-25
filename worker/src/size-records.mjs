@@ -12,6 +12,10 @@
  *     `SUGGEST_WINDOW_RUNS` per project (by `endedAt`), since no suggestion reads more. The filter runs BEFORE the
  *     cut: a run refused before its container started (a budget or policy refusal) writes a record with neither, and
  *     cut first, fifty such refusals would crowd every measured run out of the window;
+ *   - the same for each flow of a project, and apart from it (issue #1610): a flow has a suggestion of its own, and a
+ *     trigger's size takes its runs out of the project's. So the newest `SUGGEST_WINDOW_RUNS` that count for the project and
+ *     the newest `SUGGEST_WINDOW_RUNS` of each of its `SIZING_FLOWS_MAX` most recently run flows are kept, and one busy flow
+ *     crowds out neither the others nor the project;
  *   - a record from a NEWER pi-dispatch (issue #761, run-history.mjs `recordReadable`) is skipped and COUNTED
  *     (`newerSkipped`): a suggestion reads `resources` and `size`, which that release may have given another meaning,
  *     and a misread measurement would size a project wrong. Only one of a project and the window is counted.
@@ -29,13 +33,15 @@ import { SUGGEST_WINDOW_DAYS, SUGGEST_WINDOW_RUNS } from "./size-suggest.mjs";
 export const SIZING_RECORD_MAX_BYTES = 256 * 1024;
 /** How far back a file's mtime may lie and still be opened: the window plus a day of skew. */
 export const SIZING_MTIME_DAYS = SUGGEST_WINDOW_DAYS + 1;
+/** The most flows of one project whose runs are kept apart: 64, the ones that ran last. */
+export const SIZING_FLOWS_MAX = 64;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
- * `{ records, skipped, unreachable }`: the parsed records (at most SUGGEST_WINDOW_RUNS per project, newest first by
- * `endedAt`; a record with no string `project`, no readable `endedAt`, no object `resources` or no `size` is dropped,
+ * `{ records, skipped, unreachable }`: the parsed records (at most SUGGEST_WINDOW_RUNS per project and per flow of it, as
+ * above, newest first by `endedAt`; a record with no string `project`, no readable `endedAt`, no object `resources` or no `size` is dropped,
  * since no suggestion could read it), how many files were skipped for their size, and null or a reason when the
  * directory itself could not be listed; plus `newerSkipped`, how many records of a project and the window from a newer
  * pi-dispatch were left out, only when there were any.
@@ -86,7 +92,17 @@ export function readSizingRecords(logsDir, { nowMs, fs = { readdirSync, readFile
 	const records = [];
 	for (const list of byProject.values()) {
 		list.sort((a, b) => b.at - a.at);
-		for (const { record } of list.slice(0, SUGGEST_WINDOW_RUNS)) records.push(record);
+		let own = 0;
+		const flows = new Map();
+		for (const { record } of list) {
+			const forProject = record.size.source !== "trigger" && own < SUGGEST_WINDOW_RUNS;
+			if (forProject) own++;
+			const flow = typeof record.flow === "string" ? record.flow : null;
+			const seen = flows.get(flow) ?? 0;
+			const forFlow = flow !== null && seen < SUGGEST_WINDOW_RUNS && (seen > 0 || flows.size < SIZING_FLOWS_MAX);
+			if (forFlow) flows.set(flow, seen + 1);
+			if (forProject || forFlow) records.push(record);
+		}
 	}
 	return { records, skipped, unreachable: null, ...(newerSkipped > 0 ? { newerSkipped } : {}) };
 }

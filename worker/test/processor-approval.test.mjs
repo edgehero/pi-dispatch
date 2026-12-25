@@ -253,6 +253,17 @@ test("a real claimed decision survives infrastructure retry but a later policy s
 	}
 });
 
+test("a job its subscription's limit ended after its tools ran closes its approval, for no failed job does it later (issue #1592)", async () => {
+	const f = setup({ runContainer: async () => ({ code: 1, aborted: false }), limitAfterTools: () => true });
+	const result = await runJob(jobOf({ approvalRequestId: request.requestId }), f.deps);
+	assert.deepEqual([result.outcome, result.reason], ["failed", "subscription-limit-after-tools"]);
+	assert.equal(f.calls.filter(([name]) => name === "approval-finish").length, 1);
+	// The control: a thrown failure keeps the claim for the next attempt.
+	const thrown = setup({ runContainer: async () => ({ code: 1, aborted: false }) });
+	await assert.rejects(runJob(jobOf({ approvalRequestId: request.requestId }), thrown.deps), (error) => error instanceof InfraRetry);
+	assert.equal(thrown.calls.some(([name]) => name === "approval-finish"), false);
+});
+
 test("a completed park publishes the fingerprint of the promoted canonical transcript", async () => {
 	const digest = "d".repeat(64);
 	const check = Object.assign(() => ({ ok: true }), { fingerprint: (candidate) => {

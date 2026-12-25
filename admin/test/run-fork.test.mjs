@@ -159,6 +159,12 @@ test("the preview says a run like it is at work, first the very same fork, and t
   const alike = { ...deps(), url: "redis://unused", alreadyFn: async ({ match }) => ([same].filter(match), { jobId: "gh-like", queuedAt: 5 }) };
   assert.deepEqual((await planRunFork({ ...request, ...alike, message: "again" })).already, { jobId: "gh-same", queuedAt: 5, same: true });
   assert.equal((await planRunFork({ ...request, ...alike, message: "another" })).already.same, undefined, "another message is another fork");
+  // Issue #1602: the worker ends a second same fork that meets the first before its conditions, and never another one, whose window is its own.
+  const held = { ...same, data: { ...same.data, waitFor: [{ profile: "jira" }] } };
+  const inState = (state) => ({ ...deps(), url: "redis://unused", alreadyFn: async ({ match }) => ([held].filter((job) => match(job, state)), { jobId: "gh-like", queuedAt: 5 }) });
+  for (const state of ["delayed", "waiting"]) assert.deepEqual((await planRunFork({ ...request, ...inState(state), message: "again" })).already, { jobId: "gh-same", queuedAt: 5, same: true, waits: true }, state);
+  for (const state of ["active", "lost"]) assert.equal((await planRunFork({ ...request, ...inState(state), message: "again" })).already.waits, undefined, state);
+  assert.equal((await planRunFork({ ...request, ...inState("delayed"), message: "another" })).already.waits, undefined);
   looked.length = 0;
   await enqueueRunFork(first, { ...deps(over(() => [])), enqueueFn: async () => ({ ok: true }) });
   assert.deepEqual(looked, []);

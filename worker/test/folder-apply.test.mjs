@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { applyChange, clearJournal, lookAtChange, recover } from "../src/folder-apply.mjs";
 import { changeDigest } from "../src/folder-change.mjs";
 import { readFolderTree } from "../src/folder-tree.mjs";
-import { came, folderSite, put, until } from "./helpers/folder-site.mjs";
+import { came, folderSite, put, until, MASK } from "./helpers/folder-site.mjs";
 
 // Issue #1358, a task with no forge (DES-FOLDER-TASK): its change goes into the person's own folder whole or not at all, over what pi
 // found there and nothing else, and no path, link, hook or host that stops halfway makes it otherwise. Real folders throughout.
@@ -25,7 +25,7 @@ async function waiting(edit, files) {
 	const got = await w.keep(run);
 	w.change = got.change;
 	w.look = (over = {}) => lookAtChange({ root: w.store, item: ITEM, folder: w.folder, ...over });
-	w.apply = async (over = {}) => came(await applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: (await w.look()).digest, ...over }));
+	w.apply = async (over = {}) => came(await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: (await w.look()).digest, ...over }));
 	return w;
 }
 /** The files alone, to hold one folder beside another: git's own names in it are its commit's. */
@@ -77,7 +77,7 @@ test("a file the person changed since is never written over or mixed: it is name
 		const look = await w.look();
 		assert.deepEqual(look.misfits, [{ path, why }], `${path} ${why}`);
 		assert.notEqual(look.digest, before.digest, "another state of the folder is another look");
-		for (const expected of [before.digest, look.digest]) assert.deepEqual(await applyChange({ root: w.store, item: ITEM, folder: w.folder, expected }), { stale: true, path });
+		for (const expected of [before.digest, look.digest]) assert.deepEqual(await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected }), { stale: true, path });
 		assert.equal(await all(w.folder), then);
 	}
 });
@@ -104,7 +104,7 @@ test("nothing goes through a link, into a repository inside the folder or out of
 	outside(raced);
 	const then = await raced.look();
 	const fs = { ...realFsp, rename: async (from, to) => { if (String(to).endsWith("journal.json") && existsSync(join(raced.folder, "img/a.txt"))) { rmSync(join(raced.folder, "img"), { recursive: true }); symlinkSync(join(raced.root, "outside"), join(raced.folder, "img")); } return realFsp.rename(from, to); } };
-	const got = came(await applyChange({ root: raced.store, item: ITEM, folder: raced.folder, expected: then.digest, fs }));
+	const got = came(await applyChange({ umask: MASK, root: raced.store, item: ITEM, folder: raced.folder, expected: then.digest, fs }));
 	assert.deepEqual(got, { undone: { why: "changed", path: "img/b.txt" } });
 	assert.deepEqual([readdirSync(join(raced.root, "outside")), existsSync(join(raced.folder, "a.txt"))], [["us.html"], false], "and what had gone in before it is out again");
 });
@@ -118,7 +118,7 @@ test("a change written by hand into the store leads nowhere: no way up, no root,
 		const files = [{ ...doc.files[0], path, how: "added", was: null }];
 		writeFileSync(at, JSON.stringify({ ...doc, files, digest: changeDigest(files) }));
 		assert.equal(await w.look(), null, path);
-		assert.deepEqual(await applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: "0".repeat(64) }), { stale: true });
+		assert.deepEqual(await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: "0".repeat(64) }), { stale: true });
 	}
 	// And one whose kept content is not what it says.
 	writeFileSync(at, JSON.stringify(doc));
@@ -265,7 +265,7 @@ test("a folder the configuration names through a link is the folder it leads to"
 	symlinkSync(w.folder, by);
 	const look = await lookAtChange({ root: w.store, item: ITEM, folder: by });
 	assert.equal(look.folder, w.folder);
-	assert.deepEqual(await applyChange({ root: w.store, item: ITEM, folder: by, expected: look.digest }).then(came), { applied: true });
+	assert.deepEqual(await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: by, expected: look.digest }).then(came), { applied: true });
 	assert.equal(read(w.folder, "index.html"), "<h1>Pi</h1>\n");
 });
 
@@ -330,12 +330,12 @@ test("a journal that says writing is the truth whatever the record says: the nex
 	// The machine goes as the second file has its new name.
 	let n = 0;
 	const fs = { ...realFsp, link: async (from, to) => { if ((n += 1) === 2) await new Promise(() => {}); return realFsp.link(from, to); } };
-	void applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: look.digest, fs });
+	void applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: look.digest, fs });
 	await until(() => n >= 2);
 	const half = await all(w.folder);
 	assert.notEqual(half, before);
 	// The record is a second older and says asked: the same press comes again, with the digest it had.
-	assert.deepEqual(await applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: look.digest }), { stuck: true });
+	assert.deepEqual(await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: look.digest }), { stuck: true });
 	await clearJournal({ root: w.store, item: ITEM });
 	const run = await w.clone();
 	put(run.at, "other.txt", "x\n");
@@ -359,7 +359,7 @@ test("another folder at the same path is not put back into: an empty mount point
 	const look = await w.look();
 	let n = 0;
 	const fs = { ...realFsp, link: async (from, to) => { if ((n += 1) === 2) await new Promise(() => {}); return realFsp.link(from, to); } };
-	void applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: look.digest, fs });
+	void applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: look.digest, fs });
 	await until(() => n >= 2);
 	renameSync(w.folder, `${w.folder}-away`);
 	mkdirSync(w.folder);

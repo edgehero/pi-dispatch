@@ -1,6 +1,8 @@
 import { SETUP_DRAW } from "./setup-goldens.mjs";
+import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
+import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
-import { MODELS_DRAW } from "./models-goldens.mjs";
+import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
 import { ANSWERER_DRAW, AGENT_OVERVIEW_DRAW } from "./answerer-goldens.mjs";
 import { SANDBOX_DRAW } from "./sandbox-goldens.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_DRAW, updatesFacts } from "./updates-goldens.mjs";
@@ -553,7 +555,7 @@ function answerHtml(answer, status, what) {
  * fixture's instant, then `tamper(lines)` over the file's lines. Returns the page's deps, as serve wires them (`cli.mjs`
  * `pageDeps`): the reader asked for places, the verifier for its last good row, stamped with the fixture's instant.
  */
-function auditDeps({ rows, tamper }) {
+function auditDeps({ rows, tamper = (lines) => lines, fleet = {} }) {
   const logsDir = tempDir("panel-goldens-audit-");
   const actions = [
     { actor: { name: "console", role: "operator", session: null }, action: "serve-started", outcome: "ok" },
@@ -571,8 +573,40 @@ function auditDeps({ rows, tamper }) {
   return {
     audit: ({ limit, before, positions }) => readConsoleAudit({ logsDir, limit, before, positions }),
     auditVerify: () => ({ ...verifyConsoleAudit({ logsDir, withLast: true }), checkedAt: NOW }),
-    fleet: { parkedCount: async () => 0 },
+    fleet: { parkedCount: async () => 0, ...fleet },
     now: () => NOW,
+  };
+}
+
+/**
+ * Issue #1382: what the workers of the WorkAuditLog card copied to Valkey, as the fleet reader answers it: mini2 keeps triage,
+ * mini1 ops-desk, build3 has been silent for two hours and older1 runs a release that copies nothing.
+ */
+function auditMachinesFleet() {
+  const sent = "a".repeat(32);
+  const answer = "b".repeat(32);
+  const digest = "d".repeat(64);
+  const row = (min, host, event, name, more = {}) => ({ at: new Date(NOW - min * MIN).toISOString(), host, event, name, ...more });
+  const kept = {
+    mini2: [
+      row(2, "mini2", "item-read", "triage", { segment: 42, item: "github:acme/api#171" }),
+      row(9, "mini2", "message-delivered", "triage", { kind: "resident", peer: "ops-desk", message: answer, digest }),
+      row(15, "mini2", "message-sent", "triage", { kind: "resident", peer: "ops-desk", message: sent, digest }),
+      row(43, "mini2", "start", "triage", { segment: 42 }),
+      row(116, "mini2", "item-read-refused", "triage", { segment: 41, item: "github:acme/billing#270", reason: "not-in-feed" }),
+    ],
+    mini1: [
+      row(10, "mini1", "message-replied", "ops-desk", { kind: "resident", peer: "triage", message: answer, digest }),
+      row(14, "mini1", "message-delivered", "ops-desk", { kind: "resident", peer: "triage", message: sent, digest }),
+      row(17, "mini1", "stop", "ops-desk", { segment: 7, reason: "crash-loop" }),
+    ],
+    build3: [row(213, "build3", "renewal", "docs-bot", { generation: 3 })],
+  };
+  return {
+    residentAuditHosts: async () => ({ machines: [{ machine: "build3", at: NOW - 120 * MIN, days: 35, silent: true }, { machine: "mini1", at: NOW - 4000, days: 35, silent: false }, { machine: "mini2", at: NOW - 4000, days: 35, silent: false }] }),
+    residentAuditRows: async (machine, { limit, match }) => ({ rows: kept[machine].filter(match).slice(0, limit).map((r, i) => ({ place: `2026-10:${String(9000 - i * 100).padStart(12, "0")}`, row: r })), more: false, from: null }),
+    workersAtWork: async () => ["build3", "mini1", "mini2", "older1"],
+    residentMessageLinks: async (id) => (id === sent ? { replyTo: null, answerId: answer } : { replyTo: sent, answerId: null }),
   };
 }
 
@@ -601,8 +635,8 @@ function appendLinked(lines, rows) {
 }
 
 /** The audit page an operator opens over `deps`. */
-async function auditPage(deps) {
-  const parsed = parsePageQuery("audit", "");
+async function auditPage(deps, query = "") {
+  const parsed = parsePageQuery("audit", query);
   const data = await loadPageData("audit", parsed.query, deps);
   const page = await renderPage("audit", { query: parsed.query, session: { name: OPERATOR.name, role: OPERATOR.role }, data, readOnly: false, theme: null, maxStreams: MAX_STREAMS });
   assert.equal(page.status, 200);
@@ -648,7 +682,7 @@ const RUNS_WINDOW = Object.freeze({
 });
 
 /** The runs page with the stream open, over a fleet whose runs reads answer `page` and `window`. */
-async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false } = {}) {
+async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false, outcomes = cannedOutcomes, unchanged = [] } = {}) {
   const parsed = parsePageQuery("runs", query);
   assert.ok(parsed.query, parsed.refusal);
   const fleet = {
@@ -659,6 +693,7 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
     runsWindow: async () => window,
     runTriggerNames: () => triggers,
     parkedCount: async () => 1,
+    outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) },
   };
   // Issue #1360: Zero touch's groups beside the runs, `asks` changing the report's fixture, or null where it threw.
   const zeroTouch = async () => {
@@ -667,7 +702,7 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
     asks(report);
     return { ...report, windowDays: 7 };
   };
-  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
+  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, outcomes, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("runs", ctx);
   assert.equal(out.status, 200);
@@ -988,10 +1023,10 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
+  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet ? { role: session.role } : {});
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
@@ -1522,7 +1557,7 @@ const MODEL_ROLE_CONFIRM = Object.freeze({
   // each by the worker's reason.
   "models-role-preview-jobs.operator": async () => {
     const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
-    return openSlotAfter(String(await MODELS_DRAW["models-populated.operator"]()), "p-roles", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
+    return openSlotAfter(String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]()), "p-wme-role", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
   },
 });
 export const MODEL_ROLE_CONFIRM_STATES = Object.freeze(Object.keys(MODEL_ROLE_CONFIRM));
@@ -1881,6 +1916,8 @@ const DRAW = {
   ...TRIGGER_GETS_DRAW,
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
+  ...MODELS_EDIT_DRAW,
+  ...OUTCOMES_DRAW,
   ...MODEL_ROLE_CONFIRM,
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,
@@ -2340,6 +2377,14 @@ const DRAW = {
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
   "audit-not-verified.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3) })),
+  // Issue #1382, the WorkAuditLog card: the console's rows and every machine's in one list, with a silent machine and an older one;
+  // the always-on rows alone; one message from sent to answered; a machine with nothing that matches; Valkey not answering.
+  "audit-machines.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() })),
+  "audit-always-on.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), "whose=always-on&machine=mini2"),
+  "audit-message.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), `message=${"a".repeat(32)}`),
+  "audit-no-match.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), "whose=always-on&who=nobody"),
+  "audit-machines-unread.operator": async () => auditPage(auditDeps({ rows: 6, fleet: { ...auditMachinesFleet(), residentAuditHosts: async () => ({ unreadable: "ECONNREFUSED" }) } })),
+  "audit-machines-damaged.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3), fleet: auditMachinesFleet() })),
   // Issue #761: an intact chain with two rows a newer console wrote, an action and an outcome this console does not know.
   "audit-newer.operator": async () => auditPage(auditDeps({ rows: 4, tamper: (lines) => appendLinked(lines, [
     { actor: { name: "ops", role: "operator", session: "a1b2c3d4" }, action: "token-expired", target: "ci-bot", outcome: "ok" },
@@ -2358,6 +2403,13 @@ const DRAW = {
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
+  // Issue #1308: what was merged on each of those days, over what each cost: known whole, since a run nobody followed, and not at all.
+  "overview-week-merged.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend") }),
+  "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
+  "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),
+  "overview-week-not-started.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: { state: "not-started" } }) }),
+  "overview-week-not-followed.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: { state: "off", followedHere: false } }) }),
+  "overview-week-unread.operator": async () => overviewLive(overviewSnapshot(), { insights: new Error("ECONNREFUSED") }),
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
   // Issue #1360: the System page with something wrong, for both roles and on a read-only console; paused; and with the reads
@@ -2417,6 +2469,14 @@ const DRAW = {
   // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
   "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),
   "runs-full.viewer": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: null }, session: VIEWER }),
+  // Issue #1308: the card Delivered in part, not followed yet, switched off, not read and with nothing to count, and runs that changed nothing.
+  "runs-delivered-part.operator": async () => runsLive({ outcomes: outcomesOver(missedWorld(), { followedHere: false }), query: "project=web&outcome=completed" }),
+  "runs-delivered-not-started.viewer": async () => runsLive({ session: VIEWER, outcomes: outcomesOver(undefined, { state: "not-started" }) }),
+  "runs-delivered-off.operator": async () => runsLive({ outcomes: outcomesOver(undefined, { state: "off", followedHere: false }) }),
+  "runs-delivered-unread.viewer": async () => runsLive({ session: VIEWER, outcomes: async () => { throw new Error("ECONNREFUSED"); } }),
+  "runs-delivered-none.operator": async () => runsLive({ outcomes: outcomesOver(outcomeWorld({ rows: [] })) }),
+  "runs-no-change.operator": async () => runsLive({ unchanged: RUNS_PAGE_RUNS.map((r) => r.jobId) }),
+  "runs-no-change.viewer": async () => runsLive({ session: VIEWER, unchanged: RUNS_PAGE_RUNS.map((r) => r.jobId) }),
   "runs-readonly.operator": async () => runsLive({ readOnly: true }),
   "runs-asks-none.operator": async () => runsLive({ page: { runs: [], mirror: "ok", next: null }, asks: (r) => { for (const g of r.groups) g.asked = { runs: 0, questions: 0, runIds: [] }; } }),
   "runs-asks-not-started.operator": async () => runsLive({ asks: (r) => { r.state = "not-started"; } }),

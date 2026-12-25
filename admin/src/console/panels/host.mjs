@@ -36,6 +36,11 @@ export { hostRoom, hostWeek, hostDisk, HOST_CAPACITY_WORDS } from "./host-room.m
 const jobsOf = (h) => list(h?.jobs);
 const slotTo = "p-who-now";
 export const sizeText = (size) => (size && Number.isFinite(size.memMiB) && Number.isFinite(size.cpuCenti) ? `${size.memMiB / 1024} GiB, ${plural(size.cpuCenti / 100, "core")}` : "size not published");
+/**
+ * Issue #1610: what a job in line for this machine asks for. Which automation queued it is not always known
+ * here, and an automation may set its own size.
+ */
+const askedText = (snapshot, r) => ` It asks for ${sizeText(r.size ?? snapshot?.defaultSize)}${r.sizeUnsure === true ? ", or its automation's own" : ""}.`;
 /** The doctor section a published failure of the network proxy stands under (`doctor.mjs`), which this page has a button for. */
 const PROXY_CHECK_RE = /^egress\.proxy(?:-\d+)?$/;
 
@@ -229,7 +234,7 @@ export function hostJobs(view) {
     ]);
   }
   for (const r of waiting.slice(0, MACHINE_LINE_MAX)) {
-    rows.push([waitIcon(view, r), taskOf(view, r), ref(runLink(r.jobId), r.jobId), html`${ui.badge("idle", "In line")}<span class="reason">${waitHtml(view, r)}.</span>`, forText(view, r.queuedAt), cellActs(waitActs(view, r))]);
+    rows.push([waitIcon(view, r), taskOf(view, r), ref(runLink(r.jobId), r.jobId), html`${ui.badge("idle", "In line")}<span class="reason">${waitHtml(view, r)}.${askedText(s, r)}</span>`, forText(view, r.queuedAt), cellActs(waitActs(view, r))]);
   }
   const gap = activeText(s, name);
   const mine = hostQueueOf(name);

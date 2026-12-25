@@ -11,6 +11,7 @@
  * later, and judges it again: one that is gone by then hears nothing, and the page says what became of it.
  */
 import { PAUSE_KEEP_MS, PAUSE_TOTAL_MAX_MS } from "@edgehero/pi-dispatch/question-pause";
+import { writeUnanswered } from "../job-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 
 export const PAUSE_ACTION_NAMES = Object.freeze(["question-keep", "question-free"]);
@@ -31,7 +32,7 @@ async function standing(body, ctx) {
   return { id, generation, pause: got.pause };
 }
 
-const act = (name, what, plan) => ({
+const act = (name, what, plan, unanswered) => ({
   name, kind: name, paid: false, bulk: false, needs: ["fleet"],
   async preview(body, ctx) {
     const at = await standing(body, ctx);
@@ -46,7 +47,8 @@ const act = (name, what, plan) => ({
     // Somebody else may have pressed between the preview and the Confirm.
     const { refusal } = plan(at.pause, ctx.now());
     if (refusal !== undefined) return { invalid: refusal };
-    return (await ctx.a.fleet.questionPause.command(at.id, at.generation, what)) ? { ok: true } : { unreachable: true };
+    const got = await ctx.a.fleet.questionPause.command(at.id, at.generation, what);
+    return got.ok === true ? { ok: true } : writeUnanswered(got, unanswered);
   },
 });
 
@@ -57,8 +59,8 @@ export const PAUSE_ACTIONS = [
     const until = Math.min(pause.until + PAUSE_KEEP_MS, most);
     const left = ageText(until - now);
     return { summary: [until < most ? "Keep pi's place a day longer" : `Keep pi's place for ${MOST} in all, the most there is`, until < most ? `It then keeps it for ${left} from now, and ${MOST} at most in all` : `It then keeps it for ${left} from now. An answer after that starts a new run`, "Its machine keeps the job's memory, files and keys until then, and nothing runs with them"] };
-  }),
-  act("question-free", "free", (pause) => ({ summary: ["Close the sandbox that waits on this question", pause.lock ? `${pause.lock.name} is free for the next job` : "Its machine gets the memory back", "The question stays open. An answer starts a new run on the same branch, with every earlier answer"] })),
+  }, { what: "The sandbox", done: "asked to wait longer", asked: "it", next: "Read the task again before you ask once more." }),
+  act("question-free", "free", (pause) => ({ summary: ["Close the sandbox that waits on this question", pause.lock ? `${pause.lock.name} is free for the next job` : "Its machine gets the memory back", "The question stays open. An answer starts a new run on the same branch, with every earlier answer"] }), { what: "The sandbox", done: "asked to close", asked: "it", next: "Read the task again before you ask once more." }),
 ];
 
 const rule = (undo, confirmLabel, done) => ({ fields: ["questionId", "generation"], danger: false, undo: () => undo, inverse: () => null, confirmLabel: () => confirmLabel, done: () => done });

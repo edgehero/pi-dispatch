@@ -36,11 +36,13 @@
         "panels/jobs-read-only",
         "panels/kept-pages-readonly",
         "panels/lists-read-only",
+        "panels/models-edit-readonly",
         "panels/models-readonly",
         "panels/needs-change-read-only",
         "panels/needs-council-read-only",
         "panels/needs-read-only",
         "panels/needs-set-read-only",
+        "panels/outcomes-readonly",
         "panels/overview-decisions-read-only",
         "panels/project-council-read-only",
         "panels/project-readonly",
@@ -65,6 +67,9 @@
         "panels/sandboxes-waiting-readonly",
         "panels/secrets-readonly",
         "panels/setup-readonly",
+        "panels/spend-breakdown-read-only",
+        "panels/spend-read-only",
+        "panels/spend-split-read-only",
         "panels/starter-readonly",
         "panels/system-readonly",
         "panels/task-change-read-only",
@@ -177,6 +182,15 @@
         "panels/sandboxes-waiting-readonly",
         "panels/sandboxes-waiting-unread",
         "sandboxes"
+      ]
+    },
+    {
+      "kind": "by-hand",
+      "snippet": "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.",
+      "until": "D",
+      "reason": "A lost spend counter beside an always-on automation with a day hold (issue #1361): it pays from the same counter and writes no run record, so no machine can say the sum and a button would write a wrong one. The cap is lowered in the browser; the number itself is a person's to work out.",
+      "pages": [
+        "panels/spend-lost-counter-by-hand"
       ]
     },
     {

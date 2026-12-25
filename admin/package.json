@@ -39,7 +39,8 @@
   "files": [
     "dist",
     "skills",
-    "starters"
+    "starters",
+    "manager"
   ],
   "pi": {
     "extensions": [

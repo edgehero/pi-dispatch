@@ -919,6 +919,8 @@ function registerTools(pi: ExtensionAPI): void {
       "reviewState[] (" + [...REVIEW_STATES].join("|") + ") to narrow which verdicts fire; omitted, all " +
       "three do. For webhook triggers the repo and the task come from the triggering " +
       "issue/PR event, so set only the match + flow. Every kind may set model/provider/maxTurns (omit = deployment default). " +
+      "Every kind may set `memory` (such as \"6g\") and `cpus` (such as 2): the size its jobs hold of their machine in place of " +
+      "their project's, each by itself (omit = the project's). " +
       "`backend` (optional, any kind) names WHERE the job's container is built, chosen from the names this " +
       "deployment blesses in PI_BACKENDS; omitted, the job runs on the deployment default. A name this " +
       "deployment does not bless is refused here, and refused again before the job spends. " +
@@ -959,6 +961,9 @@ function registerTools(pi: ExtensionAPI): void {
       provider: Type.Optional(Type.String()),
       // Issue #1456: or the word for no turn limit, which only widens, so no mode applies it without a person's confirm.
       maxTurns: Type.Optional(Type.Union([Type.Integer({ minimum: 1 }), Type.Literal("none")])),
+      // Issue #1610: the size of its jobs, in the scoped-limits file's forms, judged by the worker's own reader before the confirm.
+      memory: Type.Optional(Type.String()),
+      cpus: Type.Optional(Type.Number()),
       // #227. WHICH venue this trigger's container is built in. A NAME chosen from what PI_BACKENDS
       // blessed, never a configuration -- `DES-PER-TRIGGER-JOB-IMAGE` predicted this exact arrival: "If a
       // future tool ever takes an image parameter, the allowlist arrives with that tool, and this row is
@@ -997,6 +1002,8 @@ function registerTools(pi: ExtensionAPI): void {
       "Changes which flow a trigger runs (by array index from dispatch_triggers) and applies it live, and " +
       "optionally which `backend` (venue) its container is built in, chosen from the names PI_BACKENDS " +
       "blesses, and which `provider`, `model` and `maxTurns` (a number, or \"none\" for no turn limit) its jobs run on (omitted, the trigger keeps what it has), and " +
+      "`memory` (such as \"6g\") and `cpus` (such as 2), the size its jobs hold of their machine in place of their project's, which also counts for jobs in line " +
+      "(omitted, the trigger keeps what it has; only a person gives a size back to the project), and " +
       "`progress` / `statusComment` / `recover` / `steer` (booleans, as on dispatch_trigger_add; omitted, the trigger keeps what it has). " +
       "Every UI call confirms. Headless requires the process grant and can only turn existing true execution flags off; other edits need a person.",
     executionMode: "sequential",
@@ -1010,6 +1017,9 @@ function registerTools(pi: ExtensionAPI): void {
       model: Type.Optional(Type.String()),
       // Issue #1456: or the word for no turn limit, which only widens, so no mode applies it without a person's confirm.
       maxTurns: Type.Optional(Type.Union([Type.Integer({ minimum: 1 }), Type.Literal("none")])),
+      // Issue #1610: the size of its jobs, in the scoped-limits file's forms, judged by the worker's own reader before the confirm.
+      memory: Type.Optional(Type.String()),
+      cpus: Type.Optional(Type.Number()),
       // Issue #644, merged only when sent and judged against the entry's own type (no status comment on cron).
       progress: Type.Optional(Type.Boolean()),
       statusComment: Type.Optional(Type.Boolean()),

@@ -133,6 +133,7 @@ const MODEL_LIMIT_WORDS = Object.freeze({
 	"subscription-reserve": "subscription at its reserve",
 	"subscription-auth": "sign-in renewing",
 	"subscription-owner": "its subscription's machine is away",
+	"subscription-usage": "the worker could not read its plan's usage",
 	"other-class": "another billing kind, never moved to",
 	unavailable: "cannot run on this machine",
 });
@@ -274,6 +275,19 @@ function lockParts(row, ctx) {
 const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the number of jobs", share: "its project's share", "running-here": "jobs already running here", unseeded: "a budget not read yet", budget: "the budget" });
 
 /**
+ * What a job that waits for a machine's budget is short of (issue #1610), one sentence for every page that lists it: its memory, its
+ * CPUs, its project's share, or the number of jobs that may run there (`PI_CONCURRENCY`), which room for a smaller job does not raise.
+ */
+export function budgetShortText(row) {
+	const why = Object.hasOwn(BUDGET_WORDS, row?.budgetWhy ?? "") ? row.budgetWhy : null;
+	if (why === null) return "What it is short of was not recorded";
+	if (why === "running-here") return "Another pickup of it still runs there";
+	if (why === "unseeded") return "The machine has not yet read which jobs run there";
+	if (why === "count") return "All of its job slots are taken (PI_CONCURRENCY), whatever memory and CPUs are free";
+	return `Short of ${BUDGET_WORDS[why]}`;
+}
+
+/**
  * What holds the job, as parts, or null where the record names nothing more than its sentence says: a host, a run or an
  * endpoint a sentence already names is not said twice, and a job past its due (the record describes an earlier wait) has
  * none.
@@ -284,7 +298,7 @@ function blockerOf(row, ctx) {
 	// Issue #1340: a subscription wait names its subscription first, and its state, since #1304 writes the models it held
 	// on every such wait too: a sign-in only a person can renew must never read as one renewing itself. A pool's or a
 	// list's other models follow, where there are others.
-	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth") && typeof row.connection === "string") {
+	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth" || why === "subscription-usage") && typeof row.connection === "string") {
 		const c = connectionOf(row, ctx);
 		const signInByPerson = c?.state === "reauth-required" || c?.state === "refresh-uncertain";
 		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
@@ -314,7 +328,7 @@ function blockerOf(row, ctx) {
 	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is (`sees`); a person's link still opens that
 	// dispatcher (as a trigger's opens it by index), an agent's opens the list.
 	if (why === "dispatcher-paused" && nameOf(row.dispatcher) !== null) return sees(ctx) ? [t("Dispatcher "), code(row.dispatcher), t(", paused by a person")] : [t("Its dispatcher, paused by a person")];
-	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(`Short of ${BUDGET_WORDS[row.budgetWhy]}`)];
+	if (why === "host-budget" && Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "")) return [t(budgetShortText(row))];
 	// Issues #1338 and #1339: the numbers a size needs, and what is newer, where the record names them.
 	if (why === "size-never-fits") return misfitParts(row);
 	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Machine "), code(row.host)] : null);
@@ -357,9 +371,9 @@ const hostPage = (row) => (nameOf(row.host) !== null ? [page(`Open ${row.host}`,
 const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it waits for", "run", { id: row.holder })] : []);
 const limits = page("Change the limit", "config", null, "cf-scoped-limits");
 const pauseWindows = page("Edit the pause windows", "config", null, "cf-pause-windows");
-const models = page("See the models", "models", null, "p-model-pools");
+const models = page("See the models", "models", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */
-const cooldowns = page("Clear a cooldown", "models", null, "p-cooldowns");
+const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
 const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");
@@ -376,8 +390,8 @@ export const WAIT_REASONS = Object.freeze({
 	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
-	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet.
-	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), page("See the other machines", "fleet")] },
+	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
+	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other machines", "fleet")] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
@@ -389,6 +403,7 @@ export const WAIT_REASONS = Object.freeze({
 	"subscription-owner": { short: "waiting for their subscription's machine", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
+	"subscription-usage": { short: "on a subscription whose usage the worker could not read", selfClears: true, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Read it now", `pi-dispatch auth usage ${row.connection}`)] : [])] },
 	"model-cooldown": { short: "on models cooling down", selfClears: true, levers: (row) => [models, cooldowns, ...editTrigger(row)] },
 	"model-window": { short: "on a model's full dollar window", selfClears: true, levers: (row) => [limits, models, ...editTrigger(row)] },
 	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },

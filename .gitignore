@@ -54,6 +54,8 @@ node_modules/
 dist/
 # Issue #1324: the built-in starters the console's package ships, copied from worker/starters by admin/build.mjs.
 admin/starters/
+# Issue #1361: the portfolio manager's flow, copied from examples/portfolio-manager by admin/build.mjs.
+admin/manager/
 build/
 *.log
 *.tsbuildinfo

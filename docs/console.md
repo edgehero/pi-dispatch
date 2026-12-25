@@ -573,8 +573,8 @@ ages change), or on the card itself when it has no such button any more, so Tab 
 only when the focus was in the bar or nowhere, and never takes a focus you moved elsewhere either. A name too long for
 the bar (a host's queue in its lines, its Undo or its Confirm button) breaks inside it rather than widening the page.
 While the console answers it says "Previewing" with Confirm greyed. Then it lists what will happen (a setting's change
-reads "maxTurns: **30** to **40**"), the diff for a file, what a paid action will reserve, and a line saying how the
-change can be undone. Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
+reads "maxTurns: **30** to **40**"), the diff for a file, what a paid action will reserve and whether that
+fits now, and a line saying how the change can be undone. Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
 setting a setting back to the value it had, resuming the queue you pause, withdrawing the message you send, and for
 Resume everything pausing again exactly what was paused before it: the whole fleet, or the one queue that was, of every queue
 the resume reaches, which is every queue a fleet pause reaches, the queue of a host that has stopped and left the
@@ -619,23 +619,26 @@ The bar's other states:
 - A preview or a confirm whose session has ended (it was idle too long, say) shows no refusal bar: the slot says
   "This session ended before the change was sent, so nothing was changed. The console is asked where it went.", and
   the page goes to the sign-in page, which says why, as a live page does when its updates stop.
-- **Did not finish**, with Look again: the change stopped after doing part of its work. The kill switch can reach
-  some queues and not others (a Valkey that did not answer, a queue whose pause was sent and not answered) or fail before it says which,
-  a bulk action can fail part-way through its jobs, and the cancel of a held or a queued job can be asked for and not
-  finish (below). A change that goes through one of the console's own stores is the same when Valkey was asked for
-  it and did not answer (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"),
-  a sandbox prepare or pin ("The sandbox request may or may not have been made"), and the accounting of a
-  configuration fix or a zero touch instruction ("The fix's accounting row may or may not have been staged", with
-  the file itself not changed). Each could land when Valkey answers again, and each said before that nothing was
-  changed, or that it was done. The bar never says nothing was changed here: it says some of it may have been done, and Look again
-  reloads the page so you see what did. The audit log has no outcome for a change that partly landed, so such a
-  write's line reads `failed` (for the kill switch, its reason says what it reached). An Undo of a zero touch
-  instruction whose file was written and whose fix could not then be marked undone is one of these too: "The
-  instruction was put back as it was before this fix, but the fix could not be marked undone: Zero touch may still
-  show it as applied until its row expires. Do not undo it again." ("May": a mark that was sent and not answered lands
-  when Valkey wakes, and the page then reads Reverted.) A second Undo of it is refused, since the trigger's
-  instructions already are what it would write. A fix's accounting that Valkey answered with an error says its row
-  may have been staged in part.
+- **Did not finish**, with Look again: the change stopped after doing part of its work. The kill switch can reach some
+  queues and not others (a Valkey that did not answer, a queue whose pause was sent and not answered) or fail before
+  it says which, a bulk action can fail part-way through its jobs, and the cancel of a held or a queued job can be
+  asked for and not finish (below). These changes are the same when Valkey was asked for one and did not answer
+  (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"), a sandbox prepare or
+  pin ("The sandbox request may or may not have been made"), and the accounting of a configuration fix or a zero touch
+  instruction ("The fix's accounting row may or may not have been staged", with the file itself not changed); and,
+  since #1608, the answer to an always-on automation's question, a tick, a day or its release on a To do, the
+  withdrawal of a question and the end of an approval request; and, since #1614, Done means (also as one more round with
+  your own lines), an answer taken off a task's or a project's list, Keep a day longer and Free it now, the stop of a
+  draft, and a decision of a goal given or taken back. Each could land when Valkey answers again, where the
+  console said before that nothing was changed, or that it was done. The bar never says nothing was changed here: it
+  says some of it may have been done, and Look again reloads the page so you see what did. The audit log has no
+  outcome for a change that partly landed, so such a write's line reads `failed` (for the kill switch, its reason says
+  what it reached). An Undo of a zero touch instruction whose file was written and whose fix could not then be marked
+  undone is one of these too: "The instruction was put back as it was before this fix, but the fix could not be marked
+  undone: Zero touch may still show it as applied until its row expires. Do not undo it again." ("May": a mark that
+  was sent and not answered lands when Valkey wakes, and the page then reads Reverted.) A second Undo of it is
+  refused, since the trigger's instructions already are what it would write. A fix's accounting that Valkey answered
+  with an error says its row may have been staged in part.
 - **No answer at all**: the bar says the change may or may not have been made. Reload to see; the audit log says
   which. The same confirmation is never sent twice.
 
@@ -679,7 +682,26 @@ audited, since nothing reached a write.
 
 ## The audit log
 
-Every write, every write refused by a guard (as above), every sign-in, failed sign-in, used link and sign-out, every
+**One list for every machine (#1382).** The audit page shows two kinds of rows in one list, newest first: what people and
+agents did through the console and pi, and what the always-on automations of every machine did (what they sent, what they
+read, their starts and stops). **Everything**, **People** and **Always-on** choose between them, and a machine can be picked. Each
+row says who kept it:
+
+- **The chain**, with the row's number. These are the rows the rest of this section is about.
+- **A machine**, by its name. Its worker keeps these rows in a file of its own, `PI_LOGS_DIR/residents/audit/YYYY-MM.jsonl`, and
+  copies the newest 5,000 of the last 35 days to Valkey (fewer days where `PI_LOG_RETENTION_DAYS` is shorter). The chain does not
+  vouch for them: it vouches for its own rows alone.
+
+A machine that said nothing for five minutes, could not be read, or runs a worker from before this is named above the list, so a list
+without its rows never reads as "it did nothing". One that was retired is said to have left, with when it last sent
+rows. After a rename the page says that the machine sends the rows of its earlier name too. Both keep their rows under the name they had. On its own machine an automation's page still reads the file, which goes
+further back. A message between automations opens as one story, from sent to answered, also across machines.
+
+**Export** writes the list as you filtered it to a file, one JSON object a line, at most 20,000 rows. Each says who kept it (`keptBy`), and the
+last line says what is not in the file, where something is not: rows past the 20,000, a machine whose rows could not be read or that runs
+a worker from before this, and since when a machine that is silent or was retired copied nothing. No row holds the text of a message or an answer.
+
+**The console's own rows.** Every write, every write refused by a guard (as above), every sign-in, failed sign-in, used link and sign-out, every
 token change and every `serve` start is a line in `PI_LOGS_DIR/console-audit/YYYY-MM.jsonl`. A line names the token's person and role, a
 short digest of the session, the action, which write it was (`kind`, such as `failed-retry` or `trigger-edit`), its
 target and its outcome, and for a write the digests of the file before and after. A paid action's line also holds
@@ -926,7 +948,8 @@ opens the page it pointed at.
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and a tile for the delivered work of #1308. On a phone each run is a block of its own. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and what the runs of the last 7 days delivered ([Outcomes](#outcomes)). On a phone each run is a block of its own. |
+| `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run, at one address from start to end: [while it goes on](#the-page-of-a-run-that-still-goes-on), waits for a person or was refused before it started, and [once it ended](#the-page-of-an-ended-run). It updates by itself on one connection, transcript included. Its short link stands with its id in About this attempt ([A run's short link](#a-runs-short-link)). Operators get Cancel, the answer, re-run and terminal actions through previews; viewers see states, steps, times and the files a run kept, with a line saying what is hidden. |
@@ -934,14 +957,14 @@ opens the page it pointed at.
 | `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
-| `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
+| `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with the range (24 hours, 7, 30 or 90 days, or the month to date), the project and the path choices kept where a view has them. Its buttons are an operator's: the budget split, [the portfolio manager](portfolio-manager.md), plans, a dollar counter Valkey lost, and the [metrics file](metrics.md). Plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Fleet's Machines ([Machines](#machines)): a card for each machine with what it may run, its slots, memory and labels, its release and doctor's counts, how many jobs wait for it, and the one thing that keeps it from work with its action; four filters (label, venue, state, version); and what is in line with what would start each. Above them, whether anything is paused, with Pause everything and Resume everything in the page's head. |
 | `/fleet/jobs` | Fleet's Jobs ([Jobs](#jobs)): the running jobs with leftover slots and those that wait paused for an answer, every queue with its counts and its own Pause, the held and delayed jobs, the failed ones, what a pause of everything does, and the schedules. It says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the machines were not read whole", or "Every queue that was read is paused: ...". Pause everything is offered unless the whole fleet is known paused, Resume everything once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the page still offers an operator both ([The overview](#the-overview)). Two Valkeys, this console's and the deployment's, are named on page load. |
 | `/automation/residents` | Always on, the always-on part of Automations opened whole, its own tab (issue #1359, the WorkResidentEdit card; [residents](residents.md#adding-one-in-the-console)), every always-on automation but the [Assistant](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings): four numbers (how many and on which machines, how many run and how many are in a crash loop or paused, today's money settled against the day holds, what they reserve outside the job slots, the Assistant's share said where it is in it); **All of them**, what needs a look first and the two of one exchange together, each with what it does now (its purpose an operator's alone, a pause and whose, a crash loop), its state, its machine, today's money of its day hold and its one action (Pause, or Resume over a stored pause); beside it **Needs a look** (a crash loop, a refusal, an exit 2, an egress grant that does not hold or is unconfirmed, a worker name two machines carry, questions it asks, a spent day, then one a person paused), with Resume for the first a person resumes and Open for the first answered on its page. Resume's preview opens under both. **New always-on automation** in its head, an operator's. A Valkey that did not answer every read draws each it could not read as Not known. Viewers see no purpose, reason code or button. The facts update live. |
 | `/automation/residents/new` | New always-on automation (issue #1359), operators only: from nothing, what it does, its model with its provider first, its name (never `new`, this page's own), its command, its day's money and whether its page may ask, beside what is filled in (this release's job image on the console's machine by its digest, that machine, venue `local`, a new folder beside the deployment, its models' hosts, 1 GiB and 0.5 cores), each of which `?fill=1` opens to change; Preview it shows what it reaches and reads and that its folder is made at the Confirm. `?from=starter` leads to Starters, where a desk is applied. |
 | `/automation/residents/<name>` | An always-on automation's Overview (issue #1359, the WorkResident card), under its views Overview, Messages, Edit (an operator's) and History: its status line (its state, how long, its machine, its beat and the day's money, then the sentence its state needs: a crash loop, a pause and whose, the Assistant's for whom, a refusal and what to fix, a spent day, a grant that does not hold); **Needs you** while one of its questions waits, the very item Home and the board draw ([residents](residents.md#its-questions), a [To do](residents.md#a-to-do) among them, ticked, held until a day and reported here, its report free and in its inbox: its #1238 fields where it asked with them, a choice a button with its own preview, a question in words answered here, each word whole within the panel's share and past it cut with a link to `?question=<id>`, which draws that one whole), and what was answered today, by whom and whether it is in its inbox; **Its page** ([residents](residents.md#its-living-page)) in each state, its summary with its tone, its numbers, tables, lists and text, an item linked only for a repository it reads and a run only where it exists, a viewer its tone and time, an agent token its counts, with how its page works and what page.json may hold folded at its foot; beside them **What it did** (an operator's from its machine's audit, else its segments and questions), **Spend** (today against its day hold, this week since Monday, what its running segment holds), **Pages it keeps** ([residents](residents.md#its-pages)) and **What it gets**, folded: where it runs (its image and command for an operator, its machine, size, lease, beat and restarts), its models with their input rates, its Model login and keys by name (more than two under one line), what it reaches (a grant that does not hold said too), what it reads (its feed, its forge read and this hour's count, its messages, its exchange). Pause in its head needs no Confirm; Resume and Restart do; Message it leads to the box on Messages. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. A `?message=` drawn before the move answers 308 to Messages. |
 | `/automation/residents/<name>/messages` | Its Messages ([residents](residents.md#messages-in-the-console)): the box where people may message it and its worker delivers them, the thread newest first with each answer under its message and Withdraw (`?message=<id>` draws one whole), and why there is no box where there is none; a viewer its states and times, never a word; an agent token the panel with its counts and states, never a word, a name or a box. Beside it **What its worker read for it** ([residents](residents.md#an-items-text): this hour's count against its 30, that it holds no forge token, and for an operator each item read or refused from its machine's audit, with the text of each as it got it folded, marked as from outside, on its own machine alone and never for the Assistant) and **Who is told**. |
-| `/automation/residents/<name>/history` | Its History: **Segments** (started, lasted, why it ended for an operator, settled, the running one with what it holds, the settle rule in its `?`); **Its log**, an operator's, on its own machine: the end of the current segment's log, newest first, as it comes (Follow) or held still (`?log=hold`), never read for the Assistant, and each segment's log with its size and Open (`?segment=<n>`, its last lines from at most its last 256 KiB); **More**, its machine's files folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by its last folder, a secret by a marker), each naming the machine that holds it (a console on another machine says which, with a link); and **Delete** ([residents](residents.md#deleting-one)): one that stands alone previews in red with its Undo; one other entries name in their exchange or messages says which and how, and offers the one change that also takes it out of each of them, one preview and one Confirm, its Undo putting every entry back as it was. |
+| `/automation/residents/<name>/history` | Its History: **Segments** (started, lasted, why it ended for an operator, settled, the running one with what it holds, the settle rule in its `?`); **Its log**, an operator's, on its own machine: the end of the current segment's log, newest first, as it comes (Follow) or held still (`?log=hold`), never read for the Assistant, and each segment's log with its size and Open (`?segment=<n>`, its last lines from at most its last 256 KiB); **More**, its machine's files folded: its lifecycle feed copy, its audit rows (in any console, elsewhere from the copy in Valkey) and its entry as the file holds it (a path by its last folder, a secret by a marker), each naming the machine that holds it (a console on another machine says which, with a link); and **Delete** ([residents](residents.md#deleting-one)): one that stands alone previews in red with its Undo; one other entries name in their exchange or messages says which and how, and offers the one change that also takes it out of each of them, one preview and one Confirm, its Undo putting every entry back as it was. |
 | `/automation/residents/<name>/edit` | Its entry as a form (issue #1359, the WorkResidentEdit card; [residents](residents.md#changing-one-in-the-console)), operators only: every field in eight groups (what it is, models and money or a writer's forge, where it runs, size and restarts, what it may reach, what it reads and hears, its exchange, its page), each closed on a line that says what it holds, a shield on those only a person sets; a bar that counts the changes not written yet, with Preview the change and Discard; the change beside the groups, each in words and each widening on its own line, its lines in the file folded and its Undo; a refusal under the field it names; a model its host's sign-in does not offer said, Confirm still working. A secret's reference is never drawn: its names are, written again to change it. The Assistant's own entry, and a page read for the Assistant, hold no form. |
 | `/fleet/host?name=build3` | One machine ([A machine](#machine-and-venue)): what keeps it from work now with its action, its jobs and who takes them, its disk, where its jobs run, the sandboxes it keeps, its slots and budget, its last seven days, its labels and versions, and doctor in full. Live, but for the disk, the seven days and the pinned sandboxes, which are read when the page opens. |
 | `/fleet/host/settings?name=build3` | A machine's Settings ([A machine's Settings](#a-machines-settings)): its name, labels and limits, what it does by itself to its disk, the requests to its worker and how each ended, its services, proxy, image and images, and on this console's own machine Valkey's address and the console itself. Operator only, not live. |
@@ -980,8 +1003,9 @@ opens the page it pointed at.
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
-| `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
-| `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
+| `/spend/models` | [Models](#models): every pool, what each model delivered on the same work and pi's advice, who does what, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. Not live; Reload reads again. |
+| `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
+| `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), newest first, with Export. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its skill, its role and its cap per run, and the page it keeps), its files, and for an operator the form whose preview shows every write and every file in full. For one applied here, its own copy, its upgrade file by file and part by part, and Roll back, one step. |
@@ -1320,8 +1344,9 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
   per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
   first, six at most and then how many more; and for an operator the agent writes today on this console's host.
-- **Last 7 days**: what each of the last 7 UTC days cost, the days Spend draws, "at least" where a day is not known
-  whole; the pull requests merged each day wait for #1308. Today (`/?week=today`) shows the deployment's spend against
+- **Last 7 days**: the pull requests merged on each of the last 7 UTC days as bars, the part on pi's first push apart, and
+  what the day cost under it, as Spend draws both: "at least" where a day is not known whole, and "merges not known", never
+  0, on a day whose runs nobody followed. Today (`/?week=today`) shows the deployment's spend against
   its cap and each UTC hour's settled spend as a bar.
 - **Coming up**: the jobs in line with what holds each, what is next on each roadmap, and each project's Now with each
   item's lane and a link to its roadmap.
@@ -1474,7 +1499,7 @@ what the envelope file says and says the published split is not known. Money hel
 number of jobs. Capacity counts the hosts the run records name and says so, shows a peak those records hold as theirs,
 and says not known where they hold none. A Spend view that could not be put together shows one card saying so and no
 figures; that takes a run record the console cannot fold, not an outage.
-Breakdown always reads this host's run records only, and says so; Runs lists every host's.
+Spend's four views add up every machine's runs, and say when they hold this machine's alone or some are missing.
 
 A change that timed out before it left the console is not made when Valkey returns. One that reached a Valkey which then
 stopped answering may or may not have been made, and the confirm and its audit row say so. Adopting or undoing a package and
@@ -2844,7 +2869,7 @@ past its window (Sandboxes' own Pin), and **Resume the deployment's Valkey** on 
 environment and the deployment's `.env` name two Valkeys, so Resume everything refuses: it resumes every queue on the
 `.env`'s Valkey, the one the workers read, and nothing on the other, as `pi-dispatch resume --valkey-url <it>` does.
 Two more are host requests on other pages: **Update pi on** *host* on Updates, for the pi the host's worker account
-runs as its own ([Updates](#updates)), and **Run canary** on Models, a paid model canary on the host that kept the
+runs as its own ([Updates](#updates)), and **Run canary** on Change models, a paid model canary on the host that kept the
 runs it replays ([`canary.md`](canary.md#run-canary-from-models)). A worker that stops or restarts gives each child it
 runs a SIGTERM and up to 20 seconds before it kills it, so a canary stops its replay's container and gives the lease
 back first. And **Back up now** and **Restore** on the Backup card of Updates ([Backup](#backup)), whose run the
@@ -3051,8 +3076,11 @@ meanwhile turns into it by itself:
   short name. A run on no issue or pull request is titled with its id. **Open the task** and **Run again** stand beside it; the second leads to
   the Run again card below, where the preview says what it costs before anything starts.
 - **Outcome**: why it ended and what to do where it did not complete, then the pull request, its checks at the head, its
-  review and whether it is merged, from the task's [work record](work.md). Which files it changed and whether the first
-  pass was enough are not recorded yet, and the two rows say so (#1308). **Merge** opens the pull request on its forge: a
+  review and whether it is merged, from the task's [work record](work.md). What the run did to its branch, whether it was
+  merged as the run left it, what followed the merge, and that it changed CI or review files, come from its
+  [outcome record](outcomes.md): "not read yet" while a look is still to come, "not known" or "could not be read" after it, and on a
+  run nobody followed why there is none. A run that ended well and left its branch as it was reads **Completed, no
+  change**, here and in every list of runs. **Merge** opens the pull request on its forge: a
   person merges it there.
 - **This work** and **The review**, as below.
 - **What pi did**: the steps its skill declares, or the phases pi named, then folded the calls and turns, the failed tool
@@ -3162,8 +3190,10 @@ updates by itself.
 - **What happens next**, on a refused run's page, is as on [an ended one's](#the-page-of-an-ended-run).
 
 **About this attempt**, at the side, holds what is known while no record is written: its task, id, machine, model, when it
-started and how long it stood in line, and its limit. What nobody knows until it ends says that, such as what
-started it. The rest of an attempt's facts are written when it ends.
+started and how long it stood in line, and its limit. An operator also sees **Spent**, what the run has spent so far (#1603): "$0.42 of at
+most $5.00 so far", with "at least" where not all of it is known, as for a call without a price that no plan paid: the run may then be booked at its full cap. It is renewed at most every ten seconds, after a call's
+answer, and it is for reading alone: the run settles from its own last line. A run on an older job image says it when it ends.
+What nobody knows until it ends says that, such as what started it. The rest of an attempt's facts are written when it ends.
 
 **Workspace**, an operator's, says that a shell can be opened once the run ends or while it waits for you, and what to do
 until then.
@@ -3953,6 +3983,11 @@ typed it, and says when a run like it is queued or running.
 any of them goes through. The queue keeps a digest of what was asked, never the message. If the automation no longer
 lists the run's own model, the form asks you to pick one it does list.
 
+**A run that drew its model from a [random pool](triggers.md#choosing-randomly-from-a-reviewed-pool).** Its fork runs on one model and draws nothing: the model the
+run drew, unless you pick another of the pool. The preview names that model and what it holds for it. A model outside the
+pool is refused, and where the run's record does not say what it drew, the form asks you to pick. If the pool changes before
+the fork starts, the fork is refused and costs nothing (#1619; before, every fork of such a run was refused).
+
 Before the first user message explicitly starts from the original base. Other positions need a retained quiet
 transcript/workspace pair; not every transcript entry has one. The source archive is immutable and bounded, and
 selection is checked against the trigger's current policy at preview, confirmation and worker pickup. Model and
@@ -4170,9 +4205,12 @@ says why in the form's place: its automation takes none, it has not started its 
 cannot deliver, or its inbox is full. Where the inbox could not be read, it says that it cannot tell.
 
 **Inbox**, under it, lists every message of the run for both roles: whether it is a steer or a follow-up, where it came
-from, its size, when it was sent, the start of its id and its state. It never shows a message's text. Two meters show how
+from, its size, when it was sent, the start of its id and its state. It never shows a message's text. An operator also sees who
+sent it, by the name of their token or, for a comment, the person's user number on the forge, and when pi read it (#1603). Two meters show how
 full the inbox is, 16 messages and 64 KB, and a withdrawn message still counts. **Late** means that the run ended before pi
-received the message. An ended run's inbox is kept for an hour.
+received the message. An ended run's inbox is kept for an hour. After that, **Messages it got** on the run's page, an operator's, still
+says who sent each message, when pi read it and how it ended, for as long as the run is listed. A run from before this says that
+this was not recorded.
 
 **Withdraw**, an operator's, stands beside each message that is still queued or written. It is certain for a queued one. A
 written one may have been read already, and its preview says so. Once pi received a message, there is no taking it back.
@@ -4656,6 +4694,21 @@ and closed codes, and an agent's copy names a local job's folder by its last par
 into the same files only for a job its cancels remove before the job ran (writer `console`), whichever host the job was
 queued for.
 
+### Spend and Zero touch as JSON
+
+`GET /api/spend?range=<range>&project=<id>` and `GET /api/zero-touch?range=<days>&project=<id>` give the numbers of
+[Spend](insights.md) and of the Zero touch page, for a dashboard of your own (issue #1312). They take the pages' own ranges
+(`24h`, `7d`, `30d`, `90d` or `mtd`, and `7`, `30` or `90` days) and nothing else: any other key, one given twice and a
+range the page has not got are a `400`. They answer a sign-in alone: an operator's, a viewer's, or one with an agent token,
+which gets exactly the viewer's body. A token in a header is a `401` here as everywhere on the console; a collector reads
+[the metrics file](metrics.md).
+
+Each body has a `version`, 1, that only gains fields. Money is whole millionths of a US dollar. A sum that may be too low
+has `atLeast` true, `coverage` says whether every run was read, and a number nobody knows is null, never 0: `merged` of a day before `delivered.followedFromMs`, for one. Numbers that
+could not be put together are a `503`; Zero touch says it in `state` (`ready`, or `unavailable`, `not-started` or `waiting` with
+no totals), as its page does. An automation is its row and its kind, never the name you gave it; a folder is its last
+part. Zero touch's question groups are in an operator's body alone, by id and without their names.
+
 Without a session, `/api/state` answers 401 with a JSON error, never a redirect to the sign-in page:
 `{"error": "sign in first", "ended": "idle"}`, where `ended` says why the session behind your cookie ended (one of the
 reasons in [Sessions](#sessions), or null), so a script can tell an expired session from a revoked token. The 401
@@ -4972,7 +5025,9 @@ The Overview, in order:
 - **What applies**, below.
 - **Follow-ups** ([below](#an-automations-follow-ups), [follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
-- **Delivered** waits for #1308 and **When it holds a task** for #1311 and #1320: each is a tile that names its issue.
+- **Delivered, 30 days**: what its runs merged, the first pass, no touch, what was taken back, the runs that changed nothing
+  and what they were paid, with a link to the runs behind them on [Outcomes](#outcomes). An automation on a folder opens no
+  pull request, so it says that and shows its spend. **When it holds a task** waits for #1311 and #1320, a tile that names them.
 
 #### What applies
 
@@ -5111,14 +5166,14 @@ project's bundle, said as a widening on a line of its own.
 Every edit previews a diff before confirmation, with where it is written, when it applies, the five-minute
 ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
 Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
-`maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
+`maxTurns`, its jobs' own memory and CPUs (`memory`, `cpus`), the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
 flow, model, caps, servers and tools in the one form, and under **Image, skills folder, waiting, locks, labels** the job image, the skills
 folder, how many hours its sandbox waits for an answer, its locks, the labels its machine must hold, which of them it gives back meanwhile, and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
 its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
-candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
+candidate on its Edit tab and on Change models. Elsewhere, a person changes the role map (`model-role-edit`) and the model checks (`model-checks-save`) on Change models, a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), a watch source and the rule on it on New
 automation's watch form and a watch rule's own Edit tab (`watch-set`), a learning automation on New automation's learning form
 (`dispatcher-set`), a rule's or a source's Delete on Watch (`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
@@ -5145,7 +5200,7 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Called | `name` | Its name, or that its skill and its row name it. A name is a person's to leave out. |
 | Starts when | Nothing here | What starts it and who may: another kind, another label or another schedule is a new automation, added on New automation, and this one deleted under History. |
 | Runs | `flow`, `backend`, `provider`, `model`, `modelSelection`, `models`, `fallbackModels`, `progress`, `statusComment`, `steer`, `recover` | Its skill, the venue among those blessed here, its model as one model, in order or drawn from a pool with each weight and its share, and the four run options as switches. How many run at a time is its project's. |
-| Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. |
+| Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
 Four parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
@@ -5180,7 +5235,7 @@ the page drew it`). The rest of what it refuses and warns of is [below](#what-a-
 
 **Who reads what.** A viewer and a read-only console read the tab as Settings: Every field and Who and what it trusts, with their
 values and nothing to change. A watch rule's tab is its watch form, below, with its source. An agent token's page says what it may do: it
-may propose a skill, a venue, a model, turns and the four run options through `dispatch_trigger_edit`, which a person confirms, and
+may propose a skill, a venue, a model, turns, a job's size and the four run options through `dispatch_trigger_edit`, which a person confirms, and
 its dollar and list-price limits, its models, pool and fallbacks, its servers, tools, packages and extensions are out of every
 `dispatch_*` tool's reach. A page reached from a refused run says a change here is not linked to that run.
 
@@ -5305,7 +5360,8 @@ holds, and the bar and the Edit form both say so. With no script the page reads 
   its container connects to" where the server is, with its key by name). An extension left out says what goes with it, and one coming back, or an extension's tool back on, is said as a widening, less what another name on the list still leaves out where one means an entry it means;
 - when it takes effect, only as far as is true of this file on this host: "The services reading this file use it from their
   next reload, for the jobs they queue after that." A job in line keeps what it was queued with and runs without this change, unless
-  the preview names it as refused, and a running job is not touched. "A host with its own copy of this file keeps what it has
+  the preview names it as refused, and a running job is not touched. A job size is the exception, and the preview says so: a job in
+  line takes it as it starts. "A host with its own copy of this file keeps what it has
   until that copy changes." A schedule adds that while hosts' copies differ, no host installs a change to one;
 - the jobs in line a host reading this file refuses, judged on the proposed entry and named up to five, each by the worker's
   reason: `trigger-skew` or `wait-skew` for what the job lacks, and `model-selection-policy-changed (its model pool)` for a job
@@ -5433,7 +5489,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 | An operator, on a console that takes changes | The parts as one form on the Edit tab, with the digest of the entry it drew. | |
 | An operator, on a read-only console | The tab as Settings: Every field and Who and what it trusts, no control and no digest. | |
 | A viewer | The tab as Settings, as on a read-only console: every value, no control and no digest. | |
-| An agent | Who may, on the Edit tab: what it may propose and what no tool reaches. Every field lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's. |
+| An agent | Who may, on the Edit tab: what it may propose and what no tool reaches. Every field lists the same fields as read-only facts, each as its read holds it, and a field its read lacks reads "not in an agent's read". | An agent token may propose a skill, a venue, a model, turns, a job's size and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's. |
 | A watch rule | Its watch form (Watch something), with the digests of its source and of itself, and no parts' form. | A change of its source here is a change for every rule that reads it. |
 | A row the file did not give back | No form. | This row could not be read whole, so it cannot be changed here. Reload the page. |
 | A triggers file a newer release wrote, or one the page cannot read | No card. What starts it says that the file does not load, or that it cannot be read and the error's code. | |
@@ -5443,7 +5499,7 @@ this write takes the stamp off." A `"version": 1`, or one the loader cannot read
 
 **What a tool cannot reach.** `trigger-environment-edit` is a person's action (`rule("person", ...)`): only the console's own
 process loads its planner, a test walks the tools' import graph to hold that, and no tool and no agent reaches it, behind a confirm or
-not. pi's own `bash` is outside this, as it is outside every action ([Delegated agent control](#delegated-agent-control)). `dispatch_trigger_edit` keeps its nine fields, flow, provider and model among them, and `dispatch_set` still sets the deployment's own
+not. pi's own `bash` is outside this, as it is outside every action ([Delegated agent control](#delegated-agent-control)). `dispatch_trigger_edit` keeps its eleven fields, flow, provider and model among them, and `dispatch_set` still sets the deployment's own
 caps, behind a confirm wherever a cap could rise. A tool call carrying `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.models`, `run.fallbackModels`, `run.modelSelection`,
 `run.mcp`, `run.excludeTools`, `run.packages`, `run.excludeExtensions` or `run.excludeExtensionTools`, or a near miss of one, is refused by name before anything is confirmed. Those
 ten are the operator's to write, and a person at the console is the operator while a model's call is not.
@@ -5969,9 +6025,33 @@ operators. An agent reads the priority, the counts, where the council stands wit
 person has Decide now, and not on a read-only console.
 
 
+## Outcomes
+
+Runs has a second tab, **Outcomes** (issue #1308, the WorkOutcomes card): what the runs of the last 7, 30 or 90 days delivered.
+It draws what pi-dispatch [wrote down about each run](outcomes.md), and changes nothing. Its panels, in order:
+
+- **What the runs delivered**: pull requests; merged, with those closed and open beside it; merge share, first pass and time to
+  merge; what one merged pull request cost, every run on it counted, and what plans carried for it at list price, never in one
+  sum; merged with no touch; completed with no change; and, of the merged ones, reverted, checks failed after the merge and
+  stable. Each share says how many it is of. A number is a link to the runs behind it.
+- **What these numbers miss**: runs on a forge nobody follows yet (GitLab, Azure DevOps), left out of every number and share;
+  runs nobody followed and since when; runs whose own record is gone; records that were trimmed, lost or written by a newer
+  release; a machine whose `PI_OUTCOMES` is 0. While something may be missing a count reads "≥", and a zero reads "not known".
+- **Split** by project, repository, automation, skill, model or forge. A name narrows the whole page to it, and stands as a
+  chip that takes it off again. Runs whose own record is gone are "not recorded", a row with no link.
+- **The runs behind them**, 25 a page: the task, the run and how it ended, its pull request and how that ended, the checks at
+  its head, the review, what followed the merge, and what it was paid.
+- **The week** and **What it learned**: tiles that name #1572 and #1327.
+
+Records that could not be read, following that has not started, following that is switched off, and nothing in these days are
+four sentences of their own, with no number under them. Where a machine's setting is off, an operator on a writable console
+gets the form that turns it on for that machine, with its preview. A viewer reads every number and row, and no form. An agent
+token reads the numbers and the runs, without the repositories and tasks, and no number of one repository. Spend and Models count with the same reader, so a
+number is the same there.
+
 ## Zero touch
 
-Runs has a second tab, **Zero touch** (issue #1360, the WorkZeroTouch card): how often a run needed a person over 7, 30 or 90
+Runs has a third tab, **Zero touch** (issue #1360, the WorkZeroTouch card): how often a run needed a person over 7, 30 or 90
 days, against a goal of 5%, and what would lower it. Its panels, in order:
 
 - **The numbers**: touches per 10 attempts with the change against the interval before, a line week by week over the goal and a
@@ -6075,10 +6155,62 @@ A successful send followed by a refused adoption remains a successful send with 
 
 ## Models
 
-Open **Spend → Models** for roles, fallbacks, configured cooldowns, model-window spend, doctor proposals and
-retained canary comparisons. The page is not live and says when it was drawn; Reload refreshes its evidence.
-Its candidate forecasts are conditional, not reservations. Unreadable, expired or partial evidence stays
-unknown. A no-fallback job starts on its primary; trigger-owned fallbacks are shown separately.
+Open **Spend → Models**. The page is not live and says when it was drawn; Reload reads again.
+
+| Panel | What it says |
+|---|---|
+| Needs a look | A role that resolves to nothing, a price that is missing, a pool candidate that cannot run, a file that could not be read. |
+| Pools | One table per automation that draws its model from a pool: each candidate, its share of the draws, how often it was drawn in 7 days and whether it can run now. |
+| Compared by what they delivered | What each model of one pool, or of one role with one skill, delivered in 30 or 90 days ([below](#what-each-model-delivered)). |
+| pi's advice | The change the numbers speak for, and the bar an advice must pass. Nothing changes unless a person makes the change. |
+| Who does what | Every role with its model, its fallbacks in order and the automations on it. |
+| Cooling down | Each model a provider refused and until when, with **Clear cooldown**, and each job that waits for a model: every model it tried, what holds each and when the first is free. |
+| Plans and the key | What each plan's windows have used, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
+| Models in use | Every model a role, a pool or an automation names: its provider, its price, its dollar windows and its state. |
+
+What could not be read is said as not known. It is never drawn as nothing or as zero.
+
+### What each model delivered
+
+Two models are compared only on the same work: the candidates of one random pool, or two models that filled one role for one
+skill. A pool hands out its runs by chance, and the table says so; a role does not, so part of a difference may be the work.
+
+A pull request counts for the model of the first run that pushed to it, with the cost of every run on it. A model whose work
+another one had to repair pays for the repair. **Merged** is how many of the pull requests merged or
+closed were merged, **First pass** those merged with nothing sent back, **Sent back** those that took another run, **Stood** those
+not reverted and with no failed check after the merge. **Paid, each merged** is the mean that was billed for one; **At list price**
+counts what a plan carried too. A cost that is not known is left out of the mean and counted. That is also so where a run on the
+pull request was not followed, as on a machine with outcomes turned off: what it cost is then missing. A run that a recovery went on
+with is one run, with the cost of both.
+
+A model with fewer than 10 merged or closed pull requests is greyed, "too few to compare". Where the outcomes of the runs are not
+followed or could not be read, the page says that and draws no shares.
+
+pi advises a change when both sides have at least 20 merged or closed pull requests, and one is either at least 15% cheaper for
+each merged one and merged at most 5 points less, or no dearer and merged at least 10 points more. The numbers are in one place in
+the code (`ADVICE_BAR`) and stand on the page. Where a cost is not known, or a run that was not followed may be missing from one, pi
+says so and advises nothing. Advice changes nothing:
+
+- **For a role**, **Adopt it** opens the role's form with the model filled in and the scope still to choose. The preview repeats the numbers.
+  If they moved since you opened it, the form asks you to reload first.
+- **For a pool**, **Open its weights** opens the pool with one step filled in: the weaker model's weight halved, or the better one's
+  doubled where the weaker weighs 1 already. The same weights are
+  there as JSON to copy into the triggers file.
+
+A model has the same numbers in the tool `dispatch_models`, and no way to adopt one.
+
+### Change models
+
+**Change** opens `/spend/models/edit`:
+
+- **A role**: its model, its fallbacks in order, and where it holds. The preview shows the difference, the jobs in line it would refuse,
+  and says so where the ChatGPT sign-in does not offer the model. A run that is refused for that names the model on its page.
+- **Pools**: each candidate's weight, 1 to 100. Empty weighs 1. Which models are in a pool is on the automation's Edit tab.
+- **Proposals and canaries**: what doctor proposes, each canary's result with **Run more**, and **Try a model first**, a canary with no
+  earlier one needed. Its preview says the most it can cost ([canaries](canary.md#run-canary-from-models)).
+- **Model lifecycle checks**: which provider doctor asks about models that retire, through which proxy, how many days ahead it warns,
+  the replacements and the cheaper routes you declared ([`model-proposals.json`](model-proposals.md)). The form never writes over a
+  file that does not load, or one that somebody changed since you opened it.
 
 A role edit's preview names the jobs in line the edit makes a worker refuse, each by the worker's reason, in the
 words of the trigger edit preview: *With this change, a host reading this file refuses 2 jobs in line, before they
@@ -6092,17 +6224,14 @@ that none is refused
 ([editing in the console](model-roles.md#editing-in-the-console)). A trigger's Before you change it names no
 such job: a trigger edit does not move the role map.
 
-An operator can edit a role in its scope through the existing preview/diff/confirm flow and preview an Undo.
-The confirm names affected trigger rows and says that nothing runs now and recovery keeps its physical model.
-Adopt prefills that same form from a server-checked canary sample and requires choosing the scope. Run more
-is a Run canary form (the host that kept the runs, the cap for the whole experiment, and 1 to 10 runs), previewed by
-that host's worker and confirmed as a paid act, its reserve the cap and its deployment lease deferring every other
-start while it runs ([`canary.md`](canary.md#run-canary-from-models)); its command stays folded below it. Viewers,
-agents and read-only consoles receive no Edit, Adopt or Run canary controls.
+The confirm of a role names the automations it touches, says that nothing runs now and that recovery keeps its physical model, and has
+an Undo. **Run canary** (the host that kept the runs, the cap for the whole experiment, and 1 to 10 runs) is previewed by that host's
+worker and confirmed as a paid act; while it runs, its deployment lease holds back every other start. Its command stays folded below
+it. Viewers, agents and a read-only console get no form and no button.
 
 The host policy's `quotaWindows` preference chooses the Models monitoring focus for five-hour and seven-day account windows. Available or unknown unselected account rows are omitted from that card; known exhausted rows remain visible with a mandatory evidence note and still affect pickup. Scoped and other provider window types remain visible because they are not independently selectable. This display preference cannot disable a provider cooldown. A Google AI Ultra connection has neither account window: its card shows no window until Google refuses the plan's monthly allowance, then **The plan's monthly allowance**, exhausted, with Google's reset or the six-hour retest ([subscription authentication](subscription-auth.md#the-plans-monthly-allowance)).
 
-The Subscription quota card shows account and application-bucket observations separately from dollar caps: their freshness, five-hour and seven-day windows, utilization, reset times, extra usage and explicit paid-overage policy. Unknown utilization and resets remain unknown; stale observations do not promise remaining capacity. Retained exhaustion still matters after its observation becomes stale. A resetless exhaustion offers a host trial command only to a writable operator, and a trial does not clear exhaustion or bypass other pickup gates. A connection whose adapter has no usage read (ChatGPT's) is offered no usage refresh, and the card says that its quota is known only from refusals and the automatic retest. Jobs using the same connection and application bucket share its quota. Quota observations cannot prove that separately linked connections belong to the same vendor account. With Valkey not answering, or its read of the hosts' status failing, the card says "Subscription status not known" rather than that nothing is published, and the page reads its settings overlay from the files the page's load already read.
+**Plans** on Change models shows account and application-bucket observations apart from dollar caps: their freshness, five-hour and seven-day windows, utilization, reset times, extra usage and explicit paid-overage policy. Unknown utilization and resets remain unknown; stale observations do not promise remaining capacity. Retained exhaustion still matters after its observation becomes stale. A resetless exhaustion offers a host trial command only to a writable operator, and a trial does not clear exhaustion or bypass other pickup gates. A connection whose adapter has no usage read (ChatGPT's) is offered no usage refresh, and the card says that its quota is known only from refusals and the automatic retest. Jobs using the same connection and application bucket share its quota. Quota observations cannot prove that separately linked connections belong to the same vendor account. With Valkey not answering, or its read of the hosts' status failing, the card says "Subscription status not known" rather than that nothing is published, and the page reads its settings overlay from the files the page's load already read.
 
 The model tool `dispatch_models` shares the reader but receives only bounded machine facts, not doctor prose,
 commands, paths, diffs or repository-agent definitions. Its `waiting` is null when the waiting jobs could not be read
@@ -6110,7 +6239,7 @@ commands, paths, diffs or repository-agent definitions. Its `waiting` is null wh
 says why. See [Model roles](model-roles.md),
 [Model failover](model-failover.md), [Proposals](model-proposals.md) and [Canaries](canary.md).
 
-Random model pools use the existing Model row: Fixed model, Ordered fallback or Random model pool. The pool has no primary or predicted next model. Models draws each pool in its own card, **Random model pools**, with each candidate's [check line](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them): whether it can run, by the free read of its OpenRouter key's budget that doctor makes, or Not checked; a candidate that cannot run is a banner at the top naming the rows that would draw it (`dispatch_models` gives each candidate's `check.state` and the host that read it). An operator can start a paid check of a pool with **Check row N**: one short call to each candidate no free read speaks for, behind a paid preview that names each call's most possible cost. It shows observed blockers and, when a candidate is at a limit, a line that says how many of the pool are ("1 of 3 at a limit (`openai/gpt-5.5` cooling down until 15:52). The others of the same billing kind take its work until it frees up, and a job that drew it before its run started draws again among them."), or that every candidate is and new runs wait for the first to free up; and, for a [weighted pool](triggers.md#weighting-the-pool), each candidate's share of the whole pool (`dispatch_models` gives a pool's `weighted` and each candidate's `share`, null without weights); run details show the actual model and selection reason. Retry keeps the run's choice, while fresh Re-run chooses anew. Subscription-limit replacement follows the [random-pool rules](triggers.md#choosing-randomly-from-a-reviewed-pool).
+Random model pools use the Model row of an automation: Fixed model, Ordered fallback or Random model pool. The pool has no primary or predicted next model. Models draws each pool in its own table under **Pools**, with each candidate's [check line](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them): whether it can run, by the free read of its OpenRouter key's budget that doctor makes, or Not checked; a candidate that cannot run is a banner at the top naming the rows that would draw it (`dispatch_models` gives each candidate's `check.state` and the host that read it). An operator can start a paid check of a pool on Change models with **Preview the check**: one short call to each candidate no free read speaks for, behind a paid preview that names each call's most possible cost. It shows observed blockers and, when a candidate is at a limit, a line that says how many of the pool are ("1 of 3 at a limit (`openai/gpt-5.5` cooling down until 15:52). The others of the same billing kind take its work until it frees up, and a job that drew it before its run started draws again among them."), or that every candidate is and new runs wait for the first to free up; and, for a [weighted pool](triggers.md#weighting-the-pool), each candidate's share of the whole pool (`dispatch_models` gives a pool's `weighted` and each candidate's `share`, null without weights); run details show the actual model and selection reason. Retry keeps the run's choice, while fresh Re-run chooses anew. Subscription-limit replacement follows the [random-pool rules](triggers.md#choosing-randomly-from-a-reviewed-pool).
 
 Fleet's machine cards and the host page show queue consumer health separately from the heartbeat (#924): responding,
 stopped, stalled or unknown. The host page includes per-consumer state, last fetch and last job taken. An older

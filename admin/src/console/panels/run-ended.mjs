@@ -1,4 +1,7 @@
 import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { leftNoChange } from "../../outcomes-view.mjs";
+import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
+import { CI_FILES_TEXT, NO_CHANGE_WORD, OUTCOME_NEWER_TEXT, OUTCOME_UNREAD_TEXT, emptyText, isMergedOutcome, notFollowedText, outcomeAfterText, outcomeChangeText, outcomeChecksText, outcomeFirstPassText, outcomeReviewText, unknownText } from "../outcome-words.mjs";
 import { modelChoiceSentence, providerFailureSentence } from "../../model-words.mjs";
 import { LOADED_WORDS, endedBeforeContainer, loadedFold, loadedOf, loadedRows, loadedVerdict, outcomeBanner, outcomeNote, runningVerdict } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
@@ -42,7 +45,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { rerunRefusal } from "./run-actions.mjs";
-import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, neededText, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
+import { ASKING, COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, neededText, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
 /**
  * What the run page draws of a run's record once the run has ended (issue #1360, the WorkRun card), split out of `run.mjs`:
@@ -339,12 +342,14 @@ const timePairs = (r) => [
     ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
 ];
 
+/** Where a run's size came from, the worker's `JOB_SIZE_SOURCES` in words (issue #1610). */
+const SIZE_SOURCE_WORDS = Object.freeze({ trigger: "set on its automation", project: "its project's", env: "the deployment's", default: "built in" });
 /** The memory and processors it had and used, as `{ meter, pairs }`. */
 function resourceParts(r) {
   const x = r.resources ?? null;
   const size = r.size ?? null;
   return { meter: x && size?.memMiB > 0 ? ui.meter({ value: x.memPeak, max: size.memMiB * 1024 * 1024, label: "Peak memory against size given" }) : null, pairs: [
-    ["Size given", size ? `${count(size.memMiB)} MiB, ${Number.isSafeInteger(size.cpuCenti) && size.cpuCenti >= 0 ? coresText(size.cpuCenti) : "- cores"} (${cell(size.source)})` : "-"],
+    ["Size given", size ? `${count(size.memMiB)} MiB, ${Number.isSafeInteger(size.cpuCenti) && size.cpuCenti >= 0 ? coresText(size.cpuCenti) : "- cores"} (${Object.hasOwn(SIZE_SOURCE_WORDS, size.source) ? SIZE_SOURCE_WORDS[size.source] : cell(size.source)})` : "-"],
     ["Peak memory", x ? mib(x.memPeak) : "not reported"],
     ["Out-of-memory kills", x ? cell(x.oomKills) : null],
     ["CPU time", x && Number.isFinite(x.cpuUsec) ? `${(x.cpuUsec / 1e6).toFixed(1)} s` : null],
@@ -823,11 +828,15 @@ function tookText(r) {
   return Number.isFinite(started) && Number.isFinite(ended) && ended >= started ? ageText(ended - started) : null;
 }
 
+/** Whether it completed and its branch is as it was (issue #1308), by the record a worker kept of what became of its work. */
+const left = (r, view) => leftNoChange({ outcome: r.outcome, reason: recordReason(r) }, view.data?.outcome?.change);
+
 /** Its outcome in one word, or the sentence of a run that lacked something (issue #800). */
-function endedWord(r) {
+function endedWord(r, view) {
   const note = outcomeNote(r);
   if (note !== null) return note;
   const w = outcomeWord(r.outcome, recordReason(r));
+  if (left(r, view)) return NO_CHANGE_WORD;
   return capitalised(w.known ? w.word : bannerCut(r.outcome));
 }
 
@@ -914,22 +923,113 @@ export function runEndedHeadline(view) {
   const r = recordOf(view);
   const took = tookText(r);
   const attempt = Number.isSafeInteger(r.attempt) && r.attempt > 0 ? `Attempt ${r.attempt} · ` : "";
-  const word = endedWord(r);
+  const word = endedWord(r, view);
   const clause = fromNewerRelease(r) ? null : deliveryClause(view);
   const kind = fromNewerRelease(r) ? null : endedMark(r);
-  return html`${kind === null ? null : html`${ui.mark(kind, { beside: true })} `}<span>${attempt}${attempt === "" ? word : `${word.charAt(0).toLowerCase()}${word.slice(1)}`}${took === null ? "" : ` in ${took}`}${clause === null ? "" : ` · ${clause}`}</span>`;
+  return html`${kind === null ? null : html`${ui.mark(kind, { beside: true })} `}<span>${attempt}${attempt === "" ? word : `${word.charAt(0).toLowerCase()}${word.slice(1)}`}${took === null ? "" : `${word === NO_CHANGE_WORD ? "," : ""} in ${took}`}${clause === null ? "" : ` · ${clause}`}</span>`;
+}
+
+/** What became of this run's work as a worker followed it: `{ facts, pending }`, or `{ says }` where there is none to show. */
+function followedOf(view, r) {
+  const got = view.data?.outcome;
+  // The load says it too (`unfollowed`): an agent's copy of the record holds no purpose.
+  if (OUTCOME_UNFOLLOWED_PURPOSES.includes(r.purpose) || got?.unfollowed === true) return { facts: null, says: "none of its own: a run of this kind changes no branch" };
+  if (got === null) return { facts: null, says: notFollowedText(r.kind) };
+  if (got === undefined) return { facts: null, says: "not known here" };
+  if (got.unread === true) return { facts: null, says: OUTCOME_UNREAD_TEXT, short: true };
+  if (got.newer === true) return { facts: null, says: OUTCOME_NEWER_TEXT, short: true };
+  return { facts: got, pending: outcomePending(got, view.now) };
+}
+/** The same where the card has a line of it: not for a folder's task, a council, or a run refused before its container started. */
+const outcomeFollowed = (view, r) => (localShort(r.target) !== null || r.purpose === "council" || endedBeforeContainer(r) ? null : followedOf(view, r));
+/** Whether this page's Outcome card, or that of a run that asks, says that what became of the change could not be read: the pill's mark for it (`dataUnread`). */
+export const outcomeShort = (view) => { const r = recordOf(view); return (runEnded(view) ? !fromNewerRelease(r) : askedOutcome(view) !== null) && outcomeFollowed(view, r)?.short === true; };
+const OUTCOME_DELIVERY_WORDS = Object.freeze({ open: "open, not merged", closed: "closed without a merge", none: "no pull request was opened" });
+/** What followed the merge, and when: until when it is watched, when it was reverted, and what its checks said. */
+function afterText(o, pending, view) {
+  const word = outcomeAfterText(o.after, pending);
+  if (o.after === "watching" && o.mergedAt !== null) return html`${word}, until ${exactTimeHtml(msOf(o.mergeSeenAt ?? o.mergedAt) + OUTCOME_STEP_DELAYS_MS["after-7d"])}`;
+  if (o.after === "stable") return "stable: 7 days with no revert and no failed check";
+  if (o.after === "reverted" && o.revertedAt !== null) return html`${ui.mark("fix", { beside: true })} ${word}, ${timeHtml(msOf(o.revertedAt), view.now)}`;
+  return ["reverted", "checks-failed"].includes(o.after) ? html`${ui.mark("fix", { beside: true })} ${word}` : word;
+}
+
+/**
+ * What became of its change, a row each: what it did to its branch, its checks at its own head, the review, whether it was merged as it
+ * left it and what followed the merge, from the record a worker kept of this run's work (issue #1308), and the pull request as it is now
+ * from the task's work record: `{ pairs, pull, known }`, `known` whether that pull request was looked at.
+ */
+function outcomeRows(view, r) {
+  const work = workOf(view);
+  const pull = work.state === "read" ? work.pull : null;
+  const known = pull !== null && pull.pr.state !== null;
+  const checks = known && pull.pr.state === "open" ? workChecksText(work.record.checks) : null;
+  const item = workItemOfRun(r);
+  const own = localShort(r.target) !== null;
+  const council = r.purpose === "council";
+  // A worker that followed it saw that none was opened from its branch, whatever the task's record holds.
+  const f = outcomeFollowed(view, r);
+  const o = f?.facts ?? null;
+  const none = o?.delivery === "none" && o.branch !== "pull-request";
+  const gated = Number.isSafeInteger(view.data?.mergeGate?.pullRequest) ? view.data.mergeGate.pullRequest : null;
+  const pullText = own || council ? null
+    : none && pull === null && gated === null ? "none"
+    : work.state === "unread" ? WORK_UNREAD : work.state === "newer" ? WORK_NEWER
+    : pull !== null ? html`${pull.href ? ui.outLink({ href: pull.href, label: pull.label }) : pull.label} ${known ? workPullRequestText(pull.pr) : "not looked at yet"}`
+    // A scheduled run has no work record; the merge gate's decision names the pull request it made (issue #1360, the last review).
+    : gated !== null ? `#${gated}, as the merge gate read it`
+    : item === null ? "not recorded: its record names no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
+  // Refused before its container started, it can have changed nothing, and there was no pass to judge.
+  const never = endedBeforeContainer(r);
+  const marked = (c) => html`${c.mark ? html`${ui.mark(c.mark, { beside: true })} ` : null}${c.text}`;
+  // Its own head's checks where a worker read them, else the pull request's own.
+  const headChecks = o !== null && o.change !== "none" && (o.checks !== null || f.pending || checks === null) ? outcomeChecksText(o.checks, f.pending) : checks;
+  const ciFiles = o?.checksEditable === true ? `; ${CI_FILES_TEXT}` : null;
+  // A second agent's word under a merge grant, beside what stands on the forge: two readers, so each is named.
+  const agents = o !== null && o.review !== null && o.review !== "none" ? `${outcomeReviewText(o.review, f.pending)} by the second agent` : null;
+  const review = agents !== null ? `${agents}${known ? `; on the forge: ${workReviewText(work.record)}` : ""}` : known ? workReviewText(work.record) : o !== null && o.change !== "none" ? outcomeReviewText(o.review, f.pending) : null;
+  // A merge either read saw is a merge: the task's own look may be the older one.
+  const merged = isMergedOutcome(o);
+  // The task's look saw the merge and the run's own look comes after it.
+  const early = !merged && known && pull.pr.state === "merged";
+  const others = o?.branch === "pull-request" && o.delivery === "none";
+  const delivery = merged ? html`merged${o.mergedBy === "grant" ? " by the merge grant" : ""}${o.mergedAt === null ? null : html`, ${timeHtml(msOf(o.mergedAt), view.now)}`}` : known ? deliveryText(pull) : o === null || o.change === "none" ? null : others ? "not followed: the pull request is not the job's own" : o.delivery === "open" && !f.pending ? "open when it was last read" : OUTCOME_DELIVERY_WORDS[o.delivery] ?? unknownText(o, f.pending);
+  const pairs = council ? [] : [
+    ["Change", never ? "none: it was refused before its container started" : own ? "on its task, to read and to apply" : o === null ? f.says : outcomeChangeText(o, f.pending)],
+    ["Pull request", o !== null && o.pullRequest !== null && pull === null ? `#${o.pullRequest}` : pullText],
+    ["Checks", headChecks === null ? null : html`${marked(headChecks)}${ciFiles}`],
+    ["Review", review],
+    ["Delivery", delivery],
+    ["First pass", o === null || o.change === "none" ? null : early ? emptyText(f.pending) : outcomeFirstPassText(o, f.pending)],
+    ["After the merge", o === null || o.change === "none" || o.delivery === "closed" ? null : merged ? afterText(o, f.pending, view) : early ? emptyText(f.pending) : ["unknown", "none", null].includes(o.delivery) ? null : "not merged yet"],
+  ];
+  return { pairs, pull, known };
+}
+
+/**
+ * What a run that stopped to ask a person had changed by then, in the same rows; null where it changed nothing, or for any other run.
+ * Its state's card says that it asks, and this says no word of how it ended.
+ */
+function askedOutcome(view) {
+  const r = recordOf(view);
+  if (r === null || typeof r !== "object" || fromNewerRelease(r) || !ASKING.includes(recordReason(r))) return null;
+  const f = outcomeFollowed(view, r);
+  // A folder's run opens no pull request, and a page whose load read none at all says nothing of it.
+  if (f === null || r.kind === "local" || view.data?.outcome === undefined || (f.facts?.change === "none" && f.facts.delivery === "none")) return null;
+  return wfCard({ title: "What it changed before it asked", body: props(outcomeRows(view, r).pairs) });
 }
 
 /**
  * Outcome (the card's `p-wr-outcome`): why it ended as it did and what to do, what it queued, then what became of its change:
- * the pull request, its checks and review and where it stands, from the task's work record. Which files it changed, and
- * whether its first pass was the last, are in no record yet: both rows name issue #1308, which records them.
+ * what it did to its branch, its checks at its own head, the review, whether it was merged as it left it and what followed the merge,
+ * from the record a worker kept of this run's work (issue #1308), and the pull request as it is now from the task's work record. A run
+ * nobody followed, a record that could not be read and one of a newer release are three different sentences, and no zero.
  */
 export function runEndedOutcome(view) {
-  if (!runEnded(view)) return html``;
+  if (!runEnded(view)) return askedOutcome(view) ?? html``;
   const r = recordOf(view);
   const took = tookText(r);
-  const sub = `${endedWord(r)}${took === null ? "" : `: finished in ${took}`}${r.host ? ` on ${r.host}` : ""}${String(r.backend).startsWith("openshell") ? ", in an OpenShell sandbox" : ""}`;
+  const sub = `${endedWord(r, view)}${took === null ? "" : `: finished in ${took}`}${r.host ? ` on ${r.host}` : ""}${String(r.backend).startsWith("openshell") ? ", in an OpenShell sandbox" : ""}`;
   if (fromNewerRelease(r)) return wfCard({ title: "Outcome", sub, body: html`<p>${NEWER_RECORD_SENTENCE}.</p>` });
   const operator = operatorOf(view);
   const token = recordReason(r);
@@ -938,30 +1038,9 @@ export function runEndedOutcome(view) {
   const clean = r.outcome === "completed" && token === null && lacked === null;
   // Of a run that went on as a recovery and is over, the catalog's "Follow the recovery job" is done: the line above leads to it.
   const next = said?.known && token !== "recovery-enqueued" ? html`<p><strong>What to do:</strong> ${ui.withCode(said.next)}</p>${docsHref(said.anchor) ? html`<p>${ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" })}</p>` : null}` : null;
-  const work = workOf(view);
-  const pull = work.state === "read" ? work.pull : null;
-  const known = pull !== null && pull.pr.state !== null;
-  const checks = known && pull.pr.state === "open" ? workChecksText(work.record.checks) : null;
-  const item = workItemOfRun(r);
+  const { pairs, pull, known } = outcomeRows(view, r);
   const own = localShort(r.target) !== null;
   const council = r.purpose === "council";
-  const gated = Number.isSafeInteger(view.data?.mergeGate?.pullRequest) ? view.data.mergeGate.pullRequest : null;
-  const pullText = own || council ? null
-    : work.state === "unread" ? WORK_UNREAD : work.state === "newer" ? WORK_NEWER
-    : pull !== null ? html`${pull.href ? ui.outLink({ href: pull.href, label: pull.label }) : pull.label} ${known ? workPullRequestText(pull.pr) : "not looked at yet"}`
-    // A scheduled run has no work record; the merge gate's decision names the pull request it made (issue #1360, the last review).
-    : gated !== null ? `#${gated}, as the merge gate read it`
-    : item === null ? "not recorded: its record names no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
-  // Refused before its container started, it can have changed nothing, and there was no pass to judge.
-  const never = endedBeforeContainer(r);
-  const pairs = council ? [] : [
-    ["Change", never ? "none: it was refused before its container started" : own ? "on its task, to read and to apply" : "which files it changed is not recorded yet: waits for #1308"],
-    ["Pull request", pullText],
-    ["Checks", checks === null ? null : html`${checks.mark ? html`${ui.mark(checks.mark, { beside: true })} ` : null}${checks.text}`],
-    ["Review", known ? workReviewText(work.record) : null],
-    ["Delivery", known ? deliveryText(pull) : null],
-    ["First pass", own || never ? null : "not recorded yet: waits for #1308"],
-  ];
   const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
   const target = forgeLinkOf(r, view.env);
   // A GitHub pull request opens apart, on the forge: the console merges nothing itself.

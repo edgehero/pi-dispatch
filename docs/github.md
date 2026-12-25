@@ -176,7 +176,8 @@ after the comment that says why. The marker names the same `gh-poll-e<ID>` job, 
 
 - `end=refused`: refused before anything was spent, for example `reason=auth-mixed-billing`;
 - `end=stopped`: stopped after the job had reserved money, for example `reason=cost-cap` or `reason=max-minutes`;
-- `end=failed`: failed for good, after the queue's last retry, for example `reason=container-infra-exit`.
+- `end=failed`: failed for good, after the queue's last retry, for example `reason=container-infra-exit`, or at once where
+  a retry could do the same work twice (`reason=subscription-limit-after-tools`).
 
 So a tool watching the item can tell a stop from a completion, and look the reason up to decide whether asking again
 can help, without reading the sentence. The receipt also says that the label that started the job stays on, and that

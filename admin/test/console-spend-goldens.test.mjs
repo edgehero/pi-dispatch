@@ -7,43 +7,61 @@ import { SPEND_PANELS } from "../src/console/panels/spend.mjs";
 
 const rendered = Promise.all(Object.entries(SPEND_DRAW).map(async ([key, draw]) => [key, await draw()])).then(Object.fromEntries);
 const expected = {
-  "spend-no-dollar-window.viewer": ["No daily dollar cap is configured", "$7.00"],
-  "spend-partial-money.viewer": ["unknown cost", "≥"],
-  "spend-unknown-money.viewer": ["unknown cost", "unknown"],
-  "spend-plan-model.viewer": ["plan:work", "plan-provider", "plan-model"],
-  "spend-whatif-runs.viewer": ["The same 3 runs", "$0.30", "API-equivalent amount"],
-  "spend-whatif-flow.viewer": ["Per run", "$0.20", "Runs in this window", "fixture"],
-  "spend-populated.operator": ["Today", "$2.00", "Held for 1 running job"],
-  "spend-populated.viewer": ["Full local paths are shown to operators only", "Metered and plan"],
-  "spend-insights-error.viewer": ["This view could not be read", "The spend history could not be assembled."],
-  "spend-costs-unreadable.viewer": ["Costs could not be read. The other Spend views still work."],
-  "spend-unknown-holds.operator": ["Holds not published by: old-worker", "Those jobs are not counted as zero"],
-  "spend-midnight-run.operator": ["Settled in today's records", "$0.60", "Counter beyond recorded window charges and holds"],
-  "spend-counters-unreadable.operator": ["The counters could not be read, and the settings overlay does not load; amounts marked unknown are not zero."],
-  "spend-split.operator": ["Why the plan says so", "Preview the plan", "Revert row 2", "Same as row 2", "No split to go back to"],
-  "spend-split.viewer": ["Budget split", "History", "0123456789abcdef", "Now 2, Next 4; an item $0.61 in 2 days", "Now and Next not known (no roadmap); an item's cost not known (under 5 items closed)", "what the last portfolio snapshot gave", "come with #1308"],
-  "spend-split-no-envelope.viewer": ["No envelope: set an envelope"],
+  "spend-no-dollar-window.viewer": ["no daily cap", "Charged to the limits", "There is no daily limit"],
+  "spend-partial-money.viewer": ["1 run could not be priced", "≥$7.00"],
+  "spend-unknown-money.viewer": ["Paid, 7 days not known", "1 run could not be priced"],
+  "spend-plan-model.viewer": ["on a plan", "plan-model", "At list price"],
+  "spend-whatif-runs.viewer": ["The same 3 runs", "$0.30", "instead of $0.60"],
+  "spend-whatif-flow.viewer": ["A run about $0.20", "Runs it could price", "pi-ai fixture"],
+  "spend-populated.operator": ["Paid today $11.04", "of $25.00, $4.00 of it held", "≥$43.26", "$22.68 at list price, not paid", "is written on build3 every minute", "If Valkey lost its history"],
+  "spend-populated.viewer": ["≥5 $1.30 each, 1 of 5 with no known cost", "Whether 1 more was merged is not known, so it is not counted."],
+  "spend-read-only.operator": ["Paid today $11.04", "Caps"],
+  "spend-project.viewer": ["This project has no daily limit of its own"],
+  "spend-not-followed-here.operator": ["This console's own machine does not follow its runs. What some runs since", "delivered was not followed, so more may have been merged."],
+  "spend-ninety-days.viewer": ["Paid, 90 days ≥$194.46", "Every machine's runs are here since", "Before that some are missing, so every sum is at least this much (≥)."],
+  "spend-nothing.operator": ["Paid, 7 days $0.00", "Merged, 7 days not known no worker follows its runs' work yet", "No cap is set, so nothing holds a job back.", "No plan is signed in", "is off on build3", "No project is set up"],
+  "spend-long-names.operator": ["a-very-long-name-of-a-skill", "<script>alert(1)</script>"],
+  "spend-lost-counter.operator": ["This week's spend counter was lost", "Put it back"],
+  "spend-lost-counter-by-hand.operator": ["This week's spend counter was lost", "This page cannot put it back: vera on mini1 is always on", "docs/costs.md"],
+  "spend-lost-counter.viewer": ["What is missing here This week's spend counter was lost", "until it is put back, in Caps", "so the weekly cap lets too much start"],
+  "spend-metrics-late.operator": ["The metrics file is old", "What the plans have left could not be read."],
+  "spend-insights-error.viewer": ["This view could not be read", "The spend history could not be assembled. Nothing is drawn, so nothing here reads as a zero."],
+  "spend-costs-unreadable.viewer": ["Paid, 7 days not known the run records could not be read", "On plans, 7 days not known", "The run records were not read", "Every number that needs them is not known, never $0.00", "so no day is drawn"],
+  "spend-unknown-holds.operator": ["old-worker does not say what its jobs hold, so that is missing here."],
+  "spend-midnight-run.operator": ["In the counter and in neither", "Charged to the limits $0.60"],
+  "spend-counters-unreadable.operator": ["The counters could not be read, and the settings file does not load. An amount that is not known is not zero."],
+  "spend-split.operator": ["Why the plan says so", "Preview the plan", "Go back to it", "In force", "The same plan"],
+  "spend-split-fleet.operator": ["1 project over its share", "$5.80 of $5.00 over", "≥12", "Its floor, dollars", "Folder it runs in"],
+  "spend-split-manager-on.operator": ["Stop the manager", "Stop every plan", "Remove the split", "Mondays 06:00"],
+  "spend-split-read-only.operator": ["Portfolio manager", "1 project over its share"],
+  "spend-split.viewer": ["Budget split", "History", "0123456789abcdef", "2 now, 4 next", "$0.61 median, $1.40 p80, in part", "under 5 items closed", "are what the last snapshot gave the portfolio job"],
+  "spend-split-no-envelope.viewer": ["names no envelope (PI_ENVELOPE_FILE), so there is no split and nothing is allocated"],
+  "spend-split-kept.operator": ["but a split is still stored", "Remove the split"],
   "spend-split-invalid.operator": ["The envelope does not load"],
-  "spend-split-no-plan.viewer": ["No split yet"],
-  "spend-split-no-snapshot.viewer": ["No portfolio snapshot has kept a project's Now, Next or item cost. A portfolio job keeps them when it starts on a worker of this release or later"],
-  "spend-split-snapshot-newer.operator": ["were kept by a newer pi-dispatch. Upgrade this console to read them."],
-  "spend-split-mismatch.operator": ["Another envelope is in force"],
-  "spend-split-unreachable.viewer": ["The queue is not answering"],
-  "spend-split-newer.viewer": ["Split not usable: newer"],
-  "spend-split-outside-edit.operator": ["The split was edited outside the plan writer"],
-  "spend-split-expected-other.operator": ["The expected envelope is not this host's", "alloc:envelope:expected names envelope 01234567, not this host's (89abcdef)", "Re-base on the budget split sets the key back to this host's envelope", "Re-base"],
-  "spend-split-history-behind.operator": ["The applied split has no row in the history", "The applied split (written by operator-revert at 10-08 15:00) has no row in this history", "may hold the row"],
-  "spend-capacity.viewer": ["Fleet busy", "build3", "mini1", "mini2", "Jobs only: a machine busy with other work reads as idle"],
-  "spend-capacity-no-time.viewer": ["No time in this window yet"],
-  "spend-capacity-unreadable.viewer": ["Capacity not read", "The other Spend views still work."],
-  "spend-capacity-truncated.viewer": ["Incomplete history", "Missing time is drawn as no data and is never counted as idle."],
-  "spend-capacity-residents.viewer": ["Promised memory", "Residents: 1 reserves 1 GiB, taken off the budget before any job is admitted."],
-  "spend-breakdown.viewer": ["Window spend", "Settled run records only", "Where these numbers come from"],
-  "spend-breakdown-unreadable.viewer": ["Costs could not be read"],
-  "spend-breakdown-triggers-unread.viewer": ["The triggers file could not be read, so this spend is not split by trigger."],
-  "spend-breakdown-empty.viewer": ["No runs in the spend window", "Try 30 days"],
-  "spend-whatif-unknown.viewer": ["Unknown model", "acme/model-1"],
-  "spend-whatif-seeded.viewer": ["seeded", "Seeded range, no ledgered run yet"],
+  "spend-split-no-plan.viewer": ["Plan none yet the default weights hold", "weight not known"],
+  "spend-split-no-snapshot.viewer": ["and there is none yet: it is written when that job starts"],
+  "spend-split-snapshot-newer.operator": ["The last snapshot was written by a newer pi-dispatch. Upgrade this console to read it."],
+  "spend-split-mismatch.operator": ["The split was made for another envelope", "refuse (envelope-mismatch)"],
+  "spend-split-unreachable.viewer": ["The split could not be read", "Nothing was changed."],
+  "spend-split-newer.viewer": ["Written by a newer pi-dispatch", "Nothing is drawn of it meanwhile."],
+  "spend-split-outside-edit.operator": ["The split was changed outside the console"],
+  "spend-split-expected-other.operator": ["The expected envelope is another machine's", "Take this machine's"],
+  "spend-split-history-behind.operator": ["The split in force has no row in the history"],
+  "spend-capacity.viewer": ["Busy", "build3", "mini1", "mini2", "Jobs only: a machine busy with other work reads as idle"],
+  "spend-capacity-no-time.viewer": ["No time in this range yet"],
+  "spend-capacity-unreadable.viewer": ["The capacity report could not be read, so nothing is drawn and nothing reads as idle."],
+  "spend-capacity-machines-unread.viewer": ["The machines were not read", "How many slots there are is not known; the hours of the records stand."],
+  "spend-capacity-truncated.viewer": ["Missing time is no data, never idle."],
+  "spend-capacity-residents.viewer": ["1 always-on automation reserves 1 GiB, before any job is admitted."],
+  "spend-breakdown-fleet.operator": ["Most fix ≥$20.62", "saves $7.51", "costs $11.55 more", "/srv/work", "Where these numbers come from"],
+  "spend-breakdown-read-only.operator": ["Most fix ≥$20.62", "claude-max"],
+  "spend-breakdown-plans-unread.operator": ["The plans file (subscriptions.json) does not load, so no plan is known, and runs on one count as paid."],
+  "spend-breakdown.viewer": ["Every row", "How money is shown", "Where these numbers come from"],
+  "spend-breakdown-unreadable.viewer": ["The run records could not be read, so no money is drawn."],
+  "spend-breakdown-triggers-unread.viewer": ["The triggers file does not load, so what each automation paid is not known."],
+  "spend-breakdown-empty.viewer": ["No run in the last 7 days", "Try 30 days"],
+  "spend-whatif-unknown.viewer": ["No price is known for acme/missing.", "acme/model-1"],
+  "spend-whatif-seeded.viewer": ["a guess", "no priced run yet"],
 };
 
 test("every Spend state has an explicit nonempty visible assertion and a real whole-page render", async () => {
@@ -76,12 +94,12 @@ test("Budget split exposes escaped plan text and structured writes only to opera
   assert.ok(cardDocument(operator).nodes.some((node) => node.tag === "input" && node.attrs.name === "index" && node.attrs["data-type"] === "int" && node.attrs.value === "1"), "Revert row 2 carries machine index1");
 });
 
-test("a plan-covered model row names its plan and draws no zero-dollar charge", async () => {
-  const pages = await rendered;
-  const plans = cardDocument(pages["spend-plan-model.viewer"]);
-  const planMarkup = plans.within(plans.byId.get("p-plan"));
-  assert.ok(planMarkup.includes("plan:work"), "the model row carries its actual plan id");
-  assert.ok(!planMarkup.includes("$0.00"), "a plan-covered row never becomes a zero-dollar charge");
+test("a model carried by a plan was paid nothing and says so in words, with its list price in a column of its own", async () => {
+  const page = cardDocument((await rendered)["spend-plan-model.viewer"]);
+  const panel = page.byId.get("p-plan");
+  const row = page.descendants(panel).find((n) => n.tag === "tr" && cardText(page.within(n)).includes("plan-model"));
+  assert.ok(row, "the plan's model has its own row");
+  assert.match(cardText(page.within(row)), /plan-model row 2 on a plan 1 \$0\.00 \$1\.25/);
 });
 
 test("the fixture supplies nonzero folds, holds and per-host capacity instead of empty placeholders", () => {
@@ -100,6 +118,7 @@ test("all four Spend views enforce the local-path boundary even when a viewer as
     const payload = spendFixture();
     payload.budget.dollars.windows.push({ ledger: "scope", name: secret, window: "day", counterMicros: 100, capMicros: 200 });
     payload.budget.scoped.push({ scope: secret, usd: { day: { usedMicros: 100, capMicros: 200 } } });
+    payload.paid.repository.push({ ...payload.paid.repository[0], key: `local:${secret}` });
     payload.fold.byRepo.push({ key: `local:${secret}`, label: secret, kind: "local", runs: 1, tokens: 100, cost: { usd: .1, class: "metered" } });
     const folder = payload.graph.folders.find((f) => f.kind === "local");
     folder.path = secret;
@@ -119,32 +138,23 @@ test("all four Spend views enforce the local-path boundary even when a viewer as
   }
 });
 
-
-test("Budget split headlines expose floors, permitted writers and remaining plan validity", async () => {
+test("the split's numbers name what is left, the floors, how long the plan stands and until when", async () => {
   const page = (await rendered)["spend-split.operator"];
-  const text = cardText(page);
-  for (const sentence of ["Floors total $5.00", "Writers: operator-session, portfolio-job"]) assert.ok(text.includes(sentence), sentence);
-  const doc = cardDocument(page);
-  const plan = doc.within(doc.byId.get("p-plan-kpi"));
-  assert.match(cardText(plan), /24 hours left/);
-  assert.match(cardText(plan), /Applied .* until/);
-  assert.match(plan, /datetime="2026-10-09/);
+  const panel = cardDocument(page); const top = panel.within(panel.byId.get("p-wsv-split"));
+  for (const piece of ["$0.00 left; floors $5.00", "24 hours left in force", "written by pm-weekly on acme/model-1"]) assert.ok(cardText(top).includes(piece), piece);
+  assert.match(top, /datetime="2026-10-09/);
 });
 
+test("a refusal nobody had is counted as 0 by name, and one that was not counted is not known", async () => {
+  const text = cardText((await rendered)["spend-split.viewer"]);
+  for (const words of ["their project's share was used up 0", "a dollar limit was used up not known", "the split was made for another envelope 0", "no envelope 0", "too much for one snapshot 0"]) assert.ok(text.includes(words), words);
+  assert.match(cardText((await rendered)["spend-split-fleet.operator"]), /a dollar limit was used up \d/);
+});
 
-// A schedule's next start as a time element is the map's to say now (`automation-map.test.mjs`).
-test("zero allocation refusals are named as zero", async () => {
+test("a console that takes no changes offers none on any Spend view, and says why where a form would be", async () => {
   const pages = await rendered;
-  for (const reason of ["allocation-cap", "envelope-mismatch", "portfolio-no-envelope", "portfolio-snapshot-oversize"]) assert.ok(cardText(pages["spend-split.viewer"]).includes(reason), reason);
-});
-
-
-test("compact plan rows preserve provider, model and subscription together", async () => {
-  const doc = cardDocument((await rendered)["spend-plan-model.viewer"]);
-  const panel = doc.byId.get("p-plan");
-  assert.ok(panel);
-  const row = doc.descendants(panel).find((node) => node.tag === "li" && cardText(doc.within(node)).includes("plan-model"));
-  assert.ok(row, "the plan model has its own visible row");
-  const text = cardText(doc.within(row));
-  for (const identity of ["plan-model", "plan-provider", "plan:work"]) assert.ok(text.includes(identity), identity);
+  for (const key of ["spend-read-only.operator", "spend-split-read-only.operator", "spend-breakdown-read-only.operator"]) {
+    const panels = cardDocument(pages[key]).nodes.filter((n) => n.attrs["data-action"] !== undefined).map((n) => n.attrs["data-action"]);
+    assert.deepEqual(panels.filter((a) => /restore|priorities|envelope|allocation|split|plan-|portfolio|metrics|trigger/.test(a)), [], key);
+  }
 });

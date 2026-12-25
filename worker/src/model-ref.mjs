@@ -235,6 +235,12 @@ export function modelListProblem(list) {
 }
 
 /**
+ * The models a job may use once `ref` was taken from its pool: that one and its auxiliary ones. The rest of the pool is not among them, or a
+ * job on one billing class would be judged by the other's too. A pickup's draw and a fork of a pool run (issue #1619) both go by it.
+ */
+export const drawnModels = (ref, auxiliaryModels) => [...new Set([ref, ...(auxiliaryModels ?? [])])];
+
+/**
  * Is `provider/model` on the list? EXACT and case-sensitive, the runner guard's rule, because pi resolves model
  * ids case-sensitively: an entry differing only in case names a model pi would not pick. Both halves are
  * compared, so a list naming `openai/x` does not admit `azure-openai-responses/x`.

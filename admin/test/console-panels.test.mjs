@@ -267,7 +267,7 @@ function auditPanels(audit, query = parseAuditQuery("").query, role = "operator"
 const label = (r) => `${r.entry.seq ?? `line${r.pos.split(":")[1]}`}:${r.state}`;
 
 test("parseAuditQuery: each parameter by a closed list or a charset, a refusal naming the parameter, never its value", () => {
-  assert.deepEqual(AUDIT_PARAMS, ["before", "who", "role", "action", "outcome", "q", "seq"]);
+  assert.deepEqual(AUDIT_PARAMS, ["before", "past", "whose", "machine", "who", "role", "action", "outcome", "q", "seq", "message"]);
   assert.deepEqual(parseAuditQuery("").query, { before: null, who: null, action: null, outcome: null, q: null, seq: null });
   assert.ok(Object.isFrozen(parseAuditQuery("").query));
   assert.deepEqual(parseAuditQuery("before=2026-10%3A12&who=ops&action=write&outcome=refused&q=pause-windows").query, { before: "2026-10:12", who: "ops", action: "write", outcome: "refused", q: "pause-windows", seq: null });
@@ -289,11 +289,11 @@ test("parseAuditQuery: each parameter by a closed list or a charset, a refusal n
     ["seq=01", /^seq must be/],
     [`seq=${"9".repeat(17)}`, /^seq must be/],
     ["seq=4&before=2026-10:3", /^seq and before do not go together/],
-    ["seq=4&who=bob", /^seq must not be combined with who, role, action, outcome or q/],
+    ["seq=4&who=bob", /^seq must not be combined with a filter/],
     ["seq=4&action=login", /^seq must not be combined/],
     ["seq=4&outcome=ok", /^seq must not be combined/],
     ["seq=4&q=x", /^seq must not be combined/],
-    [`${SECRET}=1`, /^the audit page takes only before, who, role, action, outcome, q, seq$/],
+    [`${SECRET}=1`, /^the audit page takes only before, past, whose, machine, who, role, action, outcome, q, seq, message$/],
     ["who=a&who=b", /^who is given more than once$/],
   ];
   for (const [query, why] of refused) {
@@ -722,7 +722,7 @@ test("the audit log says a row's count by its kind: one of a bulk write's rows, 
   ];
   const log = auditLogDir(rows.length, (i) => ({ actor: OPS, action: "write", target: "t", outcome: "ok", ...rows[i - 1] }));
   const p = auditPanels(await readAuditView({ read: log.read, verify: log.verify, query: parseAuditQuery("").query }));
-  const why = (seq) => new RegExp(`<tr id="seq-${seq}">.*?<span class="au-why">(.*?)</span></td></tr>`).exec(p.log)?.[1];
+  const why = (seq) => new RegExp(`<tr id="seq-${seq}">.*?<span class="au-why">(.*?)</span></td><td data-l="Kept by">`).exec(p.log)?.[1];
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(why), ["2 jobs were waiting", "ops asked (1 job was waiting)", "one of 3 in a bulk write", "it was refused (one of 2)", "count 4", "one of 2 in a bulk write"]);
 });
 
@@ -740,16 +740,16 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   const ok = auditPanels(await readAuditView({ read: log.read, verify: async () => ({ ...log.verify(), checkedAt: NOW }), query: parseAuditQuery("").query }));
   assert.ok(ok.chain.startsWith('<div class="banner tone-ok" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-chain"></use></svg></span><div><p class="banner__t">Chain verified through row 6</p>'), ok.chain);
   // The log: a flush card, a row per entry with its id, the who cell name over role, the kind under the action.
-  assert.ok(ok.log.startsWith('<div class="card card--flush"><div class="card__head"><h2>Audit log</h2><span class="card__sub">newest first; every write, sign-in and refusal</span></div><div class="tbl-wrap"><table class="tbl tbl--stack"><caption class="sr">Audit log</caption><thead><tr><th scope="col" class="num">Seq</th><th scope="col">At</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th><th scope="col">Reason</th></tr></thead>'), ok.log);
-  assert.ok(ok.log.includes(`<tr id="seq-3"><td class="num" data-l="Seq"><b>3</b></td><td class="when" data-l="At"><span class="au-at"><time datetime="${AT(3)}" data-time="exact">`), ok.log);
+  assert.ok(ok.log.startsWith('<div class="card card--flush"><div class="card__head"><h2>Audit log</h2><span class="card__sub">newest first; every write, sign-in and refusal</span><span class="end"><a class="link" href="/api/audit/export" download>Export</a></span></div><div class="tbl-wrap"><table class="tbl tbl--stack"><caption class="sr">Audit log</caption><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Kept by</th></tr></thead>'), ok.log);
+  assert.ok(ok.log.includes(`<tr id="seq-3"><td class="when" data-l="When"><span class="au-at"><time datetime="${AT(3)}" data-time="exact">`), ok.log);
   // Each cell beside the reason is bounded (a name, a write's kind, a target wrap in their own width: page-css.mjs
   // AUDIT_LAYOUT), and the reason's is never narrower than its minimum.
-  assert.ok(ok.log.includes('<span class="au-who">anonymous<small>none</small></span></td><td data-l="Action"><span class="code">login-failed</span></td><td class="wide" data-l="Target"><span class="code au-tgt">/login</span></td><td data-l="Outcome"><span class="badge tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"></use></svg>refused</span></td><td class="wide" data-l="Reason"><span class="au-why">no token matched</span></td></tr>'), ok.log);
-  assert.ok(ok.log.includes('<span class="code">write</span><span class="reason au-kind">run-rerun</span>') && ok.log.includes(">reserve $2.50</span></td>"), "a paid write's kind and reserve");
-  assert.ok(ok.log.includes('<span class="au-who">pi<small>panel</small></span>') && ok.log.includes('<td class="wide" data-l="Reason"><span class="au-why">one of 3 in a bulk write</span></td>'), "a bulk row's size, as words of its own with no reason before it");
-  assert.ok(ok.log.includes('<td class="wide" data-l="Reason"><span class="au-why">reserve $2.50</span></td>'), "a reason with no bulk size has no bracket");
-  assert.ok(ok.log.includes('<td class="wide" data-l="Target"><span class="faint">-</span></td>'), "an absent value, faint");
-  assert.equal(ok.log.split('<td class="wide" data-l="Reason"><span class="au-why">').length - 1, 6, "every row's reason, in its bounded block");
+  assert.ok(ok.log.includes('<span class="au-who">anonymous<small>none</small></span></td><td class="wide" data-l="What"><span class="wal-what"><b>Failed sign-in</b><span class="code">login-failed</span><span class="code au-tgt">/login</span><span class="badge tone-refused"><svg class="ic" aria-hidden="true"><use href="#i-refused"></use></svg>refused</span></span><span class="au-why">no token matched</span></td><td data-l="Kept by"><span class="wal-by wal-by--chain"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"></use></svg>the chain, row 3</span></td></tr>'), ok.log);
+  assert.ok(ok.log.includes('<b>Change</b><span class="code">write</span><span class="code au-kind">run-rerun</span>') && ok.log.includes(">reserve $2.50</span></td>"), "a paid write's kind and reserve");
+  assert.ok(ok.log.includes('<span class="au-who">pi<small>panel</small></span>') && ok.log.includes('</span><span class="au-why">one of 3 in a bulk write</span></td>'), "a bulk row's size, as words of its own with no reason before it");
+  assert.ok(ok.log.includes('</span><span class="au-why">reserve $2.50</span></td>'), "a reason with no bulk size has no bracket");
+  assert.ok(ok.log.includes('<b>Sign-in</b><span class="code">login</span></span></td>'), "a row with no target, no reason and a plain ok says what was done alone");
+  assert.equal(ok.log.split('<span class="au-why">').length - 1, 3, "a reason in its bounded block, only where there is one");
   // Both controls lead nowhere, and are drawn alike (quiet), so neither looks like the live one.
   assert.ok(ok.log.includes('<div class="tbl-foot">Showing 6 rows, row 6 down to row 1<span class="pager"><a class="btn btn--sm btn--ghost" aria-disabled="true">Newest</a><a class="btn btn--sm btn--ghost" aria-disabled="true">Older</a></span></div>'), ok.log);
   assert.ok(!/class="(?:[^"]* )?(?:mono|warn|note|legacy)(?: |")/.test(ok.log), "no old markup's classes");
@@ -764,10 +764,9 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   assert.ok(bad.chain.includes('<p class="banner__t">Chain verified through row 4. Line 6 of 2026-10.jsonl is damaged.</p>'), bad.chain);
   assert.ok(bad.chain.includes("Line 6 of 2026-10.jsonl and every row after it cannot be trusted. Neither can row 5, the row before it: the link between the two does not hold, so the chain cannot tell whether row 5 changed. Keep the file as it is and compare it with your last backup; <span class=\"code\"><span>pi-dispatch-console</span> <span>audit</span> <span>verify</span></span> names the same line."), bad.chain);
   assert.ok(bad.chain.includes('<div class="banner__act"><a class="btn btn--sm btn--primary" href="/settings/audit?before=2026-10%3A7#line-2026-10-6">Show the damaged line</a></div>'), bad.chain);
-  assert.ok(bad.log.includes('<tr id="line-2026-10-6" class="row--failed"><td class="num" data-l="Seq"><b>6</b></td>'), "the damaged row tinted, by its place's id");
-  assert.ok(bad.log.includes('<span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"></use></svg>damaged</span></td><td class="wide" data-l="Reason"><span class="au-why"><span class="au-dmg"><b>The chain check says:</b> prev does not match the row before it (seq 5): a row was changed, removed or moved.</span></span></td>'), bad.log);
-  assert.ok(bad.log.includes('<td class="wide" data-l="Target"><span class="muted">-</span></td>'), "an absent value on the damaged tint is muted, which holds 4.5:1 there");
-  assert.ok(bad.log.includes('<tr id="seq-5"><td class="num" data-l="Seq"><b>5</b></td>') && bad.log.includes('<span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"></use></svg>not verified</span></td><td class="wide" data-l="Reason"><span class="au-why">one of 3 in a bulk write<span class="reason">Not verified: the link to the row after it does not hold. Written as ok.</span></span></td>'), bad.log);
+  assert.ok(bad.log.includes('<tr id="line-2026-10-6" class="row--failed"><td class="when" data-l="When">'), "the damaged row tinted, by its place's id");
+  assert.ok(bad.log.includes('<span class="badge tone-failed"><svg class="ic" aria-hidden="true"><use href="#i-failed"></use></svg>damaged</span></span><span class="au-why"><span class="au-dmg"><b>The chain check says:</b> prev does not match the row before it (seq 5): a row was changed, removed or moved.</span></span></td>'), bad.log);
+  assert.ok(bad.log.includes('<tr id="seq-5"><td class="when" data-l="When">') && bad.log.includes('<span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"></use></svg>not verified</span></span><span class="au-why">one of 3 in a bulk write<span class="reason">Not verified: the link to the row after it does not hold. Written as ok.</span></span></td>'), bad.log);
   assert.ok(bad.about.includes('<dt>Damaged</dt><dd><b class="tinted tone-failed">line 6 of 2026-10.jsonl</b></dd>') && bad.about.includes("<dt>Verified</dt><dd>rows 1 to 4</dd>"), bad.about);
   assert.ok(bad.about.includes("<dt>Not verified</dt><dd>row 5 (its link to the damaged row does not hold) and any row after the damaged one (none on this page)</dd>"), bad.about);
   // A junk line: its place in the target column, its sentence beside it, and the banner names the line.
@@ -775,13 +774,13 @@ test("the audit panels: the chain banner, the filters, the log by state, the sid
   junk.write([...junk.lines(), "this line is not an audit row"]);
   const j = auditPanels(await readAuditView({ read: junk.read, verify: junk.verify, query: parseAuditQuery("").query }));
   assert.ok(j.chain.includes("<p class=\"banner__t\">Chain verified through row 1. Line 3 of 2026-10.jsonl is damaged.</p>") && j.chain.includes(">Show the damaged line</a>"), j.chain);
-  assert.ok(j.log.includes('<tr id="line-2026-10-3" class="row--failed"><td class="num" data-l="Seq"><span class="muted">-</span></td>') && j.log.includes('<span class="code au-tgt">2026-10.jsonl:3</span>') && j.log.includes('<span class="au-why"><span class="au-dmg"><b>Not an audit row: line 3 of 2026-10.jsonl.</b> Changed, or written by something else.</span></span>'), j.log);
+  assert.ok(j.log.includes('<tr id="line-2026-10-3" class="row--failed"><td data-l="When"><span class="muted">-</span></td>') && j.log.includes('<span class="code au-tgt">2026-10.jsonl:3</span>') && j.log.includes('<span class="au-why"><span class="au-dmg"><b>Not an audit row: line 3 of 2026-10.jsonl.</b> Changed, or written by something else.</span></span>'), j.log);
   // Not verified, and unchecked: the state in the badge, the outcome as written under the reason.
   const nv = auditLogDir(3);
   const n3 = nv.lines();
   nv.write([n3[0], "junk", n3[1], n3[2]]);
   const after = auditPanels(await readAuditView({ read: nv.read, verify: nv.verify, query: parseAuditQuery("").query }));
-  assert.ok(after.log.includes('<span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"></use></svg>not verified</span></td><td class="wide" data-l="Reason"><span class="au-why"><span class="reason">Not verified: it follows the damaged row. Written as ok.</span></span></td>'), after.log);
+  assert.ok(after.log.includes('<span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"></use></svg>not verified</span></span><span class="au-why"><span class="reason">Not verified: it follows the damaged row. Written as ok.</span></span></td>'), after.log);
   const fresh = auditPanels(await readAuditView({ read: log.read, verify: null, query: parseAuditQuery("").query }));
   assert.ok(fresh.chain.includes("The chain could not be checked") && fresh.log.includes(">unchecked</span>") && fresh.log.includes("Not checked: the chain could not be checked. Written as ok."));
   assert.ok(fresh.about.includes("<dt>Verified</dt><dd>not checked</dd>"));
@@ -1263,16 +1262,15 @@ const FOLD = () => ({
 });
 const PAYLOAD = () => ({ graph: buildGraphModel(GRAPH_INPUTS()), fold: FOLD(), window: "30d", costsUnreachable: null, costByTrigger: { "trigger:0": { cost: usd(1.5), runs: 2 } } });
 
-test("Spend opens on 30d, draws no map, and Breakdown selects a rule on the map by its stable index", async () => {
+test("Spend opens on 7d, draws no map, and Breakdown links an automation by its stable index", async () => {
   const q = parsePageQuery("insights", "").query;
-  assert.equal(q.range, "30d");
+  assert.equal(q.range, "7d");
   const page = String((await renderPage("insights", ctxOf("viewer", { insights: PAYLOAD(), pricedModels: [] }, q))).html);
-  assert.match(page, /Spend window: last 30d/);
-  assert.match(page, /92-day scan cap/);
   assert.doesNotMatch(page, /id="graph-nodes"|data-node=/, "Spend does not load or draw a topology");
   // Issue #1359: the map is Automations > Map now, its runs and its money of one window (`automation-map.test.mjs`).
-  const breakdown = String((await renderPage("insights-breakdown", ctxOf("viewer", { insights: PAYLOAD() }, q))).html);
-  assert.match(breakdown, /href="\/automation\/map\?select=0"/, "a trigger row links by its stable triggers-file index");
+  const row = { key: "0", index: 0, label: "nightly", runs: 2, planRuns: 0, paidMicros: 1_500_000, paidUnpriced: 0, planListMicros: 0, planListUnknown: 0 };
+  const breakdown = String((await renderPage("insights-breakdown", ctxOf("viewer", { insights: { ...PAYLOAD(), paid: { window: row, trigger: [row], repository: [], model: [], flow: [], project: [], plan: [] } } }, q))).html);
+  assert.match(breakdown, /href="\/automation\/triggers\/1"/, "an automation's row links by its stable triggers-file index");
   assert.doesNotMatch(breakdown, /data-node=/);
 });
 
@@ -1299,9 +1297,9 @@ test("full local paths are an operator's opt-in (?paths=full); a viewer always g
     assert.ok(!out.includes(SECRET_FOLDER), `${role} ${q.paths}: no full path`);
     assert.ok(out.includes("secret-site"), `${role} ${q.paths}: the folder's name`);
   }
-  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/spend\?range=30d&amp;paths=full">Show full local paths<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=30d">Show folder names only<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=7d&amp;paths=full">last 7d<\/a>/, "a range link keeps an operator's full paths");
+  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/spend\?range=7d&amp;paths=full">Show full local paths<\/a>/);
+  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=7d">Show folder names only<\/a>/);
+  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=30d&amp;paths=full">last 30d<\/a>/, "a range link keeps an operator's full paths");
   assert.match(String(insightsRange({ query: full, role: "viewer" })), /Full local paths are shown to operators only/);
   assert.doesNotMatch(String(insightsRange({ query: plain, role: "viewer" })), /paths/i, "a viewer is offered no toggle");
   // The read: only an operator's request asks the assembly for full paths, so a viewer's page data never holds them.
@@ -1310,7 +1308,7 @@ test("full local paths are an operator's opt-in (?paths=full); a viewer always g
     const asked = [];
     // The load's deadline rides beside the boundaries (issue #1073): a function, held apart from them here.
     await loadPageData("insights", full, { insights: async (w, { within, ...o }) => (assert.equal(typeof within, "function"), asked.push([w, o]), {}), now: NOW }, { role });
-    assert.deepEqual(asked, [["30d", { fullPaths: want, project: null, role: role ?? "viewer", view: "spend" }]], String(role));
+    assert.deepEqual(asked, [["7d", { fullPaths: want, project: null, role: role ?? "viewer", view: "spend" }]], String(role));
   }
   const asked = [];
   await loadPageData("insights", plain, { insights: async (w, { within, ...o }) => (asked.push(o), {}), now: NOW }, { role: "operator" });
@@ -1335,7 +1333,7 @@ test("the what-if panel: a GET form for every role with the priced ids and the w
   assert.match(seeded, /unmeasured \(OQ-002\)/);
   const unknown = view({ model: "acme/nope", flow: "tidy", unknown: true, near: ["acme/nope-2", "other/nope"] }, { whatif: "acme/nope", flow: "tidy" });
   assert.match(unknown, /Unknown model: <span class="mono">acme\/nope<\/span>/);
-  assert.match(unknown, /<a class="mono" href="\/spend\?range=30d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
+  assert.match(unknown, /<a class="mono" href="\/spend\?range=7d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
   assert.match(view({ model: "acme/nope", flow: "tidy", unknown: true, near: [] }, {}), /No priced id resembles it/);
   const down = view({ model: "acme/m-1", flow: "tidy", unreachable: "logs dir unreadable (EACCES)" }, {});
   assert.match(down, /The run records could not be read/);
@@ -1353,7 +1351,7 @@ test("loadPageData asks the what-if reader only for a whatif query, and a reader
   const none = await loadPageData("insights", parsePageQuery("insights", "").query, deps);
   assert.deepEqual([asked, none.whatIf, none.pricedModels], [[], undefined, ["a/b"]]);
   const one = await loadPageData("insights", parsePageQuery("insights", "whatif=a%2Fb&flow=tidy").query, deps);
-  assert.deepEqual(asked, [{ model: "a/b", flow: "tidy", range: "30d", project: null, runs: "24h" }]);
+  assert.deepEqual(asked, [{ model: "a/b", flow: "tidy", range: "7d", project: null, runs: "24h" }]);
   assert.equal(one.whatIf.result.class, "seeded");
   const broken = await loadPageData("insights", parsePageQuery("insights", "whatif=a%2Fb&flow=tidy").query, { ...deps, whatIf: async () => { throw new Error("x"); }, pricedModels: () => { throw new Error("y"); } });
   assert.deepEqual(broken.whatIf, { model: "a/b", flow: "tidy", unreachable: "the what-if estimate failed" });
@@ -1899,7 +1897,7 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   // The run page's Resources: the size in cores.
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", size: { memMiB: 4096, cpuCenti: 250, source: "trigger" } };
   const run = (await pagePanels("run", ctxOf("operator", { run: { record, source: "local" } }, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /<dt>Size given<\/dt><dd><span>4,096 MiB, 2\.5 cores \(trigger\)<\/span><\/dd>/);
+  assert.match(run, /<dt>Size given<\/dt><dd><span>4,096 MiB, 2\.5 cores \(set on its automation\)<\/span><\/dd>/);
 });
 
 test("failed jobs: each id links to its run, with its record's reason and short sentence inline, and BullMQ's text stays the operator's (#710)", async () => {
@@ -2004,7 +2002,7 @@ test("the audit panels: a write whose outcome was never written reads outcome un
   const p = auditPanels(view);
   const row = (seq) => new RegExp(`<tr id="seq-${seq}">.*?</tr>`).exec(p.log)?.[0] ?? "";
   assert.ok(row(5).includes(">outcome unknown</span>") && row(5).includes(AUDIT_OUTCOME_UNKNOWN_TEXT), row(5));
-  assert.ok(row(2).includes(">ok</span>") && !row(2).includes("outcome unknown"), "before the cutover, as before");
+  assert.ok(row(2).includes("the chain, row 2") && !row(2).includes("badge"), "before the cutover, a plain ok");
   assert.ok(row(7).includes(">failed</span>"), row(7));
   // A receipt appended since the cached check clears its intent on the page that read it.
   appendLinked(log, [{ ...w("operator", "a00000000005"), action: "write-applied" }]);

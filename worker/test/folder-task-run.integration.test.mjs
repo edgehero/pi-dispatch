@@ -15,7 +15,7 @@ import { localShort } from "../src/local-item.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { makePrepareWorkspace } from "../src/prepare.mjs";
 import { enqueueFolderTaskJob, makeQueue } from "../src/queue.mjs";
-import { folderSite, git, put, until } from "./helpers/folder-site.mjs";
+import { folderSite, git, put, until, MASK } from "./helpers/folder-site.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1358, a task with no forge from the press to the folder: taken by the host that has it, run on a copy, seen, applied, over a
@@ -48,7 +48,7 @@ async function world(t) {
 	w.tasks = makeFolderTasks({ redis, now: () => w.at, key });
 	w.runtime = makeFolderTaskRuntime({ tasks: w.tasks, changesDir: site.store, host: "mini1", redact: (text) => text.replaceAll("sk-secret", "[redacted]"), now: () => w.at, log });
 	w.held = new Set();
-	w.applyOf = () => makeFolderApply({ tasks: w.tasks, changesDir: site.store, host: "mini1", now: () => Date.now(), log, refuses: (task) => makeRefusesFolder({ projects: () => w.projects, roots: w.roots })(task), hold: (folder) => (w.held.has(folder) ? null : { release: () => {} }) });
+	w.applyOf = () => makeFolderApply({ umask: MASK, tasks: w.tasks, changesDir: site.store, host: "mini1", now: () => Date.now(), log, refuses: (task) => makeRefusesFolder({ projects: () => w.projects, roots: w.roots })(task), hold: (folder) => (w.held.has(folder) ? null : { release: () => {} }) });
 	w.apply = w.applyOf();
 	w.key = key;
 	/** The same machine with its worker started again: nothing of what it had in mind. */
@@ -262,6 +262,26 @@ test("a change is written only where this host's own projects file still has the
 	assert.deepEqual([(await w.tasks.read(item)).change.undone.why, existsSync(join(w.site.folder, "authorized_keys"))], ["run-roots", false]);
 });
 
+test("two Applies at one moment on one worker's process: neither reads the process's file mask, and nothing new is open to everyone (issue #1611)", { skip }, async (t) => {
+	const worlds = [await world(t), await world(t)];
+	const deep = (at) => { for (let i = 0; i < 25; i++) put(at, `new/folder-${i}/page.html`, `${i}\n`); put(at, "index.html", "<h1>Pi</h1>\n"); };
+	const items = [];
+	for (const w of worlds) {
+		items.push(await w.ask());
+		await w.run(items.at(-1), deep);
+		await w.confirm(items.at(-1));
+	}
+	const real = process.umask;
+	let read = 0;
+	t.after(() => { process.umask = real; });
+	process.umask = (...args) => { if (args.length === 0) read += 1; return real.apply(process, args); };
+	const loose = () => worlds.flatMap((w) => readdirSync(w.site.folder, { recursive: true }).filter((path) => !String(path).startsWith(".git")).filter((path) => (statSync(join(w.site.folder, path)).mode & 0o777 & MASK) !== 0));
+	await Promise.all(worlds.map(async (w, i) => w.apply.settle(await w.tasks.read(items[i]))));
+	for (const [i, w] of worlds.entries()) assert.equal((await w.tasks.read(items[i])).change.state, "applied", String(i));
+	assert.deepEqual([read, loose()], [0, []]);
+	assert.equal(existsSync(join(worlds[0].site.folder, "new/folder-24/page.html")), true);
+});
+
 test("a host that stopped in an Apply finishes what it began, once, whatever its task's record says: put back where it was halfway, done where it was whole", { skip }, async (t) => {
 	const w = await world(t);
 	/** The task at the moment its host went away: `half` with the second file in, `whole` with all of them in and nobody told. */
@@ -274,7 +294,7 @@ test("a host that stopped in an Apply finishes what it began, once, whatever its
 		const fs = { ...realFsp, link: async (from, to) => { if ((links += 1) === 2 && state === "half") await new Promise(() => {}); return realFsp.link(from, to); } };
 		let gone;
 		const left = new Promise((resolve) => { gone = resolve; });
-		const dying = makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini1", write: async (args) => { const got = applyChange({ ...args, fs }); if (state === "whole") { await got; gone(); } await new Promise(() => {}); } });
+		const dying = makeFolderApply({ umask: MASK, tasks: w.tasks, changesDir: w.site.store, host: "mini1", write: async (args) => { const got = applyChange({ ...args, fs }); if (state === "whole") { await got; gone(); } await new Promise(() => {}); } });
 		void dying.settle(await w.tasks.read(item));
 		if (state === "whole") await left;
 		else await until(() => links >= 2);
@@ -284,7 +304,7 @@ test("a host that stopped in an Apply finishes what it began, once, whatever its
 	const half = await stopped("half", 1);
 	// A minute after it was written, by the disk's own time for it.
 	const written = statSync(join(w.site.store, ".apply", localShort(half.item), "journal.json")).mtimeMs;
-	const mini2 = makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini2", now: () => written + 60_000 });
+	const mini2 = makeFolderApply({ umask: MASK, tasks: w.tasks, changesDir: w.site.store, host: "mini2", now: () => written + 60_000 });
 	await mini2.resume(await w.tasks.rows());
 	assert.equal((await w.tasks.read(half.item)).change.state, "applying", "a machine of another name that has the same store leaves it alone");
 	await w.restarted().tick();
@@ -326,7 +346,7 @@ test("nothing but its seven days takes what an Apply kept: not a Drop, whether t
 	const item = await asked((at) => { put(at, "a.txt", "pi\n"); put(at, "b.txt", "pi\n"); });
 	let whole;
 	const left = new Promise((resolve) => { whole = resolve; });
-	const dying = makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini1", write: async (args) => { await applyChange(args); whole(); await new Promise(() => {}); } });
+	const dying = makeFolderApply({ umask: MASK, tasks: w.tasks, changesDir: w.site.store, host: "mini1", write: async (args) => { await applyChange(args); whole(); await new Promise(() => {}); } });
 	void dying.settle(await w.tasks.read(item));
 	await left;
 	w.at += FOLDER_WRITING_MS + 1;
@@ -351,7 +371,7 @@ test("nothing but its seven days takes what an Apply kept: not a Drop, whether t
 	const c = mine("c.txt", "c, mine\n");
 	const saved = await asked((at) => { put(at, "c.txt", "pi\n"); put(at, "d.txt", "pi\n"); });
 	const fs = { ...realFsp, link: async (from, to) => { if (String(to).endsWith("/d.txt") && String(from).endsWith(".new")) { put(w.site.folder, "c.txt", "c, saved just now\n"); throw Object.assign(new Error("no room"), { code: "ENOSPC" }); } return realFsp.link(from, to); } };
-	const full = makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini1", write: (args) => applyChange({ ...args, fs }) });
+	const full = makeFolderApply({ umask: MASK, tasks: w.tasks, changesDir: w.site.store, host: "mini1", write: (args) => applyChange({ ...args, fs }) });
 	await full.settle(await w.tasks.read(saved));
 	task = await w.tasks.read(saved);
 	assert.deepEqual([c(), task.change.state, task.left.map((l) => l.paths), task.copies], ["c, saved just now\n", "waiting", [["c.txt"]], undefined]);
@@ -360,7 +380,7 @@ test("nothing but its seven days takes what an Apply kept: not a Drop, whether t
 	const never = { ...realFsp, link: async (from, to) => { if (String(to).endsWith("/d.txt")) throw Object.assign(new Error("no room"), { code: "ENOSPC" }); return realFsp.link(from, to); } };
 	const size = c().length;
 	for (const [much, says] of [[size, undefined], [size - 1, [size, 1]]]) {
-		await makeFolderApply({ tasks: w.tasks, changesDir: w.site.store, host: "mini1", much, write: (args) => applyChange({ ...args, fs: never }) }).settle(await w.tasks.read(other));
+		await makeFolderApply({ umask: MASK, tasks: w.tasks, changesDir: w.site.store, host: "mini1", much, write: (args) => applyChange({ ...args, fs: never }) }).settle(await w.tasks.read(other));
 		const got = await w.tasks.read(other);
 		const copies = got.copies?.map((x) => [x.bytes, x.files]);
 		assert.deepEqual([c(), got.change.undone.why, copies], ["c, saved just now\n", "write-failed", says && [says]], String(much));
@@ -403,7 +423,7 @@ test("what is kept is there for exactly as long as its page says: after a machin
 		await w.run(item, (at) => { put(at, "a.txt", "pi\n"); put(at, "b.txt", "pi\n"); });
 		await w.confirm(item);
 		const store = join(w.site.store, ".kept", item.replace("local:", "").replace("#", "-"));
-		const applyOf = (over = {}) => makeFolderApply({ tasks: tasks?.(w) ?? w.tasks, changesDir: w.site.store, host: "mini1", now: host, ...over });
+		const applyOf = (over = {}) => makeFolderApply({ umask: MASK, tasks: tasks?.(w) ?? w.tasks, changesDir: w.site.store, host: "mini1", now: host, ...over });
 		w.look = async (after = 0) => { w.at += after; const apply = applyOf(); await w.takerOf({ settleApply: apply.settle, resumeApply: apply.resume, now: host }).tick(); };
 		w.sets = () => (existsSync(store) ? readdirSync(store) : []);
 		w.raw = () => w.redis.hget(w.key, item);
@@ -463,7 +483,7 @@ test("what is kept is there for exactly as long as its page says: after a machin
 	// The record cannot be written at the first look, which sweeps as well: nothing goes, and the next look tells it.
 	let down = true;
 	const failing = await of({ tasks: (w) => ({ ...w.tasks, ...Object.fromEntries(["read", "step"].map((name) => [name, async (...args) => { if (down) throw Object.assign(new Error("no answer"), { code: "ETIMEDOUT" }); return w.tasks[name](...args); }])) }) });
-	const dying = makeFolderApply({ tasks: failing.tasks, changesDir: failing.site.store, host: "mini1", now: () => failing.at, write: async (args) => { await applyChange(args); await new Promise(() => {}); } });
+	const dying = makeFolderApply({ umask: MASK, tasks: failing.tasks, changesDir: failing.site.store, host: "mini1", now: () => failing.at, write: async (args) => { await applyChange(args); await new Promise(() => {}); } });
 	void dying.settle(await failing.tasks.read(failing.item));
 	await until(() => failing.sets().length === 1 && existsSync(join(failing.site.store, ".apply", `${failing.item.replace("local:", "").replace("#", "-")}`, "journal.json")) && JSON.parse(readFileSync(join(failing.site.store, ".apply", `${failing.item.replace("local:", "").replace("#", "-")}`, "journal.json"), "utf8")).state === "written", "the whole of it written");
 	await failing.look(9 * DAY);

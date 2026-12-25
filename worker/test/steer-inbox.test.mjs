@@ -23,7 +23,9 @@ import {
 	messageState,
 	normalizeSteerEntry,
 	operatorMessageId,
+	keepInbox,
 	preseedInbox,
+	STEER_KEEP_TTL_MS,
 	pushSteer,
 	readFallbacks,
 	readInbox,
@@ -197,7 +199,7 @@ const valkeyUrl = process.env.VALKEY_TEST_URL;
 if (!valkeyUrl && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("steer-inbox tests REQUIRE VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
 const live = valkeyUrl ? false : "VALKEY_TEST_URL not set; the scripts need a real Valkey";
 
-// Database 1: no other test file selects it. Not 7: `launch/render-images.mjs` (run by admin/test/render-images.test.mjs)
+// Database 1, which lost-connection.integration uses at the same time: only this file's keys go. Not 7: `launch/render-images.mjs` (run by admin/test/render-images.test.mjs)
 // needs database 7 empty, and a run that left keys there failed that test in CI.
 const clients = [];
 let flushed = false;
@@ -210,7 +212,8 @@ async function client() {
 	clients.push(r);
 	if (!flushed) {
 		flushed = true;
-		await r.flushdb();
+		const own = [...await r.keys("run:inbox:*"), ...await r.keys("run:steer:*")];
+		if (own.length > 0) await r.del(...own);
 	}
 	return r;
 }
@@ -240,6 +243,22 @@ test("push: ok once, dup on the same id, gone without the open key, closed after
 	assert.equal(await pushSteer({ redis, runId, entry: opEntry(), now: clock }), "closed");
 	assert.equal(await pushSteer({ redis, runId, entry: e, now: clock }), "dup", "a redelivery of a held message is still that message after close");
 	assert.equal(await isOpen({ redis, runId }), false);
+});
+
+test("the inbox of a run that goes on later is kept three days, and a message pushed meanwhile never shortens that (#1603)", { skip: live }, async () => {
+	const redis = await client();
+	const runId = runIdFor("keep");
+	await registerLive({ redis, runId, host: "h1", now: clock });
+	assert.equal(await pushSteer({ redis, runId, entry: opEntry(), now: clock }), "ok");
+	assert.deepEqual(await keepInbox({ redis, runId }), { ok: true });
+	assert.equal(await pushSteer({ redis, runId, entry: opEntry({ text: "one more" }), now: clock }), "ok");
+	const { list, state } = inboxKeys(runId);
+	for (const key of [list, state]) {
+		const ttl = await redis.pttl(key);
+		assert.ok(ttl > STEER_KEEP_TTL_MS - 5_000 && ttl <= STEER_KEEP_TTL_MS, `${key} ${ttl}`);
+	}
+	assert.deepEqual(await keepInbox({ redis, runId: "" }), await keepInbox({ redis }), "no run id is refused");
+	assert.deepEqual(await keepInbox({ redis: { multi: () => { throw Object.assign(new Error("x"), { code: "ECONNREFUSED" }); } }, runId }), { error: "ECONNREFUSED" });
 });
 
 test("push: full at 16 messages, and full at 64 KiB of text, withdrawn messages still counted", { skip: live }, async () => {
@@ -457,6 +476,48 @@ test("listInboxPublic reads metadata only (part 3, F3): the push's and the pre-s
 	await preseedInbox({ redis, runId: pre, entries: [c, d], now: clock });
 	assert.deepEqual([await redis.hget(inboxKeys(pre).state, `m:${c.id}`), await redis.hget(inboxKeys(pre).state, `m:${d.id}`)], [`1 steer forge ${T0} 12`, `2 followUp forge ${T0} 12`]);
 	assert.deepEqual((await listInboxPublic({ redis, runId: pre })).entries.map((e) => e.id), [c.id, d.id]);
+});
+
+test("who sent a message and when pi read it are fields of their own (#1603): a caller asks for the names, an earlier release reads past both, and no name is ever a state", { skip: live }, async () => {
+	const redis = await client();
+	const runId = runIdFor("facts");
+	await registerLive({ redis, runId, host: "h", now: clock });
+	// A person may be called `queued`, and the close of an earlier release turns every field that reads so into `late`.
+	const a = opEntry({ source: "console", author: { kind: "operator", by: "queued" } });
+	const b = opEntry({ source: "forge", author: { kind: "forge", id: 42, association: "MEMBER" } });
+	for (const entry of [a, b]) await pushSteer({ redis, runId, entry, now: clock });
+	const k = inboxKeys(runId);
+	assert.deepEqual([await redis.hget(k.state, `a:${a.id}`), await redis.hget(k.state, `a:${b.id}`)], ["operator queued", "forge 42 MEMBER"]);
+	assert.match(await redis.hget(k.state, `m:${a.id}`), /^[0-9]{1,6} [A-Za-z]{1,16} [a-z]{1,16} [0-9]{1,16} [0-9]{1,9}$/, "the field an earlier release's reader holds to this shape is as it was");
+	const mark = (id, from, to, readAt) => markState({ redis, runId, id, from, to, ...(readAt === undefined ? {} : { readAt }) });
+	assert.equal((await mark(a.id, ["queued"], "delivered", T0 + 90)).ok, true);
+	assert.deepEqual((await listInboxPublic({ redis, runId })).entries.map((e) => [e.state, e.readAt, "author" in e]), [["delivered", T0 + 90, false], ["queued", undefined, false]], "no name unless it is asked for");
+	assert.deepEqual((await listInboxPublic({ redis, runId, authors: true })).entries.map((e) => e.author), [a.author, b.author]);
+	// A second word for the same delivery finds it delivered and keeps the first time.
+	assert.equal((await mark(a.id, ["queued", "written"], "delivered", T0 + 500)).ok, false);
+	assert.equal(await redis.hget(k.state, `r:${a.id}`), String(T0 + 90));
+	// Handed over again: the time goes with the state, and a delivery nobody saw has none.
+	await mark(a.id, ["delivered"], "written");
+	assert.equal(await redis.hexists(k.state, `r:${a.id}`), 0);
+	await mark(a.id, ["written"], "delivered");
+	assert.equal("readAt" in (await listInboxPublic({ redis, runId })).entries[0], false);
+	await mark(a.id, ["delivered"], "written");
+	await mark(a.id, ["written"], "delivered", T0 + 700);
+	const closed = await closeInbox({ redis, runId });
+	assert.deepEqual([closed.state, closed.readAt], [{ [a.id]: "delivered", [b.id]: "late" }, { [a.id]: T0 + 700 }]);
+	assert.deepEqual((await listInboxPublic({ redis, runId, authors: true })).entries.map((e) => e.author), [a.author, b.author], "the close left the names alone");
+	// A worker of an earlier release wrote neither: nothing is guessed.
+	await redis.hdel(k.state, `a:${a.id}`, `r:${a.id}`);
+	const [older] = (await listInboxPublic({ redis, runId, authors: true })).entries;
+	assert.deepEqual(["author" in older, "readAt" in older], [false, false]);
+	await redis.hset(k.state, `a:${a.id}`, "operator Not A Name", `r:${a.id}`, "soon");
+	const [broken] = (await listInboxPublic({ redis, runId, authors: true })).entries;
+	assert.deepEqual(["author" in broken, "readAt" in broken], [false, false], "a value outside its charset is no value");
+	// The late branch's carry keeps who wrote it too.
+	const pre = runIdFor("facts-pre");
+	const c = carried(), d = carried({ author: { kind: "forge", id: 7, association: "OWNER" } });
+	await preseedInbox({ redis, runId: pre, entries: [c, d], now: clock });
+	assert.deepEqual((await listInboxPublic({ redis, runId: pre, authors: true })).entries.map((e) => [e.id, e.author.id]), [[c.id, 42], [d.id, 7]]);
 });
 
 test("the fallback store keeps one job per message id with the inbox's hour", { skip: live }, async () => {

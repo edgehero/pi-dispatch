@@ -597,6 +597,9 @@ leaves the cap ([what the cap counts](#what-the-cap-counts)), and such a call's 
 it as notional with no declaration ([how to read the numbers](#how-to-read-the-numbers)). Declare such a plan only to
 set its price for the plan cards: a declared plan covering it still reads `plan:<id>`.
 
+You can add, change and remove a plan on Spend, Breakdown, **Plans**: its price, its limits, the model to compare it with, and
+whether you only consider it. A plan you only consider changes nothing in what counts as paid.
+
 ### Where to look
 
 - **The panel** (`/dispatch`) shows a DOLLAR WINDOWS section when any window is set: one row per window, the
@@ -650,16 +653,40 @@ whole number is skipped. For one window the warning reads like this:
 
 and its fix:
 
-> put back at least this host's share for the rest of the window: `valkey-cli INCRBY budget:usd:2026-11-03 3600000`
+> press Put it back on the console's Spend page, which adds up every host's runs, or put back at least this host's
+> share for the rest of the window: `valkey-cli INCRBY budget:usd:2026-11-03 3600000`
 > then `valkey-cli EXPIRE budget:usd:2026-11-03 172800` (on a fleet, run doctor on every host first, then `INCRBY` the
 > sum, in micro-dollars, of what each says its records settled, less what the counter holds now), or lower the cap by
 > what was already spent, or run `pi-dispatch pause` and resume once the window ends
 > (today's at 2026-11-04 00:00 UTC). A counter lowered on purpose is named here until its window ends (docs/costs.md,
 > "When a counter resets")
 
-So there are three ways out for the rest of the window:
+So there are four ways out for the rest of the window:
 
-- **Put the spend back.** `INCRBY` by the shortfall in micro-dollars, then `EXPIRE` with the window's own lifetime in
+- **Raise the counter from the console.** Spend's Caps panel names the counter and offers **Put it back**, to an
+  operator. Every machine's worker adds up its own runs in that window and what its running and waiting jobs have in
+  it; the preview names each with its amount, and the Confirm raises the counter to the sum. It never lowers one.
+  - It refuses, and says why, while a machine is missing: one that is off, that does not answer, that runs an earlier
+    release, or that could not read some of its runs (records removed sooner than the window began, by
+    `PI_LOG_RETENTION_DAYS`, among them). Start or upgrade that machine and press it again.
+  - A machine that was renamed or retired in the window has runs only its old name answers for, so the button refuses
+    until the window ends. Use one of the ways below.
+  - A run that ends or a job that starts before the counter is written changes the sum, so nothing is written and you
+    look again. That holds for the moment of the write itself: a run that settles just then, Valkey losing its keys
+    again and a second console doing the same each end in no write.
+  - **A deployment that always has an always-on automation with a day hold (`dayHoldUsd`) can never use this button**,
+    also while it is paused: it pays from the same counters and writes no run record, so nothing says how much of
+    them is its. Spend then offers no button and says which automation it is. Use one of the ways below. After its
+    entry is gone the button still refuses in the windows it held money in.
+  - The sum is the least that was spent. It has no run of a machine that nothing names any more (a flush takes the
+    list of machines and the shared history too, so start every machine first) and nothing an always-on automation spent. A job that
+    ran again counts with every try, and so does one whose worker stopped in the middle or that waits for an answer.
+  - After an upgrade from a release before this one, it refuses in the windows that already had runs: those did not write down each
+    try, so a crashed or retried one would be missed. The day's works the next day, the week's from Monday, the month's from the
+    first. Until then use one of the ways below.
+  - It also refuses for the rest of the day, week and month in which a worker was cut off at the very moment it took or settled money, or could not write down what a job took (a full disk). The next day, week or month is not held up by it.
+
+- **Put the spend back by hand.** `INCRBY` by the shortfall in micro-dollars, then `EXPIRE` with the window's own lifetime in
   seconds (172800 for a day, 777600 for a week, 3456000 for a month), both printed with their values. The `EXPIRE` has
   no `NX`, so it works on an older Valkey too. Run them with `valkey-cli` and the deployment's password. That restores
   at least this host's share. On a fleet each host's doctor sees only its own records, so run doctor on every host

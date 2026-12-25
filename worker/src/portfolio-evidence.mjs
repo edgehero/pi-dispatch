@@ -1,7 +1,7 @@
 /**
  * What a portfolio snapshot says of each project's roadmap and of the items it finished (issue #1318,
- * `INT-CONTAINER-JOB-INPUTS`, the portfolio snapshot): the two blocks a project row carries, `roadmap` and `itemCost`, their
- * fixed shapes, the words a null one gives for itself, and the copy of them the console's Budget split draws
+ * `INT-CONTAINER-JOB-INPUTS`, the portfolio snapshot): the three blocks a project row carries, `roadmap`, `itemCost` and
+ * `outcomes30d` (what its runs delivered, issue #1308), their fixed shapes, the words a null one gives for itself, and the copy of them the console's Budget split draws
  * (`alloc:snapshot`). A LEAF of shapes only: the snapshot builder (portfolio-snapshot.mjs) counts, the console reads, and
  * neither may drag the other's graph in.
  *
@@ -9,9 +9,9 @@
  * text: a block counts items, it never names one. Every value is rebuilt here from named fields, so a stored copy that
  * holds anything else (a newer release's field, a hand edit) shows nothing of it.
  *
- * WHY A NULL BLOCK SAYS WHY, beside it (`roadmapWhy`, `itemCostWhy`): a manager that reads a null as zero would read a
+ * WHY A NULL BLOCK SAYS WHY, beside it (`roadmapWhy`, `itemCostWhy`, `outcomes30dWhy`): a manager that reads a null as zero would read a
  * project with no roadmap as one with nothing left to do, and one with four finished items as one whose items cost
- * nothing. The word is one of a closed list, as `lastAttempt.reason` is a token, and the key is present only beside a null.
+ * nothing, and one whose outcomes nobody could read as one that merged nothing. The word is one of a closed list, as `lastAttempt.reason` is a token, and the key is present only beside a null.
  */
 import { ROADMAP_DONE_DAYS } from "./roadmap-items.mjs";
 
@@ -45,6 +45,16 @@ export const ROADMAP_NULL_WHYS = Object.freeze(["off", "none", "unread", "not-a-
  * (as the roadmap's).
  */
 export const ITEM_COST_NULL_WHYS = Object.freeze(["too-few-items", "unread", "not-a-project", "oversize"]);
+/** The outcome block's numbers, in the order the snapshot writes them before `complete` (issue #1318, outcomes.mjs `outcomes30dOf`). */
+export const OUTCOMES_30D_FIELDS = Object.freeze(["pullRequests", "merged", "closedUnmerged", "open", "firstPass", "reverted", "noChange", "mergedNoTouch", "costPerMergedMicros"]);
+/** How far back `outcomes30d` counts. */
+export const OUTCOMES_30D_DAYS = 30;
+/**
+ * Why a project's `outcomes30d` is null: `off` (this deployment's workers follow no run's work, `PI_OUTCOMES=0`),
+ * `not-started` (no worker has followed a run yet), `unread` (the outcome store did not answer), `not-a-project`
+ * (`_other`), `oversize` (as the roadmap's).
+ */
+export const OUTCOMES_30D_NULL_WHYS = Object.freeze(["off", "not-started", "unread", "not-a-project", "oversize"]);
 /** The roadmap modes a block names: `ROADMAP_MODES` but `off`, which is a null block (roadmap-plan.mjs). */
 export const ROADMAP_BLOCK_MODES = Object.freeze(["advise", "keep", "drive"]);
 
@@ -84,11 +94,27 @@ export function itemCostBlockOf(raw) {
 	return out;
 }
 
+/** An `outcomes30d` block rebuilt from its named fields, or null for anything that is not one. Only the cost of a merged pull request may be null: none has a known cost. */
+export function outcomes30dBlockOf(raw) {
+	if (!plain(raw) || typeof raw.complete !== "boolean") return null;
+	const out = {};
+	for (const field of OUTCOMES_30D_FIELDS) {
+		const n = count(raw[field]);
+		if (n === null && !(field === "costPerMergedMicros" && raw[field] === null)) return null;
+		out[field] = n;
+	}
+	out.complete = raw.complete;
+	return out;
+}
+
 /**
- * One project's two blocks as the snapshot writes them: `{ roadmap, itemCost }`, each null with its why beside it
- * (`roadmapWhy`, `itemCostWhy`) and the why absent beside a block. A block that does not rebuild is null and `unread`.
+ * One project's three blocks as the snapshot writes them: `{ roadmap, itemCost, outcomes30d }`, each null with its why
+ * beside it (`roadmapWhy`, `itemCostWhy`, `outcomes30dWhy`) and the why absent beside a block. A block that does not
+ * rebuild is null and `unread`. A row with no `outcomes30d` key at all, which a worker from before it wrote, stays without
+ * one: a reader can tell a worker that has no such block from one whose read failed.
  */
-export function evidenceOf({ roadmap = null, roadmapWhy = null, itemCost = null, itemCostWhy = null } = {}) {
+export function evidenceOf({ roadmap = null, roadmapWhy = null, itemCost = null, itemCostWhy = null, outcomes30d, outcomes30dWhy = null } = {}) {
+	const o = outcomes30dBlockOf(outcomes30d);
 	const r = roadmapBlockOf(roadmap);
 	const c = itemCostBlockOf(itemCost);
 	return {
@@ -96,19 +122,21 @@ export function evidenceOf({ roadmap = null, roadmapWhy = null, itemCost = null,
 		...(r === null ? { roadmapWhy: ROADMAP_NULL_WHYS.includes(roadmapWhy) ? roadmapWhy : "unread" } : {}),
 		itemCost: c,
 		...(c === null ? { itemCostWhy: ITEM_COST_NULL_WHYS.includes(itemCostWhy) ? itemCostWhy : "unread" } : {}),
+		...(outcomes30d === undefined ? {} : { outcomes30d: o, ...(o === null ? { outcomes30dWhy: OUTCOMES_30D_NULL_WHYS.includes(outcomes30dWhy) ? outcomes30dWhy : "unread" } : {}) }),
 	};
 }
 
 /**
- * The value `alloc:snapshot` holds after a snapshot was built: when, for which job and trigger, and each project's two
+ * The value `alloc:snapshot` holds after a snapshot was built: when, for which job and trigger, and each project's three
  * blocks. `snapshot` is the built snapshot object; `jobId` and `triggerId` the job's own (null where they do not fit).
  */
 export function portfolioEvidenceOf(snapshot, { jobId = null, triggerId = null } = {}) {
 	const projects = {};
 	const omitted = snapshot?.fleet?.blocksOmitted === true;
+	const noOutcomes = snapshot?.fleet?.outcomesOmitted === true;
 	for (const p of Array.isArray(snapshot?.projects) ? snapshot.projects : []) {
 		const why = p?.id === "_other" ? "not-a-project" : "oversize";
-		if (typeof p?.id === "string" && PROJECT_KEY_RE.test(p.id)) projects[p.id] = omitted ? evidenceOf({ roadmapWhy: why, itemCostWhy: why }) : evidenceOf(p);
+		if (typeof p?.id === "string" && PROJECT_KEY_RE.test(p.id)) projects[p.id] = omitted ? evidenceOf({ roadmapWhy: why, itemCostWhy: why, outcomes30d: null, outcomes30dWhy: why }) : evidenceOf(noOutcomes ? { ...p, outcomes30d: null, outcomes30dWhy: why } : p);
 	}
 	return {
 		v: PORTFOLIO_EVIDENCE_VERSION,

@@ -5390,6 +5390,25 @@ test("doctor: file-only triggers need a profile and --secrets uses the file reso
 	assert.ok(invalid.some((check) => check.ok === false && /file secrets could not be resolved.*valid UTF-8/.test(check.label)));
 });
 
+test("doctor --secrets judges a pool's file secrets by every provider it may draw, and asks its manager once (#1619)", { skip: skipNoPi }, async () => {
+	const dir = realpathSync(tempDir("pi-doctor-pool-files-"));
+	const path = join(dir, "triggers.json");
+	const resolver = join(dir, "resolve");
+	writeFileSync(resolver, "#!/bin/sh\nexit 0\n");
+	chmodSync(resolver, 0o755);
+	const checksOf = async (secretFiles, candidates) => {
+		writeFileSync(path, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on: { type: "label", any: ["pi:deploy"] }, run: { kind: "github", flow: "deploy", secretFiles, secretsProfile: "lab", ...(candidates ? { models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "1" } : {}) } }] }));
+		const calls = [];
+		const checks = await collectChecks({ PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_TRIGGERS_FILE: path, PI_SECRET_PROFILES: `lab:${resolver}` }, { ...secretsSeams(), secrets: true, spawnEnv: {}, secretSpawn: fakeSpawn({ [resolver]: { code: 0, output: Buffer.from("x\n") } }, calls) });
+		return { said: checks.filter((c) => /file secrets (?:resolved|could not)/.test(c.label)).map((c) => [c.ok, /reserved/.test(c.label)]), calls: calls.length };
+	};
+	const POOL = ["mistral/mistral-small-latest", "openai/gpt-5-mini"];
+	assert.deepEqual(await checksOf({ OPENAI_API_KEY: "ref" }, POOL), { said: [[false, true]], calls: 0 }, "its second model's provider reads that name");
+	assert.deepEqual(await checksOf({ SSH_KEY: "ref" }, POOL), { said: [[true, false]], calls: 1 });
+	assert.deepEqual(await checksOf({ ANTHROPIC_OAUTH_TOKEN: "ref" }, POOL), { said: [[true, false]], calls: 1 }, "the deployment's provider is no model of the pool");
+	assert.deepEqual(await checksOf({ ANTHROPIC_OAUTH_TOKEN: "ref" }, null), { said: [[false, true]], calls: 0 }, "without a pool, as before");
+});
+
 test("doctor: a trigger binding secrets with NO profile declared FAILS, and says the jobs refuse until fixed", async () => {
 	// A hard fail rather than a warning, worded like the run.resume/PI_SESSIONS_DIR check: these jobs
 	// refuse pre-spend on purpose, rather than running without their secrets and looking like they worked.
@@ -10767,6 +10786,8 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		// The shallow call scanner attributes deploymentSettingsOf(env, ...) to its new outer helper too.
 		// cooldownModelRefs receives parsed deployment facts, never env; this is deliberately not a service-key relation.
 		cooldownModelRefs: async () => (await import("../src/model-observation.mjs")).cooldownModelRefs([], {}),
+		// #1610: a sized trigger with no project, so both PI_JOB_* defaults are read.
+		triggerSizeFacts: async (e) => (await import("../src/trigger-size-doctor.mjs")).triggerSizeFacts({ entries: [{ on: { type: "label" }, run: { kind: "github", memory: "1g" } }], env: e }),
 		// #717: exercise every branch of proposal config so the computed provider-key reads and the
 		// overlay/endpoint path reads are covered even when the feature is normally dormant.
 		doctorModelProposalChecks: async (e) => {
@@ -14265,6 +14286,20 @@ test("doctor: a project secret bundle is listed, and --secrets prints its variab
 	const resolved = await collectChecks(env, { ...secretsSeams(), secrets: true });
 	assert.ok(resolved.some((c) => c.ok && c.label === "secret bundle shop resolved on this host: 1 variable(s): STRIPE_KEY"));
 	assert.ok(!JSON.stringify(resolved).includes("sk_live_doctor_wired"));
+
+	// Issue #1619: a name that a model of some automation's pool reserves refuses that draw alone, so it is a warning that names both.
+	writeFileSync(join(dir, "shop.env"), "OPENAI_API_KEY=sk_live_doctor_wired\n");
+	const candidates = ["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"];
+	const withPool = async (pool) => {
+		writeFileSync(triggers, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ name: "Triage", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", models: candidates, ...(pool ? { modelSelection: { strategy: "random", candidates } } : {}), maxCostUsd: "1" } }], secretBundles: { shop: { profile: "shop-env", ref: "shop", project: "shop" } } }));
+		return (await collectChecks(env, { ...secretsSeams(), secrets: true })).filter((c) => /secret bundle shop (?:carries|resolved)/.test(c.label)).map((c) => [c.ok, c.warn === true, c.label]);
+	};
+	const ok = [true, false, "secret bundle shop resolved on this host: 1 variable(s): OPENAI_API_KEY"];
+	assert.deepEqual(await withPool(false), [ok]);
+	const drawn = await withPool(true);
+	assert.deepEqual([drawn.length, drawn[0]], [2, ok]);
+	assert.match(drawn[1][2], /^secret bundle shop carries OPENAI_API_KEY, which .*Triage.* reserves for a job it draws on openai$/);
+	assert.deepEqual(drawn[1].slice(0, 2), [true, true]);
 });
 
 test("doctor: a fleet worker with projects and no triggers file warns that it applies no bundle (#704)", async () => {
@@ -14277,6 +14312,28 @@ test("doctor: a fleet worker with projects and no triggers file warns that it ap
 	assert.ok(hit && hit.warn === true, JSON.stringify(checks.filter((c) => !c.ok || c.warn).map((c) => c.label)));
 	const single = await collectChecks({ ...env, PI_WORKER_NAME: "" }, secretsSeams());
 	assert.ok(!single.some((c) => /applies no project secret bundle/.test(c.label)), "a single host is not warned");
+});
+
+test("doctor: a trigger's own job size is listed and judged beside the host budget, its flow has a suggestion, and a fleet worker with no triggers file says it applies none (#1610)", async () => {
+	const dir = tempDir("pi-doctor-trigger-size-");
+	const file = (name, doc) => (writeFileSync(join(dir, name), JSON.stringify(doc)), join(dir, name));
+	const env = {
+		PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_WORKER_NAME: "mini2", PI_HOST_MEMORY_BUDGET: "16g",
+		PI_PROJECTS_FILE: file("projects.json", { version: 1, projects: [{ id: "shop", members: ["github:acme/shop"] }] }),
+		PI_TRIGGERS_FILE: file("triggers.json", { version: 24, triggers: [{ on: { type: "label", any: ["pi:build"] }, run: { kind: "github", flow: "build", memory: "20g" } }, { name: "Review", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "review", memory: "6g" } }] }),
+	};
+	const nowMs = Date.UTC(2026, 11, 24, 12);
+	const killed = { jobId: "j1", project: "shop", flow: "review", reason: "oom-killed", startedAt: new Date(nowMs - 120_000).toISOString(), endedAt: new Date(nowMs - 60_000).toISOString(), resources: { memPeak: 6 * 1024 ** 3 }, size: { memMiB: 6144, cpuCenti: 200, source: "trigger" } };
+	const checks = await collectChecks(env, { ...secretsSeams(), wallClock: () => nowMs, readRunRecords: () => [killed] });
+	const find = (re) => checks.filter((c) => re.test(c.label));
+	assert.equal(find(/^label trigger #1 sets its own job size: memory 20g/).length, 1, JSON.stringify(checks.map((c) => c.label).filter((l) => /size/.test(l))));
+	assert.equal(find(/^label trigger #1: its job size \(20g, 2 CPUs\) is larger than this host's budget/)[0]?.warn, true);
+	assert.equal(find(/^"Review" \(trigger #2\) sets its own job size: memory 6g/).length, 1);
+	const flow = find(/^project shop, flow review: size 6g, 2 CPUs; .*suggest memory 9g/);
+	assert.match(flow[0]?.fix ?? "", /dispatch_trigger_edit \{"index":1,"memory":"9g"\}/);
+	assert.equal(find(/applies no trigger's own job size/).length, 0);
+	const none = await collectChecks({ ...env, PI_TRIGGERS_FILE: join(dir, "absent.json") }, secretsSeams());
+	assert.equal(none.find((c) => /applies no trigger's own job size/.test(c.label))?.warn, true);
 });
 
 // Issue #712 (`INT-DOCTOR-RESULTS-KEY`): a doctor run publishes what it judged, through the real collection, to the

@@ -35,7 +35,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
 import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
-import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
+import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, consoleQuestionOf, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { followUpPolicyOf } from "./follow-up.mjs";
@@ -332,6 +332,17 @@ export function isAnswerCandidate(job) {
 }
 
 /**
+ * The question an answer from the console to a saved conversation was given to (issue #1601), `{ id, generation }`, or null: for a job
+ * that names none (an older console's, or a reply on the forge) the conversation's `parked` mark alone decides, as it always has.
+ * Not asked of a recovery: its run took the answer before it was lost, and goes on whatever became of the question since.
+ */
+export function savedAnswerQuestion(job) {
+	if (job?.parkedReply !== true || job.recoveryOf !== undefined || job.approvalRequestId !== undefined || job.questionAnswer !== undefined || job.questionContinuation !== undefined) return null;
+	const named = consoleQuestionOf(job.console);
+	return named === null || named.invalid === true ? null : named;
+}
+
+/**
  * The reply without its comment phrase, `approvalReply`'s rule, and the decision it makes, if any: `/approve` or
  * `/decline [reason]`, or the choice `/choose <key>` names (issue #1165), the command alone with its key as `/approve`
  * is alone, is the only reply with a `choice`, a key of a choice key's shape; whether a question lists it is the
@@ -417,6 +428,8 @@ async function policyOf(checkPolicy, record) {
  *   - `{ rebind: record, found }`: a retry of the job that already answered `record`;
  *   - `{ withdraw: record, refused: "question-policy-changed" }`: an answer to a question whose asker the live file changed, or
  *     a continuation of one, which withdraws the record and is refused;
+ *   - `{ pass: true }` or `{ refused, record }` for an answer to a saved conversation that names its question (issue #1601): the
+ *     run it resumes closes the record itself (`resumed`), so an answer whose question still stands writes nothing here;
  *   - `{ claim: record, generation, jobId }`: a continuation that claims its record and then meets every later gate;
  *   - `{ refused, record? }`, `{ newer: true }` or `{ error }`, as `before` answers them.
  *
@@ -478,6 +491,21 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		const actor = approvalActor(job);
 		if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
 		return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, text: reply.text, decision, choice, actor }, found }));
+	}
+	const saved = savedAnswerQuestion(job);
+	if (saved !== null) {
+		const got = await store.read(saved.id);
+		if (got.error) return { error: got.error };
+		if (got.newer) return { newer: true };
+		// A record nobody can read stays unreadable however often it is asked: refused, with a comment that says so.
+		if (!got.ok) return { refused: "question-state-unavailable" };
+		// Closed for so long that it is forgotten.
+		if (!got.record) return { refused: "question-superseded" };
+		const record = got.record;
+		if (record.state === "open") return askStands(record, saved.generation) ? { pass: true } : { refused: "question-superseded", record };
+		// Closed by this very job: an earlier attempt of it resumed the conversation, and the queue tries it again.
+		if (record.state === "claimed" && typeof job.id === "string" && record.answer?.continuation === job.id) return { pass: true };
+		return { refused: record.state === "answered" || record.state === "claimed" ? "question-already-answered" : "question-superseded", record };
 	}
 	if (!isAnswerCandidate(job)) return { pass: true };
 	if (typeof job.id === "string") {

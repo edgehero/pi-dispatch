@@ -67,9 +67,9 @@ export const PICKUP_BOUNDS = Object.freeze([
 		refuses: ["auth-route-unbounded", "model-selection-policy-changed", "model-role-unknown", "model-role-provider-conflict", "model-role-unheld", "model-roles-invalid", "model-selection-no-candidate", "model-failover-no-candidate"],
 		refusalAfter: "host-room",
 	}),
-	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner"], refuses: [
+	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage"], refuses: [
 		"auth-mixed-billing", "auth-binding-changed", "auth-reauth-required", "auth-credit-cap-required", "auth-refresh-uncertain", "auth-model-not-offered", "auth-model-unverified", "auth-venue-unsupported", "auth-capability-unsupported", "auth-endpoint-unsupported",
-		"auth-adapter-unavailable", "auth-adapter-disabled", "auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-conflicting", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-store-unavailable", "auth-snapshot-too-short", "auth-usage-unavailable", "auth-owner-host",
+		"auth-adapter-unavailable", "auth-adapter-disabled", "auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-conflicting", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-store-unavailable", "auth-snapshot-too-short", "auth-usage-unavailable", "subscription-usage-unread", "auth-owner-host",
 		"subscription-extra-usage", "subscription-stale-binding", "subscription-observation-required", "local-folder-holds-subscription-auth",
 	], refusalAfter: "host-room" }),
 	// The next two hold a job whose model is picked at pickup: a pool's draw and a fallback list's walk. A model the rule, the
@@ -191,6 +191,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"local-event-unavailable": "a command a forge event starts",
 		"local-event-wrong-worker": "a command a forge event starts",
 		...Object.fromEntries(["council", "dispatcher-workflow", "model-pool-check", "package-canary", "question-grouping", "task-draft", "watch", "merge-review"].map((what) => [`job-image-${what}-unsupported`, "the deployment's own jobs, on an image from before them"])),
+		"subscription-limit-after-tools": "a job that ran, and met its subscription's limit after its tools did (issue #1592)",
 		// A dated request that another event, or its own item, changed after it was asked.
 		...Object.fromEntries(["duplicate", "replaced", "label-removed", "cancelled", "item-gone", "unreadable", "joined", "trigger-gone"].map((what) => [`deferred-start-${what}`, "a dated request that changed while it waited"])),
 		// A rule's own MCP servers, judged from the rule, the repository and the machine together: its page lists them.

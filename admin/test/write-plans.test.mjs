@@ -199,7 +199,7 @@ test("the trigger add judges, in order, the tool-proof fields, the kind, then an
       assert.ok(!got.includes("value-canary") && !got.includes(key), `${JSON.stringify(key)} is not echoed`);
     }
     // Each kind's own list: a cron field on a comment trigger, a comment field on a cron trigger.
-    assert.match(say({ kind: "comment", flow: "fix", phrase: "@pi", task: "t" }), /^dispatch_trigger_add does not take task for a comment trigger; it takes kind, phrase, flow, forge, repository, backend, model, provider, maxTurns, progress, statusComment, recover, steer\. Nothing was changed$/);
+    assert.match(say({ kind: "comment", flow: "fix", phrase: "@pi", task: "t" }), /^dispatch_trigger_add does not take task for a comment trigger; it takes kind, phrase, flow, forge, repository, backend, model, provider, maxTurns, memory, cpus, progress, statusComment, recover, steer\. Nothing was changed$/);
     assert.match(say({ kind: "cron", flow: "fix", id: "n", pattern: "0 3 * * *", folder: "/srv", task: "t", phrase: "@pi" }), /does not take phrase for a cron trigger/);
     // A caller names itself (`tool`): the console's trigger form passes "this form" (console-actions.test.mjs holds that
     // it does), so a person there is never told a pi tool's name. And a key with no value was not sent.
@@ -598,6 +598,8 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
     writeFileSync(settingsFile, JSON.stringify({ maxCostUsd: "2" }));
     const alloc = { ...paths, projectsFile, envelopeFile, settingsFile, scopedLimitsPath: join(dir, "none.json") };
     const badProjects = join(dir, "bad-projects.json");
+    const watchTriggers = join(dir, "watch-triggers.json");
+    writeFileSync(watchTriggers, JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [{ on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/w", flow: "triage", task: "look" } }] }));
     writeFileSync(badProjects, "{ not json");
     // Issue #834: a triggers file whose one trigger holds a merge grant.
     const grantedTriggers = join(dir, "granted-triggers.json");
@@ -629,7 +631,9 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["unknown trigger kind", plans.planTriggerAdd({ params: { kind: "telepathy", flow: "fix" }, paths, env }).refusal, "unknown trigger kind: kind must be one of cron, label, comment, pull_request, issue"],
       // Issue #1359 row 6: a watch and a learning automation are a person's forms, said with where they are.
       ["a watch or learning kind", plans.planTriggerAdd({ params: { kind: "watch", flow: "fix" }, paths, env }).refusal, "dispatch_trigger_add does not add a watch: a person adds one on New automation (/automation/triggers/new?starts=watch), and the Assistant may propose its form. Nothing was changed"],
-      ["unknown trigger field", plans.planTriggerAdd({ params: { kind: "label", flow: "fix", labels: ["bug"], colour: "red" }, paths, env }).refusal, "dispatch_trigger_add does not take colour for a label trigger; it takes kind, flow, forge, repository, labels, any, backend, model, provider, maxTurns, progress, statusComment, recover, steer. Nothing was changed"],
+      ["unknown trigger field", plans.planTriggerAdd({ params: { kind: "label", flow: "fix", labels: ["bug"], colour: "red" }, paths, env }).refusal, "dispatch_trigger_add does not take colour for a label trigger; it takes kind, flow, forge, repository, labels, any, backend, model, provider, maxTurns, memory, cpus, progress, statusComment, recover, steer. Nothing was changed"],
+      ["a size on a watch rule", plans.planTriggerEdit({ params: { index: 0, memory: "6g" }, paths: { ...paths, triggersPath: watchTriggers }, env }).refusal, "trigger #1 is a watch rule, whose jobs run at their project's size: set memory and cpus on the project's row in the scoped limits"],
+      ["a new trigger's job size", plans.planTriggerAdd({ params: { kind: "label", flow: "fix", labels: ["bug"], cpus: 0 }, paths, env }).refusal, "the new trigger: run.cpus: a CPU size must be at least 0.25 (got 0)"],
       ["trigger edit index", plans.planTriggerEdit({ params: { index: 3, flow: "x" }, paths, env }).refusal, "no trigger at index 3 (have 1)"],
       ["no trigger field", plans.planTriggerEdit({ params: { index: 0 }, paths, env }).refusal, "send at least one trigger field to edit"],
       ["blank flow", plans.planTriggerEdit({ params: { index: 0, flow: "  " }, paths, env }).refusal, "flow must be non-empty"],

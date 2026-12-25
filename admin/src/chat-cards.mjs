@@ -66,7 +66,7 @@ function startsWhen(on) {
   const parts = [on.phrase ? `the comment ${clip(on.phrase, 100)}` : null, on.any?.length ? `the label ${listed(on.any)}` : null, on.action ? listed(on.action) : null].filter(Boolean);
   return `${{ label: "a label", comment: "a comment", pull_request: "a pull request", issue: "an issue" }[on.type] ?? clip(on.type ?? "its event", 40)}${parts.length ? `: ${parts.join(", ")}` : ""}`;
 }
-const RUN_FIELDS = [["Skill", (t) => t.run?.flow], ["Provider", (t) => t.run?.provider], ["Model", (t) => t.run?.model], ["Turns", (t) => t.run?.maxTurns], ["Backend", (t) => t.run?.backend], ["Says its progress", (t) => t.run?.progress], ["Comments its status", (t) => t.run?.statusComment], ["Recovers", (t) => t.run?.recover], ["Can be steered", (t) => t.run?.steer]];
+const RUN_FIELDS = [["Skill", (t) => t.run?.flow], ["Provider", (t) => t.run?.provider], ["Model", (t) => t.run?.model], ["Turns", (t) => t.run?.maxTurns], ["Memory a job", (t) => t.run?.memory], ["CPUs a job", (t) => t.run?.cpus], ["Backend", (t) => t.run?.backend], ["Says its progress", (t) => t.run?.progress], ["Comments its status", (t) => t.run?.statusComment], ["Recovers", (t) => t.run?.recover], ["Can be steered", (t) => t.run?.steer]];
 
 /** A window's hours; where only one of them was given and no plan holds the rest, that one. */
 const hours = (w) => (w?.from && w?.to ? `${w.from}–${w.to} ${w.tz || "UTC"}` : w?.from || w?.to || w?.tz ? [w.from ? `from ${w.from}` : null, w.to ? `to ${w.to}` : null, w.tz ?? null].filter(Boolean).join(" ") : undefined);
@@ -99,7 +99,7 @@ const CARDS = {
   "trigger-edit": (b, out, action) => {
     const { before, after } = entryAt(out, "triggers", b.index);
     const rows = before === null ? RUN_FIELDS.map(([label, read]) => [label, read({ run: b })]).filter(([, v]) => v !== undefined).map(([label, v]) => [label, said(v)]) : changed(RUN_FIELDS, before, after);
-    return { title: `Change ${automationCalled(before, b.index)}`, rows: [...rows, ["From", "the next run. Jobs in line keep what they were queued with"], writes(`row ${b.index + 1} of the automations`, action)] };
+    return { title: `Change ${automationCalled(before, b.index)}`, rows: [...rows, ["From", b.memory || b.cpus ? "the next run. Jobs in line take the new job size and keep the rest of what they were queued with" : "the next run. Jobs in line keep what they were queued with"], writes(`row ${b.index + 1} of the automations`, action)] };
   },
   "trigger-on": (b, out, action) => {
     const { before } = entryAt(out, "triggers", b.index);

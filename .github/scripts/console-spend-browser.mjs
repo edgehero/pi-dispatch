@@ -38,22 +38,21 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 				const errors=[], root=getComputedStyle(document.documentElement);
 				const rgb=(token)=>{const h=root.getPropertyValue(token).trim();const m=/^#([a-f0-9]{6})$/i.exec(h);return m?'rgb('+[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)).join(', ')+')':h;};
 				const paint=(selector,property,token)=>{const e=document.querySelector(selector);if(!e){errors.push('missing '+selector);return;}const actual=getComputedStyle(e)[property];if(actual!==rgb(token))errors.push(selector+' '+property+': '+actual+' expected '+rgb(token));};
-				const card=document.querySelector('.card');if(!card||parseFloat(getComputedStyle(card).borderRadius)<10)errors.push('Pulse card stylesheet is absent');
+				const card=document.querySelector('.wf-card');if(!card||parseFloat(getComputedStyle(card).borderRadius)<10)errors.push('Pulse card stylesheet is absent');
 				if(!/system-ui|sans-serif/.test(getComputedStyle(document.body).fontFamily))errors.push('Pulse typography is absent');
 				// The current view is the one shell's views row's (#1356): underlined in the ink, on no fill of its own.
 				paint('.wf-views a[aria-current="page"]','borderBottomColor','--ink');
 				{const e=document.querySelector('.wf-views a[aria-current="page"]');if(e&&getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)')errors.push('the current view is filled, where the views row underlines it');}
 				if(${JSON.stringify(pageName)}==='insights'){
-					paint('#p-week .pbar__fill','fill','--ok');paint('#p-tokens .pbar__fill','fill','--ok');paint('#p-over .sp-bar','fill','--ok');
-					if(!document.querySelector('#p-split .sp-split'))errors.push('combined share strip is absent');
-					for(const text of document.querySelectorAll('#p-split .sp-split text')){const rect=text.parentNode.querySelector('rect');if(rect&&rect.getBoundingClientRect().width>150&&!text.firstChild.nodeValue.includes('%'))errors.push('a share label was truncated despite its wide segment');}
-					if(${width}===1440){const ids=['p-byflow','p-bymodel','p-byproject'], boxes=ids.map(id=>document.getElementById(id).getBoundingClientRect());if(Math.max(...boxes.map(b=>b.top))-Math.min(...boxes.map(b=>b.top))>2)errors.push('three breakdown cards are not one desktop row');}
+					paint('#p-wsp-days .sp-bar','fill','--running');paint('#p-wsp-days .sp-cap','stroke','--failed');paint('#p-caps .tone-ok .pbar__fill','fill','--ok');
+					const days=document.querySelectorAll('#p-wsp-days .sp-bar');if(days.length<2)errors.push('fewer than two days are drawn');
+					if(${width}===1440){const top=(id)=>document.getElementById(id).getBoundingClientRect();const [days,plans,projects]=['p-wsp-days','p-wsp-plans','p-wsp-projects'].map(top);if(Math.abs(days.top-plans.top)>2)errors.push('the plans do not stand beside the days');if(plans.left<=days.right)errors.push('the plans and the days overlap');const under=projects.top-Math.max(days.bottom,plans.bottom);if(under<0||under>40)errors.push('By project does not stand right under the first chart');{const e=document.querySelector('#p-wsp-top .wf-stat');if(!e||getComputedStyle(e).backgroundColor!==rgb('--surface'))errors.push('the numbers at the top are not on a white box');}}
 				}else if(${JSON.stringify(pageName)}==='insights-budget-split'){
-					paint('#p-spent-kpi .pbar__fill','fill','--ok');paint('#p-split .al-bar__spent','fill','--ok');paint('#p-split .al-bar__floor','stroke','--attention');
-					for(const cls of ['alloc','spent','floor','over'])if(!document.querySelector('#p-split .al-k--'+cls))errors.push('allocation key missing '+cls);
+					paint('#p-wsv-split .al-bar__spent','fill','--running');paint('#p-wsv-split .al-bar__floor','stroke','--attention');
+					for(const cls of ['alloc','spent','floor'])if(!document.querySelector('#p-wsv-split .al-k--'+cls))errors.push('allocation key missing '+cls);
 				}else{
-					paint('#p-cap-hosts .cp-bar','fill','--running');paint('#p-cap-hosts .cp-slots','stroke','--ink-muted');paint('#p-cap-window .banner','backgroundColor','--attention-tint');
-					if(!document.querySelector('#p-cap-hosts .cp-trio')||!document.querySelector('#p-cap-hosts .cp-facts'))errors.push('host summaries are absent');
+					paint('#p-cap-hosts .cp-bar','fill','--running');paint('#p-cap-hosts .cp-slots','stroke','--ink-muted');paint('#p-cap-hosts .cp-peak','fill','--ink');
+					if(!document.querySelector('#p-wsv-capacity table')||!document.querySelector('#p-cap-hosts dl'))errors.push('host summaries are absent');
 					if(document.querySelectorAll('#p-cap-key .cp-key svg').length!==5)errors.push('five visual chart keys are absent');
 				}
 				if(document.scrollingElement.scrollWidth>${width})errors.push('page scrolls horizontally');
@@ -64,7 +63,19 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 	}
 	// The Flows map is Automations > Map since issue #1359: its checks are console-map-browser.mjs's.
 	await run("breakdown-deep-link", docFor("insights-breakdown"), async ({ evaluate }) => {
-		ensure(await evaluate(`(() => {const a=document.querySelector('#p-breakdown a[href*="/automation/map?"]');if(!a)return false;const u=new URL(a.href);return u.pathname==='/automation/map' && /^\\d+$/.test(u.searchParams.get('select')||'') && !u.searchParams.has('range');})()`), "Breakdown has no stable rule-selection link to the map");
+		ensure(await evaluate(`(() => {const a=document.querySelector('#p-breakdown a[href^="/automation/triggers/"]');if(!a)return false;const u=new URL(a.href);return /^\\/automation\\/triggers\\/[1-9]\\d*$/.test(u.pathname) && !u.searchParams.has('range');})()`), "Breakdown has no link to an automation's own page");
+	});
+	// Issue #1361: a link to a panel of the pages before their cards lands on what took its part, brought into view.
+	const spend = docFor("insights");
+	await run("old-anchor", spend && { ...spend, path: `${spend.path}#p-week` }, async ({ evaluate }) => {
+		ensure(await evaluate(`location.hash==='#p-wsp-today' && document.getElementById('p-wsp-today').getBoundingClientRect().top<innerHeight`), "an old anchor is left where nothing is");
+	});
+	// The way back from a counter Valkey lost is on every Caps card of an operator, behind its fold, and sends the window alone.
+	await run("lost-counter", spend, async ({ evaluate }) => {
+		await evaluate(`(() => {window.__pdActionPosts=[];const original=window.fetch;window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__pdActionPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:409,json:async()=>({html:'<div class="confirm"><p>Browser test refusal</p><button type="button" data-close>Close</button></div>'})});}return original(url,opts);};const f=document.querySelector('#p-caps form[data-action="dollar-counter-restore"]');const d=f.closest('details');d.open=true;f.requestSubmit();})()`);
+		await evaluate(paused, true);
+		const posted = await evaluate(`window.__pdActionPosts.at(-1)`);
+		ensure(posted?.url === "/api/act/dollar-counter-restore/preview" && ["day", "week", "month"].includes(posted.body.window) && Object.keys(posted.body).length === 1, `the lost counter's button sent ${JSON.stringify(posted)}`);
 	});
 	await run("allocation-forms", docFor("insights-budget-split"), async ({ t, evaluate }) => {
 		ensure(await evaluate(`(() => {const form=document.querySelector('form[data-structured="priorities"]');const fields=[...form.elements].filter(e=>e.name.startsWith('weight:'));if(fields.length<2)return false;fields.forEach((e,i)=>{e.value=i===0?'3':i===1?'1':'0';});fields[0].dispatchEvent(new Event('input',{bubbles:true}));const outputs=[...form.querySelectorAll('[data-weight-share]')];return outputs.find(e=>e.dataset.weightShare===fields[0].name.slice(7))?.textContent==='about 75%'&&outputs.find(e=>e.dataset.weightShare===fields[1].name.slice(7))?.textContent==='about 25%';})()`), "Editing priority weights leaves the displayed shares stale");

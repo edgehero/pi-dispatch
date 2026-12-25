@@ -147,7 +147,7 @@ test("a FULL scope window refuses the job and gives back the deployment reservat
 	assert.equal(r.reason, "dollar-cap");
 	assert.deepEqual(r.dollars, { reservedMicros: 2 * USD, settledMicros: 0, basis: "refunded", modelBasis: null });
 	// The deployment window reserved FIRST, then the scope refused: both given back, in that order.
-	assert.deepEqual(redis.ops.filter((o) => o[0] === "incrby" || o[0] === "decrby"), [["incrby", DAY, 2 * USD], ["incrby", scopeDay, 2 * USD], ["decrby", DAY, 2 * USD], ["decrby", scopeDay, 2 * USD]]);
+	assert.deepEqual(redis.ops.filter((o) => o[0] === "incrby" || o[0] === "settle"), [["incrby", DAY, 2 * USD], ["incrby", scopeDay, 2 * USD], ["settle", DAY, -2 * USD], ["settle", scopeDay, -2 * USD]]);
 	assert.equal(redis.store.get(DAY), 0);
 	assert.equal(redis.store.get(scopeDay), 9 * USD);
 	assert.equal(redis.store.get(`${scopeKeyPrefix("org/repo")}:2026-10-07`), 0, "the scoped job-count slot went back");
@@ -344,10 +344,10 @@ test("a settle fault on a model window's keys records modelBasis floor, while th
 
 test("a dollar-cap refusal whose give-back could not reach a key records modelBasis floor", async () => {
 	const redis = keyedRedis({ [claudeDay]: 99 * USD });
-	const decrbyOk = redis.decrby;
-	redis.decrby = async (k, n) => {
+	const settle = redis.eval;
+	redis.eval = async (script, n, k, delta) => {
 		if (k === gptDay) throw Object.assign(new Error("down"), { code: "ECONNRESET" });
-		return decrbyOk(k, n);
+		return settle(script, n, k, delta);
 	};
 	const r = await runJob(job, deps({ redis, modelDollars: modelDollarRows(LIMITS, null) }).deps);
 	assert.equal(r.reason, "dollar-cap");

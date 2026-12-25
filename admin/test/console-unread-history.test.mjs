@@ -6,17 +6,18 @@ import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT } from "../src/console/panels/common.mj
 import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
 import { TRANSCRIPT_UNREAD_TEXT, childSearchText, queuedText } from "../src/console/panels/run.mjs";
 import { PROJECT_HOLDS_PART, PROJECT_HOLDS_UNREAD, PROJECT_RUNS_UNREAD, PROJECT_SIZING_PART } from "../src/console/panels/project.mjs";
-import { BREAKDOWN_SCOPE_TEXT, HELD_PART_TEXT, SPEND_PANELS, SPLIT_HOSTS_PART_TEXT, SPLIT_UNREAD_TEXT, heldLabel } from "../src/console/panels/spend.mjs";
+import { HELD_PART_TEXT, SPEND_PANELS, heldLabel } from "../src/console/panels/spend.mjs";
+import { SPLIT_UNREAD_TEXT, SPLIT_UNSET_TEXT } from "../src/console/panels/spend-split.mjs";
 import { capacityHostsText } from "../src/console/panels/capacity-pulse.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { LOADED_WORDS, projectLoadsOf } from "../src/loaded-words.mjs";
 import { projectViewForAgent, readProjectView } from "../src/project-view.mjs";
 import { readRunsPage } from "../src/read-model.mjs";
-import { SPEND_CSS } from "../src/console/spend-css.mjs";
 import { RUNS_PAGE_IN_OUTAGE } from "./helpers/no-snapshot.mjs";
 import { CONFIGURATION_DRAW } from "./helpers/configuration-goldens.mjs";
 import { consoleProjectFixture } from "./helpers/console-project-fixture.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
+import { fleetPayload } from "./helpers/spend-fleet.mjs";
 import { SPEND_DRAW, allocationUnread, drawSpend, spendFixture } from "./helpers/spend-goldens.mjs";
 
 /**
@@ -238,7 +239,7 @@ test("Spend: a payload that could not be assembled draws one card that says so i
     const words = wordsOf(html);
     assert.match(words, /This view could not be read The spend history could not be assembled\./, page);
     assert.equal(words.split("This view could not be read").length - 1, 1, `${page}: one card`);
-    for (const said of ["No budget split is available.", "$0.00", "0 hosts", "No runs in the spend window", "0 metered", "No daily dollar cap is configured", "Held for"]) assert.ok(!words.includes(said), `${page}: ${said}`);
+    for (const said of ["$0.00", "0 machines", "No run in the last", "0 runs", "No cap is set", "Held for", "names no envelope"]) assert.ok(!words.includes(said), `${page}: ${said}`);
     const view = { page, role: "viewer", query: {}, now: NOW, data: { insights: null, insightsError: "The spend history could not be assembled." } };
     assert.deepEqual(panels.map(([, draw]) => String(draw(view)) === "").slice(1), panels.slice(1).map(() => true), `${page}: every other panel is empty`);
     assert.ok(!wordsOf(await drawSpend(page, { role: "viewer" })).includes("This view could not be read"), `${page}: the control, a payload that was read`);
@@ -255,7 +256,7 @@ test("Spend: money held with the hosts unread names no count of jobs, and a read
   const read = await today({ hosts: [{ name: "mini1", jobsMore: "0", jobs: JSON.stringify([{ id: "gh-live", at: NOW - 1000, h: 2_000_000, ha: NOW - 1000 }]) }] });
   assert.deepEqual([read.heldJobs, read.heldMicros], [1, 2_000_000]);
   assert.deepEqual((await today({ hosts: [] })).heldJobs, 0, "a registry read with no host holds for no job");
-  assert.equal(heldLabel(null), "Held for running jobs (how many is not known)");
+  assert.equal(heldLabel(null), "Held for running jobs, how many is not known");
   assert.equal(heldLabel(undefined), heldLabel(null));
   assert.deepEqual([heldLabel(0), heldLabel(1), heldLabel(2)], ["Held for 0 running jobs", "Held for 1 running job", "Held for 2 running jobs"]);
   const p = spendFixture();
@@ -265,54 +266,63 @@ test("Spend: money held with the hosts unread names no count of jobs, and a read
   assert.ok(wordsOf(await drawSpend("insights")).includes("Held for 1 running job"), "the control");
 });
 
-test("Spend: a split whose read did not answer says so, and \"No budget split is available.\" is kept for one that is unset", async () => {
-  const withSplit = (allocation) => { const p = spendFixture(); return drawSpend("insights", { role: "viewer", payload: { ...p, allocation: { ...p.allocation, ...allocation } } }); };
+test("Budget split: one whose read did not answer says so, and one that names no envelope says that", async () => {
+  const withSplit = (allocation) => { const p = spendFixture(); return drawSpend("insights-budget-split", { role: "viewer", payload: { ...p, allocation: allocation === null ? p.allocation : allocation } }); };
   const unread = wordsOf(await withSplit({ unreachable: "unavailable" }));
-  assert.ok(unread.includes(SPLIT_UNREAD_TEXT) && !unread.includes("No budget split is available."));
-  const unset = wordsOf(await withSplit({ unset: true }));
-  assert.ok(unset.includes("No budget split is available.") && !unset.includes(SPLIT_UNREAD_TEXT));
-  assert.ok(!wordsOf(await drawSpend("insights", { role: "viewer" })).includes(SPLIT_UNREAD_TEXT), "a live split draws its weights");
+  assert.ok(unread.includes(SPLIT_UNREAD_TEXT) && !unread.includes(SPLIT_UNSET_TEXT));
+  const unset = wordsOf(await withSplit({ unset: true, stored: false }));
+  assert.ok(unset.includes(SPLIT_UNSET_TEXT) && !unset.includes(SPLIT_UNREAD_TEXT));
+  const live = wordsOf(await withSplit(null));
+  assert.ok(!live.includes(SPLIT_UNREAD_TEXT) && !live.includes(SPLIT_UNSET_TEXT) && live.includes("$35.00"), "a live split draws its shares");
+  // Spend's own table of projects: a share nobody read is not "no share".
+  const row = async (allocation) => { const p = spendFixture(); return /By project what the budget split saw .*? From|By project .*?What was merged/.exec(wordsOf(await drawSpend("insights", { role: "viewer", payload: { ...p, allocation } })))?.[0] ?? ""; };
+  assert.ok(!(await row({ unreachable: "unavailable" })).includes("no share"));
+  assert.ok((await row({ unset: true })).includes("no share"));
 });
 
 test("Capacity: no host count and no peak of none over a registry that was not read; a read registry keeps both", async () => {
   const draw = async (change) => { const p = spendFixture(); change(p.capacity); return wordsOf(await drawSpend("insights-capacity", { role: "viewer", query: "range=24h", payload: p })); };
   const bare = (c) => { c.hosts = []; c.hostCount = 0; c.totalSlots = null; c.fleet = { ...c.fleet, peak: 0 }; };
   const unread = await draw((c) => { bare(c); c.venuesUnreadable = true; });
-  assert.doesNotMatch(unread, /\b0 hosts\b/, "no count of hosts nobody read");
-  assert.match(unread, new RegExp(`Weighted by slots; how many hosts is ${HOSTS_UNREAD}\\.`));
-  assert.match(unread, /Fleet peak not known /);
-  assert.ok(unread.includes(HOSTS_UNREAD_TEXT) && !unread.includes("0 jobs at once"));
+  assert.doesNotMatch(unread, /\b0 machines\b/, "no count of machines nobody read");
+  assert.ok(unread.includes(`of slot time; how many machines is ${HOSTS_UNREAD}`));
+  assert.match(unread, /Peak not known /);
+  assert.ok(unread.includes(HOSTS_UNREAD_TEXT) && !unread.includes("Peak 0"));
   const read = await draw((c) => { bare(c); c.venuesUnreadable = false; });
-  assert.match(read, /Weighted by slots, 0 hosts\./);
-  assert.match(read, /Fleet peak 0 jobs at once/);
+  assert.match(read, /of slot time; 0 machines/);
+  assert.match(read, /Peak 0 jobs at once/);
   // Hosts the run records name are still counted, as the records' hosts, and a peak they show is theirs.
   const records = await draw((c) => { c.venuesUnreadable = true; c.hostCount = c.hosts.length; c.totalSlots = null; });
-  assert.match(records, /Weighted by slots, 3 hosts named by the run records \(the hosts themselves could not be read\)\./);
-  assert.match(records, /Fleet peak \d+ jobs at once/);
-  assert.equal(capacityHostsText({ hostCount: 1, venuesUnreadable: true }), ", 1 host named by the run records (the hosts themselves could not be read)");
+  assert.match(records, /of slot time; 3 machines the run records name; the machines themselves could not be read/);
+  assert.match(records, /Peak ≥\d+ jobs at once/, "the fleet's own may be higher");
+  assert.match(await draw(() => {}), /Peak \d+ jobs at once/, "and it is the fleet's own where every machine was read");
+  assert.equal(capacityHostsText({ hostCount: 1, venuesUnreadable: true }), "1 machine the run records name; the machines themselves could not be read");
   // Issue #1062: a registry read in part is said so, never as one that did not answer.
   const part = await draw((c) => { c.venuesReadInPart = true; });
-  assert.match(part, /Host venues read in part Some hosts' registry rows did not answer in time; their venues and current fleet slots remain unknown\./);
-  assert.doesNotMatch(part, /Host venues not read|The registry did not answer/);
-  assert.equal(capacityHostsText({ hostCount: 3 }), ", 3 hosts");
-  assert.equal(capacityHostsText({}), "");
+  assert.match(part, /Some machines were not read Their venues and slots are not known; the hours of the records stand\./);
+  assert.doesNotMatch(part, /The machines were not read/);
+  assert.equal(capacityHostsText({ hostCount: 3 }), "3 machines");
+  assert.equal(capacityHostsText({}), null);
 });
 
 test("Spend and the budget split over a host registry read in part say so where they speak of held money and hosts (#1062)", async () => {
   const p = spendFixture();
   const today = wordsOf(await drawSpend("insights", { payload: { ...p, hostsReadInPart: true, spend: { ...p.spend, today: { ...p.spend.today, heldMicros: null, heldJobs: null, hostsReadInPart: true } } } }));
   assert.ok(today.includes(HELD_PART_TEXT), "the held money is not known, read in part");
-  assert.doesNotMatch(today, /could not be read/);
+  assert.doesNotMatch(today, /The machines were not read|does not say what its jobs hold/, "read in part is not unread");
   assert.ok(!wordsOf(await drawSpend("insights")).includes(HELD_PART_TEXT), "a whole read says nothing of it");
   const split = wordsOf(await drawSpend("insights-budget-split", { payload: { ...p, hostsReadInPart: true } }));
-  assert.ok(split.includes(SPLIT_HOSTS_PART_TEXT) && split.includes("Not confirmed") && !split.includes("All hosts agree"), "no agreement claimed for hosts it did not read");
+  assert.ok(split.includes("Not every machine answered, so one that has another envelope may be missing here."), "no agreement claimed for machines it did not read");
   const whole = wordsOf(await drawSpend("insights-budget-split"));
-  assert.ok(whole.includes("All hosts agree") && !whole.includes(SPLIT_HOSTS_PART_TEXT));
+  assert.ok(whole.includes("build3 the same envelope") && !whole.includes("Not every machine answered"));
 });
 
-test("/spend/breakdown says whose records it reads, whatever was read", async () => {
-  for (const state of ["spend-breakdown.viewer", "spend-breakdown-empty.viewer", "spend-breakdown-unreadable.viewer"]) assert.ok(wordsOf(await SPEND_DRAW[state]()).includes(BREAKDOWN_SCOPE_TEXT), state);
-  assert.ok(!wordsOf(await drawSpend("insights", { role: "viewer" })).includes(BREAKDOWN_SCOPE_TEXT), "the Spend view reads the counters and the hosts too");
+test("Spend and Breakdown say whose runs they add up, and nothing of it where every machine's are there", async () => {
+  const own = "These are this machine's runs alone.";
+  for (const page of ["insights", "insights-breakdown"]) {
+    assert.ok(wordsOf(await drawSpend(page, { role: "viewer" })).includes(own), page);
+    assert.ok(!wordsOf(await drawSpend(page, { role: "viewer", payload: fleetPayload(page === "insights" ? "spend" : "breakdown", { role: "viewer" }) })).includes(own), page);
+  }
 });
 
 test("the run banner counts the runs it queued as a floor over an incomplete child search, and never as 0 then", async () => {
@@ -368,22 +378,16 @@ test("the project view hands what its runs load the one history flag, a missing 
 
 test("/spend/budget-split with the split unread: the envelope file's facts are drawn, and the split is not known", async () => {
   const unread = wordsOf(await drawSpend("insights-budget-split", { role: "viewer", payload: allocationUnread() }));
-  assert.match(unread, /Envelope \$50\.00 week\. Delegation on\. Writers: operator-session, portfolio-job\./);
-  assert.match(unread, /Allocated unknown 2 projects in the envelope file; what the split allocates is not known\. Floors total \$5\.00; floors come first\./);
-  assert.match(unread, /Spent this envelope window unknown of \$50\.00 Which projects are over allocation is not known: the split could not be read\./);
-  assert.match(unread, new RegExp(`Plan in force not known ${SPLIT_UNREAD_TEXT.replace(/[.]/g, "\\.")}`));
-  for (const said of ["0 projects", "Floors total $0.00", "Delegation off", "No split yet", "0 projects over allocation"]) assert.ok(!unread.includes(said), said);
-  assert.ok(wordsOf(await SPEND_DRAW["spend-split-unreachable.viewer"]()).includes("2 projects in the envelope file"));
+  for (const said of ["Window a week, $50.00", "Plans allowed, from an operator and the portfolio job", "Floors web $5.00, ops $0.00", SPLIT_UNREAD_TEXT]) assert.ok(unread.includes(said), said);
+  for (const said of ["0 projects", "floors $0.00", "Plans not allowed", "none yet", "over its share", "Refused, and plans"]) assert.ok(!unread.includes(said), said);
   // The controls: a split that was read, and an envelope with no split published yet.
   const live = wordsOf(await SPEND_DRAW["spend-split.viewer"]());
-  assert.match(live, /Envelope \$50\.00 week\. Delegation on\./);
-  assert.match(live, /2 projects; unallocated /);
-  assert.ok(!live.includes("in the envelope file") && !live.includes(SPLIT_UNREAD_TEXT));
+  assert.ok(live.includes("Allocated $50.00") && live.includes("Refused, and plans") && !live.includes(SPLIT_UNREAD_TEXT));
   const noPlan = wordsOf(await SPEND_DRAW["spend-split-no-plan.viewer"]());
-  assert.ok(noPlan.includes("No split yet") && !noPlan.includes(SPLIT_UNREAD_TEXT));
+  assert.ok(noPlan.includes("Allocated nothing yet") && noPlan.includes("the default weights hold") && !noPlan.includes(SPLIT_UNREAD_TEXT));
 });
 
-test("the Spend error card names no log, is reachable from a run record a fold cannot read, and spans its row", async () => {
+test("the Spend error card names no log, is reachable from a run record a fold cannot read", async () => {
   const broken = { now: () => NOW, insights: async () => { throw new Error("fold failed"); }, pricedModels: () => [], fleet: { parkedCount: async () => 0 } };
   const data = await loadPageData("insights", parsePageQuery("insights", "range=7d").query, broken, VIEWER);
   assert.equal(data.insightsError, "The spend history could not be assembled.");
@@ -395,20 +399,13 @@ test("the Spend error card names no log, is reachable from a run record a fold c
   await assert.rejects(assembleInsightsView({}, "7d", { pricing, nowMs: NOW, envFn: () => ({}), reads: { ...reads, hosts: async () => ({ hosts: [] }), scan: () => [bad] } }), TypeError);
   await assert.doesNotReject(assembleInsightsView({}, "7d", { pricing, nowMs: NOW, envFn: () => ({}), reads: { ...reads, hosts: async () => ({ unreachable: "not answering" }), scan: () => ({ unreachable: "EACCES" }) } }), "an outage of every source answers with its unknowns");
   const card = String(SPEND_PANELS.insights[0][1]({ page: "insights", role: "viewer", query: {}, now: NOW, data: { insights: null, insightsError: data.insightsError } }));
-  assert.match(card, /class="card__body sp-unread"/);
-  assert.match(SPEND_CSS, /main > div > section:has\(\.sp-unread\) \{ grid-column: 1 \/ -1; \}/);
-  assert.ok(!String(await drawSpend("insights", { role: "viewer" })).includes("sp-unread"), "a view that was read has no such card");
+  assert.match(card, /This view could not be read/);
 });
 
-test("Spend: the average card counts no metered runs over records that were not read, and the peak says whose it is", async () => {
+test("Spend: a day's average over records that were not read is not known, never none", async () => {
   const p = spendFixture();
-  const average = async (payload) => /Average per metered run (.*?) Spend over time/.exec(wordsOf(await drawSpend("insights", { role: "viewer", payload })))[1];
-  const unread = await average({ ...p, recent24h: null });
-  assert.match(unread, /Metered runs not known: the run records could not be read\. The job cap/);
-  assert.doesNotMatch(unread, /\d metered runs?\./);
-  assert.match(await average(p), /3 metered runs\. The job cap/);
-  const peak = async (venuesUnreadable) => { const q = spendFixture(); q.capacity.venuesUnreadable = venuesUnreadable; return wordsOf(await drawSpend("insights-capacity", { role: "viewer", query: "range=24h", payload: q })); };
-  assert.match(await peak(true), /Fleet peak \d+ jobs at once Most jobs at once in one hour, over the hosts the run records name: the hosts themselves could not be read, so the fleet's peak may be higher\./);
-  assert.ok(!(await peak(true)).includes("all hosts added"));
-  assert.match(await peak(false), /Fleet peak \d+ jobs at once Most jobs at once in one hour, all hosts added\./);
+  const average = async (payload) => /A paid run, on average (.*?) How these/.exec(wordsOf(await drawSpend("insights", { role: "viewer", payload })))[1];
+  assert.match(await average(p), /^\$0\.20, 3 runs in 24 hours/);
+  assert.match(await average({ ...p, recent24h: null, spend: { ...p.spend, average: null } }), /^not known/);
+  assert.match(await average({ ...p, spend: { ...p.spend, average: { runs: 0 } } }), /^none in 24 hours/);
 });

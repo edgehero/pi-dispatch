@@ -24,6 +24,7 @@ test("each subscription wait from the prepare records its reason and the connect
 		["subscription-quota", { resetAt: NOW + 3_600_000 }, true],
 		["subscription-reserve", { resetAt: NOW + 86_400_000 }, true],
 		["subscription-owner", {}, false],
+		["subscription-usage", {}, true],
 	]) {
 		const redis = withDeferRecords({ incr: async () => 1, decr: async () => 0, expire: async () => {} });
 		const processor = mod.makeProcessor({
@@ -45,11 +46,12 @@ test("each subscription wait from the prepare records its reason and the connect
 				log: () => {},
 			},
 		});
-		const job = { id: `sub-${wait}`, attemptsMade: 0, name: "local", data: { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" }, moveToDelayed: async () => {} };
+		const job = { id: `sub-${wait}`, attemptsMade: 0, name: "local", data: { kind: "local", folder: "/srv/site", flow: "tidy", task: "t", provider: "openai", model: "gpt-5.5" }, moveToDelayed: async () => {}, updateData: async () => {} };
 		await assert.rejects(() => processor(job, "tok", new AbortController().signal), (err) => err.name === "DelayedError", wait);
 		const record = deferRecordOf(redis, job.id);
 		assert.equal(record.why, wait);
 		assert.equal(record.until, NOW + 60_000, wait);
+		assert.deepEqual(record.models.map((model) => [model.ref, model.blocker]), [["openai/gpt-5.5", wait]], `${wait}: the model it holds`);
 		assert.equal(record.connection, named ? "chatgpt-main" : undefined, `${wait}: ${named ? "names" : "does not name"} the connection`);
 		if (extra.resetAt) assert.equal(record.resetAt, extra.resetAt, wait);
 	}

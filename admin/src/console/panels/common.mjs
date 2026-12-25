@@ -6,6 +6,7 @@
  * action controls and the PATHS rule) are stated once, in `../panels.mjs`'s header. The names exported at the end of
  * this module are shared between the screens' modules only; `../panels.mjs` does not re-export them.
  */
+import { NO_CHANGE_WORD } from "../outcome-words.mjs";
 import { CHAT_REFUSALS, QUEUED_STATES, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -737,8 +738,8 @@ const PAGE_UNREAD = Object.freeze({
   // row's hover title, which no reader of the page's words sees), so the overview keeps the floor's mark only.
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
-  // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
-  overview: (d) => d.homeSettled === null || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  // is working on"), the week's spend by day, what was merged on each (#1308) and each roadmap's Now, each saying when it was not read.
+  overview: (d) => d.homeSettled === null || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   // Issue #1583: and a read behind its Needs you lane's last line ("Not read: the doctor results, so more may wait for you."), which the
@@ -806,6 +807,8 @@ const PAGE_UNREAD = Object.freeze({
     // Issue #1309: the work record, which the This work card says it could not read (or that a newer release wrote, which
     // this console does not read), for every role.
     if (d.work?.unread === true || d.work?.newer === true) return true;
+    // Issue #1308: what became of its change, told by the load (`outcomeShort`), which knows whether the Outcome card says it.
+    if (d.outcomeShort === true) return true;
     // An inbox that was found and is a steer-armed run's: its messages, or whether it takes one now, not read.
     if (d.inbox?.found === true && d.inbox.steer === true && (d.inbox.entries === null || d.inbox.open === null)) return true;
     // Two reads only an operator's cards are drawn from (`RUN_VIEWER_PANELS` holds neither): the search for child runs,
@@ -821,6 +824,8 @@ const PAGE_UNREAD = Object.freeze({
     // is gone (run.mjs `failedCallsKept`); a viewer's and an agent's page never read it.
     // The Loaded card's Used line says so too, wherever there is a record (run.mjs `skillsUsedRow`).
     if (operator && (d.transcript?.exists === false || record !== null) && unreached(d.toolLog)) return true;
+    // Issue #1603: what a run at work has spent, and who sent an ended run's messages where its inbox is gone.
+    if (operator && (unreached(d.runSpent) || (unreached(d.runMessages) && !Array.isArray(d.inbox?.entries)))) return true;
     // The progress key is the page's only source of progress while there is no record; with one, the card draws the
     // record's. The hosts' doctor runs are no mark here: the card that holds a run against them says which other
     // hosts lack what it loaded, and says nothing of hosts it could not ask.
@@ -1663,6 +1668,7 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
  * A run's outcome as a list cell (issue #737, the DataTable card): the outcome's badge, then for a run
  * that did not complete why, in one short sentence (`<span class="reason">`). The run page's chain and an automation's
  * History draw this one cell; the runs table says the same in words (`outcomeParts`).
+ *   - A completed run that left its branch as it was says so (`noChange`, which the page's load puts on a list's rows, #1308).
  *   - A completed run is quiet: the badge in the idle tone with its check, and nothing more, so the runs that need a
  *     person stand out of a list that is mostly completed ones.
  *   - A word that says why (awaiting input, cancelled: `outcomeWord(...).says`) draws the badge alone.
@@ -1699,7 +1705,7 @@ export function outcomeParts(record, { link = true } = {}) {
   const word = w.known ? String(named).charAt(0).toUpperCase() + String(named).slice(1) : String(named);
   const note = key === "completed" ? outcomeNote(record) : null;
   if (note !== null) return { word: note, quiet: false, note: true, why: null };
-  if (key === "completed") return { word, quiet: true, note: false, why: null };
+  if (key === "completed") return { word: record.noChange === true ? NO_CHANGE_WORD : word, quiet: true, note: false, why: null };
   if (w.says) return { word, quiet: false, note: false, why: null };
   const token = recordReason(record);
   if (token === null) return { word, quiet: false, note: false, why: NO_REASON_SHORT };

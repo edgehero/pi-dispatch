@@ -19,6 +19,7 @@ import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { publishLook, updatesCanaryKey } from "@edgehero/pi-dispatch/updates";
 import { makeQuestionGroupStore } from "@edgehero/pi-dispatch/question-groups";
 import { approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { freezingProxy } from "../../worker/test/helpers/freezing-proxy.mjs";
 import { commandOn, trippingProxy } from "./helpers/tripping-proxy.mjs";
 import { closingForwarder } from "./helpers/closing-forwarder.mjs";
@@ -26,7 +27,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { DISPATCH_RUN_COUNT_SCRIPT, QUEUE_CLOSE_TIMEOUT_MS, applyPriorities, cancelHeldJob, cancelQueuedJob, checkDispatchRun, enqueueDispatchRun, enqueueParkedAnswer, enqueueRerun, envelopeDigestUnconfirmed, planCancelQueued, planEnvelopeWrite, planParkedAnswer, planRerun, readAllocations, readEnvelope, revertAllocation, writeEnvelope } from "../src/read-model.mjs";
 import { makeAllocationState } from "@edgehero/pi-dispatch/allocation";
 import { historyBehind } from "../src/render.mjs";
-import { ADD_NOT_SENT, APPROVAL_NOT_PENDING, CONNECT_ENDED, dispatchRunAlready, enqueueUnconfirmed } from "../src/job-actions.mjs";
+import { ADD_NOT_SENT, answerResidentQuestion, APPROVAL_NOT_PENDING, changeTodo, CONNECT_ENDED, dispatchRunAlready, endApproval, enqueueUnconfirmed, withdrawQuestion } from "../src/job-actions.mjs";
 import { recordingProxy } from "./helpers/recording-proxy.mjs";
 import { enqueueTriggerFire, FIRE_UNCONFIRMED, planTriggerFire } from "../src/trigger-fire.mjs";
 import { readUpdates } from "../src/updates-view.mjs";
@@ -920,3 +921,125 @@ test("the zero touch grouping job is one job per confirm, says may or may not wh
     await s.done();
   }
 });
+
+const residentAsked = async (s, questions, ask) => {
+  // A resident's question comes from the holder of its lease alone; the lease is this test's own key.
+  const fence = { key: `run:${s.tag}:lease`, value: "1:w1:u" };
+  await s.redis.set(fence.key, fence.value);
+  const got = await questions.publish({ resident: s.tag, mode: "page", runId: "a".repeat(64), at: Date.now(), worker: "w1", ...ask }, { fence });
+  assert.equal(got.ok, true, JSON.stringify(got));
+  return got.record;
+};
+
+/**
+ * Issue #1608: the writes that go through a store which answers `{ error }` for whatever its client did. `make` puts the record there,
+ * `run` is the console's own write, `stands` whether the change is in the record, and `said` what the console says of an answer it never had.
+ */
+const STORE_WRITES = [
+  {
+    name: "a resident's answer", said: "The answer may or may not have been taken: keeping it was asked for and Valkey did not answer. Look at the question again before you answer it once more.",
+    async make(s, questions) {
+      const record = await residentAsked(s, questions, { key: "route", cue: "decision", options: "approve-decline", text: "Queue it as a fix?" });
+      return { id: record.id, plan: { kind: "question-answer", resident: s.tag, id: record.id, generation: record.generation, decisionId: `console-${"0".repeat(16)}`, decision: "approved", text: "", by: "ops" } };
+    },
+    run: (plan, over) => answerResidentQuestion(plan, over),
+    stands: async (questions, id) => (await questions.read(id)).record.state === "answered",
+  },
+  {
+    name: "a To do's change", said: "The To do may or may not have been changed: the change was asked for and Valkey did not answer. Look at it again before you change it once more.",
+    async make(s, questions) {
+      const record = await residentAsked(s, questions, { key: "battery", cue: "action", options: "todo", text: "Swap the battery?", request: { priority: "normal", todo: { steps: ["Buy it", "Swap it"] } } });
+      return { id: record.id, plan: { kind: "todo-tick", change: "tick", id: record.id, generation: record.generation, steps: [1], done: true, resident: s.tag } };
+    },
+    run: (plan, over) => changeTodo(plan, { ...over, by: "ops" }),
+    stands: async (questions, id) => ((await questions.read(id)).record.ticks ?? []).length > 0,
+  },
+  {
+    name: "a question's withdrawal", said: "The question may or may not have been withdrawn: the withdrawal was asked for and Valkey did not answer. Look at it again before you withdraw it once more.",
+    async make(s, questions) {
+      const { record } = await questions.publish({ kind: "github", repo: `acme/${s.tag}`, target: { type: "issue", number: 7 }, flow: "fix", key: "route", cue: "decision", options: "free-text", text: "Which way?", mode: "fresh", runId: `gh-${s.tag}`, at: Date.now(), continueJob: { kind: "github", repo: `acme/${s.tag}`, flow: "fix" } });
+      return { id: record.id, plan: { kind: "question-withdraw", id: record.id, generation: record.generation } };
+    },
+    run: (plan, over) => withdrawQuestion(plan, { ...over, by: "ops" }),
+    stands: async (questions, id) => (await questions.read(id)).record.state === "withdrawn",
+  },
+  {
+    name: "an approval request's end", said: "The request may or may not have been ended: the end was asked for and Valkey did not answer. Look at it again before you end it once more.",
+    async make(s) {
+      const requestId = randomBytes(32).toString("hex");
+      const target = { type: "issue", number: 7 };
+      const request = { requestId, runId: `gh-${s.tag}`, kind: "github", repo: `acme/${s.tag}`, target, action: "budget-raise", toolCallId: "call-1", configDigest: "one-its-trigger-had", sessionKey: "session", host: s.tag, createdAt: Date.now(), resumeJob: { kind: "github", repo: `acme/${s.tag}`, target, flow: "fix", resume: true, gates: ["budget-raise"], maxCostUsd: 5, gateBudgetRaiseUsd: 8, trigger: { event: "issue_comment", action: "created", deliveryId: s.tag, sender: { id: 5 }, matched: { index: 0, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix", author_association: "OWNER" } } } };
+      const kept = await makeApprovalStore({ redis: s.redis }).publish(request);
+      assert.equal(kept.ok, true, JSON.stringify(kept));
+      const triggersPath = join(tempDir("pd-1608-"), "triggers.json");
+      writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } }] }));
+      return { id: requestId, plan: { kind: "approval-end", requestId, jobId: request.runId }, over: { triggersPath, touchStore: { begin: async () => ({ ok: true }), abort: async () => ({ ok: true }), write: async () => ({ ok: true }) } } };
+    },
+    run: (plan, over) => endApproval(plan, { ...over, by: "ops" }),
+    stands: async (questions, id, s) => (await makeApprovalStore({ redis: s.redis }).read(id)).request.state === "finished",
+  },
+];
+// A store's script as it leaves, whatever its text: the one EVAL each of these sends.
+const A_SCRIPT = /\r\n\$4\r\neval\r\n/i;
+
+for (const write of STORE_WRITES) {
+  test(`${write.name} Valkey took and did not answer says may or may not, and it stands after the wake; one stopped at its read says nothing was changed, and nothing is (#1608)`, live, async () => {
+    const s = await scene("t1608");
+    const proxy = await trippingProxy(s.url);
+    const questions = makeQuestionStore({ redis: s.redis });
+    // The records are named by digests: what this test wrote is found again in what the database gained.
+    const before = new Set(await s.redis.keys("run:*"));
+    s.onDone(async () => {
+      const gained = (await s.redis.keys("run:*")).filter((key) => !before.has(key));
+      if (gained.length > 0) await s.redis.del(...gained);
+    });
+    try {
+      const { id, plan, over = {} } = await write.make(s, questions);
+      // Stopped at the first thing it asks, a read: nothing can have been changed.
+      const atRead = proxy.freezeAt(commandOn("get", "run:"));
+      const unsent = await clocked(write.run(plan, { ...over, url: proxy.url, redisFn: clientHere }));
+      assert.equal(await stoppedAt(atRead), "stopped", "Valkey stopped answering at the read");
+      assert.deepEqual(unsent.res, { unreachable: "Valkey did not answer; nothing was changed" });
+      proxy.thaw();
+      await sleep(200);
+      assert.equal(await write.stands(questions, id, s), false, "and nothing was, after the wake");
+      // Stopped at the write, which Valkey runs once it wakes: the client's bound ends the wait.
+      const atWrite = proxy.freezeAt(A_SCRIPT);
+      const lost = await clocked(write.run(plan, { ...over, url: proxy.url, redisFn: clientHere }));
+      assert.equal(await stoppedAt(atWrite), "stopped", "Valkey stopped answering at the write");
+      assert.deepEqual(lost.res, { invalid: write.said, partial: true });
+      assert.ok(lost.ms < 4000, `${lost.ms} ms`);
+      proxy.thaw();
+      await sleep(400);
+      assert.equal(await write.stands(questions, id, s), true, "it was made, while the console said nothing was changed");
+    } finally {
+      proxy.thaw();
+      proxy.close();
+      await s.done();
+    }
+  });
+
+  test(`${write.name} still waiting for its answer when the console's own timer ends says may or may not too (#1608)`, live, async () => {
+    const s = await scene("t1608");
+    const proxy = await trippingProxy(s.url);
+    const questions = makeQuestionStore({ redis: s.redis });
+    const before = new Set(await s.redis.keys("run:*"));
+    s.onDone(async () => {
+      const gained = (await s.redis.keys("run:*")).filter((key) => !before.has(key));
+      if (gained.length > 0) await s.redis.del(...gained);
+    });
+    try {
+      const { plan, over = {} } = await write.make(s, questions);
+      const atWrite = proxy.freezeAt(A_SCRIPT);
+      // The console's client waits 5 seconds and its timer less: the write is on its way when the timer speaks.
+      const lost = await clocked(write.run(plan, { ...over, url: proxy.url, timeoutMs: 300 }));
+      assert.equal(await stoppedAt(atWrite), "stopped", "Valkey stopped answering at the write");
+      assert.deepEqual(lost.res, { invalid: write.said, partial: true });
+      assert.ok(lost.ms < 2000, `${lost.ms} ms`);
+    } finally {
+      proxy.thaw();
+      proxy.close();
+      await s.done();
+    }
+  });
+}

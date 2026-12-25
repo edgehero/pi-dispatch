@@ -90,6 +90,7 @@ export const WAIT_STATES = Object.freeze({
   "subscription-owner": wait("Waiting for the host of its subscription", "connections"),
   "subscription-auth": wait("Its subscription's sign-in is being renewed", "connections"),
   "subscription-reserve": wait("Its subscription is at its reserve", "connections"),
+  "subscription-usage": wait("Its subscription's usage is asked again", "connections"),
   "model-cooldown": wait("Its model is cooling down", "cooldown-clear", "models"),
   "model-window": wait("Its model's dollar window is full", "config"),
   "model-selection": wait("Choosing a model"),

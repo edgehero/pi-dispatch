@@ -359,16 +359,16 @@ order. The page shows which model is resting and why, and suggests a cheaper mod
 ([model roles](docs/model-roles.md), [fallback models](docs/model-failover.md), [canaries](docs/canary.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-models-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-models.png?v=2026-12-12.3" alt="The Models page: each role with its model and its fallbacks in order, a model cooling down after a rate limit, which models are in use, and proposals with their comparisons">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-models-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-models.png?v=2026-12-24" alt="The Models page: pi's advice with how many pull requests each model merged and what each cost, every role with its model and its fallbacks in order, two models cooling down with the jobs that wait for them, and what the plan and the key have left">
 </picture>
 
 **Your subscription's limits:** how much of its five hour and seven day windows is used, and when each resets
 ([subscriptions](docs/subscription-auth.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-subscription-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-subscription.png?v=2026-12-11" alt="A subscription on the Models page: the account windows, how much of each is used and when it resets, and that jobs wait rather than spend beyond it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-subscription-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-subscription.png?v=2026-12-24" alt="A subscription on the Change models page: the account windows, how much of each is used and when it resets, and that jobs wait or draw again among the other plans, never onto a key">
 </picture>
 
 **Approvals:** a job can ask permission before a named action, such as spending more. It stops and costs nothing until you decide
@@ -1006,6 +1006,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 [durable runs](docs/durable-runs.md), [questions](docs/questions.md), [approval gates](docs/approval-gates.md), [answer rules](docs/answer-rules.md),
 [councils](docs/council.md), [Zero touch](docs/zero-touch.md), [outcomes](docs/outcomes.md), [watch](docs/watch.md), [watch decisions](docs/watch-decisions.md), [dispatchers](docs/dispatchers.md),
 [reasons](docs/reasons.md), [job limits](docs/job-limits.md), [artifacts](docs/artifacts.md), [lifecycle feed](docs/lifecycle-feed.md),
+[metrics file](docs/metrics.md),
 [residents](docs/residents.md), [Assistant](docs/fleet-chat.md), [starters](docs/starters.md).
 
 **Triggers and flows:** [triggers](docs/triggers.md), [workflows](docs/workflows.md), [wait for](docs/wait-for.md), [named locks](docs/locks.md),

@@ -38,8 +38,8 @@
  *
  * THE FILE, `/inbox/items/<id>.json` (host `<residentsDir>/<name>/inbox/items/`), 0444 by a rename, as
  * `residentItemFileOf` writes it: `{"v":1,"id","kind":"item","item":{"repo","type","number"},"at","state":"read",
- * "title","itemState","body","comments":[{"author","at","body"}],"commentsLeftOut","cut","framed"}` (`itemState` the
- * forge's `open`, `closed` or `merged`, or null where it says none; `commentsLeftOut` how many older comments are not
+ * "title","itemState","body","comments":[{"author","at","body","on"?:{"file","line"}}],"commentsLeftOut","cut","framed"}` (`itemState` the
+ * forge's `open`, `closed` or `merged`, or null where it says none; `on` for a comment on code alone, since issue #1383; `commentsLeftOut` how many older comments are not
  * there, null where the forge left some out without saying how many; a reuse's copy adds `"reused":true`), or
  * `{"v":1,"id","kind":"item","item"|null,"at","state":"refused","reason"}`. The
  * text is scrubbed of control and invisible characters as a steer message is (`scrubSteerText`), cleaned of the
@@ -259,10 +259,13 @@ export function residentItemFields(got, { redact = (t) => t } = {}) {
 		const author = cutChars(oneLine(typeof c.author === "string" ? c.author : ""), RESIDENT_ITEM_AUTHOR_MAX);
 		const text = cutBytes(clean(typeof c.body === "string" ? c.body : ""), RESIDENT_ITEM_COMMENT_MAX_BYTES);
 		if (author.cut || text.cut) cut = true;
-		return { author: author.text, at: typeof c.at === "string" && Number.isFinite(Date.parse(c.at)) ? new Date(Date.parse(c.at)).toISOString() : null, body: text.text };
+		// Issue #1383: a comment on code says where it stands. A file's name is its repository's, so it is held as a name is.
+		const file = typeof c.on?.file === "string" ? cutChars(oneLine(c.on.file), RESIDENT_ITEM_TITLE_MAX) : null;
+		if (file?.cut) cut = true;
+		return { author: author.text, at: typeof c.at === "string" && Number.isFinite(Date.parse(c.at)) ? new Date(Date.parse(c.at)).toISOString() : null, body: text.text, ...(file !== null && file.text !== "" ? { on: { file: file.text, line: Number.isSafeInteger(c.on.line) && c.on.line > 0 ? c.on.line : null } } : {}) };
 	});
 	// 64 KiB in all: the oldest comments go first, so what is kept is the newest.
-	const size = (c) => Buffer.byteLength(c.author, "utf8") + Buffer.byteLength(c.body, "utf8");
+	const size = (c) => Buffer.byteLength(c.author, "utf8") + Buffer.byteLength(c.body, "utf8") + Buffer.byteLength(c.on?.file ?? "", "utf8");
 	let total = Buffer.byteLength(title.text, "utf8") + Buffer.byteLength(body.text, "utf8") + comments.reduce((n, c) => n + size(c), 0);
 	while (total > RESIDENT_ITEM_TOTAL_MAX_BYTES && comments.length > 0) {
 		total -= size(comments[0]);
@@ -322,7 +325,7 @@ export function readResidentItemFiles(residentsDir, name, { fs = nodeFs, limit =
 			if (!fst.isFile() || fst.size > ITEM_FILE_READ_MAX) continue;
 			const doc = JSON.parse(fs.readFileSync(fd, "utf8"));
 			if (!isPlain(doc) || doc.v !== RESIDENT_ITEM_FILE_VERSION || doc.kind !== "item" || doc.state !== "read" || typeof doc.title !== "string" || typeof doc.body !== "string" || !Array.isArray(doc.comments) || !isPlain(doc.item) || typeof doc.at !== "string" || !Number.isFinite(Date.parse(doc.at))) continue;
-			const comments = doc.comments.filter((c) => isPlain(c) && typeof c.body === "string").map((c) => ({ author: typeof c.author === "string" ? c.author : null, at: typeof c.at === "string" ? c.at : null, body: c.body }));
+			const comments = doc.comments.filter((c) => isPlain(c) && typeof c.body === "string").map((c) => ({ author: typeof c.author === "string" ? c.author : null, at: typeof c.at === "string" ? c.at : null, body: c.body, ...(isPlain(c.on) && typeof c.on.file === "string" ? { on: { file: c.on.file, line: Number.isSafeInteger(c.on.line) ? c.on.line : null } } : {}) }));
 			items.push({ id: doc.id, item: { repo: doc.item.repo, type: doc.item.type, number: doc.item.number }, at: doc.at, cut: doc.cut === true, title: doc.title, body: doc.body, comments, commentsLeftOut: Number.isSafeInteger(doc.commentsLeftOut) ? doc.commentsLeftOut : null });
 		} catch {
 			// A file being written, or not one of the worker's: not an item it read.

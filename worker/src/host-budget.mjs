@@ -17,7 +17,8 @@
  *   - tier 1, the oldest waiter of each project that runs fewer than its `minJobs` here (the soft minimum);
  *   - tier 2, the single oldest waiter of all.
  * A job is admitted only if what runs, plus its own size, plus every hold RANKED ABOVE IT, fits in both memory and CPU,
- * and its project stays within its `hostShare`. A hold that is not the job's own only obstacle is SUSPENDED (another
+ * and its project stays within its `hostShare`. The oldest is the one whose job was due first (`dueAt`, issue #1617), which
+ * the job says itself, so a failed attempt and a restart of the worker keep its place. A hold that is not the job's own only obstacle is SUSPENDED (another
  * gate deferred the job: a full scope, a busy endpoint, a pause window), so a job never keeps room it could not use. A
  * hold whose job has not come back is VERIFIED after `HOLD_VERIFY_AFTER_MS` against the queue (`job.getState()`) and
  * dropped when the job is active elsewhere, finished or gone; on a Valkey error it is dropped once its job has been away
@@ -289,6 +290,9 @@ function sumOf(entries) {
 }
 const runs = (entry) => entry.paused !== true;
 
+/** Since when a waiter waits: `dueAt` where its job says so and that has come, or its first refusal here (`was`, or now), the earliest. */
+const ageOf = (was, dueAt, t) => Math.min(was?.firstAt ?? t, Number.isSafeInteger(dueAt) ? dueAt : t);
+
 /** Oldest first; the id breaks a tie, so the order is total and two hosts would rank one set the same way. */
 function byAge(a, b) {
 	return a.firstAt - b.firstAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -401,7 +405,8 @@ export function publishedBudget(row) {
  * integer). Pessimistic on purpose: a guess too small lets the next job overcommit the host, a guess too large only
  * delays one until the sweep sees the container gone. CAPPED (gate round 2 of phase 2): a project row larger
  * than the budget (a size that never fits) would otherwise count a survivor as more than the whole host, which no
- * container here could hold and which the ledger's sums then carried into doctor and the registry.
+ * container here could hold and which the ledger's sums then carried into doctor and the registry. A trigger's own size (issue
+ * #1610) is not counted: a container without the labels is from a worker that knew none.
  */
 export function pessimisticSize(limits, jobDefault, budget = {}) {
 	let memMiB = jobDefault.memMiB;
@@ -822,9 +827,11 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 		 * this id, or an orphan carries the container `name` this pickup will use) make no waiter; dimension refusals and `share`
 		 * keep (or make) the job a waiter. A local `workspaceKey` also waits for unread boot listings across venues
 		 * (`workspace-unseeded`) and its orphan or an unknown survivor (`workspace-orphan`), without a waiter.
-		 * `getState` is the job's own, kept for `verify`.
+		 * `dueAt` is since when the job stands in line (`dueInLineMs`, issue #1617): the ledger forgets a waiter whose attempt
+		 * failed and every waiter at a restart, so the age of one is its job's to say. Without it, or with one still to come,
+		 * a waiter is as old as its first refusal here. `getState` is the job's own, kept for `verify`.
 		 */
-		gate({ id, ticket = null, project = null, size, venue = null, name = null, workspaceKey = null, getState = null, limits = scopedLimits() }) {
+		gate({ id, ticket = null, dueAt = null, project = null, size, venue = null, name = null, workspaceKey = null, getState = null, limits = scopedLimits() }) {
 			const workspaceWhy = workspaceBlocker(workspaceKey);
 			if (workspaceWhy) return { admitted: false, why: workspaceWhy, rank: -1 };
 			if (blockedBySeed(venue)) return { admitted: false, why: "unseeded", rank: -1 };
@@ -832,7 +839,7 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 			if (name !== null && [...ledger.values()].some((e) => e.orphan?.name === name)) return { admitted: false, why: "running-here", rank: -1 };
 			const t = now();
 			const was = waiters.get(id);
-			const ask = { id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, firstAt: was?.firstAt ?? t };
+			const ask = { id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, firstAt: ageOf(was, dueAt, t) };
 			const rules = rulesOf(limits);
 			// The asking job is ranked as the waiter it is (or would be), so a tier 1 job arriving now outranks an old tier 2
 			// hold, which is what `minJobs` promises, and an old waiter keeps its rank across its own deferrals.
@@ -870,15 +877,15 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 		},
 		/**
 		 * Issue #1567: a paused or sleeping job asks for its room again, through this gate as any job does. It is ranked by when its job
-		 * first got its room (`firstAt`), so it stands before every job that came later. Refused, a paused one keeps the memory it holds, and
+		 * was due (`dueAt`), as every waiter is, so it stands before every job that came later. Refused, a paused one keeps the memory it holds, and
 		 * either keeps its place in line (a waiter). `{ admitted, why }`.
 		 */
-		wake({ id, ticket = null, firstAt, ...ask }) {
+		wake({ id, ticket = null, dueAt = null, ...ask }) {
 			const entry = ledger.get(id) ?? null;
 			if (entry !== null && (entry.paused !== true || entry.ticket !== ticket)) return { admitted: false, why: "running-here", rank: -1 };
 			if (entry !== null) ledger.delete(id);
-			if (!waiters.has(id)) waiters.set(id, { id, project: ask.project ?? null, memMiB: ask.size.memMiB, cpuCenti: ask.size.cpuCenti, firstAt, lastAt: now(), checkedAt: now(), suspended: false, state: ask.getState ?? null });
-			const verdict = this.gate({ ...ask, id, ticket });
+			if (!waiters.has(id)) waiters.set(id, { id, project: ask.project ?? null, memMiB: ask.size.memMiB, cpuCenti: ask.size.cpuCenti, firstAt: ageOf(null, dueAt, now()), lastAt: now(), checkedAt: now(), suspended: false, state: ask.getState ?? null });
+			const verdict = this.gate({ ...ask, id, ticket, dueAt });
 			if (!verdict.admitted && entry !== null) ledger.set(id, entry);
 			return verdict;
 		},

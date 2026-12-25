@@ -170,13 +170,13 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   assert.equal(trigger.words.split(WAITING_QUEUES_SHORT_TEXT).length - 1, 1, "the floor is said once");
   for (const role of ["operator", "viewer", "agent"]) {
     const models = await page("models", "", QUEUES_SHORT(), role);
-    assert.ok(models.words.includes(`No job found waiting on model cooldown, model window or subscription quota, and one may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), `/spend/models for ${role}`);
-    assert.doesNotMatch(models.words, /No retained jobs are waiting on model/, role);
+    assert.ok(models.words.includes(`No job was found that waits on a model, and one may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), `/spend/models for ${role}`);
+    assert.doesNotMatch(models.words, /No job waits on a model/, role);
   }
   // Each of them says "none" only over a read that was whole.
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
   assert.match((await page("trigger-history", "index=1", whole)).words, /In line 0 Nothing of it waits in line\./);
-  assert.match((await page("models", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No retained jobs are waiting on model cooldown, model window or subscription quota\./);
+  assert.match((await page("models", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No job waits on a model\./);
   assert.match((await page("project", "id=web", whole)).words, /; 0 in line(?! \(at least\))/);
 });
 
@@ -185,7 +185,7 @@ test("the Models tool gives waiting as null where the waiting jobs were not read
   const down = await page("models", "", { redis: { ...healthy(ROUTED), pipeline: () => unanswered }, records: [RUN] }, "agent");
   assert.equal(Boolean(down.data.snapshot?.waiting?.unreachable), true, "the waiting read did not answer (vacuous otherwise)");
   assert.deepEqual([down.data.models.waiting, down.data.models.waitingUnread, down.data.models.waitingIncomplete, Object.hasOwn(down.data.models, "waitingMarks")], [null, true, false, false], "an agent's page data is the tool's projection");
-  assert.match(down.words, /The waiting jobs could not be read, so which jobs wait on a model is not known\./);
+  assert.match(down.words, /The waiting jobs could not be read, so which of them wait on a model is not known\./);
   const unread = modelsForAgent({ waitingUnread: true, waiting: [], waitingMarks: { truncated: true } });
   assert.deepEqual([unread.waiting, unread.waitingUnread, unread.waitingIncomplete, Object.hasOwn(unread, "waitingMarks")], [null, true, false, false]);
   // Read, and a floor: the list with its marks, a queue's name and a one-word code only.

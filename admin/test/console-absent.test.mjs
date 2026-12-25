@@ -480,7 +480,7 @@ test("one word per case wherever a page words a file: Models, a project's page, 
     for (const state of ["invalid", "unreadable"]) {
       const got = await drawn("models", "", on({ [file]: state }), "operator");
       assert.deepEqual([got.data.models.state, got.data.models.configProblem], ["unreadable", { file: named, word: WORD[state] }], `${file} ${state}`);
-      assert.ok(got.words.includes(`The ${named} ${WORD[state]}, so the models are not known.`) && got.words.includes(`The ${named} ${WORD[state]}, so the model policy is not known.`), `${file} ${state}`);
+      assert.ok(got.words.includes(`The ${named} ${WORD[state]}, so the models are not known.`), `${file} ${state}`);
       assert.ok(!got.words.includes(`The ${named} ${OTHER[state]}`) && !got.words.includes("Models could not be read") && !got.words.includes("could not be read and validated"), `${file} ${state}: no other word`);
     }
     // A file that does not exist is an empty document: the page is drawn, and says nothing of it.

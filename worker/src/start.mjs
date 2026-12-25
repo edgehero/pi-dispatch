@@ -22,7 +22,9 @@ import { makeModelPoolCheckRuntime } from "./model-pool-check-runtime.mjs";
 import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
-import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
+import { makeCountedDollars, residentSpends } from "./counted-dollars.mjs";
+import { makeTakenDollars } from "./taken-dollars.mjs";
+import { dollarWindowCaps, meteredMicros, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
@@ -67,7 +69,7 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
+import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
@@ -109,6 +111,7 @@ import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal,
 import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
+import { readOutcomes } from "./outcomes.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
@@ -132,6 +135,7 @@ import { makeResidentModelStart, residentModelAdmission, residentModelDials, res
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { makeResidentFeedFilter, makeResidentFeedReaper } from "./resident-feed-filter.mjs";
 import { makeResidentLease, readResidentLease } from "./resident-lease.mjs";
+import { makeResidentAuditCopy } from "./resident-audit-copy.mjs";
 import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, makeResidentRecords, makeResidentRecordsReaper } from "./resident-records.mjs";
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
@@ -201,7 +205,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -304,10 +308,13 @@ import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-prefligh
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
+import { openRunSpent as makeRunSpent } from "./run-spent.mjs";
+import { keepStepTimes, withLastStepTimes } from "./step-times.mjs";
 import { makeRunMirror, mirrorWindowMs, readMirroredRecord } from "./run-mirror.mjs";
 import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
 import { isFinalOutcome, makeLateForge, settleInbox } from "./inbox-settle.mjs";
+import { keepInbox } from "./steer-inbox.mjs";
 import { makeHeldSettle } from "./held-settle.mjs";
 import { readProgressKey, readStepsKey } from "./run-progress.mjs";
 import { makeSkillSteps } from "./skill-steps-read.mjs";
@@ -1163,6 +1170,8 @@ export async function startWorker(
 		// Issue #1136: each blessed venue's resident runner, a seam so a wiring test's boot sweep lists nothing and no
 		// runtime CLI is spawned for a resident.
 		makeResidentRunner: makeResidentRunnerFn = makeResidentRunner,
+		// Issue #1382: the audit rows' copier, a seam so a wiring test writes nothing to a Valkey.
+		makeResidentAuditCopy: makeResidentAuditCopyFn = makeResidentAuditCopy,
 		makeResidentReapers: makeResidentReapersFn = (opts) => ({ records: makeResidentRecordsReaper(opts), audit: makeResidentAuditReaper(opts), feeds: makeResidentFeedReaper({ ...opts, residentsDir: opts.residentsDir }) }),
 		// The local event reconciler's loop, a seam so a wiring test sees the removal hook it is started with.
 		startLocalEventReconciler: startLocalEventReconcilerFn = startLocalEventReconciler,
@@ -1333,6 +1342,9 @@ export async function startWorker(
 		machineBeforeWorker: machineBeforeWorkerFn = machineBeforeWorker,
 	} = {},
 ) {
+	// Issue #1611: Node reads this process's file mask by setting it to 0 and back, and a file another thread makes in between is open to
+	// everyone on this machine. So it is read once, here, before the worker makes anything, and handed to whoever needs it.
+	const umask = process.umask();
 	const config = loadConfigFn(env);
 	// Issue #1293: this deployment's `.env` as it read when the worker started (`restart-needed.mjs`), read again every
 	// minute for the names `restartNeeded` publishes. The file beside the process, as the service reads it.
@@ -2016,6 +2028,10 @@ export async function startWorker(
 	// Never throws.
 	const reapZeroTouchOutcomes = makeZeroTouchOutcomeReaper({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, log });
 	await reapZeroTouchOutcomes();
+	// Issue #1361: what each try of a job took from the dollar windows, kept as long as a month's counter lives, whatever the run
+	// history's own retention is: it is the counters' account, not history. Never throws.
+	const takenDollars = makeTakenDollars({ logsDir: config.logsDir, host: config.workerName, now, log });
+	await takenDollars.reap();
 
 	// REQ-RESURRECTABLE-SANDBOX: sweep retained per-job directories past their window, so what `cleanup`
 	// kept for re-opening stays bounded. Third in the row and deliberately its own sweep -- a different
@@ -2498,6 +2514,7 @@ export async function startWorker(
 	// Valkey client the opener is built even with every other reader off (`steer: true`); a job that is not armed hands no
 	// ack consumer and is tailed exactly as before (or not at all).
 	const steerWired = Boolean(redis);
+	const messagesTtlMs = mirrorWindowMs(config.logRetentionDays);
 	const openLiveTranscript =
 		config.liveTranscripts || config.runProgress || runCheckpointer || steerWired
 			? makeLiveTranscriptOpenerFn({ redis, log, transcripts: config.liveTranscripts, progress: config.runProgress, roadmapEdits: Boolean(redis), makeCommenter: makeProgressCommenter, toolLogTtlMs: mirrorWindowMs(config.logRetentionDays), ...(runCheckpointer ? { checkpoint: (args) => runCheckpointer.open(args) } : {}), ...(steerWired ? { steer: true } : {}) })
@@ -2507,6 +2524,8 @@ export async function startWorker(
 	// writes (`durableHost`), the one this host is known by in the fleet: the open key names it.
 	let councilOverruled = null;
 	let councilRunEnded = null;
+	// Issue #1603 (INT-RUN-SPENT-KEY): what a run at work has spent so far, off its runner's signed lines, for its page.
+	const openRunSpent = redis ? (args) => makeRunSpent({ redis, now, log, ...args }) : null;
 	const openInboxRelay = steerWired ? (args) => makeInboxRelayFn({ redis, host: durableHost, now, log, ...args,
 		onDelivered: async ({ runId, id, at }) => {
 			const intent = await touchOutbox.begin({ runId, cause: "steer", at, nonce: id });
@@ -2623,6 +2642,8 @@ export async function startWorker(
 		// the job's own completion path: a slow Valkey may cost a row in a panel and must never hold up a
 		// job that has already finished and already been written to disk. `mirror` never rejects.
 		void runMirror?.mirror(record, sanitizeJobId(record.jobId));
+		// Issue #1603: how long each step of its skill took, for the next run of it. Not awaited, and it never rejects.
+		void keepStepTimes({ redis, job: job.data, record, log });
 		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
 		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
 		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
@@ -2832,7 +2853,7 @@ export async function startWorker(
 	// Issue #1358: the runs of tasks with no forge, each on a copy of its folder (folder-task-runtime.mjs), and the Apply of what they changed.
 	folderTasks = makeFolderTaskRuntime({ tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", redact: publishRedactor(secretValuesIn(env)), log });
 	const folderApply = makeFolderApply({
-		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", now, log,
+		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", umask, now, log,
 		refuses: makeRefusesFolder({ projects: () => projects.current, roots: config.dispatchRunRoots }),
 		// The slot a job that works in the folder itself takes (index.mjs), so neither ever writes under the other.
 		hold: (folder) => {
@@ -3112,7 +3133,9 @@ export async function startWorker(
 	// only with the run mirror, which a declared worker name arms (the `runMirror` rule below).
 	// `indexMax` (issue #761): the snapshot reads the whole index, which this host's own trim keeps at or under its cap.
 	// `retentionDays` (issue #1318): how far back this host keeps run records, which bounds the 90 days `itemCost` reads.
-	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, log });
+	// `readOutcomes` (issue #1318): what each project's runs of 30 days delivered, counted as the Outcomes page counts it.
+	const portfolioOutcomes = ({ now: at, windowDays }) => readOutcomes({ redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, now: at, windowDays, indexMax: config.runMirrorMaxRuns, enabled: config.outcomes, yielding: true });
+	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, readOutcomes: portfolioOutcomes, log });
 	// Issue #1254: the roadmap. Its readers take this host's own forge credentials, as the merge gate's reads do (a GitHub
 	// token narrowed to one repository's issues and pull requests; the other forges' job tokens), on the host and never in
 	// a job. One live-file check is shared by the pickup gate and the collector, as the portfolio flag's is.
@@ -3407,6 +3430,7 @@ export async function startWorker(
 				openJobLog,
 				...(openLiveTranscript ? { openLiveTranscript } : {}),
 				...(openInboxRelay ? { openInboxRelay } : {}),
+				...(openRunSpent ? { openRunSpent } : {}),
 				globalPiDir: config.globalPiDir,
 				allowGlobalExtensions: config.allowGlobalExtensions,
 				packagePaths: getPackagePaths,
@@ -3491,6 +3515,7 @@ export async function startWorker(
 		// opener, whose relay writes a steered job's messages as frames on the exec's stdin there (part 2).
 		...(openLiveTranscript ? { openLiveTranscript } : {}),
 		...(openInboxRelay ? { openInboxRelay } : {}),
+		...(openRunSpent ? { openRunSpent } : {}),
 		globalPiDir: config.globalPiDir,
 		allowGlobalExtensions: config.allowGlobalExtensions,
 		packagePaths: getPackagePaths,
@@ -3960,6 +3985,7 @@ export async function startWorker(
 						openJobLog,
 						openLiveTranscript, // issues #643 and #644: null when PI_LIVE_TRANSCRIPTS=0 and PI_RUN_PROGRESS=0 (and no Valkey client, #646)
 						openInboxRelay, // issue #646: the steer inbox relay, null without a Valkey client
+						openRunSpent, // issue #1603: what a run at work has spent, null without a Valkey client
 						globalPiDir: config.globalPiDir, // REQ-GLOBAL-PI-OVERLAY: :ro overlay mount when configured
 						allowGlobalExtensions: config.allowGlobalExtensions,
 						// REQ-GLOBAL-PI-OVERLAY: staged package paths; every job receives them unless its trigger set
@@ -4408,10 +4434,12 @@ export async function startWorker(
 	// One predicate for the completed listener and the lost-lock path below, so a record replays exactly the page its
 	// result would have sent.
 	const pagesAsPolicy = (result) => Boolean(onFailure) && result?.outcome === "policy" && HOOK_POLICY_REASONS.has(result.reason) && result.budgetReserved !== false;
-	// Issue #645: the one RETURNED failure that pages. A recovery whose container ran, ended infra and could not queue
+	// Issue #645: a RETURNED failure that pages. A recovery whose container ran, ended infra and could not queue
 	// another recovery returns `failed`/`recovery-failed` (the processor posts its own sentence), so it reaches the
-	// completed listener and never the failed one: without this it would be the only paid terminal that pages nobody.
-	const pagesAsReturnedFailure = (result) => Boolean(onFailure) && result?.outcome === "failed" && result.reason === "recovery-failed";
+	// completed listener and never the failed one: without this it would be a paid terminal that pages nobody.
+	// Issue #1592: and a job its subscription's limit ended after its tools ran, returned for the same reason.
+	const RETURNED_FAILURES = new Set(["recovery-failed", SUBSCRIPTION_LIMIT_AFTER_TOOLS]);
+	const pagesAsReturnedFailure = (result) => Boolean(onFailure) && result?.outcome === "failed" && RETURNED_FAILURES.has(result.reason);
 	// The infra-terminal sentences (FAILED_COMMENT, FAILED_COMMENT_BY_REASON, issue #288) and the host-lost one
 	// (RECOVERY_HOST_LOST_COMMENT, issue #645) are module constants in comment-tables.mjs since issue #710, with why each is fixed.
 	// Which one a terminal failure posts: its reason's row, else (issue #960) for a `container-infra-exit` the row of the
@@ -4442,7 +4470,7 @@ export async function startWorker(
 			// record it writes); a steer job's waiting messages are then `late`, never left `queued` until the key expires.
 			const lostError = { reason: "recovery-host-lost" };
 			if (job?.data?.steer === true) {
-				const steered = await settleInbox({ redis, job, error: lostError, log, onLateForge: lateForgeShared });
+				const steered = await settleInbox({ redis, job, error: lostError, log, onLateForge: lateForgeShared, messagesTtlMs });
 				if (steered) lostError.steered = steered;
 			}
 			if (job?.data?.awaitInput === true) await heldSettle({ job, error: lostError, queueName: QUEUE });
@@ -4726,6 +4754,9 @@ export async function startWorker(
 	// the jobs'. A token this worker's own GitHub App minted (`expiryOf`, read from the auth already resolved, never a new
 	// call) is refused as pi-dispatch's own, as is one equal to a forge credential in the worker's environment.
 	const residentAudit = makeResidentAudit({ logsDir: residentLogsDir, host: config.workerName, now });
+	// Issue #1382: those rows, and the CLI's, copied to Valkey behind the file, so a console on any machine shows them. On every
+	// worker, one that runs no resident among them: that it copies is what tells a quiet machine from a silent one.
+	const residentAuditCopy = makeResidentAuditCopyFn({ redis, logsDir: residentLogsDir, host: config.workerName, retentionDays: config.logRetentionDays, now, log });
 	// Issue #1263: the forge seam a resident's item reads take: this worker's own auth (`ensureAuth`), and for each read a
 	// host of that forge whose every request carries the read's deadline signal, so a forge that does not answer is let go.
 	// A forge counts as configured only while this worker holds its sign-in, or a transient failure left a re-resolve
@@ -5047,6 +5078,9 @@ export async function startWorker(
 		// (`makeFindLocks`), and the wait limit per pickup from config (`PI_LOCK_WAIT_MAX_MS`).
 		lockStore: makeLockStore({ redis, holderPrefix: config.workerName, ttlMs: SCOPE_CLAIM_TTL_MS, log }),
 		findLocks: makeFindLocks({ triggersPath: onceTriggersFile, log }),
+		// Issue #1610: the size a job's trigger sets, read at every pickup from the same file, never from the job.
+		// A decision on a parked approval takes the size of the run that asked for it.
+		findTriggerSize: makeFindTriggerSize({ triggersPath: onceTriggersFile, log, readApproval: (id) => settleWithin(approvalStore.read(id), 2500, { error: "store-unavailable" }) }),
 		lockWaitMaxMs: () => config.lockWaitMaxMs,
 		// Issue #503: the fleet-wide half of a model endpoint's `slots`, armed like the scope lease (declaring a name is
 		// declaring a fleet) and with its TTL for its reason: the claim lives as long as the job's container, renewed
@@ -5094,6 +5128,7 @@ export async function startWorker(
 			settleHeld: heldSettle,
 			// The take inside the park sequence (processor.mjs), which starts the held answer before the parked comment.
 			takeHeld: heldSettle.take,
+			messagesTtlMs, // issue #1603: how long the senders of a run's messages are kept, its record's own life
 			// Issue #1108: a paid model pool check, resolved at pickup like a grouping job.
 			modelPoolCheckRuntime,
 			// Issue #1097: a dispatcher decision, resolved at pickup, collected after its container.
@@ -5121,6 +5156,7 @@ export async function startWorker(
 			defaultVenue: config.defaultBackend,
 			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
 			noteWorkTitle,
+			takenDollars,
 			// A lost-lock replay of a settled record: that record wrote the job's `ended` line, so the completed listener writes
 			// none.
 			lifecycleEnded: (job) => markEnded(job),
@@ -5403,7 +5439,8 @@ export async function startWorker(
 			checkResidentFolders: (job) => (job?.kind === "local" ? checkResidentFolders(job, { directories: residentDirectoriesNow() }) : null),
 			checkSecretFilesPlacement: (job, { prepared = null } = {}) => checkSecretFilesPlacement(job, { jobsDir: config.jobsDir, globalPiDir: config.globalPiDir, prepared }),
 			// Issue #1355: the steps a job's skill declares, read off its prepared directory, the overlay and the staged packages.
-			skillStepsOf: makeSkillSteps({ globalPiDir: config.globalPiDir, log }),
+			// Issue #1603: and how long each took the last time, for the page of the run that starts.
+			skillStepsOf: withLastStepTimes(makeSkillSteps({ globalPiDir: config.globalPiDir, log }), { redis }),
 			packageCanary: makePackageCanaryRuntime({ globalPiDir: config.globalPiDir, env, host: config.workerName, log, publishFacts: (facts) => publishCanaryFacts(redis, facts) }),
 			prepareWorkspace: makePrepareWorkspaceFn({
 				jobsDir: config.jobsDir,
@@ -5518,7 +5555,7 @@ export async function startWorker(
 			// armed job before it spends); the ledger, the pointer read and the enqueue exist on every host.
 			workspaceCheckpointer,
 			forkStore,
-			checkForkPolicy: makeCheckForkPolicy({ triggersPath: onceTriggersFile }),
+			checkForkPolicy: makeCheckForkPolicy({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels }),
 			checkThinking: (job) => thinkingLevelAllowed(job, { models: readOverlayModels(config.globalPiDir), builtinModel }),
 			// Issue #1409: a job that carries no thinking level takes its trigger's from the live file at pickup (`makeFindThinkingLevel`).
 			findThinkingLevel: makeFindThinkingLevel({ triggersPath: onceTriggersFile, log }),
@@ -5553,10 +5590,15 @@ export async function startWorker(
 		let lookRuns = null;
 		// Human preparation uses its own bounded control worker, outside the paid processor and its slot ledgers.
 		const prepareSandbox = createSandboxPreparerFn({ config, env, forgeFor, readTriggers: () => readFileSync(onceTriggersFile, "utf8"), projects: () => projects.current, limits: () => scopedLimits.current, now });
-		const sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor });
-		// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
-		settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
-		extraClosers.push(sandboxControl);
+		// Issue #1595: one whose connection is lost for good is made anew under the same supervisor, so the closer reads the last one.
+		let sandboxControl;
+		const startSandboxControl = () => {
+			sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor, replace: startSandboxControl });
+			// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
+			settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
+		};
+		startSandboxControl();
+		extraClosers.push({ name: sandboxControl?.name, get closing() { return sandboxControl?.closing; }, close: () => sandboxControl?.close?.() });
 		// Issue #1293 (INT-HOST-REQUESTS): the console's host requests, beside the sandbox control queue and never inside the
 		// paid processor. None where this host's `.env` sets PI_HOST_REQUESTS=0. The doctor spawner is built further down,
 		// so the operations read it late (`doctorRuns`).
@@ -5650,7 +5692,7 @@ export async function startWorker(
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.
 			const machine = wireMachineFn({
-				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
+				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", umask, restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
 				supervisor: () => worker.consumerSupervisor,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
@@ -5714,7 +5756,7 @@ export async function startWorker(
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				auth: authOps,
 				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
-				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
+				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, umask, env, service, serviceDeps, home: homedir(), log }) : null,
 				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
 				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),
@@ -5738,6 +5780,8 @@ export async function startWorker(
 				disk: makeDiskOperations({ host: config.workerName, dir: deployDir, keeping: diskKeeping, cacheHours: config.buildCacheKeepHours, now }),
 				machine: machine.operations,
 				changing: machine.changing,
+				// Issue #1361: what this machine's own runs put into the dollar windows, for a counter that was lost.
+				countedDollars: makeCountedDollars({ host: config.workerName, logsDir: config.logsDir, valkey: valkeyEndpointTag(valkeyConn()), retentionDays: config.logRetentionDays, running: () => worker.runningJobs?.list?.() ?? [], spends: () => residentSpends(residentEntriesNow(), config.workerName), unsaid: takenDollars.unsaid, now }),
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
@@ -5804,7 +5848,9 @@ export async function startWorker(
 		residentHostBudget = worker.hostBudget ?? null;
 		if (Object.values(residentEntriesNow() ?? {}).some((entry) => entry?.worker === config.workerName)) residentsDirUsable();
 		void residentSupervisor.boot();
-		extraClosers.push(residentSupervisor);
+		residentAuditCopy.start();
+		// Issue #1382: the rows the residents' stops write go into the copy too, so its last pass follows them.
+		extraClosers.push({ close: () => Promise.resolve(residentSupervisor.close()).finally(() => residentAuditCopy.close()) });
 
 		// REQ-LOCAL-JOB-VISIBILITY: exactly one terminal line per job, carrying the job id and outcome,
 		// where the operator is already looking. This is the local counterpart of the GitHub issue
@@ -5917,7 +5963,7 @@ export async function startWorker(
 				// forge, about a run that goes on. So they close then only for a job no recovery can continue, whose run ended
 				// with it.
 				if (!settledElsewhere || !isRecoveryArmed(job.data)) {
-					if (job.data?.steer === true) void settleInbox({ redis, job, error: { reason: typeof err?.reason === "string" ? err.reason : "infra" }, log, onLateForge: lateForge });
+					if (job.data?.steer === true) void settleInbox({ redis, job, error: { reason: typeof err?.reason === "string" ? err.reason : "infra" }, log, onLateForge: lateForge, messagesTtlMs });
 					// Issue #638: the same for an awaitInput run's held replies; a failure never parked, so they are dropped, and
 					// a second close (the processor settled first) acts on nothing.
 					if (job.data?.awaitInput === true) void heldSettle({ job, error: { reason: typeof err?.reason === "string" ? err.reason : "infra" } });
@@ -5980,6 +6026,8 @@ export async function startWorker(
 			const crashedSteps = stepsKey !== null && stepsKey.startedAt === snap.startedAt ? stepsKey.skillSteps : null;
 			const r = await enqueueRecovery({ job, cause: "stall", pointer });
 			if (!r?.enqueued) return false;
+			// Its messages wait for the recovery, however long that waits for a machine.
+			if (job.data?.steer === true) void keepInbox({ redis, runId });
 			// `attemptsMade` already counts this attempt here (moveToFailed added one), and `buildRecord` adds one for a record
 			// written while processing, so the record is handed the count from before the move: it then names THIS attempt.
 			const at = now();
@@ -6077,7 +6125,7 @@ export async function startWorker(
 					// front of everyone. An ordinary failure's comment is what this costs, and only while the fleet runs two
 					// releases.
 					if (ownFailure && !recordReadable(own)) return onFailed(job, err, { settledElsewhere: true });
-					if (ownFailure && (own.reason === "recovery-failed" || own.reason === "recovery-enqueued")) {
+					if (ownFailure && (RETURNED_FAILURES.has(own.reason) || own.reason === "recovery-enqueued")) {
 						log("job_lost_lock_after_completion", { jobId: job.id, outcome: own.outcome, reason: own.reason });
 						if (pagesAsReturnedFailure(own)) onFailure({ jobId: job.id, outcome: "failed", reason: own.reason });
 						return;
@@ -6312,6 +6360,7 @@ export async function startWorker(
 					{ name: "console_audit", reap: reapConsoleAudit },
 					{ name: "touch_outbox", reap: () => touchOutbox.repair() },
 					{ name: "zero_touch_outcomes", reap: (options) => reapZeroTouchOutcomes(options) },
+					{ name: "dollars_taken", reap: (options) => takenDollars.reap(options) },
 					// Its result goes to the follow-ups (issue #978), which run outside this sweep's in-flight guard.
 					{ name: "sandbox", reap: async (options) => sandboxFollowUps.after(await reapSandboxes(options)) },
 					// Issue #920: the artifacts store, its own retention, beside the sandbox store it is kept apart from.

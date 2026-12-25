@@ -66,5 +66,16 @@ export function stepsUnreadableText(s) {
   return `${s.skill}: ${what}: ${STEP_FAULTS[fault]}. ${s.why === "progress-off" ? WHY["progress-off"] : "This run reports its own phases."}`;
 }
 
+/** How long a step took the last time its skill ran to the end (issue #1603), as a person says it: rounded, since the next one will differ. */
+export function lastTookText(ms) {
+  if (!Number.isSafeInteger(ms) || ms < 0) return null;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 1) return "under a second last time";
+  if (seconds < 60) return `about ${seconds} s last time`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `about ${minutes} min last time`;
+  return `about ${Math.floor(minutes / 60)} h${minutes % 60 === 0 ? "" : ` ${minutes % 60} min`} last time`;
+}
+
 /** What an operator is told of the notes under the steps, and a viewer of where they are: pi's words are an operator's alone. */
 export const STEP_NOTES_TEXT = Object.freeze({ operator: "Under a step is pi's last note on it, shown to operators only.", viewer: "pi's notes on the steps are shown to operators only." });

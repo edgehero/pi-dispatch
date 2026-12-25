@@ -471,3 +471,19 @@ test("two workers can start different repositories in either order, while both s
 		await w.done();
 	}
 });
+
+test("a run put to sleep on its question keeps its inbox until it wakes; one that nobody can write to has none (#1603)", async () => {
+	for (const [steer, keys] of [[true, 3], [undefined, 0]]) {
+		const redis = fakeRedis();
+		const kept = [];
+		const chain = { pexpire: (key, ms) => (kept.push([key, ms]), chain), exec: async () => kept.map(() => [null, 1]) };
+		redis.multi = () => chain;
+		const h = host("a", { redis, clock: { t: T0 }, store: null, findLocks: () => ({ locks: [] }), runResult: () => ({ code: 0, aborted: false, turns: 3, asleep: true }) });
+		const { job } = deploy("gh-sleeps", [], steer ? { steer } : {});
+		const run = h.processor(job, "tok", new AbortController().signal).catch(() => {});
+		await h.untilStarted("gh-sleeps");
+		h.end("gh-sleeps");
+		await run;
+		assert.deepEqual(kept.map(([, ms]) => ms), Array(keys).fill(3 * 86_400_000));
+	}
+});

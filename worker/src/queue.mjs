@@ -6,7 +6,7 @@ import { followUpOfJob } from "./follow-up.mjs";
 import { NEW_TASK_STARTED_BY, laneFlowOf, newTaskOfJob } from "./new-task-job.mjs";
 import { DRIVE_STARTED_BY } from "./roadmap-drive.mjs";
 import { withModelSelectionGeneration } from "./model-selection-generation.mjs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
 // The cron pattern judge the boot reconcile's upsertJobScheduler runs, passed on so `pi-dispatch triggers check` asks
 // BullMQ the very question the boot asks without a second module importing the library.
@@ -84,12 +84,14 @@ export async function enqueueQuestionGroupJob(queue, { runId, digest, configDige
  * A model pool check (issue #1108, INT-MODEL-POOL-CHECK-JOB): a reference only, to one candidate of one trigger row's random
  * pool, which the worker resolves at pickup against the triggers file as it then stands. One paid attempt, on the host
  * queue the person chose; its id is the caller's (the console's ticket digest and the candidate's place), so a second
- * confirm of one ticket queues nothing new.
+ * confirm of one ticket queues nothing new. Of one candidate of one row as it stands, one check is in line or running at
+ * a time (#1361): a second one, from another ticket or doctor, answers the id of the one that is there and pays nothing.
  */
 export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDigest, capMicros }, { jobId } = {}) {
 	if (!Number.isSafeInteger(index) || index < 0 || index > 9999 || typeof candidate !== "string" || !/^[A-Za-z0-9._:@/-]{3,200}$/.test(candidate) || !candidate.includes("/") || !/^[a-f0-9]{64}$/.test(rowDigest ?? "") || !Number.isSafeInteger(capMicros) || capMicros <= 0 || capMicros > 100_000_000 || !/^model-pool-check-[a-f0-9]{16,64}-[0-9]{1,2}$/.test(jobId ?? "")) throw new Error("invalid model pool check reference");
-	await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
-	return jobId;
+	const id = createHash("sha256").update(JSON.stringify(["model-pool-check", index, rowDigest, candidate])).digest("hex");
+	const job = await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, deduplication: { id }, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return job?.id ?? jobId;
 }
 
 /**

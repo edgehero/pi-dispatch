@@ -2596,7 +2596,8 @@ test("the record carries the job's size at its TAIL after resources, rebuilt, nu
 	assert.deepEqual(rec({ memMiB: 2048, cpuCenti: 50, source: "project", leaked: "/home/x" }).size, { memMiB: 2048, cpuCenti: 50, source: "project" });
 	assert.equal(rec(undefined).size, null, "a caller that passes no size (a record before the pickup gate): null, key present");
 	assert.deepEqual(Object.keys(rec(undefined)), keys, "the key SET does not depend on a size");
-	for (const bad of [{ memMiB: 2048, cpuCenti: 50, source: "trigger" }, { memMiB: 2048, cpuCenti: 50 }, { memMiB: 256, cpuCenti: 50, source: "env" }, "4g"]) assert.equal(rec(bad).size, null, JSON.stringify(bad));
+	assert.deepEqual(rec({ memMiB: 2048, cpuCenti: 50, source: "trigger" }).size, { memMiB: 2048, cpuCenti: 50, source: "trigger" }, "a trigger's own size (#1610)");
+	for (const bad of [{ memMiB: 2048, cpuCenti: 50, source: "job" }, { memMiB: 2048, cpuCenti: 50 }, { memMiB: 256, cpuCenti: 50, source: "env" }, "4g"]) assert.equal(rec(bad).size, null, JSON.stringify(bad));
 	// Never off the job's data: a size a queued job carried is not what the worker gave it.
 	assert.equal(rec(undefined).size, null);
 });
@@ -3077,4 +3078,27 @@ test("a council's digest is read off the decisive line on any code, only as a di
 	assert.equal((await close(signed, { exitKey: key })).councilDigest, digest);
 	assert.equal((await close(body, { exitKey: key })).councilDigest, undefined, "a line nobody signed hands over no votes");
 	assert.equal((await close(body, {})).councilDigest, undefined, "nor does one from a container that was given no key");
+});
+
+test("issue #1617: dueInLineMs is when a job was due, off the job alone: its delay, its slot and its dates count, a check does not, and a retry keeps it", async () => {
+	const { dueInLineMs } = await import("../src/run-history.mjs");
+	const at = Date.UTC(2026, 11, 24, 9, 56);
+	const hour = 3_600_000;
+	const job = { id: "g1", timestamp: at, opts: {}, data: { kind: "github" } };
+	assert.equal(dueInLineMs(job), at);
+	assert.equal(dueInLineMs({ ...job, attemptsMade: 1, stalledCounter: 1, delay: 60_000 }), at, "a second attempt and the queue's own delay change nothing");
+	assert.equal(dueInLineMs({ ...job, opts: { delay: hour } }), at + hour);
+	assert.equal(dueInLineMs({ ...job, id: `repeat:daily:${at + 5}`, opts: { delay: hour } }), at + 5, "a cron job's slot");
+	const after = { waitFor: [{ profile: "ci" }, { after: new Date(at + 2 * hour).toISOString() }] };
+	assert.equal(dueInLineMs({ ...job, data: { ...job.data, ...after } }), at + 2 * hour);
+	assert.equal(dueInLineMs({ ...job, data: { ...job.data, waitFor: [{ profile: "ci" }] } }), at, "a check is no date");
+	const dated = { ...job, data: { ...job.data, deferredStart: { at: at + 3 * hour, source: "label" } } };
+	assert.equal(dueInLineMs(dated), at + 3 * hour);
+	// Start now takes the date's place, and its mark lives a day: the job's own word of when it was let through stays, for a retry, a restart and a recovery.
+	const letThrough = (read, over = {}) => dueInLineMs({ ...dated, data: { ...dated.data, ...over, deferredStart: { ...dated.data.deferredStart, read } } });
+	assert.deepEqual([letThrough(at + hour), letThrough(at + 4 * hour)], [at + hour, at + 3 * hour], "before its date by a person, and after it by the date alone");
+	assert.equal(letThrough(at + hour, after), at + 2 * hour, "and never the trigger's own date");
+	assert.equal(letThrough(at + hour, { recoveryOf: "r", recoveryOfCreatedAt: at - hour }), at + hour);
+	assert.equal(dueInLineMs({ ...job, data: { ...job.data, recoveryOf: "r", recoveryOfCreatedAt: at - hour } }), at - hour, "a recovery stands where its run stood");
+	for (const bad of [undefined, null, {}, { timestamp: "9" }, { timestamp: -1 }]) assert.equal(dueInLineMs(bad), null);
 });

@@ -492,7 +492,7 @@ pi-dispatch sandbox --new acme/web --ref main --as 0
 pi-dispatch sandbox --new acme/web --ref pr:42 --as 0 --pin
 ```
 
-`--as` selects the trigger's zero-based file index. The console supplies a labelled selector. Preparation uses its image, project size and venue, plus that host's effective egress posture. Branches, tags, commit IDs and pull-request heads served by the repository are admitted. No agent reads the prepared tree. Local jobs targeting the kept-workspace root, its descendants or aliases refuse before taking a host slot, and the local preparer checks again before reading Git.
+`--as` selects the trigger's zero-based file index. The console supplies a labelled selector. Preparation uses its image, the size its jobs get ([its own](triggers.md#its-own-job-size), else its project's) and venue, plus that host's effective egress posture. Branches, tags, commit IDs and pull-request heads served by the repository are admitted. No agent reads the prepared tree. Local jobs targeting the kept-workspace root, its descendants or aliases refuse before taking a host slot, and the local preparer checks again before reading Git.
 
 The host clones using hardened git and a host-only credential, requests contents-read access on the GitHub App path, then discards the credential and askpass helper. Other authentication sources retain their documented forge limitations. No container starts, no provider is called and no job or dollar reserve is taken. The console confirms a bounded request to the selected worker through a dedicated control queue, separate from paid job queues.
 

@@ -136,7 +136,9 @@ import { SANDBOX_TOMBSTONE_STUCK_MS, isSandboxTombstone, sandboxTombstoneAge } f
 import { installedConsoleUnitPath, installedUnitPaths, readUnitSeam, readUnitUser, unitSetsUmask } from "./service.mjs";
 import { CONTAINER_HOME, SHIPPED_IMAGE_UID, SIZE_LABEL_CPU, SIZE_LABEL_MEM } from "./container-spec.mjs";
 import { DEFAULT_JOB_SIZE, codemodeWorkersOf, cpuCeilingCenti, formatCpus, formatMemory, jobSizeDefaults, resolveJobSize } from "./job-size.mjs";
-import { SUGGEST_WINDOW_DAYS, cpusText, hostCap, refusalWords, sizeRefusal, suggestSize, suggestionCall, suggestionEvidence } from "./size-suggest.mjs";
+import { projectFlows } from "./trigger-projects.mjs";
+import { largestProjectSize, noTriggersFileSizeChecks, triggerFleetSizeChecks, triggerSizeChecks, triggerSizeFacts } from "./trigger-size-doctor.mjs";
+import { SUGGEST_WINDOW_DAYS, cpusText, flowCallWords, hostCap, refusalWords, sizeRefusal, suggestSize, suggestionCall, suggestionEvidence } from "./size-suggest.mjs";
 import { SIZING_RECORD_MAX_BYTES, readSizingRecords } from "./size-records.mjs";
 import { CAPACITY_WINDOWS, computeCapacity } from "./capacity.mjs";
 import { JOBS_ONLY, durationText, milliText, notSharedWhy, percentText, shareText } from "./capacity-cli.mjs";
@@ -160,7 +162,7 @@ import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
 import { triggerJobDataVersion } from "./job-data-version.mjs";
-import { secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
+import { poolProvidersOf, poolsReserving, secretBundleChecks, secretFileChecks } from "./doctor-bundles.mjs";
 import { doctorModelProposalChecks } from "./doctor-model-proposals.mjs";
 import { poolKeyReadChecks } from "./doctor-pool-checks.mjs";
 import { readOpenRouterKey } from "./model-pool-checks.mjs";
@@ -2238,7 +2240,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2766,6 +2768,9 @@ export async function collectChecks(shellVars, seams) {
 	const concurrencyHere = /^[1-9][0-9]{0,5}$/.test(String(env.PI_CONCURRENCY ?? "").trim()) ? Number(String(env.PI_CONCURRENCY).trim()) : 3;
 	// Said again once the registry is read (below), in this place, when a worker that declares no fleet has peers.
 	const budgetChecksArgs = { concurrency: concurrencyHere, limits: scopedLimitFacts.parseError === null ? scopedLimitFacts.limits : [], env };
+	// Issue #1610: the triggers that set a size of their own, and what their jobs get for each project they may run for.
+	const triggerSizes = triggerSizeFacts({ ...sizeRows, projects: modelRoleProjects, limits: budgetChecksArgs.limits, env });
+	budgetChecksArgs.triggerSizes = triggerSizes;
 	// Issue #1136: the budget the jobs get is the host's less what the residents this host's worker serves set aside, as
 	// the worker's own budget is (`residentReservationsOf`): every assigned resident until their stored pauses are read
 	// (below, once the Valkey this command may talk to is known), when the budget line and the quota line are said again
@@ -2805,7 +2810,7 @@ export async function collectChecks(shellVars, seams) {
 				return known.length === 0 ? null : Math.min(...known);
 			};
 			const total = { memMiB: least(f.memTotalMiB, f.userMemMiB), cpuCenti: least(Number.isSafeInteger(f.hostCpus) ? f.hostCpus * 100 : null, f.userCpuCenti) };
-			checks.push(...sizeSuggestionChecks({ projects: sizingProjects, limits: budgetChecksArgs.limits, env, records: read.records, budget: { memMiB: budgetView.memMiB, cpuCenti: budgetView.cpuCenti }, total, nowMs }));
+			checks.push(...sizeSuggestionChecks({ projects: sizingProjects, limits: budgetChecksArgs.limits, env, records: read.records, budget: { memMiB: budgetView.memMiB, cpuCenti: budgetView.cpuCenti }, total, entries: sizeRows.entries, nowMs }));
 			if (read.skipped > 0) checks.push({ ok: true, label: `size suggestions: ${read.skipped} run record${read.skipped === 1 ? "" : "s"} over ${SIZING_RECORD_MAX_BYTES / 1024} KiB skipped, not read` });
 			// Issue #761: a record a newer pi-dispatch wrote is not folded into a suggestion (`readSizingRecords`), said so.
 			if (read.newerSkipped > 0) checks.push({ ok: true, label: `size suggestions: ${read.newerSkipped} run record${read.newerSkipped === 1 ? "" : "s"} from a newer pi-dispatch not read` });
@@ -3740,7 +3745,7 @@ export async function collectChecks(shellVars, seams) {
 		checks.push(...fleetStoreVersionChecks(storeVersionNeeds({ settingsFile: settingsFilePath(env, home), fileExists, pauseWindowFacts, triggersVersionNeed, jobDataVersionNeed, triggersParsed: parseError === null, settingsVersions: versionTables.settings }), peers));
 		// Issue #596, phase 2: each host's budget and use, and which hosts each project's size fits on, from every row that
 		// publishes a budget (this host's own included). SKIPPED when this host's scoped-limits file does not load.
-		if (scopedLimitFacts.parseError === null) checks.push(...fleetBudgetChecks((fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name) })), { limits: scopedLimitFacts.limits, env }));
+		if (scopedLimitFacts.parseError === null) checks.push(...fleetBudgetChecks((fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name) })), { limits: scopedLimitFacts.limits, env, triggerSizes }));
 		// Issue #504 part B: one applied split, judged on every host against its own envelope. A host whose envelope digest
 		// differs refuses every governed job as `envelope-mismatch`. SKIPPED when this host's file does not load, for the
 		// projects check's reason above.
@@ -4775,9 +4780,12 @@ export async function collectChecks(shellVars, seams) {
 		if (seams.secrets === true) {
 			try {
 				const { makeSecretsResolver } = await import("./secrets.mjs");
+				const { providerKeyCandidates } = await import("./env-allowlist.mjs");
 				const settings = fileExists(settingsFilePath(env, home)) ? readOverlay(settingsFilePath(env, home)) : { overlay: {} };
 				const resolver = makeSecretsResolver({ envProfiles: parseSecretProfilesSafe(env.PI_SECRET_PROFILES).profiles, roots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS), forwardEnv: (env.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean), hostEnv: spawnEnv, timeoutMs: Math.max(BUNDLE_DOCTOR_TIMEOUT_MS, Number(env.PI_SECRET_RESOLVE_TIMEOUT_MS) || 0), ...(seams.secretSpawn ? { spawnFn: seams.secretSpawn } : {}) });
-				resolveFiles = (run) => resolver({ provider: run.provider ?? provider, secretsProfile: run.secretsProfile, secretFiles: run.secretFiles }, { overlayProfiles: settings.invalid ? {} : settings.overlay?.secretProfiles ?? {} });
+				// Issue #1619: a pool's job may run on any of its models, so a name that one of their providers reserves refuses it. The
+				// resolver itself is asked once.
+				resolveFiles = async (run) => run.pool.some((p) => providerKeyCandidates(p).some((name) => Object.hasOwn(run.secretFiles, name))) ? { reserved: true } : resolver({ provider: run.pool[0] ?? run.provider ?? provider, secretsProfile: run.secretsProfile, secretFiles: run.secretFiles }, { overlayProfiles: settings.invalid ? {} : settings.overlay?.secretProfiles ?? {} });
 			} catch {
 				checks.push({ ok: false, label: "--secrets could not load the file secret resolver (pi did not load; its own line above says why)" });
 			}
@@ -4803,6 +4811,7 @@ export async function collectChecks(shellVars, seams) {
 				checks.push({ ok: true, warn: true, label: "this fleet worker has projects but no triggers file, so it applies no project secret bundle: a project another host's triggers.json binds would run here without its environment", fix: "keep the same triggers.json on every host (PI_TRIGGERS_FILE), or declare the bundle profiles here, which makes a missing file a retry instead" });
 			}
 		}
+		checks.push(...noTriggersFileSizeChecks({ workerName: env.PI_WORKER_NAME, triggersFile: fileExists(triggersPath(env, cwd)), projects: modelRoleProjects }));
 		if (anyBundle) {
 			let realExecutablePath = null;
 			try {
@@ -4816,8 +4825,13 @@ export async function collectChecks(shellVars, seams) {
 				try {
 					const { makeBundleResolver } = await import("./secret-bundles.mjs");
 					const { parseSecretBundleProfilesSafe } = await import("./doctor-bundles.mjs");
+					const { providerKeyCandidates } = await import("./env-allowlist.mjs");
 					const resolver = makeBundleResolver({ envBundles: parseSecretBundleProfilesSafe(env.PI_SECRET_BUNDLES).bundles, roots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS), forwardEnv: (env.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter((n) => n !== ""), hostEnv: spawnEnv, timeoutMs: Math.max(BUNDLE_DOCTOR_TIMEOUT_MS, Number(env.PI_SECRET_RESOLVE_TIMEOUT_MS) || 0), ...(seams.bundleSpawn ? { spawnFn: seams.bundleSpawn } : {}) });
-					resolveBundle = (binding) => resolver.resolve({ provider }, binding, { overlayBundles });
+					const pools = modelRuns.map((run) => ({ label: run.label, providers: poolProvidersOf(run) })).filter((pool) => pool.providers.length > 0);
+					resolveBundle = async (binding) => {
+						const read = await resolver.resolve({ provider }, binding, { overlayBundles });
+						return read.ok === true ? { ...read, pools: poolsReserving(pools, Object.keys(read.vars), providerKeyCandidates) } : read;
+					};
 				} catch {
 					checks.push({ ok: false, label: "--secrets could not load the bundle resolver (pi did not load; its own line above says why)" });
 				}
@@ -8096,7 +8110,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8202,7 +8216,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #1114: the same without run.secretFiles' names, whose variable holds a path and never the secret: the names
 			// a job's env takes a credential under, for the argv line (`argvCredentialChecks`).
 			envSecretNames: [...new Set([...triggers.flatMap((t) => Object.keys(t.run.secrets ?? {})), ...keyHolders.flatMap((h) => h.secretNames)])].sort(),
-			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles })).filter((run) => run.secretFiles !== undefined),
+			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles, pool: poolProvidersOf(t.run) })).filter((run) => run.secretFiles !== undefined),
 			// Issue #242: every local run.folder, CANONICALIZED the way the scoped-limits matcher
 			// canonicalizes a job's folder (one derivation -- canonicalScope, never re-spelled here), so
 			// the unreferenced-scope advisory compares like with like across spelling variants.
@@ -8242,6 +8256,10 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			machineAsks: triggers
 				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, requires: t.run.requires, needs: jobNeeds(t.run), served: servedHere(t), own: t.run.worker ?? (t.on.type === "cron" ? workerNameOf(declaredWorkerName) : null) }))
 				.filter((r) => (typeof r.backend === "string" || r.requires !== undefined) && (r.served || r.own !== workerNameOf(declaredWorkerName))),
+			// Issue #1610: the entries as the file has them, which alone hold a trigger's own size, and per entry its label, whether
+			// this host runs its jobs, and the one host that does (trigger-size-doctor.mjs `triggerSizeFacts`): null for any host,
+			// undefined for another one that this host cannot name.
+			sizeRows: { entries: rawEntries, rows: entriesAsWritten(triggers).map((t, index) => ({ label: automationLabel(rawEntries[index], index), served: servedHere(t), own: t.run.worker ?? (t.on.type !== "cron" ? null : servedHere(t) ? workerNameOf(declaredWorkerName) : undefined) })) },
 			// REQ-PER-TRIGGER-SKILLS. The distinct host directories the file names, deduped like `images`,
 			// because the checks below cost a filesystem walk each and two triggers sharing a directory are one
 			// question.
@@ -11338,10 +11356,12 @@ export function projectSizes(limits, env) {
  * `PI_CONCURRENCY` binds first, and WARNINGS for what the budget will refuse or cannot keep: a project size larger than
  * the budget (`job-size-exceeds-host` on this host's own queue) or than its `hostShare` of it (`job-size-exceeds-share`), a project whose
  * `minJobs` times its size is more than its `hostShare` of the budget, and all projects' minimums together above the
- * budget. Warnings, never failures: the budget is per host, and on a fleet a forge job waits for a host it fits on. A
+ * budget. Warnings, never failures: the budget is per host, and on a fleet a forge job waits for a host it fits on. With
+ * `triggerSizes` (issue #1610, `triggerSizeFacts`) also each trigger with a size of its own, and every minimum is held against
+ * the largest size a job of the project can have. A
  * setting that does not parse is a FAILURE, because the worker refuses to start on it.
  */
-export function hostBudgetChecks(view, { concurrency = 3, limits = [], env = {}, peers = false } = {}) {
+export function hostBudgetChecks(view, { concurrency = 3, limits = [], env = {}, peers = false, triggerSizes = [] } = {}) {
 	if (view.error) return [{ ok: false, label: `host budget does not parse: ${view.error}, so the worker REFUSES TO START`, fix: "set PI_HOST_MEMORY_BUDGET and PI_HOST_CPU_BUDGET to auto, off or a value such as 64g or 12, and PI_HOST_RESERVE_MEMORY and PI_HOST_RESERVE_CPUS to auto or a value (or unset all four for auto), then re-run doctor" }];
 	const { memMiB, cpuCenti, detail, settings } = view;
 	// a worker without PI_WORKER_NAME drains no host queue and declares no fleet, so it refuses every never-fits job.
@@ -11378,16 +11398,19 @@ export function hostBudgetChecks(view, { concurrency = 3, limits = [], env = {},
 			checks.push({ ok: false, warn: true, label: `project ${p.id}: its job size (${shown}) is larger than its hostShare (${p.hostShare}%) of this host's budget, so ${multiHost ? "a job of it on this host's own queue is refused before anything is spent (job-size-exceeds-share), and one on the shared queue waits for a host it fits on" : noFleet("job-size-exceeds-share")}`, fix: `raise project:${p.id}'s hostShare or lower its size in scoped-limits.json${nameFix}` });
 		}
 		if (p.minJobs > 0) {
-			minMem += p.minJobs * p.size.memMiB;
-			minCpu += p.minJobs * p.size.cpuCenti;
+			// Issue #1610: a trigger's size may be larger than its project's, and a minimum is room for whichever job comes.
+			const most = largestProjectSize(p.id, p.size, triggerSizes, budget);
+			minMem += p.minJobs * most.size.memMiB;
+			minCpu += p.minJobs * most.size.cpuCenti;
 			const share = p.hostShare ?? 100;
 			const room = largestFit(budget, share);
 			const over = (need, cap) => Number.isSafeInteger(cap) && need > cap;
-			if (misfit === null && (over(p.minJobs * p.size.memMiB, room.memMiB) || over(p.minJobs * p.size.cpuCenti, room.cpuCenti))) {
-				checks.push({ ok: false, warn: true, label: `project ${p.id}: minJobs ${p.minJobs} of its size (${shown}) is more than its hostShare (${share}%) of this host's budget, so this host can never keep room for all of them at once`, fix: `lower project:${p.id}'s minJobs or size, or raise its hostShare or this host's budget` });
+			if (misfit === null && (over(p.minJobs * most.size.memMiB, room.memMiB) || over(p.minJobs * most.size.cpuCenti, room.cpuCenti))) {
+				checks.push({ ok: false, warn: true, label: `project ${p.id}: minJobs ${p.minJobs} of ${most.by.length === 0 ? `its size (${shown})` : `the largest size its jobs can have (${formatMemory(most.size.memMiB)}, ${formatCpus(most.size.cpuCenti)} CPUs, with ${most.by.join(" and ")})`} is more than its hostShare (${share}%) of this host's budget, so this host can never keep room for all of them at once`, fix: `lower project:${p.id}'s minJobs or size, or raise its hostShare or this host's budget` });
 			}
 		}
 	}
+	checks.push(...triggerSizeChecks(triggerSizes, budget, { fleet: multiHost }));
 	const overAll = (need, cap) => Number.isSafeInteger(cap) && need > cap;
 	if (overAll(minMem, memMiB) || overAll(minCpu, cpuCenti)) {
 		checks.push({ ok: false, warn: true, label: `the projects' minJobs together (${formatMemory(minMem)}, ${formatCpus(minCpu)} CPUs) are more than this host's budget (${budgetMemShown(memMiB)}, ${budgetCpuShown(cpuCenti)} CPUs), so this host cannot keep every minimum at once: the oldest waiting jobs are served first`, fix: "lower some projects' minJobs in scoped-limits.json, or raise this host's budget" });
@@ -11789,7 +11812,7 @@ export function dollarWindowResetChecks(found) {
 			ok: false,
 			warn: true,
 			label: `${one ? "A dollar window counter is" : "Dollar window counters are"} below what this host's own runs settled into ${one ? "it" : "them"}, so ${one ? "its" : "their"} history was lost (a flushed, replaced or restored Valkey, an evicted key, or a hand edit) and the cap can let at least that much more be spent: ${parts.join("; ")}. Other hosts' runs are not counted here`,
-			fix: `put back at least this host's share for the rest of the window: ${put.join("; ")} (on a fleet, run doctor on every host first, then \`INCRBY\` the sum, in micro-dollars, of what each says its records settled, less what the counter holds now), or lower the cap by what was already spent, or run \`pi-dispatch pause\` and resume once the window ends (${ends.join("; ")}). A counter lowered on purpose is named here until its window ends (docs/costs.md, "When a counter resets")`,
+			fix: `press Put it back on the console's Spend page, which adds up every host's runs, or put back at least this host's share for the rest of the window: ${put.join("; ")} (on a fleet, run doctor on every host first, then \`INCRBY\` the sum, in micro-dollars, of what each says its records settled, less what the counter holds now), or lower the cap by what was already spent, or run \`pi-dispatch pause\` and resume once the window ends (${ends.join("; ")}). A counter lowered on purpose is named here until its window ends (docs/costs.md, "When a counter resets")`,
 		},
 	];
 }
@@ -11927,9 +11950,9 @@ export function capacityChecks(report, { since = "7d" } = {}) {
  * one line per sized project naming the hosts it fits on (a WARNING when none does: its jobs on the shared queue wait,
  * never refused, until a host it fits on is live; a host restarting is missing from the registry for that while), and a
  * WARNING per host whose budget is below the projects' minJobs
- * together. Nothing when no host publishes a budget (workers from before it).
+ * together, and one per trigger whose own size (`triggerSizes`, issue #1610) fits no live host. Nothing when no host publishes a budget (workers from before it).
  */
-export function fleetBudgetChecks(rows, { limits = [], env = {} } = {}) {
+export function fleetBudgetChecks(rows, { limits = [], env = {}, triggerSizes = [] } = {}) {
 	const hosts = (Array.isArray(rows) ? rows : []).map((row) => ({ name: row.name, budget: publishedBudget(row), row })).filter((h) => h.budget.memMiB !== null && h.budget.cpuCenti !== null);
 	if (hosts.length === 0) return [];
 	const sizes = projectSizes(limits, env);
@@ -11945,8 +11968,9 @@ export function fleetBudgetChecks(rows, { limits = [], env = {} } = {}) {
 		let minMem = 0;
 		let minCpu = 0;
 		for (const p of sizes) {
-			minMem += p.minJobs * p.size.memMiB;
-			minCpu += p.minJobs * p.size.cpuCenti;
+			const most = largestProjectSize(p.id, p.size, triggerSizes, h.budget, (t) => t.own === null || t.own === h.name).size;
+			minMem += p.minJobs * most.memMiB;
+			minCpu += p.minJobs * most.cpuCenti;
 		}
 		const over = (need, cap) => Number.isSafeInteger(cap) && need > cap;
 		if (over(minMem, h.budget.memMiB) || over(minCpu, h.budget.cpuCenti)) {
@@ -11958,6 +11982,7 @@ export function fleetBudgetChecks(rows, { limits = [], env = {} } = {}) {
 		if (on.length > 0) checks.push({ ok: true, label: `Project ${p.id} (${formatMemory(p.size.memMiB)}, ${formatCpus(p.size.cpuCenti)} CPUs) fits on: ${on.join(", ")}` });
 		else checks.push({ ok: false, warn: true, label: `Project ${p.id} (${formatMemory(p.size.memMiB)}, ${formatCpus(p.size.cpuCenti)} CPUs) fits on no live host's budget, so its jobs on the shared queue wait (they are never refused for it) until a host it fits on is live`, fix: `if a host it fits on is restarting, wait for it; else lower project:${p.id}'s size, or raise a host's budget` });
 	}
+	checks.push(...triggerFleetSizeChecks(triggerSizes, hosts));
 	return checks;
 }
 
@@ -11977,9 +12002,14 @@ export function fleetBudgetChecks(rows, { limits = [], env = {} } = {}) {
  * size above the runtime's own memory or CPU count is only noted beside its call. Facts (memory pressure at the limit, the
  * host's CPU ceiling) ride along as information, with no call. Nothing here applies a size: the numbers come from
  * inside the jobs' containers, and an operator confirms the call.
+ *
+ * With `entries` (issue #1610, the triggers file's as written) also a line per flow of a project whose trigger sets a size, and
+ * one for any other flow of it that suggests something: the call is then `dispatch_trigger_edit`, or words where one call
+ * cannot say it.
  */
-export function sizeSuggestionChecks({ projects = [], limits = [], env = {}, records = [], budget = null, total = null, nowMs }) {
+export function sizeSuggestionChecks({ projects = [], limits = [], env = {}, records = [], budget = null, total = null, entries = [], nowMs }) {
 	const checks = [];
+	const subjects = [];
 	for (const project of Array.isArray(projects) ? projects : []) {
 		const id = project?.id;
 		// the project's hostShare of an integer budget: a job above it is refused here (`job-size-exceeds-share`), so a
@@ -11992,7 +12022,14 @@ export function sizeSuggestionChecks({ projects = [], limits = [], env = {}, rec
 		} catch {
 			continue; // a refused PI_JOB_MEMORY or PI_JOB_CPUS fails the size lines above; the worker does not start
 		}
-		const s = suggestSize({ project: id, records, current, cap, now: nowMs });
+		const { flows, ...own } = suggestSize({ project: id, records, current, cap, flows: projectFlows(entries, projects, id), now: nowMs });
+		subjects.push({ who: `project ${id}`, share, cap, current, s: own });
+		// Issue #1610: a flow whose trigger sets a size is always said, as a project is; any other only where it suggests something.
+		for (const f of flows) {
+			if (f.sized || f.memory.suggested !== null || f.memory.held !== null || f.cpu.suggested !== null) subjects.push({ who: `project ${id}, flow ${f.flow}`, share, cap, current: { memMiB: f.memory.current, cpuCenti: f.cpu.current }, s: f });
+		}
+	}
+	for (const { who, share, cap, current, s } of subjects) {
 		const words = suggestionEvidence(s);
 		const size = `${formatMemory(current.memMiB)}, ${cpusText(current.cpuCenti)}`;
 		const call = suggestionCall(s, limits);
@@ -12004,10 +12041,11 @@ export function sizeSuggestionChecks({ projects = [], limits = [], env = {}, rec
 		const facts = [words.memoryCeiling, words.memoryFact, words.cpuFact].filter(Boolean);
 		const factTail = facts.length > 0 ? `; ${facts.join("; ")}` : "";
 		const held = s.memory.suggested === null && s.memory.held !== null;
-		if (call === null && !held) {
+		const suggested = s.memory.suggested !== null || s.cpu.suggested !== null;
+		if (!suggested && !held) {
 			const both = s.memory.reason === "not-enough-runs" && s.cpu.reason === "not-enough-runs";
 			const why = both ? `not enough runs to suggest a size yet (${words.memory} in the last ${SUGGEST_WINDOW_DAYS} days)` : `fits its runs (memory: ${s.memory.reason === "fits" ? words.memory : `${s.memory.reason}, ${words.memory}`}; CPUs: ${s.cpu.reason === "fits" ? words.cpu : `${s.cpu.reason}, ${words.cpu}`})`;
-			checks.push({ ok: true, label: `project ${id}: size ${size}${both ? ": " : " "}${why}${factTail}` });
+			checks.push({ ok: true, label: `${who}: size ${size}${both ? ": " : " "}${why}${factTail}` });
 			continue;
 		}
 		const parts = [];
@@ -12019,7 +12057,7 @@ export function sizeSuggestionChecks({ projects = [], limits = [], env = {}, rec
 		// does it. With the budget off or unknown admission refuses nothing, so the call is offered, and a size above the
 		// runtime's own memory or CPU count is only flagged.
 		const pair = { memMiB: s.memory.suggested ?? current.memMiB, cpuCenti: s.cpu.suggested ?? current.cpuCenti };
-		const refusal = call === null ? null : sizeRefusal(pair, [budget], share);
+		const refusal = suggested ? sizeRefusal(pair, [budget], share) : null;
 		const totals = refusal !== null ? [] : [s.memory.overBudget ? `memory ${formatMemory(s.memory.suggested)} is above ${formatMemory(cap.memMiB)}, this host's own memory` : null, s.cpu.overBudget ? `${cpusText(s.cpu.suggested)} ${s.cpu.suggested === 100 ? "is" : "are"} above ${cpusText(cap.cpuCenti)}, this host's own CPU count` : null].filter(Boolean);
 		const over = refusal !== null ? [refusalWords(refusal, s, share, budget)] : [];
 		const note = totals.length > 0 ? ` (note: ${totals.join(" and ")}; its budget is off or unknown, so the worker admits it)` : "";
@@ -12029,10 +12067,11 @@ export function sizeSuggestionChecks({ projects = [], limits = [], env = {}, rec
 		// right after the suggestion it applies, and the no-call facts after that (#865, review). Reading order in the
 		// terminal only: a lowering is an ok check with no model proposal, which `buildDoctorRecord` (doctor-results.mjs,
 		// INT-DOCTOR-RESULTS-KEY) publishes as its id and level, with no label, so no publish cut ever reaches it.
-		const head = `project ${id}: size ${size}; ${[heldText ? `in the last ${SUGGEST_WINDOW_DAYS} days ${heldText}` : "", suggests].filter(Boolean).join("; ")}${over.length > 0 ? `, but ${over.join(" and ")}, so a job of it would never fit this host` : ""}${note}`;
+		const head = `${who}: size ${size}; ${[heldText ? `in the last ${SUGGEST_WINDOW_DAYS} days ${heldText}` : "", suggests].filter(Boolean).join("; ")}${over.length > 0 ? `, but ${over.join(" and ")}, so a job of it would never fit this host` : ""}${note}`;
 		const label = `${head}${factTail}`;
 		// a size that would never fit is never offered as a call: applying it would turn a refusal into the same refusal.
-		const apply = call === null ? "" : over.length > 0 ? "" : `apply it in the admin panel with ${call} (an operator confirms it; nothing applies a size by itself)`;
+		// Issue #1610: a flow whose size one call cannot set says in words what to set (`flowCallWords`).
+		const apply = over.length > 0 ? "" : call === null ? flowCallWords(s) : `apply it in the admin panel with ${call} (an operator confirms it; nothing applies a size by itself)`;
 		const never = over.length > 0 ? "no call is offered: a job of that size would never fit this host" : "";
 		if (held) {
 			const above = Number.isSafeInteger(s.memory.cap) && current.memMiB > s.memory.cap;

@@ -62,6 +62,7 @@ import { placementRows, triggerSandboxHosts } from "./console/trigger-sandbox.mj
 import { notionalBoundProviders, subscriptionAuthView } from "./subscription-auth-view.mjs";
 import { afterMs } from "@edgehero/pi-dispatch/wait-for";
 import { scheduleFilesDiffer, scheduleFilesDifferText } from "./trigger-list.mjs";
+import { triggerSizeShown } from "./trigger-size-shown.mjs";
 import { listed } from "./words.mjs";
 
 export const APPLIES_STATES = Object.freeze(["clear", "holds", "refuses", "depends", "later", "unknown"]);
@@ -120,13 +121,15 @@ const rowsOf = (view, key) => (Array.isArray(view?.[key]) ? view[key] : view?.mi
  */
 export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoints = null, overlay = null, builtinModel = catalogModel, fs = nodeFs, now }) {
   if (!Number.isSafeInteger(now)) throw new TypeError("appliesFacts needs the caller's clock");
-  let document = null, reserves = [], fileVersion = 1;
+  let document = null, reserves = [], sizes = [], fileVersion = 1;
   try {
     const text = fs.readFileSync(triggersPath, "utf8");
     document = parseTriggersDocument(text, "triggers file");
     // `run.quotaReserve` is the live file's alone: the loader checks it and carries it nowhere, so it is read as the worker reads it.
     const raw = JSON.parse(text);
     reserves = raw.triggers.map((entry) => entry?.run?.quotaReserve === true);
+    // Issue #1610: and so is a size of its own.
+    sizes = raw.triggers.map((entry) => triggerSizeShown(entry?.run));
     fileVersion = Number.isSafeInteger(raw.version) ? raw.version : 1;
   } catch { document = null; }
   const own = env === null ? null : Object.fromEntries(APPLIES_ENV_KEYS.filter((key) => typeof env[key] === "string").map((key) => [key, env[key]]));
@@ -141,6 +144,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     triggers: document?.triggers ?? null,
     modelRoles: document?.modelRoles ?? {},
     reserves,
+    sizes,
     // What a worker must read of the files every job meets, by the registry's own fields (issue #761): as declared, or as needed.
     versions: { triggersVersion: fileVersion, settingsVersion: read === null || read.invalid ? 1 : settingsVersionFor(read.overlay ?? {}), pauseWindowsVersion: pauseWindowsVersionFor(rowsOf(snapshot?.pauseWindows, "windows") ?? []) },
     env: own,
@@ -188,7 +192,7 @@ function subjectOf(facts, { index, event = null, place = null }) {
   const scope = asked !== null ? { kind: asked.kind ?? entry.run.kind, repo: asked.repo } : automationScope(entry);
   const repository = entry.run.kind === "local" || scope === null ? null : { kind: scope.kind, repo: scope.repo, from: event !== null ? "event" : asked !== null ? "asked" : "file" };
   const differ = entry.on.type === "cron" ? scheduleFilesDiffer(facts.snapshot?.hostBudgets) : null;
-  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
+  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
 }
 
 /** A new job's data as this trigger makes it: its run fields, by the names every producer carries them under, and its place. */
@@ -336,7 +340,7 @@ const AT = Object.freeze({
   windows: { label: "Settings > Pause windows", page: "config", anchor: "cf-pause-windows" },
   limits: { label: "Settings > Scoped limits", page: "config", anchor: "cf-scoped-limits" },
   settings: { label: "Settings", page: "config", anchor: "cf-settings" },
-  models: { label: "Models", page: "models", anchor: "p-model-pools" },
+  models: { label: "Models", page: "models", anchor: "p-wm2-pools" },
   subscriptions: { label: "Connections", page: "connections", anchor: "p-subscription-auth" },
   endpoints: { label: "Connections", page: "connections", anchor: "p-endpoints" },
   privateEndpoints: { label: "Connections", page: "connections", anchor: "p-private-endpoints" },
@@ -889,7 +893,7 @@ function roomRow({ facts, subject, machines, standing, add }) {
   if (all === null || all.length === 0 || s.queue?.fleetDegraded) { add("machines", bounds, name, all?.length === 0 && !s.queue?.fleetDegraded ? "no machine is up" : "not known: the machines were not read", "unknown", AT.fleet); return null; }
   const { able, takers, place } = machines;
   let asked = null;
-  try { if (limits !== null && facts.env !== null && facts.projects !== null) asked = resolveJobSize({ project, limits, env: facts.env }); } catch { /* a size the worker would not start on */ }
+  try { if (limits !== null && facts.env !== null && facts.projects !== null) asked = resolveJobSize({ project, limits, env: facts.env, trigger: subject.size }); } catch { /* a size the worker would not start on */ }
   if (asked === null || able.length === 0) { add("machines", bounds, name, able.length === 0 ? "none that is up can take it" : "not known: a job's size was not read", "unknown", AT.fleet); return able; }
   const own = projectBudgetRow(limits, project ?? undefined);
   // A size that can never fit is refused on a machine's own queue and by a machine that has none. Off the shared queue a
@@ -910,7 +914,9 @@ function roomRow({ facts, subject, machines, standing, add }) {
   const names = (state) => judged.filter((h) => h.state === state).map((h) => h.name);
   const room = names("room"), full = judged.filter((h) => h.state === "full"), never = names("never");
   // A label rule's project may ask another size, or be held to a share: with no repository yet, room here is for the common size.
-  const shaped = scope === null && limits.some((l) => isProjectScope(l.scope) && (l.memory !== undefined && l.memory !== null || l.cpus !== undefined && l.cpus !== null || Number.isFinite(l.hostShare) || l.minJobs > 0));
+  // What the automation sets itself (issue #1610) no project changes.
+  const asks = (l, field) => subject.size?.[field] === undefined && l[field] !== undefined && l[field] !== null;
+  const shaped = scope === null && limits.some((l) => isProjectScope(l.scope) && (asks(l, "memory") || asks(l, "cpus") || Number.isFinite(l.hostShare) || l.minJobs > 0));
   const refuse = judged.filter((h) => h.state === "never" && h.refuses).map((h) => h.name);
   const kept = judged.find((h) => h.state === "unknown" && h.why !== undefined);
   const words = room.length > 0 ? `${listed(room)} ${room.length === 1 ? "has" : "have"} room for ${size(asked)}${shaped ? `; its project may set another size, which ${DEPENDS}` : refuse.length > 0 ? `; ${listed(refuse)} never will, and would refuse it` : ""}`

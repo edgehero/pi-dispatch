@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as fsp from "node:fs/promises";
 import { recordReasonEnum } from "./helpers/spec-enum.mjs";
 import { test } from "node:test";
 import { BUDGET_RECHECK_MS, NEVER_FITS_RECHECK_MS, hostBudgetSettings, makeHostBudget } from "../src/host-budget.mjs";
 import { parseProjects } from "../src/projects.mjs";
 import { newerRecord } from "../src/run-history.mjs";
 import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
+import { makeTakenDollars, takenSince } from "../src/taken-dollars.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // The host budget's gates inside the processor (issue #596, phase 2, DES-HOST-BUDGET). index.mjs imports bullmq: skip
 // below the node floor or without deps, and hard-fail where CI requires the worker tests (the scope-mutex posture).
@@ -773,6 +776,26 @@ test("`earlier` comes only from this job's own previous attempt's record, never 
 	assert.equal(careless.seen.records.at(-1).earlier, null);
 });
 
+// Issue #1361: the running entry says what the job has in the dollar counters, for a counter that was lost.
+test("a running job's entry holds its reservation, in the windows it was taken in", { skip }, async () => {
+	const kept = new Map();
+	const redis = { ...fakeRedis(), incrby: async (k, n) => (kept.set(k, (kept.get(k) ?? 0) + n), kept.get(k)), decrby: async () => 0, eval: async () => [0, 0] };
+	const runningJobs = mod.makeRunningJobs();
+	const settings = () => ({ ...SETTINGS(), maxCostUsd: 2, dailyCostUsd: 10, weeklyCostUsd: null, monthlyCostUsd: null });
+	const logsDir = tempDir("taken-");
+	const h = harness({ extra: { runningJobs, redis, getSettings: settings }, extraDeps: { valkeyTag: "0123456789abcdef", takenDollars: makeTakenDollars({ logsDir, host: "ada" }) } });
+	const run = h.processor(ghJob("paid").job, "tok", signal());
+	await h.untilStarted(1);
+	const [entry] = runningJobs.list();
+	const [key] = [...kept.keys()].filter((k) => k.startsWith("budget:usd:"));
+	assert.deepEqual(entry.counted, { moving: false, parts: [{ micros: 2_000_000, in: { day: key.slice("budget:usd:".length), valkey: "0123456789abcdef" } }] });
+	// And its file says the same while its container runs, which is what a worker that dies here leaves.
+	assert.deepEqual((await takenSince(logsDir, 0, fsp)).tries.map(({ writtenMs, ...t }) => { assert.ok(writtenMs > 0); return t; }), [{ v: 1, host: "ada", id: entry.id, at: entry.at, counted: entry.counted }]);
+	h.releaseNext();
+	await run;
+	assert.equal((await takenSince(logsDir, 0, fsp)).tries.length, 1, "and stays when it ended: a retry's record may be written over its own");
+});
+
 // Issue #599, phase 2: the jobs this host runs now, an entry per admitted pickup, gone on every exit.
 test("the running-jobs entry exists exactly while an admitted job runs, and is gone on completion, failure, abort and a refusal after admission (#599)", { skip }, async () => {
 	for (const hostBudget of [null, (await budgetOf()).b]) {
@@ -781,7 +804,7 @@ test("the running-jobs entry exists exactly while an admitted job runs, and is g
 		const run = h.processor(ghJob("ran").job, "tok", signal());
 		await h.untilStarted(1);
 		const [entry] = runningJobs.list();
-		assert.deepEqual({ ...entry, at: typeof entry.at, holdAt: typeof entry.holdAt }, { id: "ran", project: "shop", memMiB: 8192, cpuCenti: 200, at: "number", holdMicros: 0, holdAt: "number" });
+		assert.deepEqual({ ...entry, at: typeof entry.at, holdAt: typeof entry.holdAt }, { id: "ran", project: "shop", memMiB: 8192, cpuCenti: 200, at: "number", holdMicros: 0, holdAt: "number", counted: { moving: false, parts: [] } });
 		h.releaseNext();
 		assert.equal((await run).outcome, "completed");
 		assert.equal(entry.at, Date.parse(h.seen.records.at(-1).startedAt), "admitted at the record's startedAt");
@@ -865,6 +888,7 @@ test("the budget's two deferrals record their reasons: the budget's verdict, and
 	const r = deferRecordOf(redis, "c");
 	// The actual limiting dimension is recorded; the host is the worker's name, the project the pickup's.
 	assert.deepEqual([r.why, r.bucket, r.until, r.budgetWhy, r.host, r.project], ["host-budget", "slot", NOW + BUDGET_RECHECK_MS, "memory", "mini1", "shop"]);
+	assert.deepEqual([r.memMiB, r.cpuCenti], [20480, 400], "and the size it waits for room for (issue #1610)");
 	h.releaseNext();
 	await first;
 
@@ -957,4 +981,64 @@ test("a logger that throws on host_budget_ended leaves the admitted job its room
 	}
 	assert.equal((await again).outcome, "completed");
 	assert.equal(b.entries().length, 0);
+});
+
+/** `spyJob`'s job as the queue hands it over: with the moment it was added, and the delay it was added with. */
+const madeAt = (made, timestamp, { delay = 0, data = {} } = {}) => (Object.assign(made.job, { timestamp, opts: { delay }, data: { ...made.job.data, ...data } }), made);
+const deferred = (h, made) => assert.rejects(() => h.processor(made.job, "tok", signal()), (e) => e.name === "DelayedError");
+const inOrder = (b) => b.waiting().sort((x, y) => x.firstAt - y.firstAt).map((w) => w.id);
+const MIN = 60_000;
+
+test("issue #1617: a job whose start failed takes its place in line back from the jobs that were queued after it, on this worker and on one that restarted", { skip }, async () => {
+	for (const restarts of [false, true]) {
+		const clock = { t: NOW };
+		let { b } = await budgetOf({ clock });
+		const failing = { on: true };
+		const make = () => harness({ hostBudget: b, clock, jobSizeEnv: { PI_JOB_MEMORY: "20g", PI_JOB_CPUS: "4" }, extraDeps: { mintToken: async (data) => {
+			if (data?.repo === "acme/old" && failing.on) throw new Error("subscription authentication unavailable");
+			return "tok";
+		} } });
+		let h = make();
+		const old = madeAt(ghJob("old", "acme/old"), NOW - 240 * MIN);
+		await assert.rejects(() => h.processor(old.job, "tok", signal()), (e) => e.name !== "DelayedError");
+		assert.deepEqual(b.waiting(), [], "a job that waits for its next try keeps no room free");
+		if (restarts) {
+			({ b } = await budgetOf({ clock }));
+			h = make();
+		}
+		const running = h.processor(madeAt(ghJob("run", "acme/run"), NOW - 200 * MIN).job, "tok", signal());
+		await h.untilStarted(1);
+		clock.t = NOW + MIN;
+		const young = madeAt(ghJob("young", "acme/young"), NOW - 5 * MIN);
+		await deferred(h, young);
+		clock.t = NOW + 2 * MIN;
+		failing.on = false;
+		await deferred(h, old);
+		assert.deepEqual(inOrder(b), ["old", "young"], restarts ? "restarted" : "the same worker");
+		h.releaseNext();
+		await running;
+		await deferred(h, young);
+		const started = h.processor(old.job, "tok", signal());
+		await Promise.race([h.untilStarted(2), started]);
+		h.releaseNext();
+		assert.equal((await started).outcome, "completed");
+	}
+});
+
+test("issue #1617: a job stands in line from when it was due: a delay it was added with, a cron slot and an `after` count, a held gate and a recovery do not", { skip }, async () => {
+	const clock = { t: NOW };
+	const { b } = await budgetOf({ clock });
+	const h = harness({ hostBudget: b, clock, jobSizeEnv: { PI_JOB_MEMORY: "20g", PI_JOB_CPUS: "4" } });
+	const running = h.processor(madeAt(ghJob("run", "acme/run"), NOW - 300 * MIN).job, "tok", signal());
+	await h.untilStarted(1);
+	const after = (at) => ({ waitFor: [{ after: new Date(at).toISOString() }] });
+	// Each was added long before `plain`; what they were added for came later, or, for the last two, earlier.
+	await deferred(h, madeAt(ghJob("debounced", "acme/a"), NOW - 200 * MIN, { delay: 190 * MIN }));
+	await deferred(h, madeAt(localJob(`repeat:tidy:${NOW - 8 * MIN}`), NOW - 1500 * MIN, { delay: 1492 * MIN + 4 }));
+	await deferred(h, madeAt(ghJob("after", "acme/b"), NOW - 200 * MIN, { data: after(NOW - 6 * MIN) }));
+	await deferred(h, madeAt(ghJob("plain", "acme/c"), NOW - 20 * MIN));
+	await deferred(h, madeAt(ghJob("recovery", "acme/d"), NOW - MIN, { data: { recoveryOf: "gone", recovery: 1, recoverBy: NOW + 60 * MIN, recoveryOfCreatedAt: NOW - 100 * MIN } }));
+	assert.deepEqual(inOrder(b), ["recovery", "plain", "debounced", `repeat:tidy:${NOW - 8 * MIN}`, "after"]);
+	h.releaseNext();
+	await running;
 });

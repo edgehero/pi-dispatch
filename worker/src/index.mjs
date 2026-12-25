@@ -3,6 +3,8 @@ import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
+import { limitMayRepeatTools } from "./subscription-limit.mjs";
+import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { selectRandomModelJob } from "./model-selection.mjs";
 import { identityForModelSelection, readModelSelection, armModelSelection, allowModelSelectionQuotaReselection, markModelSelectionNeverStarted } from "./model-selection-state.mjs";
@@ -16,8 +18,8 @@ import { modelAttemptIdOf } from "./model-attempts.mjs";
 import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
-import { makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
-import { ruleFinishedJobs } from "./bullmq-internals.mjs";
+import { drainFailedConsumer, makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
+import { endsWithItsClient, ruleFinishedJobs } from "./bullmq-internals.mjs";
 import { finishedJobRule } from "./retention.mjs";
 import { jobContainerName } from "./backend-local.mjs";
 import { scrubCredentials } from "./redact.mjs";
@@ -26,11 +28,11 @@ import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, councilSaid, runJob, checkDraftAnswerSource } from "./processor.mjs";
 import { answersOnly } from "./question-runtime.mjs";
-import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, lockWaitExpiredComment } from "./comment-tables.mjs";
+import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, SUBSCRIPTION_USAGE_UNREAD, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
-import { earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
+import { dueInLineMs, earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS, lockQueueKey, makeLockKeeper } from "./named-locks.mjs";
@@ -57,6 +59,7 @@ import { releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { isFinalOutcome, settleInbox } from "./inbox-settle.mjs";
+import { keepInbox } from "./steer-inbox.mjs";
 import { holdsReplies, makeAwaitKeeper } from "./held-settle.mjs";
 import { effectiveJobLimits, malformedJobLimits, WALL_CLOCK_FALLBACK_MS } from "./job-limits.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -438,13 +441,33 @@ function waitDedupIdOf(job) {
 	return job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(index) ? index : "?"}` : null;
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+/**
+ * When a person confirmed this run on the console, or null (issue #1602): Run again and a fork carry the delivery id the console mints for
+ * one (`console-` and 16 hex digits, admin/src/job-actions.mjs `consoleDeliveryId`), which no forge sends. A recovery is no new request.
+ */
+function confirmedAtOf(job) {
+	const delivery = job.data?.trigger?.deliveryId;
+	if (typeof delivery !== "string" || !/^console-[a-f0-9]{16}$/.test(delivery) || job.data.recoveryOf !== undefined) return null;
+	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
+}
+
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
 	// is about 100 of them. The verdict cannot change between them (same record, same attempt), so one line says it.
 	// Bounded, oldest out first, so a long-lived worker holds at most REJECTED_SEEN_MAX keys.
 	const rejectedSeen = new Set();
+	// Issue #1610: the trigger sizes that could not be read, said ONCE per job (or, with no triggers file at all, once: that is
+	// every job's answer on such a host), for the gate's reason above: a job that waits is picked up again every few seconds.
+	const sizeSkipsSaid = new Set();
+	const firstSizeSkip = (reason, jobId) => {
+		const key = reason === "triggers-missing" ? reason : `${reason}:${jobId}`;
+		if (sizeSkipsSaid.has(key)) return false;
+		sizeSkipsSaid.add(key);
+		if (sizeSkipsSaid.size > REJECTED_SEEN_MAX) sizeSkipsSaid.delete(sizeSkipsSaid.values().next().value);
+		return true;
+	};
 	// WAITING (issue #1023 for a busy scope; issue #1074 for a busy model endpoint, a busy private endpoint and the host
 	// budget), two maps. They are the WORKER's (`makeWaitEpisodes`): `createWorker` builds them once and every processor
 	// of the worker reads and writes the same two, so a scope has one cadence whichever queue its waiters came from.
@@ -557,7 +580,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			try { held = await deps.settleHeld({ job, result, afterTake: false }); } catch {}
 		}
 		if (job.data?.steer !== true) return;
-		const steered = await settleInbox({ redis, job, result, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}) });
+		const steered = await settleInbox({ redis, job, result, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}), messagesTtlMs: deps?.messagesTtlMs ?? null });
 		if (steered) result.steered = steered;
 	};
 	const recordBeforePickup = makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun, now });
@@ -672,7 +695,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const onReject = (reason, source) => {
 				if (firstRejection(`${job.id}\u0000${job.stalledCounter}\u0000${attempt}\u0000${source}`)) deps?.log?.("job_lost_lock_record_rejected", { jobId: job.id, reason, source });
 			};
-			const record = await settledRecord(job.id, { attempt, since: job.timestamp, onReject });
+			// Issue #1592: one failure ends its job for good. Its tools ran, so it is no more started again than a completion is.
+			const record = await settledRecord(job.id, { attempt, since: job.timestamp, onReject, failedEnds: [SUBSCRIPTION_LIMIT_AFTER_TOOLS] });
 			if (record) {
 				// A record a NEWER pi-dispatch wrote (issue #761) settles the attempt by its stable core, as `recordVerdict`
 				// judged it, and is replayed by that core alone: its `reason`, `exitCode`, `turns`, `tokens` and
@@ -763,7 +787,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #638: a run both steer-armed and awaitInput can end parked with a held reply AND a late steer message.
 			// Only one of them becomes the resumed job: the held reply, settled first, and the late messages are then
 			// answered (`heldResumed`), never a second job for the same parked run.
-			const steered = await settleInbox({ redis, job, result, error, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 || Number(heldTaken?.resumed) > 0 || heldTaken?.taken === "other" }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}) });
+			const steered = await settleInbox({ redis, job, result, error, log: deps?.log ?? (() => {}), lateContext: { heldResumed: Number(held?.resumed) > 0 || Number(heldTaken?.resumed) > 0 || heldTaken?.taken === "other" }, ...(typeof deps?.onLateForge === "function" ? { onLateForge: deps.onLateForge } : {}), messagesTtlMs: deps?.messagesTtlMs ?? null });
 			const skipped = typeof steerRan?.steerSkipped === "string" ? steerRan.steerSkipped : null;
 			const target = result ?? error;
 			if (target === null || typeof target !== "object") return;
@@ -890,11 +914,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
 		const limits = scopedLimits();
 		// THE JOB'S SIZE (issue #596, `job-size.mjs`), resolved ONCE here from the same limits snapshot and pickup project
-		// every gate below reads: the project row's memory and CPUs, else the deployment's PI_JOB_MEMORY and PI_JOB_CPUS
+		// every gate below reads: what the job's trigger sets in this host's own live triggers file (`findTriggerSize`, issue
+		// #1610), else the project row's memory and CPUs, else the deployment's PI_JOB_MEMORY and PI_JOB_CPUS
 		// (`jobSizeEnv`, validated at boot), else 4g and 2. It reaches the container as an ARGUMENT (runJob's `jobSize`,
 		// then `runContainer`'s `size`), never through `job.data`, so nothing queued can choose its own size, and every
-		// record below carries it beside the project.
-		const size = resolveJobSize({ project, limits, env: jobSizeEnv });
+		// record below carries it beside the project. A wait, a retry and a job put back are each a new pickup, so an edit
+		// of the file reaches the jobs already in line; a sandbox paused at a question keeps the size it started at.
+		const triggerSize = await findTriggerSize(job.data);
+		if (triggerSize.skipped !== undefined && firstSizeSkip(triggerSize.skipped, job.id)) deps?.log?.("trigger_size_skipped", { jobId: job.id, reason: triggerSize.skipped });
+		const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });
 
 		// THE NEVER-FITS CHECK (issue #596, phase 2, DES-HOST-BUDGET), right after the size and ABOVE the wait gate (gate
 		// round 1): a size that can never start here is known now, and a job must not hold for a day on a wait and
@@ -1055,8 +1083,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// no sibling that cleared its conditions, so a re-request with the same, now past, date runs rather than being told
 			// another delivery already finished waiting on conditions it never had.
 			const conditionsArmed = Array.isArray(job.data?.waitFor) && job.data.waitFor.length > 0;
-			if (dedupId && conditionsArmed) {
-				const satisfiedBy = await waitState.satisfiedBy(dedupId);
+			// Issue #1602: one whose own conditions cleared, and that a later gate put back in line, is ended by no other job's mark or
+			// lease. Its conditions are asked again all the same, as they always were. Optional-called, as `startNowOf` is.
+			const clearedBefore = conditionsArmed && (await waitState.hasCleared?.(job.id, job.timestamp)) === true;
+			if (dedupId && conditionsArmed && !clearedBefore) {
+				// Issue #1602: a run a person confirmed after that is no sibling: it asked for conditions of its own, and meets them below.
+				const satisfiedBy = await waitState.satisfiedBy(dedupId, { confirmedAt: confirmedAtOf(job) });
 				if (satisfiedBy && satisfiedBy !== job.id) {
 					return await supersededBy(satisfiedBy, { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
 				}
@@ -1218,11 +1250,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// Claimed BEFORE the check, not after: a second delivery for an already-held target is a free
 					// determinate refusal, and paying for a subprocess first inverts the free-before-costly rule
 					// this gate's own header invokes. Tier 1 already claims in this order.
+					// One that cleared before goes on to its check whoever holds the lease, or may hold it.
 					const claim = await waitState.claim(job.id, { dedupId, untilMs: nowMs + waitBackoffMs(intervalMs(), held), isLive: deps?.isJobLive });
-					if (claim.heldBy) {
+					if (claim.heldBy && !clearedBefore) {
 						return await supersededBy(claim.heldBy, { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
 					}
-					if (claim.retry) {
+					if (claim.retry && !clearedBefore) {
 						deps?.log?.("wait_supersede_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: SUPERSEDE_RECHECK_MS });
 						await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder: claim.holder });
 					}
@@ -1269,6 +1302,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					deps?.log?.("wait_check_aborted", { jobId: job.id, profile: checked });
 					await deferTo(job, token, nowMs + THROTTLE_FLOOR_MS, "wait-aborted", { project });
 				}
+
+				// It waits again, so it is one of those that wait: whoever holds the lease ends it at its next pickup.
+				if (clearedBefore && verdict?.verdict !== "go") await waitState.forgetCleared?.(job.id);
 
 				// What every check that did not say go is held to (issue #1335): the hold below, and an answer this gate cannot
 				// read further down. One definition, so the two cannot drift apart again.
@@ -1360,6 +1396,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const heldForMs = await waitState.heldForMs(job.id);
 			// Say so before releasing: a sibling held on this target must find the answer, not an empty lease.
 			if (heldForMs !== null && conditionsArmed) await waitState.markSatisfied(job.id, { dedupId });
+			if (conditionsArmed) await waitState.noteCleared?.(job.id, job.timestamp);
 			await waitState.release(job.id, { dedupId });
 			if (heldForMs !== null) deps?.log?.("wait_cleared", { jobId: job.id, label: waitLabel(job.data), heldForMs });
 		}
@@ -1752,6 +1789,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let selectionError = null;
 		let selectionRefused = null;
 		let selectionWait = null;
+		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
+		// was, which can only end a later wait sooner, and never fails the pickup.
+		const endUsageHold = async (answer) => {
+			if (!usageRead(answer) || job.data?.subscriptionUsageHeldMs === undefined) return;
+			await job.updateData({ ...job.data, subscriptionUsageHeldMs: undefined, subscriptionUsageLastMs: undefined }).catch(() => {});
+		};
 		let failoverSnapshot = null;
 		let chosenModel = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
@@ -1927,6 +1970,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				if (selectedEffective && !selectionRefused && !selectionWait && deps?.subscriptionRuntime) {
 					const subscription = await deps.subscriptionRuntime.check(selectedEffective);
+					if (!subscription.ok) await endUsageHold(subscription);
 					if (!subscription.ok) {
 						if (subscription.unavailable) throw new Error("subscription state unavailable");
 						if (subscription.wait) {
@@ -2149,7 +2193,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			} catch {
 				budgetName = null;
 			}
-			const verdict = hostBudget.gate({ ...(localWorkspace ? { workspaceKey: localWorkspace.key } : {}), id: job.id, ticket: budgetState.ticket, project, size, venue: job.data?.backend ?? null, name: typeof budgetName === "string" ? budgetName : null, getState: typeof job.getState === "function" ? () => job.getState() : null, limits });
+			const verdict = hostBudget.gate({ ...(localWorkspace ? { workspaceKey: localWorkspace.key } : {}), id: job.id, ticket: budgetState.ticket, dueAt: dueInLineMs(job), project, size, venue: job.data?.backend ?? null, name: typeof budgetName === "string" ? budgetName : null, getState: typeof job.getState === "function" ? () => job.getState() : null, limits });
 			if (!verdict.admitted) {
 				await releaseAllHolds();
 				budgetState.budgetDeferred = true;
@@ -2158,7 +2202,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				noteWaitEpisode("host-budget", job, "host_budget_deferred", { jobId: job.id, project, why: verdict.why, rank: verdict.rank, memMiB: size.memMiB, cpuCenti: size.cpuCenti, delayMs: BUDGET_RECHECK_MS }, { delayMs: BUDGET_RECHECK_MS, cause: verdict.why });
 				if (verdict.why === "workspace-unseeded") await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "workspace-unseeded", { project });
 				if (verdict.why === "workspace-orphan") await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "workspace-orphan", { project });
-				await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "host-budget", { project, budgetWhy: verdict.why });
+				// Issue #1610: with the size it asks for, which only this pickup knows: a trigger may set its own, read from this host's file.
+				await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "host-budget", { project, budgetWhy: verdict.why, memMiB: size.memMiB, cpuCenti: size.cpuCenti });
 			}
 			budgetHeld = true;
 			endWaitEpisode("host-budget", job, "host_budget_ended");
@@ -2180,6 +2225,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// outcome stands, and a release that failed leaves the trial to its next retest, which the log line says.
 		let subscriptionPreparedFor = null;
 		let containerAsked = false;
+		// Issue #1592: this attempt met its subscription's limit after its tools ran, by this host's own reading (`runContainer`
+		// below), so nothing may start the job again from the beginning.
+		let limitAfterTools = false;
+		// Issue #1593: which answer of a plan's usage reading held this pickup, a token for the log.
+		let usageUnreadWhy = null;
 		const releaseUnstartedTrial = async () => {
 			if (subscriptionPreparedFor === null || typeof deps?.subscriptionRuntime?.releaseUnstartedTrial !== "function") return;
 			try { await deps.subscriptionRuntime.releaseUnstartedTrial(subscriptionPreparedFor, { attemptId: subscriptionAttemptId }); }
@@ -2278,7 +2328,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			capacity = capacityNow();
 			// This host runs the job from here on (issue #599, phase 2): its entry, at the same instant as `startedAt`, given
 			// back by `releaseAllHolds` on every exit. `add` is total, so this block still cannot throw.
-			runningKey = runningJobs.add({ id: job.id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, at: Date.parse(startedAt), holdMicros: 0, holdAt: Date.parse(startedAt) });
+			runningKey = runningJobs.add({ id: job.id, project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, at: Date.parse(startedAt), holdMicros: 0, holdAt: Date.parse(startedAt), counted: { moving: false, parts: [] } });
 			// Issue #1136: the attempt's `started` line, at the same instant, with the venue the job names or this worker's
 			// default and the record's attempt number (`attemptsMade + 1`). The feed never throws, so this block still cannot.
 			lifecycleFeed?.write("started", { jobId: job.id, venue: job.data?.backend ?? deps?.defaultVenue ?? null, attempt: (Number.isInteger(job.attemptsMade) && job.attemptsMade >= 0 ? job.attemptsMade : 0) + 1, ...lifecycleJobFields(job.data) });
@@ -2558,7 +2608,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							return hostBudget.sleep(job.id, { ticket: budgetState.ticket });
 						},
 						// Asked in the same step as the room itself, so that a worker that is about to restart counts no job that began after it looked.
-						wake: () => wakesHeld() ? { admitted: false, hold: "restart" } : hostBudget.wake({ id: job.id, ticket: budgetState.ticket, firstAt: Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
+						wake: () => wakesHeld() ? { admitted: false, hold: "restart" } : hostBudget.wake({ id: job.id, ticket: budgetState.ticket, dueAt: dueInLineMs(job) ?? Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
 					},
 					slot: () => leaveSlot(job.id),
 					waiting: (lock) => redis.zcard(lockQueueKey(lock)),
@@ -2732,8 +2782,21 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				...(deps?.subscriptionRuntime ? {
 					prepareSubscriptionAuth: async (j, { renewable = false } = {}) => {
 						subscriptionPreparedFor = j;
-						try { return await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId }); }
-						catch (cause) { throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false }); }
+						// Issue #1593: a plan whose usage could not be read for a passing reason is waited for, at no cost. How long is the
+						// catch's to say, which has the job's count (`until` here is only a valid one). Never for an attempt that is
+						// being stopped: the stop is what cut the reading short.
+						const passing = (connection, why) => {
+							usageUnreadWhy = typeof why === "string" && RECORD_REASON_RE.test(why) ? why : "error";
+							return { ok: false, managed: true, wait: SUBSCRIPTION_USAGE_WAIT, until: now() + SUBSCRIPTION_USAGE_RECHECK_MS, connection };
+						};
+						try {
+							const answer = await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId });
+							await endUsageHold(answer);
+							return signal?.aborted !== true && passingUsageAnswer(answer) ? passing(answer.connection, answer.why) : answer;
+						} catch (cause) {
+							if (signal?.aborted !== true && passingUsageError(cause)) return passing(cause.usageOf, cause.code);
+							throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false });
+						}
 					},
 					validateSubscriptionAuth: (snapshots) => deps.subscriptionRuntime.validate(snapshots),
 					// Issue #888, part 3: a running job's snapshot renewed to a later deadline (subscription-runtime.mjs `extend`),
@@ -2822,6 +2885,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						if (r?.asleep === true) {
 							if (r.lingering === true || r.clientKilled === true) stopDidNotTake = true;
 							if (r.clientKilled === true) killedClient = true;
+							// Its messages wait with it: no relay runs until it wakes.
+							if (job.data?.steer === true) await keepInbox({ redis, runId: runIdOf(job) });
 							return r;
 						}
 						// A bind-mounted sandbox may outlive its command even without an abort. Only the runtime's
@@ -2847,15 +2912,32 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						}
 						if (r?.exitAuth === "verified" && r?.exitLineCode === r?.code && r?.code === 1 && r?.aborted !== true) {
 							providerFailureRan = r.providerFailure ?? null;
+							// Issue #1592: a run that may have used its tools is not started again over a limit that stands, or that nothing
+							// rules out. Then no step below may throw its result away: the processor settles what it cost and ends the job,
+							// so a step that fails is said in the log and the others are still taken, the cooldown among them.
+							const mayRepeat = limitMayRepeatTools(effectiveJob, r);
+							let fault = null;
+							const step = async (take, onFault = () => {}) => {
+								try { return await take(); }
+								catch (cause) {
+									if (!mayRepeat) throw cause;
+									fault ??= cause;
+									return onFault();
+								}
+							};
 							try {
-								if (chosenModel && !randomSelection) await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure });
-								const observed = deps?.subscriptionRuntime ? await deps.subscriptionRuntime.observe(effectiveJob, r, ctx.subscriptionAuth ?? []) : null;
+								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
+								// A reading that throws is one of a connection the attempt ran on, so its limit is not ruled out.
+								const observed = deps?.subscriptionRuntime ? await step(() => deps.subscriptionRuntime.observe(effectiveJob, r, ctx.subscriptionAuth ?? []), () => ({ limitStands: true })) : null;
+								limitAfterTools = mayRepeat && (observed?.quotaExhausted === true || observed?.limitStands === true);
 								if (randomSelection && observed?.quotaExhausted === true) {
-									const allowed = await allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { result: r, quotaConfirmed: true, now });
-									if (allowed.ok) randomSelection = allowed.state;
+									const allowed = await step(() => allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { result: r, quotaConfirmed: true, now }));
+									if (allowed?.ok) randomSelection = allowed.state;
 								}
 								// Issue #1108: a model pool check informs and never takes its candidate out of a pool, so its failure cools nothing.
-								if (r.providerFailure && !effectiveJob.modelPoolCheck) await markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now });
+								if (r.providerFailure && !effectiveJob.modelPoolCheck) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now }));
+								if (fault !== null && !limitAfterTools) throw fault;
+								if (fault !== null) deps.log?.("provider_failure_unrecorded", { jobId: job.id, reason: typeof fault?.code === "string" && RECORD_REASON_RE.test(fault.code) ? fault.code : "error" });
 							} catch (cause) {
 								// Issue #800: a verified line was read, and the processor never sees this result, so the throw carries what it said.
 								throw new InfraRetry("the provider failure could not be recorded", { cause, reason: "container-infra-exit", exitCode: r.code, turns: r.turns, tokens: r.tokens, usage: r.usage, provider: effectiveJob.provider, model: effectiveJob.model, loaded: r.loaded });
@@ -2972,6 +3054,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				runningJobs: deps.runningJobs ?? runningJobs,
 				// Observability follows the actual reservation, never the configured cap before admission.
 				onDollarHold: (hold) => runningJobs.update?.(runningKey, { holdMicros: hold?.amountMicros ?? 0, holdAt: hold?.at ?? Date.parse(startedAt) }),
+				onDollarCounted: (counted) => {
+					runningJobs.update?.(runningKey, { counted });
+					// Issue #1361: and on disk, before the step it announces, so that a worker that dies leaves word of it.
+					deps.takenDollars?.say({ id: job.id, at: Date.parse(startedAt), counted });
+				},
 				// Issue #1104: whether this processor removes a killed client's container before that job's retry can start, which
 				// its host budget's sweep does (`killedClient` above), and no other host can start it meanwhile. The hold is this
 				// host's process memory, so only a job no other host drains qualifies: one on this host's own queue, or any job
@@ -2984,6 +3071,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// bound stays the record's (wiring.test.mjs sums the bounds). After the spread, like the injections above.
 				workingAborted: () => signal.aborted === true,
 				workingShuttingDown: () => shuttingDownNow(),
+				// Issue #1592: this host's own reading of the limit, never a field of the container's answer, and after the spread.
+				limitAfterTools: () => limitAfterTools,
 			});
 			// Issue #1309: a job dropped since its item closed takes back the mark that its wait was satisfied, or the next
 			// request on its target would be refused as superseded by a job that never ran.
@@ -3108,6 +3197,17 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const allowed = await allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { beforeStart: true, quotaConfirmed: true, now });
 					if (allowed.ok) { randomSelection = allowed.state; reconsider = true; }
 				}
+				// Issue #1593: the plan's usage could not be read. The time held is on the job, and at six hours it ends with its own
+				// reason, but for a recovery, which its own deadline bounds. A trial this attempt claimed goes back first.
+				const unread = error.wait === SUBSCRIPTION_USAGE_WAIT ? usageHold({ held: job.data?.subscriptionUsageHeldMs, last: job.data?.subscriptionUsageLastMs, now: now(), recovery: Boolean(job.data?.recoveryOf) }) : null;
+				if (unread !== null) await releaseUnstartedTrial();
+				if (unread?.expired) {
+					const expired = Object.assign(new UnrecoverableError(`held ${Math.round(unread.heldMs / 60_000)} min for a subscription's usage to be read, and it was not`), { reason: SUBSCRIPTION_USAGE_UNREAD, provider: selectedEffective?.provider ?? job.data?.provider ?? null, model: selectedEffective?.model ?? job.data?.model ?? null, budgetReserved: false });
+					await settleSteer({ error: expired });
+					recordAfterGate({ job, error: expired, startedAt, endedAt: new Date().toISOString() });
+					throw expired;
+				}
+				if (unread !== null) await job.updateData({ ...job.data, subscriptionUsageHeldMs: unread.heldMs, subscriptionUsageLastMs: now() });
 				await releaseAllHolds();
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
@@ -3117,6 +3217,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.
 				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection, ...named });
+				if (unread !== null) {
+					deps?.log?.("subscription_usage_hold", { jobId: job.id, connection: error.connection, reason: usageUnreadWhy, heldForMs: unread.heldMs, delayMs: unread.until - now() });
+					await deferTo(job, token, unread.until, "subscription-usage", { project, connection: error.connection, ...named });
+				}
 			}
 			if (error?.holdUntilRestart === true) {
 				const heldAt = now();
@@ -3795,7 +3899,7 @@ export function makeLiveProcessors() {
 	};
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -3814,7 +3918,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// Issue #1104: whether `stop` (below) has begun, read by every processor when it classifies a killed client.
 	let shutdownRequested = false;
 	let fatalExit = false;
-	const consumerSupervisor = makeConsumerSupervisor({ onFatal: (fault) => { fatalExit = true; void failureShutdown(fault); } });
+	const consumerSupervisor = makeConsumerSupervisor({ onFatal: (fault) => { fatalExit = true; void failureShutdown(fault); }, onReplaced: (fault) => deps?.log?.("consumer_replaced", fault) });
 
 	// THE HOST-WIDE BOUND, and the reason it has to exist at all. `PI_CONCURRENCY` bounds a HOST -- its RAM
 	// and its share of the provider's concurrent-stream budget (DES-CONCURRENCY-3) -- but BullMQ's own
@@ -3917,6 +4021,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			scopeLease,
 			// Issue #1394: the named locks, read per pickup, taken through the one store and kept through the one keeper.
 			...(findLocks ? { findLocks } : {}),
+			// Issue #1610: the size a job's own trigger sets, read per pickup from this host's own live triggers file.
+			...(findTriggerSize ? { findTriggerSize } : {}),
 			lockStore,
 			lockKeeper,
 			...(lockWaitMaxMs ? { lockWaitMaxMs } : {}),
@@ -3977,6 +4083,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// Issue #468: an error of this worker is one line, its message, never BullMQ's console.error of the whole object
 		// (which carried a failed AUTH's password in `command.args` before connection.mjs scrubbed it).
 		onValkeyError(worker, `worker ${queueName}`);
+		endsWithItsClient(worker);
 		// Issue #1594: no job this worker finishes removes another, whatever rule it was queued with.
 		ruleFinishedJobs(worker, finishedJobRule);
 		slots = detachableJobs(worker, { onWaits: (jobId, waits) => consumerSupervisor.waits(queueName === QUEUE ? "shared" : "host", jobId, waits) });
@@ -4067,7 +4174,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// A release that failed has already stopped mattering; the exit that follows is what a stop owes.
 		}
 	})();
-	failureShutdown = makeConsumerFailureShutdown({ stop, log: deps?.log });
+	failureShutdown = makeConsumerFailureShutdown({ stop, drain: () => drainFailedConsumer(consumerSupervisor, { stopped: () => shutdownRequested }), log: deps?.log });
 	// The signal path is `stop()` then exit, and the split is issue #299's: a boot that refuses AFTER the
 	// Worker exists must be able to undo what it built WITHOUT exiting, because the refusal's own error --
 	// not a 0 -- has to reach `cli.mjs`'s entryExitCode, and with every handle released above the process

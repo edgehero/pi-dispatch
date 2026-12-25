@@ -88,6 +88,17 @@ test("a blocker the sentence already names is not said twice, and a job past its
 	assert.equal(partsText(c.blocker), "Subscription claude-max, which needs signing in again");
 });
 
+test("issue #1593: a wait for a plan's usage says that the worker could not read it and which connection, and an agent reads the kind", () => {
+	const r = row({ why: "subscription-usage", bucket: "check", connection: "claude-main", strategy: "random", models: [{ ref: "anthropic/claude-opus-5-5", blocker: "subscription-usage", freeAt: null }, { ref: "openai/gpt-5.5", blocker: "cooldown", freeAt: NOW + 600_000 }] });
+	assert.equal(partsText(waitWhy(r)), "The worker could not read how much of its subscription's plan is used, so it does not start yet. Asks again at 2026-12-08 09:01 UTC");
+	const said = explainWait(r, { role: "viewer" });
+	assert.match(partsText(said.blocker), /^Subscription claude-main; .*claude-opus-5-5.*the worker could not read its plan's usage/);
+	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [true, ["connections", "pi-dispatch auth usage claude-main"]]);
+	const agent = waitForAgent(r, {});
+	assert.match(agent.says, /could not read/);
+	assert.ok(!JSON.stringify(agent).includes("claude-main"));
+});
+
 test("levers: pages as links where the reader can open them, a command for an operator only, the row's own button never twice", () => {
 	const levers = [{ kind: "page", label: "Change the limit", page: "config", anchor: "cf-scoped-limits" }, { kind: "page", label: "Gone", page: "no-such-page" }, { kind: "cli", label: "Let one job try it now", command: "pi-dispatch auth trial c" }];
 	const operator = String(leversHtml(levers, { href, operator: true }));
@@ -140,13 +151,15 @@ test("a paused dispatcher's lever opens that dispatcher; a one-model wait says i
 	assert.match(String(waitMoreHtml(row({ why: "scope-repo", scope: "x", limit: 1 }), { href, operator: true })), /What you can do: /);
 });
 
-test("the Models pool line says how many are at a limit and the rule, never a move across billing kinds it cannot see", async () => {
+test("the Models pool line says how many are left out and until when, and the rule: never a move from a plan onto a key it cannot see", async () => {
 	const { modelsPools } = await import("../src/console/panels/models.mjs");
 	const draw = (candidates) => String(modelsPools({ role: "viewer", data: { models: { randomPools: [{ index: 0, weighted: false, candidates }], cooldowns: [{ ref: "openai/a", kind: "rate-limited", until: NOW + 600_000 }] } } }));
 	const one = draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "anthropic/b", state: "available", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]);
-	assert.match(one, /1 of 3 at a limit \(<span class="code md-ref">openai\/a<\/span> cooling down until <time[^>]*>2026-12-08 09:10 UTC<\/time>\)\. 1 other is free of an observed blocker: a new run draws among them, and a job that drew a limited one before its run started draws again among those of its own billing kind \(never from a subscription to a key, or back\), or waits\./);
-	assert.match(draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]), /No other candidate is free of a blocker: new runs wait for the first to free up\./, "a candidate that cannot run is no slack");
-	assert.ok(!draw([{ ref: "openai/a", state: "available", check: {} }]).includes("at a limit"));
+	assert.match(one, /2 of 3 are left out now; the others keep their shares\./);
+	assert.match(one, /Cooling down until <time[^>]*>2026-12-08 09:10 UTC<\/time>/);
+	assert.match(one, /One that drew a model that then reached its limit before it started draws again among those paid the same way, never from a plan onto a key, or back\./);
+	assert.match(draw([{ ref: "openai/a", state: "cooling-down", check: {} }, { ref: "x/c", state: "policy-refused", check: {} }]), /Every model is left out now, so a new run waits for the first that frees\./, "a candidate that cannot run is no slack");
+	assert.match(draw([{ ref: "openai/a", state: "available", check: {} }]), /No model is left out now\./);
 });
 
 // ── The review's fixes (#1306) ──────────────────────────────────────────────────────────────────────────────────────
@@ -277,6 +290,8 @@ test("a size that fits no slot says the job's size and the host's limit it does 
 	const host = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.equal(partsText(host.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB");
 	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other machines", "fleet", null]]);
+	const own = explainWait(row({ why: "size-never-fits", host: "build3", trigger: 2, memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
+	assert.deepEqual(own.levers.map((l) => [l.label, l.page]).slice(1, 3), [["Change its project's size", "config"], ["Edit its trigger", "trigger-edit"]], "its trigger may set the size too (#1610)");
 	const share = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 2048, cpuCenti: 150, fit: "cpu", fitBy: "share", fitLimit: 100 }));
 	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
 	assert.equal(share.levers[1].label, "Change its project's size or share");
@@ -330,6 +345,6 @@ test("Start now and Clear cooldown are the row's own levers where its wait takes
 	for (const r of [row({ why: "wait-hold", bucket: "due" }), row({ why: "wait-hold", known: false }), row({ why: "wait-hold", state: "waiting" }), row({ why: "wait-after", bucket: "check" }), row({ why: "host-slot" })]) assert.deepEqual(waitActionsOf(r), [], JSON.stringify(r));
 	const cooling = row({ why: "model-cooldown", bucket: "check", models: [{ ref: "openai/gpt-a", blocker: "window", freeAt: null }, { ref: "anthropic/claude-b", blocker: "cooldown", freeAt: NOW + 60_000 }, { ref: "openai/gpt-c", blocker: "cooldown", freeAt: null }] });
 	assert.deepEqual(waitActionsOf(cooling), [{ action: "cooldown-clear", label: "Clear cooldown", fields: [["model", "anthropic/claude-b"]] }], "the first cooling model, in the order the wait looked");
-	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models" && l.anchor === "p-cooldowns"));
-	assert.equal(waitForAgent(cooling).canDo.some((d) => d.page.endsWith("#p-cooldowns")), true);
+	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models" && l.anchor === "p-wm2-cool"));
+	assert.equal(waitForAgent(cooling).canDo.some((d) => d.page.endsWith("#p-wm2-cool")), true);
 });

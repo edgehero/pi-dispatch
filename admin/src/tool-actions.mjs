@@ -22,6 +22,7 @@ import { makePinsService } from "./pins-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { CHAT_ALWAYS_ASKS, TOOL_ACTIONS } from "./tool-names.mjs";
+import { SIZE_IN_LINE_WORDS } from "./trigger-edit-core.mjs";
 
 export { CHAT_ALWAYS_ASKS, TOOL_ACTIONS };
 
@@ -302,7 +303,9 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
       const undo = action.undo?.(out);
       const undoText = typeof undo === "string" ? undo : undo?.bar ?? undo?.before ?? undo?.after ?? "review the resulting state";
       const title = out.plan?.title ?? out.summary?.[0] ?? action.name;
-      const message = out.plan?.message ?? (out.summary ?? []).slice(1).join("\n");
+      // Issue #1610: what a job size takes is no part of a plan's own message, which is all a tool's confirm shows of it.
+      const sized = out.plan?.message !== undefined && out.plan.sizeLines?.length > 0 ? [...out.plan.sizeLines, ...(name === "dispatch_trigger_edit" ? [SIZE_IN_LINE_WORDS] : [])] : [];
+      const message = [out.plan?.message ?? (out.summary ?? []).slice(1).join("\n"), ...sized].join("\n");
       if (!(await toolCtx.ui.confirm(String(title), `${message}\nUndo: ${undoText}`))) return { applied: false, reason: "operator declined" };
     }
     // What may have changed since the preview, read again before the write: the action's own `recheck` where it has

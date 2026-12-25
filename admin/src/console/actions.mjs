@@ -144,12 +144,14 @@ import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
 import { reserveText } from "./reserve-words.mjs";
+import { leftText, plannedJob } from "../dollars-left.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
 import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_RULES, rerunAfterUpgrade } from "./fleet-upgrade-actions.mjs";
 import { DISK_ACTIONS, DISK_ACTION_NAMES, DISK_WRITE_RULES } from "./disk-actions.mjs";
 import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
+import { SPEND_ACTIONS, SPEND_ACTION_NAMES, SPEND_WRITE_RULES, planFileActions } from "./spend-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions } from "./egress-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
 // Issue #1293 (PR 4): a host's settings and this console's own restart (host-settings.mjs).
@@ -167,7 +169,7 @@ import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans
 import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS } from "../starter-apply.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
-import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
+import { SIZE_IN_LINE_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
@@ -430,16 +432,21 @@ export { reserveText };
  * cannot be read. Never 0 for unknown.
  */
 async function retryReserves(ctx, jobs) {
+  return new Map([...await retryHolds(ctx, jobs)].map(([id, h]) => [id, h.reserve]));
+}
+
+/** `retryReserves` with each job's queue data beside its reserve, which is what a dollar limit is matched by (issue #1603). It never leaves this process. */
+async function retryHolds(ctx, jobs) {
   const { rm, paths, readJobsData } = ctx.a;
   const data = typeof readJobsData === "function" ? await readJobsData({ url: paths.valkeyUrl, jobs }) : new Map();
   const opts = await reserveInputsLive(ctx);
   return new Map(jobs.map((j) => {
     const d = data.get(j.jobId);
-    if (!d || typeof rm.estimateReserve !== "function") return [j.jobId, { unknown: true }];
+    if (!d || typeof rm.estimateReserve !== "function") return [j.jobId, { data: null, reserve: { unknown: true } }];
     try {
-      return [j.jobId, rm.estimateReserve(d, opts)];
+      return [j.jobId, { data: d, reserve: rm.estimateReserve(d, opts) }];
     } catch {
-      return [j.jobId, { unknown: true }];
+      return [j.jobId, { data: null, reserve: { unknown: true } }];
     }
   }));
 }
@@ -541,6 +548,21 @@ function bulkReserve(reserves) {
     else if (Number.isSafeInteger(r.dollarsMicros)) dollarsMicros += r.dollarsMicros;
   }
   return { bulk: true, slots: reserves.length, dollarsMicros, unknown };
+}
+
+/** The job a plan would queue with what it holds, as `dollarsLeftOf` reads it. */
+const holdsOf = (p) => [{ data: plannedJob(p), reserve: p.reserve }];
+
+/**
+ * What the dollar limits have left for a preview (issue #1603), read once it is made: beside the reserve and never in it, since a
+ * confirm compares the reserve and this moves with every run. `out.holds` is its jobs; an act that queues none of its own names
+ * only what it holds, and the deployment's limits are then the only ones known to apply.
+ */
+async function dollarsLeftOf(ctx, out) {
+  const jobs = out.holds ?? (out.reserve ? [{ data: null, reserve: out.reserve }] : []);
+  if (typeof ctx.a.rm?.readDollarsLeft !== "function" || !jobs.some((j) => j.reserve?.dollarsMicros > 0)) return null;
+  const { env, notional = null } = await reserveInputsLive(ctx);
+  return ctx.a.rm.readDollarsLeft({ jobs, paths: ctx.a.paths ?? {}, env, notional, now: new Date(typeof ctx.now === "function" ? ctx.now() : Date.now()), fs: ctx.fs }).catch(() => ({ unread: "valkey" }));
 }
 
 /** One job's reserve as a summary line's tail. */
@@ -1111,10 +1133,10 @@ function catalogNotesOf(refs, ctx, candidates = [], scopeWide = [], resident = n
   const held = typeof ctx.a?.catalogHeld === "function" ? ctx.a.catalogHeld() : heldForNotes({ deploymentDir: ctx.config?.dir ?? null, env: ctx.a?.env ?? {}, fs: ctx.fs });
   return catalogNotes(refs, { held, candidates, scopeWide, resident });
 }
-/** A trigger's run: its main model, allowed list and fallbacks, as `provider/model` refs. */
+/** A trigger's run: its main model or its pool's, allowed list and fallbacks, as `provider/model` refs. */
 function runCatalogNotes(run, ctx) {
   const main = typeof run?.provider === "string" && typeof run?.model === "string" && !run.model.startsWith("role:") ? [`${run.provider}/${run.model}`] : [];
-  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : [])], ctx);
+  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : []), ...(Array.isArray(run?.modelSelection?.candidates) ? run.modelSelection.candidates : [])], ctx);
 }
 /** A trigger edit's plan with its notes: the provider and model it sets, when it sets both. */
 /**
@@ -1138,11 +1160,12 @@ function noLimitProposalLines(run, widens, ctx) {
   ];
 }
 
-/** A tool's edit with the lines above added to its summary, where it lifts a limit or widens one. */
+/** A tool's edit with the lines above added to its summary, where it lifts a limit, widens one or sets a job's size. */
 function withNoLimitLines(result, ctx) {
   const p = result?.plan;
   if (!p) return result;
-  const lines = noLimitProposalLines(p.runAfter ?? {}, p.widens, ctx);
+  // Issue #1610: and what a new job size takes of a machine.
+  const lines = [...noLimitProposalLines(p.runAfter ?? {}, p.widens, ctx), ...(p.sizeLines ?? [])];
   return lines.length === 0 ? result : { ...result, plan: { ...p, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...lines] } };
 }
 
@@ -1421,7 +1444,7 @@ const configActions = [
       const starts = on.type === "cron" ? `${on.id} (${on.pattern})` : (on.phrase ?? [Array.isArray(on.action) ? on.action.join(", ") : null, on.any?.length ? `labels ${on.any.join(", ")}` : null, on.reviewState?.length ? `verdict ${on.reviewState.join(", ")}` : null, on.number ? `#${on.number}` : null, on.once ? "once" : null].filter(Boolean).join("; ")) || "its configured event";
       let reserve;
       try { reserve = ctx.a.rm.estimateReserve(run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
-      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...noLimitProposalLines(run, p.widens, ctx), ...runCatalogNotes(run, ctx)] } };
+      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...noLimitProposalLines(run, p.widens, ctx), ...(p.sizeLines ?? []), ...runCatalogNotes(run, ctx)] } };
     },
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
@@ -1430,10 +1453,10 @@ const configActions = [
     name: "trigger-edit",
     kind: "trigger-edit",
     // Issue #1252: a provider and model this host binds to a ChatGPT sign-in that does not offer the model is said.
-    build: (body, ctx) => withCatalogNotes(withNoLimitLines(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx), ctx),
+    build: (body, ctx) => withCatalogNotes(withNoLimitLines(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["memory", "cpus"].filter((k) => body[k] !== undefined && body[k] !== "").map((k) => [k, body[k]])), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx), ctx),
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
-    bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), "New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run."],
+    bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), p.sizeLines?.length > 0 ? SIZE_IN_LINE_WORDS : null, `New deliveries use the edited fields. Jobs already in line retain their ${p.sizeLines?.length > 0 ? "other " : ""}queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.`].filter((line) => line !== null),
   }),
   fileAction({
     name: "trigger-delete",
@@ -2006,12 +2029,14 @@ function failedOne({ name, kind, verb, fn }) {
       if (!got.job) return got;
       const j = got.job;
       if (verb === "Retry" && typeof j.retryRefusal === "string") return { refusal: j.retryRefusal };
-      const reserve = verb === "Retry" ? (await retryReserves(ctx, [j])).get(jobId) : null;
+      const holds = verb === "Retry" ? [...(await retryHolds(ctx, [j])).values()] : [];
+      const reserve = holds[0]?.reserve ?? null;
       return {
         target: jobId,
         expect: { attemptsMade: j.attemptsMade, finishedOn: j.finishedOn },
         payload: { jobId },
         reserve,
+        holds,
         summary: [`${verb} failed job ${failedLine(j)}`, verb === "Retry" ? "It goes back to waiting and runs again through every pre-spend gate, and the worker reserves for it again at pickup." : "The queue's copy goes; the run records its attempts wrote stay.", ...(verb === "Remove" && j.retryRefusal ? ["Its terminal local event signal is settled first; a pending successor becomes eligible."] : [])],
       };
     },
@@ -2074,7 +2099,8 @@ function failedAll({ name, kind, verb, fn }) {
       if (jobs.length === 0) return { refusal: `${noRetryLine ? `${noRetryLine} Every other` : "every"} failed job that matches${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""} ran again later and completed, so none needs a retry; Remove clears them` };
       const supersededLine = verb !== "Retry" ? null : judged === null ? SUPERSEDED_UNREAD_SENTENCE : leftOut > 0 ? supersededLeftOut(leftOut) : null;
       const more = Number(read.more ?? 0);
-      const reserves = verb === "Retry" ? await retryReserves(ctx, jobs) : null;
+      const holds = verb === "Retry" ? await retryHolds(ctx, jobs) : null;
+      const reserves = holds === null ? null : new Map([...holds].map(([id, h]) => [id, h.reserve]));
       const reserveOf = (j) => (reserves ? reserves.get(j.jobId) : null);
       const lines = jobs.map((j) => `${failedLine(j)}${reserves ? reserveTail(reserveOf(j)) : ""}`);
       const floor = read.examinedAll === false;
@@ -2086,6 +2112,7 @@ function failedAll({ name, kind, verb, fn }) {
         // The filter rides the ticket for the banner after the write (`WRITE_RULES` `done`); the apply never reads it.
         payload: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) },
         reserve: reserves ? bulkReserve(jobs.map(reserveOf)) : null,
+        ...(holds === null ? {} : { holds: [...holds.values()] }),
         ...(verb === "Retry" && judged === null ? { supersededUnread: true } : {}),
         summary: [`${verb} ${plural(jobs.length, "failed job")}${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
         barLines: [...lines, ...(past ? [past.bar] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
@@ -2290,7 +2317,8 @@ const jobActions = [
       if (result.unreachable) return { refusal: ctx.a.rm.ALLOWANCE_UNREAD ?? VALKEY_UNREACHABLE, status: 503 };
       const job = { folder, flow, task };
       const already = typeof ctx.a.rm.dispatchRunAlready === "function" && typeof ctx.a.paths?.valkeyUrl === "string" ? alreadyLine(ctx, `a run of flow ${flow} for this folder`, await ctx.a.rm.dispatchRunAlready({ url: ctx.a.paths.valkeyUrl, folder, flow, env }), true) : null;
-      return { target: folder, payload: { job }, afterDigest: sha256(JSON.stringify(job)), reserve: ctx.a.rm.estimateReserve?.(job, reserveInputs(ctx)) ?? null, summary: [`Start local flow ${flow}`, "The folder, committed flow permission, clean tree and hourly limit are checked again before enqueue.", ...(already ? [already] : [])] };
+      const reserve = ctx.a.rm.estimateReserve?.(job, reserveInputs(ctx)) ?? null;
+      return { target: folder, payload: { job }, afterDigest: sha256(JSON.stringify(job)), reserve, holds: [{ data: { kind: "local", ...job }, reserve }], summary: [`Start local flow ${flow}`, "The folder, committed flow permission, clean tree and hourly limit are checked again before enqueue.", ...(already ? [already] : [])] };
     },
     async apply(entry, ctx) {
       const env = { ...ctx.a.env, PI_DISPATCH_RUN_ROOTS: ctx.a.grantsEnv?.PI_DISPATCH_RUN_ROOTS ?? "", PI_DISPATCH_RUN_PER_HOUR: ctx.a.grantsEnv?.PI_DISPATCH_RUN_PER_HOUR ?? "3" };
@@ -2441,13 +2469,15 @@ const jobActions = [
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
       const why = waitingLine(p.waiting);
       const lines = startNowLines(p);
-      const reserve = (await retryReserves(ctx, [{ jobId, queue: p.queue }])).get(jobId) ?? null;
+      const holds = [...(await retryHolds(ctx, [{ jobId, queue: p.queue }])).values()];
+      const reserve = holds[0]?.reserve ?? null;
       return {
         target: jobId,
         payload: { jobId, queue: p.queue },
         // What the confirm holds the job to: where it was found, and the wait its record described then.
         expect: { queue: p.queue, why: p.why, recordedAt: p.recordedAt },
         reserve,
+        holds,
         summary: [`Start held job ${jobId}${p.target ? ` (${p.target})` : ""} now`, ...(why ? [why.text] : []), ...lines],
         barLines: [...(why ? [why.bar] : []), ...lines],
       };
@@ -2551,7 +2581,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, `a run of flow ${String(p.job.flow)} on this item`, read.already, false, true);
-      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null,
+      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null, holds: holdsOf(p),
         afterDigest: sha256(JSON.stringify(request)),
         summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
         // What was typed, to the person who typed it alone: the audit row holds the request's digest (`afterDigest`).
@@ -2585,7 +2615,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true);
-      return { target: p.schedulerId, payload: { plan: p }, reserve: p.reserve, beforeDigest: p.fileDigest, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
+      return { target: p.schedulerId, payload: { plan: p }, reserve: p.reserve, holds: holdsOf(p), beforeDigest: p.fileDigest, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
     },
     async apply(entry, ctx) {
       if (ctx.session?.role === "agent" || ctx.surface === "tool") {
@@ -2614,7 +2644,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, "a hand-started update of this roadmap", result.already, true);
-      return { target: p.schedulerId, payload: { plan: p, project }, reserve: p.reserve, beforeDigest: p.fileDigest, summary: [`Update ${project}'s roadmap now: its roadmap trigger runs once`, ...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
+      return { target: p.schedulerId, payload: { plan: p, project }, reserve: p.reserve, holds: holdsOf(p), beforeDigest: p.fileDigest, summary: [`Update ${project}'s roadmap now: its roadmap trigger runs once`, ...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.enqueueTriggerFire(entry.payload.plan, { triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...reserveInputs(ctx), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now });
@@ -2649,6 +2679,7 @@ const jobActions = [
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p, ...(read?.goesOnUnread === true ? { goesOnUnread: true } : {}) },
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         ...(read?.already ? { already: true } : {}),
         summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
       };
@@ -2724,6 +2755,7 @@ const jobActions = [
         payload: { plan: p, says: said, keep: kept.keep, request },
         about: said.about,
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
         summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
@@ -2812,6 +2844,7 @@ const jobActions = [
         payload: { plan: p, keep: kept.keep, request },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         afterDigest: sha256(answer),
         summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
         diff: textHtml(answer),
@@ -2856,6 +2889,7 @@ const jobActions = [
         payload: { plan: p },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         afterDigest: sha256(report),
         summary: [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
@@ -3815,7 +3849,7 @@ function triggerEditBack(out) {
   const p = out.plan ?? {};
   const n = triggerAt(out);
   const old = listBefore(out, "triggers")[p.index]?.run ?? {};
-  const set = ["flow", ...(p.backend !== undefined ? ["backend"] : []), ...["provider", "model", "maxTurns"].filter((k) => p.ref?.[k] !== undefined), ...Object.keys(p.flags ?? {})];
+  const set = ["flow", ...(p.backend !== undefined ? ["backend"] : []), ...["provider", "model", "maxTurns"].filter((k) => p.ref?.[k] !== undefined), ...Object.keys(p.size ?? {}), ...Object.keys(p.flags ?? {})];
   const missing = set.find((k) => old[k] === undefined || old[k] === null || old[k] === "" || !["string", "number", "boolean"].includes(typeof old[k]));
   if (missing !== undefined) return { undo: byHand(n, missing), inverse: null };
   return { undo: `Edit ${n} back to what it said`, inverse: { action: "trigger-edit", body: { index: p.index, ...Object.fromEntries(set.map((k) => [k, old[k]])) } } };
@@ -3906,6 +3940,7 @@ const WRITE_RULES = {
   // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
   ...MACHINE_WRITE_RULES,
   ...DISK_WRITE_RULES,
+  ...SPEND_WRITE_RULES,
   ...FLEET_UPGRADE_WRITE_RULES,
   "fleet-upgrade-rerun": { ...FLEET_UPGRADE_WRITE_RULES["fleet-upgrade-rerun"], confirmLabel: (out) => bulkPaidLabel("Run again", out) },
   // Issue #1359 (row 11): work on other machines (elsewhere-actions.mjs).
@@ -4185,7 +4220,7 @@ const WRITE_RULES = {
   // Issue #1359 row 4: an add's Undo is the automation's Delete, held to the entry it added (its digest): a row the file moved
   // since is refused, never another entry deleted in its place, and what waits in line for it is named and cancelled.
   "trigger-add": { fields: ["trigger"], danger: false, undo: (out) => `Delete ${atIndex("trigger", listBefore(out, "triggers").length)}`, inverse: (out) => ({ action: "automation-delete", body: { index: listBefore(out, "triggers").length, pageDigest: triggerEntryDigest(out.plan.entry) } }), confirmLabel: confirmWord, done: (out) => `Added ${atIndex("trigger", listBefore(out, "triggers").length)} (${out.plan?.entry?.on?.type ?? "a trigger"})` },
-  "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
+  "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
   // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.
   "automation-delete": { fields: ["index", "pageDigest"], danger: true, undo: automationDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${out.plan?.name ?? "it"}`, done: (out) => `Deleted ${out.plan?.name ?? "it"}` },
@@ -4690,7 +4725,7 @@ const packageActions = [
       if (p.schedule.data?.packages === false) return { refusal: "This trigger sets run.packages to false, so it has no staged copy for a candidate to replace. Choose a trigger that loads staged packages. Nothing was queued." };
       if (p.schedule.data?.excludeExtensions?.includes(canary.name)) return { refusal: `This trigger leaves ${canary.name} out in run.excludeExtensions, so a run of it would say nothing about the jobs this package goes into. Choose a trigger that loads it. Nothing was queued.` };
       if (p.schedule.data?.resume === true) return { refusal: "This trigger resumes its transcript, so its next run would continue the candidate's work, and a canary is for one job. Choose a trigger that does not resume. Nothing was queued." };
-      return { target: `${canary.name}@${canary.version}`, payload: { plan: p, canary }, reserve: p.reserve, beforeDigest: p.fileDigest,
+      return { target: `${canary.name}@${canary.version}`, payload: { plan: p, canary }, reserve: p.reserve, holds: holdsOf(p), beforeDigest: p.fileDigest,
         summary: [`Runs one paid job of ${p.name ?? `cron trigger ${p.schedulerId}`} with ${canary.name} ${canary.version} in place of ${row.version}, for that job only`, "No other job loads it, and nothing stays staged", "This is third-party code in a job that holds that trigger's credentials, and what it does to that trigger's own folder or repository stays done", "Its result reads completed or failed. A job that completed does not prove the extension is good: read the run", ...(alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true) ? [alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true)] : [])] };
     },
     async apply(entry, ctx) {
@@ -4832,7 +4867,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...DISK_ACTIONS, ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4863,7 +4898,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
 // Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+// Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -5154,6 +5190,7 @@ export async function previewAction(ctx, action) {
   });
   const expiresAt = Number.isSafeInteger(issued?.expiresAt) ? issued.expiresAt : null;
   if (typeof out.onDiscard === "function" && actx.signal) actx.signal.addEventListener("abort", () => deps.tickets.cancel?.({ sessionId: session.id, action: action.name, ticket: issued.ticket }), { once: true });
+  const left = await dollarsLeftOf(actx, out);
   const summary = session.role === "agent" ? [meta.title, judged.policy.reason] : out.summary ?? [];
   const paid = previewPaid(action, out);
   const confirmLabel = String(action.confirmLabel(out));
@@ -5173,6 +5210,7 @@ export async function previewAction(ctx, action) {
     paid,
     summary,
     reserve: out.reserve ?? null,
+    ...(left === null ? {} : { left }),
     targets: session.role === "agent" ? agentReadProjection(out.targets ?? null) : out.targets ?? null,
     ...(Number.isSafeInteger(out.count) ? { count: out.count } : {}),
     beforeDigest: out.beforeDigest ?? null,
@@ -5182,7 +5220,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
   });
 }
 
@@ -5394,7 +5432,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
       { audit, actor, kind: action.kind, target: entry.target, asked: typeof entry.meta?.askedBy === "string" ? entry.meta.askedBy : null, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, failure: r => { const why = failureOf(r); return session.role === "agent" && why ? agentFailure(r) : why; }, note: (r) => auditNoteOf(r, session.role), refusal: () => ({ [AUDIT]: true }), log },
       () => {
         started = true;
-        return action.apply(entry, actx);
+        return appliedBy(deps, action, entry, actx);
       },
     );
   } catch (e) {
@@ -5428,9 +5466,9 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   // Issue #1293 (PR 5): a value only this answer carries (Generate secret's, where the write may have landed) goes back to
   // the confirm that made it on a partial refusal too, never to the audit row, the flash or a log.
   const once = action.answersOnce === true && result?.partial === true && result?.secretShown && typeof result.secretShown === "object" ? { secretShown: result.secretShown } : null;
-  // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered and one whose answer is
-  // not known ("whether the answer was taken is not known"), which may have landed; a partial refusal is one too, as where
-  // a cancel ended the question or the approval its run carried and its own removal is not known (issue #1357).
+  // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered, and a partial refusal, which
+  // may have landed: an answer Valkey took and did not confirm (issue #1608), or a cancel that ended the question or the
+  // approval its run carried and whose own removal is not known (issue #1357). A Valkey that did not answer drops them too.
   if (action.forgetsQuestions === true && (typeof result?.invalid !== "string" || result.partial === true)) forgetKept(deps, "forgetQuestions");
   if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
@@ -5487,7 +5525,7 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   };
   let result;
   try {
-    result = await action.apply(entry, actx);
+    result = await appliedBy(deps, action, entry, actx);
   } catch (e) {
     for (const id of written) compensate(id, `the write threw (${codeOf(e)})`, true);
     deps.log(`console: the ${action.name} write threw (${codeOf(e)})`);
@@ -5525,6 +5563,19 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   }
   const shown = actor.role === "agent" ? results.map(r => ({ jobId: r.jobId, ok: r.ok, ...(r.queue ? { queue: r.queue } : {}), ...(r.partial ? { partial: true } : {}), ...(!r.ok ? { reason: agentFailure(r) } : {}) })) : results;
   return ctx.json(200, { ok: true, action: action.name, kind: action.kind, count, done, results: shown, change, ...(trackingIncomplete ? { warning: "tracking-incomplete" } : {}), html: String(bulkResultsHtml({ kind: action.kind, results: shown, count, done, auditSeq })) });
+}
+
+/**
+ * The change itself. What the Spend pages were told before it is dropped whatever became of it (issue #1361): a counter, a plan, a
+ * split or a limit just written, or one that may have been, would else stand beside its own banner as it was for up to
+ * INSIGHTS_CACHE_MS. Every action, not a list of them that a new one could be forgotten in: it costs one assembly, at the next load.
+ */
+async function appliedBy(deps, action, entry, actx) {
+  try {
+    return await action.apply(entry, actx);
+  } finally {
+    deps.actionDeps?.forgetInsights?.();
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 System > Spend: what pi cost and what it delivered for it, by day and by project.
 
-**Proposed (#1352).** Not built. It draws this page in the Work first shell, with what the open issues named below add to it.
+**Built by #1361**, with #1312 and #1318, part of #1352. Merged changes are the ones the records name; what one cost says ≥ where a run's cost or a merge is not known.
 
 **How a person uses it.**
 - **Four numbers**: today, the last 7 days, merged in them, and cost per merged change (#1308).

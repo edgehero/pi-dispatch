@@ -1994,7 +1994,7 @@ test("a viewer's /audit is the operators-only page with the viewer's nav; a 400 
   const bad = await c.send({ path: `/spend?range=${MARK}`, headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(bad.status, 400);
   assertSecurityHeaders(bad, "400 page");
-  assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 7d, 30d, mtd/);
+  assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 24h, 7d, 30d, 90d, mtd/);
   assert.ok(!bad.text.includes(MARK), "the value is not echoed");
   assert.match(panelText(bad.text, "p-error"), /href="\/spend"/, "back to the page, without its query");
   assert.match(panelText(bad.text, "p-error"), /href="\/"/);
@@ -2020,11 +2020,42 @@ test("a failed sign-in is listed by /audit?role=none, the role of a row written 
   assert.equal(none.status, 200);
   const log = panelText(none.text, "p-audit");
   assert.deepEqual([...log.matchAll(/<tr id="seq-(\d+)"/g)].map((m) => m[1]), ["1"], "the failed sign-in alone, not the operator's sign-in after it");
-  assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td data-l="Action"><span class="code">login-failed</span>'), log);
+  assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td class="wide" data-l="What"><span class="wal-what"><b>Failed sign-in</b><span class="code">login-failed</span>'), log);
   assert.ok(panelText(none.text, "p-audit-filter").includes('<option value="none" selected>Role: none (no session)</option>'));
   const anonymous = await c.send({ path: "/settings/audit?role=anonymous", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(anonymous.status, 400);
   assert.match(panelText(anonymous.text, "p-error"), /<span class="code">role<\/span> must be one of agent, operator, viewer, panel, shell, none/);
+});
+
+test("the audit log's export: an operator's alone, the page's filters, each row with who kept it, and a log that cannot be read is named in the file (issue #1382)", async () => {
+  const logsDir = tempDir("console-server-audit-export-");
+  const row = { at: new Date(T0 - 60_000).toISOString(), host: "mini1", event: "start", name: "triage", segment: 3 };
+  const fleet = {
+    snapshot: async () => ({}),
+    residentAuditHosts: async () => ({ machines: [{ machine: "mini1", at: T0, days: 35, silent: false }] }),
+    residentAuditRows: async (_m, { match }) => ({ rows: match(row) ? [{ place: "2026-10:000000000000", row }] : [], more: false, from: null }),
+  };
+  let broken = false;
+  const pageDeps = { fleet, now: () => T0, audit: (a) => { if (broken) throw new Error("EIO"); return readConsoleAudit({ logsDir, ...a }); }, auditVerify: () => verifyConsoleAudit({ logsDir, withLast: true }) };
+  const c = await start({ audit: makeConsoleAudit({ logsDir, now: () => T0, alive: () => true }), pages: realPages, pageDeps });
+  assert.equal((await c.send({ path: "/api/audit/export" })).status, 401);
+  const viewer = await c.login(VIEW_TOKEN);
+  assert.equal((await c.send({ path: "/api/audit/export", headers: { cookie: viewer.cookie } })).status, 403);
+  const op = await c.login();
+  const get = (query) => c.send({ path: `/api/audit/export${query}`, headers: { cookie: op.cookie } });
+  const all = await get("");
+  assert.equal(all.status, 200);
+  assert.match(all.headers["content-type"], /^application\/x-ndjson/);
+  assert.match(all.headers["content-disposition"], /^attachment; filename="audit-\d{4}-\d{2}-\d{2}\.jsonl"$/);
+  assert.equal(all.headers["cache-control"], "no-store");
+  const rows = all.text.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(rows.filter((r) => r.keptBy === "machine"), [{ keptBy: "machine", machine: "mini1", ...row }]);
+  assert.ok(rows.some((r) => r.keptBy === "chain" && r.action === "login" && r.state === "ok"));
+  assert.deepEqual((await get("?whose=always-on")).text.trimEnd().split("\n").map((l) => JSON.parse(l).machine), ["mini1"]);
+  for (const query of ["?seq=1", "?before=2026-10:1", `?message=${"a".repeat(32)}`, "?whose=me", "?nope=1"]) assert.equal((await get(query)).status, 400, query);
+  broken = true;
+  const part = (await get("")).text.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual([part.length, part[0].machine, part[1]], [2, "mini1", { notInThisFile: { chain: "the audit log could not be read" } }]);
 });
 
 test("a 500 is a page for a browser and the fixed JSON otherwise, with the headers on both; the error's text leaves neither", async () => {
@@ -2741,4 +2772,78 @@ test("central lists: GET /api/roadmap/list-board draws a list's board again for 
   assert.match(bad.json().error, /id must be a list id/);
   assert.equal((await c.send({ path: "/api/roadmap/list-board?id=launch" })).status, 401);
   assert.equal(lookupRoute("GET", "/api/roadmap/list-board").route.auth, realPages.PAGES["projects-lists"].auth);
+});
+
+// ---- a dashboard's two JSON reads (issue #1312) -------------------------------------------------------------------------------------
+
+const AGENT_TOKEN = `pdc_${"g".repeat(43)}`;
+secrets.add(AGENT_TOKEN);
+async function dashboards(over = {}) {
+  const { fleetPayload } = await import("./helpers/spend-fleet.mjs");
+  const { zeroTouchFixture } = await import("./helpers/zero-touch-goldens.mjs");
+  const { spendNumbers } = await import("../src/spend-view.mjs");
+  const asked = [];
+  const groups = [{ id: "g1", name: "which colour is right", count: 3, projects: ["web"] }];
+  const pageDeps = {
+    now: () => T0, readZeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }),
+    insights: async (window, opts) => (asked.push(["insights", window, opts.role, opts.project]), fleetPayload("spend", { range: window, role: opts.role, project: opts.project })),
+    pricedModels: () => [], fleet: { snapshot: async () => ({}), parkedCount: async () => 0, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }) }, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }), ...over,
+  };
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "bot", role: "agent", sha256: sha256(AGENT_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const c = await start({ pages: realPages, pageDeps, readTokens: () => ({ file }) });
+  return { c, asked, spendNumbers, fleetPayload, get: async (path, token = VIEW_TOKEN) => { const { cookie } = await c.login(token); return c.send({ path, headers: { cookie } }); } };
+}
+
+test("GET /api/spend gives a signed-in person the page's own numbers for one range and one project, for a viewer as for an operator", async () => {
+  const { get, asked, spendNumbers, fleetPayload } = await dashboards();
+  for (const [token, role] of [[VIEW_TOKEN, "viewer"], [OP_TOKEN, "operator"]]) {
+    const res = await get("/api/spend?range=7d", token);
+    assert.equal(res.status, 200, res.text);
+    assertSecurityHeaders(res, "/api/spend");
+    assert.match(res.headers["content-type"], /^application\/json/);
+    const body = res.json(), page = JSON.parse(JSON.stringify(spendNumbers(await fleetPayload("spend", { role }))));
+    assert.deepEqual([body.version, body.range, body.project], [1, "7d", null]);
+    assert.deepEqual([body.paid, body.days, body.byModel, body.delivered, body.coverage], [page.paid, page.days, page.byModel, page.delivered, page.coverage]);
+    assert.ok(!res.text.includes("Fix frontend issues"), "an automation goes by its row, not by a person's words");
+  }
+  assert.equal((await get("/api/spend")).json().range, "7d", "the page's own default");
+  const one = (await get("/api/spend?range=30d&project=web")).json();
+  assert.deepEqual([one.range, one.project], ["30d", "web"]);
+  assert.deepEqual(asked.at(-1), ["insights", "30d", "viewer", "web"]);
+});
+
+test("GET /api/zero-touch gives the page's shares, its question groups to an operator alone and without the name a person gave", async () => {
+  const { get } = await dashboards();
+  const viewer = await get("/api/zero-touch?range=7");
+  assert.equal(viewer.status, 200, viewer.text);
+  assert.deepEqual([viewer.json().version, viewer.json().totals.runs, viewer.json().totals.touched], [1, 214, 38]);
+  assert.ok(!("groups" in viewer.json()) && !viewer.text.includes("which colour"));
+  const operator = await get("/api/zero-touch", OP_TOKEN);
+  assert.deepEqual(operator.json().groups.map((g) => g.id), ["g1"]);
+  assert.ok(!operator.text.includes("which colour"));
+});
+
+test("the two JSON reads take a session alone: none and a bearer header are refused, and an agent's sign-in reads exactly the viewer's copy", async () => {
+  const { c, get, asked } = await dashboards();
+  for (const path of ["/api/spend", "/api/zero-touch"]) {
+    assert.equal((await c.send({ path })).status, 401, path);
+    for (const token of [OP_TOKEN, VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.send({ path, headers: { authorization: `Bearer ${token}` } })).status, 401, `${path}: a token in a header is no session`);
+    for (const query of ["", "?project=web"]) {
+      const viewer = await get(`${path}${query}`);
+      const askedAsViewer = JSON.stringify(asked.at(-1));
+      const agent = await get(`${path}${query}`, AGENT_TOKEN);
+      assert.equal(agent.status, 200, path);
+      assert.equal(agent.text, viewer.text, `${path}${query}: byte for byte`);
+      assert.equal(JSON.stringify(asked.at(-1)), askedAsViewer, "and it was read as a viewer's");
+    }
+    assert.equal(lookupRoute("POST", path).route, undefined, "read alone");
+  }
+});
+
+test("the two JSON reads refuse a key they do not take, one given twice and a range they do not have, and answer 503 where the numbers could not be read", async () => {
+  const { get } = await dashboards({ insights: async () => { throw new Error("fold failed"); } });
+  for (const path of ["/api/spend?paths=full", "/api/spend?whatif=a%2Fb", "/api/spend?range=7d&range=30d", "/api/spend?range=12h", "/api/spend?project=..%2Fx", "/api/zero-touch?days=7", "/api/zero-touch?range=7&range=30", "/api/zero-touch?range=8"]) assert.equal((await get(path)).status, 400, path);
+  const down = await get("/api/spend");
+  assert.equal(down.status, 503);
+  assert.ok(!/"paid|\b0\b/.test(down.text), "no body of zeros");
 });

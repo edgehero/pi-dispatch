@@ -1,4 +1,4 @@
-import { outcomeWord } from "../words.mjs";
+import { listedWord } from "../words.mjs";
 import { exactTimeHtml } from "./panels/common.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -19,7 +19,7 @@ export function historyFrame({ model, query, runHref, note = null, runs = null, 
   const older = historyHref(query, { anchor: Math.max(span, anchor - span) });
   const newer = historyHref(query, { anchor: Math.min(model.now, anchor + span) });
   const navLink = (href, label) => html`<a class="btn btn--sm btn--ghost" data-history-nav href="${href}">${label}</a>`;
-  const list = runs === null ? null : html`<details open><summary>Every run on this page (${runs.length})</summary><ol class="history-list">${runs.map((r) => html`<li><a href="${runHref(r.jobId)}">${r.jobId}</a> · ${r.project ?? "no project"} · ${r.target ?? "target not recorded"} · ${outcomeWord(r.outcome, r.reason).word ?? "outcome not known"}<br>${r.startedAt === null ? "Start not recorded" : exactTimeHtml(r.startedAt)} to ${r.endedAt === null ? "End not recorded" : exactTimeHtml(r.endedAt)}</li>`)}</ol></details>`;
+  const list = runs === null ? null : html`<details open><summary>Every run on this page (${runs.length})</summary><ol class="history-list">${runs.map((r) => html`<li><a href="${runHref(r.jobId)}">${r.jobId}</a> · ${r.project ?? "no project"} · ${r.target ?? "target not recorded"} · ${listedWord(r) ?? "outcome not known"}<br>${r.startedAt === null ? "Start not recorded" : exactTimeHtml(r.startedAt)} to ${r.endedAt === null ? "End not recorded" : exactTimeHtml(r.endedAt)}</li>`)}</ol></details>`;
   return html`<div data-history-frame data-history-anchor="${anchor}" data-history-zoom="${model.zoom}" data-history-next="${next}" data-history-older="${olderAt}">
     <nav class="history-nav" aria-label="Run history">${navLink(older, "Earlier")}${navLink(newer, "Later")}${navLink(historyHref(query, { anchor: null }), "Now")}
 ${runs === null ? null : Object.keys(TIMELINE_ZOOMS).map((zoom) => navLink(historyHref(query, { zoom, anchor }), zoom))}

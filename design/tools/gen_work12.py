@@ -385,7 +385,8 @@ def automation_page():
                    help_=("Follow-ups", "Each is a run that starts by itself, in the same session and on the model its task drew: at most 3 rounds a task, $6.00 paid in all. A start lost to a crash may cost that again. "
                           "Put in shadow and Turn off apply at once, with an Undo: they only stop new runs. Change shows what it may cost first. "
                           "On GitLab and Azure DevOps they stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing.", "docs/follow-ups.md"))
-    tiles = two(waits("Delivered, 30 days", "#1308", "Merged, first pass and paid per merged change show here once outcomes land. How many ran and what they cost is under History.", "p-wa1-delivered"),
+    tiles = two(wcard("Delivered, 30 days", props([("Merged", "18, 3 closed unmerged, 2 open"), ("First pass", "78%, 14 of 18 merged"), ("Merged with no touch", "13 of 18 merged: no person in any of its runs"), ("Reverted", "0 of 18 merged"), ("Completed, no change", "3 of 41 completed runs"),
+                                                 ("Paid, each merged", "$1.16, every run on it"), ("Paid, all its runs", "$24.80, 41 runs"), ("On plans, all its runs", "$9.40 at list price, not paid")]) + note("Of the 23 pull requests its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation."), id_="p-wa1-delivered", end='<a class="link" href="#">The runs behind them</a>'),
                 waits("What its jobs hold", "#1311 and #1320", "Which keys a job holds and until when, and what its agent guarantees, show here once those land. What its jobs get is under History.", "p-wa1-hold"))
     page = auto_head("Overview") + cols2(you + chain + applies, follow + merging) + tiles
 
@@ -939,7 +940,7 @@ CSS12 = """
 # Issue #1359: the page this card draws, in the console.
 B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310, "
         "Review among them from a review of its own (`run.review`) or its grant's, reviewed, rejected and the same findings twice. Not yet in the console: "
-        "Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
+        "What its jobs hold (#1311, #1320), a tile that names its issues. Delivered beside what it paid by #1308. "
         "Its Edit tab is WorkAutomationEdit's.")
 # Issue #1359 row 4: the History tab, in the console.
 B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it, "
@@ -981,7 +982,7 @@ README12 = {
         "- **Follow-ups** (#1309): as built, with the longer definition behind its ?. Put in shadow and Turn off apply at once, with an Undo, for they only stop new runs.\n"
         "- **Merging tab**: today's grant and its facts, the gate's decisions against yours, Stop all merging, the floor and the branch rules it stands on, both folded. After a press: the danger preview of Turn shadow off with the change to the file and what doctor says of each worker's merge identity; the banner that names who stopped merging, with Resume merging. A branch that asks for a code owner's review is not ready as a whole (`branch-not-ready`): every pull request is left to a person, not only those in one folder.\n"
         "- **On a schedule's page**: the banner when machines disagree on the triggers file, the machine that differs named, and Copy the triggers file with its preview; the same for a time zone; a schedule no machine serves; one another machine serves.\n"
-        "- **Delivered** and **What its jobs hold** come last: tiles that name the issues whose data they need (#1308, #1311, #1320). **Classes, by what a change touches** waits for #1315 on the Merging tab; WorkMerging draws it.",
+        "- **Delivered, 30 days** (#1308): what its runs merged, first pass, no touch, reverted and no change beside what they paid, plan use apart, with the way to the runs behind them on Outcomes. **What its jobs hold** comes last: a tile that names the issues whose data it needs (#1311, #1320). **Classes, by what a change touches** waits for #1315 on the Merging tab; WorkMerging draws it.",
         ["p-wa1-you", "p-wa1-chain", "p-wa1-applies", "p-wa1-follow", "p-wa1-merge", "p-wa1-delivered", "p-wa1-hold", "p-wa1-tasks", "p-wa1-grant", "p-wa1-decisions", "p-wa1-stop", "p-wa1-branch", "p-wa1-floor", "p-wa1-classes", "p-wa1-off",
          "p-wa1-applies-held", "p-wa1-applies-refused", "p-wa1-applies-unread", "p-wa1-unset", "p-wa1-unset-folder", "p-wa1-grant-on", "p-wa1-stopped", "p-wa1-branch-unready", "p-wa1-held", "p-wa1-unserved", "p-wa1-viewer", "p-wa1-agent", "p-wa1-states"],
         "The automation's entry in the triggers file with the deployment's defaults; the requests that wait from its tasks and on it; its work records and their counts (#1309); the bounds the worker checks, as one ordered list (the queue, pause windows, scoped limits, models, room on a machine, gates, venues, images, branch rules, tokens, jobs, dollars); the merge grant, its journal and the stop every worker reads; the default branch's rules; doctor's merge identity per machine; each machine's triggers file fingerprint and time zone, and which machine serves a schedule's folder.",

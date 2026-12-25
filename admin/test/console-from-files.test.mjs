@@ -12,7 +12,7 @@ import { CONNECTIONS_FROM_FILES_TEXT, EGRESS_HOSTS_UNREAD, GRANTS_UNREAD } from 
 import { SECRETS_AGENT_TEXT, SECRETS_OVERLAY_UNKNOWN, SECRETS_OVERLAY_UNKNOWN_TOO } from "../src/console/panels/secrets.mjs";
 import { HOSTS_AS_LAST_READ, hostsAsLastRead, hostsUnread } from "../src/console/panels/common.mjs";
 import { REGISTRY_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
-import { SPLIT_UNSET_TEXT, splitAllocatedKpi, splitEnvelopeKpi, splitPlanKpi, splitRows, splitSpentKpi } from "../src/console/panels/spend.mjs";
+import { ENVELOPE_WORDS, SPLIT_UNSET_TEXT, splitCounts, splitTop } from "../src/console/panels/spend-split.mjs";
 import { noSnapshotFleet, fileViewsFixture } from "./helpers/no-snapshot.mjs";
 import { CONFIGURATION_DRAW, SECRET_FILES_ENV, consoleConnectionsFixture, consoleSecretsFixture, secretFilesFixture } from "./helpers/configuration-goldens.mjs";
 import { FLEET_DRAW, FLEET_CARD_SNAPSHOT } from "./helpers/fleet-goldens.mjs";
@@ -155,21 +155,17 @@ test("Fleet and a venue say the hosts are as the registry was last read where th
   assert.equal(FLEET_CARD_SNAPSHOT().queue.fleetDegraded, undefined);
 });
 
-test("the budget split draws no amount over an envelope nobody read, and says why on each card", () => {
+test("the budget split draws no amount over an envelope nobody read, and says why", () => {
   const view = (allocation) => ({ now: NOW, role: "operator", query: {}, data: { insights: { allocation } } });
-  const cards = (allocation) => [splitEnvelopeKpi, splitAllocatedKpi, splitSpentKpi, splitPlanKpi, splitRows].map((card) => wordsOf(card(view(allocation))));
-  for (const [envelopeCase, title] of [["absent", "The envelope file does not exist."], ["unreadable", "The envelope file could not be read."], ["refused", "The envelope does not load."]]) {
-    const drawn = cards({ problem: "the reader's words", envelopeCase });
-    for (const card of drawn) {
-      assert.ok(!/\$\d/.test(card), `${envelopeCase}: no amount: ${card}`);
-      for (const never of ["Delegation off", "0 projects", "No split yet", "Floors total"]) assert.ok(!card.includes(never), `${envelopeCase}: ${never}`);
-    }
-    for (const card of drawn.slice(0, 4)) assert.ok(card.includes("not known") && card.includes(title), `${envelopeCase}: ${card}`);
-    assert.ok(drawn[4].includes(title.replace(/\.$/, "")), envelopeCase);
+  const drawn = (allocation) => { assert.equal(String(splitCounts(view(allocation))), "", "and counts no refusal under it"); return wordsOf(splitTop(view(allocation))); };
+  for (const [envelopeCase, { title }] of Object.entries(ENVELOPE_WORDS)) {
+    const card = drawn({ problem: "the reader's words", envelopeCase });
+    assert.ok(!/\$\d/.test(card) && card.includes(title) && !card.includes("the reader's words"), `${envelopeCase}: ${card}`);
+    for (const never of ["not allowed", "none yet", "floors"]) assert.ok(!card.includes(never), `${envelopeCase}: ${never}`);
   }
-  const unset = cards({ unset: true });
-  for (const card of unset.slice(0, 4)) assert.ok(card.includes("No envelope is configured.") && !/\$\d/.test(card), card);
-  assert.ok(unset[4].includes(SPLIT_UNSET_TEXT));
+  const unset = drawn({ unset: true, stored: false });
+  assert.ok(unset.includes(SPLIT_UNSET_TEXT) && !/\$\d/.test(unset));
+  assert.match(drawn(null), /could not be read/, "a payload with no split at all");
 });
 
 test("the provider inventory says a source of references that does not load apart from one nobody could read", () => {

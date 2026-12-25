@@ -20,6 +20,7 @@ import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { onlyThere, placeJob } from "./job-placement.mjs";
+import { markAuditCopyGone } from "./resident-audit-copy.mjs";
 import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
 import { carryIds, endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
@@ -84,6 +85,8 @@ export const NAME_KEYS = Object.freeze([
 	place("sandbox:prepare:pending", "expires"), place("sandbox:shell", "expires"), place("sandbox:notice", "expires"),
 	place("trigger-fire", "expires"),
 	place("host:name", "expires"), place("host:retired", "kept"), place("host:renamed", "kept"),
+	// Issue #1382: what its always-on automations did, for the days a copy lives. `clearNameKeys` says in `resident:audit-hosts` that it is gone.
+	place("resident:audit", "kept"),
 	place("receiver:h", "shared"), place("poller:h", "shared"),
 ]);
 /** The machine's own queues, by the text before the name. */
@@ -95,13 +98,15 @@ export const NAME_QUEUES = Object.freeze([
 /** Values that hold a machine's name inside them, in no key of its own: what a rename or a retirement does about each. */
 export const NAME_VALUES = Object.freeze({
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
-	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "run records and the run mirror": "kept", "scope, endpoint, lock and resident leases": "expires",
+	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "scope, endpoint, lock and resident leases": "expires",
 });
 /** The files that hold it. `holds`: the machine's owner changes them first. */
 export const NAME_FILES = Object.freeze({
 	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
 	// The first is another machine's to a restore that asks (its seal key and image list stay out), the second is made at the first look under a new name.
 	"backup manifests": "kept", "console-seal-pins.json": "kept",
+	// What each try took from the dollar caps: under its old name it is another machine's to the sum, which then refuses and names it.
+	"dollars/*.json host": "kept",
 });
 
 const HELD_STATES = Object.freeze(["waiting", "paused", "prioritized", "delayed"]);
@@ -246,6 +251,7 @@ export async function cutShort(redis, host, { open }) {
 export async function clearNameKeys(redis, host, { to = null } = {}) {
 	if (!WORKER_NAME_RE.test(host ?? "") || (to !== null && !WORKER_NAME_RE.test(to))) throw new TypeError("a machine's name is needed");
 	let removed = 0;
+	await markAuditCopyGone(redis, host);
 	for (const { of, set, fate } of NAME_KEYS) {
 		if (typeof of !== "function") continue;
 		const key = of(host);

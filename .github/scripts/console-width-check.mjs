@@ -143,6 +143,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkTriggersBrowser } from "./console-triggers-browser.mjs";
 import { checkConfigBrowser } from "./console-config-browser.mjs";
 import { checkSpendBrowser } from "./console-spend-browser.mjs";
+import { checkOutcomesBrowser } from "./console-outcomes-browser.mjs";
 import { checkMapBrowser } from "./console-map-browser.mjs";
 import { checkZeroTouchBrowser } from "./console-zero-touch-browser.mjs";
 import { checkRoadmapBrowser } from "./console-roadmap-browser.mjs";
@@ -2232,6 +2233,8 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 		// Issue #1359: the Automations list, which took the Triggers list, and the event checker beside it.
 		await extra("triggers", "automation", checkTriggersBrowser);
 		await extra("zero-touch", "zero-touch", checkZeroTouchBrowser);
+		// Issue #1308: Runs > Outcomes, its tables from a phone to a desktop and its one form.
+		await extra("outcomes", "outcomes", checkOutcomesBrowser);
 		// Issues #1289 and #1291: the Roadmap tab's references, chart labels and board at desktop widths.
 		await extra("roadmap", "project-roadmap", checkRoadmapBrowser);
 		timing.end();

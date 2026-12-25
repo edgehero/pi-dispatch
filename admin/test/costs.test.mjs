@@ -8,19 +8,15 @@ import { runCost } from "../src/console/panels/common.mjs";
 import { parseSubscriptions } from "@edgehero/pi-dispatch/subscriptions";
 
 test("costs.mjs is pure: no fs, no redis, no queue, no env, no console -- records and opinions in, typed dollars out", () => {
-  const src = readFileSync(fileURLToPath(new URL("../src/costs.mjs", import.meta.url)), "utf8");
+  const src = readFileSync(fileURLToPath(new URL("../../worker/src/cost-fold.mjs", import.meta.url)), "utf8");
   assert.ok(
     !/readFileSync|\breadFile\b|require\(|import\s+.*node:fs|console\.|process\.env[.[]|ioredis|bullmq/.test(src),
     "the fold must do no I/O and read no env",
   );
-  // Budget's dayKey is the ONE permitted worker coupling: the fold's daily buckets and the worker's
-  // spend windows must agree on where a UTC day boundary falls, and importing the worker's own key
-  // function is how the two sides cannot drift. Everything else -- the pricing facade above all --
-  // must arrive as an injected argument, never as a module-scope worker import.
-  assert.ok(
-    !/@edgehero\/pi-dispatch\/(?!budget\b)/.test(src),
-    "the only worker import the fold may hold is @edgehero/pi-dispatch/budget (dayKey)",
-  );
+  // Two imports: budget's dayKey (the fold's daily buckets and the worker's spend windows must agree on where a UTC
+  // day boundary falls) and the newer-release rule. Everything else -- the pricing facade above all -- must arrive as
+  // an injected argument.
+  assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./budget.mjs", "./run-history.mjs"]);
 });
 
 // ---- fixtures: the record shapes of INT-RUN-HISTORY-FILE-CONTRACT, one per rung of the ladder ----

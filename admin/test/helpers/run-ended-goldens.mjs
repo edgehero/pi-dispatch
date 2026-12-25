@@ -58,8 +58,21 @@ const FILES = Object.freeze({
 const TOOL_LOG = Object.freeze({ failed: 1, calls: [{ tool: "bash", line: "npm test -- exports", error: "1 failed: sorts by created date", at: NOW - 60 * MIN }], skills: [{ name: "frontend-fix", tier: "repository", count: 1 }, { name: "playwright-check", tier: "repository", count: 1 }], skillsReported: true });
 const FINISHED = Object.freeze({ found: true, state: "completed" });
 
+/** What became of the card's run, as a worker keeps it (#1308): it pushed, its pull request is open and its own checks passed. */
+export const endedOutcome = (over = {}) => ({
+  v: 1, runId: ID, repo: "github:acme/web", kind: "github", branch: "issue", endedAt: iso(NOW - 52 * MIN), before: "b".repeat(40), head: HEAD, change: "pushed", pullRequest: 523, openedAt: iso(NOW - 52 * MIN),
+  checks: { state: "passed", passed: 9, failed: 0, pending: 0, at: iso(NOW - 37 * MIN) }, checksEditable: false, review: "none", delivery: "open", mergedAt: null, mergeSeenAt: null, mergeCommit: null, mergedBy: null,
+  firstPass: null, after: null, afterChecks: null, revertedAt: null, requests: 6, looks: [{ step: "look-0", at: iso(NOW - 52 * MIN), read: true }, { step: "checks-0", at: iso(NOW - 37 * MIN), read: true }], ...over,
+});
+/** The same after its pull request was merged as the run left it. */
+export const mergedOutcome = (over = {}) => endedOutcome({
+  delivery: "merged", mergedAt: iso(NOW - 40 * MIN), mergeSeenAt: iso(NOW - 37 * MIN), mergeCommit: "c".repeat(40), mergedBy: "grant", firstPass: true, after: "watching", review: "approve", ...over,
+});
+const NO_CHANGE = () => endedOutcome({ head: "b".repeat(40), change: "none", pullRequest: null, openedAt: null, checks: null, checksEditable: null, review: null, delivery: "none" });
+const MERGED_WORK = () => endedWork({ pr: { ...endedWork().pr, state: "merged", closedAt: NOW - 40 * MIN } });
+
 /** The page's reads over one run. `over` stands in for a reader; one set to undefined is a console that has none. */
-export const endedDeps = ({ record = endedRecord(), work = { record: endedWork() }, state = FINISHED, children = [], records = {}, fleet = {}, ...over } = {}) => ({
+export const endedDeps = ({ record = endedRecord(), work = { record: endedWork() }, outcome = { record: record?.kind === "github" && typeof record.target === "string" ? endedOutcome({ runId: record.jobId }) : null }, state = FINISHED, children = [], records = {}, fleet = {}, ...over } = {}) => ({
   now: () => NOW, env: {}, selfHost: () => "mini1",
   hostLoads: async () => HOST_LOADS,
   work: { ofRun: async () => work },
@@ -75,12 +88,13 @@ export const endedDeps = ({ record = endedRecord(), work = { record: endedWork()
     artifacts: async () => (record?.artifacts ? FILES : null),
     runTrigger: async () => ({ index: 0, name: "Fix frontend issues", type: "label", any: ["pi:frontend"], flow: "frontend-fix" }),
     workTitles: async (items) => ({ titles: Object.fromEntries(items.map((item) => [item, TITLE])), openedBy: {} }),
+    outcome: { run: async () => outcome, unchanged: async (ids) => new Set(outcome?.record?.change === "none" ? ids.filter((id) => id === record?.jobId) : []) },
     ...fleet,
   },
   ...over,
 });
 
-const SESSIONS = Object.freeze({ operator: { id: "s-ended-operator", name: "ops", role: "operator" }, viewer: { id: "s-ended-viewer", name: "watcher", role: "viewer" }, agent: { id: "s-ended-agent", name: "helper", role: "agent" } });
+export const SESSIONS = Object.freeze({ operator: { id: "s-ended-operator", name: "ops", role: "operator" }, viewer: { id: "s-ended-viewer", name: "watcher", role: "viewer" }, agent: { id: "s-ended-agent", name: "helper", role: "agent" } });
 
 /** The data the page's load gives `role`, `chat` for one made for the fleet chat. */
 export async function endedData({ role = "operator", id = ID, chat = false, ...world } = {}) {
@@ -117,6 +131,7 @@ const FAILED_WORK = () => {
   const [later, first] = endedWork().runs;
   return endedWork({ pr: null, checks: null, review: "none", spentMicros: 2_020_000, runs: [later, { ...first, outcome: "failed", reason: "cost-cap", settledMicros: 1_840_000 }] });
 };
+const FAILED_WORK_NONE = () => endedWork({ pr: null, checks: null, review: "none" });
 const REFUSED = (over = {}) => endedRecord({
   outcome: "policy", reason: "over-budget", budgetReserved: true, exitCode: null, startedAt: new Date(Date.parse(endedRecord().endedAt) - 1_000).toISOString(), turns: null, tokens: null, usage: null, dollars: null, mainCredential: null, artifacts: null, loaded: null, progress: null, skillSteps: null, resources: null, session: null, bundle: null, ...over,
 });
@@ -131,15 +146,15 @@ export const RUN_ENDED_DRAW = Object.freeze({
   "run-ended.viewer": () => drawEnded({ role: "viewer" }),
   "run-ended-readonly.operator": () => drawEnded({ readOnly: true }),
   // A run on no task, whose record holds no more than its times.
-  "run-ended-empty.operator": () => drawEnded({ id: "manual:tidy:1764903600000", record: EMPTY(), work: { none: true }, runLog: { state: () => ({ state: "none" }) }, fleet: { runTrigger: async () => null, toolLog: async () => ({ absent: true }) } }),
+  "run-ended-empty.operator": () => drawEnded({ id: "manual:tidy:1764903600000", record: EMPTY(), work: { none: true }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { runTrigger: async () => null, toolLog: async () => ({ absent: true }) } }),
   // Every read beside the record's own failed: each part says so.
-  "run-ended-unread.operator": () => drawEnded({ work: { unread: true }, runLog: { state: () => ({ state: "unread" }) }, fleet: { runsPage: async () => UNREAD(), jobStatus: async () => UNREAD(), transcriptMeta: async () => UNREAD(), toolLog: async () => UNREAD(), artifacts: async () => ({ state: "unreadable", counts: { kept: 3 } }), workTitles: async () => ({ unreachable: true }), runTrigger: async () => null } }),
+  "run-ended-unread.operator": () => drawEnded({ work: { unread: true }, outcome: { unread: true }, runLog: { state: () => ({ state: "unread" }) }, fleet: { runsPage: async () => UNREAD(), jobStatus: async () => UNREAD(), transcriptMeta: async () => UNREAD(), toolLog: async () => UNREAD(), artifacts: async () => ({ state: "unreadable", counts: { kept: 3 } }), workTitles: async () => ({ unreachable: true }), runTrigger: async () => null } }),
   "run-ended-long-names.operator": () => drawEnded({ id: LONG.id, record: longRecord(), work: { record: endedWork({ item: `github:${LONG.repo}#1234`, project: LONG.project }) }, runLog: { state: () => ({ state: "elsewhere", host: LONG.host }) }, fleet: { workTitles: async (items) => ({ titles: { [items[0]]: "W".repeat(200) }, openedBy: {} }), toolLog: async () => ({ ...TOOL_LOG, calls: [{ tool: "t".repeat(64), line: "l".repeat(200), error: "e".repeat(400), at: NOW }] }) } }),
   // It failed: why, and what to do, stand first; its raw log is on the machine it ran on.
-  "run-ended-failed.operator": () => drawEnded({ record: FAILED({ host: "build3" }), work: { record: FAILED_WORK() }, runLog: { state: () => ({ state: "elsewhere", host: "build3" }) } }),
-  "run-ended-failed.viewer": () => drawEnded({ role: "viewer", record: FAILED(), work: { record: FAILED_WORK() } }),
+  "run-ended-failed.operator": () => drawEnded({ record: FAILED({ host: "build3" }), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() }, runLog: { state: () => ({ state: "elsewhere", host: "build3" }) } }),
+  "run-ended-failed.viewer": () => drawEnded({ role: "viewer", record: FAILED(), work: { record: FAILED_WORK() }, outcome: { record: NO_CHANGE() } }),
   // The day's limit refused it before its container started: nothing was handed to it.
-  "run-ended-refused.operator": () => drawEnded({ record: REFUSED(), work: { record: REFUSED_WORK() }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }) } }),
+  "run-ended-refused.operator": () => drawEnded({ record: REFUSED(), work: { record: REFUSED_WORK() }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }) } }),
   // On OpenShell, its policy, placeholders and a skipped transcript and steering; an earlier attempt's log is here.
   "run-ended-openshell.operator": () => drawEnded({ record: endedRecord({ backend: "openshell", host: "mini2", liveSkipped: "venue-copies", steerSkipped: "venue-copies", openshell: { mode: "copy", providers: 1, placeholders: 2, ruleHosts: ["api.anthropic.com", "github.com"], ruleHostCount: 2 }, secretsProfile: "web-prod", bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "SENTRY_DSN"], shadowed: [], placeholders: 1, plain: 1, placeholderNames: ["EXPORT_API_KEY"] } }), runLog: { state: () => ({ state: "here", elsewhere: "mini2" }) } }),
   // One that recovered, with a parent, a child and two siblings.
@@ -148,6 +163,13 @@ export const RUN_ENDED_DRAW = Object.freeze({
     records: { "gh-5510-r2": endedRecord({ jobId: "gh-5510-r2", replica: 2, replicas: 3 }), "gh-5510-r3": endedRecord({ jobId: "gh-5510-r3", replica: 3, replicas: 3, outcome: "failed", reason: "timeout" }) },
     children: [endedRecord({ jobId: "gh-5521", parentJobId: "gh-5510-r1" })],
   }),
+  // Issue #1308: what became of its work. It left its branch as it was; it was merged as it left it and is watched; it was reverted,
+  // after another push, with CI files of its own; nobody follows its forge; a newer release wrote what became of it.
+  "run-ended-no-change.operator": () => drawEnded({ record: endedRecord({ artifacts: null }), outcome: { record: NO_CHANGE() }, work: { record: FAILED_WORK_NONE() } }),
+  "run-ended-merged.viewer": () => drawEnded({ role: "viewer", outcome: { record: mergedOutcome() }, work: { record: MERGED_WORK() } }),
+  "run-ended-reverted.operator": () => drawEnded({ outcome: { record: mergedOutcome({ delivery: "moved", firstPass: false, mergedBy: "other", after: "reverted", revertedAt: iso(NOW - 12 * MIN), checksEditable: true, review: "reject" }) }, work: { record: MERGED_WORK() } }),
+  "run-ended-not-followed.operator": () => drawEnded({ record: endedRecord({ kind: "gitlab", target: "acme/web#516" }), outcome: { record: null }, work: { none: true } }),
+  "run-ended-outcome-newer.viewer": () => drawEnded({ role: "viewer", outcome: { newer: true } }),
   // A record a newer release wrote: its core alone (`run-newer-record.operator` is an operator's).
   "run-ended-newer.viewer": () => drawEnded({ role: "viewer", record: coreRecordOf({ ...endedRecord(), lane: { name: "batch" }, v: 2 }) }),
 });

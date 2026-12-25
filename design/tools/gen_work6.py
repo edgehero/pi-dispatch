@@ -13,8 +13,6 @@ Cards:
   run.mjs).
 - WorkSettingsEdit: every setting as a control, a change with its diff, pause windows and scoped limits as rows to add,
   change and delete (ConfigScreen, config.mjs).
-- WorkModelsEdit: editing a model role, random pools and their checks, subscription quota, proposals and canaries
-  (ModelsScreen, ModelPoolChecks, models.mjs).
 - WorkResidentEdit moved to gen_work13.py on 15 Dec, with the page it edits.
 - WorkSetup: setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
   (SetupScreen, SetupLogin, setup.mjs)."""
@@ -227,34 +225,6 @@ def settingsedit_page():
     return wshell("Settings", ["System", "Settings", "General"], inner)
 
 
-# ---------------------------------------------------------------- WorkModelsEdit
-def modelsedit_page():
-    role = wcard("Change the role fix", props([("Model", '<span class="wf-box wf-box--sm">claude-opus-5-5</span>'), ("Falls back to", "claude-sonnet-5-5, then gpt-5.2"),
-                                              ("Used by", "Fix frontend issues, Fix api issues, Fix billing issues"), ("Project override", "docs keeps claude-sonnet-5-5")]) +
-                 yaml_block('triggers.json, roles\n<span class="ae-del">- "fix": "anthropic/claude-sonnet-5-5"</span>\n<span class="ae-add">+ "fix": "anthropic/claude-opus-5-5"</span>', "The change") +
-                 say("<b>1 queued job would be refused:</b> gh-b812, as model-not-allowed on mini2.", "attention", "fix") +
-                 acts(btn("Confirm", "primary", "done"), btn("Cancel", "ghost")) + note("Undo sets the role back to claude-sonnet-5-5."), id_="p-wme-role")
-    pools = wcard("Random pools", wt([("Candidate", False), ("On", False), ("Weight", True), ("Can it run", False), ("How it was checked", False)], [
-        ["anthropic/claude-haiku-5-5", "Claude Max", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of claude-haiku-5-5" value="2">', "not now: Claude Max needs signing in again", "its connection, 15:31"],
-        ["openai/gpt-6-luna", "ChatGPT Pro", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of gpt-6-luna" value="1">', "cooling down until 15:40", "rate limited at 15:30"],
-        ["google-ai-ultra/gemini-3.5-flash-lite", "Google AI Ultra", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of gemini-3.5-flash-lite" value="1">', "answered one call", "paid check on mini2, 7 Dec: on the plan, no dollars"],
-        ["openrouter/deepseek/deepseek-v3.2", "OpenRouter", '<input class="wf-box wf-box--sm" type="number" aria-label="Weight of deepseek-v3.2" value="2">', "can run: $31.60 left this month", "free key read by doctor, 15:30"]]) +
-        say("<b>Half of light&#39;s draws go to OpenRouter now.</b> With Claude Max out and gpt-6-luna cooling, deepseek-v3.2 weighs 2 of the 3 that can run.", "attention", "fix") +
-        props([("Caps", "OpenRouter $1.00 a run; plans $10.00 at list price a run. A pool with OpenRouter in it needs the dollar cap.")]) +
-        acts(btn("Preview the weights", "", "eye"), btn("Check the pool", "ghost", "doctor")) + note("A check tells you; it never takes a candidate out. A paid check costs a fraction of a cent on OpenRouter and nothing on a plan; it is a person&#39;s, never an agent token&#39;s."), id_="p-wme-pools", sub="light")
-    quota = wcard("Plans", meterrow("Claude Max, 5 hours", "last read 15:20; needs signing in again", 0.38, "38%", "100%") + meterrow("Claude Max, 7 days", "resets Mon 00:00", 0.61, "61%", "100%") +
-                  meterrow("Google AI Ultra, month", "resets 1 Jan", 0.44, "44%", "100%") +
-                  note("ChatGPT Pro reports no window: a limit shows when one is met. Extra usage off on all three. A full plan leaves its models out of new draws, and a job that drew it waits or draws again among the other plans, never onto OpenRouter."), id_="p-wme-quota")
-    canary_form = props([("Role", '<span class="wf-box wf-box--sm">fix</span>'), ("Try", '<span class="wf-box wf-box--sm">gpt-6.2-sol, on ChatGPT Pro</span>'), ("Skill", '<span class="wf-box wf-box--sm">frontend-fix</span>'),
-                         ("Runs", '<span class="wf-box wf-box--sm">5 kept runs</span>'), ("Cap", '<span class="wf-box wf-box--sm">$10.00 at list price a run</span>')])
-    canary = wcard("Proposals and canaries", canary_form + acts(btn("Run a canary", "", "play")) + nexts([("flag", "Doctor proposes claude-opus-5-5 for review", "claude-sonnet-5-5 retires on 1 Mar: the provider&#39;s lifecycle data names this replacement"),
-                                                   ("play", "Canary: gpt-6.2-sol against claude-sonnet-5-5 on fix", "5 kept runs each: 4 against 4 completed, $0.92 against $1.10 at list price, both on plans")]) +
-                   acts(btn("Weigh gpt-6.2-sol 3 in strong", "", "done"), btn("Run 5 more", "ghost", "play")) + note("Today a canary runs on the host: it is long, paid and holds every start, and a worker restart would cut it off. These buttons wait for a canary that survives one; until then Models says why and folds the command (docs/canary.md)."), id_="p-wme-canary")
-    inner = (head("Models", "Which model does what, edited here: a role, a pool, and what a change would refuse.") + subtabs(SYSTEM_TABS["Spend"], "Models", "Spend views") +
-             f'<div class="wf-cols"><div class="wf-stack">{role}{pools}</div><div class="wf-stack">{quota}{canary}</div></div>')
-    return wshell("Spend", ["System", "Spend", "Models", "Change fix"], inner)
-
-
 # ---------------------------------------------------------------- WorkSetup
 def setup_page():
     steps = [("ready", "Deployment found", "pi-dispatch reads its files on mini1", ""),
@@ -317,17 +287,12 @@ README6 = {
                          ["p-wra-chat", "p-wra-inbox", "p-wra-question", "p-wra-rerun", "p-wra-fork", "p-wra-states"],
                          "The run's session and inbox, its question record, the planner's re-run check, saved fork points.",
                          "It keeps RunChatStates and ForkRun whole on a run's page. A thing is offered exactly where its action would take it, and its reason stands in its place where it would not.",
-                         "**Built by #1360, part of #1352**, on a run's own page, at work or ended, each part where that page has room for it. As built, the Inbox lists no message's words and no sender's name, since a message's text is never listed, and no time pi read it, which nothing records; Reserves says what the run holds in each dollar window and not what today has left, which the worker judges when it takes the job; and the fork's provider has a field of its own, as its action has."),
+                         "**Built by #1360, part of #1352**, on a run's own page, at work or ended, each part where that page has room for it. As built, the Inbox lists no message's words, since a message's text is never listed; who sent it and when pi read it are an operator's to see, and stay once the run ended (#1603); Reserves says what the run holds in each dollar window and what the tightest of them has left now, which the worker judges again when it takes the job (#1603); and the fork's provider has a field of its own, as its action has."),
     "WorkSettingsEdit": rd("Settings > General as editors: every setting with its source and Change, a change with its diff, pause windows and scoped limits as rows, and Undo.",
                            "- **Every setting**: its value and where it comes from; Change or Set. maxTurns takes No limit too, once #1456 lands; always-on automations, reviews and follow-ups then use 30 turns, and the page says so.\n- **A change**: now and new, what it applies to, the diff, Confirm; a key outside the list is refused by name.\n- **Pause windows** and **scoped limits**: Add, Change, Delete.\n- **Not set**, and where settings live.\n- **After a change**: the audit row and Undo.",
                            ["p-wse2-settings", "p-wse2-windows", "p-wse2-limits", "p-wse2-change", "p-wse2-done", "p-wse2-unset"],
                            "The settings overlay, pause windows and scoped limits (`config.mjs`), the closed key list, the audit.",
                            "It keeps ConfigScreen whole as Settings' editors.", P6),
-    "WorkModelsEdit": rd("Spend > Models as editors: a role with its diff and what it would refuse, random pools and their checks, subscription quota, proposals and canaries.",
-                         "- **Change a role**: the model, fallbacks, who uses it, project overrides; the diff; the queued jobs it would refuse; Undo.\n- **Random pools**: each candidate, its weight and whether it can run; a paid check behind its preview.\n- **Subscription quota**: the 5-hour and 7-day windows.\n- **Proposals and canaries**: Adopt and Run more.",
-                         ["p-wme-role", "p-wme-pools", "p-wme-quota", "p-wme-canary"],
-                         "Roles and pools in the triggers file (`models.mjs`), doctor's key reads, paid checks, quota reads, canaries.",
-                         "It keeps ModelsScreen and ModelPoolChecks whole as Models' editors.", P6),
     "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
                     "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart, each previewed; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
                     ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
@@ -341,7 +306,6 @@ CARDS6 = [
     ("WorkRunTimeline", 1000, 1440, "Home's run timeline, expanded", "Timeline", runtimeline_page),
     ("WorkRunActions", 1200, 1440, "Steer, follow up, inbox, Run again, Fork", "Attempt gh-5e7a", runactions_page),
     ("WorkSettingsEdit", 1200, 1440, "Every setting as a control, pause windows, scoped limits", "Settings, General", settingsedit_page),
-    ("WorkModelsEdit", 1000, 1440, "A model role, random pools, quota, canaries", "Change fix", modelsedit_page),
     ("WorkSetup", 1000, 1440, "Setup as a live checklist with buttons", "Set up pi-dispatch", setup_page),
 ]
 

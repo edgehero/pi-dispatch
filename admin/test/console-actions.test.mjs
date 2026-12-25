@@ -1,5 +1,7 @@
 import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
+import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
+import { PLAN_FORM_FIELDS } from "../src/subscription-plans.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
 import { ANSWERS as SET_ANSWERS, ANSWER_TEXT as SET_ANSWER_TEXT, SET as QUESTION_SET } from "./helpers/question-set-goldens.mjs";
@@ -128,7 +130,7 @@ const URL13 = BASE
   : null;
 const live = { skip: URL13 ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
 
-const seen = { logs: [], audit: [], bodies: [], previewed: new Set() };
+const seen = { logs: [], audit: [], bodies: [], previewed: new Set(), left: [], asking: 0, leftOf: new Set(), leftWhole: new Set(), leftOfPlace: new Map() };
 
 /**
  * An arrow, ASCII or Unicode, as text or as the page's escape of it (issue #737): a bar's lines and a confirm's
@@ -152,6 +154,7 @@ function heldToCopyRules(name, res) {
     return;
   }
   seen.previewed.add(name);
+  heldToWhatIsLeft(name, res, j);
   const bar = typeof j.html === "string" ? j.html.replace(/<div class="diff(?: diff--text)?">[^]*?<\/div><\/div>/g, "") : "";
   const said = [...(Array.isArray(j.summary) ? j.summary : []), String(j.error ?? ""), bar].map(String);
   if (Object.hasOwn(ARROW_PENDING, name) && res.status === 200) assert.ok(said.some((t) => ARROW_RE.test(t)), `${name} draws no arrow any more: take it out of ARROW_PENDING`);
@@ -164,6 +167,26 @@ function heldToCopyRules(name, res) {
  * planner's twin): a preview of one must still show one, so the entry goes once it is fixed.
  */
 const ARROW_PENDING = Object.freeze({});
+/** The paid acts that queue no job of their own, so only the deployment's dollar limits are known to apply to them (issue #1603). */
+const NO_JOB_OF_ITS_OWN = Object.freeze(["host-canary", "model-pool-check", "zero-touch-group"]);
+/** Every preview that says it holds dollars asked what the limits have left, for the very jobs it would start: each by the repository or the folder its limits are matched by. */
+function heldToWhatIsLeft(name, res, j) {
+  if (res.status !== 200 || !(j.reserve?.dollarsMicros > 0)) return;
+  seen.leftOf.add(name);
+  assert.ok(seen.left.length > 0, `${name} holds dollars and asked nothing of what is left`);
+  // Previews may be under way at once, so each takes the ask that holds what it says it holds.
+  const holds = seen.left.map((jobs) => jobs.reduce((sum, job) => sum + (job.reserve?.dollarsMicros ?? 0), 0));
+  assert.ok(holds.includes(j.reserve.dollarsMicros), `${name}: what its jobs hold is what it says it holds, ${j.reserve.dollarsMicros} and not ${holds}`);
+  const [jobs] = seen.left.splice(holds.indexOf(j.reserve.dollarsMicros), 1);
+  if (NO_JOB_OF_ITS_OWN.includes(name)) return assert.deepEqual(jobs.map((job) => job.data), [null], name);
+  // Whose limits were asked for, held to a list in the last test: a limit is matched by its repository or folder.
+  for (const { data } of jobs) {
+    const place = data?.kind === "local" ? data.folder : data?.repo;
+    if (typeof place === "string") seen.leftOfPlace.set(name, new Set([...(seen.leftOfPlace.get(name) ?? []), place]));
+  }
+  // A planner that is a double may answer half a job, so each action is held to a whole one at least once (the last test).
+  if (jobs.length > 0 && jobs.every(({ data }) => typeof data?.kind === "string" && typeof (data.kind === "local" ? data.folder : data.repo) === "string")) seen.leftWhole.add(name);
+}
 const logsDirs = [];
 
 let sessionCount = 0;
@@ -219,6 +242,9 @@ const fakeCookies = {
   readDeviceCookies: () => [],
 };
 
+/** What the model checks' file holds first (`model-proposals.json`, found by the deployment folder and not by `paths`). */
+const MODEL_CHECKS_FILE = { version: 1, lifecycleProviders: [], noticeDays: 60 };
+
 /** A deployment's config files in a temp dir, and its paths as `resolvePaths` names them. */
 function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
   const dir = tempDir("console-actions-");
@@ -229,6 +255,8 @@ function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
     scopedLimitsPath: join(dir, "scoped-limits.json"),
     projectsFile: join(dir, "projects.json"),
     envelopeFile: null,
+    subscriptionsPath: join(dir, "subscriptions.json"),
+    modelChecksFile: join(dir, "model-proposals.json"),
     logsDir: join(dir, "logs"),
     valkeyUrl,
   };
@@ -239,6 +267,8 @@ function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
   json(paths.pauseWindowsPath, { windows: [{ scope: "*", from: "01:00", to: "02:00" }] });
   json(paths.scopedLimitsPath, { version: 1, limits: [{ scope: "acme/web", day: 10 }] });
   json(paths.projectsFile, { version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] });
+  json(paths.modelChecksFile, MODEL_CHECKS_FILE);
+  json(paths.subscriptionsPath, { version: 1, subscriptions: [{ id: "kimi", vendor: "Moonshot", provider: "kimi-coding", models: ["*"], price: { amount: 19, currency: "USD", per: "month" }, sharedWithOtherProducts: false, hypothetical: false, counterfactualModel: { provider: "moonshotai", id: "kimi-k2" }, windows: [{ per: "month", rolling: false, unit: null, limit: null, scope: null }] }] });
   return { dir, paths };
 }
 
@@ -248,7 +278,7 @@ after(async () => {
 });
 
 /** A running console over `paths` with the real tickets and audit log; `actionDeps` overrides go in `a`. */
-async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null, chat = null } = {}) {
+async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null, chat = null, dir = null } = {}) {
   const tokenFile = structuredClone(FILE);
   let t = T0;
   const now = () => t;
@@ -280,7 +310,7 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
   };
   const sessions = realSessions ? makeSessionStore({ now }) : fakeSessions();
   const server = createConsoleServer({
-    config: { allowedHosts: [], readOnly, maxMs: 12 * 3600000, pauseWindowsPath: paths.pauseWindowsPath, dir: null },
+    config: { allowedHosts: [], readOnly, maxMs: 12 * 3600000, pauseWindowsPath: paths.pauseWindowsPath, dir },
     now,
     audit,
     sessions,
@@ -293,7 +323,7 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
     consumeLoginCode: () => ({ refusal: "unknown" }),
     fs,
     writePauseWindows: RM.writePauseWindows,
-    actionDeps: { rm: RM, plans: WP, paths, env: {}, urlShown: (u) => u.replace(/\/\/[^@]*@/, "//"), readJobsData, host: "console-test", ...a },
+    actionDeps: { plans: WP, paths, env: {}, urlShown: (u) => u.replace(/\/\/[^@]*@/, "//"), readJobsData, host: "console-test", ...a, ...(a.rm === null ? {} : { rm: new Proxy(a.rm ?? RM, { get: (rm, key) => (key === "readDollarsLeft" ? (args) => (seen.left.push(args.jobs), RM.readDollarsLeft(args)) : rm[key]) }) }) },
     pageDeps: { fleet: a.fleet ?? { snapshot: async () => ({}) } },
     hub,
     devices,
@@ -336,9 +366,15 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
   }
   const op = await cookieFor(OP_TOKEN);
   const act = async (name, body, cookie = op) => {
-    const preview = await post(`/api/act/${name}/preview`, body, { cookie });
-    heldToCopyRules(name, preview);
-    return preview;
+    if (seen.asking === 0) seen.left = [];
+    seen.asking += 1;
+    try {
+      const preview = await post(`/api/act/${name}/preview`, body, { cookie });
+      heldToCopyRules(name, preview);
+      return preview;
+    } finally {
+      seen.asking -= 1;
+    }
   };
   const confirm = (name, ticket, cookie = op) => post(`/api/act/${name}/confirm`, { ticket }, { cookie });
   /** Preview then confirm; asserts the preview issued a ticket. */
@@ -388,7 +424,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
-    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
+    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -511,13 +547,13 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
-    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
+    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
     "automation-add": ["trigger", "entry"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
-    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
+    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -557,7 +593,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
-    "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
+    "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
     "pause-window-add": pause, "pause-window-edit": ["index", ...pause], "pause-window-delete": ["index"],
@@ -588,7 +624,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
-  assert.equal(ACTIONS.length, 227 + SETUP_ACTION_NAMES.length);
+  // Issue #1361: a spend counter that was lost, and what doctor asks about models.
+  assert.equal(ACTIONS.length, 233 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -600,7 +637,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -792,6 +829,14 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-image-list", { target: "mini1", payload: { count: 2 } }, twice("A read changes nothing to take back."), null, "Show them", "Its page lists the images on mini1 for ten minutes"],
     ["host-image-list", { target: "mini1", payload: { count: 0 } }, twice("A read changes nothing to take back."), null, "Show them", "mini1 has no image that needs a tick"],
     ["host-image-adopt", { target: "mini1", payload: { changes: [{ adopted: true, ids: ["i1"] }, { adopted: false, ids: ["i2"] }] } }, twice("Put the ticks back as they were"), { action: "host-image-adopt", body: { host: "mini1", ids: ["i2"], was: ["i1"] } }, "Save the ticks", "pi-dispatch on mini1 knows which images it may remove"],
+    ["dollar-counter-restore", { target: "budget:usd:2026-12-24", plan: { window: "day", from: 0, to: 4_800_000 } }, twice("A counter is not lowered from here: money that was spent stays counted until its window ends."), null, "Raise it to $4.80", "Raised today's spend counter to $4.80"],
+    ["plan-save", { target: "/s.json", plan: { id: "kimi", was: null, back: null } }, twice("Remove kimi again"), { action: "plan-remove", body: { id: "kimi" } }, "Add kimi", "Added the plan kimi"],
+    ["plan-save", { target: "/s.json", plan: { id: "kimi", was: "kimi", back: { was: "kimi", id: "kimi", amount: "19" } } }, twice("Change kimi back"), { action: "plan-save", body: { was: "kimi", id: "kimi", amount: "19" } }, "Change kimi", "Changed the plan kimi"],
+    ["plan-remove", { target: "/s.json", plan: { id: "kimi", was: null, back: { was: "kimi", id: "kimi", amount: "19" } } }, twice("Add kimi again"), { action: "plan-save", body: { id: "kimi", amount: "19" } }, "Remove kimi", "Removed the plan kimi"],
+    ["portfolio-manager-setup", { target: "/t.json", plan: { project: "ops" } }, twice("Turn it off on this page: delete its schedule. Its project and its floor stay."), null, "Set it up", "Set up the portfolio manager, paid from ops"],
+    ["model-checks-save", { target: "/m.json", plan: { back: { seen: "a", proxyUrl: "" }, next: "b" } }, twice("Put the checks back as they were, while nobody changed them since"), { action: "model-checks-save", body: { seen: "b", proxyUrl: "" } }, "Save the checks", "Saved the model checks"],
+    ["model-checks-save", { target: "/m.json", plan: { back: null, next: "b" } }, twice("Change it back in the file: it had more lines than the form takes."), null, "Save the checks", "Saved the model checks"],
+    ["split-remove", { target: "alloc:plan", plan: {} }, twice("A split comes back when a machine names an envelope again, from its default weights."), null, "Remove the split", "Removed the budget split"],
     ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
     ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
     ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
@@ -1217,6 +1262,10 @@ const FILE_CASES = [
   ["project-add", { id: "api", members: "github:acme/api" }, "projectsFile", (j) => j.projects.some((p) => p.id === "api")],
   ["project-edit", { id: "web", name: "Web shop" }, "projectsFile", (j) => j.projects[0].name === "Web shop"],
   ["project-delete", { id: "web" }, "projectsFile", (j) => j.projects.length === 0],
+  ["plan-save", { id: "zai", vendor: "Z.ai", provider: "zai", amount: "30", w1per: "5h", w1rolling: true, w1unit: "prompts", w1min: "1500", w1limit: "2000" }, "subscriptionsPath", (j) => j.subscriptions.length === 2 && j.subscriptions[1].windows[0].limit[1] === 2000],
+  ["plan-remove", { id: "kimi" }, "subscriptionsPath", (j) => j.subscriptions.length === 0],
+  // Issue #1361: the form sends the whole file beside the digest of the one it was drawn from; an emptied field leaves it.
+  ["model-checks-save", { seen: sha256(`${JSON.stringify(MODEL_CHECKS_FILE, null, 2)}\n`), anthropic: true, openai: false, proxyUrl: "http://127.0.0.1:3128", noticeDays: "", replacements: "anthropic/claude-opus-4-6 = anthropic/claude-opus-5-5", routes: "" }, "modelChecksFile", (j) => j.lifecycleProviders.join() === "anthropic" && j.noticeDays === undefined && j.replacements["anthropic/claude-opus-4-6"] === "anthropic/claude-opus-5-5"],
 ];
 
 /** A file's JSON with every null and empty-object value dropped: an Undo's write may leave `"name": null` or `{}` behind. */
@@ -1235,8 +1284,8 @@ const EMPTY_LINE = Object.freeze({ snapshot: async () => ({ waiting: { rows: [],
 for (const [name, body, field, holds] of FILE_CASES) {
   test(`${name}: preview writes nothing, confirm writes exactly the previewed bytes, the row carries kind and both digests, and its Undo puts the file back`, async () => {
     const { paths } = deployment();
-    const c = await start({ paths, a: { fleet: EMPTY_LINE } });
     const file = paths[field];
+    const c = await start({ paths, a: { fleet: EMPTY_LINE }, dir: field === "modelChecksFile" ? dirname(file) : null });
     const before = read(file);
     // What the file says, as its reader takes it: a pause window's reader fills in the default time zone, which an
     // edit then writes, so the pause-windows file is compared as read and every other one as its JSON.
@@ -1528,6 +1577,12 @@ test("the console's Configuration sentences count rows from one, the change in w
   const edit = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
   assert.deepEqual(edit.summary, ["Edit trigger row 1", "trigger row 1 (label) flow: triage to review"]);
   assert.ok(edit.html.includes("<p class=\"confirm__h\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-done\"></use></svg>Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
+  // Issue #1610: what a job size takes, and that it reaches the jobs in line, where no other field does.
+  const size = (await c.act("trigger-edit", { index: 0, flow: "triage", memory: "6g" })).json();
+  assert.match(size.html, /<li>Each job then holds 6g of its machine while it runs/);
+  assert.match(size.html, /<li>The job size also counts for its jobs already in line: each takes it as it starts\./);
+  assert.match(size.html, /Jobs already in line retain their other queued fields/);
+  assert.doesNotMatch(edit.html, /job size/);
   const venue = (await c.act("trigger-edit", { index: 0, flow: "review", model: "m1" })).json();
   assert.equal(venue.summary[1], "trigger row 1 (label) flow: triage to review, model: - to m1");
   assert.ok(venue.html.includes("<li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b>, model: <b>-</b> to <b>m1</b></li>"), venue.html);
@@ -1834,8 +1889,12 @@ test("a refusal that can follow a write never says nothing was changed: the kill
       return { ok: true };
     },
   };
-  const c = await start({ paths, a: { fleet, rm, killSwitchPlanFn: () => ({ urls: ["redis://a/0", "redis://b/0"], disagreement: null }) } });
+  let dropped = 0;
+  const c = await start({ paths, a: { fleet, rm, killSwitchPlanFn: () => ({ urls: ["redis://a/0", "redis://b/0"], disagreement: null }), forgetInsights: () => { dropped += 1; } } });
+  // Each drops what Spend was told before it, one job by one or whole (issue #1361).
   const mayHave = (bar) => {
+    assert.ok(dropped > 0, "what may have changed is read again");
+    dropped = 0;
     assert.ok(!/nothing was changed/i.test(bar), `never "nothing was changed": ${bar}`);
     assert.ok(bar.includes(` ${PARTIAL_NOTE}</p>`) && bar.includes('<p class="banner__t">The change did not finish</p>') && bar.includes('data-reload>Look again</button>'), bar);
     assert.match(bar, /^<div class="banner banner--sm tone-attention" role="status">/);
@@ -1867,6 +1926,7 @@ test("a refusal that can follow a write never says nothing was changed: the kill
   const untouched = (await c.both("fleet-pause", {})).confirm.json().html;
   assert.ok(untouched.includes("The change did not go through") && untouched.includes(" Nothing was changed.</p>") && untouched.includes("data-reload>"), untouched);
   // A bulk apply that throws at its second job: the first was cancelled.
+  dropped = 0;
   const bulk = (await c.both("cancel-all-held", {})).confirm;
   assert.equal(bulk.status, 500);
   assert.deepEqual(cancelled, ["gh-h1"], "the job before the throw was acted on");
@@ -1874,7 +1934,7 @@ test("a refusal that can follow a write never says nothing was changed: the kill
   mayHave(bulk.json().html);
   // The same for a read-model funnel that throws part-way through a retry list.
   const jobs = ["gh-a", "gh-b"].map((jobId, i) => ({ jobId, queue: "pi-jobs", attemptsMade: 1, finishedOn: i + 1 }));
-  const r = await start({ paths, a: { rm: { ...RM, planFailedBulk: async () => ({ jobs, more: 0 }), retryFailedJobs: async () => { throw Object.assign(new Error("closed"), { code: "ECONNRESET" }); } }, readJobsData: async () => new Map() } });
+  const r = await start({ paths, a: { forgetInsights: () => { dropped += 1; }, rm: { ...RM, planFailedBulk: async () => ({ jobs, more: 0 }), retryFailedJobs: async () => { throw Object.assign(new Error("closed"), { code: "ECONNRESET" }); } }, readJobsData: async () => new Map() } });
   const retry = (await r.both("retry-all-failed", {})).confirm;
   assert.equal(retry.status, 500);
   mayHave(retry.json().html);
@@ -1967,6 +2027,40 @@ test("a confirm whose write was sent and not answered names what is known and wh
   retryAnswer = { jobId: "gh-f", invalid: "the retry may or may not have been made: Valkey took it and did not answer within the bound; look at the fleet once Valkey answers (job gh-f)", partial: true };
   mayHave((await c.both("retry-failed", { jobId: "gh-f" })).confirm);
   assert.equal(c.sessions.flashes.length, 0, "no banner over a write that is not known to have been made");
+});
+
+// Issue #1608: the four writes that go through a store which keeps its client's error to itself.
+test("a resident's answer, a To do's change, a question's withdrawal and an approval request's end that Valkey took and did not answer: the bar never says nothing was changed, Look again is offered and the audit row keeps the sentence; one that never left says nothing was changed (#1608)", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const plans = {
+    "question-answer": { kind: "question-answer", resident: "triage", id: qid, generation: 2, decisionId: "console-0202020202020202", cue: "owner-decision", options: "approve-decline", decision: "approved", text: "", by: "alice", target: null, free: true },
+    "question-withdraw": { kind: "question-withdraw", id: qid, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision" },
+    "todo-tick": { kind: "todo-tick", change: "tick", id: qid, generation: 2, forge: "github", target: "acme/ops#16", askedRunId: "gh-ups", steps: [1], done: true, words: ["Buy it"], of: 2 },
+    "approval-end": { kind: "approval-end", requestId: qid, jobId: "gh-7b21", forge: "github", target: "acme/web#415", action: "budget-raise" },
+  };
+  const bodies = { "question-answer": { questionId: qid, generation: 2, decision: "approve" }, "question-withdraw": { questionId: qid, generation: 2 }, "todo-tick": { questionId: qid, generation: 2, steps: [1], done: true }, "approval-end": { requestId: qid } };
+  let answer = null;
+  const forgot = [];
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async () => ({ ask: "Queue it?", item: null, plan: plans["question-answer"] }), planQuestionWithdraw: async () => ({ plan: plans["question-withdraw"] }), planTodoChange: async () => ({ plan: plans["todo-tick"] }), planApprovalEnd: async () => ({ plan: plans["approval-end"] }),
+    enqueueQuestionAnswer: async () => answer, withdrawQuestion: async () => answer, changeTodo: async () => answer, endApproval: async () => answer,
+  };
+  const c = await start({ paths, a: { rm, fleet: { snapshot: async () => ({}), forgetQuestions: () => forgot.push("questions"), forgetLanes: () => {} } } });
+  for (const [name, body] of Object.entries(bodies)) {
+    answer = { invalid: `${name} may or may not have been made: it was asked for and Valkey did not answer. Look again.`, partial: true };
+    forgot.length = 0;
+    const lost = (await c.both(name, body)).confirm;
+    const bar = lost.json().html;
+    assert.deepEqual([lost.status, lost.json().error], [409, answer.invalid], name);
+    assert.ok(!/nothing was changed/i.test(bar) && bar.includes(` ${PARTIAL_NOTE}</p>`) && bar.includes("data-reload>Look again</button>"), `${name}: ${bar}`);
+    assert.equal(lastWrite(c).reason, answer.invalid, name);
+    assert.deepEqual(forgot, ["questions"], `${name}: what is kept of the questions goes, since it may have landed`);
+    answer = { unreachable: "Valkey did not answer; nothing was changed" };
+    const none = (await c.both(name, body)).confirm;
+    assert.deepEqual([none.status, none.json().error], [503, VALKEY_UNREACHABLE], name);
+  }
 });
 
 // Issue #842: a stop of the console waits for the confirms in flight, and one it has to cut gets its outcome row.
@@ -3138,7 +3232,7 @@ test("Fire now uses paid single-use confirmation, protects the audit boundary an
   const { paths } = deployment();
   let queued = 0;
   const rm = { ...RM,
-    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: [`Fire cron trigger row ${index + 1} (daily) now, once`] } }),
+    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: { kind: "local", folder: "/srv/repos/example" } }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: [`Fire cron trigger row ${index + 1} (daily) now, once`] } }),
     enqueueTriggerFire: async (p) => { assert.equal(p.index, 0); queued++; return { ok: true, jobId: "manual:daily:1", queue: "pi-jobs" }; },
   };
   const c = await start({ paths, a: { rm } });
@@ -3170,7 +3264,7 @@ test("issue #1254: Update now fires the project's roadmap trigger once, through 
   const asked = [];
   let queued = null;
   const rm = { ...RM,
-    planTriggerFire: async (o) => (asked.push(o), { plan: { index: o.index, schedulerId: "roadmap-web", queue: "pi-jobs", fileDigest: "a".repeat(64), roadmap: "web", reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: ["Fire cron trigger row 2 (roadmap-web) now, once"] } }),
+    planTriggerFire: async (o) => (asked.push(o), { plan: { index: o.index, schedulerId: "roadmap-web", queue: "pi-jobs", fileDigest: "a".repeat(64), roadmap: "web", schedule: { data: { kind: "local", folder: "/srv/repos/example" } }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: ["Fire cron trigger row 2 (roadmap-web) now, once"] } }),
     enqueueTriggerFire: async (p) => ((queued = p), { ok: true, jobId: "manual:roadmap-web:1", queue: "pi-jobs" }),
   };
   const c = await start({ paths, a: { rm } });
@@ -3195,7 +3289,7 @@ test("managed forks use single-use paid confirmation, preserve point binding and
   const rm = { ...RM,
     planRunFork: async (args) => {
       assert.deepEqual([args.jobId, args.entry, args.position, args.message], ["gh-source", "abc123", "before", message]);
-      return { plan: { queue: "pi-jobs", branch: "pi/issue-7-fork-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", job: { fork: { id: "a".repeat(32), fromEntry: args.entry, position: args.position } }, reserve: { slots: 1, dollarsMicros: 2_000_000 }, request: args } };
+      return { plan: { queue: "pi-jobs", branch: "pi/issue-7-fork-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", forge: "github", job: { repo: "org/repo", fork: { id: "a".repeat(32), fromEntry: args.entry, position: args.position } }, reserve: { slots: 1, dollarsMicros: 2_000_000 }, request: args } };
     },
     enqueueRunFork: async (plan) => {
       applied++;
@@ -4575,7 +4669,7 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
   const base = { id: qid, generation: 2, forge: "github", target: "acme/ops#16", askedRunId: "gh-ups" };
   let runFields;
   const rm = { ...RM,
-    planTodoReport: async (o) => (calls.push(["report", o.id, o.generation, o.outcome, o.reference, o.date, o.note, o.by]), { ask: "Can someone buy two batteries?", plan: { kind: "question-answer", todo: true, ...base, queue: "pi-jobs", report: { outcome: "done", note: "answer-canary" }, leftOut: ["the order number", "a date"], steps: 3, ticked: 2, job: { trigger: { comment: { body: "Done.\nNote: answer-canary" } } }, ...(runFields ? { runFields } : {}), reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } }),
+    planTodoReport: async (o) => (calls.push(["report", o.id, o.generation, o.outcome, o.reference, o.date, o.note, o.by]), { ask: "Can someone buy two batteries?", plan: { kind: "question-answer", todo: true, ...base, queue: "pi-jobs", report: { outcome: "done", note: "answer-canary" }, leftOut: ["the order number", "a date"], steps: 3, ticked: 2, job: { repo: "acme/web", trigger: { comment: { body: "Done.\nNote: answer-canary" } } }, ...(runFields ? { runFields } : {}), reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } }),
     planQuestionAnswer: async () => ({ ask: null, plan: { kind: "question-answer", ...base, queue: "pi-jobs", job: { trigger: { comment: { body: "Yes" } } }, runFields, reserve: null } }),
     enqueueQuestionAnswer: async () => ({ ok: true, jobIds: ["gh-console-9"], queue: "pi-jobs" }),
     planTodoChange: async (o) => (calls.push([o.change, o.steps ?? o.holdKind ?? null, o.done ?? o.day ?? null]), { plan: { kind: `todo-${o.change}`, change: o.change, ...base, ...(o.change === "tick" ? { steps: o.steps, done: o.done, words: ["Buy 2 batteries"], of: 3 } : o.change === "hold" ? { holdKind: o.holdKind, until, note: o.note ?? "" } : { until }) } }),
@@ -4684,7 +4778,7 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   const { paths } = deployment();
   const qid = "d".repeat(64);
   const calls = [];
-  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", askedRunId: "gh-ask", job: { repo: "acme/web", questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
   const real = RM.planQuestionAnswer;
   const rm = {
     ...RM,
@@ -6361,7 +6455,7 @@ test("a canary is a paid single-use Fire now that carries one exact version, and
   const { paths } = deployment();
   const enqueued = [];
   const rm = { ...RM,
-    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: {} }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false } } }),
+    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: { kind: "local", folder: "/srv/repos/example" } }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false } } }),
     enqueueTriggerFire: async (plan, options) => { enqueued.push(options.packageCanary); return { ok: true, jobId: "manual:daily:1:canary", queue: "pi-jobs" }; },
   };
   const u = updatesDeps(updatesRow({ canary: null }));
@@ -8925,7 +9019,7 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   let pause = waits();
   let failed = false;
   const told = [];
-  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), !failed) };
+  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), { ok: true }) };
   const a = { fleet: { questionPause } };
   const c = await start({ paths, a });
   const readOnly = await start({ paths, readOnly: true, a });
@@ -9082,6 +9176,11 @@ test("the Edit tab's change and New automation say a model this host's ChatGPT s
   const add = await c.act("automation-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.4-mini" } });
   assert.equal(add.status, 200, add.text);
   assert.match(add.json().summary.join("\n"), line);
+  // A pool's candidates too, where the list that allows them is the deployment's (issue #1361).
+  const listed = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_ALLOWED_MODELS: "openai/gpt-5.4-mini,openai/gpt-5.6-luna" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const pool = await (await start({ paths, a: { triggerEnvironment: listed, catalogHeld: () => [{ provider: "openai", kind: "subscription" }] } })).act("automation-add", { entry: { on: { type: "label", any: ["y"] }, run: { kind: "github", flow: "f", modelSelection: { strategy: "random", candidates: ["openai/gpt-5.4-mini", "openai/gpt-5.6-luna"] } } } });
+  assert.equal(pool.status, 200, pool.text);
+  assert.match(pool.json().summary.join("\n"), line);
   const offered = await c.act("trigger-environment-edit", { index: 0, pageDigest, provider: "openai", model: "gpt-5.6-luna" });
   assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
 });
@@ -9251,6 +9350,7 @@ test("model-pool-check over its route: a person's paid preview names each call, 
   const haiku = Math.ceil((8192 + 2048) * 1.25 + 16 * 5);
   const dollars = (micros) => `$${formatMicros(micros)}`;
   assert.equal(preview.summary[0], `Check row 1's pool: 2 calls, one to each of anthropic/claude-opus-5-5 (at most ${dollars(opus)}), anthropic/claude-haiku-4-5 (at most ${dollars(haiku)})`);
+  assert.equal(preview.summary[1], `Together they cost at most ${dollars(opus + haiku)}, and hold $0.14 until they settle`);
   assert.ok(preview.summary.includes("openrouter/deepseek/deepseek-chat is left out: its free key read already says: Cannot run: the workspace budget is spent, $50.00 of $50.00"), preview.summary.join("\n"));
   assert.ok(preview.summary.includes("google/not-in-catalog is left out: its price or output limit is not known here, so no capped call can be bounded"));
   assert.ok(preview.summary.some((line) => line.startsWith("Each runs on whichever host picks it up, as a job of row 1 would be")));
@@ -10149,6 +10249,58 @@ test("every request of a machine and every button of the fleet upgrade is a pers
   assert.deepEqual([hostRequests.asked, touched], [[], []], "no machine was asked and nothing was read");
 });
 
+test("the portfolio manager and the split over their routes: a person sets one up and removes the other, and no one else (#1361)", async () => {
+  const { paths } = deployment();
+  const asked = [];
+  const step = { step: "schedule", file: paths.triggersPath, before: "{}\n", after: "{ }\n", said: "its schedule" };
+  const portfolioManager = {
+    plan: (body) => { asked.push(["plan", body]); return { project: "ops", floorMicros: 1_000_000, capMicros: 2_000_000, channel: "none", steps: [step], files: [{ name: "priorities.md", text: "<b>mine</b>", before: { text: null } }], digest: "d1" }; },
+    write: async (body, digest) => { asked.push(["write", body, digest]); return { ok: true }; },
+    readSplit: async () => ({ state: "remove", split: { plan: "p", expected: "e" }, silent: ["old"], machines: 2 }),
+    removeSplit: async (split) => { asked.push(["remove", split]); return { ok: true }; },
+  };
+  const c = await start({ paths, a: { portfolioManager } });
+  const body = { folder: "/srv/pm", floorUsd: "1", priorities: "<b>mine</b>" };
+  const both = await c.both("portfolio-manager-setup", body);
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.match(JSON.stringify(both.preview), /up to \$2\.00 until it ends/);
+  assert.match(JSON.stringify(both.preview), /less than one run holds/);
+  assert.match(both.preview.html, /&lt;b&gt;mine&lt;\/b&gt;/, "what a person typed is shown as text");
+  assert.deepEqual(asked, [["plan", body], ["write", body, "d1"]], "the Confirm writes what the preview was asked, by its digest");
+  const gone = await c.both("split-remove", {});
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.match(JSON.stringify(gone.preview), /old does not say/);
+  assert.deepEqual(asked.at(-1), ["remove", { plan: "p", expected: "e" }]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["split-remove", "alloc:plan"]);
+  const count = asked.length;
+  const ro = await start({ paths, a: { portfolioManager }, readOnly: true });
+  const saved = { id: "zai", vendor: "Z.ai", provider: "zai", amount: "30" };
+  const others = [["an agent token", await c.cookieFor(AGENT_TOKEN)], ["a viewer", await c.cookieFor(VIEW_TOKEN)]];
+  for (const [name, b] of [["portfolio-manager-setup", body], ["split-remove", {}], ["plan-save", saved], ["plan-remove", { id: "kimi" }], ["model-checks-save", { seen: "a" }]]) {
+    for (const [who, cookie] of others) assert.equal((await c.act(name, b, cookie)).status, 403, `${name}: ${who}`);
+    assert.equal((await ro.act(name, b)).status, 403, `${name}: a read-only console`);
+  }
+  assert.equal(asked.length, count);
+});
+
+test("a lost spend counter over its routes: the preview names each machine, the Confirm writes once, and only a person asks (#1361)", async () => {
+  const { paths } = deployment();
+  const raised = [];
+  const j = { window: "week", key: "budget:usd:w:2026-12-21", bucket: "2026-12-21", ttlSeconds: 777600, endMs: Date.parse("2026-12-28T00:00:00Z"), capMicros: 50_000_000, held: null, counterMicros: 0, state: "raise", toMicros: 7_200_000, machines: [{ name: "mini1", settledMicros: 7_200_000, heldMicros: 0, runs: 4, uncounted: 0 }], uncounted: 0, why: [] };
+  const counterRestore = { read: async () => (raised.length ? { ...j, held: "7200000", counterMicros: 7_200_000, state: "whole" } : j), raise: async (got) => { raised.push([got.key, got.toMicros]); return { ok: true }; } };
+  const c = await start({ paths, a: { counterRestore } });
+  const both = await c.both("dollar-counter-restore", { window: "week" });
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.deepEqual(raised, [["budget:usd:w:2026-12-21", 7_200_000]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["dollar-counter-restore", "budget:usd:w:2026-12-21", "ok"]);
+  const again = await c.act("dollar-counter-restore", { window: "week" });
+  assert.match(again.text, /there is nothing to put back/);
+  for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act("dollar-counter-restore", { window: "week" }, await c.cookieFor(token))).status, 403);
+  const ro = await start({ paths, a: { counterRestore }, readOnly: true });
+  assert.equal((await ro.act("dollar-counter-restore", { window: "week" })).status, 403);
+  assert.equal(raised.length, 1);
+});
+
 // ---- Update pi and Run canary (issue #1293 PR 6c) -----------------------------------------------------------------------------
 
 const PI_UPDATE_PLAN = Object.freeze({ boundSec: 600, running: false, installed: "1.7.0", tested: "1.8.0", newest: "1.8.0", checks: "passing", lookAt: null, last: null });
@@ -10252,6 +10404,11 @@ test("Run canary over its routes: paid, its reserve the cap across its replays, 
   assert.equal(stale.status, 409);
   assert.match(stale.json().error, /^mini1 changed since the preview, so nothing was done\./);
   assert.deepEqual([lastWrite(m).kind, lastWrite(m).outcome], ["host-canary", "failed"]);
+  // Two people at once: the second is refused at the write, and reads that a canary is going, not a doctor run (#1361).
+  const busy = await start({ paths, a: { hostRequests: pr6cFake({ answer: { "canary:apply": { state: "refused", reason: "running" } } }) } });
+  const second = await busy.confirm("host-canary", (await busy.act("host-canary", { ...CANARY_BODY })).json().ticket);
+  assert.equal(second.status, 409);
+  assert.match(second.json().error, /^A canary is already going on mini1; its replays show on Models as each one finishes\.$/);
 });
 
 test("Update pi and Run canary are a person's: an agent token, a viewer and a read-only console are refused; no tool and no kept page reaches them (#1293 PR 6c)", async () => {
@@ -13444,6 +13601,10 @@ test("issue #1358: Create task's preview says the place, the run and its cost an
   assert.ok(/It says Fixes acme\/api#3: a pull request that repeats it closes that once it is merged/.test(closes) && !/It names/.test(closes), closes);
   assert.ok(p.html.includes("Use &lt;b&gt;a spinner&lt;/b&gt;, @mona") && !p.html.includes("<b>a spinner</b>"), "the words are text, never markup");
   assert.deepEqual(await asks(), [], "a preview keeps nothing");
+  // Issue #1361: an automation with a pool draws its model, so no one model is named for it.
+  const pool = ["anthropic/claude-haiku-4-5", "openai/gpt-5"];
+  const drawing = await newTaskConsole(t, { triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", maxCostUsd: "2.00", modelSelection: { strategy: "random", candidates: pool }, models: pool } }] });
+  assert.match((await drawing.c.act("task-create", drawing.body())).json().summary.join("\n"), /skill triage; model drawn from its pool: anthropic\/claude-haiku-4-5 or openai\/gpt-5; /);
   const done = await c.confirm("task-create", p.ticket);
   assert.equal(done.status, 200, done.text);
   const [ask, ...more] = await asks();
@@ -13750,7 +13911,7 @@ async function folderConsole(t, { roots, perHour = 5, skills = { tidy: "allow", 
   const host = `h-${randomUUID().slice(0, 8)}`;
   let now = T0;
   const tasks = makeFolderTasks({ redis, now: () => now, key });
-  const apply = makeFolderApply({ tasks, changesDir: site.store, now: () => now });
+  const apply = makeFolderApply({ umask: 0o022, tasks, changesDir: site.store, now: () => now });
   const served = serve ? await serveFolderChanges({ redis, host, show: apply.show, showKept: apply.showKept, look: makeFolderLook({ projects: () => projects, roots: roots ?? [site.root], perHour, scratchRoot: site.store }) }) : null;
   t.after(async () => {
     await served?.close();
@@ -14629,6 +14790,30 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 503, p.text);
   assert.equal(w.file().length, 1);
+});
+
+test("every paid preview that holds dollars asked what the limits have left for a whole job, by its repository or its folder (#1603)", live, () => {
+  const places = Object.fromEntries([...seen.leftOfPlace].map(([name, of]) => [name, [...new Set([...of].map((place) => (place.startsWith("/") ? place.split("/").at(-1) : place)))].sort()]));
+  assert.deepEqual(places, {
+    "folder-task-again": ["site"],
+    "folder-task-create": ["site"],
+    "package-canary": ["example"],
+    "parked-answer": ["org/repo"],
+    "question-answer": ["acme/web"],
+    rerun: ["example", "org/repo"],
+    "retry-all-failed": ["o/r"],
+    "retry-failed": ["o/r"],
+    "roadmap-update-now": ["example"],
+    "run-enqueue": ["example"],
+    "run-fork": ["org/repo"],
+    "task-create": ["acme/web"],
+    "task-draft": ["acme/web", "site"],
+    "todo-report": ["acme/web"],
+    "trigger-fire": ["example"],
+    "trigger-fire-elsewhere": ["site"],
+  }, "whose limits each action asked for");
+  assert.deepEqual([...seen.leftOf].filter((n) => !NO_JOB_OF_ITS_OWN.includes(n) && !seen.leftWhole.has(n)), []);
+  assert.ok(["rerun", "run-fork", "parked-answer", "question-answer", "retry-failed", "trigger-fire", "task-create"].every((n) => seen.leftOf.has(n)), [...seen.leftOf].join(", "));
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
