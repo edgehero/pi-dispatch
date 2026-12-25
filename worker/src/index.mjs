@@ -1808,7 +1808,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
 		// was, which can only end a later wait sooner, and never fails the pickup.
 		const endUsageHold = async (answer) => {
-			// Issue #1605: whose plan was read is signed in, which ends the count of a wait for that too.
+			// Issue #1605: whose plan was read is signed in, which ends the count of a wait for that too. Issue #1606: a run held to a credit waits
+			// for that and no plan was read, so its count goes on at every look until the credit opens.
+			if (answer?.ok !== true && Object.values(loginSource?.payers ?? {}).includes("credit")) return;
 			if (!usageRead(answer) || (job.data?.subscriptionUsageHeldMs === undefined && job.data?.loginSignInHeldMs === undefined)) return;
 			await job.updateData({ ...job.data, subscriptionUsageHeldMs: undefined, subscriptionUsageLastMs: undefined, loginSignInHeldMs: undefined, loginSignInLastMs: undefined }).catch(() => {});
 		};

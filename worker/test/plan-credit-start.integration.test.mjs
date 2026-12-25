@@ -12,7 +12,7 @@ import { creditOf } from "../src/plan-credit.mjs";
 import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
-import { boom, delivery } from "./helpers/login-host.mjs";
+import { boom, delivery, entry } from "./helpers/login-host.mjs";
 import { CHATGPT, HOUR, NOW } from "./helpers/login-world.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
@@ -127,6 +127,39 @@ it("a worker that went away with a run going: the next one counts what was set a
 	const both = await Promise.all([ask(randomUUID()), ask(randomUUID())]);
 	assert.deepEqual(both.map((one) => one.ok), [true, true]);
 	assert.deepEqual(await w.view(), { spent: 3, reserved: 4, left: 13, closed: null }, "its own two runs are not taken for the lost one's");
+});
+
+it("a run held to a credit that only a person opens ends after seven days of looks, and one that opens in between starts and counts anew", async () => {
+	const DAYS = 7 * 24 * HOUR;
+	for (const [name, act, why] of [
+		["the mark is taken away", (w) => w.write([entry({ provider: "openai", maxCostUsd: 3 })]), "not-marked"],
+		["the count is lost", async (w) => { await valkey.del(planCreditKey(w.id)); fs.unlinkSync(join(w.dir, "plan-credit", `${w.id}.json`)); }, "count-unknown"],
+	]) {
+		const w = await credited();
+		await w.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+		await act(w);
+		let out, data = {}, waited = 0;
+		for (let look = 0; look < 1_200; look++) {
+			out = await w.start({ container: ranFor(1), attemptsMade: 1, data });
+			if (out.end?.name !== "DelayedError") break;
+			assert.equal(out.deferred.credit, why, name);
+			({ data } = out.job);
+			// The first few looks as they come, so the count is seen to grow, and then almost to the end.
+			if (look === 2) { assert.equal(data.loginSignInHeldMs, 20 * 60_000, name); data = { ...data, loginSignInHeldMs: DAYS - 35 * 60_000 }; waited = 0; }
+			w.clock.at += 10 * 60_000;
+			waited += 1;
+		}
+		assert.deepEqual([out.end.name, out.end.reason, out.handed.length, waited], ["UnrecoverableError", "plan-credit-closed", 0, 4], name);
+	}
+	const w = await credited();
+	await w.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+	const [entryNow] = [entry({ provider: "openai", planCredit: true, maxCostUsd: 3 })];
+	w.write([entry({ provider: "openai", maxCostUsd: 3 })]);
+	const held = await w.start({ container: ranFor(1), attemptsMade: 1, data: { loginSignInHeldMs: DAYS - 35 * 60_000, loginSignInLastMs: NOW } });
+	assert.equal(held.end.name, "DelayedError");
+	w.write([entryNow]);
+	const open = await w.start({ container: ranFor(1), attemptsMade: 1, data: held.job.data });
+	assert.deepEqual([open.end.outcome, open.job.data.loginSignInHeldMs], ["completed", undefined]);
 });
 
 it("the provider says the credit is used up: it closes until its next cycle with our count, and the run waits for it and never goes to the plan", async () => {
