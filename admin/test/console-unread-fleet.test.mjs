@@ -331,6 +331,9 @@ const READ = Object.freeze({
   overview: { snapshot: SNAP },
   "project-skills": { snapshot: SNAP, projectSkills: { places: [{ kind: "repository", state: "unread", why: "timeout" }] } },
   council: { snapshot: SNAP, councils: { rows: [], more: 0, unreadable: 1 } },
+  projects: { snapshot: SNAP, projectsDelivered: { state: "ready" }, projectSplit: { state: "no-envelope" }, healthByProject: { state: "read" }, councilTallies: { web: { would: 0 } }, roadmaps: { rows: [{ project: "web", read: { current: null } }] } },
+  "project-views": { snapshot: SNAP, projectViews: { views: [] }, viewReads: { lanes: true } },
+  "project-home": { snapshot: SNAP, projectView: { state: "ready" }, projectsDelivered: { state: "off" }, healthByProject: { state: "read" }, projectKnowledge: { state: "read" }, councilTallies: {}, projectViews: { views: [] }, viewReads: { lanes: true } },
   system: { snapshot: SNAP },
   "task-new": { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, newTask: { projects: [], project: null } },
   timeline: { snapshot: SNAP },
@@ -466,6 +469,23 @@ const MARKS = Object.freeze({
   council: [
     ["the councils", { councils: { unreachable: true } }],
     ["the projects file", { snapshot: { ...SNAP, projects: { unreadable: "EACCES" } } }],
+  ],
+  projects: [
+    ["the projects file", { snapshot: { ...SNAP, projects: { unreadable: "EACCES" } } }], ["the lanes, in part", { snapshot: { ...SNAP, work: { read: "partial" } } }], ["the jobs in line", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
+    ["what was delivered", { projectsDelivered: { state: "unread" } }], ["the week's amounts", { projectSplit: { state: "unread" } }], ["health", { healthByProject: { state: "unread" } }],
+    ["a council's record", { councilTallies: { web: null } }], ["every roadmap", { roadmaps: { unreadable: "timeout" } }], ["one roadmap", { roadmaps: { rows: [{ project: "web", read: { unreadable: "timeout" } }] } }],
+  ],
+  "project-home": [
+    ["its own read", { projectView: { state: "unreadable" } }], ["what was delivered", { projectsDelivered: { state: "unread" } }], ["health", { healthByProject: { state: "unread" } }], ["what it knows", { projectKnowledge: { state: "unread" } }],
+    ["its council's record", { councilTallies: { web: null } }], ["its roadmap", { roadmap: { unreadable: "timeout" } }], ["its views", { projectViews: { unread: true } }],
+    // The view it opens with is read as on the Views page.
+    ["the runs of its view", { viewReads: { runs: { state: "unread" } } }],
+  ],
+  "project-views": [
+    ["the project's views", { projectViews: { unread: true } }],
+    // One view alone is all the page reads, so each source of a view is judged with nothing else beside it.
+    ...[["the runs of a view", { runs: { state: "unread" } }], ["the outcomes of a view", { outcomes: { state: "unread" } }], ["the roadmap of a view", { roadmap: { unreadable: "timeout" } }], ["the spend of a view", { spend: [{ state: "unread" }] }], ["an automation's page", { residents: [{ state: "unread" }] }]].map(([what, viewReads]) => [what, { viewReads }]),
+    ["the lanes of a view", { snapshot: { ...SNAP, work: { read: "unreadable" } } }],
   ],
   "project-skills": [
     ["what the workers kept", { projectSkills: { unkept: true } }],
@@ -603,7 +623,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "host-add", "host-retire", "jobs", "overview", "parked", "project-skills", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fleet", "host", "host-add", "host-retire", "jobs", "overview", "parked", "project-home", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

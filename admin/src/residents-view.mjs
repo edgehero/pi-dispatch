@@ -1018,6 +1018,7 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
   out.entryMessages = entry.messages ? { people: entry.messages.people === true, to: [...(entry.messages.to ?? [])], from: [...(entry.messages.from ?? [])] } : null;
   // Issue #1263: whether its worker reads items for it, for What it gets on any host (the repositories are `reads`').
   out.forgeRead = entry.forgeRead === true;
+  if (entry.proposeNotes === true) out.proposeNotes = true;
   if (operator) out.reads = { triggers: [...(entry.reads?.triggers ?? [])], repos: [...(entry.reads?.repos ?? [])], folders: [...(entry.reads?.folders ?? [])] };
   if (operator) out.entryText = residentEntryText(block.text, name);
   // Issue #1293 (PR 7): the digest of the entry as the file holds it, which a person's form on its page carries

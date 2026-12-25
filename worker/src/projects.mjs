@@ -24,6 +24,7 @@ import { councilOn, councilSettingsDigest, councilVersionFor, parseCouncilSettin
 import { isEgressNearMiss, parseEgressBlock } from "./egress-names.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
+import { parseProjectGoal } from "./project-goal.mjs";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.mjs";
 import { parseScopeString, qualifiedScopeOf } from "./pause-windows.mjs";
 import { canonicalScope } from "./scoped-limits.mjs";
@@ -43,20 +44,37 @@ export const PROJECTS_VERSION = 5;
  * turn paid follow-up jobs back on for this one with no word.
  * `council` (issue #1240), at 4: an older admin would drop a project's council on its next write, of any project, its caps, its
  * mandate and the person's notes with it, and an older worker would run none, so every request would reach a person with no word why.
+ * 5 is a word inside that block, `mode: "decide"` (issue #1241, `COUNCIL_MODE_VERSIONS`), which an older build refuses and the whole file with it.
+ * `goal` (issue #1363), at 5: an older admin would drop a project's goal on its next write, of any project, and its date with it.
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
- * 5 is a word inside that block, `mode: "decide"` (issue #1241, `COUNCIL_MODE_VERSIONS`), which an older build refuses and the whole file with it.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, egress: 5 });
-
-/** A project's roadmap settings (issue #1254): the modes, and what keep mode may change alone by default. */
-export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
-export const ROADMAP_SETTING_ALONE = Object.freeze(["reorder", "next-later", "add-later"]);
-export const ROADMAP_GOALS_MAX = 600;
-export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_SETTING_ALONE });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5 });
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, egress? }`) needs: the LOWEST that expresses
+ * A project's roadmap settings (issue #1254): the modes, what the flow may be allowed to change alone, and what of that it may
+ * where nobody says (`ROADMAP_ALONE_DEFAULT`). The last three of the first list are a person's switches, off until one is set
+ * (issue #1363).
+ */
+export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
+export const ROADMAP_SETTING_ALONE = Object.freeze(["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]);
+export const ROADMAP_ALONE_DEFAULT = Object.freeze(["reorder", "next-later", "add-later"]);
+/** The two words that are one switch: Now's limit is only kept by a flow that may also take something out. */
+export const ROADMAP_ALONE_NOW = Object.freeze(["into-now", "out-of-now"]);
+/**
+ * The words of `alone` an older build does not know, with the version that introduced each: it refuses the whole file over one,
+ * which is right (it would ask a person for what this project's flow may do, and its console would drop the word), and the file
+ * says so by its version first.
+ */
+export const ROADMAP_ALONE_VERSIONS = Object.freeze({ "into-now": 5, "out-of-now": 5, drop: 5 });
+export const ROADMAP_GOALS_MAX = 600;
+export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_ALONE_DEFAULT });
+
+/** The version a project's roadmap settings need: the field's own, or a word's of its `alone`. */
+export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
+
+/**
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -68,11 +86,15 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 	}
 	// Issue #1240: a council's words have versions of their own (`COUNCIL_MODE_VERSIONS` and the mandate's), which a field's does not say.
 	const councils = (Array.isArray(rows) ? rows : []).map((row) => (row?.council ? councilVersionFor(row.council) : 1));
-	return Math.min(Math.max(neededVersion(fields, table), ...councils), supported);
+	// Issue #1363: and so have the words of a roadmap's `alone`.
+	const roadmaps = (Array.isArray(rows) ? rows : []).map((row) => (row?.roadmap ? roadmapVersionFor(row.roadmap) : 1));
+	return Math.min(Math.max(neededVersion(fields, table), ...councils, ...roadmaps), supported);
 }
 
 // Issue #1240: the stored form of a council, for the admin's writers, which rebuild an entry whole.
 export { storedCouncil } from "./council-settings.mjs";
+// Issue #1363: and of a goal.
+export { storedGoal } from "./project-goal.mjs";
 // Issue #1416: and of a project's own egress lists.
 export { storedEgress } from "./egress-names.mjs";
 
@@ -97,7 +119,7 @@ const NAME_MAX = 120;
  * Refused across the file: a duplicate id, a scope claimed by two projects (both ids named, one project per scope),
  * a scope listed twice in one project, and an empty `members`.
  *
- * A NAME, AND A ROADMAP'S GOALS, HOLD NOTHING A PERSON CANNOT SEE (issue #1242): models read both. `write` is for a file about to be
+ * A NAME, A GOAL'S NAME AND A ROADMAP'S GOALS HOLD NOTHING A PERSON CANNOT SEE (issue #1242): models read them. `write` is for a file about to be
  * written, and refuses such text by where it sits (`outOfSight`). A file that holds it already is read with those characters left
  * out, so that no worker stops over it, and `projectWordsUnseen` says where they are.
  */
@@ -134,13 +156,13 @@ export function escapeControls(text) {
 }
 
 /**
- * Where a projects file's own words hold a character nobody sees, as the file has them: `[{ id, field, character }]`, `field` `name` or
- * `goals`, for the page to say. Empty for a file that does not read as one.
+ * Where a projects file's own words hold a character nobody sees, as the file has them: `[{ id, field, character }]`, `field` `name`,
+ * `goals` (its roadmap's) or `goal` (its goal's name), for the page to say. Empty for a file that does not read as one.
  */
 export function projectWordsUnseen(text) {
 	let rows;
 	try { rows = JSON.parse(text)?.projects; } catch { return []; }
-	return (Array.isArray(rows) ? rows : []).flatMap((row) => [["name", row?.name], ["goals", row?.roadmap?.goals]].flatMap(([field, words]) => {
+	return (Array.isArray(rows) ? rows : []).flatMap((row) => [["name", row?.name], ["goals", row?.roadmap?.goals], ["goal", row?.goal?.name]].flatMap(([field, words]) => {
 		const character = isProjectId(row?.id) && typeof words === "string" ? hiddenCharacter(words) : null;
 		return character === null ? [] : [{ id: row.id, field, character }];
 	}));
@@ -182,6 +204,11 @@ function parseProjectsText(text, path, write) {
 	const councilNeeds = (project) => (project.council === undefined ? 1 : Math.max(PROJECTS_FIELD_VERSIONS.council, councilVersionFor(project.council)));
 	const council = projects.findIndex((project) => version < councilNeeds(project));
 	if (council !== -1) throw configError(`project at index ${council} ("${projects[council].id}"): council needs "version": ${councilNeeds(projects[council])} in this file, so that an older console refuses the file rather than drop the block: ${path}`);
+	// Issue #1363: and for a goal, and for a word of a roadmap's `alone` an older build does not know.
+	const goal = projects.findIndex((project) => project.goal !== undefined);
+	if (goal !== -1 && version < PROJECTS_FIELD_VERSIONS.goal) throw configError(`project at index ${goal} ("${projects[goal].id}"): goal needs "version": ${PROJECTS_FIELD_VERSIONS.goal} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
+	const wide = projects.findIndex((project) => (project.roadmap?.alone ?? []).some((word) => (ROADMAP_ALONE_VERSIONS[word] ?? 1) > version));
+	if (wide !== -1) throw configError(`project at index ${wide} ("${projects[wide].id}") roadmap: alone needs "version": ${roadmapVersionFor(projects[wide].roadmap)} in this file for ${projects[wide].roadmap.alone.filter((word) => Object.hasOwn(ROADMAP_ALONE_VERSIONS, word)).join(", ")}, so that an older build says the file is newer than it: ${path}`);
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
 	const listed = projects.findIndex((project) => project.egress !== undefined);
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
@@ -232,8 +259,9 @@ function normalizeProject(entry, index, path, write) {
 	const roadmap = entry.roadmap === undefined ? null : parseRoadmapSettings(entry.roadmap, `${at} ("${id}") roadmap`, path, { write });
 	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
 	const council = parseCouncil(entry, `${at} ("${id}")`, path);
+	const goal = parseProjectGoal(entry, `${at} ("${id}")`, path, { write });
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(egress !== null && { egress }) };
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }) };
 }
 
 /**
@@ -297,9 +325,10 @@ export function followUpsBackOn(before, after) {
 /**
  * A project's roadmap settings (issue #1254, `INT-PROJECTS-FILE-CONTRACT`): `mode` (off, advise, keep or drive),
  * `goals` (the person's own words, at most 600 characters, new lines allowed and no other control character), `hour`
- * (the daily update's UTC hour), `nowLimit` (1 to 10, default 2), `movesPerUpdate` (0 to 20 moves between Next and
- * Later an update may make alone, default 3) and `alone` (what keep mode changes alone, of reorder, next-later and
- * add-later). Any other key refuses the file; an absent one takes its default (`ROADMAP_DEFAULTS`). Goals are never
+ * (the daily update's UTC hour), `nowLimit` (1 to 10, default 2), `movesPerUpdate` (0 to 20 moves from one lane to
+ * another an update may make alone, default 3) and `alone` (what keep mode changes alone, of `ROADMAP_SETTING_ALONE`;
+ * reorder, next-later and add-later where it is absent). `into-now` and `out-of-now` go together or not at all: a flow that
+ * could only fill Now would stop at its limit, and one that could only empty it would. Any other key refuses the file; an absent one takes its default (`ROADMAP_DEFAULTS`). Goals are never
  * echoed in a refusal: they are free text.
  */
 export function parseRoadmapSettings(raw, at, path, { write = false } = {}) {
@@ -323,6 +352,8 @@ export function parseRoadmapSettings(raw, at, path, { write = false } = {}) {
 	int("movesPerUpdate", 0, 20);
 	if (raw.alone !== undefined) {
 		if (!Array.isArray(raw.alone) || raw.alone.some((k) => !ROADMAP_SETTING_ALONE.includes(k)) || new Set(raw.alone).size !== raw.alone.length) throw configError(`${at}: alone must list each of ${ROADMAP_SETTING_ALONE.join(", ")} at most once: ${path}`);
+		const half = ROADMAP_ALONE_NOW.filter((k) => raw.alone.includes(k));
+		if (half.length === 1) throw configError(`${at}: alone lists ${half[0]} without ${ROADMAP_ALONE_NOW.find((k) => k !== half[0])}; the two go together: ${path}`);
 		out.alone = Object.freeze([...raw.alone]);
 	}
 	return Object.freeze(out);

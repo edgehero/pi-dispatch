@@ -5,7 +5,8 @@ import { childrenOf, loadPageData, parsePageQuery, renderPage } from "../src/con
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT } from "../src/console/panels/common.mjs";
 import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
 import { TRANSCRIPT_UNREAD_TEXT, childSearchText, queuedText } from "../src/console/panels/run.mjs";
-import { PROJECT_HOLDS_PART, PROJECT_HOLDS_UNREAD, PROJECT_RUNS_UNREAD, PROJECT_SIZING_PART } from "../src/console/panels/project.mjs";
+import { overviewRuns, overviewSpend, PROJECT_OVERVIEW_WORDS } from "../src/console/panels/project-overview.mjs";
+import { PROJECT_SIZING_PART } from "../src/console/panels/project-size.mjs";
 import { HELD_PART_TEXT, SPEND_PANELS, heldLabel } from "../src/console/panels/spend.mjs";
 import { SPLIT_UNREAD_TEXT, SPLIT_UNSET_TEXT } from "../src/console/panels/spend-split.mjs";
 import { capacityHostsText } from "../src/console/panels/capacity-pulse.mjs";
@@ -200,35 +201,33 @@ test("the project view: a history or a registry that was not read makes its coun
   assert.equal(projectViewForAgent(whole).spend.incomplete, false);
 });
 
-test("/config/project: no \"No retained run\" and no bare count over a history that was not read whole; a whole read keeps both", async () => {
-  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); return wordsOf((await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html); };
+test("a project's Settings, and its spend and newest runs on its Overview: no \"No retained run\" and no bare count over a history that was not read whole; a whole read keeps both", async () => {
+  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); const page = (await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html; const view = { role: "operator", now: NOW, query: { id: "billing" }, data: { projectView } }; return wordsOf(`${page} ${overviewSpend(view)} ${overviewRuns(view)}`); };
   const empty = (p) => { p.recent = []; p.totalRuns = 0; p.triggers = []; p.triggersKnown = true; p.runs24h = { ...p.runs24h, total: 0, counts: Object.fromEntries(Object.keys(p.runs24h.counts).map((k) => [k, 0])), worst: null }; p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: 0, heldMicros: 0 }; p.loads = projectLoadsOf([], { historyIncomplete: p.historyIncomplete === true }); };
   const unread = await draw((p) => { p.historyIncomplete = true; p.spend.floor = true; empty(p); p.spend.floor = true; });
-  for (const said of ["No retained run recorded this project.", "no retained runs", "All 0 in Runs", "No retained run here was attributed", "Nothing to read", "Either none ran"]) assert.ok(!unread.includes(said), said);
-  assert.ok(unread.includes(PROJECT_RUNS_UNREAD));
-  assert.match(unread, /Runs, last 24 hours at least 0 no run in what could be read;/);
-  assert.match(unread, /At least 0 in Runs, filtered to billing/);
-  assert.match(unread, /Spend this week at least \$0\.00/);
+  for (const said of [PROJECT_OVERVIEW_WORDS.runsNone, "no retained runs", "All 0 of its runs", "No retained run here was attributed", "Nothing to read", "Either none ran"]) assert.ok(!unread.includes(said), said);
+  assert.ok(unread.includes(PROJECT_OVERVIEW_WORDS.runsPart));
+  assert.match(unread, /Runs at least 0 no run in what could be read/);
+  assert.match(unread, /At least 0 of its runs/);
+  assert.match(unread, /Spend this week .*billing of \$25\.00 not known \/ \$25\.00/);
   assert.ok(unread.includes(LOADED_WORDS.projectNoneUnread));
   const read = await draw((p) => { p.historyIncomplete = false; empty(p); });
-  for (const said of ["No retained run recorded this project.", "Runs, last 24 hours 0 no retained runs;", "All 0 in Runs, filtered to billing", "No retained run here was attributed to a trigger in the last 24 hours.", LOADED_WORDS.projectNone]) assert.ok(read.includes(said), said);
+  for (const said of [PROJECT_OVERVIEW_WORDS.runsNone, "Runs 0 no retained runs", "All 0 of its runs", "No retained run here was attributed to a trigger in the last 24 hours.", LOADED_WORDS.projectNone]) assert.ok(read.includes(said), said);
   assert.ok(!read.includes("at least") && !read.includes("Not known"), "a whole read marks nothing a floor");
   // With runs found, an incomplete history still marks the counts.
   const some = await draw((p) => { p.historyIncomplete = true; });
-  assert.match(some, /Runs, last 24 hours at least 10 /);
-  assert.match(some, /At least 24 in Runs/);
-  // Holds over hosts nobody read are not "known from the hosts that reported it"; holds read short still are.
-  const holds = (heldUnread) => draw((p) => { p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: null, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, heldUnread }; });
-  assert.ok((await holds(true)).includes(PROJECT_HOLDS_UNREAD) && !(await holds(true)).includes("known from the hosts that reported it"));
-  assert.ok((await holds(false)).includes("Held money is incomplete; $0.00 is known from the hosts that reported it.") && !(await holds(false)).includes(PROJECT_HOLDS_UNREAD));
-  // Issue #1062: over a registry read in part the holds are not known either, said as read in part.
-  const part = await draw((p) => { p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: null, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, heldUnread: true, heldReadInPart: true }; });
-  assert.ok(part.includes(PROJECT_HOLDS_PART) && !part.includes(PROJECT_HOLDS_UNREAD), part);
+  assert.match(some, /Runs at least 10 /);
+  assert.match(some, /At least 24 of its runs/);
+  // Holds nobody could read whole are not known, and never $0.00: the hosts unread, read in part (issue #1062) or cut short.
+  for (const over of [{ heldUnread: true }, { heldUnread: true, heldReadInPart: true }, { heldUnread: false }]) {
+    const held = await draw((p) => { p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: null, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, ...over }; });
+    assert.ok(held.includes(PROJECT_OVERVIEW_WORDS.heldUnread) && !held.includes("more is held"), JSON.stringify(over));
+  }
   const sized = await draw((p) => { p.sizingUnreadable = false; p.sizingReadInPart = true; });
   assert.ok(sized.includes(PROJECT_SIZING_PART) && !sized.includes("could not be read completely"), sized);
   assert.ok(!(await draw(() => {})).includes(PROJECT_SIZING_PART), "a whole read says nothing of it");
   const golden = wordsOf(await CONFIGURATION_DRAW["project-history-unread.operator"]());
-  assert.ok(golden.includes(PROJECT_RUNS_UNREAD) && !golden.includes("No retained run recorded this project."));
+  assert.ok(golden.includes("No run that could be read was attributed to a trigger") && !golden.includes("No retained run here was attributed"));
   assert.equal(projectLoadsOf([], { historyIncomplete: true }).sub, "at least 0 runs in the last 7 days");
   assert.equal(projectLoadsOf([]).top, LOADED_WORDS.projectNone);
 });
@@ -346,24 +345,24 @@ test("the run banner counts the runs it queued as a floor over an incomplete chi
   assert.match(await page({ chainRefused: 2 }, { children: [], childrenSearched: 50 }), /It queued 0 runs from \/outbox, and 2 more requests were refused/);
 });
 
-test("/config/project: the members' counts, the split and its refusals follow what was read", async () => {
+test("a project's Settings: the members' counts, the split and its refusals follow what was read", async () => {
   const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); return wordsOf((await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html); };
   const bare = (p) => { p.members = p.members.map((m) => ({ ...m, count: 0, last: null })); };
   const unread = await draw((p) => { p.historyIncomplete = true; bare(p); p.allocation = { ...p.allocation, split: null, problem: "The allocation could not be read." }; });
-  assert.equal(unread.split("at least 0 runs this week · no run in what could be read").length - 1, 2, "each member");
-  assert.ok(!unread.includes("no run in view") && !/ repository 0 runs this week/.test(unread));
-  assert.match(unread, /Split not known: the allocation could not be read /);
+  assert.equal(unread.split("at least 0 no run in what could be read").length - 1, 2, "each member");
+  assert.ok(!unread.includes("no run in view") && !/ a repository on Git(?:Hub|Lab) 0 /.test(unread));
+  assert.match(unread, /Split not known: the allocation could not be read/);
   assert.match(unread, /Refused by the split at least 0 in this week, among retained runs/);
   assert.ok(!unread.includes("No split has been published."));
   const read = await draw((p) => { bare(p); p.allocation = { ...p.allocation, split: null }; });
-  assert.equal(read.split(" repository 0 runs this week · no run in view").length - 1, 2);
-  assert.match(read, /Split No split has been published\. Refused by the split 0 in this week, among retained runs/);
+  assert.equal(read.match(/ a repository on Git(?:Hub|Lab) 0 no run in view/g).length, 2);
+  assert.match(read, /Refused by the split 0 in this week, among retained runs Split No split has been published\./);
   // A member whose runs cannot be told apart has no number to mark, and found runs are marked with their link kept.
   const some = await draw((p) => { p.historyIncomplete = true; p.members[1] = { ...p.members[1], count: null, last: null, caveat: "cannot be told apart" }; });
-  assert.match(some, /at least 18 runs this week · last gh-e9a0/);
-  assert.match(some, / unknown runs this week · cannot be told apart/);
+  assert.match(some, /at least 18 gh-e9a0/);
+  assert.match(some, / unknown cannot be told apart/);
   const golden = wordsOf(await CONFIGURATION_DRAW["project-history-unread.operator"]());
-  assert.ok(!golden.includes("no run in view") && golden.includes("at least 0 runs this week"));
+  assert.ok(!golden.includes("no run in view") && / a repository on GitHub at least 0 /.test(golden));
 });
 
 test("the project view hands what its runs load the one history flag, a missing snapshot included", async () => {

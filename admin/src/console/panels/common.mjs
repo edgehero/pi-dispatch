@@ -26,7 +26,7 @@ import { resolveWorkerCount, forgeLinkOf, laterTryWorks, progressStaleFor } from
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
 // The one vocabulary the panel reads too (issue #710): outcome words and tones, the venue label, the Spend and Held titles.
-import { KILL_SWITCH_UNREAD_TEXT, NO_EXPLANATION, NO_REASON_FAILED, listed, outcomeKey, outcomeWord, queueErrorsLine, queueErrorsOf, reasonWords, recordReason, shortSentence } from "../../words.mjs";
+import { KILL_SWITCH_UNREAD_TEXT, NO_EXPLANATION, NO_REASON_FAILED, REASON_HELD_SHORT, listed, outcomeKey, outcomeWord, queueErrorsLine, queueErrorsOf, reasonWords, recordReason, shortSentence } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { fileCaseOfView } from "../../file-case.mjs";
@@ -674,6 +674,17 @@ const decisionsUnread = (d) => Boolean(d.snapshot?.goalDecisions?.unreadable) ||
  */
 const subscriptionsUnread = (s) => s !== null && typeof s === "object" && !subscriptionsReadFor(s, waitingOf(s));
 
+/** Issue #1363: whether what a project's view is drawn from was not read: its source's own read, or the lanes a view of tasks is drawn from. */
+function viewReadsUnread(d) {
+  const r = d.viewReads;
+  if (r === null || typeof r !== "object") return false;
+  return (r.lanes === true && lanesUnread(d.snapshot)) || r.runs?.state === "unread" || r.outcomes?.state === "unread" || Boolean(r.roadmap?.unreadable) || [...(r.spend ?? []), ...(r.residents ?? [])].some((one) => one.state === "unread");
+}
+/** What the number of everything that needs a person stands on in the snapshot (`needsOf`), which Needs you and the Projects list both say where it was not read. */
+const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || d.snapshot?.councilsUnreachable === true;
+/** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
+const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread";
+
 /** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
 
@@ -729,6 +740,10 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  * says.
  */
 const PAGE_UNREAD = Object.freeze({
+  // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed; the list also what Across projects counts.
+  projects: (d) => projectPartsUnread(d) || needsPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmaps?.unreadable) || d.projectSplit?.state === "unread" || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (d.roadmaps?.rows ?? []).some((r) => Boolean(r?.read?.unreadable)),
+  "project-views": (d) => d.projectViews?.unread === true || viewReadsUnread(d),
+  "project-home": (d, operator) => d.projectViews?.unread === true || viewReadsUnread(d) || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (operator && d.workTitles?.unreachable === true) || ((d.projectView !== undefined || d.healthByProject !== undefined) && (projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmap?.unreadable) || d.projectView?.state !== "ready" || (d.projectKnowledge !== undefined && d.projectKnowledge.state !== "read"))),
   council: (d) => d.councils?.unreachable === true || Boolean(d.snapshot?.projects?.unreadable) || (Boolean(d.snapshot?.parkedUnreachable) && d.councils?.council?.person === null),
   "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),
   // The other marks of a snapshot that answered (issues #1037, #1064, #986), each said by a card of these two pages:
@@ -742,7 +757,7 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day, what was merged on each (#1308) and each roadmap's Now, each saying when it was not read.
-  overview: (d) => d.homeSettled === null || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d) => d.homeSettled === null || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   // Issue #1583: and a read behind its Needs you lane's last line ("Not read: the doctor results, so more may wait for you."), which the
@@ -781,8 +796,7 @@ const PAGE_UNREAD = Object.freeze({
   parked: (d, operator) => {
     // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes, the
     // roadmaps and, #1359, the workflows that stopped for a person), each said under the list where it was not read, and an operator's read of the requests' words.
-    if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable)) return true;
-    if (d.snapshot?.councilsUnreachable === true || d.councilsSettled?.unreachable === true) return true;
+    if (needsPartsUnread(d) || d.councilsSettled?.unreachable === true) return true;
     if (operator && (d.requestTexts?.unreachable === true || (Array.isArray(d.requestTexts?.partial) && d.requestTexts.partial.length > 0))) return true;
     if (draftsUnread(d.answerer) || checksUnread(d.parkedChecks)) return true;
     const rows = Array.isArray(d.snapshot?.parked) ? d.snapshot.parked : [];
@@ -1288,9 +1302,9 @@ const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart t
  * job's start), the key hidden, the host fixed (`host`) or picked (`hosts`), and the value a closed choice (`values`,
  * `{ value, label }`), a number (`number`: `{ min, max }`) or text. A viewer gets nothing; a read-only console, a page
  * that could not read the deployment and a host whose worker takes no requests each say why in its place. `consoleKey`
- * offers the console's own restart in place of the worker's.
+ * offers the console's own restart in place of the worker's; `extra` is hidden fields the form sends besides.
  */
-export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, cls = "hd-p" }) {
+export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, extra = [], cls = "hd-p" }) {
   if (view?.role !== "operator") return null;
   if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no machine's settings.</p>`;
   if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no machine's settings. Reload to try again.</p>`;
@@ -1307,7 +1321,7 @@ export function hostSettingForm(view, { id, action = "host-env-set", key, host =
   const hostField = named === null ? ui.field({ label: "Machine", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
   const restartField = restart ? ui.field({ label: "Then", id: `${id}-restart`, control: ui.select({ id: `${id}-restart`, name: "restart", options: consoleKey ? CONSOLE_RESTART_CHOICES : RESTART_CHOICES, value: consoleKey ? "now" : "drained" }) }) : null;
   const fields = html`${hostField}${ui.field({ label, id: `${id}-value`, control })}${restartField}`;
-  return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key]], label: button, icon: "edit", fields })}</div>`;
+  return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key], ...extra], label: button, icon: "edit", fields })}</div>`;
 }
 
 /**
@@ -1680,7 +1694,7 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
  *   - Otherwise the reason's short catalog sentence (`reasonWords`, its `why` variant included), linked to every run
  *     with the same outcome key and reason where the runs filter accepts the pair (`link`), with the token in the
  *     link's title; a token the catalog does not know is shown as itself, in the code face, with `NO_EXPLANATION`; and
- *     a record with no token says `NO_REASON_SHORT`.
+ *     a record with no token says `NO_REASON_SHORT`, or, in an agent's copy that holds one back, `REASON_HELD_SHORT`.
  * ONLY A TOKEN IS EVER PRINTED (words.mjs `recordReason`, the record's own charset), and a job's free-text
  * `failedReason` never comes here (REQ-CONSOLE-SECURITY (l)): an older worker recorded an infrastructure error's
  * message as the reason (an API path, a repository, a library's words), and a record from another host is that host's
@@ -1713,7 +1727,7 @@ export function outcomeParts(record, { link = true } = {}) {
   if (key === "completed") return { word: record.noChange === true ? NO_CHANGE_WORD : word, quiet: true, note: false, why: null };
   if (w.says) return { word, quiet: false, note: false, why: null };
   const token = recordReason(record);
-  if (token === null) return { word, quiet: false, note: false, why: NO_REASON_SHORT };
+  if (token === null) return { word, quiet: false, note: false, why: record.reasonHeld === true ? REASON_HELD_SHORT : NO_REASON_SHORT };
   const said = reasonWords(token, typeof record.why === "string" ? record.why : null);
   const text = said.known ? said.short : html`<span class="code">${token}</span>, ${NO_EXPLANATION}`;
   // An outcome this release does not know has no key: its link names the reason alone, which the filter takes.

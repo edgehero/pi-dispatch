@@ -8,6 +8,7 @@ import { html } from "../src/console/html.mjs";
 import { cardDocument, cardPanels, cardText, cardWords } from "./helpers/card-structure.mjs";
 import { ROLES as PAGE_ROLES, SHOTS, STATIC_SHOTS } from "./helpers/console-pages-harness.mjs";
 import { SPEND_PANEL_STATES } from "./helpers/spend-goldens.mjs";
+import { PROJECT_VIEW_PANEL_STATES } from "./helpers/project-view-goldens.mjs";
 import { FLEET_PANEL_STATES } from "./helpers/fleet-goldens.mjs";
 import { PANEL_STATES } from "./helpers/panel-goldens.mjs";
 
@@ -44,16 +45,13 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
-  ProjectLoads: 800,
-  SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
+  SecretsScreen: 751, ConnectionsScreen: 784, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
   WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
-  // Issue #1259: the Projects section and Automation's All.
-  ProjectsScreen: 1259, ProjectHome: 1259,
-  // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
-  // ledgers below account for every part of them.
+  // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) and the old project cards (#1259, #751,
+  // #800) went with their pages; the Work cards' ledgers below account for every part of them.
   // Issue #1360: a run's old cards went with their page; WorkRun's ledger accounts for the ended ones and WorkRunLive's for the rest.
   Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
@@ -79,9 +77,14 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRunActions: 1360,
   // Issue #1360: the page of a run that has not ended, in each of its states, the WorkRunLive card.
   WorkRunLive: 1360,
-  // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
+  // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
-  WorkProjectSettings: 1309, WorkProject: 1309,
+  // Issue #1363: the Projects list and a project's Overview, the WorkProjects and WorkProject cards, and its Settings, the
+  // WorkProjectSettings card, which took the ProjectDetail (#751) and ProjectLoads (#800) cards.
+  WorkProjects: 1363, WorkProject: 1363, WorkProjectSettings: 1363,
+  // Issue #1317: what a project knows, its Knowledge tab.
+  WorkKnowledge: 1363,
+  WorkViews: 1363,
   // Issue #1359 (row 5): New automation and an automation's Edit tab, the WorkAutomationEdit card, built whole but for the watch
   // and learning forms; its Follow-ups (#1309) and When it asks (#1242) are parts of it.
   WorkAutomationEdit: 1359,
@@ -150,7 +153,8 @@ const IN_SCOPE_CARDS = Object.freeze({
 const REVERSE_CHECKED = Object.freeze([
   ...SHOTS.flatMap(([shot]) => PAGE_ROLES.map((role) => `${shot}.${role}`)),
   ...STATIC_SHOTS,
-  ...PANEL_STATES.map((state) => `panels/${state}`),
+  // Issue #1328: every layout of every source drawn by itself, several on one sheet, is no page: the Views page's own goldens are.
+  ...PANEL_STATES.filter((state) => !PROJECT_VIEW_PANEL_STATES.includes(state)).map((state) => `panels/${state}`),
 ]);
 
 const KINDS = Object.freeze(["readme", "panel", "provides", "state", "sample"]);

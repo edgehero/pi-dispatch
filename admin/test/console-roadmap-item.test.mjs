@@ -211,7 +211,7 @@ test("its history: each change of it the log holds, newest first, by whom, and w
     { at: iso(NOW - 5000), outcome: "applied", kind: "apply-request", ref: R(4), from: "next", to: "now", writer: { kind: "person", by: "ops" } },
   ];
   assert.deepEqual(itemHistory(log, R(3)).map((l) => [l.title, l.extra, l.icon]), [
-    ["Next to Now", "asked of you: the flow may not make it alone", "parked"],
+    ["Next to Now", "asked of you: it was not the flow's to make alone", "parked"],
     ["Later to Next", null, "info"],
     ["Next to Later", "not made: it is pinned", "failed"],
     ["Next to Later", "not made: the update had moved as many items as it may", "failed"],
@@ -222,7 +222,7 @@ test("its history: each change of it the log holds, newest first, by whom, and w
   assert.match(history, /by agent bot/);
   // A viewer reads whom a request waits for as a person, as the tab says it.
   const theirs = text(panel((await page(R(3), data({ log }), { role: "viewer" })).html, "p-wri-history"));
-  assert.match(theirs, /asked of a person: the flow may not make it alone/);
+  assert.match(theirs, /asked of a person: it was not the flow(?:'|&#39;)s to make alone/);
   assert.doesNotMatch(theirs, /asked of you/);
   // A long history is cut at its rows, and says how many are older.
   const many = Array.from({ length: ROADMAP_ITEM_ROWS + 3 }, (_, i) => ({ ...log[1], at: iso(NOW - i * 1000) }));
@@ -297,4 +297,19 @@ test("its project's measured cost is read from alloc:snapshot alone, through the
   assert.deepEqual(got.projects.web.itemCost, { items: 5, medianMicros: 1, p80Micros: 2, medianDays: 1, p80Days: 2, complete: true }, "rebuilt from its named fields");
   assert.equal(await readPortfolioEvidence({ redis: { get: async () => null } }), null);
   assert.deepEqual(await readPortfolioEvidence({ redis: { get: async () => JSON.stringify({ v: 9 }) } }), { newer: true });
+});
+
+test("when an item starts is said from what the flow may do alone and from who put it in Now (#1363)", async () => {
+  const with_ = (d, roadmap, over = {}) => { Object.assign(d.snapshot.projects.projects[0].roadmap, roadmap); Object.assign(d.roadmap.current, over); return d; };
+  const starts = async (item, d) => text(panel((await page(item, d)).html, "p-wri-item"));
+  const wide = { alone: ["reorder", "into-now", "out-of-now"] };
+  assert.match(await starts(R(3), data()), /once it is in Now: a person moves it there, and the flow only asks to/);
+  assert.match(await starts(R(3), with_(data(), wide)), /once it is in Now: a person or the flow's own update moves it there, and drive starts none the flow put there/);
+  // In Now: drive is named only for one it may start.
+  const may = /not started yet: a person, its automation or drive starts it/;
+  const leaves = /not started yet: a person or its automation starts it; drive leaves it until it is pinned to Now, or moved into it from another lane/;
+  for (const [placer, words] of [["person", may], ["agent", may], ["job", may], ["resident", may], ["roadmap-job", leaves], ["unknown", leaves]]) assert.match(await starts(R(1), with_(data(), wide, { placed: { [R(1)]: placer } })), words, placer);
+  assert.match(await starts(R(1), with_(data({ pins: { [R(1)]: "now" } }), wide, { placed: { [R(1)]: "roadmap-job" } })), may, "a pin says it");
+  assert.match(await starts(R(1), data()), may, "an old roadmap, the switch off");
+  assert.match(await starts(R(1), with_(data(), wide)), leaves, "and on");
 });

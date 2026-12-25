@@ -62,7 +62,7 @@ function fakeChat() {
   };
 }
 
-async function start({ chat = fakeChat(), residents = null } = {}) {
+async function start({ chat = fakeChat(), residents = null, drawProposedView = null } = {}) {
   const file = {
     version: 1,
     generation: 0,
@@ -88,7 +88,7 @@ async function start({ chat = fakeChat(), residents = null } = {}) {
     findToken,
     findWorkerToken,
     consumeLoginCode: () => ({ refusal: "unknown" }),
-    actionDeps: { paths: { logsDir: "/tmp/none" }, env: {}, ...(residents ? { residents } : {}) },
+    actionDeps: { paths: { logsDir: "/tmp/none" }, env: {}, ...(residents ? { residents } : {}), ...(drawProposedView ? { drawProposedView } : {}) },
     pageDeps: { fleet: { snapshot: async () => ({}) } },
     chat,
   });
@@ -339,6 +339,23 @@ test("the dock's state route answers an operator the Assistant's state; a viewer
   const r = await c.send("GET", "/api/chat/state", { cookie: op });
   assert.deepEqual([r.status, JSON.parse(r.text)], [200, { state: { running: true, state: "running" }, waiting: null }], "a service that cannot count says null");
   assert.equal((await c.send("GET", "/api/chat/state", { cookie: await c.login(VIEW) })).status, 403);
+});
+
+test("a view the Assistant proposed is drawn for the operator who looks, and for nobody else (#1328)", async () => {
+  const asked = [];
+  const c = await start({ drawProposedView: async (ask, opts) => { asked.push([ask, opts]); if (ask.view === "down") throw new Error("a repository's words"); return "<p>drawn</p>"; } });
+  const op = await c.login(OP);
+  const at = "/api/chat/view?project=web&view=lag";
+  const r = await c.send("GET", `${at}&digest=${"a".repeat(16)}`, { cookie: op });
+  assert.deepEqual([r.status, JSON.parse(r.text)], [200, { html: "<p>drawn</p>" }]);
+  assert.deepEqual(asked, [[{ project: "web", view: "lag", digest: "a".repeat(16) }, { readOnly: false }]]);
+  for (const token of [VIEW, AGENT, CHAT]) assert.equal((await c.send("GET", at, { cookie: await c.login(token) })).status, 403);
+  assert.equal((await c.send("GET", "/api/chat/view?project=web&view=%3Cb%3E", { cookie: op })).status, 400);
+  assert.equal(asked.length, 1, "a name that is none reads nothing");
+  const down = await c.send("GET", "/api/chat/view?project=web&view=down", { cookie: op });
+  assert.equal(down.status, 503);
+  assert.doesNotMatch(down.text, /repository's words/);
+  assert.equal((await (await start()).send("GET", at, { cookie: null })).status, 401);
 });
 
 test("the rail's count rides the dock's state and a note's answer, and a page drawn with the dock closed carries it (#1221)", async () => {

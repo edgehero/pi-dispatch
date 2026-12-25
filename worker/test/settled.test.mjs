@@ -134,6 +134,13 @@ test("an answer kept for the whole project: the source word says what an entry i
 	for (const [entry, source] of bad) assert.deepEqual(projectEntries([entry], { source }), [], `${entry.id} ${source}`);
 	assert.deepEqual(projectSettledOf(JSON.stringify({ v: 1, answers: [kept, mine, { ...kept, source: "root" }, { ...kept, item: "no item" }] })), [kept, (({ item: _item, ...rest }) => rest)(kept)], "one without a source is none of the project's");
 	assert.deepEqual(settledOf(JSON.stringify({ v: 1, answers: [{ ...mine, source: "goal" }] })), [mine], "and a task's own is never told as the project's");
+	// Issue #1317: the run that asked stands beside a person's answer, is no word of a run's own input, and one that is no run's id costs the answer nothing.
+	const [asked] = projectEntries([mine], { source: "answer", item: kept.item, run: "gh-7c21" });
+	assert.deepEqual(asked, { ...kept, run: "gh-7c21" });
+	const held = (run) => projectSettledOf(JSON.stringify({ v: 1, answers: [{ ...kept, run }] }));
+	assert.deepEqual(held("gh-7c21"), [asked]);
+	for (const run of [undefined, null, "", "two words", "<b>", "x".repeat(201), 7, ["gh-7c21"]]) assert.deepEqual(held(run), [kept], String(run));
+	assert.deepEqual([projectEntries([decided], { source: "goal", run: "gh-7c21" })[0].run, settledOf(JSON.stringify({ v: 1, answers: [asked] }))[0].run, JSON.stringify(settledForRun([asked], "fix")).includes("gh-7c21")], [undefined, undefined, false], "a goal's decision was asked by no run");
 	// The same question answered on the task stands there; by its id or its line. A key is another task's word for another question.
 	const other = { ...kept, id: "cdcdcdcdcdcdcdcd-1", key: "other", question: "Another question of the project?" };
 	for (const own of [mine, { ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", flow: "review" }]) assert.deepEqual(settledTogether([kept, other], [own]), [other, own]);
@@ -259,6 +266,8 @@ test("on Valkey: a project's list is its own by its id, bounded apart from a tas
 		await Promise.all([1, 2, 3].map((n) => store.keepForProject("api", [entry(n)], { item })));
 		assert.deepEqual((await store.settledForProject("api")).settled.map((e) => [e.answer, e.source, e.item]).sort(), [["a1", "answer", item], ["a2", "answer", item], ["a3", "answer", item]]);
 		assert.deepEqual([(await store.settledForProject("web")).settled, (await store.settledOn(item)).settled], [[], []], "no other project's, and no task's");
+		await store.keepForProject("shop", [entry(1)], { item, run: "gh-7c21" });
+		assert.equal((await store.settledForProject("shop")).settled[0].run, "gh-7c21");
 		const key = projectSettledKey("api", prefix);
 		await redis.pexpire(key, 60_000);
 		await store.settledForProject("api");

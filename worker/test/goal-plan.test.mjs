@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { GITHUB_BLOCKED_BY_MEASURED, GITHUB_CROSS_REPO_LINK_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, linkedBetween, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
-import { blockersOf, driveCandidate, openBlockers } from "../src/roadmap-drive.mjs";
+import { blockersOf, driveCandidate as candidateOf, openBlockers } from "../src/roadmap-drive.mjs";
 import { makePlanTaker } from "../src/goal-plan-taker.mjs";
 import { Octokit } from "@octokit/rest";
 import { ITEM_LINKERS, ITEM_MAKERS } from "../src/new-task-forges.mjs";
@@ -12,6 +12,9 @@ import { makeRoadmapCadence } from "../src/roadmap-cadence.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { openedForOf, taskBegun } from "../src/new-task-job.mjs";
 import { workItemOf } from "../src/work-record.mjs";
+
+// Every item of Now counts here as someone's say-so put it there; what drive makes of one that is not is roadmap-edit.test.mjs's.
+const driveCandidate = (asked) => candidateOf({ persons: new Set(asked.roadmap.lanes.now), ...asked });
 
 // Issue #1310 (REQ-NEW-TASK "A goal", INT-ROADMAP-STATE "Plans"): a goal of up to 8 tasks for one project, whose confirm opens
 // the issues once each, links what waits on what, places them as the person's own moves, starts nothing, and keeps the goal

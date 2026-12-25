@@ -18,12 +18,12 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * its action needs is refused before anything is asked, and fails here.
  */
 
-/** What a person types where a form draws an empty field: `<action>.<field>`, or the setting's key. Nothing else is filled in. */
+/** What a person types where a form draws an empty field: `<action>.<field>`, or the setting's key, with `.<field>` where its form has two. Nothing else is filled in. */
 const TYPED = Object.freeze({
   "host-rename.to": "attic", "valkey-listen.address": "10.0.0.6", "host-upgrade.version": "5.9.0", "sandbox-host-set.target": "ops@mini1", "sandbox-host-set.deployment": "/srv/pi",
   "sandbox-host-set.nodePath": "/usr/bin/node", "sandbox-host-set.cliPath": "/usr/bin/pi-dispatch",
   concurrency: "3", PI_HOST_MEMORY_BUDGET: "24g", PI_HOST_CPU_BUDGET: "12", PI_BACKENDS: "podman", PI_BACKEND_FLOOR: "egress=enforced", PI_SANDBOX_RETENTION_HOURS: "24", PI_SANDBOX_IDLE_MINUTES: "30",
-  PI_LOG_RETENTION_DAYS: "30", PI_DISK_LOW_PERCENT: "15", PI_DISK_LOW_GB: "30", PI_DISK_CRITICAL_PERCENT: "5", PI_DISK_CRITICAL_GB: "10", PI_BUILD_CACHE_KEEP_HOURS: "72", PI_EGRESS: "1", PI_GLOBAL_ALLOW_EXTENSIONS: "0",
+  PI_LOG_RETENTION_DAYS: "30", PI_DISK_LOW_PERCENT: "15", PI_DISK_LOW_GB: "30", PI_DISK_CRITICAL_PERCENT: "5", PI_DISK_CRITICAL_GB: "10", PI_BUILD_CACHE_KEEP_HOURS: "72", PI_EGRESS: "1", PI_GLOBAL_ALLOW_EXTENSIONS: "0", "PI_HEALTH_PROBES.name": "flaky-tests", "PI_HEALTH_PROBES.path": "/srv/pi/probes/flaky-tests.sh",
 });
 
 const snap = (over = {}, more = {}) => fleetSnapshot({ hostBudgets: [machineRow(over)], ...more });
@@ -76,7 +76,7 @@ test("every form a machine's pages and those that change the fleet draw is sent 
       for (const field of form.querySelectorAll("input")) {
         const type = field.getAttribute("type");
         if (type === "hidden" || type === "checkbox" || field.value !== "" || field.getAttribute("data-sends-empty") !== null) continue;
-        const typed = TYPED[key ?? `${action}.${field.getAttribute("name")}`];
+        const typed = TYPED[`${key}.${field.getAttribute("name")}`] ?? TYPED[key ?? `${action}.${field.getAttribute("name")}`];
         assert.ok(typed !== undefined, `${state}: ${action} draws an empty ${field.getAttribute("name")}${key === null ? "" : ` of ${key}`}; say in TYPED what a person types`);
         w.type(field, typed);
       }

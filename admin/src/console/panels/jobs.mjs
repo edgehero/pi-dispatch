@@ -18,7 +18,7 @@
  */
 import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, HELD_CHECK_NONE, waitChecksOf } from "../../held-change.mjs";
-import { listed, queueErrorsLine, queueErrorsOf, reasonWords } from "../../words.mjs";
+import { REASON_HELD_TEXT, listed, queueErrorsLine, queueErrorsOf, reasonWords } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -276,6 +276,7 @@ export const jobsHeld = card(JOBS_WORDS.held, (s, v) => html`${heldPart(s, v)}${
 
 /** Why a failed job failed, from its run record alone: the reason's sentence and what to do next, or that there is none. */
 export function failedWhy(r) {
+  if (r?.reasonHeld === true) return html`<span class="muted">${REASON_HELD_TEXT}</span>`;
   if (!r?.hasRecord && !r?.reason) return html`<span class="muted">No run record, so why is not known here.</span>`;
   if (!r.reason) return html`<span class="muted">Its run record names no reason.</span>`;
   const words = reasonWords(r.reason);

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { AGENT_PART_TEXT } from "../src/console/pages.mjs";
 import { FIXTURES, assertValuesSaid } from "./helpers/console-pages-harness.mjs";
 import { drawnAs } from "./helpers/draw-as.mjs";
-import { FLEET_DRAW, drawFleetPage } from "./helpers/fleet-goldens.mjs";
+import { FLEET_DRAW, drawFleetPage, fleetSnapshot, machineRow } from "./helpers/fleet-goldens.mjs";
 import { MODELS_DRAW } from "./helpers/models-goldens.mjs";
 import { NETWORK_DRAW } from "./helpers/network-goldens.mjs";
 import { OUTCOMES_DRAW } from "./helpers/outcome-goldens.mjs";
@@ -42,6 +42,14 @@ test("a machine's page tells an agent what its copy leaves out, and never that t
   assert.match(words, /Labels not in an agent's read pi-dispatch/);
   assert.match(words, /Secret profiles not in an agent's read Wait profiles not in an agent's read/);
   assert.doesNotMatch(words, /not published|no run says it/);
+  // A machine that declares a health probe keeps that one name in the copy: the labels and the profiles are left out all the same.
+  const snap = fleetSnapshot({ hostBudgets: [machineRow({ caps: ["b:local", "l:mac", "s:prod", "w:ci", "h:error-rate"], capsSeen: true })] });
+  const probed = wordsOf(await drawFleetPage("host", { role: "agent", snap }));
+  assert.match(probed, /Labels not in an agent's read pi-dispatch/);
+  assert.match(probed, /Secret profiles not in an agent's read Wait profiles not in an agent's read/);
+  assert.match(probed, /error-rate/);
+  assert.doesNotMatch(probed, /\bmac\b|\bprod\b/);
+  assert.match(wordsOf(await drawFleetPage("host", { role: "viewer", snap })), /Labels mac pi-dispatch[^]*Secret profiles prod ?:[^]*Wait profiles ci ?:/);
   const viewer = wordsOf(await drawFleetPage("host", { role: "viewer" }));
   assert.match(viewer, /1\.4 of 3 slots, where history is known/);
   assert.doesNotMatch(viewer, /not in an agent's read/);

@@ -36,6 +36,8 @@ export const OUTCOME_SHOWS = Object.freeze({
  * whole from there on, which the page says. Every other reason means a run or a pull request may be missing from every count.
  */
 const NOT_SHORT = Object.freeze(["window-cut", "costs-unknown", "touches-unknown", "pull-requests-cut"]);
+/** Whether a run may be missing from every count of a report, by the reasons it or one of its groups gives: the one rule of every page. */
+export const outcomesShort = (reasons) => (Array.isArray(reasons) ? reasons : []).some((r) => !NOT_SHORT.includes(r));
 
 /** Whether what a page is narrowed to is not this reader's to ask: nothing is read then, and no number of a wider question stands in. */
 export const outcomesWithheld = (query, role) => role === "agent" && typeof query?.repository === "string";
@@ -58,7 +60,7 @@ export function outcomesView(report, { query = {}, role = "viewer", names = [], 
   const whole = {
     state: "ready", days, followedHere,
     coverage: { fromMs: c.fromMs, toMs: c.toMs, cut: c.reasons.includes("window-cut"), reasons: [...c.reasons], unfollowed: c.unfollowed, unfollowedFromMs: c.unfollowedFromMs ?? null, elsewhere: c.elsewhere ?? [] },
-    short: c.reasons.some((r) => !NOT_SHORT.includes(r)),
+    short: outcomesShort(c.reasons),
     totals: report.totals,
     // How many of the runs worked on a pull request at all.
     onPulls: report.rows.filter((row) => row.pull !== null).length,

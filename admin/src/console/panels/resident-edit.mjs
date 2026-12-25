@@ -63,7 +63,7 @@ export const RESIDENT_EDIT_WORDS = Object.freeze({
 
 /** The field each group of the card holds, in its order (`RESIDENT_ENTRY_FIELDS` but the name, a starter's mark and the Assistant's switch). */
 export const RESIDENT_EDIT_GROUPS = Object.freeze([
-  ["what", "What it is", ["purpose", "command", "project"]],
+  ["what", "What it is", ["purpose", "command", "project", "proposeNotes"]],
   ["models", "Models, money", ["models", "dayHoldUsd"]],
   ["writer", "Writes to a forge", ["forge", "secretFiles"]],
   ["where", "Where it runs", ["image", "worker", "venue", "folder"]],
@@ -133,6 +133,7 @@ function parts(name, e) {
       ["Name", fixed(name, "fixed: it names its folder and its record")],
       ["Command", html`${box({ field: "command", value: e.command, label: "Command", word: "its command" })}${errSlot("command")}`],
       ["Project", html`${box({ field: "project", value: e.project, label: "Project", word: "its project", placeholder: "none" })}${errSlot("project")}`],
+      ["Notes", html`${sw({ field: "proposeNotes", on: e.proposeNotes === true, label: "May propose notes", word: "whether it may propose notes" })}${why("about its project, at most 3 a day: a person adopts one or not")}${errSlot("proposeNotes")}`],
     ])}`,
   }));
   if (writer) {

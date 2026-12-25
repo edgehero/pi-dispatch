@@ -86,7 +86,7 @@ opens your browser on the checklist, already signed in.
 ```bash
 umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 mkdir my-dispatch && cd my-dispatch && npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.8.1 @edgehero/pi-dispatch-admin@5.8.1 @earendil-works/pi-coding-agent@1.11.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.8.1 @edgehero/pi-dispatch-admin@5.8.1 @earendil-works/pi-coding-agent@1.12.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
@@ -413,11 +413,13 @@ updates by itself ([updates](docs/console.md#updates)).
 </picture>
 
 **Projects:** group your repositories into a project, with its own limits, share of the budget and history, and see
-[what its runs loaded](#what-a-job-gets) on each machine ([projects](docs/projects.md), [budget split](docs/allocation.md)).
+[what its runs loaded](#what-a-job-gets) on each machine ([projects](docs/projects.md), [budget split](docs/allocation.md)). Its page says what
+it works toward and by which day, what it merged and what that cost, whether its main branch is green, and what waits for you
+([goals](docs/roadmaps.md#a-goal-and-its-day), [health targets](docs/watch.md#health-targets), [what a project knows](docs/knowledge.md), [views](docs/project-views.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-14">
-  <img src="docs/images/console/console-project.png?v=2026-12-14" alt="One project: what it has spent, its runs of the last day, whether a council looks at its requests first, what its runs loaded on each machine and where they differ, its members and its limits">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-project.png?v=2026-12-25" alt="One project's Settings: whether a council looks at its requests first, how much memory each run used beside the size it is given and the size suggested, what its runs loaded on each machine and where they differ, which web addresses it may reach, and its members">
 </picture>
 
 **A trigger:** what starts it, what it has cost and [what its jobs get](#what-a-job-gets) on each machine, which you can change right there.
@@ -477,8 +479,8 @@ two jobs of one trigger can start differently.
 can check a job you did not watch before you accept its work.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-run-loaded.png?v=2026-12-24" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-run-loaded.png?v=2026-12-25" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
 </picture>
 
 **A clean finish can still be missing something:** a job that finishes without its instructions reads **Completed, without
@@ -1003,7 +1005,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 [notifications](docs/notifications.md).
 
 **Watching and steering:** [steering](docs/steering.md), [chat](docs/chat.md), [sessions](docs/sessions.md),
-[durable runs](docs/durable-runs.md), [questions](docs/questions.md), [approval gates](docs/approval-gates.md), [answer rules](docs/answer-rules.md),
+[durable runs](docs/durable-runs.md), [questions](docs/questions.md), [approval gates](docs/approval-gates.md), [answer rules](docs/answer-rules.md), [what a project knows](docs/knowledge.md),
 [councils](docs/council.md), [Zero touch](docs/zero-touch.md), [outcomes](docs/outcomes.md), [watch](docs/watch.md), [watch decisions](docs/watch-decisions.md), [dispatchers](docs/dispatchers.md),
 [reasons](docs/reasons.md), [job limits](docs/job-limits.md), [artifacts](docs/artifacts.md), [lifecycle feed](docs/lifecycle-feed.md),
 [metrics file](docs/metrics.md),
@@ -1016,7 +1018,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 
 **Money and machines:** [costs](docs/costs.md), [insights](docs/insights.md), [graph](docs/graph.md),
 [scoped limits](docs/scoped-limits.md), [projects](docs/projects.md), [allocation](docs/allocation.md),
-[portfolio manager](docs/portfolio-manager.md), [roadmaps](docs/roadmaps.md), [sizing](docs/sizing.md).
+[portfolio manager](docs/portfolio-manager.md), [roadmaps](docs/roadmaps.md), [project views](docs/project-views.md), [sizing](docs/sizing.md).
 
 **Models and keys:** [provider keys](docs/provider-keys.md), [subscription auth](docs/subscription-auth.md),
 [model roles](docs/model-roles.md), [model failover](docs/model-failover.md), [model proposals](docs/model-proposals.md),

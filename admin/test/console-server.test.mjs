@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
+import { PROJECT_ADDRESSES_BEFORE_1363 } from "./helpers/project-addresses.mjs";
 import { ROADMAP_ADDRESSES_BEFORE_1556, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { LOOPBACK_HOSTS, makeLoginLimiter } from "../src/console/guards.mjs";
 import { SECURITY_HEADERS } from "../src/console/headers.mjs";
@@ -867,7 +868,7 @@ test("every page: signed out it redirects to /login; signed in it loads its data
     assert.equal(anon.headers.location, returnsTo === null || returnsTo === "/" ? "/login" : `/login?next=${encodeURIComponent(returnsTo)}`, spec.path);
     // `run` needs an id; every other page renders bare.
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 200)}`);
     assert.equal(c.loads.at(-1).name, name);
@@ -884,7 +885,7 @@ test("a viewer is refused an operator page 403, and gets every viewer page", asy
   const { cookie } = await c.login(VIEW_TOKEN);
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { project: { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, spec.auth === "operator" ? 403 : 200, path);
   }
@@ -2436,6 +2437,9 @@ test("an old address answers 308 to the page it moved to before any sign-in, its
   const movedMessage = await c.send({ path: `/automation/residents/triage?message=${message}`, headers: { cookie } });
   assert.equal(movedMessage.status, 308);
   assert.equal(movedMessage.headers.location, `/automation/residents/triage/messages?message=${message}`);
+  // Issue #1328: one of a project's views, opened on its Overview, is on its Views page.
+  const movedView = await c.send({ path: "/projects/billing?view=lag", headers: { cookie } });
+  assert.deepEqual([movedView.status, movedView.headers.location], [308, "/projects/billing/views?view=lag"]);
   assert.equal((await c.send({ path: "/timeline?rows=host", headers: { cookie } })).status, 200);
   const refused = await c.send({ path: "/timeline?rows=queue", headers: { cookie, accept: "text/html" } });
   assert.equal(refused.status, 400);
@@ -2481,6 +2485,24 @@ test("every address the roadmap pages had before #1556 draws its page at once, w
     const id = /^\/projects\/([^/]+)\/roadmap$/.exec(url.pathname)?.[1] ?? url.searchParams.get("id");
     if (id !== null) assert.equal(loads.at(-1).query.id, id, path);
     for (const key of ["view", "repo"]) if (url.searchParams.has(key)) assert.equal(loads.at(-1).query[key], url.searchParams.get(key), `${path}: ${key}`);
+  }
+});
+
+// Issue #1363, its last part: the project pages' own addresses before their cards, the same way, as an operator and as a viewer.
+for (const [role, token] of [["operator", OP_TOKEN], ["viewer", VIEW_TOKEN]]) test(`every address the project pages had before #1363 draws its page, with its query, in one redirect at most, for the ${role}`, async () => {
+  const loads = [];
+  const c = await start({ pages: fakePages(loads) });
+  const { cookie } = await c.login(token);
+  for (const [address, name, query] of PROJECT_ADDRESSES_BEFORE_1363) {
+    let path = sentOf(address);
+    let out = await c.send({ path, headers: { cookie } });
+    if (out.status === 308) {
+      path = out.headers.location;
+      out = await c.send({ path, headers: { cookie } });
+    }
+    assert.equal(out.status, 200, `${address} -> ${path}: ${out.status}`);
+    assert.equal(loads.at(-1)?.name, name, address);
+    for (const [key, value] of Object.entries(query)) assert.equal(loads.at(-1).query[key], value, `${address}: ${key}`);
   }
 });
 

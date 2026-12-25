@@ -1007,7 +1007,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions, o
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, proposeViews, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -1143,6 +1143,8 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// Issue #644: the report_progress tool, and the forge status comment. Only when armed, awaitInput's rule and
 		// for its reasons (byte-identical unflagged data; job level, never inside `trigger`).
 		...(progress === true && { progress: true }),
+		// Issue #1328: the view_propose tool, on the same terms.
+		...(proposeViews === true && { proposeViews: true }),
 		...(statusComment === true && { statusComment: true }),
 		// Issue #645: durable runs. Only when armed, the same rule and reasons; never part of an id either, since whether a
 		// lost run continues from its checkpoint says nothing about which delivery this is.
@@ -1324,6 +1326,23 @@ export async function discoverHostQueuesReporting(redis, { timeoutMs = 2_000, co
 		return { names: [], incomplete: err?.message ?? String(err), ...(error !== null ? { error } : {}) };
 	}
 	return { names: [...names].sort().map(hostQueueName), incomplete: String(cursor) === "0" ? null : "the queue scan ran out of time" };
+}
+
+/** The most host queues one read of every queue takes. */
+export const EVERY_QUEUE_HOSTS_MAX = 64;
+
+/**
+ * `makeEveryJobQueue({ redis, queueOf })` -> `async () => [Queue]`: the shared queue and every host's own, for a read that must see
+ * every job of an item wherever it waits or runs. From the keyspace and not the registry: a job on the queue of a host that
+ * stopped still waits there. It throws (`queues-unread`) where the queues could not be listed whole or are more than the bound,
+ * so no caller takes a short list for "no job". `queueOf(name)` opens a queue, or hands back the one already open.
+ */
+export function makeEveryJobQueue({ redis, queueOf, discover = discoverHostQueuesReporting }) {
+	return async () => {
+		const found = await discover(redis);
+		if (found.incomplete || found.names.length > EVERY_QUEUE_HOSTS_MAX) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
+		return [QUEUE, ...found.names].map(queueOf);
+	};
 }
 
 /**

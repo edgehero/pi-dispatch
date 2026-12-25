@@ -137,7 +137,7 @@ test("every subfolder the source makes in the run history or the session store i
 		}
 	}
 	// Not vacuous: the folders the page names today, found through a literal, a member expression and both constants.
-	for (const name of ["allocations", "console-audit", "touch-outbox", "sandbox-gateway-active", ".checkpoints", ".fork-sources", "forks"]) {
+	for (const name of ["allocations", "project-views", "console-audit", "touch-outbox", "sandbox-gateway-active", ".checkpoints", ".fork-sources", "forks"]) {
 		assert.ok(found.has(name), `the scan finds ${name}`);
 	}
 	const missing = [...found].filter(([name]) => !named(name) && !NOT_A_STORE_FOLDER.has(name)).map(([name, path]) => `${name} (${path})`);
@@ -209,6 +209,7 @@ const KEY_FAMILIES = new Map([
 	// lease and its counter ephemeral, the status and segments derived.
 	["resident:paused", [["worker/src/resident-state.mjs", 'RESIDENT_PAUSED_KEY = "resident:paused"']]],
 	// Issue #1254: every project's drive stopped, a person's or an agent's word that only a person takes back.
+	["health:*", [["worker/src/health-state.mjs", "`health:state:"], ["worker/src/health-state.mjs", "`health:claim:"], ["worker/src/health-repair.mjs", "`health:repair:"]]],
 	["roadmap-drive:stop", [["worker/src/roadmap-drive.mjs", 'DRIVE_STOP_KEY = "roadmap-drive:stop"']]],
 	// Issue #1254's cadence, and issue #1359's mark of when a roadmap's automation was last seen switched off.
 	["roadmap-due", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_DUE_KEY = "roadmap-due"']]],
@@ -219,6 +220,14 @@ const KEY_FAMILIES = new Map([
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
 	// Issue #1310: a person's goals as several tasks, each a plan the host that keeps the roadmap takes.
 	["roadmap:*:plans", [["worker/src/roadmap-store.mjs", "plans: `roadmap:${p}:plans`"]]],
+	// Issue #1328: a project's views, what was proposed of them, its repository's files as last read, and the list they are cleaned up by.
+	["project-views:*", [["worker/src/project-view-store.mjs", "views: `project-views:${p}`"]]],
+	["project-views:*:proposals", [["worker/src/project-view-store.mjs", "proposals: `project-views:${p}:proposals`"]]],
+	["project-views:*:files", [["worker/src/project-view-store.mjs", "files: `project-views:${p}:files`"]]],
+	["project-views-lock:*", [["worker/src/project-view-store.mjs", "lock: `project-views-lock:${p}`"]]],
+	["project-views-reading:*", [["worker/src/project-view-store.mjs", "reading: `project-views-reading:${p}`"]]],
+	["project-views-projects", [["worker/src/project-view-store.mjs", 'PROJECT_VIEWS_PROJECTS_KEY = "project-views-projects"']]],
+	["resident:views:*", [["worker/src/resident-views.mjs", "`resident:views:${name}`"]]],
 	// Issue #1242: what was chosen for each request of a roadmap that no longer waits, which its project's council is measured by.
 	["roadmap:*:answers", [["worker/src/roadmap-store.mjs", "answers: `roadmap:${p}:answers`"]]],
 	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.
@@ -262,6 +271,8 @@ const KEY_FAMILIES = new Map([
 	["resident:audit:*", [["worker/src/resident-audit-copy.mjs", 'RESIDENT_AUDIT_COPY_PREFIX = "resident:audit:"']]],
 	["resident:audit-hosts", [["worker/src/resident-audit-copy.mjs", 'RESIDENT_AUDIT_HOSTS_KEY = "resident:audit-hosts"']]],
 	["resident:reads:*", [["worker/src/resident-messages.mjs", 'RESIDENT_READS_PREFIX = "resident:reads:"']]],
+	// Issue #1317: how many notes a resident proposed today, and what became of its last file.
+	["resident:notes:*", [["worker/src/resident-notes.mjs", "`resident:notes:${name}`"]]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:protected:*", [["worker/src/protected-change-store.mjs", 'PROTECTED_PREFIX = "run:protected:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
@@ -300,6 +311,7 @@ const KEY_FAMILIES = new Map([
 	["tasks:folder*", [["worker/src/folder-tasks.mjs", 'FOLDER_TASKS_KEY = "tasks:folder"']]],
 	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"']]],
 	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],
+	["knowledge:*", [["worker/src/knowledge-looks.mjs", '"knowledge:looks"'], ["worker/src/knowledge-looks.mjs", "`knowledge:claim:"], ["worker/src/knowledge-notes.mjs", "`knowledge:note:"], ["worker/src/knowledge-notes.mjs", "`knowledge:notes:"], ["worker/src/knowledge-notes.mjs", "`knowledge:seen:"]]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],
 	["touch:*", [["worker/src/touch-state.mjs", '"touch:index"']]],
 	["zero-touch:*", [["worker/src/question-groups.mjs", '"zero-touch:questions:'], ["worker/src/zero-touch-fixes.mjs", '"zero-touch:fixes:']]],

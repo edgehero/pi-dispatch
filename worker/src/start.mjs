@@ -29,7 +29,7 @@ import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
-import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, jobItemRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, makeWorkReader } from "./roadmap-drive.mjs";
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
 import { makeRoadmapLists } from "./roadmap-lists.mjs";
 import { makeDriveStarter } from "./roadmap-drive-start.mjs";
@@ -37,6 +37,12 @@ import { MANUAL_JOB_PREFIX, SCHEDULER_JOB_PREFIX, cronRunOf, cronRunPrefixes } f
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
+import { makeHealthIssues } from "./health-issue.mjs";
+import { makeHealthMeasurer } from "./health-measurer.mjs";
+import { makeProbeRunner } from "./health-probe.mjs";
+import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
+import { makeHealthStore } from "./health-state.mjs";
+import { makeProjectDayCap } from "./health-day-cap.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
@@ -191,6 +197,11 @@ import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./a
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
 import { makeResidentPinsSync } from "./resident-pins.mjs";
 import { makeResidentRoadmapSync } from "./resident-roadmap.mjs";
+import { makeResidentNotes } from "./resident-notes.mjs";
+import { makeResidentViewsSync } from "./resident-views.mjs";
+import { makeProjectViewAudit, makeProjectViewStore } from "./project-view-store.mjs";
+import { makeCollectView } from "./project-view-collect.mjs";
+import { makeProjectViewFiles, readRepositoryViews } from "./project-view-files.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
@@ -205,11 +216,16 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
+import { makeKnowledgeLooks } from "./knowledge-looks.mjs";
+import { makeKnowledgeNotes } from "./knowledge-notes.mjs";
+import { makeKnowledgeRuntime } from "./knowledge-runtime.mjs";
+import { makeKnowledgeCheck } from "./knowledge-check.mjs";
+import { readRepositoryFiles } from "./knowledge-git.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
@@ -228,7 +244,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -276,7 +292,7 @@ import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
-import { makeDriveQueues, makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
+import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
 import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
@@ -1245,6 +1261,7 @@ export async function startWorker(
 		makeHostRegistry: makeHostRegistryFn = makeHostRegistry,
 		// Issue #1355: the fetch behind a project's Skills page, so a test can see what it is asked for with no forge.
 		readRepositorySkills: readRepositorySkillsFn = readRepositorySkills,
+		readRepositoryViews: readRepositoryViewsFn = readRepositoryViews,
 		// Issue #1096: the history and artifacts channels' subscriptions and their retries, seams so a wiring test fails a
 		// subscription at boot and sees it held on a later try, with no real wait.
 		serveHistory: serveHistoryFn = serveHistory,
@@ -2291,13 +2308,9 @@ export async function startWorker(
 		},
 	};
 	// The shared queue and every host's, for a read that must see every job of an item wherever it waits or runs (a
-	// follow-up's item-busy check, issue #1309 part 3; the working marker's, issue #1508). Throws when the host queues could
-	// not be listed whole, so a caller never mistakes a short list for "no job".
-	const everyJobQueue = async () => {
-		const found = await discoverHostQueuesReporting(redis);
-		if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
-		return [runtimeQueue, ...found.names.map(queueNamed)];
-	};
+	// follow-up's item-busy check, issue #1309 part 3; the working marker's, issue #1508; a roadmap's before it starts an item or
+	// takes one away, issue #1363). Throws when the host queues could not be listed whole, so a short list is never "no job".
+	const everyJobQueue = makeEveryJobQueue({ redis, queueOf: queueNamed });
 	// Issue #1321: where a job this worker starts by itself goes (job-placement.mjs), and whether a queue it may go on is paused: the
 	// shared queue's pause holds every such start, and a machine's own holds what is placed on it.
 	const ownPlacement = makeOwnPlacement({ readFleet: () => readLiveHosts(redis, { now, prune: false }), now });
@@ -2576,6 +2589,8 @@ export async function startWorker(
 	// Issue #1254, drive's shadow: a person's start with a project's drive trigger, compared with what drive would have
 	// started just before it (roadmap-drive.mjs), built with the roadmap store below.
 	let noteDriveStart = null;
+	// Issue #1316: the same for a person's start on a health target's issue (health-repair.mjs), built beside it.
+	let healthRepair = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2616,6 +2631,7 @@ export async function startWorker(
 			// (`dollars.settledMicros`, which a floor can make more than the metered cost), each null when the record has none.
 			if (!retrying) {
 				if (projectId && noteDriveStart && isForgeKind(job?.data?.kind)) void noteDriveStart(job, projectId);
+				if (projectId && healthRepair && isForgeKind(job?.data?.kind)) void healthRepair.noteStart(job, projectId);
 				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next. Nor is
 				// a council's (issue #1240): the run that asked already ended parked, which is the event. A draft of a task (issue
 				// #1358) is a person's text being written, and nothing happened to the project.
@@ -2775,7 +2791,10 @@ export async function startWorker(
 		const token = await auth.mintToken({ kind: target.kind, repo: target.repo, permissions: { issues: "write", metadata: "read" } });
 		return { apiUrl: target.kind === "github" ? "https://api.github.com" : config[target.kind]?.apiUrl, token };
 	} });
+	// Issue #1316: what the workers keep of each health target, which the publisher closes a target's issue on.
+	const healthStore = makeHealthStore(redis);
 	const watchPublisher = makeWatchIssuePublisher({ redis, adapter: watchIssueAdapter, now,
+		health: makeHealthIssues({ triggersPath: onceTriggersFile, store: healthStore, now }),
 		...makeWatchClosePolicy({ triggersPath: onceTriggersFile }),
 		reportClose: async (outcome, mapping) => { if (mapping?.ruleId) await watchStore.recordIssueOutcome(mapping.ruleId, outcome); },
 	});
@@ -3108,7 +3127,16 @@ export async function startWorker(
 		const queues = [runtimeQueue, ...found.names.map((name) => recoveryQueues.host(name))];
 		return readAnswerPending({ queues, source, runId: source.runId });
 	};
-	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier,
+	// Issue #1317: what a project knows. One look a day at the files its answers rest on, the notes runs propose, and what a job is told.
+	const knowledgeLooks = makeKnowledgeLooks({ redis, now });
+	const knowledgeNotes = makeKnowledgeNotes({ redis, now });
+	const liveStandingAnswers = () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [];
+	const knowledge = makeKnowledgeRuntime({ find: makeFindKnowledge({ triggersPath: onceTriggersFile, log }), looks: knowledgeLooks, notes: knowledgeNotes, projects: () => projects.current, now, log });
+	// How this host reads a project's files, for the daily look and for a note a resident proposes: with the read token a clone takes, on a forge it serves.
+	const servesForge = (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind));
+	const readSourceFiles = async ({ kind, repo, paths, known = null, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env });
+	const residentNotes = makeResidentNotes({ redis, store: knowledgeNotes, projects: () => projects.current, serves: servesForge, readRepository: readSourceFiles, now, log });
+	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
 		readParkedInfo: sessionStore.readParkedInfo,
 		readApproval: source => approvalStore.find(source),
@@ -3215,21 +3243,32 @@ export async function startWorker(
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
-	// The issues being worked: a queued or running job for one on any queue of the deployment (a label's job may be on a machine's
-	// own, issue #1321), and an open question parked on one (its run ended and waits for a person). Drive never starts what is
-	// already being worked.
-	const driveQueues = makeDriveQueues({ every: everyJobQueue, before: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), runs: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers).map((t) => t.run) });
-	const busyRefs = async () => {
-		const queues = await driveQueues();
-		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999), lostJobsOf(q)]));
-		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
-		const open = await questionStore.openIds(200);
-		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
-		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questionStore.readMany(open.ids) : null;
-		if (parked?.error || parked?.refused) throw Object.assign(new Error("the open questions could not be read"), { code: parked.error ?? parked.refused });
-		for (const record of parked?.records instanceof Map ? parked.records.values() : []) { const ref = record && !record.newer ? jobIssueRefOf(record) : null; if (ref) busy.add(ref); }
-		return busy;
-	};
+	// What is being worked anywhere in the fleet: a queued or running job on the shared queue or any host's own (a job that needs
+	// a secret, a wait profile, a venue or a label waits on the queue of a host that has it), one that waits for its machine to come
+	// back (issue #1422), and an open question (its run ended and waits for a person). ONE READER for everyone who asks: a read that is
+	// not whole throws, and drive then starts nothing, for a job it missed would be paid twice. `workingRefs` counts pull requests
+	// too, for an update that may take an item away (issue #1363).
+	const workReads = { queues: everyJobQueue, questions: () => questionStore };
+	const busyRefs = makeWorkReader(workReads);
+	const workingRefs = makeWorkReader({ ...workReads, refOf: jobItemRefOf });
+	// Issue #1316: the health targets, measured by one worker an interval, and the record of what a repair would start. The
+	// forge is read with the merge gate's read-only request; the record is handed what is being worked and never a queue.
+	const projectDayCapReached = makeProjectDayCap({ redis, limits: () => scopedLimits.current, maxCostUsd: () => {
+		const settings = resolveSettings(config, readOverlay(config.settingsFile));
+		return settings.invalid ? config.maxCostUsd : settings.maxCostUsd;
+	}, now });
+	// The open items alone: what was done lately says nothing of whether an issue is being repaired.
+	const readOpenItemsNow = (members) => readRoadmapItems({ members, readerFor: readersOverOneRequest({ requestFor: forgeRoadmapRequest, readers: ROADMAP_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }).readerFor });
+	healthRepair = makeHealthRepair({ redis, store: makeHealthRepairStore(redis), healthStates: (source) => healthStore.read(source), triggersPath: onceTriggersFile, readItems: readOpenItemsNow, busyRefs, dayCapReached: projectDayCapReached, runIdOf, now, log });
+	const healthMeasurer = makeHealthMeasurer({
+		redis, store: healthStore, watchStore, triggersPath: onceTriggersFile, projects: () => projects.current ?? [],
+		enqueue: (fields) => enqueueWatchJob(runtimeQueue, fields, { now }),
+		requestFor: async (kind, repo) => {
+			if (!Object.hasOwn(gateForges, kind)) throw new Error("no credential for this forge");
+			return (await gateForges[kind].reads(repo)).request;
+		},
+		probes: config.healthProbes, runProbe: makeProbeRunner({ probes: config.healthProbes }), repair: healthRepair, now, log,
+	});
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
 	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
 	const driveSwitch = makeDriveSwitch({ redis });
@@ -3282,7 +3321,7 @@ export async function startWorker(
 		const [on, stopped] = await Promise.all([driveSwitch.state(project), driveSwitch.stopped()]);
 		return on !== null && stopped === null;
 	};
-	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, driveStarter, planNeeds: planNeedsNow, log });
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, workingRefs, driveStarter, planNeeds: planNeedsNow, log });
 	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
 	// is in keep or drive mode), and the one applier both jobs and residents go through.
 	// A central list's edits by a job or a resident of one of its projects go through their own applier, beside the
@@ -3715,7 +3754,7 @@ export async function startWorker(
 			const read = readOverlay(settingsFile);
 			const settings = resolveSettings(config, read);
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }) }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }), healthProbes: config.healthProbes }));
 		},
 		// Issue #1321: the line a person wrote about this machine, "" for none: the one operator text the content rule admits.
 		description: () => readOverlay(settingsFile).overlay?.hostDescription ?? "",
@@ -4095,6 +4134,15 @@ export async function startWorker(
 			return readHostSkills({ globalPiDir: config.globalPiDir, skillsDirs });
 		},
 	}).start());
+	// Issue #1328: a project's views. What a job and an always-on automation propose is kept here for a person, and the view files of
+	// the one repository a person chose are read by the host that serves its forge, as the skills above are.
+	const projectViews = makeProjectViewStore({ redis, audit: makeProjectViewAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", now, log });
+	extraClosers.push(makeProjectViewFiles({
+		redis, store: projectViews, host: config.workerName ?? "worker", now, log,
+		projects: () => (config.projectsFile ? projects.current : null),
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+		readRepository: async ({ kind, repo, known, signal }) => readRepositoryViewsFn({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a project's view files"), known, signal, env }),
+	}).start());
 	// Issue #1358: the console's asks for a new task (new-task-taker.mjs), which a host that holds the repository's credential
 	// takes: the issue with its own forge identity, then the automation's job on the queue its label's would go on, and the
 	// label last. Beside the processor and never in it: the job it queues passes every gate there.
@@ -4144,6 +4192,12 @@ export async function startWorker(
 	// A first source can arrive through live configuration after boot. Recovery and quiet-close
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
+	extraClosers.push(healthMeasurer.start());
+	extraClosers.push(residentNotes);
+	extraClosers.push(makeKnowledgeCheck({
+		looks: knowledgeLooks, host: config.workerName ?? "worker", answers: () => (onceTriggersFile ? liveStandingAnswers() : []), projects: () => projects.current,
+		serves: servesForge, readRepository: readSourceFiles, now, log,
+	}).start());
 	extraClosers.push(makeWatchDrainer({ runtime: answerDraftRuntime, log: () => log("answer_handoff_unavailable", {}) }));
 
 	// HOISTED out of the deps literal (issue #288): the terminal failed listener below needs the same
@@ -4820,7 +4874,7 @@ export async function startWorker(
 		},
 		settledAnswers,
 		roadmapRequests: makeRoadmapRequests({ store: roadmapStore, projects: () => projects.current, redact: makeRedactor() }),
-		standingAnswers: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [],
+		standingAnswers: () => knowledge.fresh(liveStandingAnswers()),
 		mint: (source) => readTokenFor(source.repo, source.kind, "a council"),
 		remoteUrlFor: (source) => cloneUrlFor(source.repo, source.kind),
 		readItem: (ask) => residentForgeReader.read(ask),
@@ -4919,6 +4973,9 @@ export async function startWorker(
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
 		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
+		// Issue #1317: the notes its residents propose, judged as a run's are, beside the pass that finds them.
+		notes: residentNotes,
+		views: makeResidentViewsSync({ store: projectViews, redis, now, log }),
 		residentsDir: config.residentsDir,
 		// Issue #1456: nobody presses for a resident's turns, so it keeps a number where the deployment lifted its own.
 		maxTurns: turnsAsNumber(config.maxTurns),
@@ -5245,6 +5302,8 @@ export async function startWorker(
 			// collector of what a completed roadmap job wrote.
 			checkRoadmapFlag,
 			collectRoadmap,
+			// Issue #1328: the view a completed job proposed of its project.
+			collectView: makeCollectView({ store: projectViews, log }),
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,
@@ -5559,6 +5618,8 @@ export async function startWorker(
 			checkThinking: (job) => thinkingLevelAllowed(job, { models: readOverlayModels(config.globalPiDir), builtinModel }),
 			// Issue #1409: a job that carries no thinking level takes its trigger's from the live file at pickup (`makeFindThinkingLevel`).
 			findThinkingLevel: makeFindThinkingLevel({ triggersPath: onceTriggersFile, log }),
+			// Issue #1317: `run.knowledge` and `run.proposeNotes`, read from the live file at pickup like the level above.
+			knowledge,
 			runCheckpointer,
 			runBudgetLedger,
 			readCheckpointPointer,

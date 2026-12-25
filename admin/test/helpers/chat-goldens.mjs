@@ -231,6 +231,30 @@ export const CHAT_SET_CONV = (() => {
   };
 })();
 
+/** Issue #1328 (the WorkAssistantChanges card's `p-wac-view`): a view the Assistant proposed at once, and one that waited for the person's Confirm and got it. */
+const VIEW_SPEC = Object.freeze({ id: "migration-lag", title: "Which part of the migration lags", source: "work", layout: "matrix", rows: "repository", cols: "lane" });
+export const CHAT_VIEW_CONV = Object.freeze({
+  id: "c1328view0a1b2c3d4e5",
+  title: "which part of the migration lags?",
+  outsideSince: null,
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "make a view of which part of the migration lags" }] },
+    { id: "a1", role: "assistant", parts: [
+      { type: "text", text: "I proposed one: the tasks of web by repository and by where each stands." },
+      { type: "tool-dispatch_view_propose", toolCallId: "call_view", state: "output-available", input: { project: "web", spec: VIEW_SPEC }, output: { kind: "done", action: "project-view-propose", result: { applied: true, action: "project-view-propose", digest: "0123456789abcdef" } } },
+    ] },
+  ],
+});
+export const CHAT_VIEW_CONFIRMED_CONV = Object.freeze({
+  ...CHAT_VIEW_CONV,
+  id: "c1328view0a1b2c3d4e6",
+  messages: [
+    CHAT_VIEW_CONV.messages[0],
+    { id: "a1", role: "assistant", parts: [{ type: "tool-dispatch_view_propose", toolCallId: "call_view", state: "output-available", input: { project: "web", spec: VIEW_SPEC }, output: proposed("project-view-propose", { project: "web", spec: VIEW_SPEC }) }] },
+    { id: "n1", role: "assistant", metadata: { at: NOW - 2 * MIN }, parts: [{ type: "data-console-note", data: { text: "You confirmed project-view-propose.", key: "a1:call_view" } }] },
+  ],
+});
+
 /** Issues #1571 and #1573, the WorkAssistantChanges card's "What stays yours": both are said and opened, and no card offers to answer one. */
 export const CHAT_ONLY_CONV = Object.freeze({
   id: "d9a4c6e8f1b3d5a7c9e2", title: "approve web#421 and decide billing", outsideSince: NOW - 4 * MIN,
@@ -279,7 +303,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_ONLY_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV, CHAT_SET_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_ONLY_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV, CHAT_SET_CONV, CHAT_VIEW_CONV, CHAT_VIEW_CONFIRMED_CONV].map((c) => [c.id, c]));
   return { state: async () => state, signedInWith: async () => "subscription", conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -324,6 +348,9 @@ export const CHAT_DRAW = Object.freeze({
   // Issue #1364: a set of questions on one card, one with a question still open and one whole.
   "chat-set.operator": () => draw(`conv=${CHAT_SET_CONV.id}`),
   "chat-only-you.operator": () => draw(`conv=${CHAT_ONLY_CONV.id}`),
+  // Issue #1328: a view it proposed, before the console's script puts the drawn card in its place, and one the person confirmed.
+  "chat-view-link.operator": (over) => draw(`conv=${CHAT_VIEW_CONV.id}`, over),
+  "chat-view-confirmed.operator": () => draw(`conv=${CHAT_VIEW_CONFIRMED_CONV.id}`),
   // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
   "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.

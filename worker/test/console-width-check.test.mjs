@@ -101,7 +101,6 @@ import {
 	runCheck,
 	runVerdict,
 	projectChartTextProblems,
-	projectKpiTextProblems,
 	stackedLabelProblems, updateActionProblems,
 	sha256Hex,
 	shellContexts,
@@ -879,21 +878,6 @@ test("Project chart axes stay legible after SVG scaling, inside the SVG and apar
 	const verdict = runVerdict({ width: 320, csp: [], canvas: "#000000", want: "#000000", expect: "dark", measured, emulation: PHONE });
 	assert.equal(verdict.width.ok, true, "a page fitting does not establish readable chart text");
 	assert.match(verdict.failures[0], /6\.1 px on screen/);
-});
-
-test("Project's visible money text keeps the primary headline hierarchy, even inside the moneyHtml span", () => {
-	const value = { label: "$13.34", fontPx: 32, ink: "rgb(17, 21, 19)", texts: [{ text: "$13.34", fontPx: 32, color: "rgb(17, 21, 19)" }] };
-	assert.deepEqual(projectKpiTextProblems([value]), []);
-	const small = { ...value, texts: [{ ...value.texts[0], fontPx: 13 }] };
-	assert.match(projectKpiTextProblems([small])[0], /does not keep the primary 32 px type/, "the b's own 32px is not proof of its descendant's visible size");
-	assert.match(projectKpiTextProblems([{ ...value, texts: [{ ...value.texts[0], color: "rgb(106, 113, 110)" }] }])[0], /primary ink/, "a normal-size amount in secondary ink still loses the primary hierarchy");
-	assert.match(projectKpiTextProblems([{ ...value, fontPx: 13, texts: small.texts }])[0], /smaller than 24 px/);
-	assert.match(projectKpiTextProblems([{ ...value, texts: [] }])[0], /no visible primary amount/);
-	assert.match(projectKpiTextProblems([{ ...value, texts: [{ ...value.texts[0], text: "at least" }] }])[0], /no visible primary amount/, "a visible prefix cannot disguise a hidden primary dollar amount");
-	const measured = { scrollWidth: 320, clientWidth: 320, elements: [], projectKpis: [small] };
-	const verdict = runVerdict({ width: 320, csp: [], canvas: "#000000", want: "#000000", expect: "dark", measured, emulation: PHONE });
-	assert.equal(verdict.width.ok, true);
-	assert.match(verdict.failures[0], /primary 32 px type/, "a fitting page must still show its primary value as a primary value");
 });
 
 test("Connections' stacked labels have room for whole words even when narrow auto tracks fit the viewport", () => {

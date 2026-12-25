@@ -611,6 +611,24 @@ console.log("protected change capability holds");
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "report_progress" /app/image/runner/src/report-progress.mjs 2>/dev/null \
 					|| fail "the image declares 'reportProgress' but its baked runner never reads PI_REPORT_PROGRESS or carries the report_progress tool"
 				;;
+			notePropose)
+				# Same evidence style as 'reportProgress': the baked runner must read the variable, carry the tool and hand it to the session.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_PROPOSE_NOTES" /app/image/runner/src/config.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "note_propose" /app/image/runner/src/note-propose.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "createNotePropose()" /app/image/runner/run-job.mjs 2>/dev/null \
+					|| fail "the image declares 'notePropose' but its baked runner never reads PI_PROPOSE_NOTES or carries the note_propose tool"
+				# And a resident's: the same capability is what the worker asks of an entry with proposeNotes.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_RESIDENT_PROPOSE_NOTES" /app/image/runner/src/resident.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "createResidentNotes()" /app/image/runner/run-job.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "proposeResidentNote" /app/image/runner/src/desk.mjs 2>/dev/null \
+					|| fail "the image declares 'notePropose' but its baked runner offers a resident none"
+				;;
+			viewPropose)
+				# Same evidence style as 'reportProgress': the baked runner reads the variable and carries the tool.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_PROPOSE_VIEWS" /app/image/runner/src/config.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "view_propose" /app/image/runner/src/view-propose.mjs 2>/dev/null \
+					|| fail "the image declares 'viewPropose' but its baked runner never reads PI_PROPOSE_VIEWS or carries the view_propose tool"
+				;;
 			recover)
 				# Same evidence style as 'reportProgress': the baked runner must read both variables and carry the module
 				# that answers the interrupted calls. A runner that does not would resume a crashed run into pi's

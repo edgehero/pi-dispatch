@@ -84,6 +84,8 @@ export const LOADED_JOB_TOOLS = Object.freeze([
 	"roadmap_move",
 	"roadmap_pin",
 	"roadmap_drive",
+	"note_propose",
+	"view_propose",
 ]);
 /** pi's own version constant, read as a version only: pi falls back to this spelling when it cannot read its package. */
 const PI_VERSION_UNKNOWN = "0.0.0";

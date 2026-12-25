@@ -831,14 +831,14 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				return { error: error?.code ?? "valkey" };
 			}
 		},
-		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given. `replaces`
+		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given and `run` the run that asked. `replaces`
 		 * the ids the person was told it takes off (`replacedBy`): where it would take another, nothing is written. `{ settled }` or `{ error }`, `moved` for that. */
-		async keepForProject(project, entries, { source = "answer", item, replaces = [] } = {}) {
+		async keepForProject(project, entries, { source = "answer", item, run, replaces = [] } = {}) {
 			if (!isProjectId(project)) return { error: "project-invalid" };
 			try {
 				let moved = false;
 				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => {
-					const kept = projectEntries(entries, { source, item });
+					const kept = projectEntries(entries, { source, item, run });
 					moved = replacedBy(list, kept).some(({ entry }) => !replaces.includes(entry.id));
 					return moved ? list : mergeSettled(list, kept);
 				});

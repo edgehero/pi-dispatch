@@ -11,10 +11,11 @@ One machine in full: what is wrong now and its one action, its jobs, its room, i
 - **Where jobs run here**: each venue, whether it is allowed, what the machine asks of it and when it was checked for real.
 - **Kept sandboxes**, with what each keeps, Open and Pin.
 - **Labels and versions** (#1321), Upgrade where this console runs a newer release, and the machine's whole row folded.
+- **Health probes** (#1316): which script answers to a name a health target uses, on this machine alone; add, change and remove, each with a preview. A change made from a page that another tab has overtaken is refused.
 - **Doctor**: what fails and warns, each with its fix and command, and the 33 parts it looked at.
 - **Run doctor** and **Pause its own queue** stand in the head, each with its preview. The **Settings** tab is WorkHostSettings.
 
-**Panels.** `p-who-now`, `p-who-jobs`, `p-who-room`, `p-who-week`, `p-wdk-now`, `p-who-venues`, `p-who-kept`, `p-who-labels`, `p-who-doctor`, `p-who-pause`, `p-who-run`, `p-who-restart`, `p-who-states`.
+**Panels.** `p-who-now`, `p-who-jobs`, `p-who-room`, `p-who-week`, `p-wdk-now`, `p-who-venues`, `p-who-kept`, `p-who-labels`, `p-who-probes`, `p-who-doctor`, `p-who-pause`, `p-who-run`, `p-who-restart`, `p-who-states`.
 
 **The server provides.** The machine's registry row with its budget, its disk, its venues and the state of each queue consumer, its running and waiting jobs, its capacity history, the disk record, the kept sandboxes and doctor's published result.
 
