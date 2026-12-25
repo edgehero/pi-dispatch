@@ -27,7 +27,7 @@ export const creditKeyNameOf = (id) => {
 /**
  * Why a full plan's job does not go on with the credit, a closed word for its wait's record, in the order they are asked:
  *   other-provider    the job may call a model of another provider, so two would pay for it
- *   not-for-this-work a canary, a pool check, an always-on automation or the chat
+ *   not-for-this-work a canary, a pool check, an always-on automation, the chat, a draft of a task or a dispatcher's decision
  *   held-to-plan      the run started on the plan, and a run never changes who pays
  *   none              the login has no credit set up
  *   not-marked        it is for marked automations, and this is none
@@ -128,8 +128,11 @@ export function ownCapMicros(job) {
  */
 export const creditRefusalOf = (failure) => (failure?.kind === "quota-exhausted" && failure.subscriptionCode !== "rate_limit_exceeded" ? "provider-closed" : null);
 
-/** The fields of work that never spends a credit, whoever it is for. */
-const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "resident", "chat"]);
+/**
+ * The fields of work that never spends a credit, whoever it is for. A draft of a task and a dispatcher's decision are bought once and marked as
+ * begun before their money is set aside, so one that then found the credit gone could not come back: they wait for the plan from the first.
+ */
+const NEVER = Object.freeze(["canary", "packageCanary", "modelPoolCheck", "resident", "chat", "taskDraft", "dispatcherDecision"]);
 export const neverOnCredit = (job) => NEVER.some((field) => job?.[field] !== undefined && job[field] !== null && job[field] !== false);
 
 /**

@@ -15003,7 +15003,7 @@ says so in its own words.
 - **When it pays.** Only where the login's plan is at its limit, by a reading that is valid. Not for a login that is signed out, that
   another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due, and not for a
   plan that goes on with its paid extra usage. Then, in this order, the first that fails being the reason the wait names:
-  the job may call no model of another provider (`other-provider`); it is no canary, pool check, resident or chat (`not-for-this-work`); it
+  the job may call no model of another provider (`other-provider`); it is no canary, pool check, resident, chat, draft of a task or decision of a dispatcher (`not-for-this-work`); it
   did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
   positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
   known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the

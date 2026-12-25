@@ -1297,6 +1297,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	// Issue #789: a workflow step's wait file digest, off its verified signed exit line, for the workflow runtime's collect.
 	let stepWaitDigest = null;
 	let answerUsage = null;
+	// Whether this attempt ends in a wait that puts the job back at no attempt (issue #1605's sign-in, issue #1606's credit), found past its
+	// prepare. What a run found is then still to come, so nothing below may take the absence of an answer for one.
+	let comesBack = false;
 	let watchUsage = null;
 	let billedPastBound = false;
 	let watchPolicyRefused = false;
@@ -4550,6 +4553,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// throw may have followed a container that ran (runContainer itself throwing, a defect), so the hold STAYS, the
 		// floor, which errs toward overcounting, and `dollar_hold_unsettled` says so. Released FIRST and never throwing
 		// (releaseDollars), so a Valkey fault cannot replace either arm's classification.
+		comesBack = e?.creditHold !== undefined || e?.signedOutHold === true;
 		// Issue #1606: what is set aside of a credit goes back on the same proof, and is spent without it.
 		if (creditSpend?.standing) {
 			if ((e?.piDispatchConfig === true && !containerRan) || isNeverStartedRetry(e)) await creditSpend.release();
@@ -4665,8 +4669,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 		throw e;
 	} finally {
-		if (prepared && job.watch) await collectWatch({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
-		if (prepared && job.questionGrouping) await deps.questionGroupRuntime?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
+		if (prepared && job.watch && !comesBack) await collectWatch({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
+		if (prepared && job.questionGrouping && !comesBack) await deps.questionGroupRuntime?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// Issue #1097: a dispatcher decision settles its day hold and writes its journal entry, whatever the container did.
 		if (prepared && job.dispatcherDecision) await deps.dispatcherRuntime?.collect({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage, containerRan: containerRan || (containerAsked && !provedNotStarted) }).catch(() => {});
 		// Issue #789: a workflow step settles its hold and decides its workflow's next phase, whatever the container did.
@@ -4679,7 +4683,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1358: what a folder's task changed in its copy, kept for a person, and the copy's scratch removed, whatever the run did.
 		if (prepared?.folderTask) await deps.folderTasks?.collect({ job, prepared, containerRan: containerRan || (containerAsked && !provedNotStarted), completed: watchCompleted }).catch(() => log("folder_task_uncollected", {}));
 		// Issue #834: a merge review's verdict, read from its outbox for the head it was asked about, and the gate's next look.
-		if (prepared && job.purpose === "merge-review" && prepared.outboxDir) await deps.mergeReview?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
+		if (prepared && job.purpose === "merge-review" && prepared.outboxDir && !comesBack) await deps.mergeReview?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.
 		if (prepared) await cleanup(prepared, { job, ...(retrySandboxAttempt !== null ? { retrySandboxAttempt } : {}) }).catch(() => {});
 	}

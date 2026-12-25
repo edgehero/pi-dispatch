@@ -170,6 +170,6 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 		assert.equal(creditVerdict({ ...ok, ...later, ...steps[i][1] }).why, steps[i][0], `${steps[i][0]} before ${why}`);
 	}
 	assert.deepEqual(creditVerdict({ ...ok, job: { maxCostUsd: 30, maxCostMicros: 30_000_000 } }), { ok: false, why: "too-little-left", until: null }, "a limit above the whole amount fits in no cycle");
-	for (const field of ["canary", "packageCanary", "modelPoolCheck", "resident", "chat"]) assert.equal(neverOnCredit({ [field]: true }), true, field);
+	for (const field of ["canary", "packageCanary", "modelPoolCheck", "resident", "chat", "taskDraft", "dispatcherDecision"]) assert.equal(neverOnCredit({ [field]: true }), true, field);
 	assert.equal(neverOnCredit({ canary: undefined, chat: false }), false);
 });

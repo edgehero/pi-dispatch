@@ -212,7 +212,7 @@ This shows what it will write and asks. Then put the key in this machine's `.env
 5. Every model it may call is of that one provider, and has a price on this machine.
 
 Otherwise it waits for the plan, as before, and the reason of its wait says which of these failed. Always-on automations, the chat,
-canaries and pool checks never use the credit. A council, an answer draft, a merge review and a grouping use it only under `every`, and
+canaries, pool checks, drafts of a task and the decisions of a dispatcher never use the credit. A council, an answer draft, a merge review and a grouping use it only under `every`, and
 with a limit of their own.
 
 **What goes first.**

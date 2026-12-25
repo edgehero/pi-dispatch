@@ -1,24 +1,22 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { Redis } from "ioredis";
-import { createAuthStore } from "../src/auth-store.mjs";
 import { creditOf } from "../src/plan-credit.mjs";
 import { makeCreditSpend } from "../src/plan-credit-start.mjs";
-import { checkCreditRow, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
-import { makeCreditKeys } from "../src/plan-credit-keys.mjs";
-import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
-import { boom, delivery, done, entry, host } from "./helpers/login-host.mjs";
-import { CHATGPT, CLAUDE, HOUR, NOW } from "./helpers/login-world.mjs";
+import { planCreditKey } from "../src/plan-credit-counter.mjs";
+import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
+import { boom, delivery } from "./helpers/login-host.mjs";
+import { CHATGPT, HOUR, NOW } from "./helpers/login-world.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
-import { overlayPriced } from "../src/subscription-config.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
-import { makeFindPlanCredit } from "../src/triggers-file.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1606: a job whose plan is full, through the worker's own processor and login parts, with the count on a real Valkey and in a real
@@ -29,45 +27,12 @@ const it = (name, fn) => test(name, { skip: url ? false : "needs VALKEY_TEST_URL
 const valkey = url ? new Redis(url) : null;
 const used = [];
 after(async () => { if (valkey) { if (used.length > 0) await valkey.del(used.map(planCreditKey)); valkey.disconnect(); } });
+const credited = (more = {}) => creditedOn({ valkey, used, ...more });
 
-const M = 1_000_000;
-const SLOT = "PI_PLAN_CREDIT_KEY_A";
 const VARIABLE = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
 /** A job of the marked automation, for the parts that are asked without a processor. */
 const MARKED = { kind: "github", repo: "org/repo", ...delivery() };
 const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") };
-/** What an image says of a run that cost `usd` under `cap` dollars. */
-const ranFor = (usd, cap = 3, more = {}) => async () => ({ ...(await done()), turns: 2, tokens: { input: 10, output: 5, total: 15, cost: usd, metered: true, calls: 1, sessions: 1, unresolved: 0, unpriced: 0, unmeteredChildren: 0, costUnreported: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costCapMicros: cap * M }, usage: { models: [{ provider: "openai", model: "gpt-6.1-sol", calls: 1, input: 10, output: 5, cost: usd }] }, ...more });
-
-/** A host with one login whose plan is full, a credit on it and its key in the host's `.env`. */
-async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "marked", run = { planCredit: true, maxCostUsd: 3 }, env = null, full = true, setUp = true, overlay = null, more = [], counter: wrap = (counter) => counter, ...rest } = {}) {
-	const id = `${provider === "openai" ? "chatgpt" : "claude"}-${randomUUID().slice(0, 8)}`;
-	used.push(id);
-	const key = `made-up-key-${randomUUID()}`;
-	const dir = fs.realpathSync(tempDir("credit-host-"));
-	fs.chmodSync(dir, 0o700);
-	fs.writeFileSync(join(dir, ".env"), env ?? `${SLOT}=${key}\n`, { mode: 0o600 });
-	const credit = { usd, renews: "monthly", nextBilling: "2027-02-10", key: SLOT, usedBy, confirmsNoPaidCredits: true };
-	const row = provider === "openai" ? { id, ...CHATGPT, credit } : { id, ...CLAUDE, root: "/opt/claude-a", digest: "a".repeat(64), credit };
-	const logs = [];
-	const store = createAuthStore({ dir: join(dir, "plan-credit"), checkRow: checkCreditRow });
-	let counter;
-	const makeCredits = ({ auth, now }) => {
-		counter = wrap(makeCreditCounter({ redis: valkey, store, host: "h", now }));
-		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), priced: overlayPriced(() => overlay), log: (event, fields) => logs.push([event, fields]) });
-	};
-	const list = [entry({ provider, ...run })];
-	let marked = () => false;
-	const w = await host({ rows: [row, ...more], bindings: { [provider]: id }, triggers: list, credits: makeCredits, creditMarked: (job) => marked(job), ...rest });
-	marked = makeFindPlanCredit({ triggersPath: w.triggersPath });
-	if (full) { if (provider === "openai") await w.quota.record(await w.identity(provider, id), { ...normalizeSubscriptionQuotaError({ provider, code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: NOW + 5 * HOUR }, { observedAt: NOW }) }); else w.used[id] = 100; }
-	if (setUp) await counter.setUp(id, creditOf(credit), { spent: spent * M });
-	const view = async () => { const seen = await counter.read(id, creditOf(w.policy.connections[0].credit)); return seen && { spent: seen.spent / M, reserved: seen.reserved / M, left: seen.left / M, closed: seen.closed }; };
-	const start = (options = {}) => w.pickup(provider, { ...options, data: { ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
-	/** Another worker process of this host, as one that starts anew: the same count, nothing in its memory. */
-	const restarted = () => makeCredits({ auth: w.auth, now: () => w.clock.at });
-	return Object.assign(w, { id, key, restarted, dir, logs, counter: () => counter, view, start, credit, unmark: () => { marked = async () => false; } });
-}
 
 for (const provider of ["openai", "anthropic"]) it(`a full ${provider} plan: the job runs on the credit's key, with no sign-in of the plan beside it, and is counted once`, async () => {
 	const w = await credited({ provider });
@@ -276,6 +241,108 @@ it("a fork is new work: on its own login's credit where that is for every automa
 	await room.pin("gh-original", { openai: room.id }, { payers: { openai: "credit" } });
 	const plan = await room.start({ ...(await forkOf()), container: ranFor(1) });
 	assert.deepEqual([plan.end?.outcome, plan.logins, plan.handed[0]?.planCredit], ["completed", [[room.id]], undefined], JSON.stringify([plan.end?.message, plan.logs]));
+});
+
+/**
+ * The work that is no automation's own, each as its runtime resolves it at the pickup: what its data is, the runtime that resolves it, and
+ * what that runtime was told. `models` replaces the models it may call.
+ */
+const ownWork = (kind, { cap = "2.00", models = ["openai/gpt-6.1-sol"] } = {}) => {
+	const told = [];
+	const base = { provider: "openai", model: "gpt-6.1-sol", models, packages: false, ...(cap === null ? {} : { maxCostUsd: cap }) };
+	const mine = {
+		council: { council: { id: "c1", project: "shop" }, kind: "local", purpose: "council", maxTurns: 1, maxMinutes: 10, github: false, secretBundle: false, ...(models.length > 1 ? { auxiliaryModels: models.slice(1) } : {}) },
+		"answer-draft": { answerDraft: { runId: "r1", ruleId: "one" }, kind: "github", purpose: "answer-draft", repo: "org/repo", target: { type: "issue", number: 1, title: "", body: "" }, flow: "answer", maxTurns: 8, secretBundle: false, resume: false, awaitInput: false, steer: false, progress: false, statusComment: false, recover: false },
+		"merge-review": { mergeReview: { subject: { kind: "github", repo: "org/repo", runId: "r1" }, head: "a".repeat(40), base: "b".repeat(40), pullRequest: 7 }, kind: "local", purpose: "merge-review", flow: "review", maxTurns: 5, github: false },
+		"zero-touch-grouping": { questionGrouping: { runId: "r1", digest: "d", project: null }, kind: "local", purpose: "zero-touch-grouping", maxTurns: 1, github: false },
+	}[kind];
+	const data = { ...base, ...mine, trigger: undefined };
+	const says = (word) => async (...args) => { told.push([word, args[0]?.completed ?? args[0]?.containerRan]); return {}; };
+	const runtime = { resolve: async () => ({ data: structuredClone(data) }), hold: says("hold"), collect: says("collect"), refused: says("refused") };
+	const deps = { councilRuntime: runtime, answerDraftRuntime: runtime, mergeReview: runtime, questionGroupRuntime: runtime, prepareWorkspace: async () => ({ workspace: "/w", workspaceDir: "/w", jobDir: "/j", outboxDir: "/j/outbox", sha: "a".repeat(40) }) };
+	return { told, start: (w, more = {}) => w.start({ data: structuredClone(data), deps, options: { projects: () => [{ id: "shop", name: null, members: ["github:org/repo"] }] }, container: ranFor(0.5, Number(cap)), ...more }) };
+};
+const OWN_WORK = ["council", "answer-draft", "merge-review", "zero-touch-grouping"];
+
+for (const kind of OWN_WORK) it(`a ${kind} of a full plan runs on the credit under its own limit where that is for every automation, and only there`, async () => {
+	const w = await credited({ usedBy: "every" });
+	const { told, start } = ownWork(kind);
+	const out = await start(w);
+	assert.deepEqual([out.end?.outcome, out.handed[0]?.planCredit, out.handed[0]?.subscriptionAuth], ["completed", w.id, undefined], JSON.stringify([out.end, out.end?.message, out.deferred, out.logs]));
+	assert.deepEqual(await w.view(), { spent: 0.5, reserved: 0, left: 19.5, closed: null });
+	assert.equal(buildRecord(out.records.at(-1)).planCredit.reservedMicros, 2 * M, "its own limit, and not its automation's");
+	assert.ok(told.some(([word, done]) => word === "collect" && done === true));
+	const marked = await credited();
+	waitsFor(await ownWork(kind).start(marked), "not-marked", marked.id);
+	const none = await credited({ usedBy: "every" });
+	waitsFor(await ownWork(kind, { cap: null }).start(none, { options: { projects: () => [{ id: "shop", name: null, members: ["github:org/repo"] }], getSettings: () => ({ provider: "openai", model: "gpt-6.1-sol", maxTurns: 5, dailyCap: 10, concurrency: 3, softHoldPct: null, maxCostUsd: 50 }) } }), "no-limit", none.id);
+});
+
+it("a council whose members ask two providers never goes on one login's credit", async () => {
+	const w = await credited({ usedBy: "every" });
+	const out = await ownWork("council", { models: ["openai/gpt-6.1-sol", "openrouter/some-model"] }).start(w);
+	assert.deepEqual([out.handed.length, (await w.view()).spent, out.deferred.credit], [0, 0, "other-provider"], JSON.stringify([out.end?.message, out.logs]));
+});
+
+for (const kind of OWN_WORK) it(`a ${kind} that found the credit gone at its start waits, and is over for nobody`, async () => {
+	let taken = false;
+	const w = await credited({ usedBy: "every", spent: 17, counter: (counter) => ({ ...counter, reserve: async (id, credit, asked) => { if (!taken) { taken = true; await counter.reserve(id, credit, { ...asked, hold: "the-other", micros: 2 * M }); } return counter.reserve(id, credit, asked); } }) });
+	const { told, start } = ownWork(kind);
+	waitsFor(await start(w), "too-little-left", w.id);
+	// A council and a draft of an answer take a collect without a container as a job that is still to come; the other two as their end.
+	assert.deepEqual(told.filter(([word]) => word === "refused"), []);
+	if (["merge-review", "zero-touch-grouping"].includes(kind)) assert.deepEqual(told, [], "neither its verdict nor its group is given up");
+	await w.counter().release(w.id, "the-other");
+	assert.equal((await start(w)).end?.outcome, "completed");
+});
+
+/** Another worker process of `w`'s host (helpers/credit-worker.mjs), and what it says: `said(key)` is its line with that key. */
+const workerOf = (w, options, more = {}) => {
+	const child = spawn(process.execPath, [fileURLToPath(new URL("./helpers/credit-worker.mjs", import.meta.url)), JSON.stringify({ at: { dir: w.dir, id: w.id, key: w.key }, options, usd: 1, holdMs: 20, ...more })], { stdio: ["pipe", "pipe", "pipe"] });
+	const lines = [], waiting = [];
+	let rest = "", errors = "", gone = false;
+	const look = () => { for (const one of [...waiting]) { const line = lines.find((said) => Object.hasOwn(said, one.key)); if (line || gone) { waiting.splice(waiting.indexOf(one), 1); line ? one.go(line) : one.stop(new Error(`the worker ended without "${one.key}": ${errors}`)); } } };
+	child.stdout.on("data", (chunk) => { rest += chunk; const cut = rest.lastIndexOf("\n"); if (cut === -1) return; lines.push(...rest.slice(0, cut).split("\n").map((line) => JSON.parse(line))); rest = rest.slice(cut + 1); look(); });
+	child.stderr.on("data", (chunk) => { errors += chunk; });
+	const closed = new Promise((go) => { child.on("close", () => { gone = true; look(); go(); }); });
+	return { child, closed, go: () => child.stdin.write("go"), said: (key) => new Promise((go, stop) => { waiting.push({ key, go, stop }); look(); }) };
+};
+
+it("two worker processes with room for one: one container starts, what really ran never passes the amount, and the count never says less than ran", async () => {
+	const w = await credited({ usd: 4 });
+	const both = ["d1", "d2"].map((deliveryId) => workerOf(w, { usd: 4 }, { usd: 2.5, holdMs: 400, job: { trigger: { deliveryId, receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } } }));
+	await Promise.all(both.map((one) => one.said("ready")));
+	for (const one of both) one.go();
+	const ends = await Promise.all(both.map((one) => one.said("ended")));
+	await Promise.all(both.map((one) => one.closed));
+	assert.deepEqual(ends.map((one) => one.started).sort(), [0, 1], JSON.stringify(ends));
+	assert.deepEqual(ends.map((one) => one.ended).sort(), ["DelayedError", "completed"], JSON.stringify(ends));
+	const { spent, reserved } = await w.view();
+	assert.ok(spent >= 2.5 && reserved === 0, JSON.stringify([spent, reserved]));
+});
+
+it("a worker is killed with a `run.recover` run on the credit at work: its limit is spent whole, and its recovery goes on with the credit alone", async () => {
+	const run = { planCredit: true, maxCostUsd: 3, recover: true }, HOURS = 6 * HOUR;
+	for (const [usd, want] of [[20, { ended: "completed", started: 1, spent: 4 }], [5, { ended: "DelayedError", started: 0, spent: 3 }]]) {
+		const w = await credited({ usd, run });
+		const first = workerOf(w, { usd, run }, { holdMs: 60_000 });
+		await first.said("ready");
+		first.go();
+		const { started, store } = await first.said("started");
+		assert.deepEqual([started, await w.view()], [w.id, { spent: 0, reserved: 3, left: usd - 3, closed: null }]);
+		first.child.kill("SIGKILL");
+		await first.closed;
+		// The plan has room again by then, and the run is the credit's all the same.
+		const second = workerOf(w, { usd, run, full: false }, { recovering: true, store, clock: HOURS, job: { recoveryOf: "gh-1", recovery: 1 } });
+		await second.said("ready");
+		second.go();
+		const end = await second.said("ended");
+		await second.closed;
+		assert.deepEqual([end.ended, end.started], [want.ended, want.started], JSON.stringify(end));
+		if (want.started === 1) { const again = await second.said("started"); assert.deepEqual([again.started, again.recovering, again.logins], [w.id, true, []]); }
+		else assert.deepEqual([end.why, end.credit], ["subscription-quota", "too-little-left"], JSON.stringify(end));
+		assert.deepEqual([(await w.view()).spent, (await w.view()).reserved], [want.spent, 0], JSON.stringify(end));
+	}
 });
 
 it("two jobs at once with room for one: one container starts, the other waits with nothing of its own set aside", async () => {

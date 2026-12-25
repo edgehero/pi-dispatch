@@ -21,7 +21,8 @@ export const keyMark = (id, value) => createHash("sha256").update(`plan-credit\0
  */
 export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = async () => false, priced, log = () => {} }) {
 	// A connections file that cannot be read has its own refusal, on the login itself: here it is no credit.
-	// What a worker before this one had set aside when it went is spent, once for a login, before this one sets anything aside of it.
+	// What a worker before this one had set aside when it went is spent, once for a login, at the first job of this one that asks after its
+	// credit: also where nothing can be set aside any more, or it would read as set aside for good.
 	const over = new Map();
 	const takenOver = (id) => {
 		if (!over.has(id)) over.set(id, counter.takeOver(id).then(
@@ -53,6 +54,7 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 	return {
 		/** Whether `job` may go on with login `id`'s credit: `creditVerdict`'s answer, whether one is set up, what the job would set aside and what is left. */
 		async look(asked) {
+			if (await creditOf(asked.id) !== null) await takenOver(asked.id).catch((error) => log("plan_credit_count_unread", { connection: asked.id, code: typeof error?.code === "string" ? error.code : "error" }));
 			const stands = await standing(asked.id);
 			return { ...await judged(asked, stands), set: stands.credit !== null, spend: ownCapMicros(asked.job), left: stands.view?.left ?? null };
 		},

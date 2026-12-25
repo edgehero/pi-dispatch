@@ -64,7 +64,7 @@ export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", sign
 }
 
 /** One job through the worker's own processor, run as the queue does: again while its attempts throw. */
-export async function run(w, provider, { logins, data = {}, deps = {}, container = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false }), attempts = 2, options = {}, queueName = "github", attemptsMade = 0 } = {}) {
+export async function run(w, provider, { logins, data = {}, deps = {}, container = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false }), attempts = 2, options = {}, queueName = "github", attemptsMade = 0, id = "gh-1" } = {}) {
 	const out = { handed: [], logs: [], records: [], moved: [], said: [], minted: 0, prepared: [] };
 	const processor = makeProcessor({
 		redis: w.redis, cancelJob: () => {}, stopContainer: () => {}, now: () => w.clock.at, recordRun: (record) => out.records.push(record),
@@ -83,7 +83,7 @@ export async function run(w, provider, { logins, data = {}, deps = {}, container
 			...deps,
 		},
 	});
-	const job = { queueName, id: "gh-1", timestamp: NOW, attemptsMade, name: "github", opts: { attempts }, data: { kind: "github", repo: "org/repo", provider, model: MODEL[provider], models: [refOf(provider)], target: { type: "issue", number: 1 }, ...data }, moveToDelayed: async (until) => out.moved.push(until), updateData: async (next) => { job.data = next; } };
+	const job = { queueName, id, timestamp: NOW, attemptsMade, name: "github", opts: { attempts }, data: { kind: "github", repo: "org/repo", provider, model: MODEL[provider], models: [refOf(provider)], target: { type: "issue", number: 1 }, ...data }, moveToDelayed: async (until) => out.moved.push(until), updateData: async (next) => { job.data = next; } };
 	for (; job.attemptsMade < attempts; job.attemptsMade++) {
 		out.end = await processor(job, "lock", new AbortController().signal).catch((error) => error);
 		if (!(out.end instanceof Error) || out.end.name === "DelayedError") break;

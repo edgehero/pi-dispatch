@@ -14,8 +14,8 @@
  * first document: setting the credit up does (host-logins.mjs). A document another machine of the fleet counts in is `null` here too, so
  * a login that two machines name has one count and one of them spends.
  *
- * What a run set aside (`holds`) is spent until its settlement says less. A worker that starts takes every hold left by the one before
- * it as spent, whole (`takeOver`): nobody will settle those.
+ * What a run set aside (`holds`) is spent until its settlement says less. A worker takes every hold left by the one before it
+ * as spent, whole, at its first job that asks after the credit (`takeOver`): nobody will settle those.
  */
 import { createHash } from "node:crypto";
 import { creditCycle, creditMicros } from "./plan-credit.mjs";
