@@ -6549,7 +6549,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   said in the preview; `answer-withdraw` takes off what its answer kept. `settled-project-drop` (fields `project` and `id`) takes one answer off a project on the terms of `settled-drop`, whose own preview says when the project keeps
   the same answer. No page a job wrote, no tool and no fleet chat may keep one or take one off (`admin/test/console-actions.test.mjs`).
   **AMENDED 2026-12-25 (#1317)**: the preview of a ticked answer says that it can be adopted on the project's Knowledge page, with the link in the console's own bar. `standing-answer-add` takes `kept`, the id of such an
-  answer, with `projects` naming its one project. The console reads the entry at the preview and again at the Confirm, and writes the entry's `run` as `adopted.from`. A `runId` beside `kept` is not read.
+  answer, with `projects` naming its one project. The console reads the entry at the preview and again at the Confirm, and writes the entry's `run` as `adopted.from`. A `runId` beside `kept` is not read. Without `kept`, a `runId` that a run's own page sends is written as `adopted.from`, and the preview names that run.
 - **AMENDED 2026-12-24 (#1328), a project's own views** (`INT-PROJECT-VIEW`), seven actions, all free, each one preview and its Confirm.
   `project-view-set` (`project`, `spec`, `digest`), `project-view-delete`, `project-view-adopt` (`project`, `proposal`, `digest`, `as`, `replace`),
   `project-view-dismiss` and `project-view-repository` are a person's alone (policy `person`). `project-view-propose` and `project-view-default` are

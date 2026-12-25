@@ -329,6 +329,7 @@ test("a change of an opted-out project that keeps every member out of them is th
   const plain = world(FOLLOW_ENTRY);
   const out = await actionNamed("project-delete").preview({ id: "web" }, plain.ctx);
   assert.deepEqual([out.free, out.danger, button("project-delete", out)], [true, true, "Delete project web"]);
+  assert.match([out.summary].flat().join("\n"), /answers, health targets and views are not removed: a project made again as web can get them back/);
 });
 
 test("where no automation sends them, or the triggers file does not load, an opt-out that ends says that; the Assistant, a kept page and a tool are refused it either way", async () => {

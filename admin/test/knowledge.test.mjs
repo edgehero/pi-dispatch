@@ -323,6 +323,10 @@ test("an answer adopted from a sent draft rests on the files the draft cited, as
   assert.deepEqual(left.result, { ok: true });
   assert.equal("sources" in older.file().standingAnswers[1], false);
   assert.match(left.preview.summary.join("\n"), /The draft cites docs\/run\.md, which could not be read: the answer does not rest on it/);
+  // The run is the page's word, so the preview names it; an answer that came from no run says nothing of one.
+  assert.ok(left.preview.summary.includes("Asked by run gh-asked."), left.preview.summary.join("\n"));
+  const own = await site({ meta, answers: false }).press("standing-answer-add", { ...body, runId: undefined });
+  assert.doesNotMatch(own.preview.summary.join("\n"), /Asked by/);
   const read = site({ meta, tip: { "docs/run.md": C } });
   await read.press("standing-answer-add", body);
   assert.deepEqual(read.file().standingAnswers[1].sources, [{ repo: "github:acme/web", path: "docs/run.md", sha: C }]);

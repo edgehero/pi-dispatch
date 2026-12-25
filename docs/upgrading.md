@@ -586,8 +586,9 @@ that jobs are given, and views of a project's own.
 - **Release the job image, every worker, every receiver and every console together**, as [the order](#the-order) has it.
 - **Then write the first of the new fields, not before.** A goal, a switch that lets a flow fill Now, or a project's own hosts makes
   `projects.json` a version 5 file; a health source, an answer added in the new console, or one of the new switches of an automation
-  makes `triggers.json` a version 24 file. An earlier release refuses such a file: its receiver keeps the rules it had, its worker holds
-  the jobs it takes, and its console does not read the file.
+  makes `triggers.json` a version 24 file. An earlier release refuses such a file. For `triggers.json` its receiver keeps the rules it
+  had and its worker holds the jobs it takes. For `projects.json` a worker that runs keeps the last good projects, and one that
+  restarts does not start. Its console does not read either file.
 - **Nothing runs, is asked or is paid for until a person sets one of them.** Every switch is off.
 - **To go back**, take those fields out first ([rolling back](#rolling-back)). The pages need nothing undone.
 

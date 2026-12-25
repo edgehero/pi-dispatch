@@ -1498,7 +1498,7 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
     mutate,
     planned: judged.planned,
     title: `Delete project ${cur.id}`,
-    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id.${moves}`,
+    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id. Its answers, health targets and views are not removed: a project made again as ${cur.id} can get them back.${moves}`,
     extra: { deleted: cur.id, ...(moves !== "" && { egressMoves: true }) },
     optOutEnds: judged.planned.optOutEnds,
     fs,

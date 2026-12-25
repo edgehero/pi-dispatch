@@ -154,7 +154,7 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     if (got.refusal) return got;
     const more = cited.refs.length - KNOWLEDGE_LIMITS.sources;
     const from = kept === null ? params.runId : kept.run;
-    const asker = kept === null ? [] : [kept.run !== undefined ? `Asked by ${noteFrom(kept.run)}.` : kept.goal ? "Decided on the roadmap: no run asked it." : "Which run asked is not known, so the answer will not say."];
+    const asker = kept === null ? (from === undefined ? [] : [`Asked by ${noteFrom(from)}.`]) : [kept.run !== undefined ? `Asked by ${noteFrom(kept.run)}.` : kept.goal ? "Decided on the roadmap: no run asked it." : "Which run asked is not known, so the answer will not say."];
     const planned = planAnswerAdopt({ params: { title: params.title, text: params.text, projects, ...about }, sources: got.sources, lines: [...asker, ...none, ...got.lines, ...(more > 0 && none.length === 0 ? [`The draft cites ${more} more ${more === 1 ? "file" : "files"}; an answer rests on at most ${KNOWLEDGE_LIMITS.sources}.`] : [])], adopted: adoptedNow(by, from), days: review.days, paths, fs, now });
     return planned.plan && kept !== null ? { plan: { ...planned.plan, kept } } : planned;
   }

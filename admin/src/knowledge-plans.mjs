@@ -3,7 +3,8 @@
  * to an answer that a changed source or its age holds back, as it is or edited. An answer of a person's own is `planStandingAnswerAdd`.
  *
  * Every plan writes through the one funnel of the triggers file, and none of them is a model's tool under any spelling
- * (`action-policy.mjs`). `adopted` is built here from the console's own session and clock: nothing a page or a note sends sets it.
+ * (`action-policy.mjs`). `adopted` is built from the console's own session and clock. The one part of it a
+ * page may send is the run that asked, where a person adds an answer on that run's own page; the preview names it.
  *
  * WHAT A PERSON AGREES TO is the answer and its files as they are now. A file that changed since the run read it is said so in the
  * preview, and its id of now is what is recorded: an id nobody looked at would hold the new answer back again tomorrow.
