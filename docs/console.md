@@ -993,7 +993,7 @@ opens the page it pointed at.
 | `/projects/<id>/roadmap/<item>` | One item of a project's roadmap, as the WorkRoadmapItem card draws it (#1363), its reference one segment of the address (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`): where it stands (its lane and place, its badge and marks, for an operator its title and the flow's reason, who put it in its lane and when, its pin, what holds it, when it starts, and a request on it that waits with what the project's council made of it), with Pin here or Unpin and its Move menu, each previewed and confirmed with its Undo; its parent, its parent's parts and its own, as its forge gives them; what it waits on and what waits on it, the forge's links across repositories and projects and the flow's order; what an item of the project may cost and take, measured from the items it closed as done in 90 days (#1318), and what was spent on this one so far; its history from the roadmap's log; and the open items no lane holds, with Add to a lane, Add by reference, Make a new item and what was asked of the host that keeps the roadmap. Each item on the Roadmap tab's lanes and in its timeline's table links here. Viewers see references, lanes, statuses and facts; titles and the flow's reasons are an operator's. See [roadmaps.md](roadmaps.md#one-items-page). |
 | `/projects/<id>/roadmap/update` | The newest update of one project's roadmap, as the WorkRoadmapRun card draws it (#1363), which the Roadmap tab's Last update opens: each change with the flow's reason (an operator's) and its result (applied, waits for you, refused past the moves an update may make or because the item is pinned), and an advise update's Apply the proposal and Keep as is; what the flow read (the roadmap it named, the open items and their lanes from the forge's read, the forge's links, what it may change alone and what happened since the update before it, and, folded, the keys of `/job/roadmap.json`); the checks worker code made in the judge's order, a refused update failing the check its reason names, with what a plan may hold and what an update can record folded under them; and every state a roadmap can be in, a state it is in now marked with its act (Add a goal, Review and apply, Update now, Open the update). Update now, a paid run with its preview, stands at the head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job, so the page draws the newest update from the roadmap's store and its run record; an older one is its run's page. See [roadmaps.md](roadmaps.md#an-updates-own-page). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
-| `/projects/<id>/knowledge` | What one project knows, as the WorkKnowledge card draws it (#1317): the answers it gives without asking again, each with where it came from, its files and when to look again, with Edit and Remove; the answers a person settled for its council; the notes a run left, with Adopt, Adopt as edited and Keep out; what to look at again; and the form that adds one. `?open=` is one form open ([A project's Knowledge](#a-projects-knowledge)). |
+| `/projects/<id>/knowledge` | What pi knows in one project, as the WorkKnowledge card draws it (#1317): what to look at again, with Agree again and Edit; the notes runs proposed, with Adopt, Edit then adopt and Dismiss; the standing answers, each with where it came from, its files as they are now and when it is asked about again; the answers a person kept for the whole project, with Adopt it; and the form that adds one. `?open=` is one form open ([A project's Knowledge](#a-projects-knowledge)). |
 | `/projects/<id>/views` | One project's views, as the WorkViews card draws it (#1328), one drawn a page: the view the project opens with, the one `?view=` names or the proposal `?proposal=` names, its shape with Change, Open the project with it and Delete, the form New view and Change share (`?form=<source>.<shape>`), the proposals that wait, every view of the project and what its repository gives it ([A project's Views](#a-projects-views)). |
 | `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
 | `/projects/<id>/settings` | One project's Settings: its council, health targets, job size, what its runs load, its members, network, limits, secrets and share of a budget split ([One project](#one-project)). |
@@ -1173,6 +1173,7 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   spend against its cap, with a link to System. Lanes that could not be read say so, never 0. Under it stands each project with a
   [health target](watch.md#health-targets) that is off and for how long, three at most (issue #1316). A target that is not known gets a line
   only after a day; health that could not be read is said. No line means that no target is known to be off, not that all are met.
+  While there is such a line, the line of health above it is not green and does not say "No problems."
 - **What ran, and what is next** (issue #1476): the run timeline as a summary, one row per project, the last 3 hours left
   of now and the next 90 minutes right of it. Each run is a thin bar: done grey, running blue, waiting for you purple with
   a dotted tail to now, failed red, refused a dot, and what is in line a short dashed mark right of now. **1h**, **3h** and
@@ -2756,8 +2757,9 @@ value back. Where they are:
   (a danger confirm).
 - **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
 - **A host's page, Health probes** (issue #1316): the names a [health target](watch.md#a-probe) can use there. On this console's own host, and
-  for an operator only, also which script answers to each, with Change, Remove and Add a probe. Each writes `PI_HEALTH_PROBES`; the
-  host's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
+  for an operator only, also which script answers to each, with Change, Remove and Add a probe. Each writes `PI_HEALTH_PROBES`, and the
+  preview names the probe it adds, changes or removes. Where the probes changed since the page was drawn, in another tab say, the change
+  is refused and nothing is written: reload and make it again. The host's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
   worker refuses are said at the preview. Another host's probes are set on that host.
 - **A host's page, Settings on this host**: the egress policy, the overlay's extensions, workspace retention, a sandbox
   shell's idle minutes and how many jobs run at once; where doctor says the concurrency is above the host's slot budget,
@@ -3183,7 +3185,9 @@ Under the list an ended run says what it was told of its project and what it pro
   or why it was given none.
 - **Proposed notes**: how many it proposed, how many were kept for a person, and why the first other one was not. Only for a run that
   could propose one.
-- **Proposed view**: whether it waits for a person, is the same as one there is, or was refused and why.
+- **Proposed view**: whether it was proposed for a person to adopt, was the same as one the project had, or was refused and why.
+
+These are what the record says of the run's end. What waits now is on the project's own pages.
 
 An operator has a link to what waits. No note's and no view's own words stand on a run's page. A run that still goes on says that this
 is written when it ends.
@@ -5042,7 +5046,7 @@ does not load here at all, a newer release's or one that cannot be read, draws t
 **What it knows and proposes** (issues #1316, #1317, #1328) holds four fields a person sets, each by its own preview (`trigger-run-set`):
 whether its jobs are [told what the project knows](knowledge.md#jobs-that-read-it) (`run.knowledge`), whether they
 [may propose notes](knowledge.md#notes-a-run-proposes) (`run.proposeNotes`) or [a view](project-views.md#what-may-propose-one)
-(`run.proposeViews`), and whose [health targets](watch.md#see-what-it-would-repair) it repairs (`run.healthRepair`), chosen from the
+(`run.proposeViews`), which need a job image that has their tool, as the preview says, and whose [health targets](watch.md#see-what-it-would-repair) it repairs (`run.healthRepair`), chosen from the
 projects. Where an automation cannot have one, its place says why: a command has no agent, and only an issue's label can start a repair.
 
 **No limit** (issue #1456) is a word, never 0. On turns it lets a run go on until it is done, on a schedule too; on dollars it
@@ -5926,19 +5930,27 @@ nothing. The page changes nothing, so a read-only console shows it whole.
 
 ### A project's Knowledge
 
-**Knowledge** on a project's pages (`/projects/<id>/knowledge`) is what pi knows in one project (issue #1317). A viewer and an
-agent's token read how many of each there are; an operator reads the rest:
+**Knowledge** on a project's pages (`/projects/<id>/knowledge`) is what pi knows in one project (issue #1317). Its head counts the
+standing answers, those to look at again and the notes proposed. An operator reads:
 
-- **Standing answers**: each question with the answer jobs get, who agreed to it and when, the files it comes from and how each
-  stands (as agreed, changed since, gone, or not read since when and why), the day to look again, how often a kept draft cited
-  it, and Edit and Remove. An answer that is held back stands first, outside every fold, with why.
-- **Answered for its council**: what a person answered once and pi does not ask again in this project, with Adopt as a standing
-  answer. It stays on this list until the person lets pi ask again, under Settings.
-- **To look at again**: an answer whose file changed or whose day came, with **It still holds**, which agrees to it as it reads
-  now, and Edit.
-- **Proposed by runs**: a note a run left, with the run, what it read and Adopt, Adopt as edited and Keep out. A note is data
-  until a person adopts it: no job gets it.
-- **Add an answer**: the title, the answer, the files that prove it and the days until pi asks a person to look again.
+- **What pi may answer without asking you**: each standing answer with its question, who adopted it and when, the run it came from, the
+  files it rests on and how each is now (the same, changed since, gone, or not read since when and why), when it is asked about again,
+  and how often a kept draft cited it. **Edit** opens it in the form. An answer that is held back stands first, outside every fold. An
+  answer with no file and no review date says that nothing asks for it again.
+- **Answers kept for the whole project**: what a person answered once for every task of this project, so pi asks it no more here.
+  **Adopt it** makes one a standing answer too.
+- **The council's decision notes**: what each member of the project's council reads with every request, with the way to Settings,
+  where they are written.
+- **Add an answer**: the question, the answer, the repository or folder it is about, the files it rests on and after how many days to
+  look at it again. The same form opens for Edit, for Edit then adopt and for Adopt it.
+- **To look at again**: an answer whose file changed or is gone, whose review date passed, or whose words hold a character nobody
+  sees, with why. **Agree again** agrees to it as it reads now, **Edit** changes it. Until then no job, draft or council reads it.
+- **Proposed by pi**: a note a run or an always-on automation left, with where it came from, the files it rests on and the day it ends,
+  and **Adopt**, **Edit, then adopt** and **Dismiss**. Nothing reads a note until a person adopts it. A note in a form this release does
+  not know, as a newer one may write it, is counted and said, never left out: it takes one of the 100 places too.
+
+A viewer and an agent's token read how many of each there are and no words. A viewer also reads how many answers are kept for the
+project and whether its council has notes. What could not be read says so and is never 0.
 
 Every change shows a preview first and asks a person's Confirm; the Assistant and an agent's token are refused. See
 [What pi knows](knowledge.md).
@@ -5949,14 +5961,15 @@ Every change shows a preview first and asks a person's Confirm; the Assistant an
 the project opens with. Each view the project has is a tab of it, the first six; "N more" goes to the list. The page updates itself
 while open.
 
-- **The view**: a board, a table, a timeline, a matrix or counts of what pi-dispatch records: tasks, runs, the roadmap, spend, what
+- **The view**: a board, a table, a timeline (it opens with today in sight), a matrix or counts of what pi-dispatch records: tasks, runs, the roadmap, spend, what
   became of the work, or an always-on automation's own page. An operator reads its title and its rows' titles; everyone else reads
   its id and the same rows by reference.
 - **Shape**: what it is made of, with **Change**, **Open the project with it** and **Delete**. The work board is built in, and a view
   of the repository is a file, so neither has Change or Delete, and the page says why.
 - **New view**, and Change: choose what it shows and its shape, then its fields. The form has the fields of that source and no
   other, so a field it does not have cannot be chosen. A column that stays ticked keeps its place and its label. The preview draws
-  the view before the Confirm.
+  the view before the Confirm. On the project's Overview, **ask pi to propose one** beside New view opens the Assistant with the
+  project named, and nothing is sent until you send it.
 - **Proposed views**: what a run, an agent's token, the Assistant or an always-on automation asks for, with who asks. The first two
   are drawn; the others open alone. **Adopt** makes one the project's, **Replace** over a view of its name, **Dismiss** takes it off.
 - **All its views**: every one with who made it. One this release cannot read stands in its place with Delete.
