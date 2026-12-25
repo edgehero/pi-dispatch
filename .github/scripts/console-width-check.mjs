@@ -2126,6 +2126,10 @@ export async function checkPageLane({ chrome, docs, shellDocs: sweep = [], contr
 			// so the dock is measured holding one.
 			const body = path === "/api/chat/state" ? { state: { running: true, state: "running", name: "fleet-chat" } } : path === "/api/chat/conversations" ? { conversations: [{ id: CHAT_CONV.id, title: CHAT_CONV.title, at: 0, outsideSince: CHAT_CONV.outsideSince }] } : { conversation: CHAT_CONV };
 			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
+		} else if (path === "/api/chat/view") {
+			// Issue #1328: the card of a proposed view, which the page's script asks for. With no card in the answer the place
+			// keeps what its golden drew, so each state is measured as it is.
+			res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end("{}");
 		} else if (path === "/static/chat.js") {
 			// Issue #1191: the Assistant's bundle, which the chat page's script loads and starts from its seed; it asks for
 			// nothing until a person sends a message.
