@@ -13896,6 +13896,13 @@ A run that asked a person waits in its own frozen container, and goes on there w
   would then open the network), and a vote of a council.
 - **Why the list of the job that goes on**: a resumed conversation is the comment automation's job, and the worker reads that automation's list. A
   host on the asker's list alone would leave pi refused after "Allowed".
+- **Why the press looks twice** (2026-12-25): a preview stands for minutes, and the write's own check holds the triggers file alone. Between the two a question was
+  withdrawn, answered No, asked again for another host, or its host blocked, and the list was written all the same. So the Confirm runs the
+  preview's own look once more. What is left is the moment between that look and the two writes: an answer that then fails is said beside the open host.
+- **Why a refusal keeps a mark and not a place** (2026-12-25): the place of a row in triggers.json goes to the next one when a row above it is deleted, and an
+  Allow drawn for it would open the host for an automation that never asked. The mark is over what makes an entry that automation, so a cap or
+  a list that changes leaves it. Rejected: an id written into the file (a new field in every entry, for a display), and the entry's whole
+  digest (the first Allow would change it).
 - **Why the refusal log is on a tmpfs, emptied in place**: it holds what jobs typed, so it goes with the container and never to a disk.
   Emptied by `fallocate --punch-hole` it lost no line of 3,750; a truncate lost 88 on Docker and 8 on Podman, and a rename with
   `squid -k rotate` lost none and refused 752 allowed requests on Docker.
@@ -29167,3 +29174,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-25 (#1361, what stays outside the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: raising a lost dollar counter by hand stays, where an always-on automation has a day hold. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
+| 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, and why the press looks twice. |

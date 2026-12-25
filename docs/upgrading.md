@@ -1806,7 +1806,7 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | `deploy/egress-proxy.conf` and the grant helper | New rules. `up` offers them with the proxy's replacement, and keeps your copy beside them. The includes `egress render` writes ask with the longer queue once they are rendered again. |
 | The egress proxy | A second list mounted and a tmpfs of 8 MiB at `/var/log/pi-egress`, so it is recreated once. Nothing of the log is on a disk. |
 | `egress-grants/` | A job's file may also name its own hosts. Files are made and removed with their jobs; nothing to move. |
-| `egress:refused:*` | New, one hash a day for seven days ([backup](backup.md)). |
+| `egress:refused:*` | New, one hash a day for seven days ([backup](backup.md)). Rows that a build of main wrote before 25 December keep only the place of their automation: Network says that which one it was is not known, offers no Allow for it, and they are gone within seven days. |
 | `hosts:live` rows | New field `egressLists`. An older console ignores it; an older worker writes none, which reads as not known. |
 | Host requests | New operation `egress-lists`. An older worker answers that it does not take it, and the console says so. |
 | Audit log | Four new action names: `egress-allow`, `egress-block`, `egress-remove`, `egress-answer`. |

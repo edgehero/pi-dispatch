@@ -323,11 +323,16 @@ A job that the [egress proxy](egress.md) refused a host it cannot go on without 
 - **Asking opens nothing.** The request lists the names, and nothing else changes.
 - **A person opens them with one press.** **Allow and answer** previews who it reaches, then puts the hosts on the list of the
   automation whose job goes on and answers the question. The machine takes the list within 30 seconds.
+- **The host stays open after that job**, for every job of that automation, until you take it off on Fleet's
+  [Network](console.md#network).
 - **No other answer opens one**: not your own words, not a comment on the forge, not an [answer rule](answer-rules.md). A
   [council](council.md) does not vote on such a question, and an agent's token cannot press it.
 - **A question on an issue goes on under your comment automation**, so the list is that one's, and the preview says so.
 - **It is refused where it would not hold**: a host on everyone's or the project's blocklist, an automation that changed since it asked, or
-  a question asked again since the page was drawn.
+  a question asked again, withdrawn or answered since the page was drawn. The Confirm looks at all of that once more: where something changed,
+  it opens no host, sends no answer and says why.
+- **If the answer fails after the list was written**, the message says that the host is open and where to take it off.
+- **A host with a part that may be a secret is left out.** The request says how many, never which.
 - **The answer names no host**, since it is quoted on the issue. Only an operator reads the names.
 - **A sandbox that waits** gets the hosts by the same 30 second reload as any running job.
 - **An always-on automation cannot ask**, and neither can an approval.

@@ -201,6 +201,10 @@ and `/api/state` get counts.
 
 A host that three runs of one automation were refused at becomes a suggestion, with the same Allow.
 
+A refusal stays with its automation when you move or delete others in `triggers.json`. Give an automation another name or another event and
+its earlier refusals say that it is no longer there. Where two automations fit a run, the row says that which automation it was is not known; you can
+still allow the host for its project or for everyone.
+
 **Not recorded:** on `openshell` and `openshell-bind`, with `PI_EGRESS=0`, and beside a proxy from before these lists. The log
 lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was not read yet. A read that was cut short is read
 again. Two workers on one host that share a proxy take each other's lines, or both count them, and each counts the other's as
