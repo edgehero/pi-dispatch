@@ -140,6 +140,10 @@ export function asWritten(entry) {
 	return isOff(entry) ? entry.written : entry;
 }
 
+const files = new WeakMap();
+/** The file an entry was loaded from, `{ entries, index }`: all its entries and its own row, or null for one no load made (issue #1542). */
+export const fileOfEntry = (entry) => files.get(entry) ?? null;
+
 /** `asWritten` for a whole list, each entry at its own place, so a matched index finds the same automation. */
 export function entriesAsWritten(entries) {
 	return Array.isArray(entries) ? entries.map(asWritten) : entries;
@@ -745,6 +749,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	// Issue #1097: the dispatchers block, after the triggers, since each input names one of the file's watch rules, and with
 	// the watch rule's own decision model admission. No version row: an older build ignores the block, so after a rollback
 	// it decides nothing and spends nothing, and a queued decision is refused as a job kind that build does not know.
+	for (const [index, entry] of triggers.entries()) for (const one of new Set([entry, asWritten(entry)])) files.set(one, { entries: triggers, index });
 	const dispatchers = validateDispatchers(parsed.dispatchers, path, { watchRules: new Set(entriesAsWritten(triggers).filter((t) => t.on.type === "watch").map((t) => t.on.id)), resolveModel: admittedDecisionModel });
 	// Issue #761: a block, a `run` key or a value that needs a higher version than the file declares, after every other
 	// check so a broken file names its first broken entry as it always did. Such a file was hand-edited or written by a

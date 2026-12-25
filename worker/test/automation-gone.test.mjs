@@ -58,7 +58,14 @@ test("a job of an automation that was only edited goes on, whatever part was edi
 		"a setting": label("pi:fix", "fix", { maxCostUsd: "2.00" }), "a second label": { ...A, on: { type: "label", any: ["pi:fix", "bug"] } },
 		"what it runs": label("pi:fix", "repair"), "its label": label("pi:repair"), "a name it gained": { ...A, name: "Fix it" },
 	})) assert.deepEqual(await ask([edited, B], job), OK, what);
-	assert.deepEqual(await ask([label("pi:repair", "repair"), B], job), GONE, "its label and what it runs, both, with no name: nothing says it is the same one");
+	const rewritten = label("pi:repair", "repair");
+	assert.deepEqual(await ask([rewritten, B], job), OK, "its label and what it runs, both: it stands where it stood, among the same ones");
+	assert.deepEqual(await ask([rewritten, C], job), GONE, "with another one changed too, and no name, nothing says that it is the same one");
+	assert.deepEqual(await ask([B, rewritten], job), GONE, "nor on another row: one was deleted there and another one made");
+	assert.deepEqual(await ask([rewritten], job), GONE, "nor in a file that lost one");
+	assert.deepEqual(await ask([{ on: { type: "comment", phrase: "@pi" }, run: rewritten.run }, B], job), GONE, "another kind of event is another automation");
+	const last = jobOf([B, A], 1);
+	assert.deepEqual([await ask([B, rewritten], last), await ask([B], last)], [OK, GONE]);
 	const named = jobOf([{ ...A, name: "Fix it" }, B], 0);
 	assert.deepEqual(await ask([B, { ...label("pi:repair", "repair"), name: "Fix it" }], named), OK, "its name says so, on any row");
 	assert.deepEqual(await ask([label("pi:repair"), B], jobOf([B, A], 1)), GONE, "what runs the same on another row is another automation");
@@ -135,8 +142,12 @@ test("what a job says is closed: the entry in one value, what it runs, and its n
 	const [entry] = load([{ ...A, name: "Fix it", off: true }]);
 	const by = queuedByOf(entry);
 	assert.deepEqual([Object.keys(by), by.digest, by.name], [["digest", "on", "run", "name"], automationDigest(entry.written), "Fix it"]);
+	const [bare] = load([A]);
+	assert.deepEqual(Object.keys(queuedByOf(bare)), ["digest", "on", "run", "beside"], "what stands beside it is said of one with no name alone");
+	assert.deepEqual(Object.keys(queuedByOf({ ...bare })), ["digest", "on", "run"], "and not of one that no file holds");
+	assert.deepEqual(queuedByField(queuedByOf(bare)), queuedByOf(bare));
 	assert.deepEqual(queuedByField({ ...by, more: 1 }), by);
-	for (const bad of [null, [], "x", { ...by, digest: "x" }, { ...by, run: 7 }, { ...by, on: undefined }, { ...by, name: "a\nb" }, { digest: by.digest }]) assert.equal(queuedByField(bad), null, JSON.stringify(bad));
+	for (const bad of [null, [], "x", { ...by, digest: "x" }, { ...by, run: 7 }, { ...by, on: undefined }, { ...by, beside: "x" }, { ...by, name: "a\nb" }, { digest: by.digest }]) assert.equal(queuedByField(bad), null, JSON.stringify(bad));
 });
 
 test("every job this worker makes of an automation says which one, and the queue keeps it", async () => {

@@ -35,7 +35,7 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { targetSeparator } from "./forges.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
-import { DISARMED_TYPE, asWritten } from "./triggers.mjs";
+import { DISARMED_TYPE, asWritten, fileOfEntry } from "./triggers.mjs";
 
 const list = (value) => Array.isArray(value) ? value : [];
 
@@ -61,20 +61,24 @@ export const automationDigest = (entry) => digestOf({ on: entry.on, run: entry.r
 /**
  * What a job carries of the entry that queued it (issue #1542), beside the row it matched: `digest`, that entry in one value
  * (`automationDigest`); `on` and `run`, what starts it and what it runs in one value each, so an entry of which one was edited is
- * known again by the other; and its `name` where it has one. `entry` as the loader gives it, on or off: an automation that is
+ * known again by the other; and its `name` where it has one, or else `beside`, every other entry of its file in one value, by which one
+ * that was rewritten whole is still known by its place among them. `entry` as the loader gives it, on or off: an automation that is
  * switched off is the one it was. At job level and never inside `trigger`, which the agent reads.
  */
 export function queuedByOf(entry) {
-	const written = asWritten(entry);
-	return { digest: automationDigest(written), on: onMark(written), run: runMark(written.run), ...(typeof entry.name === "string" && { name: entry.name }) };
+	const written = asWritten(entry), file = fileOfEntry(entry);
+	const beside = file === null ? {} : { beside: besideOf(file.entries.map(asWritten), file.index) };
+	return { digest: automationDigest(written), on: onMark(written), run: runMark(written.run), ...(typeof entry.name === "string" ? { name: entry.name } : beside) };
 }
+/** Every other entry of the file, each in its place, in one value. */
+const besideOf = (all, index) => digestOf(all.map((entry, at) => (at === index ? null : automationDigest(entry)))).slice(0, 16);
 
 /** A job's `queuedBy` in its closed shape, or null for anything else: what a builder may put into durable job data. */
 export function queuedByField(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-	const { digest, on, run, name } = value;
-	if (!/^[a-f0-9]{64}$/.test(digest ?? "") || ![on, run].every((mark) => /^[a-f0-9]{16}$/.test(mark ?? "")) || (name !== undefined && automationNameProblem(name) !== null)) return null;
-	return { digest, on, run, ...(name !== undefined && { name }) };
+	const { digest, on, run, name, beside } = value;
+	if (!/^[a-f0-9]{64}$/.test(digest ?? "") || ![on, run].every((mark) => /^[a-f0-9]{16}$/.test(mark ?? "")) || (name !== undefined && automationNameProblem(name) !== null) || (beside !== undefined && !/^[a-f0-9]{16}$/.test(beside))) return null;
+	return { digest, on, run, ...(name !== undefined && { name }), ...(beside !== undefined && { beside }) };
 }
 
 /**
@@ -84,10 +88,11 @@ export function queuedByField(value) {
  *
  * EDITED, by what a person would call the same automation: the one with its name, and where none has it, the entries the job's own
  * data still fits (`isForgeTriggerOf`), those that start on exactly what it started on, and the one on its row that has its event
- * and runs exactly what it ran.
+ * and runs exactly what it ran. Last, for one with no name whose event and run were both rewritten in one edit: the entry on its row, of
+ * its forge and its kind of event, in a file that has as many entries as when it queued the job and the same ones beside it (`beside`).
  *
  * TWO LIMITS. A deleted automation that leaves a look-alike reads as edited, so its jobs go on. One with no name, whose event and
- * run were both rewritten in one edit, reads as gone: nothing in the file says that it was this one.
+ * run were both rewritten while another entry was changed too, reads as gone: nothing in the file says that it was this one.
  */
 export function queuedByRows(entries, job) {
 	const by = queuedByField(job?.queuedBy);
@@ -103,7 +108,9 @@ export function queuedByRows(entries, job) {
 		if (onMark(entry) === by.on || forgeTriggerMismatch(all, entry, job) === null) return true;
 		return at === row && entry.run?.kind === job.kind && entryTypeMatches(entry, job) && runMark(entry.run) === by.run;
 	};
-	return { same, edited: rows(alike) };
+	const edited = rows(alike);
+	const stands = edited.length === 0 && by.beside !== undefined && all[row] !== undefined && besideOf(all, row) === by.beside && all[row].run?.kind === job.kind && entryTypeMatches(all[row], job);
+	return { same, edited: stands ? [row] : edited };
 }
 
 /**
