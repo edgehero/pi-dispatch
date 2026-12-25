@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "c0bda937f7d4f365e3d466a48330cc6e5833edbeea88b654ec1d15d901f303f6";
+export const PULSE_CSS_SHA256 = "30296d871fe31615ed00ff4395fb7b0327542b96e9382d420c94c8cefe24abf4";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2256,6 +2256,16 @@ input.cst-n { width: 76px; }
 .wnet-host { white-space: normal; overflow-wrap: anywhere; min-width: 170px; }
 .wnet-ago, .wnet-first { white-space: nowrap; }
 td > .wnet-host { display: inline-block; min-width: 184px; }
+.wnet-h { display: none; }
+@media (max-width: 760px) {  /* a row is a block of its own: its buttons are never behind a sideways scroll */
+  .wnet-rows :is(.wt, tbody, tr, td, tbody th) { display: block; width: auto; }
+  .wnet-rows thead { display: none; }
+  .wnet-rows tr { padding: 12px 0; border-top: 1px solid var(--line); }
+  .wnet-rows tr:first-child { padding-top: 0; border-top: 0; }
+  .wnet-rows .wt :is(td, tbody th) { padding: 2px 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .wnet-rows .wt td.num { display: inline-block; margin-right: 14px; }
+  .wnet-h { display: inline; color: var(--ink-muted); }
+}
 .wnet-from { min-width: 128px; overflow-wrap: anywhere; }
 .wnet-from > * { max-width: 100%; height: auto; min-height: 20px; white-space: normal; }
 .wnet-from > a, .wnet-from > small { min-height: 0; }

@@ -112,7 +112,7 @@ export function projectNetwork(view) {
   const l = net?.lists ? listAt(view, `project-${id}`) : { unread: true };
   if (l === null || l.unread) return wfCard({ title: "Network", body: note(NETWORK_WORDS.listsUnread) });
   const rows = Array.isArray(net.rows) ? net.rows.filter((row) => row.project === id) : null;
-  const refused = rows === null ? "not read" : rows.length === 0 ? (net.counts.recorded === "all" && net.more === 0 ? "nothing" : "none that was listed") : `${plural(rows.reduce((sum, row) => sum + row.count, 0), "request")} to ${plural(new Set(rows.map((row) => row.host)).size, "host")}`;
+  const refused = rows === null ? "not read" : rows.length === 0 ? (net.counts.recorded === "all" && net.more === 0 && net.untied === 0 ? "nothing" : "none that was listed") : `${plural(rows.reduce((sum, row) => sum + row.count, 0), "request")} to ${plural(new Set(rows.map((row) => row.host)).size, "host")}`;
   return wfCard({
     title: "Network",
     body: html`${props([["Allows", hostsText(l.allow, "nothing beyond everyone's list")], ["Blocks", hostsText(l.block)], ["Refused in 7 days", refused]])}<div class="tk__acts">${ui.btn({ kind: ["ghost", "sm"], icon: "chev-r", label: canAct(view) ? "Change on Fleet > Network" : NETWORK_WORDS.open, href: networkHref({ list: `project-${id}` }, "#p-wnet-edit") })}</div>${note(`${id}'s lists apply to all its automations and tasks. A block here wins over every allow.`)}`,

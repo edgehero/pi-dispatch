@@ -14,6 +14,7 @@ import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { makeRunMirror } from "@edgehero/pi-dispatch/run-mirror";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { runCli } from "../src/console/cli.mjs";
+import { createFleetReader } from "../src/read-model.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -110,13 +111,23 @@ test("what a worker's store wrote is on the page, each form it draws is one its 
   const first = await one.page("/fleet/network");
   const refused = text(first, "p-wnet-refused");
   assert.match(refused, /7 requests to at least 3 hosts, on 1 machine/, refused);
-  assert.match(refused, /registry\.yarnpkg\.com on no list Fix frontend issues web on mini1 3 3 1m 0?s? ?ago/, refused);
+  assert.match(refused, /registry\.yarnpkg\.com on no list Fix frontend issues web on mini1 Refused 3 Runs 3 Last 1m 0?s? ?ago/, refused);
   assert.match(refused, /2 more requests could not be tied to one run/);
   assert.ok(first.includes("&lt;b&gt;canary&lt;/b&gt;.example.com") && !first.includes(BAD), "what a job typed is text");
   assert.match(text(first, "p-wnet-suggest"), /Allow registry\.yarnpkg\.com for Fix frontend issues/);
   assert.match(text(first, "p-wnet-states"), /No machine runs now/);
-  assert.match(text(first, "p-wnet-lists"), /Everyone api\.anthropic\.com/, "everyone's lists are this console's own folder's");
+  assert.match(text(first, "p-wnet-lists"), /Everyone Allows api\.anthropic\.com/, "everyone's lists are this console's own folder's");
   assert.match(text(await one.page(`/run?id=${RUN}`), "p-wr-hosts"), /Hosts it was refused 3 .*registry\.yarnpkg\.com on no list/);
+
+  // The read behind the pages gives nobody else one either, so no page has to leave it out.
+  const reader = createFleetReader({ valkeyUrl: databaseUrl(), logsDir: join(dir, "logs"), triggersPath: files.triggers, projectsFile: files.projects, deploymentDir: dir }, { readOnly: true, nowFn: () => NOW });
+  try {
+    assert.equal((await reader.runRefusals(RUN, "operator")).rows.length, 3);
+    for (const role of ["viewer", "agent", undefined]) {
+      assert.deepEqual(await reader.runRefusals(RUN, role), { count: 3 }, String(role));
+      assert.doesNotMatch(JSON.stringify(await reader.refusedHosts(role)), /yarnpkg|canary|evil\.example|api\.anthropic/, String(role));
+    }
+  } finally { await reader.dispose(); }
 
   // Nobody else reads a host, whichever page or document it is; no address holds one for anyone.
   const others = async (when) => {
@@ -154,7 +165,7 @@ test("what a worker's store wrote is on the page, each form it draws is one its 
   for (const at of [one, two]) {
     const html = await at.page("/fleet/network?list=automation-0");
     assert.match(text(html, "p-wnet-refused"), /registry\.yarnpkg\.com a list allows it by now/);
-    assert.match(text(html, "p-wnet-lists"), /Fix frontend issues registry\.yarnpkg\.com only allows/);
+    assert.match(text(html, "p-wnet-lists"), /Fix frontend issues Allows registry\.yarnpkg\.com Blocks nothing: it only allows/);
     const takeOff = formsOf(html, "egress-remove").filter((b) => typeof b.names === "string");
     assert.deepEqual(takeOff.map(({ pageDigest: _d, ...b }) => b), [{ level: "automation", index: 0, list: "allow", names: "registry.yarnpkg.com" }]);
     // This console also draws the undo of what was just done: the same press, taken as it is drawn.

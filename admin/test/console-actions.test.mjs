@@ -14854,6 +14854,7 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
 test("every paid preview that holds dollars asked what the limits have left for a whole job, by its repository or its folder (#1603)", live, () => {
   const places = Object.fromEntries([...seen.leftOfPlace].map(([name, of]) => [name, [...new Set([...of].map((place) => (place.startsWith("/") ? place.split("/").at(-1) : place)))].sort()]));
   assert.deepEqual(places, {
+    "egress-answer": ["acme/web"],
     "folder-task-again": ["site"],
     "folder-task-create": ["site"],
     "package-canary": ["example"],

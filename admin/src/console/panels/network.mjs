@@ -33,7 +33,7 @@ export const NETWORK_PAGE_WORDS = Object.freeze({
   tooLow: "Not every machine records what its proxy refuses, so these numbers may be too low. The machines below say which.",
   suggest: "pi-dispatch counts: 3 runs of one automation refused at one host. Nothing opens before a person confirms it.",
   listsNotKnown: "Not known: a file that holds lists could not be read, so whether a list has a refused host by now is not known either.",
-  noSuggest: "No host was refused to 3 runs of one automation without a list having it.",
+  noSuggest: "No host that is known was refused to 3 runs of one automation without a list having it.",
   inbound: "Nothing connects to a job from outside, so there is nothing inbound to allow or block. This page changes nothing about that.",
 });
 const DRAWN = 50;
@@ -59,12 +59,16 @@ function pick(view, row, change, levels) {
 const goneWords = (view, words) => (networkOf(view)?.lists?.automations ? words : "");
 const fromHtml = (view, row) => html`<div class="wnet-from">${row.automation === null ? "a run no automation started" : row.index === null ? html`${row.automation.id ?? row.automation.flow ?? "an automation"}${goneWords(view, ", which is no longer there")}` : html`<a class="link" href="${networkHref({ list: `automation-${row.index}` }, "#p-wnet-edit")}">${automationNamed(view, { index: row.index, ...row.automation })}</a>`} ${row.project ? projectTag(row.project, view) : html`<span class="muted">no project</span>`}<small class="wnet-flag">${list(row.machines).length === 0 ? "machine not recorded" : `on ${listed(row.machines)}`}</small></div>`;
 
+/** A cell under its own heading, which is seen where the rows stack: on a phone a row's buttons are not behind a sideways scroll. */
+const under = (words, value) => html`<span class="wnet-h">${words} </span>${value}`;
+const stacks = (table) => html`<div class="wnet-rows">${table}</div>`;
+
 function rowCells(view, row) {
   const flags = [row.hidden ? NETWORK_PAGE_WORDS.hidden : null, row.since === "allowed" && row.reason !== "port" ? "a list allows it by now" : row.since === "blocked" && !String(row.reason).startsWith("blocked") ? "a list blocks it by now" : null].filter(Boolean);
   const blockList = row.reason === "blocked-everyone" ? "everyone" : row.reason === "blocked-project" && row.project ? `project-${row.project}` : null;
   const buttons = canAct(view) ? [pick(view, row, "allow", row.allowFor), pick(view, row, "block", row.blockFor)] : [];
   return [
-    html`${code(row.host)}${flags.map((words) => html`<small class="wnet-flag">${words}</small>`)}`, said(whyRefused(row)), fromHtml(view, row), String(row.count), String(row.runs), html`${ago(view, row.last)}${Number.isSafeInteger(row.first) && row.last - row.first >= 60_000 ? html`<small class="wnet-flag wnet-first">first ${ago(view, row.first)}</small>` : null}`,
+    html`${code(row.host)}${flags.map((words) => html`<small class="wnet-flag">${words}</small>`)}`, said(whyRefused(row)), fromHtml(view, row), under("Refused", String(row.count)), under("Runs", String(row.runs)), html`${under("Last", ago(view, row.last))}${Number.isSafeInteger(row.first) && row.last - row.first >= 60_000 ? html`<small class="wnet-flag wnet-first">first ${ago(view, row.first)}</small>` : null}`,
     html`<div class="wnet-acts">${buttons}${blockList === null ? null : ui.btn({ kind: ["ghost", "sm"], icon: "edit", label: "Open the blocklist", href: networkHref({ list: blockList }, "#p-wnet-edit") })}${RUN_ID_RE.test(String(row.lastRun)) ? ui.btn({ kind: ["ghost", "sm"], icon: "chev-r", label: html`Open the run<span class="sr"> ${row.lastRun}</span>`, href: hrefOf("run", { id: row.lastRun }) }) : null}</div>`,
   ];
 }
@@ -90,7 +94,8 @@ export function networkRefused(view) {
   const { requests, hosts, recorded } = net.counts;
   const low = recorded === "all" || requests === 0 ? null : note(recorded === "off" ? "No machine that runs now has an egress policy, so nothing new is refused: these are from before." : NETWORK_PAGE_WORDS.tooLow);
   const machines = operatorOf(view) ? new Set(list(net.rows).flatMap((row) => list(row.machines))).size : 0;
-  const counted = `${net.floor?.requests ? "at least " : ""}${plural(requests, "request")} to ${net.floor?.hosts ? "at least " : ""}${plural(hosts, "host")}`;
+  // Where every one was counted without its host, how many hosts there were is not known: a floor of 0 would read as none.
+  const counted = `${net.floor?.requests ? "at least " : ""}${plural(requests, "request")}${hosts === 0 ? ", to hosts that are not known" : ` to ${net.floor?.hosts ? "at least " : ""}${plural(hosts, "host")}`}`;
   const sub = requests === 0 ? null : `${counted}${machines > 0 ? `, on ${plural(machines, "machine")}` : ""}`;
   if (requests === 0) return wfCard({ title, body: note(emptyWords(recorded)) });
   if (!operatorOf(view) || !Array.isArray(net.rows)) return wfCard({ title, sub, body: html`${note(`The network proxies refused ${counted}. ${NETWORK_PAGE_WORDS.viewer}`)}${low}` });
@@ -100,7 +105,7 @@ export function networkRefused(view) {
   const left = net.rows.length - rows.length;
   const hrefBy = (value) => networkHref({ ...(value === null ? {} : { by: value }), ...(view.query?.list ? { list: view.query.list } : {}) });
   const seg = ui.seg([[null, "All"], ["project", "By project"], ["automation", "By automation"]].map(([value, label]) => ({ label, href: hrefBy(value), on: by === value })), { label: "Group by" });
-  const body = html`${rows.length === 0 ? null : tableOf(title, HEADS, by === null ? rows.map((row) => rowCells(view, row)) : grouped(view, rows, by))}${left === 0 ? null : note(html`${plural(left, "more row")} not drawn, the oldest.${most === DRAWN ? html` <a class="link" href="${networkHref({ ...(by === null ? {} : { by }), rows: "all" })}">Show ${left + DRAWN > DRAWN_MOST ? `the first ${DRAWN_MOST}` : "all"}</a>` : null}`)}${note(NETWORK_PAGE_WORDS.about)}${net.untied > 0 ? note(`${plural(net.untied, "more request")} could not be tied to one run, so ${net.untied === 1 ? "its host is" : "their hosts are"} not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand.`) : null}${net.more > 0 ? note(`${plural(net.more, "more request")} came after a day's 500 hosts, or after 100 of one run, and ${net.more === 1 ? "is" : "are"} counted without a host.`) : null}${low}`;
+  const body = html`${rows.length === 0 ? null : stacks(tableOf(title, HEADS, by === null ? rows.map((row) => rowCells(view, row)) : grouped(view, rows, by)))}${left === 0 ? null : note(html`${plural(left, "more row")} not drawn, the oldest.${most === DRAWN ? html` <a class="link" href="${networkHref({ ...(by === null ? {} : { by }), rows: "all" })}">Show ${left + DRAWN > DRAWN_MOST ? `the first ${DRAWN_MOST}` : "all"}</a>` : null}`)}${rows.length === 0 ? null : note(NETWORK_PAGE_WORDS.about)}${net.untied > 0 ? note(`${plural(net.untied, rows.length === 0 ? "request" : "more request")} could not be tied to one run, so ${net.untied === 1 ? "its host is" : "their hosts are"} not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand.`) : null}${net.more > 0 ? note(`${plural(net.more, "more request")} came after a day's 500 hosts, or after 100 of one run, and ${net.more === 1 ? "is" : "are"} counted without a host.`) : null}${low}`;
   return wfCard({ title, sub, end: seg, body });
 }
 
@@ -133,14 +138,14 @@ export function networkLists(view) {
   const rows = [
     ["Everyone", said(hostsText(lists.everyone.allow)), said(hostsText(lists.everyone.block)), "every job", openList(view, "everyone", "everyone's lists")],
     ...projects.filter(own).map((p) => [projectTag(p.id, view), said(hostsText(p.allow)), said(hostsText(p.block)), `${p.id}'s automations and tasks`, openList(view, `project-${p.id}`, p.id)]),
-    ...automations.filter(own).map((a) => [automationNamed(view, a), said(hostsText(a.allow)), "only allows", "its jobs", openList(view, `automation-${a.index}`, automationNamed(view, a))]),
+    ...automations.filter(own).map((a) => [automationNamed(view, a), said(hostsText(a.allow)), "nothing: it only allows", "its jobs", openList(view, `automation-${a.index}`, automationNamed(view, a))]),
   ];
   const others = [...projects.filter((p) => !own(p)).map((p) => [`project-${p.id}`, p.id]), ...automations.filter((a) => !own(a)).map((a) => [`automation-${a.index}`, automationNamed(view, a)])];
   const counted = [[projects.filter((p) => !own(p)).length, "project"], [automations.filter((a) => !own(a)).length, "automation"]].filter(([n]) => n > 0).map(([n, word]) => plural(n, word));
   const missing = [lists.projects === null ? "The projects file could not be read, so the projects' lists are not here." : null, lists.automations === null ? "The triggers file could not be read, so the automations' lists are not here." : null].filter(Boolean);
   return wfCard({
     title,
-    body: html`${tableOf(title, ["List", "Allows", "Blocks", "Applies to", { name: "Open it" }], rows)}${missing.map((words) => note(words))}${others.length === 0 || !canAct(view) ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}Give another its own list <span class="wf-card__sub">${counted.join(", ")}</span></summary><div class="tk__acts">${others.map(([key, name]) => ui.btn({ kind: ["ghost", "sm"], label: name, href: networkHref({ list: key }, "#p-wnet-edit") }))}</div></details>`}${note(`Everyone's is as this console's folder has it. Each machine has its own copy, and a change is asked of each.`)}`,
+    body: html`${stacks(tableOf(title, ["List", "Allows", "Blocks", "Applies to", { name: "Open it" }], rows.map(([name, allows, blocks, to, open]) => [name, under("Allows", allows), under("Blocks", blocks), under("Applies to", to), open])))}${missing.map((words) => note(words))}${others.length === 0 || !canAct(view) ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}Give another its own list <span class="wf-card__sub">${counted.join(", ")}</span></summary><div class="tk__acts">${others.map(([key, name]) => ui.btn({ kind: ["ghost", "sm"], label: name, href: networkHref({ list: key }, "#p-wnet-edit") }))}</div></details>`}${note(`Everyone's is as this console's folder has it. Each machine has its own copy, and a change is asked of each.`)}`,
   });
 }
 

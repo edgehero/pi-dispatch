@@ -87,6 +87,9 @@ export const NETWORK_DRAW = Object.freeze({
   "network-readonly.operator": () => drawNetwork("", { readOnly: true }),
   "network-by-project.operator": () => drawNetwork("by=project&list=project-billing"),
   "network-by-automation.operator": () => drawNetwork("by=automation&list=project-web"),
+  // Every one counted, and none tied to a run: no host is known, which is not that there was none.
+  "network-untied.operator": () => drawNetwork("", { refused: got([], { untied: 3 }) }),
+  "network-untied.viewer": () => drawNetwork("", { refused: got([], { untied: 3 }), role: "viewer" }),
   "network-nothing.operator": () => drawNetwork("", { refused: nothing }),
   "network-nothing.viewer": () => drawNetwork("", { refused: nothing, role: "viewer" }),
   // Nothing is recorded, and what that says depends on what the machines say of their proxies.

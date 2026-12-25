@@ -1,7 +1,7 @@
 {
   "card": "WorkNetwork",
   "pr": 1361,
-  "words": "1e923f955ee9d256dc3cfa8494bfcd3633cdabe70cffe4c1664d25e68cbcdc2e",
+  "words": "5b0af22a5e4852952f454820ea8335bd289b92ae47278a2b36b8a73bed0f069e",
   "elements": [
     {"el":"p-wnet-refused","kind":"panel","status":"new","source":"admin/src/console/panels/network.mjs#networkRefused","golden":["panels/network-refused.operator","panels/network-refused.viewer"],"shows":"Refused in the last 7 days"},
     {"el":"p-wnet-suggest","kind":"panel","status":"new","source":"admin/src/console/panels/network.mjs#networkSuggest","golden":["panels/network-refused.operator","panels/network-refused.viewer"],"shows":"Worth a look"},
@@ -17,7 +17,7 @@
     {"el":"Allow asks for whom: the automation, its project or everyone; Block for a project or everyone; each opens a preview first","kind":"readme","status":"new","panel":"p-wnet-refused","source":"admin/src/console/egress-actions.mjs#EGRESS_WRITE_RULES","golden":["panels/network-refused.operator"],"shows":["data-action=\"egress-allow\"","data-action=\"egress-block\"","its jobs only","every job of every project"]},
     {"el":"What was counted without a name says so and why","kind":"readme","status":"new","panel":"p-wnet-refused","source":"admin/src/console/panels/network.mjs#networkRefused","golden":["panels/network-refused.operator"],"shows":["at least 10 hosts","could not be tied to one run"]},
     {"el":"Worth a look: a host no list has that three runs of one automation were refused at","kind":"readme","status":"new","panel":"p-wnet-suggest","source":"admin/src/console/panels/network.mjs#networkSuggest","golden":["panels/network-refused.operator"],"shows":["No list has it, and 6 runs of it were refused there.","Nothing opens before a person confirms it."]},
-    {"el":"The lists: everyone's, each project's and each automation's allows; everyone's and each project's blocks","kind":"readme","status":"new","panel":"p-wnet-lists","source":"admin/src/egress-view.mjs#listsOf","golden":["panels/network-refused.operator"],"shows":["Everyone","only allows","Give another its own list"]},
+    {"el":"The lists: everyone's, each project's and each automation's allows; everyone's and each project's blocks","kind":"readme","status":"new","panel":"p-wnet-lists","source":"admin/src/egress-view.mjs#listsOf","golden":["panels/network-refused.operator"],"shows":["Everyone","nothing: it only allows","Give another its own list"]},
     {"el":"A list open: take a host off, add one or more, and the preview","kind":"readme","status":"new","panel":"p-wnet-edit","source":"admin/src/console/panels/network-parts.mjs#listEditor","golden":["panels/network-refused.operator","panels/network-by-project.operator","panels/network-by-automation.operator"],"shows":["Take off","32 at most"]},
     {"el":"What a job reaches: the three lists, less a blocklist that applies, and what it is granted","kind":"readme","status":"new","panel":"p-wnet-reach","source":"admin/src/console/panels/network.mjs#networkReach","golden":["panels/network-refused.operator"],"shows":["but nothing on a blocklist","A block wins over every allow."]},
     {"el":"From outside: nothing connects to a job","kind":"readme","status":"new","panel":"p-wnet-inbound","source":"admin/src/console/panels/network.mjs#networkInbound","golden":["panels/network-refused.operator"],"shows":["Nothing connects to a job from outside"]},
@@ -31,6 +31,7 @@
     {"el":"A file with lists not read","kind":"state","status":"new","panel":"p-wnet-lists","source":"admin/src/console/panels/network.mjs#networkLists","golden":["panels/network-lists-unread.operator"],"shows":["not read","The triggers file could not be read"]},
     {"el":"A list that is gone","kind":"state","status":"new","panel":"p-wnet-edit","source":"admin/src/console/panels/network.mjs#networkEdit","golden":["panels/network-list-gone.operator"],"shows":["This list is not there any more"]},
     {"el":"On a list by now","kind":"state","status":"new","panel":"p-wnet-refused","source":"admin/src/egress-view.mjs#refusedFor","golden":["panels/network-refused.operator"],"shows":["a list allows it by now"]},
+    {"el":"Counted, and none tied to a run","kind":"state","status":"new","panel":"p-wnet-refused","source":"admin/src/console/panels/network.mjs#networkRefused","golden":["panels/network-untied.operator","panels/network-untied.viewer"],"shows":["3 requests, to hosts that are not known"]},
     {"el":"Many hosts","kind":"state","status":"new","panel":"p-wnet-refused","source":"admin/src/console/panels/network.mjs#networkRefused","golden":["panels/network-many.operator"],"shows":["70 more rows","Show all"]},
     {"el":"Long names","kind":"state","status":"new","panel":"p-wnet-refused","source":"admin/src/console/panels/network.mjs#networkRefused","golden":["panels/network-long-names.operator"],"shows":["a list blocks it by now"]},
     {"el":"As a viewer","kind":"state","status":"new","panel":"p-wnet-refused","source":"admin/src/console/panels/network.mjs#NETWORK_PAGE_WORDS","golden":["panels/network-refused.viewer"],"shows":["78 requests to at least 10 hosts","is an operator&#39;s to read"]},
