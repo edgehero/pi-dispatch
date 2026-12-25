@@ -75,7 +75,7 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
    `run.requires`, `run.egress`, `run.memory` and `run.cpus`. And plan to pause once, since each egress proxy is recreated
-   ([what to do first](#next-release-a-run-asks-all-its-questions-in-one-set)).
+   ([what to do first](#next-release-fleet-spend-and-network-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
 19. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
@@ -427,19 +427,81 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Next release: a run asks all its questions in one set
+## Next release: Fleet, Spend and Network in the one layout, hosts per automation, and a run's questions in one set
 
-**What to do, in this order.** Each line has its own part below.
+This part is one story: what to do and in which order, what each step gives, what changes by itself, and how to go back. Each new
+thing has a part of its own under it.
 
-1. **Before you start**: look at each machine's free disk, since a nearly full one takes no new job from this release on, and run
-   `pi-dispatch triggers check`.
-2. **Pause everything**, then move [the order](#the-order): the job image, every worker, the receivers and pollers, every console. A
-   machine that was switched off is upgraded before its worker starts.
-3. **On each machine run `pi-dispatch up`** and take the new rules of the egress proxy (#1416).
-4. **Resume, and run `pi-dispatch doctor`** on each machine.
-5. **Only then use what is new in the files**: machine labels, a trigger's own job size and hosts of its own. An earlier release refuses
-   a triggers file with version 24 and a `projects.json` with version 5, and holds a job with data version 28.
-6. **Install the opener again** on a computer from which you open a sandbox with a port.
+### What to do, in this order
+
+**First look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
+19 in [Before you start](#before-you-start), of which one stops the worker and the receiver from starting. And whether you keep hosts out of
+everyone's list by a rule of your own, since [the lists](egress.md#allow-and-block-a-host) can do that now. Then back up.
+
+| | Step | What it gives | Until it is done |
+|---|---|---|---|
+| 1 | **Pause everything**, and wait until no job runs | Nothing is cut off: step 5 cuts what running jobs have open | |
+| 2 | **The job image**, on every machine | Questions in one set, a sandbox that waits, pi asking for a host, what a run has spent so far | Runs ask one question at a time, and a job that names an MCP server with a sign-in is refused |
+| 3 | **Every worker**. A machine that was switched off: before its worker starts | Disks kept free, what runs delivered, jobs placed by venue and label, what the proxies refused | A machine of an earlier release does none of it, and while there is one a venue chooses no machine |
+| 4 | **The receivers and pollers** | They read the new fields of the triggers file | They refuse a file that uses one, and keep the rules they had |
+| 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and Network says **Not recorded yet** |
+| 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network and Outcomes | An earlier console shows the earlier pages, and a set of questions as one question in words |
+| 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress` | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
+
+Then, on a computer from which you open a sandbox with a port, install the opener again.
+
+**With one machine** the steps are the same and all on that machine. In its deployment folder:
+
+```bash
+pi-dispatch pause
+pi-dispatch status                    # again, until it shows no active job
+docker pull ghcr.io/edgehero/pi-job:<version>   # then set PI_JOB_IMAGE=ghcr.io/edgehero/pi-job:<version> in .env
+umask 022
+npm install --save-exact @edgehero/pi-dispatch@<version> @edgehero/pi-dispatch-receiver@<version> @edgehero/pi-dispatch-admin@<version>
+pi-dispatch triggers check            # the new release's own check: correct what it names before you restart
+pi-dispatch service restart
+pi-dispatch service restart --receiver
+pi-dispatch up                        # yes to the new rules and to replacing the proxy; it ends with doctor
+pi-dispatch service restart --console
+pi-dispatch resume
+```
+
+On rootless Podman the pull is `podman pull`, and `pi-dispatch service install --force` comes before the first restart: it writes the units
+and replaces the proxy without asking, so there `pi-dispatch doctor` takes the place of `up`. Leave out the receiver's line where you have none.
+What needs more machines (labels that choose one, Add a machine, the fleet upgrade) is there and waits until you have a second. The page
+Fleet > Upgrade cannot do this upgrade: it comes with it.
+
+### What changes by itself
+
+You set nothing for these, and each can be switched off or needs no switch:
+
+- **A machine cleans up its own disk** and takes no new job when it is nearly full ([below](#a-machine-keeps-its-own-disk-free)). `PI_DISK_LOW_PERCENT=0` and
+  `PI_DISK_CRITICAL_PERCENT=0` switch it off.
+- **Each GitHub and Forgejo run is followed** to its pull request, its checks and its merge, by reading alone. `PI_OUTCOMES=0` switches it off.
+- **Runs ask everything at once** where they may ask at all.
+- **A trigger with `run.backend` goes to a machine that has that venue.**
+- **Spend opens on 7 days**, not 30.
+
+### How to go back to 5.8.1
+
+Do the first two while this release still runs.
+
+1. **Finish what an earlier release cannot go on with**: an open fleet upgrade, rename or retirement; a council that decides (**Back to shadow**);
+   proposed changes to a protected file; the open To dos a review left. Let jobs that carry labels end, or cancel them.
+2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
+   `whilePaused`, the gate `protected-change` and a `maxTries` above 3; from `projects.json` each `egress` and each council that decides; from
+   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24 and a `projects.json` that still says 5 ([the
+   versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
+3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
+4. **Install 5.8.1's packages and image**, and start the workers, the receivers and the consoles.
+5. **Leave the network proxy as it is.** The earlier worker runs beside it, and it goes on refusing what `egress-blocklist.conf` names. Nothing reads what it
+   refused any more.
+
+What was written meanwhile and an earlier release does not know, it leaves alone, and it goes by itself. The rows of [Next release](#next-release) say
+it for each. For a file you cannot bring back by hand, the backup from before the upgrade is the way.
+
+### A set of questions
 
 An agent can ask up to five questions in one call, each with its own choices, and a person answers them together before one
 next run starts ([a set of questions](questions.md#a-set-of-questions), #1566). Every trigger that lets its agent ask gets it
@@ -452,7 +514,9 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
 
-**A trigger can choose its machine** ([which machine runs it](triggers.md#which-machine-runs-it), #1321), by labels you give your
+### A trigger can choose its machine
+
+**`run.requires` names labels, and `run.backend` a venue** ([which machine runs it](triggers.md#which-machine-runs-it), #1321), by labels you give your
 machines and by the venue it names. On more than one machine:
 
 - **Order: every worker before the receiver and the console.** A trigger that names a venue is sent to a machine that runs it
@@ -470,7 +534,9 @@ machines and by the venue it names. On more than one machine:
   or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
   `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
 
-**A trigger can have its own job size** ([its own job size](triggers.md#its-own-job-size), #1610): `run.memory` and `run.cpus`, which win
+### A trigger can have its own job size
+
+**Two fields** ([its own job size](triggers.md#its-own-job-size), #1610): `run.memory` and `run.cpus`, which win
 over its project's. Nothing changes until you write one.
 
 - **Upgrade every worker and every console together, and the receiver, before you write the first.** An earlier one refuses the whole
@@ -483,7 +549,9 @@ over its project's. Nothing changes until you write one.
 - **Doctor's lines**: a project whose triggers run several flows can get a line for one of them, where that flow's own runs suggest
   another size. On a fleet, a worker with projects and no triggers file is told that it applies no trigger's size.
 
-**A machine keeps its own disk free** ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422). This is on after the upgrade.
+### A machine keeps its own disk free
+
+This is on after the upgrade ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422).
 
 - **Check each machine's disk first.** Below 5% or 10 GB free, whichever is less, a worker starts no new job, and below 15% or 30 GB it
   cleans up. Set `PI_DISK_CRITICAL_PERCENT=0` or `PI_DISK_LOW_PERCENT=0` in `.env` to switch either off.
@@ -517,12 +585,14 @@ it reached before.
   together 51 to 63 of 100 were refused with allowed hosts among them. It takes 1,024 now.
 - **The order is the usual one. Write the first `run.egress` or project list when everything that reads those files runs this release**:
   an earlier receiver or poller keeps the rules it had, and an earlier worker or console refuses the file.
-- **pi can ask for a host** ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)). **The job image changes for it.** Upgrade the
-  console and every worker first and the image last. An older image does not offer it, and a worker of an earlier release never tells the image to.
-  Where such a question is open already, an earlier console or worker takes it as any other: it shows no hosts, and an answer there opens none.
+- **pi can ask for a host** ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)). It needs the job image, the worker
+  and the console of this release: an older image does not offer it, and a worker of an earlier release never tells the image to.
+  A console or worker of an earlier release takes such a question as any other: it shows no hosts, and an answer there opens none.
 - **The page is Fleet's Network** (`/fleet/network`). It shows what each proxy refused from the moment that proxy was replaced.
 
-**A sandbox can wait for the answer** (#1567). It is off until a person sets `run.pauseHours` on an automation
+### A sandbox can wait for the answer
+
+This (#1567) is off until a person sets `run.pauseHours` on an automation
 ([a sandbox that waits](questions.md#a-sandbox-that-waits)). Before you do:
 
 - **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
@@ -541,8 +611,10 @@ it reached before.
 
 What it stores is [below](#next-release).
 
-**Fleet has four views** ([console.md](console.md#machines), #1361): Machines (`/fleet`), Jobs (`/fleet/jobs`), Venues
-(`/fleet/venues`) and Locks (`/fleet/locks`). There is nothing to do.
+### Fleet has five views
+
+Machines (`/fleet`), Jobs (`/fleet/jobs`), Venues (`/fleet/venues`), Locks (`/fleet/locks`) and Network (`/fleet/network`)
+([console.md](console.md#machines), #1361). There is nothing to do.
 
 - **What was on one page is on two.** Running, queues, held, delayed and failed jobs, the schedules and the pause itself are on
   Jobs; the machines, with doctor's first problem of each, stay on `/fleet`. The rest of a machine's checks are on its own page.
@@ -552,12 +624,16 @@ What it stores is [below](#next-release).
   `held-change`.
 - **A viewer reads less of a machine's trouble on Fleet**: that a check failed, not its text. The machine's page is as it was.
 
-**What a run delivered is followed** ([outcomes](outcomes.md), #1308). Without a setting, a worker of this release looks after each of its
+### What a run delivered is followed
+
+**On after the upgrade** ([outcomes](outcomes.md), #1308). Without a setting, a worker of this release looks after each of its
 GitHub and Forgejo runs for up to two weeks: was its pull request merged, did its checks pass, did it hold. It only reads, at most
 24 requests a run. `PI_OUTCOMES=0` turns it off for a worker. The numbers start at the upgrade, on Runs > Outcomes, Home, Spend, an
 automation's page and a run's page.
 
-**Spend and Models are laid out anew** ([Spend](insights.md), [Models](console.md#models), #1361). There is nothing to do, and links keep working.
+### Spend and Models are laid out anew
+
+**Both have a new page and more on it** ([Spend](insights.md), [Models](console.md#models), #1361). There is nothing to do, and links keep working.
 
 - **The pages open on 7 days**, where Spend and Breakdown opened on 30. A link that names its range keeps it.
 - **Models says what each model delivered** on the same work, and advises a change when the numbers are clear (#1313). Nothing changes
@@ -1098,7 +1174,7 @@ release for them, and a rollback is the console's package alone. Page by page:
   already keep. Rolling the console back takes the page away, and Last update opens the run again.
 - **Projects > Timeline** ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it
   had: every project's roadmap drawn by the server in the marks a project's own timeline has, each central list's band under
-  them and Done (14 days) at the foot, then the path to a goal (a tile until #1308), what needs you with what each item holds up
+  them and Done (14 days) at the foot, then the path to a goal (a tile until #1363), what needs you with what each item holds up
   and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline
   library on a roadmap page; the run timeline still does. It takes `?project=`, `?only=stuck` and `?range=2w`, and the old
   address with no query opens as before; an anchor to its old card (`#p-projects-timeline`) lands on the chart. An operator's
