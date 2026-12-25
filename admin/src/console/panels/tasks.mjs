@@ -131,10 +131,13 @@ export function itemParts(item) {
   return m === null ? null : { kind: m[1], repo: m[2], sep: m[3], number: Number(m[4]) };
 }
 
-/** Where a card's task opens: beside the board, whose panel is named so that a phone goes to it, or on the task's own page. */
+/**
+ * Where a card's task opens: beside the board, whose panel is named so that a phone goes to it, or on the task's own page. Null in a
+ * console without a Tasks page, whose Needs you draws the reference as text.
+ */
 const openHref = (view, item) => {
   const at = tasksHref(view, { open: item });
-  return at.startsWith(`${hrefOf("tasks")}/`) ? at : `${at}#${TASK_OPEN_ANCHOR}`;
+  return at === null || at.startsWith(`${hrefOf("tasks")}/`) ? at : `${at}#${TASK_OPEN_ANCHOR}`;
 };
 /** Issue #1470: the same task with its To do's form open at what a person pressed (`TODO_DO`). */
 const todoHref = (view, item, question, what) => todoPlace((over) => tasksHref(view, { open: item, do: null, ...over }), question.id, what);
