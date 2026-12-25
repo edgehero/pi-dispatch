@@ -58,6 +58,15 @@ const judge = async (trigger, { event = EVENT, reads = READS, index = 0, place, 
 const rowOf = (view, key) => view.rows.find((r) => r.key === key);
 const spoken = (view, key) => [rowOf(view, key)?.says, rowOf(view, key)?.state];
 
+test("issue #1610: room on a machine is judged at the automation's own size, and what it leaves out is its project's", async () => {
+  const sized = (run) => ({ ...LABEL, run: { ...LABEL.run, ...run } });
+  const small = await judge(sized({ memory: "2g" }), { version: 24 });
+  assert.equal(spoken(small, "machines")[0], "mini1 has room for 2 GiB and 2 CPUs");
+  const big = await judge(sized({ memory: "14g" }), { version: 24 });
+  assert.match(spoken(big, "machines")[0], /none has room now/, "4 of its 16 GiB are taken");
+  assert.match(spoken(await judge(sized({ memory: "20g" }), { version: 24 }), "machines")[0], /20 GiB and 2 CPUs fits on no machine here/);
+});
+
 test("with nothing in the way every row is drawn, in the cards' groups, and nothing stops a job", async () => {
   const view = await judge(LABEL);
   assert.equal(view.first, null, JSON.stringify(view.rows.filter((r) => r.state !== "clear"), null, 1));

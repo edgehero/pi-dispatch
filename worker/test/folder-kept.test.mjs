@@ -8,7 +8,7 @@ import { changeDigest } from "../src/folder-change.mjs";
 import { headOf } from "../src/folder-git.mjs";
 import { keepFiles, keepFrom, keptDirOf, keptOfText, notCommitted, readKept, sweepKept } from "../src/folder-kept.mjs";
 import { FOLDER_KEPT_MS } from "../src/folder-tasks.mjs";
-import { came, folderSite, git, put } from "./helpers/folder-site.mjs";
+import { came, folderSite, git, put, MASK } from "./helpers/folder-site.mjs";
 
 // Issue #1358, a task with no forge (REQ-FOLDER-TASK): Apply never makes work disappear that was not committed. What git has no copy of is
 // kept first, with its mode and its time, or nothing is written; and a person has it put back, whole, where the folder is still as Apply
@@ -35,8 +35,8 @@ async function site({ mine = () => {}, edit, files = FILES, uncommitted = true }
 	w.look = () => lookAtChange({ root: w.store, item: ITEM, folder: w.folder });
 	// As its machine does it: what it came to is written down in the task's record, and then its journal goes.
 	const told = async (got) => { await clearJournal({ root: w.store, item: ITEM }); return came(got); };
-	w.apply = async (over = {}) => told(await applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: (await w.look()).digest, now: T0, ...over }));
-	w.back = async (id, over = {}) => told(await putKeptBack({ root: w.store, item: ITEM, id, folder: w.folder, expected: (await lookAtKept({ root: w.store, item: ITEM, id, folder: w.folder })).digest, ...over }));
+	w.apply = async (over = {}) => told(await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: (await w.look()).digest, now: T0, ...over }));
+	w.back = async (id, over = {}) => told(await putKeptBack({ umask: MASK, root: w.store, item: ITEM, id, folder: w.folder, expected: (await lookAtKept({ root: w.store, item: ITEM, id, folder: w.folder })).digest, ...over }));
 	w.sets = () => (existsSync(join(w.store, ".kept/ops-15")) ? readdirSync(join(w.store, ".kept/ops-15")) : []);
 	return w;
 }
@@ -251,7 +251,7 @@ test("no copy, no Apply: more than may be kept, a disk with no room at any point
 	assert.ok(begun >= 15, String(begun));
 	for (let at = 1; at <= begun; at += 1) {
 		const sets = new Set(w.sets());
-		const raw = await applyChange({ root: w.store, item: ITEM, folder: w.folder, expected: (await w.look()).digest, now: T0, fs: failing(at) });
+		const raw = await applyChange({ umask: MASK, root: w.store, item: ITEM, folder: w.folder, expected: (await w.look()).digest, now: T0, fs: failing(at) });
 		await clearJournal({ root: w.store, item: ITEM });
 		const got = came(raw);
 		for (const id of w.sets()) if (!sets.has(id)) assert.equal(raw.id, id, `write ${at} says which copies it made`);

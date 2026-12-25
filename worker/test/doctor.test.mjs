@@ -10767,6 +10767,8 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		// The shallow call scanner attributes deploymentSettingsOf(env, ...) to its new outer helper too.
 		// cooldownModelRefs receives parsed deployment facts, never env; this is deliberately not a service-key relation.
 		cooldownModelRefs: async () => (await import("../src/model-observation.mjs")).cooldownModelRefs([], {}),
+		// #1610: a sized trigger with no project, so both PI_JOB_* defaults are read.
+		triggerSizeFacts: async (e) => (await import("../src/trigger-size-doctor.mjs")).triggerSizeFacts({ entries: [{ on: { type: "label" }, run: { kind: "github", memory: "1g" } }], env: e }),
 		// #717: exercise every branch of proposal config so the computed provider-key reads and the
 		// overlay/endpoint path reads are covered even when the feature is normally dormant.
 		doctorModelProposalChecks: async (e) => {
@@ -14277,6 +14279,28 @@ test("doctor: a fleet worker with projects and no triggers file warns that it ap
 	assert.ok(hit && hit.warn === true, JSON.stringify(checks.filter((c) => !c.ok || c.warn).map((c) => c.label)));
 	const single = await collectChecks({ ...env, PI_WORKER_NAME: "" }, secretsSeams());
 	assert.ok(!single.some((c) => /applies no project secret bundle/.test(c.label)), "a single host is not warned");
+});
+
+test("doctor: a trigger's own job size is listed and judged beside the host budget, its flow has a suggestion, and a fleet worker with no triggers file says it applies none (#1610)", async () => {
+	const dir = tempDir("pi-doctor-trigger-size-");
+	const file = (name, doc) => (writeFileSync(join(dir, name), JSON.stringify(doc)), join(dir, name));
+	const env = {
+		PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_WORKER_NAME: "mini2", PI_HOST_MEMORY_BUDGET: "16g",
+		PI_PROJECTS_FILE: file("projects.json", { version: 1, projects: [{ id: "shop", members: ["github:acme/shop"] }] }),
+		PI_TRIGGERS_FILE: file("triggers.json", { version: 24, triggers: [{ on: { type: "label", any: ["pi:build"] }, run: { kind: "github", flow: "build", memory: "20g" } }, { name: "Review", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "review", memory: "6g" } }] }),
+	};
+	const nowMs = Date.UTC(2026, 11, 24, 12);
+	const killed = { jobId: "j1", project: "shop", flow: "review", reason: "oom-killed", startedAt: new Date(nowMs - 120_000).toISOString(), endedAt: new Date(nowMs - 60_000).toISOString(), resources: { memPeak: 6 * 1024 ** 3 }, size: { memMiB: 6144, cpuCenti: 200, source: "trigger" } };
+	const checks = await collectChecks(env, { ...secretsSeams(), wallClock: () => nowMs, readRunRecords: () => [killed] });
+	const find = (re) => checks.filter((c) => re.test(c.label));
+	assert.equal(find(/^label trigger #1 sets its own job size: memory 20g/).length, 1, JSON.stringify(checks.map((c) => c.label).filter((l) => /size/.test(l))));
+	assert.equal(find(/^label trigger #1: its job size \(20g, 2 CPUs\) is larger than this host's budget/)[0]?.warn, true);
+	assert.equal(find(/^"Review" \(trigger #2\) sets its own job size: memory 6g/).length, 1);
+	const flow = find(/^project shop, flow review: size 6g, 2 CPUs; .*suggest memory 9g/);
+	assert.match(flow[0]?.fix ?? "", /dispatch_trigger_edit \{"index":1,"memory":"9g"\}/);
+	assert.equal(find(/applies no trigger's own job size/).length, 0);
+	const none = await collectChecks({ ...env, PI_TRIGGERS_FILE: join(dir, "absent.json") }, secretsSeams());
+	assert.equal(none.find((c) => /applies no trigger's own job size/.test(c.label))?.warn, true);
 });
 
 // Issue #712 (`INT-DOCTOR-RESULTS-KEY`): a doctor run publishes what it judged, through the real collection, to the

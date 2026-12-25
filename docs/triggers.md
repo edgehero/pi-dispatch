@@ -103,7 +103,7 @@ A trigger's page has three editors, and no key has two:
   `excludeTools`, `excludeExtensions` and `excludeExtensionTools`, with one preview that says each change in words and one Confirm. Only a person can use this form, and no `dispatch_*` tool
   reaches it. Of those fields, `dispatch_trigger_edit` can still set the first three, and no `dispatch_*` tool can set the other ten
   ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)).
-- **Edit** changes the venue (`backend`), `maxTurns`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
+- **Edit** changes the venue (`backend`), `maxTurns`, `memory`, `cpus`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
   statusComment or recover.
 - **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
@@ -118,7 +118,7 @@ A trigger's page has three editors, and no key has two:
   card. A secret reference is written there and never shown back, so changing `secrets` or `secretFiles` has no Undo.
   `run.kind` stays as it is: a trigger of another kind is a new trigger, so add that one and delete this one.
 
-`dispatch_trigger_edit` takes flow, venue, provider, model, `maxTurns` and those four flags, behind a confirm, except that a headless
+`dispatch_trigger_edit` takes flow, venue, provider, model, `maxTurns`, `memory`, `cpus` and those four flags, behind a confirm, except that a headless
 call with the process's write grant can turn an existing flag off unattended. Omitted fields
 keep their existing values; unrelated hand-written bounds are preserved. Everything else in a trigger, such as `image`, `secrets`
 and `skillsDir`, a person changes under Set by a person here, or in the file; no tool reaches those.
@@ -693,7 +693,8 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.proposeViews`, `run.egress`,
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
+([its own job size](#its-own-job-size)), `run.proposeViews`, `run.egress`,
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
@@ -756,7 +757,8 @@ version ([upgrading](upgrading.md)).
 Most of these change what code runs or what it costs, so each is a deliberate edit to the file that neither the panel nor any
 `dispatch_*` tool can set. `packages`, `excludeTools`, `excludeExtensions`, `excludeExtensionTools` and `mcp` can also be changed by a person on the
 [trigger's page](console.md#what-a-triggers-jobs-get), which no tool reaches. `progress`, `statusComment`, `steer` and `recover` change
-how a run is followed or picked up, and that page's Edit form and `dispatch_trigger_edit` take them too.
+how a run is followed or picked up, and that page's Edit form and `dispatch_trigger_edit` take them too. So do `memory` and `cpus`,
+how much room each job gets.
 
 - `"command"` replaces `flow`. You can use exactly one of the two on any trigger type. The job runs a
   registered pi extension command headlessly, with no interactive session. The whole prompt is `/command
@@ -836,6 +838,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
 
 - `"requires": ["gpu"]` runs the trigger's jobs only on a machine that holds every label it names, one to four
   ([which machine runs it](#which-machine-runs-it)).
+
+- `"memory": "10g"` and `"cpus": 4` give the trigger's jobs a size of their own instead of their project's. One may be
+  set without the other ([its own job size](#its-own-job-size)).
 
 - `"thinkingLevel": "xhigh"` sets how hard the trigger's jobs think: one of `off`, `minimal`, `low`, `medium`, `high`,
   `xhigh` and `max`. Without it a job runs at pi's default, `medium`. Each model a job runs on takes the nearest level
@@ -1196,6 +1201,10 @@ command's own judge, against the deployment's settings, and writes nothing.
   folders, which it logs and starts anyway. The check writes nothing and tells no service anything: a running one
   reloads the file itself once you move it in. `pi-dispatch triggers` with no `check` prints its usage and exits 1, so
   a script that forgot the word moves nothing.
+- A trigger with [its own job size](#its-own-job-size) gets a `size` line, and a `warning:` line where the size can never fit the
+  budget the deployment sets as a value (`PI_HOST_MEMORY_BUDGET`, `PI_HOST_CPU_BUDGET`) or a project's `hostShare` of it.
+  Neither changes the exit code. A budget left at `auto` depends on the machine, so doctor judges that one. For this it also reads
+  the projects, the scoped limits, `PI_JOB_MEMORY` and `PI_JOB_CPUS`.
 - After the notes come the rules that [can never take effect](#rules-that-never-take-effect), one line each. They refuse
   nothing and change no exit code: the file loads, and only you know whether the rule was meant. For these it also reads the
   pause windows, the scoped limits, the projects, the model endpoints and the settings this deployment names. Where your shell
@@ -1422,6 +1431,51 @@ sent to a second machine, which could run and pay for it twice. When a machine i
 - A roadmap drive's start waits, and the next item in Now goes ahead of it. Take the item out of Now and put it back, and it is
   placed anew.
 - A review that waits on it ends without a verdict after six hours. The next run of the task asks for another.
+
+## Its own job size
+
+A project's jobs all get one [size](sizing.md): its row's `memory` and `cpus`. Where one of its flows needs much more or
+much less than the others, give that flow's trigger its own:
+
+```json
+{ "version": 24, "triggers": [
+  { "on": { "type": "label", "any": ["pi:build"] },
+    "run": { "kind": "github", "flow": "build", "memory": "10g", "cpus": 4 } },
+  { "on": { "type": "comment", "phrase": "@pi review" },
+    "run": { "kind": "github", "flow": "review", "memory": "2g" } } ] }
+```
+
+- **The spelling is the scoped-limits file's**: `memory` is `"512m"` up to `"1024g"`, `cpus` a number from `0.25` with at
+  most two decimals ([job sizes](scoped-limits.md#job-sizes-version-3)).
+- **Each of the two is looked up by itself**: the trigger's, else its project's row, else `PI_JOB_MEMORY` or `PI_JOB_CPUS`,
+  else `4g` and `2`. The review above runs at `2g` with its project's CPUs.
+- **The worker reads it from its own triggers file when it picks a job up.** An edit reaches the jobs already in line, and a
+  retry. A running job keeps its size. No job carries a size, so nothing outside this file can set one. On a fleet where each
+  machine has its own file, each machine's file decides for the jobs it runs.
+- **Where that file cannot be read just then**, the worker uses the last copy that loaded. Where none ever loaded, or the
+  trigger was changed or removed after the job was queued, the job gets its project's size and the worker's log says
+  `trigger_size_skipped` with the reason.
+- **It is allowed on every trigger that starts a job in a container**: the forge triggers, a cron trigger and a local command.
+  A watch rule refuses it. A job a watch rule starts, a job [chained after a run](#multi-stage-workflows-and-third-party-pi-extensions)
+  and a fork get their project's size, as they take no named lock either.
+- **An `/approve`, and an answer to a question asked in fresh mode, go on at the size of the run that asked**, not at that of the
+  comment trigger they arrive through. Where the approval request cannot be read just then, the job gets its project's size, and the
+  log says so. Two cases do take the comment trigger's size: a reply that resumes a parked session, and what follows when a run that
+  an approval started asks again. Give a comment trigger that brings such replies to a heavy flow a size that flow can run in.
+- **A project's `hostShare` still holds.** A size above it, or above the machine's whole budget, never starts: the job is refused
+  before anything is spent ([reasons](reasons.md#job-size-exceeds-share)), or waits for a bigger machine on the shared queue.
+- **Too small a size ends a run** `oom-killed`, and it is not tried again. What the run spent is spent.
+- **More small jobs need more places.** `PI_CONCURRENCY` stops a machine that still has memory free: two jobs of 10 GiB and two
+  of 6 GiB fit a budget of 32 GiB only when it is 4 or more.
+- **Set it on the automation's page** too: Edit, Limits, Room on its machine. An empty box takes the project's. `dispatch_trigger_add` and
+  `dispatch_trigger_edit` set it as well, behind the operator's confirm, which says a larger size as more room taken.
+- It needs `"version": 24`. Upgrade the worker, the receiver and the console on every machine before you write the first one: an
+  earlier release refuses the whole file.
+
+**Check that it took.** `pi-dispatch triggers check` prints a `size` line per trigger that sets one, and warns where it can never
+fit a budget you set as a value. `pi-dispatch doctor` prints what each trigger's jobs get, per project, and warns where a size can
+never fit this machine, a live one, or a project's share. Each run's record says the size it had, with `trigger` as its source where the
+trigger set either of the two. Doctor also [suggests a size per flow](sizing.md#a-size-per-flow).
 
 ## Thinking level
 
@@ -1670,7 +1724,7 @@ in](#check-a-file-before-you-swap-it-in)).
 `dispatch_trigger_add` takes only the fields its trigger type uses. A field the type does not take is refused before
 the operator is asked to confirm, by its name and with the list the type does take, for example: "dispatch_trigger_add
 does not take repository for a pull_request trigger; it takes kind, action, reviewState, labels, any, number, once,
-flow, forge, backend, model, provider, maxTurns, progress, statusComment, recover, steer. Nothing was changed". A
+flow, forge, backend, model, provider, maxTurns, memory, cpus, progress, statusComment, recover, steer. Nothing was changed". A
 field whose name is not a plain word is called "a field it was sent", and the value is never repeated. Before this
 release such a field was dropped without a word (`repository` on a pull request or issue trigger, for one), and the
 operator approved an entry without it. The console's trigger form refuses the same way, in the same words, naming

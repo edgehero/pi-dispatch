@@ -131,8 +131,10 @@ import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacit
 import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
 import { capacityText, deploymentFacts, onlyHost } from "@edgehero/pi-dispatch/capacity-cli";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
+import { triggerSizeShown } from "./trigger-size-shown.mjs";
+import { projectFlows, sizedTriggers } from "@edgehero/pi-dispatch/trigger-projects";
 import { projectBudgetRow, publishedBudget } from "@edgehero/pi-dispatch/host-budget";
-import { peakSeries, refusalWords, sizeRefusal, suggestSize, suggestionCall, suggestionEvidence } from "@edgehero/pi-dispatch/size-suggest";
+import { flowCallWords, peakSeries, refusalWords, sizeRefusal, suggestSize, suggestionCall, suggestionEvidence } from "@edgehero/pi-dispatch/size-suggest";
 import { readSizingRecords } from "@edgehero/pi-dispatch/size-records";
 import { QUEUE, makeQueue, enqueueLocalJobReporting, swallowedRunSentence, fleetQueueNames, hostQueueName, discoverHostQueuesReporting, unionQueueNames, consoleQueueConnection, closeWithin } from "@edgehero/pi-dispatch/queue";
 import { RUNS_INDEX, RUNS_INDEX_MAX, UNREAD_RECORD, hostsIn, mergeRuns, readMirroredPage, readMirroredRecord, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
@@ -2428,12 +2430,14 @@ const ALLOCATION_READS = Object.freeze(["get", "exists", "lrange"]);
 export function writeTracking(redis) {
   let wrote = false;
   let writes = 0;
+  let unmade = 0;
   let lost = null;
   // Each error a command of this client rejected with, and whether that command was a write.
   const rejected = new WeakMap();
   const noted = (err, write) => {
     if (err !== null && typeof err === "object") {
       if (!rejected.has(err)) rejected.set(err, write);
+      if (write && err.valkeyMayStillRun !== true) unmade += 1;
       if (lost === null && err.valkeyMayStillRun === true) lost = err;
     }
     return err;
@@ -2464,6 +2468,11 @@ export function writeTracking(redis) {
     redis: client,
     get wrote() {
       return wrote;
+    },
+    // Issue #1608: whether a write of this call may stand, for a store that keeps its client's error to itself: one was asked
+    // for, and it was neither refused by Valkey nor refused before it reached a socket. One still waiting may stand.
+    get mayStand() {
+      return writes > unmade;
     },
     unsent(err) {
       if (err === null || typeof err !== "object" || !rejected.has(err) || refusedByValkey(err)) return err;
@@ -3711,12 +3720,26 @@ export async function scanFleetRunRecords({ redis = null, logsDir, sinceMs, nowM
  * directory is unreadable. With `withSeries`, each also carries `series`, the same runs' peaks oldest first
  * (`peakSeries`), for the insights chart. A project whose size the worker would refuse is left out. Nothing here
  * applies anything.
+ *
+ * With `triggersPath` (issue #1610) each project's suggestion also carries `flows`, one per flow a trigger runs for it, with that
+ * flow's own call, refusal and words, and a flow whose trigger sets a size leaves the project's verdict and its series. A file that
+ * does not load gives none, and `flowsUnread: true`: the project's verdict is then over all of its runs, as doctor's is.
  */
-export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env = {}, hostBudgets = null, nowMs, withSeries = false, fs = nodeFs }) {
+export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env = {}, hostBudgets = null, nowMs, withSeries = false, triggersPath = null, projects: projectList = [], fs = nodeFs }) {
   const read = readSizingRecords(logsDir, { nowMs, fs });
   if (read.unreachable) return { unreachable: read.unreachable };
   const records = read.records;
   const projects = {};
+  let entries = null;
+  if (triggersPath) readTriggersWithInstructions({ triggersPath, fs, onEntries: (list) => { entries = list; } });
+  const flowsUnread = Boolean(triggersPath) && entries === null && readTriggers({ triggersPath, fs })?.missing !== true;
+  // THE ONE RULE doctor uses too (`sizeRefusal`): the call is withheld exactly when every live host that published an
+  // integer budget would refuse the suggested pair for ever; with no such host, admission refuses nothing, so it is offered.
+  const worded = (s, share) => {
+    const suggested = Boolean(s.memory.suggested || s.cpu.suggested);
+    const refusal = suggested ? sizeRefusal({ memMiB: s.memory.suggested ?? s.memory.current, cpuCenti: s.cpu.suggested ?? s.cpu.current }, hostBudgets, share) : null;
+    return { ...s, call: refusal === null ? suggestionCall(s, limits) : null, refusal, words: { ...suggestionEvidence(s), refusal: refusalWords(refusal, s, share), ...(s.flow === undefined ? {} : { byHand: refusal === null ? flowCallWords(s) : "" }) } };
+  };
   for (const id of projectIds) {
     let current;
     try {
@@ -3726,12 +3749,9 @@ export function readSizeSuggestions({ logsDir, projectIds = [], limits = [], env
     }
     // the project's hostShare caps each host's budget at its share (a job above it is refused there), as doctor's does
     const share = projectBudgetRow(limits, id).hostShare;
-    const s = suggestSize({ project: id, records, current, hosts: Array.isArray(hostBudgets) ? hostBudgets : null, hostShare: share, now: nowMs });
-    // THE ONE RULE doctor uses too (`sizeRefusal`): the call is withheld exactly when every live host that published an
-    // integer budget would refuse the suggested pair for ever; with no such host, admission refuses nothing, so it is offered.
-    const call = suggestionCall(s, limits);
-    const refusal = call === null ? null : sizeRefusal({ memMiB: s.memory.suggested ?? current.memMiB, cpuCenti: s.cpu.suggested ?? current.cpuCenti }, hostBudgets, share);
-    projects[id] = { ...s, call: refusal === null ? call : null, refusal, words: { ...suggestionEvidence(s), refusal: refusalWords(refusal, s, share) }, ...(withSeries ? { series: peakSeries({ project: id, records, now: nowMs }) } : {}) };
+    const flows = projectFlows(entries ?? [], projectList, id);
+    const { flows: perFlow, ...s } = suggestSize({ project: id, records, current, hosts: Array.isArray(hostBudgets) ? hostBudgets : null, hostShare: share, flows, now: nowMs });
+    projects[id] = { ...worded(s, share), flows: (perFlow ?? []).map((f) => worded(f, share)), ...(flowsUnread ? { flowsUnread: true } : {}), ...(withSeries ? { series: peakSeries({ project: id, records, flows, now: nowMs }) } : {}) };
   }
   // Issue #761: how many records of the window a newer pi-dispatch wrote, which the worker's reader left out, when any.
   return { projects, skipped: read.skipped, ...(read.newerSkipped > 0 ? { newerSkipped: read.newerSkipped } : {}) };
@@ -3958,7 +3978,7 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
   let models = null;
   try { provider = overlay.provider ?? providerFrom(hints); model = overlay.model ?? modelFrom(hints); image = jobImageFrom(hints); models = allowedModelsFrom(hints); } catch {}
   return {
-    defaults: { flow: "required by the trigger", kind: "selected by the trigger kind", folder: "required for cron", task: "required for cron", repository: "forge routing", backend: backends[0]?.name ?? null, provider, model, image, models: models ?? "unrestricted", maxCostUsd: overlay.maxCostUsd ?? hints.PI_MAX_COST_USD ?? "no per-job dollar cap", packages: true, github: false, replicas: 1, resume: false, awaitInput: false, secrets: "none", secretFiles: "none", secretsProfile: "none", secretBundle: "project default", waitFor: "none", skillsDir: "none", instructions: "none", mayMerge: false, privateEndpoints: "none", locks: "none", command: "none", portfolio: false, fallbackModels: "none", auxiliaryModels: "none", modelSelection: "fixed or ordered fallback", excludeTools: "none", excludeExtensions: "none", excludeExtensionTools: "none", mcp: "none unless named by the trigger", gates: "none", gateTimeout: "no trigger expiry override", gateBudgetRaiseUsd: "none", maxTurns: overlay.maxTurns ?? (isNoLimit(hints.PI_MAX_TURNS?.trim?.()) ? NO_LIMIT : parseNonNegInt(hints.PI_MAX_TURNS, DEFAULT_MAX_TURNS)), progress: false, statusComment: false, recover: false, steer: false,
+    defaults: { flow: "required by the trigger", kind: "selected by the trigger kind", folder: "required for cron", task: "required for cron", repository: "forge routing", backend: backends[0]?.name ?? null, provider, model, image, models: models ?? "unrestricted", maxCostUsd: overlay.maxCostUsd ?? hints.PI_MAX_COST_USD ?? "no per-job dollar cap", packages: true, github: false, replicas: 1, resume: false, awaitInput: false, secrets: "none", secretFiles: "none", secretsProfile: "none", secretBundle: "project default", waitFor: "none", skillsDir: "none", instructions: "none", mayMerge: false, privateEndpoints: "none", locks: "none", command: "none", portfolio: false, fallbackModels: "none", auxiliaryModels: "none", modelSelection: "fixed or ordered fallback", excludeTools: "none", excludeExtensions: "none", excludeExtensionTools: "none", mcp: "none unless named by the trigger", memory: "its project's", cpus: "its project's", gates: "none", gateTimeout: "no trigger expiry override", gateBudgetRaiseUsd: "none", maxTurns: overlay.maxTurns ?? (isNoLimit(hints.PI_MAX_TURNS?.trim?.()) ? NO_LIMIT : parseNonNegInt(hints.PI_MAX_TURNS, DEFAULT_MAX_TURNS)), progress: false, statusComment: false, recover: false, steer: false,
       // Issue #888: the deployment's job limits, as its service env says them (the worker's own defaults when unset).
       idleTimeoutMinutes: parseNonNegInt(hints.PI_JOB_IDLE_MINUTES, JOB_IDLE_MINUTES_DEFAULT), stallTimeoutMinutes: parseNonNegInt(hints.PI_JOB_STALL_MINUTES, JOB_STALL_MINUTES_DEFAULT), maxMinutes: hints.PI_JOB_MAX_MINUTES ? parseNonNegInt(hints.PI_JOB_MAX_MINUTES, null) : "none" },
     ...readTriggerEgress({ deploymentDir, env, fs }),
@@ -4468,6 +4488,8 @@ function displayByKind(entry) {
     ...(typeof run.provider === "string" && run.provider !== "" && { provider: run.provider }),
     ...(typeof run.model === "string" && run.model !== "" && { model: run.model }),
     ...(isTurnLimit(run.maxTurns) && { maxTurns: run.maxTurns }),
+    // Issue #1610: its jobs' own size, in the file's one spelling, only where the file sets it: else their project's applies.
+    ...triggerSizeShown(run),
     // Issue #1359: the idle, stall and time limits its jobs run under, as written (issue #888's fields), where the file sets them, so
     // Every field says them and the Limits part's list of what still stops a run counts them before the deployment's.
     ...Object.fromEntries(["idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"].filter((k) => Number.isSafeInteger(run[k]) && run[k] >= 0).map((k) => [k, run[k]])),
@@ -7569,7 +7591,7 @@ export function createFleetReader(
 
       const waitingJobs = waitingRead === null ? null : await waitingRead;
       if (Array.isArray(failed?.rows)) markRetryAlternatives(failed.rows, fold.windowRuns, underway, waitingJobs?.rows);
-      if (Array.isArray(waitingJobs?.rows)) for (const row of waitingJobs.rows) row.size = resolveJobSize({ project: row.project, limits: limitRows, env: dollarEnvFn() ?? {} });
+      if (Array.isArray(waitingJobs?.rows)) for (const row of waitingJobs.rows) Object.assign(row, waitingSizeOf(row, { entries: triggerEntries, projects: projectsView?.projects, limits: limitRows, env: dollarEnvFn() ?? {} }));
       if (waitingJobs && Array.isArray(held?.rows)) for (const row of held.rows) row.project = waitingJobs.rows?.find((job) => job.jobId === row.jobId)?.project ?? null;
       // Issue #1309 part 2: the lanes of work in flight, only on a call that asked (Home, `/api/state`, dispatch_work),
       // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
@@ -9006,6 +9028,11 @@ export function supersededFailures(rows, runs) {
 // A waiting row can stay in the reader's cache. Its work key stays here for exactly that long, never in the
 // snapshot, /api/state or the agent's copy. In particular no consumer gets the raw dedup id or the job's data.
 const waitingWork = new WeakMap();
+// Issue #1610: the waiting rows that are another job's copy, kept beside the row for the same reasons. A fork carries the trigger of the
+// run it goes on from, and the worker gives it its project's size all the same (`LOCK_EXEMPT_FIELDS`).
+const waitingCopies = new WeakSet();
+/** A fork's semantic window (queue.mjs `semanticWindowIdOf`): the request it is, after its flow. */
+const FORK_DEID_RE = /:fork:[0-9a-f]{32}(?::|$)/;
 
 // A live job or another failure can stand in for an ordinary flow, never a command without a recorded name or
 // a particular task, child, fork or replica. A scheduler id names the work directly, including a roadmap cadence.
@@ -9673,6 +9700,7 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       // Only on a row whose bucket rests on a paused flag that was not read (`readWaiting`'s `pausedUnread`).
       ...(bucket === "unknown" && e.queuePaused === null && e.state !== "delayed" ? { pausedUnknown: true } : {}),
     });
+    if (e.jobId.startsWith("chain-") || (typeof deid === "string" && FORK_DEID_RE.test(deid))) waitingCopies.add(rows.at(-1));
     // The short hash fields already read include the semantic window. Only its plain flow slot is unambiguous. A
     // command, fork, replica, dated or close slot carries another part and cannot stand in for the ordinary flow.
     if (isForgeKind(kind) && typeof deid === "string" && deid.length <= DEID_MAX) {
@@ -9684,6 +9712,25 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
     }
   }
   return { rows, scheduled };
+}
+
+/**
+ * The size a job in line asks for (issue #1610): `{ size }`, or `{ size, sizeUnsure: true }`. What its worker recorded as it waited for
+ * room is its size (`host-budget`, `size-never-fits`). Else its trigger's own over its project's, where the row says which trigger it
+ * is: a schedule's by its id, another by the row its wait recorded, as long as an entry of that kind stands there. A job with neither
+ * is shown at its project's size, as a fork or a chained job is, and for the first `sizeUnsure` says that a trigger which may have queued it sets its own: a job's data is never
+ * read here, so which one it was is not known. `entries` are the triggers file's own, raw.
+ */
+export function waitingSizeOf(row, { entries, projects, limits = [], env = {} }) {
+  if (["host-budget", "size-never-fits"].includes(row.why) && Number.isSafeInteger(row.memMiB) && Number.isSafeInteger(row.cpuCenti)) return { size: { memMiB: row.memMiB, cpuCenti: row.cpuCenti } };
+  if (waitingCopies.has(row)) return { size: resolveJobSize({ project: row.project, limits, env }) };
+  const list = Array.isArray(entries) ? entries : [];
+  const cron = triggerRunOf(row.jobId);
+  const at = Number.isSafeInteger(row.trigger) && list[row.trigger]?.run?.kind === row.kind && list[row.trigger]?.on?.type !== "watch" ? list[row.trigger] : undefined;
+  const entry = cron ? list.find((e) => e?.on?.type === "cron" && e.on.id === cron.id) : at;
+  const size = resolveJobSize({ project: row.project, limits, env, trigger: entry === undefined ? null : triggerSizeShown(entry.run) });
+  const mayBeAnother = !cron && entry === undefined && sizedTriggers(list, Array.isArray(projects) ? projects : []).some((t) => t.entry.run?.kind === row.kind && (row.project === null || t.projects.length === 0 || t.projects.includes(row.project)));
+  return mayBeAnother ? { size, sizeUnsure: true } : { size };
 }
 
 /** Oldest first by `queuedAt` (an unknown one last), then queue and id, so two reads of one queue order alike. */

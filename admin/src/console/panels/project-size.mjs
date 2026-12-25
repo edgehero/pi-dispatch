@@ -8,12 +8,14 @@
  * confirmed. The same change as a call is a line to copy into the admin tools, which ask for their own Confirm; an operator whose
  * console takes changes reads it, as they alone could press it.
  */
-import { formatCpus } from "@edgehero/pi-dispatch/job-size";
+import { cpusText } from "@edgehero/pi-dispatch/size-suggest";
+import { flowSizesShown } from "../../trigger-size-shown.mjs";
 import { listed } from "../../words.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { changesOffered } from "./common.mjs";
+import { changesOffered, plural } from "./common.mjs";
 import { acts, card, gibText, memoryWords, note, projectOf, props, say, sizeText } from "./project-parts.mjs";
 
 const DAY = 86_400_000;
@@ -65,7 +67,7 @@ export function projectSizingChart(p) {
 /** One verdict, memory or CPUs, in the worker's words. A copy without them keeps the verdict and says nothing more; one with no verdict says so. */
 function verdict(label, d, words) {
   const memory = label === "Memory";
-  const lead = d?.suggested ? `suggest ${memory ? gibText(d.suggested) : `${formatCpus(d.suggested)} CPUs`}` : d?.reason === "not-enough-runs" ? "not enough runs" : d?.reason ?? "unknown";
+  const lead = d?.suggested ? `suggest ${memory ? gibText(d.suggested) : cpusText(d.suggested)}` : d?.reason === "not-enough-runs" ? "not enough runs" : d?.reason ?? "unknown";
   return say(html`<b>${label}: ${lead}.</b> ${(typeof words === "string" ? (memory ? memoryWords(words) : words) : null) ?? (d?.suggested || d?.reason ? null : "No suggestion could be read.")}`, memory && d?.reason === "oversized" ? "attention" : null);
 }
 
@@ -88,11 +90,38 @@ function suggestedText(s, cpus) {
   return m?.suggested && c?.suggested ? `${memory} and ${cores}` : `${memory ?? "memory not known"}, and ${cores ?? "CPUs not known"}`;
 }
 
+const upperFirst = (text) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
+/** The most flows the panel says before it folds the rest. */
+const FLOWS_SHOWN = 4;
+
+/**
+ * What each flow's own runs suggest (issue #1610). A size suggested for one flow is set on its automation, on that page's Limits part:
+ * linked where one automation runs the flow for this project alone, said in words where a size would reach further.
+ */
+function flowSizes(v, s) {
+  const unread = s?.flowsUnread === true ? note("No flow is judged by itself, since the triggers file could not be read or does not load: every run counts in the project's own figures.") : null;
+  const flows = flowSizesShown(s);
+  // An agent's copy holds `true` where a sentence stood: the verdict stays, and what it rests on is not said.
+  const text = (words) => (typeof words === "string" && words !== "" ? memoryWords(words) : null);
+  const because = (...words) => { const said = words.map(text).filter(Boolean); return said.length === 0 ? "." : `: ${said.join("; ")}.`; };
+  const said = (f) => {
+    const parts = [f.memory.suggested ? `${gibText(f.memory.suggested)} of memory` : null, f.cpu.suggested ? cpusText(f.cpu.suggested) : null].filter(Boolean);
+    if (parts.length > 0) return `Its runs suggest ${parts.join(" and ")}${because(f.memory.suggested ? f.words?.memory : null, f.cpu.suggested ? f.words?.cpu : null)}`;
+    if (text(f.words?.memoryHeld) !== null) return `${upperFirst(text(f.words.memoryHeld))}.`;
+    if (f.memory.held) return "Its runs ask for more memory than it can be given.";
+    return f.memory.reason === "not-enough-runs" || f.cpu.reason === "not-enough-runs" ? `Not enough runs to judge it${because(f.memory.reason === "not-enough-runs" ? f.words?.memory : f.words?.cpu)}` : "Its runs fit it.";
+  };
+  const more = (f) => [f.words?.refusal, f.words?.byHand].map(text).filter(Boolean).map((words) => ` ${upperFirst(words)}.`);
+  const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#p-wae-limits">Change its automation</a>` : null);
+  const lines = flows.map((f) => say(html`<b>Flow ${f.flow}:</b> ${sizeText(f.memory.current)} and ${cpusText(f.cpu.current)} ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${more(f)}${open(f)}`));
+  return html`${lines.slice(0, FLOWS_SHOWN)}${lines.length <= FLOWS_SHOWN ? null : foldHtml(`${plural(lines.length - FLOWS_SHOWN, "more flow")}`, html`${lines.slice(FLOWS_SHOWN)}`)}${unread}`;
+}
+
 export function projectSizing(v) {
   const p = projectOf(v);
   if (p === null) return null;
   const { size, sizing: s } = p;
-  const cpus = (centi) => (Number.isFinite(centi) ? `${formatCpus(centi)} CPUs` : "CPUs not known");
+  const cpus = (centi) => (Number.isFinite(centi) ? cpusText(centi) : "CPUs not known");
   const known = size !== null && size !== undefined;
   const from = !known || !size.memorySource || !size.cpuSource ? null : size.memorySource === size.cpuSource ? `from ${size.memorySource === "project row" ? "the project row" : size.memorySource}` : `memory from ${size.memorySource}, CPUs from ${size.cpuSource}`;
   const given = known ? `${Number.isFinite(size.memMiB) ? sizeText(size.memMiB) : "memory not known"} and ${cpus(size.cpuCenti)} a job` : "not known: its settings could not be read";
@@ -103,6 +132,6 @@ export function projectSizing(v) {
   const action = changesOffered(v) ? s?.action ?? null : null;
   return card({
     title: "Job size", sub: "peak memory a run, last 30 days",
-    body: html`${props([["Given", given, from], ["Suggested", suggested]])}${projectSizingChart(p)}${s ? html`${verdict("Memory", s.memory, s.words?.memory)}${verdict("CPUs", s.cpu, s.words?.cpu)}${more.map((words) => note(words.charAt(0).toUpperCase() + words.slice(1)))}` : note("No size suggestion could be read.")}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(notRead.length === 0 ? PROJECT_SIZING_PART : `${PROJECT_SIZING_PART} Not read: ${listed(notRead)}.`) : null}${note(action === null ? "Measured inside the jobs, so it advises." : action.row === null ? `Measured inside the jobs, so it advises. Adds a scoped-limits row for project:${p.id}.` : `Measured inside the jobs, so it advises. Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${action === null ? null : html`${acts(ui.actForm({ action: action.action, hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size", icon: "eye" }))}${foldHtml("The same change as a call", html`<div class="cmd"><code>${sizeCallText(action)}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${note("For the admin tools, which ask for a Confirm of their own.")}`, { sub: `dispatch_${action.action.replace("-", "_")}` })}`}`,
+    body: html`${props([["Given", given, from], ["Suggested", suggested]])}${projectSizingChart(p)}${s ? html`${verdict("Memory", s.memory, s.words?.memory)}${verdict("CPUs", s.cpu, s.words?.cpu)}${more.map((words) => note(words.charAt(0).toUpperCase() + words.slice(1)))}` : note("No size suggestion could be read.")}${flowSizes(v, s)}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(notRead.length === 0 ? PROJECT_SIZING_PART : `${PROJECT_SIZING_PART} Not read: ${listed(notRead)}.`) : null}${note(action === null ? "Measured inside the jobs, so it advises." : action.row === null ? `Measured inside the jobs, so it advises. Adds a scoped-limits row for project:${p.id}.` : `Measured inside the jobs, so it advises. Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${action === null ? null : html`${acts(ui.actForm({ action: action.action, hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size", icon: "eye" }))}${foldHtml("The same change as a call", html`<div class="cmd"><code>${sizeCallText(action)}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${note("For the admin tools, which ask for a Confirm of their own.")}`, { sub: `dispatch_${action.action.replace("-", "_")}` })}`}`,
   });
 }

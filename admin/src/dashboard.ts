@@ -38,6 +38,7 @@ import { isNoLimit, turnLimitText } from "./no-limit-words.mjs";
 import { projectKeyOf } from "./costs.mjs";
 import { formatCpus, formatMemory } from "@edgehero/pi-dispatch/job-size";
 import { SUGGEST_WINDOW_DAYS, coresText, cpusText, notEnoughRunsText } from "@edgehero/pi-dispatch/size-suggest";
+import { flowSizesShown } from "./trigger-size-shown.mjs";
 import { LIVE_FRESH_MS } from "@edgehero/pi-dispatch/capacity";
 import { basisNote, durationText, fleetRecordNotes, historyNotes, hostCaveats, milliText, noRunText, notSharedWhy, percentText, share, shareText } from "@edgehero/pi-dispatch/capacity-cli";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
@@ -3152,6 +3153,14 @@ function sizingLines(sizing: any, id: string, iw: number, styler: any): string[]
   if (over) push(wrapColumns(`no live host admits it (${cellOf(s.words?.refusal ?? "")}): a job of it would wait for a host that never comes`, sub, styler), "error");
   // issue #865: `memoryCeiling` (the CPU count an OOM-killed run's tools counted at least) rides with the facts: information, no call
   for (const fact of [s.words?.memoryFact, s.words?.cpuFact, s.words?.memoryCeiling]) if (typeof fact === "string" && fact !== "") push(wrapColumns(cellOf(fact), sub, styler), "dim");
+  // Issue #1610: each flow whose trigger sets a size, and any other that suggests something, with its own call or words.
+  for (const f of flowSizesShown(s)) {
+    const said = [sizingVerdict(f.memory, "memory", formatMemory), sizingVerdict(f.cpu, "CPUs", formatCpus)].filter((v): v is string => v !== null);
+    const none = f.memory.reason !== "not-enough-runs" && f.cpu.reason !== "not-enough-runs" ? "fits" : `memory ${judged(f.memory, formatMemory)}, CPUs ${judged(f.cpu, cpusText)}`;
+    push(wrapColumns(`flow ${cellOf(f.flow)}: ${formatMemory(f.memory.current)}, ${cpusText(f.cpu.current)}${f.sized ? " (its trigger's own)" : ""}: ${said.length > 0 ? said.join("; ") : none}`, sub, styler), said.length > 0 ? "warning" : "dim");
+    if (typeof f.call === "string") out.push(...callLines(cellOf(f.call), iw, styler, indent.length));
+    for (const words of [f.words?.refusal ? `no live host admits it (${f.words.refusal})` : "", f.words?.byHand]) if (words) push(wrapColumns(cellOf(words), sub, styler), "warning");
+  }
   return out;
 }
 

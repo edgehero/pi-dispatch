@@ -212,7 +212,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -1350,6 +1350,9 @@ export async function startWorker(
 		machineBeforeWorker: machineBeforeWorkerFn = machineBeforeWorker,
 	} = {},
 ) {
+	// Issue #1611: Node reads this process's file mask by setting it to 0 and back, and a file another thread makes in between is open to
+	// everyone on this machine. So it is read once, here, before the worker makes anything, and handed to whoever needs it.
+	const umask = process.umask();
 	const config = loadConfigFn(env);
 	// Issue #1293: this deployment's `.env` as it read when the worker started (`restart-needed.mjs`), read again every
 	// minute for the names `restartNeeded` publishes. The file beside the process, as the service reads it.
@@ -2851,7 +2854,7 @@ export async function startWorker(
 	// Issue #1358: the runs of tasks with no forge, each on a copy of its folder (folder-task-runtime.mjs), and the Apply of what they changed.
 	folderTasks = makeFolderTaskRuntime({ tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", redact: publishRedactor(secretValuesIn(env)), log });
 	const folderApply = makeFolderApply({
-		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", now, log,
+		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", umask, now, log,
 		refuses: makeRefusesFolder({ projects: () => projects.current, roots: config.dispatchRunRoots }),
 		// The slot a job that works in the folder itself takes (index.mjs), so neither ever writes under the other.
 		hold: (folder) => {
@@ -5106,6 +5109,9 @@ export async function startWorker(
 		// (`makeFindLocks`), and the wait limit per pickup from config (`PI_LOCK_WAIT_MAX_MS`).
 		lockStore: makeLockStore({ redis, holderPrefix: config.workerName, ttlMs: SCOPE_CLAIM_TTL_MS, log }),
 		findLocks: makeFindLocks({ triggersPath: onceTriggersFile, log }),
+		// Issue #1610: the size a job's trigger sets, read at every pickup from the same file, never from the job.
+		// A decision on a parked approval takes the size of the run that asked for it.
+		findTriggerSize: makeFindTriggerSize({ triggersPath: onceTriggersFile, log, readApproval: (id) => settleWithin(approvalStore.read(id), 2500, { error: "store-unavailable" }) }),
 		lockWaitMaxMs: () => config.lockWaitMaxMs,
 		// Issue #503: the fleet-wide half of a model endpoint's `slots`, armed like the scope lease (declaring a name is
 		// declaring a fleet) and with its TTL for its reason: the claim lives as long as the job's container, renewed
@@ -5616,10 +5622,15 @@ export async function startWorker(
 		let lookRuns = null;
 		// Human preparation uses its own bounded control worker, outside the paid processor and its slot ledgers.
 		const prepareSandbox = createSandboxPreparerFn({ config, env, forgeFor, readTriggers: () => readFileSync(onceTriggersFile, "utf8"), projects: () => projects.current, limits: () => scopedLimits.current, now });
-		const sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor });
-		// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
-		settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
-		extraClosers.push(sandboxControl);
+		// Issue #1595: one whose connection is lost for good is made anew under the same supervisor, so the closer reads the last one.
+		let sandboxControl;
+		const startSandboxControl = () => {
+			sandboxControl = startSandboxPrepareWorkerFn({ connection: valkeyConn(), host: config.workerName, config, prepare: prepareSandbox, now, log, supervisor: worker.consumerSupervisor, replace: startSandboxControl });
+			// Its close waits for the preparation it is running, which nothing aborts first, so that step gets the longer bound.
+			settleCloseOf(sandboxControl, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
+		};
+		startSandboxControl();
+		extraClosers.push({ name: sandboxControl?.name, get closing() { return sandboxControl?.closing; }, close: () => sandboxControl?.close?.() });
 		// Issue #1293 (INT-HOST-REQUESTS): the console's host requests, beside the sandbox control queue and never inside the
 		// paid processor. None where this host's `.env` sets PI_HOST_REQUESTS=0. The doctor spawner is built further down,
 		// so the operations read it late (`doctorRuns`).
@@ -5713,7 +5724,7 @@ export async function startWorker(
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.
 			const machine = wireMachineFn({
-				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
+				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", umask, restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
 				supervisor: () => worker.consumerSupervisor,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
@@ -5777,7 +5788,7 @@ export async function startWorker(
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				auth: authOps,
 				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
-				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
+				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, umask, env, service, serviceDeps, home: homedir(), log }) : null,
 				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
 				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),

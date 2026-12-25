@@ -25,6 +25,7 @@ import { FOLDER_KEPT_NAMED, FOLDER_SIZE_SAID_BYTES, appliedStep, applyingStep, f
 import { FOLDER_LOOK_EXACT_MS, FOLDER_LOOK_MS, folderDigest, folderLookOf } from "./folder-look.mjs";
 import { LOCAL_ITEM_RE } from "./local-item.mjs";
 import { openPlain } from "./folder-tree.mjs";
+import { knownUmask } from "./umask.mjs";
 import { join } from "node:path";
 
 export const FOLDER_CHANGE_REQUEST_PREFIX = "folder-change:request:";
@@ -62,8 +63,10 @@ async function viewOf(root, item, digest) {
  * `{ release }`, or null while one works there. `refuses(task)` why nothing is written in the task's folder now, or null: `folder-gone` where
  * it is not this project's any more by this host's own projects file, or not there, and `run-roots` where this host lets no run start in it.
  * A record in Valkey alone never says where a change is written. `much`: the bytes of copies from which on a page says that they are there.
+ * `umask` is this process's own file mask, which it never reads itself (`knownUmask`, umask.mjs).
  */
-export function makeFolderApply({ tasks, changesDir, host = "worker", refuses = async () => null, hold = () => ({ release: () => {} }), look = lookAtChange, write = applyChange, lookKept = lookAtKept, writeBack = putKeptBack, much = FOLDER_SIZE_SAID_BYTES, now = Date.now, log = () => {} }) {
+export function makeFolderApply({ tasks, changesDir, umask, host = "worker", refuses = async () => null, hold = () => ({ release: () => {} }), look = lookAtChange, write = applyChange, lookKept = lookAtKept, writeBack = putKeptBack, much = FOLDER_SIZE_SAID_BYTES, now = Date.now, log = () => {} }) {
+	const mask = knownUmask(umask);
 	const unreadOf = (error) => ({ error: error?.code === "ENOENT" ? "folder-gone" : "folder-unread" });
 	/** How the change of `item` stands now, with what it holds: `{ change }` as a console takes it, or `{ missing: true }`. */
 	async function show(item) {
@@ -97,7 +100,7 @@ export function makeFolderApply({ tasks, changesDir, host = "worker", refuses = 
 		apply: {
 			said: "folder_change", id: (task) => task.change?.digest, open: (task) => ["waiting", "asked", "applying"].includes(task.change?.state),
 			here: async ({ item, change }) => (await readChange(changesDir, item))?.digest === change.digest,
-			write: async ({ item, folder, change }) => write({ root: changesDir, item, folder, expected: change.expected, by: change.by, host, now: await later() }),
+			write: async ({ item, folder, change }) => write({ root: changesDir, item, folder, expected: change.expected, by: change.by, host, umask: mask, now: await later() }),
 			begin: (task) => (t, at) => applyingStep(t, { digest: task.change.digest, at }),
 			done: (got) => (t, at) => appliedStep(t, { ...got, at }),
 			stays: (got) => (t, at) => undoneStep(t, { digest: got.digest, left: got.left, copies: got.copies, since: got.since, at, ...got.undone }),
@@ -105,7 +108,7 @@ export function makeFolderApply({ tasks, changesDir, host = "worker", refuses = 
 		back: {
 			said: "folder_kept", id: (task) => task.kept?.id, open: (task) => ["kept", "asked", "putting"].includes(task.kept?.state),
 			here: async ({ item, kept }) => (await readKept(changesDir, item, kept.id)) !== null,
-			write: async ({ item, folder, kept }) => writeBack({ root: changesDir, item, id: kept.id, folder, expected: kept.expected, by: kept.by, host, now: await later() }),
+			write: async ({ item, folder, kept }) => writeBack({ root: changesDir, item, id: kept.id, folder, expected: kept.expected, by: kept.by, host, umask: mask, now: await later() }),
 			begin: (task) => (t, at) => puttingBackStep(t, { id: task.kept.id, at }),
 			done: (got) => (t, at) => putBackStep(t, { ...got, at }),
 			stays: (got) => (t, at) => keptStaysStep(t, { id: got.id, left: got.left, since: got.since, at, ...got.undone }),

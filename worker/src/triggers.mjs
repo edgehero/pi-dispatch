@@ -3,6 +3,7 @@ import { SELECTOR_NAME_MAX, SELECTOR_NAMES_MAX, selectorNameReadable } from "./d
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "./model-endpoints.mjs";
 import { ARCH_LABELS, REQUIRES_MAX, isRequirableLabel } from "./capabilities.mjs";
+import { TRIGGER_SIZE_FIELDS, triggerSizeOf } from "./trigger-size.mjs";
 import { LOCKS_MAX, LOCK_NAME_RE } from "./named-locks.mjs";
 import { FORK_THINKING_LEVELS } from "./fork-job.mjs";
 import { validateAnswerRules, validateStandingAnswers } from "./answerer.mjs";
@@ -472,6 +473,10 @@ export const TRIGGERS_FILE_VERSION = 24;
  * `knowledge` and `proposeNotes` (issue #1317), at 24: an older loader drops either, and its jobs start without what the file
  * says they are told, or propose nothing, on a run that records as clean.
  *
+ * `memory` and `cpus` (issue #1610), at 24: an older loader drops either, and its worker runs the trigger's jobs at their
+ * project's size: a build meant for 10g is killed at 4g, or a small job asked down to 1g holds four times the room. Stamped,
+ * an older worker holds the job for an upgrade. Neither is carried on a job, so no job data version moves with them.
+ *
  * NOT here: `followUp` (issue #1309 part 3). Every older loader drops it and has no follow-ups to send, so the absence it
  * reads is the truth for it, and every writer carries an entry's raw `run` keys whole. What an older worker must not touch
  * is the JOB a follow-up queues, and that one is stamped (`JOB_DATA_FIELD_VERSIONS`). Nor `council` (issue #1242): an older
@@ -480,7 +485,7 @@ export const TRIGGERS_FILE_VERSION = 24;
  *
  * `proposeViews` (issue #1328), at 24: an older receiver would queue the job without the tool its trigger offers.
  */
-export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, healthRepair: 24, knowledge: 24, proposeNotes: 24 });
+export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, memory: 24, cpus: 24, healthRepair: 24, knowledge: 24, proposeNotes: 24 });
 
 /**
  * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
@@ -864,6 +869,7 @@ function normalizeKind(entry, index, path, state) {
 	validateRetainSandbox(run, on.type, at, path);
 	validateCouncilSwitch(run, on.type, at, path);
 	validatePauseHours(run, on.type, at, path);
+	validateTriggerSize(on, run, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
 	if (!localEvent) {
 		for (const key of ["forge", "debounceSeconds", "reviewAuthors", "closeActors"]) {
@@ -3505,6 +3511,73 @@ function validateRequires(on, run, at, path) {
 		seen.add(name);
 	}
 	return [...requires];
+}
+
+/** The spellings of `run.memory` and `run.cpus` a key is refused for, compared after `mcpKeySkeleton` (issue #1610). */
+const TRIGGER_SIZE_NEAR_MISSES = Object.freeze({
+	memory: Object.freeze(["memory", "memories", "mem", "ram", "memorylimit", "memlimit", "maxmemory", "maxmem", "jobmemory", "pijobmemory", "memorymb", "memorygb", "memorymib", "memorygib", "memmib"]),
+	cpus: Object.freeze(["cpus", "cpu", "cpucount", "cpulimit", "cpuslimit", "maxcpus", "maxcpu", "jobcpus", "jobcpu", "pijobcpus", "cpucenti", "cores", "vcpus", "vcpu"]),
+	both: Object.freeze(["size", "jobsize", "containersize", "resources"]),
+});
+
+/**
+ * Which size field `key` is a spelling of rather than the field itself (issue #1610): `"memory"`, `"cpus"`, `"both"` for a
+ * word that means the pair, or null. `isLocksNearMiss`'s two rules, plain ASCII by its skeleton and any other script by
+ * position, over these fields' spellings.
+ */
+export function triggerSizeNearMiss(key) {
+	if (TRIGGER_SIZE_FIELDS.includes(key)) return null;
+	const ascii = /^[\x20-\x7E]*$/.test(key);
+	const skeleton = mcpKeySkeleton(key);
+	const chars = [...key.toLowerCase()].filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+	const drawn = (spelling) => spelling.length === chars.length && chars.every((ch, i) => !/[a-z0-9]/.test(ch) || ch === spelling[i]);
+	for (const [field, spellings] of Object.entries(TRIGGER_SIZE_NEAR_MISSES)) {
+		if (ascii ? spellings.includes(skeleton) : spellings.some(drawn)) return field;
+	}
+	return null;
+}
+
+/**
+ * `run.memory` and `run.cpus` -- the size of this trigger's job containers (issue #1610, `REQ-TRIGGER-JOB-SIZE`), in the
+ * forms and bounds of a project's row (`trigger-size.mjs` `triggerSizeOf`). Each on its own: a trigger that sets one takes
+ * the other from the job's project.
+ *
+ * On every trigger that starts a container job. REFUSED ON A WATCH RULE, by name: its jobs run at their project's size, as
+ * they take no lock, so the field there would do nothing. Whether a size fits a machine is not asked here, `run.requires`'
+ * rule: the budget is each host's own, and a reviewed file must not be refused over one. Doctor says where it cannot, and
+ * the worker refuses the job before it spends (`job-size-exceeds-host`, `job-size-exceeds-share`).
+ *
+ * NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the worker that runs the job reads it from its own triggers
+ * file at pickup (triggers-file.mjs `makeFindTriggerSize`), so an edit reaches the jobs already in line and nothing queued
+ * can choose its own size. Unlike that field it has a version row, because an older worker does not merely lack the
+ * feature: it runs the job, at a size the file says is wrong for it.
+ *
+ * A near miss is refused, `run.locks`' sweep and its reason: a dropped size runs every job at the project's while the file
+ * reads as though it asked for another.
+ */
+function validateTriggerSize(on, run, at, path) {
+	for (const [label, source, exactIsLegal] of [
+		["run", run, true],
+		["on", on, false],
+	]) {
+		for (const key of Object.keys(source ?? {})) {
+			const field = !exactIsLegal && TRIGGER_SIZE_FIELDS.includes(key) ? key : triggerSizeNearMiss(key);
+			if (field === null) continue;
+			const meant = field === "both" ? "run.memory and run.cpus" : `run.${field}`;
+			if (!/^[\x20-\x7E]*$/.test(key)) {
+				throw configError(`${at}: ${label}.${JSON.stringify(key)} is not a field: a key outside plain ASCII with no plain letter other than ${meant}'s can be drawn exactly like it, which the loader would drop while the file reads as though it set a size. Write field names in plain ASCII: ${path}`);
+			}
+			throw configError(`${at}: ${label}.${key} is not a field -- did you mean ${meant}? A size the loader drops runs every job at its project's size while the file reads as though it set another, so a near miss is refused rather than dropped: ${path}`);
+		}
+	}
+	const set = TRIGGER_SIZE_FIELDS.filter((key) => run[key] !== undefined);
+	if (set.length === 0) return;
+	if (on.type === "watch") throw configError(`${at}: ${set.map((key) => `run.${key}`).join(" and ")} ${set.length > 1 ? "are" : "is"} not available on a watch rule: a job it starts runs at its project's size (memory and cpus on the project:<id> row of scoped-limits.json): ${path}`);
+	try {
+		triggerSizeOf(run);
+	} catch (error) {
+		throw configError(`${at}: ${error.message}: ${path}`);
+	}
 }
 
 /** Whether a job's `requires` is a list the loader would accept, for a worker reading job data it did not write. */

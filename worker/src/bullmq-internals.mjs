@@ -23,6 +23,26 @@
 export const BULLMQ_VERIFIED_VERSION = "5.80.4";
 
 /**
+ * Let `worker` give up what it asks a client that ended for good, once it closes (issue #1595). BullMQ tries a command again for as long as
+ * its connection is gone, and without a pause once the worker closes (`retryIfFailed`, worker.js): on such a client that is a loop of
+ * microtasks in which no timer and no signal is ever heard, so the process neither works nor ends. For every Worker this project builds,
+ * at once after its constructor.
+ */
+export function endsWithItsClient(worker) {
+	const retry = worker.retryIfFailed;
+	if (typeof retry !== "function") return;
+	worker.retryIfFailed = function (fn, opts) {
+		return retry.call(this, async () => {
+			try { return await fn(); }
+			catch (error) {
+				if (this.closing && this.connection?._client?.status === "end") return undefined;
+				throw error;
+			}
+		}, opts);
+	};
+}
+
+/**
  * Observe the real consumer path (worker.js mainLoop calls _getNextJob, NOT public getNextJob). No scheduling
  * logic is copied. waitForJob swallows connection errors and returns Infinity, which is not a successful read.
  * processFn wraps the entire processor, including preflight, and retains the signal arity decided at construction.
@@ -52,10 +72,16 @@ export function observeConsumer(worker, events) {
 	};
 	const clients = [worker.connection?._client, worker.blockingConnection?._client].filter(Boolean);
 	const listeners = [];
-	for (const client of clients) for (const event of ["ready", "close", "reconnecting", "end"]) {
-		const fn = () => events.connection();
-		client.on(event, fn);
-		listeners.push(() => client.removeListener(event, fn));
+	const lastErrors = new Map();
+	for (const client of clients) {
+		for (const event of ["ready", "close", "reconnecting", "end"]) {
+			const fn = () => events.connection();
+			client.on(event, fn);
+			listeners.push(() => client.removeListener(event, fn));
+		}
+		const failed = (error) => { lastErrors.set(client, String(error?.code ?? error?.message ?? error)); };
+		client.on("error", failed);
+		listeners.push(() => client.removeListener("error", failed));
 	}
 	return {
 		connection() {
@@ -65,6 +91,13 @@ export function observeConsumer(worker, events) {
 			if (statuses.some((s) => s === "reconnecting" || s === "close")) return "reconnecting";
 			return "starting";
 		},
+		/** Which client ended, and the last error it gave before that (issue #1595): what a log line needs to name a cause. */
+		ended() {
+			const client = clients.find((c) => c.status === "end");
+			return client === undefined ? null : { client: client === worker.connection?._client ? "queue" : "blocking", lastError: lastErrors.get(client) ?? null };
+		},
+		/** Whether the client the locks of this consumer's jobs are renewed on ended (lock-manager.js goes through `worker.client`). */
+		locksLost: () => worker.connection?._client?.status === "end",
 		rateLimited: () => worker.isRateLimited?.() === true,
 		close: () => { for (const remove of listeners) remove(); },
 	};

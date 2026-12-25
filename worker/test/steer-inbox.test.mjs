@@ -197,7 +197,7 @@ const valkeyUrl = process.env.VALKEY_TEST_URL;
 if (!valkeyUrl && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("steer-inbox tests REQUIRE VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
 const live = valkeyUrl ? false : "VALKEY_TEST_URL not set; the scripts need a real Valkey";
 
-// Database 1: no other test file selects it. Not 7: `launch/render-images.mjs` (run by admin/test/render-images.test.mjs)
+// Database 1, which lost-connection.integration uses at the same time: only this file's keys go. Not 7: `launch/render-images.mjs` (run by admin/test/render-images.test.mjs)
 // needs database 7 empty, and a run that left keys there failed that test in CI.
 const clients = [];
 let flushed = false;
@@ -210,7 +210,8 @@ async function client() {
 	clients.push(r);
 	if (!flushed) {
 		flushed = true;
-		await r.flushdb();
+		const own = [...await r.keys("run:inbox:*"), ...await r.keys("run:steer:*")];
+		if (own.length > 0) await r.del(...own);
 	}
 	return r;
 }

@@ -13,7 +13,7 @@ import { makePauseBoard } from "../src/question-pause.mjs";
 import { tokenDayKey } from "../src/budget.mjs";
 import { makeQuestionPauseStore } from "../src/question-pause-store.mjs";
 import { exposedQuestion, makeQuestionStore, questionId, questionRequestOf } from "../src/question-record.mjs";
-import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { continuationFields, makeQuestionRuntime, questionContinuationJobId, savedAnswerQuestion } from "../src/question-runtime.mjs";
 import { setAnswerOf } from "../src/question-set.mjs";
 import { questionSetText } from "../src/request-contract.mjs";
 import { approvalActor } from "../src/approval-policy.mjs";
@@ -374,6 +374,68 @@ test("resume mode: the run that resumed the asking run's transcript closes its r
 	const record = (await d.store.read(asked.question.id)).record;
 	assert.equal(record.state, "claimed");
 	assert.equal(record.answer.continuation, "gh-resumed-1");
+});
+
+/** A question a run asked in a saved conversation, and the console's answer to it as the queue holds it. */
+async function askedInConversation() {
+	const d = await deployment();
+	const item = { target: { type: "issue", number: 77, title: "t", body: "b" }, resume: true };
+	const ask = (queueJobId, file) => runJob(review(d.repo, item), d.deps({ queueJobId, prepareWorkspace: resumePrepare(), runContainer: resumeContainer(file ? { file } : {}) }));
+	const { id, generation } = (await ask("gh-ask-1")).question;
+	const answer = (over = {}) => review(d.repo, { ...item, parkedReply: true, console: { by: "rob", question: { id, generation } }, trigger: { event: "issue_comment", action: "created", deliveryId: "console-1", sender: { id: 42 }, matched: { index: 2, type: "comment" }, comment: { body: "use the staging bucket" } }, ...over });
+	const reserves = [];
+	const pickup = async (job, over = {}) => {
+		d.calls.length = reserves.length = 0;
+		const deps = d.deps({ queueJobId: "gh-answer-1", isParked: () => true, prepareWorkspace: resumePrepare({ runId: "gh-ask-1", at: AT }), runContainer: async (args) => { d.calls.push(["container"]); return resumeContainer({ file: null, reason: null, resumed: true })(args); }, ...over });
+		const redis = Object.fromEntries(Object.entries(deps.redis).map(([name, fn]) => [name, async (...args) => { if (["incr", "incrby", "eval"].includes(name)) reserves.push(name); return fn(...args); }]));
+		const out = await runJob(job, { ...deps, redis });
+		return { out, ran: d.calls.some(([name]) => name === "container"), spent: d.calls.some(([name]) => ["mint", "prepare"].includes(name)) || reserves.length > 0 };
+	};
+	return { d, id, generation, ask, answer, pickup };
+}
+
+test("issue #1601: an answer that waited in line while its question ended starts no run, reserves nothing and says why", { skip }, async () => {
+	for (const [name, end, reason] of [
+		["withdrawn", ({ d, id }) => d.store.withdraw({ id, cause: "operator", by: "rob" }), "question-superseded"],
+		["expired or closed for so long that its record is gone", async ({ id }) => redis.del(...(await redis.keys(`${PREFIX}*${id}*`))), "question-superseded"],
+		["asked again, for something else", ({ ask }) => ask("gh-ask-2", { ask: { ...resumeAsk.ask, question: "Which region?" }, withdraw: [] }), "question-superseded"],
+		["answered by another run", ({ d, id }) => d.store.resumed({ id, askedRunId: "gh-ask-1", runId: "gh-somebody" }), "question-already-answered"],
+	]) {
+		const w = await askedInConversation();
+		await end(w);
+		const { out, ran, spent } = await w.pickup(w.answer());
+		assert.deepEqual([out.outcome, out.reason, out.budgetReserved], ["policy", reason, false], name);
+		assert.deepEqual([ran, spent], [false, false], name);
+		assert.deepEqual(comments(w.d.calls), [QUESTION_COMMENTS[reason]], name);
+	}
+});
+
+test("issue #1601: an answer whose question still stands resumes the run, and so do its own retry, its recovery and one that names no question", { skip }, async () => {
+	const w = await askedInConversation();
+	const first = await w.pickup(w.answer());
+	assert.deepEqual([first.out.outcome, first.ran], ["completed", true]);
+	assert.equal((await w.d.store.read(w.id)).record.answer.continuation, "gh-answer-1", "closed by the run that resumed it");
+	assert.equal((await w.pickup(w.answer())).ran, true, "the queue tries the same job again");
+	assert.equal((await w.pickup(w.answer(), { queueJobId: "gh-answer-2" })).ran, false, "another job is another answer");
+	const x = await askedInConversation();
+	await x.ask("gh-ask-2");
+	assert.equal((await x.pickup(x.answer())).ran, true, "asked again in the same words, the answer is to the same words");
+	const y = await askedInConversation();
+	await y.d.store.withdraw({ id: y.id, cause: "operator", by: "rob" });
+	assert.equal((await y.pickup(y.answer({ console: { by: "rob" } }))).ran, true, "an older console names no question: the conversation's mark decides");
+	assert.equal(savedAnswerQuestion(y.answer({ recoveryOf: "gh-answer-1" })), null, "a recovery's run took its answer before it was lost");
+	assert.deepEqual(savedAnswerQuestion(y.answer()), { id: y.id, generation: 1 });
+});
+
+test("issue #1601: a question that could not be read refuses nothing: the job is tried again, with nothing spent, and one a newer release wrote waits", { skip }, async () => {
+	const w = await askedInConversation();
+	const over = (read) => ({ questionRuntime: makeQuestionRuntime({ store: { ...w.d.store, read }, now: w.d.clock.now, host: "host-1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async () => ({}) }) });
+	await assert.rejects(w.pickup(w.answer(), over(async () => ({ error: "ECONNRESET" }))), (error) => error instanceof InfraRetry);
+	await assert.rejects(w.pickup(w.answer(), over(async () => ({ ok: true, newer: true, record: null }))), (error) => error.name === "NewerReleaseHold" || /newer/.test(error.message));
+	assert.deepEqual([w.d.calls.filter(([name]) => name !== "label"), (await w.d.store.read(w.id)).record.state], [[], "open"]);
+	// A damaged record stays unreadable however often it is asked: refused, and the item hears that an operator has to look.
+	const damaged = await w.pickup(w.answer(), over(async () => ({ refused: "state-invalid" })));
+	assert.deepEqual([damaged.out.reason, damaged.ran, damaged.spent, comments(w.d.calls)], ["question-state-unavailable", false, false, [QUESTION_COMMENTS["question-state-unavailable"]]]);
 });
 
 test("a store that does not answer at pickup retries the job: no mint, no container, never a pass", { skip }, async () => {

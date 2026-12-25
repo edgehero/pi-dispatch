@@ -62,7 +62,7 @@ import { sizeBits } from "./render.mjs";
 import { fieldNamed } from "./words.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { isEgressNearMiss } from "@edgehero/pi-dispatch/egress-names";
-import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, triggerAt, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
+import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, sizeChangeWords, sizeRefusal, sizeRun, triggerAt, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
 // Every planner here and every caller of this module reads these where they always were. `planTriggerEditCore` is not among
 // them: `tool-actions.mjs` hands a tool this module's every export.
@@ -154,6 +154,10 @@ export const ISSUE_CLOSE_WORD = Object.fromEntries(
  * the run that wrote the checkpoint is the one that reads it, and nothing reaches the next delivery. Carried only when
  * it is a boolean, the rule above; `true` on cron is passed through for the shared validator to refuse.
  *
+ * `run.memory` and `run.cpus` (issue #1610) are on both paths, every kind. A size is no capability the model would gain: it
+ * changes how much of a machine a job of an already approved trigger holds, inside the host's budget and the project's
+ * `hostShare`, which stay the operator's. Written in the worker's one spelling (`sizeRun`), only when sent.
+ *
  * `run.steer` (issue #646) is on both paths, cron included, and passes the resume test the same way. What it arms is a
  * channel INTO one running job, from an operator of this deployment (and, once comment routing lands, from a person the
  * trigger phrase already lets start that job), framed as data; nothing the agent writes travels through it, and it
@@ -175,7 +179,7 @@ export function buildTriggerEntry(kind, f) {
     // #227, carried only when set so every pre-#227 call site writes a byte-identical entry.
     const backend = optStr(f.backend);
     if (backend) run.backend = backend;
-    Object.assign(run, progressRun(f));
+    Object.assign(run, sizeRun(f), progressRun(f));
     return { on: { type: "cron", id: f.id, pattern: f.pattern }, run };
   }
   const forge = optStr(f.forge) ?? "github";
@@ -186,7 +190,7 @@ export function buildTriggerEntry(kind, f) {
   const model = optStr(f.model);
   const provider = optStr(f.provider);
   const maxTurns = optTurns(f.maxTurns);
-  const modelRun = { ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(maxTurns !== undefined ? { maxTurns } : {}), ...progressRun(f) };
+  const modelRun = { ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(maxTurns !== undefined ? { maxTurns } : {}), ...sizeRun(f), ...progressRun(f) };
   // `run.repository` is required on an azure label/comment trigger and REFUSED on every other forge's, so
   // it is carried only when set and `parseTriggers` decides whether it belongs. Passing it through rather
   // than validating here keeps one validator, exactly as an unrecognised forge is passed through to be
@@ -244,6 +248,8 @@ export function buildTriggerEntry(kind, f) {
 
 /** The model's fields and the flags, which every kind of trigger add takes (`TRIGGER_ADD_FIELDS`). */
 const MODEL_FIELDS = ["model", "provider", "maxTurns"];
+/** Its jobs' own size (issue #1610), which every kind takes too. */
+const SIZE_FIELDS = ["memory", "cpus"];
 const FLAG_FIELDS = ["progress", "statusComment", "recover", "steer"];
 
 /**
@@ -256,11 +262,11 @@ const FLAG_FIELDS = ["progress", "statusComment", "recover", "steer"];
  * table, both ways, so a field an arm starts reading cannot be refused here, and one it stops reading cannot be taken.
  */
 export const TRIGGER_ADD_FIELDS = Object.freeze({
-  cron: Object.freeze(["kind", "id", "pattern", "folder", "flow", "task", ...MODEL_FIELDS, "backend", ...FLAG_FIELDS]),
-  label: Object.freeze(["kind", "flow", "forge", "repository", "labels", "any", "backend", ...MODEL_FIELDS, ...FLAG_FIELDS]),
-  comment: Object.freeze(["kind", "phrase", "flow", "forge", "repository", "backend", ...MODEL_FIELDS, ...FLAG_FIELDS]),
-  pull_request: Object.freeze(["kind", "action", "reviewState", "labels", "any", "number", "once", "flow", "forge", "backend", ...MODEL_FIELDS, ...FLAG_FIELDS]),
-  issue: Object.freeze(["kind", "action", "number", "once", "flow", "forge", "backend", ...MODEL_FIELDS, ...FLAG_FIELDS]),
+  cron: Object.freeze(["kind", "id", "pattern", "folder", "flow", "task", ...MODEL_FIELDS, ...SIZE_FIELDS, "backend", ...FLAG_FIELDS]),
+  label: Object.freeze(["kind", "flow", "forge", "repository", "labels", "any", "backend", ...MODEL_FIELDS, ...SIZE_FIELDS, ...FLAG_FIELDS]),
+  comment: Object.freeze(["kind", "phrase", "flow", "forge", "repository", "backend", ...MODEL_FIELDS, ...SIZE_FIELDS, ...FLAG_FIELDS]),
+  pull_request: Object.freeze(["kind", "action", "reviewState", "labels", "any", "number", "once", "flow", "forge", "backend", ...MODEL_FIELDS, ...SIZE_FIELDS, ...FLAG_FIELDS]),
+  issue: Object.freeze(["kind", "action", "number", "once", "flow", "forge", "backend", ...MODEL_FIELDS, ...SIZE_FIELDS, ...FLAG_FIELDS]),
 });
 
 /**
@@ -537,6 +543,9 @@ export function planTriggerAdd({ params, paths, env, tool = "dispatch_trigger_ad
   // message BEFORE the operator is asked, rather than after they approved an entry the write then refuses.
   const model = refusalOf(() => validateModelRef({ provider: optStr(params.provider), model: optStr(params.model), maxTurns: params.maxTurns }, "the new trigger", paths.triggersPath));
   if (model !== null) return { refusal: model };
+  // Issue #1610, the same rule: a size the worker would refuse, with its own words.
+  const size = sizeRefusal(params);
+  if (size !== null) return { refusal: `the new trigger: ${size}` };
   // #644, the same rule: a non-boolean flag, or a status comment on a cron trigger, is refused with the loader's message.
   // #645's `recover` rides the same check (refused on cron), and so does #646's `steer` (legal on cron); the add tool
   // writes no `command`, so none is passed.
@@ -557,6 +566,8 @@ export function planTriggerAdd({ params, paths, env, tool = "dispatch_trigger_ad
     plan: {
       entry,
       widens: entry.run.maxTurns === undefined ? null : capWidens("maxTurns", undefined, entry.run.maxTurns),
+      // Issue #1610: a size of its own, and what it takes of a machine.
+      sizeLines: ["memory", "cpus"].filter((key) => entry.run[key] !== undefined).flatMap((key) => { const words = sizeChangeWords(key, undefined, entry.run[key]); return [words.line, words.takes]; }),
       mutate: (list) => [...list, entry],
       target: paths.triggersPath,
       expect: writeInputs({ paths: [paths.triggersPath], fs }),

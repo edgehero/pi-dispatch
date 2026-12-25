@@ -13,6 +13,7 @@ import { finishRenameOnce, makeRename, ownName, renameAtStart } from "../src/mac
 import { runMachineFinish } from "../src/machine-wiring.mjs";
 import { hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
+import { closeAfter } from "./helpers/close-after.mjs";
 import { killedAfter } from "./helpers/killed-after.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -28,11 +29,13 @@ const again = async () => {};
 /** What changes something in Valkey: killed at a read is killed at the write before it. */
 const WRITES = ["eval", "del", "srem", "hset", "set", "renamenx"];
 const redis = url ? makeRedisClient(url) : null;
+const left = closeAfter();
 const made = new Set();
 const names = new Set();
-const open = (name) => { made.add(name); return makeQueue(parseConnection(url), { name }); };
+const open = (name) => { made.add(name); return left.keep(makeQueue(parseConnection(url), { name })); };
 after(async () => {
 	if (!redis) return;
+	await left.closeAll();
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
 	// Other suites read every machine there is on this Valkey, so none of these stays.
 	for (const name of names) for (const { of, set } of NAME_KEYS) if (typeof of === "function") { await redis.del(of(name)); if (set) await redis.srem(set, name); }
@@ -247,7 +250,7 @@ test("one name, two machines: one gets it, whoever asks first; the other keeps i
 test("a machine whose row somebody removed still has its name: its worker is connected", { skip }, async () => {
 	const { Worker } = await import("bullmq");
 	const m = await machine();
-	const w = new Worker(hostQueueName(m.to), async () => {}, { connection: parseConnection(url) });
+	const w = left.keep(new Worker(hostQueueName(m.to), async () => {}, { connection: parseConnection(url) }));
 	await w.waitUntilReady();
 	assert.equal(await redis.exists(hostKey(m.to)), 0);
 	assert.equal((await renameOf(m).op.plan({ to: m.to })).reason, "name-taken");
@@ -279,7 +282,7 @@ test("a start under the new name looks once more: another that lives there keeps
 	await back(beaten, "a row that beats on is another's");
 	// One that is connected.
 	const m = await renamed();
-	const w = new Worker(hostQueueName(m.to), async () => {}, { connection: parseConnection(url) });
+	const w = left.keep(new Worker(hostQueueName(m.to), async () => {}, { connection: parseConnection(url) }));
 	await w.waitUntilReady();
 	assert.equal(await start(m), "restart");
 	await back(m, "a worker that is connected is another's");
@@ -296,7 +299,7 @@ test("a start under the new name looks once more: another that lives there keeps
 /** A worker's connection under a name, as this machine's own from before its power went looks to Valkey. */
 async function oldConnection(name) {
 	const { Worker } = await import("bullmq");
-	const w = new Worker(hostQueueName(name), async () => {}, { connection: parseConnection(url), autorun: false });
+	const w = left.keep(new Worker(hostQueueName(name), async () => {}, { connection: parseConnection(url), autorun: false }));
 	await w.waitUntilReady();
 	return w;
 }

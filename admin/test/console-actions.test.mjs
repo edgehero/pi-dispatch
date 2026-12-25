@@ -514,7 +514,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
-    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
+    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
     "automation-add": ["trigger", "entry"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
@@ -560,7 +560,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
     "project-view-set": ["project", "spec", "digest"], "project-view-delete": ["project", "view", "digest"], "project-view-default": ["project", "view"], "project-view-propose": ["project", "spec"], "project-view-adopt": ["project", "proposal", "digest", "as", "replace"], "project-view-dismiss": ["project", "proposal"], "project-view-repository": ["project", "repository"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
-    "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
+    "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
     "secret-profile-add": ["name", "path"], "secret-profile-remove": ["name"], "secret-bundle-add": ["name", "path", "format"], "secret-bundle-remove": ["name"],
     "pause-window-add": pause, "pause-window-edit": ["index", ...pause], "pause-window-delete": ["index"],
@@ -1555,6 +1555,12 @@ test("the console's Configuration sentences count rows from one, the change in w
   const edit = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
   assert.deepEqual(edit.summary, ["Edit trigger row 1", "trigger row 1 (label) flow: triage to review"]);
   assert.ok(edit.html.includes("<p class=\"confirm__h\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-done\"></use></svg>Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
+  // Issue #1610: what a job size takes, and that it reaches the jobs in line, where no other field does.
+  const size = (await c.act("trigger-edit", { index: 0, flow: "triage", memory: "6g" })).json();
+  assert.match(size.html, /<li>Each job then holds 6g of its machine while it runs/);
+  assert.match(size.html, /<li>The job size also counts for its jobs already in line: each takes it as it starts\./);
+  assert.match(size.html, /Jobs already in line retain their other queued fields/);
+  assert.doesNotMatch(edit.html, /job size/);
   const venue = (await c.act("trigger-edit", { index: 0, flow: "review", model: "m1" })).json();
   assert.equal(venue.summary[1], "trigger row 1 (label) flow: triage to review, model: - to m1");
   assert.ok(venue.html.includes("<li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b>, model: <b>-</b> to <b>m1</b></li>"), venue.html);
@@ -1994,6 +2000,40 @@ test("a confirm whose write was sent and not answered names what is known and wh
   retryAnswer = { jobId: "gh-f", invalid: "the retry may or may not have been made: Valkey took it and did not answer within the bound; look at the fleet once Valkey answers (job gh-f)", partial: true };
   mayHave((await c.both("retry-failed", { jobId: "gh-f" })).confirm);
   assert.equal(c.sessions.flashes.length, 0, "no banner over a write that is not known to have been made");
+});
+
+// Issue #1608: the four writes that go through a store which keeps its client's error to itself.
+test("a resident's answer, a To do's change, a question's withdrawal and an approval request's end that Valkey took and did not answer: the bar never says nothing was changed, Look again is offered and the audit row keeps the sentence; one that never left says nothing was changed (#1608)", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const plans = {
+    "question-answer": { kind: "question-answer", resident: "triage", id: qid, generation: 2, decisionId: "console-0202020202020202", cue: "owner-decision", options: "approve-decline", decision: "approved", text: "", by: "alice", target: null, free: true },
+    "question-withdraw": { kind: "question-withdraw", id: qid, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision" },
+    "todo-tick": { kind: "todo-tick", change: "tick", id: qid, generation: 2, forge: "github", target: "acme/ops#16", askedRunId: "gh-ups", steps: [1], done: true, words: ["Buy it"], of: 2 },
+    "approval-end": { kind: "approval-end", requestId: qid, jobId: "gh-7b21", forge: "github", target: "acme/web#415", action: "budget-raise" },
+  };
+  const bodies = { "question-answer": { questionId: qid, generation: 2, decision: "approve" }, "question-withdraw": { questionId: qid, generation: 2 }, "todo-tick": { questionId: qid, generation: 2, steps: [1], done: true }, "approval-end": { requestId: qid } };
+  let answer = null;
+  const forgot = [];
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async () => ({ ask: "Queue it?", item: null, plan: plans["question-answer"] }), planQuestionWithdraw: async () => ({ plan: plans["question-withdraw"] }), planTodoChange: async () => ({ plan: plans["todo-tick"] }), planApprovalEnd: async () => ({ plan: plans["approval-end"] }),
+    enqueueQuestionAnswer: async () => answer, withdrawQuestion: async () => answer, changeTodo: async () => answer, endApproval: async () => answer,
+  };
+  const c = await start({ paths, a: { rm, fleet: { snapshot: async () => ({}), forgetQuestions: () => forgot.push("questions"), forgetLanes: () => {} } } });
+  for (const [name, body] of Object.entries(bodies)) {
+    answer = { invalid: `${name} may or may not have been made: it was asked for and Valkey did not answer. Look again.`, partial: true };
+    forgot.length = 0;
+    const lost = (await c.both(name, body)).confirm;
+    const bar = lost.json().html;
+    assert.deepEqual([lost.status, lost.json().error], [409, answer.invalid], name);
+    assert.ok(!/nothing was changed/i.test(bar) && bar.includes(` ${PARTIAL_NOTE}</p>`) && bar.includes("data-reload>Look again</button>"), `${name}: ${bar}`);
+    assert.equal(lastWrite(c).reason, answer.invalid, name);
+    assert.deepEqual(forgot, ["questions"], `${name}: what is kept of the questions goes, since it may have landed`);
+    answer = { unreachable: "Valkey did not answer; nothing was changed" };
+    const none = (await c.both(name, body)).confirm;
+    assert.deepEqual([none.status, none.json().error], [503, VALKEY_UNREACHABLE], name);
+  }
 });
 
 // Issue #842: a stop of the console waits for the confirms in flight, and one it has to cut gets its outcome row.
@@ -13761,7 +13801,7 @@ async function folderConsole(t, { roots, perHour = 5, skills = { tidy: "allow", 
   const host = `h-${randomUUID().slice(0, 8)}`;
   let now = T0;
   const tasks = makeFolderTasks({ redis, now: () => now, key });
-  const apply = makeFolderApply({ tasks, changesDir: site.store, now: () => now });
+  const apply = makeFolderApply({ umask: 0o022, tasks, changesDir: site.store, now: () => now });
   const served = serve ? await serveFolderChanges({ redis, host, show: apply.show, showKept: apply.showKept, look: makeFolderLook({ projects: () => projects, roots: roots ?? [site.root], perHour, scratchRoot: site.store }) }) : null;
   t.after(async () => {
     await served?.close();

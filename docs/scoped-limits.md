@@ -251,7 +251,8 @@ measuring, setting sizes and the host budget, with a worked example.
 - A row may set only a size, only one of the two, or a size beside its caps. A field the row does not set comes
   from `PI_JOB_MEMORY` and `PI_JOB_CPUS` in `.env`, which default to `4g` and `2`. A bad value there stops the
   worker at boot with the reason.
-- A size is only allowed on a `project:<id>` row. On a repo, folder or model row it refuses the file.
+- A size is only allowed on a `project:<id>` row. On a repo, folder or model row it refuses the file. For one flow, a trigger can
+  carry its own `memory` and `cpus`, which win over the row's ([its own job size](triggers.md#its-own-job-size)).
 - `hostShare` (a whole percentage from 1 to 100) is the most of one host's [budget](multi-host.md#the-host-budget)
   the project's running jobs may hold together, in memory and in CPU. A job that would take the project past it
   waits, and holds no room while it does. A size larger than the share of a host's budget can never start there: a
@@ -320,6 +321,8 @@ call it names.
   1024 and 4096 shares). When at least 10 of the runs report throttled time and their median was held back more than
   25% of its time, the line says so as a fact about the host, with no call. A run's time is counted from pickup, clone
   included, so cores used read a little low.
+- **Runs at a trigger's own size are that flow's**, not the project's: they are left out here and judged on a line of their own
+  ([a size per flow](sizing.md#a-size-per-flow)).
 - **Too few runs says what it counted**: the runs at the current size or larger, and how many smaller ones it left
   out, for example "not enough runs at 4g (0; 20 at smaller sizes)".
 - **What this host offers caps every suggestion.** A raise never goes past this host's budget in that dimension

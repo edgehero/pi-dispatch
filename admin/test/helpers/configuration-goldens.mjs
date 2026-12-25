@@ -94,6 +94,17 @@ export function secretFilesFixture() {
     projects: { projects: [{ id: "shop", members: ["/srv/shop"] }] },
   };
 }
+/** Three flows' own figures, as `readSizeSuggestions` hands them over (issue #1610). */
+const flowSizes = () => {
+  const words = (memory, more = {}) => ({ memory, cpu: "p95 3.4 cores used, largest 3.9 cores, over 24 runs", memoryHeld: "", memoryFact: "", cpuFact: "", memoryCeiling: "", refusal: "", byHand: "", ...more });
+  const cpu = { current: 400, suggested: null, reason: "fits", held: null };
+  return [
+    { flow: "review", triggers: [3], sized: true, shared: [], memory: { current: 6144, suggested: 4096, reason: "oversized", held: null }, cpu, call: 'dispatch_trigger_edit {"index":3,"memory":"4g"}', refusal: null, words: words("p95 peak 2g, largest 3g, over 24 runs") },
+    { flow: "fix", triggers: [2, 5], sized: false, shared: [], memory: { current: 8192, suggested: 10240, reason: "oom-killed", held: null }, cpu, call: null, refusal: null, words: words("2 runs ended oom-killed (the largest size killed 8g)", { byHand: "trigger #3 and trigger #6 run it, so set memory 10g on each" }) },
+    { flow: "triage", triggers: [4], sized: false, shared: [], memory: { current: 8192, suggested: null, reason: "fits", held: null }, cpu, call: null, refusal: null, words: words("p95 peak 6g, largest 7g, over 24 runs") },
+  ];
+};
+
 export const SECRET_FILES_ENV = Object.freeze({ PI_SECRET_PROFILES: "default:/opt/default", PI_SECRET_BUNDLES: "env-bundle:/opt/env-bundle:dotenv", PI_SECRET_RESOLVER_ROOTS: "/srv/resolvers" });
 
 async function draw(page, { role = "operator", readOnly = false, secrets = null, connections = undefined, connectionsRead = null, project = null, projectRead = null, id = "billing", status = 200, fleet = null, secretsFromFiles = false, query = "" } = {}) {
@@ -276,6 +287,9 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "project-bundle-unbound.operator": () => project((p) => { p.bundle = null; p.bundleResolvers = ["billing-env", "shared-env"]; }),
   "project-no-envelope.operator": () => project((p) => { p.spend.envelope = false; p.spend.shareMicros = null; p.allocation.unset = true; p.allocation.shareMicros = null; }),
   "project-no-suggestion.viewer": () => project((p) => { p.sizing = { memory: { reason: "not-enough-runs" }, cpu: { reason: "not-enough-runs" }, words: { memory: "not enough measured runs", cpu: "not enough measured runs" }, call: null, series: [] }; }, "viewer"),
+  // Issue #1610: a flow whose automation sets its size, one that two automations run, and one that suggests nothing.
+  "project-flow-sizes.operator": () => project((p) => { p.sizing.flows = flowSizes(); }),
+  "project-flow-sizes.viewer": () => project((p) => { p.sizing.flows = flowSizes(); }, "viewer"),
   "project-oom.operator": () => project((p) => { p.sizing.series[9].oom = true; p.sizing.series[9].peakMiB = 8192; }),
   // Fractional GiB tick labels are wider than whole GiB labels. The real width/CSP sweep
   // checks their font and bounds at every phone width, including the 320px shell floor.

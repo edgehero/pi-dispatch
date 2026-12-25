@@ -40,6 +40,10 @@
  *                             TTL sized to the hold
  *   wait:done:<dedupId>       STRING jobId -- this target's wait was satisfied, briefly remembered
  *   wait:key:<dedupId>        STRING jobId -- the supersede lease, TTL sized to the expected hold
+ *   wait:cleared:<jobId>      STRING <ms> -- this job's own conditions cleared (issue #1602), so while a later gate (a lock, a busy
+ *                             repository) holds it, no other job's lease or mark ends it. The value is when the job was queued,
+ *                             so another job under the same id does not have it. 25 hours, renewed at each pickup, and gone
+ *                             as soon as a check of the job does not say go
  *
  * Dated requests (issue #1126, `deferred-start.mjs`) add four more, and four fields to the hold hash (`source`,
  * `dateLabel`, `readFailSince`, `wakeAt`, the last set right before the worker promotes a held job to read early), each
@@ -95,6 +99,7 @@ export const HELD_SET = "wait:held";
 export const jobKey = (jobId) => `wait:job:${jobId}`;
 export const leaseKey = (dedupId) => `wait:key:${dedupId}`;
 export const satisfiedKey = (dedupId) => `wait:done:${dedupId}`;
+export const clearedKey = (jobId) => `wait:cleared:${jobId}`;
 export const datedLeaseKey = (key) => `wait:dated:${key}`;
 export const itemIndexKey = (item) => `wait:item:${item}`;
 export const endedKey = (itemFlow) => `wait:ended:${itemFlow}`;
@@ -138,6 +143,16 @@ export function parseDatedLease(value) {
 // How long "this target's wait has been satisfied" is remembered. The backoff ceiling, because that is the
 // longest two jobs that cleared together can wake apart.
 const SATISFIED_MS = 15 * 60 * 1000;
+
+/**
+ * How much later than the mark a person's request must be before the mark says nothing of it (issue #1602). The request's moment is the
+ * console host's clock and the mark's this worker's, and the two may differ by this much, as `deferred-start.mjs` allows a receiver's. A
+ * request inside it ends as it always did, which costs nothing; the other side would be a second paid run.
+ */
+const CONFIRMED_SKEW_MS = 5_000;
+
+/** How long a job is known to have cleared (`clearedKey`): longer than any later gate defers it at once. */
+const CLEARED_MS = 25 * 60 * 60 * 1000;
 
 /**
  * THE ONE PRUNE OF THE HELD INDEX (issue #1075): the look at a member's hold and its removal in one step, so nothing can
@@ -342,10 +357,51 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 			}
 		},
 
-		async satisfiedBy(dedupId) {
+		/**
+		 * This job's own conditions cleared (issue #1602), and whether they did. A gate after this one can put it back in line, and it then
+		 * meets this gate again with its lease given up. Another job may hold by then, one a person confirmed for the same target, and
+		 * that one must not end a job that had only a later gate to pass. A job whose check does not say go any more waits as any other
+		 * does, and gives this up (`forgetCleared`): two that wait for the same thing still end in one run. `queuedAt` is the job's own
+		 * `timestamp`. Fail open, as the mark above.
+		 */
+		async noteCleared(jobId, queuedAt) {
+			try {
+				await redis.set(clearedKey(jobId), String(queuedAt), "PX", CLEARED_MS);
+			} catch {
+				// Without it the job is judged as one that never cleared.
+			}
+		},
+
+		async hasCleared(jobId, queuedAt) {
+			try {
+				return (await redis.get(clearedKey(jobId))) === String(queuedAt);
+			} catch {
+				return false;
+			}
+		},
+
+		async forgetCleared(jobId) {
+			try {
+				await redis.del(clearedKey(jobId));
+			} catch {
+				// It stays until it expires: two runs of one request at worst, which the check of each allowed.
+			}
+		},
+
+		/**
+		 * `confirmedAt` (issue #1602) is when a person confirmed this run on the console, or null for every other job. The mark is for jobs
+		 * that waited beside the one that wrote it: a run confirmed after it was written waited beside nobody, so for that run it is no
+		 * answer. When it was written is read off what is left of its life, so what is stored stays as every release reads it.
+		 */
+		async satisfiedBy(dedupId, { confirmedAt = null } = {}) {
 			if (!dedupId) return null;
 			try {
-				return await redis.get(satisfiedKey(dedupId));
+				const by = await redis.get(satisfiedKey(dedupId));
+				if (!by || !Number.isSafeInteger(confirmedAt)) return by;
+				const left = Number(await redis.pttl(satisfiedKey(dedupId)));
+				// Gone since the read above, or without an end, which no release writes.
+				if (left < 0) return left === -2 ? null : by;
+				return confirmedAt > now() + left - SATISFIED_MS + CONFIRMED_SKEW_MS ? null : by;
 			} catch {
 				return null;
 			}

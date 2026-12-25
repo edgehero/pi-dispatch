@@ -3693,7 +3693,8 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     weakened to "every member except this one" -- which does not weaken a constraint so much as **retire
     the assertion that was enforcing it**.
   - **The job's size (issue #596, phase 1).** Every container is built from a size `{ memMiB, cpuCenti }`
-    (`worker/src/job-size.mjs`), resolved ONCE at pickup from the limits snapshot every gate reads: the job's
+    (`worker/src/job-size.mjs`), resolved ONCE at pickup, field by field: since #1610 the job's trigger's own `run.memory` and
+    `run.cpus`, from the worker's live triggers file (`REQ-TRIGGER-JOB-SIZE`), else, from the limits snapshot every gate reads, the job's
     project row's `memory` and `cpus` (`INT-SCOPED-LIMITS-FILE-CONTRACT`, version 3), field by field, else the
     deployment's `PI_JOB_MEMORY` and `PI_JOB_CPUS`, else `4g` and `2`. It reaches `runContainer` as an ARGUMENT,
     never through `job.data`, so nothing a job's payload carries can size it. `containerSpec` turns it into the
@@ -4877,7 +4878,9 @@ contract governs the argv of one container, this governs the estate that argv jo
     first, which is what keeps a `DOCKER_HOST` or `CONTAINER_HOST` credential repeated in it out of the log,
     including the fragment Go's parser echoes a second time in its own words; that helper's residual, a
     credential holding whitespace or a quote that a runtime printed UNQUOTED, which neither runtime does, is
-    named at its declaration rather than claimed away; `doctor --live`'s peer sweep reports a network it could not REMOVE and stays
+    named at its declaration rather than claimed away (AMENDED 2026-12-24, #1600: it reads each stretch once, so its time follows the
+    length of the text; a text above 1 MiB is cut between words, never inside quotes, before it is read, so a fragment echoed
+    before the cut of an address that stands after it stays); `doctor --live`'s peer sweep reports a network it could not REMOVE and stays
     silent on one it could not READ, because it is best effort behind a flag the operator typed. What each PROTECTS differs, and that is the part that must not be flattened: the boot reaper
     detaches what it saw but leaves a network a `pi-job-` container is still on, while the canary's sweep
     INVERTS that -- a probe attached to a network whose pid is dead is the leak itself rather than a run in
@@ -6877,6 +6880,7 @@ number, and with it the whole file. Stamped, a worker holds and a receiver keeps
 machine and an older worker would run one it does not have the label for. A file without it keeps its version.
 `TRIGGER_RUN_FIELD_VERSIONS.proposeViews` is 24 too (issue #1328): `run.proposeViews`, `true` or `false`, on any trigger type, whose jobs may propose
 one view of their project (`INT-PROJECT-VIEW`). It adds no authority and is judged beside `progress`. Job data carries it at version 28.
+`run.memory` and `run.cpus` (#1610) need 24 too: an older worker drops the keys and would run the trigger's jobs at another size.
 
 **Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
 Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
@@ -7471,6 +7475,17 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   names for the job's trigger (`makeFindRequires`), `makeFindLocks`' rule: an edit reaches queued jobs in the direction that
   asks more, never less, and a file it cannot read keeps the last list it read. NOT an `AUTHORED_NARROWING_FIELDS` row, for
   `run.locks`' reason. A carried list this build cannot read refuses the job, never "no requirement".
+- **`run.memory` and `run.cpus`** (ADDED 2026-12-24, issue #1610, `REQ-TRIGGER-JOB-SIZE`): the job size of this trigger's jobs, each on
+  its own, in the forms and bounds of a `project:<id>` row (`INT-SCOPED-LIMITS-FILE-CONTRACT`; `triggerSizeOf`,
+  `worker/src/trigger-size.mjs`, is the one reader). On every trigger that makes a container job; a watch rule refuses both by name.
+  Refused as well: a value a row would refuse, and a near miss under `run` or `on` (`triggerSizeNearMiss`: `mem`, `ram`,
+  `memoryLimit`, `cpu`, `cores`, `size`, `resources` and the rest after `mcpKeySkeleton`, and a key outside plain ASCII by
+  `isPrivateEndpointsNearMiss`'s position rule). `TRIGGER_RUN_FIELD_VERSIONS` has both at 24; job data has no field for either and no
+  version of it moves. NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the parsed trigger holds neither, so no filter,
+  template or job builder can copy one, and each reader takes it off the raw entry. `makeFindTriggerSize` finds the job's entry as
+  `makeFindLocks` does (`rawEntryOfJob`) and answers `{ memory?, cpus? }`, `{}`, or `{ skipped }` with `triggers-unreadable`,
+  `triggers-missing`, `trigger-changed` or `approval-unread` (the request a decision goes on with could not be read); it never throws, and an unreadable file answers from the last good read
+  (`trigger_size_last_good` in the log).
 - **`run.locks`** (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`): 1 to 4 (`LOCKS_MAX`) distinct lock names, each
   `LOCK_NAME_RE` (`[a-z0-9-]{1,32}`), on a forge, cron, cron-on-a-repository or local event trigger, never a watch rule
   (whose run keys are a closed list). Every job of every trigger that names the same lock runs one at a time, whichever
@@ -10613,7 +10628,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   **`size` (issue #596, phase 1) is additive, nullable, an explicit literal rebuilt by the worker, and TAIL position**
   after `resources`: the size the job was given, beside what it used. `memMiB` is its memory in MiB (also its swap
   bound: none beyond it), `cpuCenti` its CPU weight in hundredths of a CPU, and `source` where the size came from:
-  `project` when the job's project row set its memory or CPUs (a row setting one takes the other from the
+  `trigger` when the job's trigger set its memory or CPUs (ADDED 2026-12-24, #1610; a reader before it nulls the block), `project` when the job's project row set its memory or CPUs (a row setting one takes the other from the
   deployment), `env` when `PI_JOB_MEMORY` or `PI_JOB_CPUS` did and the row neither, `default` for the built-in `4g`
   and `2`. Resolved ONCE at the pickup gate from the limits snapshot every gate reads, and passed to the record
   beside `project`, never read off the job's data, so a size a payload carries is never recorded. Present on every
@@ -10631,7 +10646,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   (`worker/src/size-records.mjs`, shared by doctor and the admin) opens only files whose mtime is within the window
   plus a day, skips and counts a file over 256 KiB, drops a record without an object `resources` and a `size` (a
   refusal before any container started), and only THEN keeps the newest 50 records per project, so refusals never
-  crowd measured runs out of the window. It writes nothing to any record. Since issue #865 it also reads `capacity`
+  crowd measured runs out of the window. AMENDED 2026-12-24 (#1610): the newest 50 per project whose size no trigger set, and the
+  newest 50 per `flow` of it, for at most 64 flows (`SIZING_FLOWS_MAX`), the ones that ran last. It writes nothing to any record. Since issue #865 it also reads `capacity`
   (`cpus` and `cpuCenti`) and `backend` of an `oom-killed` run, for one word with no call: the fewest whole CPUs that
   run's tools counted (`seenCpusOf`), against its `size`. That is the ceiling (`cpuCeilingCenti` over those two, as the
   worker computes `--cpus`) rounded down, and for a ceiling under one CPU the runtime's whole count, `cpus` itself, so
@@ -15698,6 +15714,11 @@ that only the jobs of the triggers naming them may reach through the egress prox
 
 ## INT-WAIT-PROFILES-CONTRACT
 
+- **A job that cleared (AMENDED 2026-12-24, #1602).** `wait:cleared:<jobId>` STRING `<epoch ms>`, the job's own `timestamp`, PX 25 hours, written by
+  the wait gate each time the job's own `run.waitFor` conditions let it through, and read by that gate alone: while it stands, no
+  other job's `wait:key:` or `wait:done:` ends this job. Its conditions are asked again at each pickup, as before, and an answer that
+  is not go deletes the key: the job waits as any other again. Another job queued later under the same id does not match the value. A worker older than this key
+  neither writes nor reads it.
 - **A person's Start now (AMENDED 2026-12-09, #1336).** One more `wait:` key, the one the console WRITES:
   `wait:start:<jobId>` STRING `<skip> <atMs> <by>` (`startNowValue`, worker/src/wait-state.mjs, the one spelling),
   `skip` `date` or `check` (`START_NOW_SKIPS`), `atMs` the console's clock, `by` the confirming console token's name
@@ -21457,8 +21478,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 `window`, `endpoint`, `subscription-quota`, `subscription-reserve`, `subscription-auth`,
                 `subscription-owner`, `subscription-usage`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
                 when; the whole field is dropped when any entry fails its rule, and a reader gets `[{ ref, blocker, freeAt }]`
-    memMiB      optional, on `size-never-fits`: the job's memory in MiB, 1 to 16777216
-    cpuCenti    optional, on `size-never-fits`: the job's CPUs in hundredths, 1 to 102400
+    memMiB      optional, on `size-never-fits` and `host-budget`: the job's memory in MiB, 1 to 16777216
+    cpuCenti    optional, on `size-never-fits` and `host-budget`: the job's CPUs in hundredths, 1 to 102400
     fit         optional, on `size-never-fits`: the dimension that does not fit, `memory` or `cpu` (`DEFER_FIT_DIMS`)
     fitBy       optional, on `size-never-fits`: what it does not fit, `host` (the host's job budget) or `share` (its
                 project's `hostShare` of it) (`DEFER_FIT_BY`)
@@ -21494,6 +21515,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   pool's walk and a fallback list's each candidate in their order, a fixed model or a role's candidate the one model,
   so a page can say "gpt-a until 11:40, claude-b cooling down until 09:12" rather than the first blocker's word.
 
+- **The size a job waits for room for (AMENDED 2026-12-24, #1610).** A `host-budget` record names the job's resolved size too: its
+  trigger may set one, which only the worker that picked the job up has read.
 - **A size that fits no slot, and what is newer (AMENDED 2026-12-09, #1338, #1339).** Nine more blocker fields, each
   bounded and judged by the leaf's rule on the way in and out, and absent from an older worker's record, which then reads
   as it did ("Its size fits no slot on {host}", "Queued or configured by a newer pi-dispatch"). `size-never-fits` names
@@ -24863,3 +24886,5 @@ is said before a run draws it.
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `subscription-limit-after-tools`, additive, no version moves, and the one failure that settles a stalled scheduled job. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a trial is settled under the connection's current identity, for the sign-in that claimed it. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signIn` on the stored row and the sign-in id on the private snapshot; additive, version 1 stays, both directions checked with the release before. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: that end is `failed`, by the completed event. **`INT-ON-FAILURE-HOOK-CONTRACT` AMENDED**: the two returned failures that page, one of them named only in the design until now. **`INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked**: `toolsStarted` and `providerFailure` are on the line already, so no job image changes. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `subscription-usage`, with `connection`; additive, an older console shows the job under its unknown bucket. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `subscription-usage-unread`, additive, no version moves. **`INT-RECOVERY-JOB` UNCHANGED, checked**: the comment of `recovery-host-lost` says now that the worker did not continue the run in time, true of a worker that is gone and of one that waited seven days. The recovery's stripped keys name the job's two new hold marks (the time held, the last look); no job data version, since an older worker ignores them. |
 | 2026-12-24 (#1363, a view of what became of the work) | **`INT-PROJECT-VIEW` AMENDED**: the source `outcomes`, with its layouts and fields, and what a row of it is. Additive: an older console says of such a view that it cannot draw it. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, one clause: `scrubCredentials` reads a text once, and cuts one above 1 MiB between words first. What it takes out of what it reads is unchanged. **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: one more key, `wait:cleared:<jobId>`; `wait:done:` keeps its value and its life, and its age is read off what is left of that life. **UNCHANGED, checked**: `INT-HOST-CONSUMERS` (a consumer that is being replaced reads `reconnecting`, a word it had), `INT-QUESTION-STATE-CONTRACT` (no field, no writer). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
+| 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |

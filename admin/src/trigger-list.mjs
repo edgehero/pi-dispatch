@@ -27,12 +27,14 @@ const copyStrings = (value) => Array.isArray(value) ? value.filter((v) => typeof
 const recordOf = (r) => Object.fromEntries(["jobId", "target", "project", "kind", "triggerIndex", "triggerType", "flow", "startedAt", "endedAt", "outcome"].filter((k) => typeof r?.[k] === "string" || Number.isSafeInteger(r?.[k])).map((k) => [k, r[k]]).concat([["reason", recordReason(r)]]));
 
 function ruleOf(t) {
-  const scalar = ["lockByRepository", "index", "name", "off", "type", "forge", "runKind", "localEventDigest", "worker", "debounceSeconds", "id", "pattern", "phrase", "folder", "flow", "command", "provider", "model", "maxTurns", "backend", "image", "repository", "number", "once", "packages", "resume", "portfolio", "replicas", "maxCostUsd", "maxSubscriptionUsd", "secretsProfile", "secretBundle", "awaitInput", "github", "progress", "statusComment", "recover", "steer", "knowledge", "proposeNotes", "mayMerge", "skillsDir", "gateTimeout", "gateBudgetRaiseUsd", "thinkingLevel"];
+  const scalar = ["lockByRepository", "index", "name", "off", "type", "forge", "runKind", "localEventDigest", "worker", "debounceSeconds", "id", "pattern", "phrase", "folder", "flow", "command", "provider", "model", "maxTurns", "backend", "image", "repository", "number", "once", "packages", "resume", "portfolio", "replicas", "maxCostUsd", "maxSubscriptionUsd", "secretsProfile", "secretBundle", "awaitInput", "github", "progress", "statusComment", "recover", "steer", "knowledge", "proposeNotes", "mayMerge", "skillsDir", "gateTimeout", "gateBudgetRaiseUsd", "thinkingLevel", "memory"];
   const out = Object.fromEntries(scalar.filter((k) => typeof t[k] === "string" || typeof t[k] === "boolean" || Number.isSafeInteger(t[k])).map((k) => [k, t[k]]));
   for (const key of ["maxCostUsd", "maxSubscriptionUsd", "gateBudgetRaiseUsd"]) {
     if (typeof t[key] === "number" && Number.isFinite(t[key]) && t[key] >= 0 || key === "maxCostUsd" && isNoLimit(t[key])) out[key] = t[key];
     else delete out[key];
   }
+  // Issue #1610: a CPU size may be a fraction, which the whole numbers above are not.
+  if (typeof t.cpus === "number" && Number.isFinite(t.cpus) && t.cpus > 0) out.cpus = t.cpus;
   // Prompt text and resolver references cannot pass this projection even if a caller accidentally supplies raw data.
   if (typeof t.command === "string") {
     const words = t.command.trim().split(/\s+/);
@@ -52,6 +54,9 @@ function ruleOf(t) {
 
 export { recordMatchesTrigger };
 
+/** A trigger's own job size in a few words: `6g and 1 CPU`, `6g`, `2 CPUs` (issue #1610). */
+export const jobSizeShown = (t) => [t.memory, t.cpus === undefined ? undefined : `${t.cpus} CPU${t.cpus === 1 ? "" : "s"}`].filter((part) => part !== undefined).join(" and ");
+
 function chipsOf(t, packagesAvailable) {
   const chips = [];
   // What matters most comes first, since a row shows two and says the rest in words (issue #1325): that it starts nothing (switched
@@ -64,6 +69,8 @@ function chipsOf(t, packagesAvailable) {
   // Issue #1321: beside the venue, the labels its machine must hold.
   if (t.requires?.length) add("narrows", `only on ${t.requires.join(", ")}`, FIRST.place);
   if (t.image) add("reaches", "custom job image", FIRST.place);
+  // Issue #1610: the size of its own its jobs hold of that machine.
+  if (t.memory !== undefined || t.cpus !== undefined) add("option", `each job holds ${jobSizeShown(t)}`, FIRST.place);
   if (packagesAvailable && t.packages !== false) add("reaches", "staged packages");
   if (t.skillsDir) add("reaches", "injected skills");
   if (t.mcp?.length) add("reaches", `MCP: ${t.mcp.join(", ")}`);

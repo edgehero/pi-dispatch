@@ -56,6 +56,7 @@ import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
 import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
 import { declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { isHealthSource, watchSecretsMissing } from "./watch-contract.mjs";
+import { sizedTriggers } from "./trigger-projects.mjs";
 
 /** The readers, in the order every sentence names them. */
 export const TRIGGERS_READERS = Object.freeze(["worker", "receiver", "poller", "watch collector"]);
@@ -119,6 +120,8 @@ const DEPLOYMENT = "a setting of this deployment, whatever the file says";
  *  - `notes`: what is true and refuses nothing, and what could not be judged.
  *  - `locks` (issue #1394): `[{ name, triggers: [{ index, type, name? }] }]`, each named lock with the triggers that name it, by
  *    name; empty when the file names none, absent when it does not parse.
+ *  - `sizes` (issue #1610): `[{ index, type, name?, memory?, cpus? }]`, each trigger that sets a job size of its own, in file order;
+ *    empty where none does. Whether a size fits is a host's to say, so it refuses nothing here.
  *  - `thinking` (issue #1409): `[{ index, type, name?, level }]`, each trigger that sets `run.thinkingLevel`, in file order; empty
  *    when none does, absent when the file does not parse.
  *  - `ok`: no refusal.
@@ -162,6 +165,8 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	const locks = [...lockMap].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, triggers]) => ({ name, triggers }));
 	// Issue #1409: each trigger's thinking level, by row, so a person sees which triggers think harder than pi's default.
 	const thinking = written.flatMap((t, index) => (typeof t.run?.thinkingLevel === "string" ? [{ ...rowOf(t, index), level: t.run.thinkingLevel }] : []));
+	// Issue #1610: each trigger's own job size, by row, off the text's own entries: the loader judges the two fields and hands on neither.
+	const sizes = sizedTriggers(JSON.parse(text).triggers).map(({ index, size }) => ({ ...rowOf(written[index], index), ...size }));
 	const counts = { triggers: document.triggers.length, cron: 0, forge: 0, watch: 0 };
 	for (const { on } of document.triggers) {
 		if (on.type === "cron") counts.cron++;
@@ -227,7 +232,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	if (secretsJudged) for (const missing of watchSecretsMissing(sources, env)) refusals.push({ readers: ["receiver"], reason: `watch source "${missing.source}" needs its signing secret ${missing.secretEnv}, which is unset or blank here` });
 	const servesGithub = judgeServeSecret({ document, env, collects, refusals, secretsJudged });
 	const secretsUnjudged = !secretsJudged && (Object.values(sources).some((source) => !isHealthSource(source)) || servesGithub);
-	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, off, ...(folders ? {} : { foldersUnjudged }), ...(secretsJudged ? {} : { secretsUnjudged }) };
+	return { ok: refusals.length === 0, counts, readers, refusals, notes, locks, thinking, sizes, off, ...(folders ? {} : { foldersUnjudged }), ...(secretsJudged ? {} : { secretsUnjudged }) };
 }
 
 /**

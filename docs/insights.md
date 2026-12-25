@@ -79,8 +79,8 @@ runner's last line (issue #596). It is in each `<logsDir>/<jobId>.json`, and Cap
   stopping it, and `memPeak` reached 90% of the container's memory limit: the kernel counts a kill by the HOST's
   out-of-memory killer the same way, and a machine short of memory says nothing about the job's size, so such a run
   retries. A job where only a child process was killed keeps its own outcome, and `oomKills` above 0 shows it.
-- Each job runs at its size: its project's `memory` and `cpus`, else `PI_JOB_MEMORY` and `PI_JOB_CPUS` (default
+- Each job runs at its size: its trigger's own `memory` and `cpus`, else its project's, else `PI_JOB_MEMORY` and `PI_JOB_CPUS` (default
   4 GB and 2 CPUs). Every record says which in `size` (`memMiB`, `cpuCenti` in hundredths of a CPU, and `source`:
-  `project`, `env` or `default`). Compare `memPeak` with it to choose a size ([job sizes](scoped-limits.md#job-sizes-version-3),
+  `trigger`, `project`, `env` or `default`). Compare `memPeak` with it to choose a size ([job sizes](scoped-limits.md#job-sizes-version-3),
   and [sizing jobs](sizing.md) for the whole path).
 - Disk I/O, disk space and network are not measured or isolated.
