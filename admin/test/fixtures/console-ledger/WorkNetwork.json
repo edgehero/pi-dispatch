@@ -1,7 +1,7 @@
 {
   "card": "WorkNetwork",
   "pr": 1361,
-  "words": "5b0af22a5e4852952f454820ea8335bd289b92ae47278a2b36b8a73bed0f069e",
+  "words": "23f9eac9f510dbd90f526091a1ea4f7a48f4b6ea2d1ab04a473801481885df93",
   "elements": [
     {"el":"p-wnet-refused","kind":"panel","status":"new","source":"admin/src/console/panels/network.mjs#networkRefused","golden":["panels/network-refused.operator","panels/network-refused.viewer"],"shows":"Refused in the last 7 days"},
     {"el":"p-wnet-suggest","kind":"panel","status":"new","source":"admin/src/console/panels/network.mjs#networkSuggest","golden":["panels/network-refused.operator","panels/network-refused.viewer"],"shows":"Worth a look"},

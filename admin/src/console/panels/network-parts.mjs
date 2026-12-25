@@ -15,7 +15,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { ageText, canAct, plural, triggerNameAt } from "./common.mjs";
+import { ageText, canAct, changesOffered, deploymentUnread, noChangeText, plural, triggerNameAt } from "./common.mjs";
 import { note, operatorOf, tableOf } from "./fleet-parts.mjs";
 
 /** The words these parts share, for the ledgers and the tests. */
@@ -24,6 +24,7 @@ export const NETWORK_WORDS = Object.freeze({
   hintEveryone: "One or more, with a space between. A leading dot takes the subdomains too: .example.com. No address, port or path.",
   viewer: "Which hosts are on a list is an operator's to read.",
   unread: "What the proxies refused could not be read just now, so nothing here says that nothing was.",
+  projectUnread: "Its list is in the projects file, so which hosts are on it is not known.",
   listsUnread: "The file that holds this list could not be read, so which hosts are on it is not known.",
   nobody: "nothing",
   open: "Open Fleet > Network",
@@ -61,10 +62,10 @@ function hostsHtml(view, l, which, slotTo) {
   const hosts = l[which];
   if (hosts === null) return note(NETWORK_WORDS.listsUnread);
   if (hosts.length === 0) return note(which === "allow" ? (l.level === "everyone" ? "Nothing: no job reaches a host by it." : "Nothing beyond everyone's list.") : "Nothing.");
-  return html`<ul class="wnet-list">${hosts.map((host) => html`<li>${code(host)}${canAct(view) ? ui.actForm({ action: "egress-remove", hidden: [...levelFields(l), ["list", which], ["names", host]], label: html`Take off<span class="sr"> ${host}</span>`, kind: ["ghost", "sm"], slotTo }) : null}</li>`)}</ul>`;
+  return html`<ul class="wnet-list">${hosts.map((host) => html`<li>${code(host)}${changesOffered(view) ? ui.actForm({ action: "egress-remove", hidden: [...levelFields(l), ["list", which], ["names", host]], label: html`Take off<span class="sr"> ${host}</span>`, kind: ["ghost", "sm"], slotTo }) : null}</li>`)}</ul>`;
 }
 function addForm(view, l, which, slotTo) {
-  if (!canAct(view) || l[which] === null) return null;
+  if (!changesOffered(view) || l[which] === null) return null;
   const id = `wnet-${listKey(l)}-${which}`;
   const label = which === "allow" ? "Allow more hosts" : "Block more hosts";
   return html`<div class="wnet-add">${ui.actForm({
@@ -72,6 +73,11 @@ function addForm(view, l, which, slotTo) {
     fields: ui.field({ id, label, control: ui.input({ id, name: "names", code: true, spellcheck: false, describedBy: `${id}-hint` }), hint: l.level === "everyone" ? NETWORK_WORDS.hintEveryone : NETWORK_WORDS.hint }),
   })}</div>`;
 }
+
+/** The file one list is in, as a page says it offers no change to it. */
+const FILE_OF = { everyone: "egress lists", project: "projects file", automation: "triggers file" };
+/** Said once where a list's forms would be, on a page that could not read the deployment (`changesOffered`), or null. */
+export const listNoChange = (view, l) => (canAct(view) && deploymentUnread(view) ? note(noChangeText(view, FILE_OF[l.level])) : null);
 
 /** One list open: what it allows and, for a project and everyone, what it blocks. An automation only allows. */
 export function listEditor(view, l, { slotTo = null } = {}) {
@@ -110,7 +116,8 @@ export function projectNetwork(view) {
   const net = networkOf(view);
   if (!operatorOf(view)) return wfCard({ title: "Network", body: note(NETWORK_WORDS.viewer) });
   const l = net?.lists ? listAt(view, `project-${id}`) : { unread: true };
-  if (l === null || l.unread) return wfCard({ title: "Network", body: note(NETWORK_WORDS.listsUnread) });
+  // Why the project's file gives no list (it does not load, or could not be read) is the page's own first word: here only what follows.
+  if (l === null || l.unread) return wfCard({ title: "Network", body: note(net?.lists ? NETWORK_WORDS.projectUnread : "The lists were not read for this page.") });
   const rows = Array.isArray(net.rows) ? net.rows.filter((row) => row.project === id) : null;
   const refused = rows === null ? "not read" : rows.length === 0 ? (net.counts.recorded === "all" && net.more === 0 && net.untied === 0 ? "nothing" : "none that was listed") : `${plural(rows.reduce((sum, row) => sum + row.count, 0), "request")} to ${plural(new Set(rows.map((row) => row.host)).size, "host")}`;
   return wfCard({

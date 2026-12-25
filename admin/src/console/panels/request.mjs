@@ -74,7 +74,7 @@ export const REQUEST_WORDS = Object.freeze({
   // Issue #1416: hosts pi asks to reach. Nothing but this press opens one, and the page says so beside it.
   hosts: "Hosts it asks to reach",
   hostsSend: "Allow and answer",
-  hostsDoes: "One press, after a preview: they go on the list of the automation that goes on with this, and pi is told so. Nothing is open before that. An answer in your own words opens nothing, and neither does a comment, an answer rule or a council.",
+  hostsDoes: ["One press, after a preview: they go on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.", "An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."],
   noUndo: "No undo: pi has your answer and goes on with it.",
   noUndoReport: "No undo: pi has your report and goes on with it.",
   withdraw: "Withdraw",
@@ -277,8 +277,8 @@ function hostsHtml(p, item, view) {
   const hosts = item.asked.text?.request?.egressHosts;
   if (!Array.isArray(hosts) || hosts.length === 0) return null;
   const q = p.question;
-  if (!canAct(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
-  return html`<div class="wnet-add" data-slot-here><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3><ul class="wnet-list">${hosts.map((host) => html`<li><span class="code wnet-host">${host}</span></li>`)}</ul>${ui.actForm({ action: "egress-answer", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.hostsSend, kind: ["sm"], icon: "plus" })}<p class="wf-sys__l">${REQUEST_WORDS.hostsDoes}</p></div>`;
+  if (!changesOffered(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
+  return html`<div class="wnet-add" data-slot-here><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3><ul class="wnet-list">${hosts.map((host) => html`<li><span class="code wnet-host">${host}</span></li>`)}</ul>${ui.actForm({ action: "egress-answer", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.hostsSend, kind: ["sm"], icon: "plus" })}${REQUEST_WORDS.hostsDoes.map((words) => html`<p class="wf-sys__l">${words}</p>`)}</div>`;
 }
 
 /** Withdraw a question (#917, `question-withdraw`): a person says its item needs it no more. For any with an open record. */

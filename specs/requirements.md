@@ -3170,6 +3170,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - To a viewer every number and no host; to a read-only console no button. No address of the page holds a host.
   - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings (`p-wps-network`), a run's refused hosts on its page
     (`p-wr-hosts`) and the hosts a question asks for above its answer.
+  - Where Valkey does not answer, or the page's deadline cuts the read (`REFUSED_READ_MS`), the refused hosts are said as not read and the lists, which are files,
+    still show. A page that could not read the deployment offers no change to a list and says so, as every page that changes a file. A run's page is Not live
+    while what it was refused could not be read.
+  - From 1280 px both tables fit their cards with any name in them; below it each row is a block, so no button stands behind a sideways scroll. Held in a
+    browser by `.github/scripts/console-network-browser.mjs`.
   - Acceptance: `admin/test/console-network.test.mjs`, `network-wired.test.mjs` (two real consoles over real records, each drawn form posted as
     drawn), `egress-view.test.mjs`, the goldens `network-*`, and the WorkNetwork card's ledger.
 - **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as the WorkSystem card draws it, live, in the

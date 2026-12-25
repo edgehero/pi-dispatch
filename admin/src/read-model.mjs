@@ -7276,13 +7276,16 @@ export function createFleetReader(
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
     locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
     // Issue #1416: what the egress proxies refused in seven days, as `role` may read it (`refusedFor`): hosts and the lists for an
-    // operator, numbers for everyone else. Never on a snapshot, which only counts them.
-    async refusedHosts(role) {
+    // operator, numbers for everyone else. Never on a snapshot, which only counts them. Past `timeoutMs` what was refused is not read,
+    // and the lists, which are files, still are.
+    async refusedHosts(role, { timeoutMs = REFUSED_READ_MS } = {}) {
       const { projects, entries, everyone } = egressFiles();
       // Which machines record what their proxies refuse, off one registry read that writes nothing.
-      const live = await readLiveHostsFn(redis, { timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      const [live, got] = await Promise.all([
+        withTimeout(readLiveHostsFn(redis, { timeoutMs, prune: false }).catch(() => null), timeoutMs, null),
+        withTimeout(refusedRead(), timeoutMs, { unreachable: true }),
+      ]);
       const machines = Array.isArray(live?.hosts) && !live.unreachable ? [...live.hosts, ...(live.incomplete ? [{}] : [])] : null;
-      const got = await refusedRead();
       const out = refusedFor(role, got, { machines, entries, projects, everyone });
       if (role !== "operator" && role !== "viewer") return out;
       // A machine's own word of whether it records is Fleet's, for every person; a list is an operator's.
@@ -10176,6 +10179,8 @@ function triggerListOf(triggers) {
 export const LOCK_LINE_SHOWN = 20;
 /** How long the Locks page's read may take, its own bound (a page hands it what is left of its deadline when less). */
 export const LOCKS_READ_MS = FLEET_READ_TIMEOUT_MS;
+/** How long the Network page waits for what was refused and for the machines (`refusedHosts`). */
+export const REFUSED_READ_MS = FLEET_READ_TIMEOUT_MS;
 export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   const declared = declaredLocks({ triggersPath, fs });
   if (declared === null) return { locks: [], unread: true, unreachable: false };

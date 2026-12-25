@@ -209,7 +209,7 @@ import { parseRunPath, RUN_PATH_PREFIX, runPathLink } from "./run-path.mjs";
 import { runTranscriptSection } from "./transcript.mjs";
 import { WHATIF_MODEL_RE } from "./whatif.mjs";
 import { SPEND_TITLE, recordReason, shortRef } from "../words.mjs";
-import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
+import { LOCKS_READ_MS, REFUSED_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGER_SKEW_READ_MS } from "../read-model.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
@@ -2772,7 +2772,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // tab's panel draws its own role's.
   const refusedRole = who?.chat !== true && (who?.role === "operator" || (who?.live === true && who?.role === undefined)) ? "operator" : "viewer";
   const networkRead = async () => {
-    if (reads.includes("network")) data.network = typeof deps.fleet?.refusedHosts === "function" ? await askedOr(() => deps.fleet.refusedHosts(refusedRole).catch(() => null), null) : null;
+    if (!reads.includes("network")) return;
+    // A bound read: past what is left of the deadline the refused hosts are said as not read, and the lists, which are files, still show.
+    try { data.network = typeof deps.fleet?.refusedHosts === "function" ? await drawn(() => deps.fleet.refusedHosts(refusedRole, { timeoutMs: within(REFUSED_READ_MS) })) : null; } catch { data.network = null; }
   };
   const refusalsRead = async () => {
     if (reads.includes("refusals") && typeof q.id === "string" && typeof deps.fleet?.runRefusals === "function") data.refusals = await askedOr(() => deps.fleet.runRefusals(q.id, refusedRole).catch(() => null), null);
