@@ -68,7 +68,7 @@ def net_page():
             act = (allow_for(auto, project, i == 0) if auto else pick("Allow", "plus", [(f"For project {project}", f"every automation and task of {project}"), ("For everyone", "every job of every project")])) + block_for(project) + open_run
         rows.append([hostcell, why, from_cell(auto, project, machines), f"{n}", f"{runs}", last + ('<small class="wnet-flag wnet-first">first 1d ago</small>' if i < 2 else ""), f'<div class="wnet-acts">{act}</div>'])
     blocked = wcard("Refused in the last 7 days", net_rows([("Host", False), ("Why", False), ("From", False), ("Refused", True), ("Runs", True), ("Last", False), ("", False)], rows) +
-                    note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first. Secrets are taken out of a host before it is stored, and only operators read one.") +
+                    note("A run that asks the same host again and again counts once a minute. Allow and Block ask for whom, and each opens a preview first.") + note("Secrets are taken out of a host before it is stored, and only operators read one.") +
                     note("7 more requests could not be tied to one run, so their hosts are not kept: a proxy or a clock that had just started, or a run whose secrets were not at hand."),
                     id_="p-wnet-refused", sub="61 requests to 6 hosts, on 3 machines",
                     end='<nav class="seg" aria-label="Group by"><a href="#" aria-current="page">All</a><a href="#">By project</a><a href="#">By automation</a></nav>')
@@ -99,7 +99,7 @@ def net_page():
   <li><b>and its automation&#39;s</b><span>Fix frontend issues: storybook.js.org</span></li>
   <li><b>but nothing on a blocklist</b><span>everyone&#39;s: gist.github.com. web&#39;s: nothing</span></li>
   <li><b>and what it is granted</b><span>private endpoints and the model servers its models dial, apart from these lists</span></li>
-</ol>""" + note("A block wins over every allow. Two shapes pass: a tunnel to port 443, or a plain request to port 80."),
+</ol>""" + note("A block wins over every allow. Two shapes pass: a tunnel to port 443, or a plain request to port 80.") + note("A machine without an egress policy uses none of this: its jobs reach every host."),
                   id_="p-wnet-reach", sub="a job of Fix frontend issues, in web")
     inbound = wcard("From outside", props([
         ("Ports", "none is published, on a job&#39;s container or on the proxy"),
@@ -121,7 +121,7 @@ def net_page():
         [code("registry.yarnpkg.com"), "on no list", "3m ago"]]) + acts(btn("Allow or block on Fleet &gt; Network", "ghost", "chev-r")) +
         note("What this run asked for and did not get. A viewer reads how many."), id_="p-wnet-run", sub="gh-77b1")
     ask = wcard("On a request: pi asks to reach a host", say("I need the package registry to run the tests. May I reach it?") + f"""<ul class="wnet-list"><li>{code("registry.yarnpkg.com")}<small class="wnet-flag">on no list</small></li></ul>""" +
-        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of the automation that goes on with this, and pi is told so. Nothing is open before that. An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."),
+        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.") + note("An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."),
         id_="p-wnet-ask", sub="asked by Fix frontend issues")
     inner = (head("Fleet", "Network: what the proxy refused, and the lists that decide what each job may reach.") + views(FLEET_VIEWS, "Network", "Fleet views") +
              blocked + f'<div class="wf-cols"><div class="wf-stack">{suggest}{lists}{edit}</div><div class="wf-stack">{reach}{inbound}</div></div>' + states + f'<div class="cards-2">{run}{ask}</div>')

@@ -2189,6 +2189,7 @@ MAP_PAGES = [
     ("Host", "/fleet/host", [], "System &gt; Fleet &gt; a machine", "WorkHost"),
     ("Venues", "/fleet/venues", ["/fleet/venue"], "System &gt; Fleet &gt; Venues", "WorkVenues"),
     ("Locks", "/fleet/locks", [], "System &gt; Fleet &gt; Locks", "WorkLocks"),
+    ("Network", "/fleet/network", [], "System &gt; Fleet &gt; Network", "WorkNetwork"),
     ("Spend", "/spend", ["/insights"], "System &gt; Spend", "WorkSpend"),
     ("Spend", "/spend/budget-split", ["/insights/budget-split"], "System &gt; Spend &gt; Budget split", "WorkSpendViews"),
     ("Spend", "/spend/capacity", ["/insights/capacity"], "System &gt; Spend &gt; Capacity", "WorkSpendViews"),
