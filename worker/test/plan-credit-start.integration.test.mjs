@@ -597,6 +597,15 @@ it("a worker is killed with a `run.recover` run on the credit at work: its limit
 	}
 });
 
+it("a recovery whose own first attempt ran on the credit goes on from its checkpoint at the next one, as only a run that is no recovery ends there", async () => {
+	const run = { planCredit: true, maxCostUsd: 3, recover: true };
+	const next = async (more) => { const w = await credited({ run }); const one = workerOf(w, { run }, { tried: 1, ...more }); await one.said("ready"); one.go(); const end = await one.said("ended"); await one.closed; return [end, await one.said("started").catch(() => null)]; };
+	const [end, started] = await next({ recovering: true, pins: ["gh-1", "gh-1.r1"], job: { recoveryOf: "gh-1", recovery: 1 } });
+	assert.deepEqual([end.ended, end.started, started?.recovering], ["completed", 1, true], JSON.stringify(end));
+	const [ended] = await next({ pins: ["gh-1"] });
+	assert.deepEqual([ended.reason, ended.started], ["plan-credit-after-tools", 0], JSON.stringify(ended));
+});
+
 it("two jobs at once with room for one: one container starts, the other waits with nothing of its own set aside", async () => {
 	const w = await credited({ usd: 4 });
 	const deliveries = ["d1", "d2"].map((deliveryId) => ({ trigger: { deliveryId, receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } }));
