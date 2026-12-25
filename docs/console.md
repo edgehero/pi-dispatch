@@ -2676,8 +2676,8 @@ change, each with its audit row:
   package it stages (a danger confirm where it stages any, since their code loads in every job), and refuses a host with
   no overlay folder, no pi setup, or a key written into its models.json. The card says an import was asked until what
   it staged shows.
-- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a subscription connection, on
-  Connections' Subscription authentication card (Read usage and the trial on Models' Subscription quota card too), done
+- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a login of a subscription, on its
+  card under Connections' Subscriptions (Read usage and the trial on Models' Subscription quota card too), done
   by the worker of the host that owns the connection, where its credentials are kept
   ([signing in from the browser](subscription-auth.md#signing-in-from-the-browser)). Sign in starts that host's own
   `auth login` for at most five minutes, one at a time on a host; the connection's box then shows the provider's page as
@@ -5007,7 +5007,10 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
-Four parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
+Five parts keep forms of their own, after the one form, each with its own preview: **Its login and included credit** (the
+[login](subscription-auth.md#which-work-uses-which-login) its jobs run on for each provider, and whether they go on with
+[the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) when it is full, which needs dollars a run; a person's
+alone, and there only with a second login of a provider or a credit; the preview names its jobs in line and the machine they go to), **Its chain** (issue #1310: Plan, Build, Checks,
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
@@ -5610,7 +5613,16 @@ these extra file/lease reads.
   Phone rows stack their labels. These facts are read on page load; reload to see a later beat.
   Provider rows name the first candidate set in the `.env`, or say none is set there, with the configured
   source at the row's end. Actual per-host credentials remain unpublished.
-- **Subscription authentication:** selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
+- **Subscriptions:** a card for every [login](subscription-auth.md#several-logins-of-one-provider) of a Claude, ChatGPT or Google plan: its name, plan, id and
+  machine, whether it is the default, its state, its own limits, the credit its plan includes and the work that uses it. An operator adds a login here,
+  makes one the default, edits its name and plan, signs it in or out and removes it. A viewer reads a login's id in place of its name and plan. An agent token reads the state
+  of each login alone.
+- **Which work uses which login:** everything, then the projects, automations and always-on automations that chose one, each linked to its page. A choice
+  that names a login no machine has says so. There only with a second login of a provider, or a choice.
+- **Go on with the next login:** [the ordered list](subscription-auth.md#going-on-with-the-next-login) of each machine and provider, off from the start.
+- **One amount for each login:** [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), what is left of it by our count, when it renews,
+  whether its key is stored and who may use it. **Set the count**, **Change**, the key and **Stop using it** stand under each. Beside it: what pi-dispatch can't see.
+- **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
   A [Google AI Ultra](subscription-auth.md#the-weekly-sign-in) card shows pi's client or your own, acceptance of Google's
   Unpaid Services terms, Google's notice and the expected end of the weekly sign-in, separate from the short-lived token.
   A writable operator can [sign in from the browser](subscription-auth.md#signing-in-from-the-browser) or copy

@@ -1959,7 +1959,7 @@ for automations that say so, with a dollar limit of their own:
 - It is for the automation's own runs. A chained run and a fork of a run use the credit only where it is set to `every`.
 - The worker reads it when the job starts, from its own triggers file, as it reads `quotaReserve`. Where the automation changed or is gone,
   the job waits for the plan.
-- No tool, chat or agent can set it.
+- A person sets it here, or with the switch on the automation's Edit tab. No tool, chat or agent can set it.
 
 ## Using the subscription quota reserve
 

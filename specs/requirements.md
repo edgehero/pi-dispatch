@@ -3053,6 +3053,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-25 (#1605, #1606), several logins and a plan's credit** (the WorkLogins and WorkPlanCredit cards, in part). Connections shall
+  draw every login of every provider in `p-subscription-auth`: its name and plan, its id, the machine that keeps it, whether it is a default, its state,
+  its own limits, its credit in one line and the work that uses it, with what a person can do to it. `p-wlg-who` shall say which work uses which login, each
+  choice linked to its page and one that names no login said so; `p-wlg-next` the lists of next logins, off from the start, with the provider's terms and a
+  person's word on them; `p-wpc-each` each credit with its amount, what is left, its renewal, its key's state and its forms; `p-wpc-cant` what cannot be
+  seen. An automation's Edit tab shall have both choices, each its own preview, in one part after its one form. A viewer and an agent token shall read a
+  login's id at most, never its name, its plan, its key's slot or its account, and an agent token no choice and no credit. A value nobody read is said to be unknown, never drawn as zero or as
+  room. With one login and no credit the page shall ask nothing new. A machine whose worker cannot make a change shall not be offered in its form, and be named with its upgrade.
+  No amount, renewal, day or word of a person is filled in. **Acceptance**: `admin/test/logins-view.test.mjs`, the goldens of `admin/test/helpers/logins-goldens.mjs`.
+
 - **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
   panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
   (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
@@ -6131,13 +6141,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `name`, `plan`), `host-auth-default` and `host-auth-remove` (`host`, `connection`), `host-auth-next` (`host`, `provider`, `logins`,
   `terms`), each asked of that machine's worker, and `login-choose` (`level` `project` or `automation`, `project`, `index`,
   `pageDigest`, `provider`, `login`, empty for no choice), one write of projects.json or triggers.json. The default, a list, a removal
-  and a choice are danger confirms and say who pays. The audit has the machine and the login's id, never a name or a plan. They have no
-  page yet.
+  and a choice are danger confirms and say who pays. A choice's preview names the jobs in line it reaches and the machine they go to, and says
+  so where the line could not be read. The audit has the machine and the login's id, never a name or a plan. Their page is Connections, and
+  an automation's Edit tab (`REQ-OPERATOR-CONSOLE-SCREENS`).
 - **AMENDED 2026-12-25 (#1606): the credit that comes with a plan.** Three more actions of the logins, a person's alone as those are and danger
   confirms: `host-auth-credit` (`host`, `connection`, `usd`, `renews`, `nextBilling`, `usedBy`, `spent`, `key`, `confirmed`),
   `host-auth-credit-stop` (`host`, `connection`) and `host-auth-credit-count` (`host`, `connection`, `spent`). The key itself is set as a
   provider's key is, sealed, and is refused where another variable of that machine holds the same one. The audit has the machine and the
-  login's id. No action sets `run.planCredit` yet, and these have no page yet.
+  login's id. A fourth, `plan-credit-use` (`index`, `pageDigest`, `on`), writes `run.planCredit` of one automation in triggers.json, a person's alone and a
+  danger confirm too, and is refused without dollars a run of the automation's own. Taking it off leaves the field out.
 - **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
   page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
   `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
@@ -7320,7 +7332,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `login-choose`, `host-auth-default`, `host-auth-next`, `host-auth-credit`, `host-auth-credit-stop`, `host-auth-credit-count`, `host-auth-remove`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `login-choose`, `plan-credit-use`, `host-auth-default`, `host-auth-next`, `host-auth-credit`, `host-auth-credit-stop`, `host-auth-credit-count`, `host-auth-remove`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
     `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
@@ -14978,7 +14990,7 @@ says so in its own words.
   is not taken away, and what uses it is named; no operation takes a default away, and the refusal says the edit by hand and that work
   which chose no login then uses the API key; what
   could not be read is not "not used" and refuses too. Nor is one that is still signed in. Which login a project and an automation
-  run on is changed the same way (`login-choose`). No agent token, tool, chat card or kept page does any of these.
+  run on is changed the same way (`login-choose`), each on a page of the console. No agent token, tool, chat card or kept page does any of these.
 - **A job runs where its login is.** A login lives on its host and is never copied. Machines say which logins they keep, by id, and a
   job is placed on one that does. A machine that takes one it cannot serve hands it back without an attempt and names the machine it
   waits for. A machine that is there and shows its logins without this one is waited for no longer, also where a pin or a file names it.
@@ -17075,6 +17087,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1614, the other lost answers of the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nine more changes that were sent and not answered say they may or may not have been made, and a test lists every place an action file says that nothing was changed. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
+| 2026-12-25 (#1605, #1606, the pages of the logins and a plan's credit) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Connections draws every login, which work uses which, the lists of next logins and each credit; an automation's Edit tab chooses a login and the credit. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW `plan-credit-use`, a danger confirm; the preview of `login-choose` names the jobs in line. Pinned: 247 actions with the setup's. |
 | 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `REQ-PLAN-CREDIT`**. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY`, `REQ-COST-ANALYTICS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a bullet each. `REQ-BACKUP-RESTORE` AMENDED: a restored count is not believed. `REQ-WORK-LOGINS` UNCHANGED, checked: which login a job has is decided as before, and the credit is that login's. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
 | 2026-12-25 (#1605, what its second review found) | **`REQ-WORK-LOGINS` AMENDED**: the wait for a sign-in ends after seven days (`login-sign-in-expired`); a job a list moved is decided again at each look until its container; an automation that was edited or deleted leaves its job no other automation's login. |

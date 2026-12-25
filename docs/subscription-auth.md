@@ -110,6 +110,9 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   waits for. When no machine has the login for ten minutes, the job is refused
   ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
   either may run the job.
+- **On the console.** An automation's Edit tab has a field for each provider under Its login and included credit: Same as everyone, or one
+  login. Its preview names the jobs in line that take it and the machine they go to. Connections lists every choice, and says where one
+  names a login no machine has. A resident's choice is written on its entry.
 - **An API key** pays for a job only where nothing was chosen and there is no default.
 - **Signed out.** A job whose login is signed out waits, at no cost and with no attempt used, and the console names the login. It goes on by
   itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. After
@@ -118,7 +121,12 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
 
 ### Changing the logins of a machine
 
-On the machine that keeps them, in its deployment folder:
+On the console's Connections page each login has its own card: **Add a login** in the head of Subscriptions, and on a card **Make it the
+default**, **Edit** for its name and plan, **Sign in**, **Sign out** and **Remove**. The machine that keeps the login makes each change, after
+a preview. A machine of an earlier release is not offered, and the page says so with its upgrade. A viewer and an agent token read a login's id, never
+the name or the plan you gave it.
+
+Or on the machine that keeps them, in its deployment folder:
 
 ```sh
 pi-dispatch auth add chatgpt-two openai --name "Personal" --plan "ChatGPT Plus"
@@ -155,6 +163,8 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
 > refused, and no subscription on this host works ([`auth-policy-next-terms`](reasons.md#auth-policy-next-terms)).
 
 `next` stands beside `bindings` and needs `"version": 2`. It is off when you leave it out. No tool, chat or agent can set it.
+On Connections, **Go on with the next login** has the list of each machine: tick the logins, put them in order with Move up, and tick that you read
+the terms. **Take the list away** ends it.
 
 - **Which jobs.** New work, when it is picked up. A later attempt, a recovery and a run that goes on after an answer stay on their login.
   So does a job that resumes any conversation, with `run.resume` too: it waits for its own login.
@@ -168,7 +178,7 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
   `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
   the job's own cost cap.
 - **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine. Where the login
-  is full or signed out by then, the job is put back on its own.
+  is full or signed out by then, the job is put back on its own. No page and no command writes that row: do it by hand.
 - The run's record says the login, and that it was the next one.
 
 ### The credit that comes with a plan
@@ -182,7 +192,11 @@ with it when the plan is full. pi-dispatch spends it up to the amount you write 
 > nobody how much is left. Take a key of the organization the credit arrives in, with no bought credits, auto-reload off and nothing else
 > that uses it. `confirmsNoPaidCredits` says that you checked this.
 
-On the machine that keeps the login:
+On Connections, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
+under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
+**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under Its login and included credit.
+
+Or on the machine that keeps the login:
 
 ```sh
 pi-dispatch auth credit claude-main --usd <amount> --renews monthly --next-billing <YYYY-MM-DD> --no-paid-credits
