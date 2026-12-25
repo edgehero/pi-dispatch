@@ -534,9 +534,14 @@ Jobs, the worker and the console move from pi 1.11.0 to 1.12.0, with the job ima
 - **What a reference to one does** is as [it was for 5.8.1](#581-pi-1110-the-models-its-catalog-drops-and-decision-and-image-models-in-the-overlay):
   a job is refused as `model-unknown` before it spends, and a watch rule or a dispatcher that names the decision model makes
   the whole triggers file refuse to load. No trigger, list, role or limit is changed for you.
-- **61 models have another price**, and a cap or a floor counts with the new one. `google/gemini-3.5-flash` went from $9 to $7.50 a
-  million output tokens. `cloudflare-ai-gateway`'s `gpt-5.4` and `gpt-5.5` families now charge for writing the cache, and more for a call
-  over 272,000 input tokens, so the most such a call can cost is higher.
+- **61 models have another price**, and a cap or a floor counts with the new one. The `google` provider's `gemini-3.5-flash` went
+  from $9 to $7.50 a million output tokens; the same model on OpenRouter and Vercel stays at $9. On `cloudflare-ai-gateway`,
+  `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.5` and `gpt-5.5-pro` now charge for writing the cache, the two `pro` models for reading it as well,
+  and all four charge more for a call over 272,000 input tokens. The most such a call can cost is higher.
+- **17 models have another output limit**, and what a call can cost at most, which a cap checks before the call, goes with it. The
+  `google` provider's `gemini-4-carbon` and `gemini-4-argon` went from 32,768 to 65,536 tokens, so that most about doubles. The other 15 are
+  on OpenRouter and Vercel. A job with a tight cap can be refused a call that it was allowed before: raise the cap, or set the model's
+  `maxTokens` in the overlay `models.json`.
 - **Stored state** is unchanged, checked: triggers, job data, run records, the overlay `models.json`, sign-ins, Valkey keys and backup paths. A
   Google AI Ultra sign-in stays as it is.
 
