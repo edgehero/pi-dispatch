@@ -5795,6 +5795,10 @@ suggestion means no button, and **Suggested** says why: runs killed for memory a
 there are not enough runs yet. It is the size it has only where memory and CPUs both fit. With the host registry read in part the size is judged against the hosts that answered, and
 the ones that did not are named.
 
+An automation can have [a size of its own](triggers.md#its-own-job-size), which its jobs get instead of the project's. **Given** then ends with
+"unless its automation sets its own", and each such flow has a line with its size, what its own runs suggest and **Change its automation**. A
+flow without one has a line when its runs ask for another size than the project's. Past four flows the rest are folded.
+
 ### A project's members, its share and Delete
 
 Existing records keep the project recorded at pickup, also after its members change. A local folder appears by its last folder.

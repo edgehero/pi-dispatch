@@ -529,6 +529,11 @@ test("what neither page could read is not known on both, and a triggers file tha
   assert.match(textOf(panel(lost.settings, "p-wps-health")), /could not be read/);
   assert.match(textOf(panel(lost.overview, "p-wp-council")), /its record could not be read/);
   assert.match(textOf(panel(lost.settings, "p-wps-council")), /could not be read/);
+  // A reader who gets no names gets how many (`agent-policy.mjs`): the same number on both.
+  const { variables, ...last } = PROJECT_READ.bundle.last;
+  const counted = await bothPages({ read: wholeRead({ bundle: { ...PROJECT_READ.bundle, last: { ...last, variablesCount: variables.length } } }) });
+  assert.match(textOf(panel(counted.overview, "p-wp-settings")), /Secrets bundle api, 3 names/);
+  assert.match(textOf(panel(counted.settings, "p-wps-bundle")), /Newest run got 3 variables/);
   const none = await bothPages({ read: wholeRead({ bundle: null, limits: [], council: null }), projects: [{ ...PROJECTS[0], council: null }], health: { sources: [], projects: {}, probes: [] } });
   assert.match(textOf(panel(none.overview, "p-wp-settings")), /Secrets no bundle Limits none of its own/);
   assert.match(textOf(panel(none.settings, "p-wps-bundle")), /No secret bundle names this project/);

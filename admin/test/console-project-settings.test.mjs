@@ -109,6 +109,35 @@ test("the suggested size is a press that previews it, and the same change as a l
   assert.doesNotMatch(none, /data-copy|Preview this size/);
 });
 
+/** One flow's own figures, as `readSizeSuggestions` hands them over (issue #1610). */
+const flowSize = (flow, over = {}) => ({ flow, triggers: [3], sized: true, shared: [], memory: { current: 6144, suggested: 4096, reason: "oversized", held: null }, cpu: { current: 100, suggested: null, reason: "fits", held: null }, call: `dispatch_trigger_edit {"index":3,"memory":"4g"}`, refusal: null, words: { memory: "p95 peak 2g, largest 3g, over 24 runs", cpu: "", memoryHeld: "", refusal: "", byHand: "" }, ...over });
+
+test("a size an automation sets is not called the project's: Given says so, and its flow has a line of its own (issue #1610)", () => {
+  const p = fixture();
+  assert.match(fact(projectSizing(view(p)), "Given"), /from the project row$/, "no automation has a size");
+  p.sizing.flows = [flowSize("fix", { sized: false, memory: { current: 8192, suggested: 10240, reason: "oom-killed", held: null } })];
+  assert.match(fact(projectSizing(view(p)), "Given"), /from the project row$/, "a flow at the project's size changes nothing of it");
+  assert.match(words(projectSizing(view(p))), /Flow fix: 8 GiB and 1 CPU a job, the project's size\. Its runs suggest 10\.0 GiB of memory/);
+  p.sizing.flows.push(flowSize("review"));
+  assert.match(fact(projectSizing(view(p)), "Given"), /from the project row, unless its automation sets its own$/);
+  assert.match(words(projectSizing(view(p))), /Flow review: 6 GiB and 1 CPU a job, set on its automation\. Its runs suggest 4\.0 GiB of memory: p95 peak 2\.0 GiB, largest 3\.0 GiB, over 24 runs\. Change its automation/);
+  assert.match(String(projectSizing(view(p))), /href="\/automation\/triggers\/4\/edit#p-wae-limits"/);
+  assert.doesNotMatch(String(projectSizing(view(p, { role: "viewer" }))), /Change its automation/);
+  // Nobody could look at the triggers file, or at any run: whether an automation sets one is not known, so it is said there too.
+  for (const change of [(s) => { s.sizing.flows = undefined; s.sizing.flowsUnread = true; }, (s) => { s.sizing = null; }]) {
+    const q = fixture(); change(q);
+    assert.match(fact(projectSizing(view(q)), "Given"), /unless its automation sets its own$/);
+  }
+  // An agent's copy keeps the sizes and not the worker's sentences.
+  const agent = agentReadProjection({ projectView: p });
+  const said = words(projectSizing(view(agent.projectView, { role: "agent" })));
+  assert.match(said, /Flow review: 6 GiB and 1 CPU a job, set on its automation\. Its runs suggest 4\.0 GiB of memory\./);
+  assert.doesNotMatch(said, /undefined|true\./);
+  // Thirty flows: four, and the rest folded.
+  p.sizing.flows = Array.from({ length: 30 }, (_, i) => flowSize(`flow-${i + 1}`));
+  assert.match(words(projectSizing(view(p))), /Flow flow-4: .* 26 more flows .*Flow flow-30:/);
+});
+
 /** Job size over a suggestion of the worker's shape, with the worker's own sentences for it. */
 const sized = (memory, cpu, change = () => {}) => {
   const p = fixture();
