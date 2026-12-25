@@ -1,13 +1,15 @@
 /**
  * A machine's health probes (issue #1316, the WorkHost card's `p-who-probes`, on the machine's page as it is today): which names it
  * declares, and on this console's own machine which script answers to each, with add, change and remove. Each is a person's
- * `host-env-set` or `host-env-unset` of `PI_HEALTH_PROBES`, the whole value at once, whose preview shows the value before and after.
+ * `host-env-set` or `host-env-unset` of `PI_HEALTH_PROBES`, the whole value at once with the one the page was drawn from: the preview names
+ * what is added, changed or removed, and refuses where the file moved since (`probe-change.mjs`).
  *
  * WHO SEES WHAT. A name is a closed word every reader has: the machine's row advertises it. A path is a path of that machine: an
  * operator's, and this machine's only (`fleet.healthProbes`). Another machine's paths are asked of nobody, and its probes are set there.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { PROBES_KEY, probesText } from "../probe-change.mjs";
 import { canAct, deploymentUnread, editor, hostAskBlocked } from "./common.mjs";
 
 export const HOST_PROBE_WORDS = Object.freeze({
@@ -27,24 +29,23 @@ export const HOST_PROBE_WORDS = Object.freeze({
   stays: "its worker still has it until it restarts",
 });
 
-const KEY = "PI_HEALTH_PROBES";
-const text = (probes) => probes.map(({ name, path }) => `${name}:${path}`).join(",");
+const KEY = PROBES_KEY;
 /** The names a machine's row advertises (`h:<name>`), or null where it says nothing of what it can do. */
 export const probeNamesOf = (row) => (Array.isArray(row?.caps) && row.capsSeen !== false && row.notRead !== true ? [...new Set(row.caps.filter((c) => typeof c === "string" && c.startsWith("h:")).map((c) => c.slice(2)))].sort() : null);
 
 const box = ({ id, name, label, value = null, hint }) => ui.field({ label, id, hint, control: ui.input({ id, name, type: "text", value, code: true, describedBy: `${id}-hint` }) });
 /** One probe as the form sends it: its name, its script and the others as they are, joined by the page's script to the one value. */
-const probeForm = ({ host, rest, probe = null, at, label }) => html`<form class="act" data-action="host-env-set" data-structured="probe" autocomplete="off"><input type="hidden" name="host" value="${host}"><input type="hidden" name="key" value="${KEY}"><input type="hidden" name="rest" value="${text(rest)}" data-sends-empty>${probe === null ? box({ id: `${at}-name`, name: "name", label: "Name", hint: "Letters, digits, dots, dashes and underscores, as a health target names it." }) : html`<input type="hidden" name="name" value="${probe.name}">`}${box({ id: `${at}-path`, name: "path", label: "Script", value: probe?.path ?? null, hint: "Its absolute path on this machine. It prints one number." })}${ui.btn({ type: "submit", kind: ["sm"], icon: "eye", label })}</form>`;
+const probeForm = ({ host, seen, rest, probe = null, at, label }) => html`<form class="act" data-action="host-env-set" data-structured="probe" autocomplete="off"><input type="hidden" name="host" value="${host}"><input type="hidden" name="key" value="${KEY}"><input type="hidden" name="rest" value="${probesText(rest)}" data-sends-empty><input type="hidden" name="seen" value="${probesText(seen)}" data-sends-empty>${probe === null ? box({ id: `${at}-name`, name: "name", label: "Name", hint: "Letters, digits, dots, dashes and underscores, as a health target names it." }) : html`<input type="hidden" name="name" value="${probe.name}">`}${box({ id: `${at}-path`, name: "path", label: "Script", value: probe?.path ?? null, hint: "Its absolute path on this machine. It prints one number." })}${ui.btn({ type: "submit", kind: ["sm"], icon: "eye", label })}</form>`;
 
 function changeForms(host, probes) {
   const others = (name) => probes.filter((p) => p.name !== name);
   const remove = (p) => {
     const rest = others(p.name);
-    return ui.actForm({ action: rest.length === 0 ? "host-env-unset" : "host-env-set", hidden: [["host", host], ["key", KEY], ...(rest.length === 0 ? [] : [["value", text(rest)]])], label: `Remove ${p.name}` });
+    return ui.actForm({ action: rest.length === 0 ? "host-env-unset" : "host-env-set", hidden: [["host", host], ["key", KEY], ...(rest.length === 0 ? [] : [["value", probesText(rest)]]), ["seen", probesText(probes)]], label: `Remove ${p.name}` });
   };
   return {
-    of: (p, i) => html`${editor(`Change ${p.name}`, probeForm({ host, rest: others(p.name), probe: p, at: `ho-probe-${i + 1}`, label: "Preview the change" }))}${remove(p)}`,
-    add: html`<p class="sect-h">Add a probe</p>${probeForm({ host, rest: probes, at: "ho-probe-new", label: "Preview the new probe" })}`,
+    of: (p, i) => html`${editor(`Change ${p.name}`, probeForm({ host, seen: probes, rest: others(p.name), probe: p, at: `ho-probe-${i + 1}`, label: "Preview the change" }))}${remove(p)}`,
+    add: html`<p class="sect-h">Add a probe</p>${probeForm({ host, seen: probes, rest: probes, at: "ho-probe-new", label: "Preview the new probe" })}`,
   };
 }
 

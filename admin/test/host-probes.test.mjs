@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHealthProbes } from "@edgehero/pi-dispatch/health-profiles";
 import { ownProbes } from "../src/health-view.mjs";
-import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
+import { HOST_SETTING_ACTIONS, HOST_SETTING_WRITE_RULES } from "../src/console/host-settings.mjs";
 import { HOST_PROBE_WORDS, hostProbes, probeNamesOf } from "../src/console/panels/host-probes.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { runConsoleScript } from "./helpers/script-dom.mjs";
 
 const A = { name: "error-rate", path: "/srv/probes/error-rate.sh" };
 const B = { name: "coverage", path: "/srv/probes/coverage.sh" };
@@ -27,7 +28,8 @@ test("this machine's probes for an operator: each with its script, a change that
   // The last one goes by taking the key away: an empty value is no value a machine takes.
   const last = formsOf(draw({}, { hostProbes: { host: "mini1", state: "read", probes: [A] } }));
   assert.deepEqual(last.map((f) => f.action), ["host-env-set", "host-env-unset", "host-env-set"]);
-  assert.match(CONSOLE_SCRIPT, /if \(structured === "probe"\) return \{ host: out\.host, key: out\.key, value: /);
+  assert.deepEqual(forms.map((f) => f.fields.seen), Array(5).fill(`${A.name}:${A.path},${B.name}:${B.path}`), "each says what its page was drawn from");
+  assert.equal(last[1].fields.seen, `${A.name}:${A.path}`);
 });
 
 test("what its worker has not read yet, or still has, is said beside each", () => {
@@ -95,4 +97,105 @@ test("this machine's probes are the ones its settings hold now, not at the conso
   assert.deepEqual(reader.healthProbes(), { host: "mini1", state: "read", probes: [A] });
   held = `${held},${B.name}:${B.path}`;
   assert.deepEqual(reader.healthProbes().probes, [A, B]);
+});
+
+const C = { name: "slow-pages", path: "/srv/probes/slow-pages.sh" };
+const D = { name: "queue-age", path: "/srv/probes/queue-age.sh" };
+const joined = (...probes) => probes.map((p) => `${p.name}:${p.path}`).join(",");
+/** A machine whose settings file holds `probes`: `page()` is what a tab draws of it now, `press` an action through its preview and its Confirm. */
+function machine(...probes) {
+  const world = { value: joined(...probes), cancelled: 0 };
+  const setup = {
+    preview: async (_op, { value }) => {
+      const before = { set: world.value !== "", value: world.value === "" ? null : world.value };
+      return value === (before.value ?? undefined) ? { unchanged: "x" } : { envPlan: { before, after: { set: value !== undefined, value: value ?? null } }, payload: { setupRef: "r1", value: value ?? "" } };
+    },
+    apply: async (_op, entry) => { world.value = entry.payload.value; return { ok: true }; },
+    cancel: ({ ref }) => { if (ref === "r1") world.cancelled += 1; },
+  };
+  const ctx = { a: { setup, hostRequests: { askHost: async ({ op }) => ({ transport: "child", operation: op }) } }, session: { name: "ops", id: "s1" } };
+  const page = () => draw({}, { hostProbes: { host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: world.value }) } });
+  const press = async ({ action, body }) => {
+    const act = HOST_SETTING_ACTIONS.find((a) => a.name === action);
+    const preview = await act.preview(body, ctx);
+    if (preview.payload) assert.equal((await act.apply({ payload: preview.payload }, ctx)).ok, true);
+    return preview;
+  };
+  return { world, page, press };
+}
+/** What the page's own script sends of a form it drew: `at` picks the form, `typed` is what a person wrote in its boxes. */
+function sends(page, at, typed = {}) {
+  const w = runConsoleScript(CONSOLE_SCRIPT, `<!doctype html><html><body data-page="host"><main>${page}</main><div id="confirm-slot" hidden></div></body></html>`, { url: "/fleet/mini1" });
+  const form = w.document.querySelectorAll("form.act")[at];
+  for (const [name, value] of Object.entries(typed)) form.querySelector(`[name="${name}"]`).value = value;
+  w.submit(form);
+  const action = form.getAttribute("data-action");
+  return { action, body: w.fetch.open(`/api/act/${action}/preview`).body };
+}
+
+test("the page's own script sends one probe with the others beside it, and what the page was drawn from", () => {
+  const { page } = machine(A, B);
+  assert.deepEqual(sends(page(), 4, { name: ` ${C.name} `, path: C.path }), { action: "host-env-set", body: { host: "mini1", key: "PI_HEALTH_PROBES", value: joined(A, B, C), seen: joined(A, B) } });
+  assert.deepEqual(sends(page(), 0, { path: "/srv/new.sh" }).body.value, joined(B, { ...A, path: "/srv/new.sh" }));
+  assert.deepEqual(sends(page(), 1).body, { host: "mini1", key: "PI_HEALTH_PROBES", value: joined(B), seen: joined(A, B) });
+  assert.deepEqual(sends(machine().page(), 0, C).body, { host: "mini1", key: "PI_HEALTH_PROBES", value: joined(C), seen: "" }, "the first one");
+});
+
+test("two tabs drawn from the same probes: the second is refused in words, in both orders and for a removal, and the first one's change stays", async () => {
+  const add = (p) => (page) => sends(page, 4, p);
+  const remove = (page) => sends(page, 1);
+  for (const [first, second, left, since] of [
+    [add(C), add(D), [A, B, C], /: slow-pages added\./], [add(D), add(C), [A, B, D], /: queue-age added\./],
+    [add(C), remove, [A, B, C], /: slow-pages added\./], [remove, add(C), [B], /: error-rate removed\./],
+    [(page) => sends(page, 0, { path: "/srv/moved.sh" }), add(C), [B, { ...A, path: "/srv/moved.sh" }], /: error-rate changed\./],
+  ]) {
+    const m = machine(A, B);
+    const [one, two] = [first(m.page()), second(m.page())];
+    assert.equal((await m.press(one)).refusal, undefined);
+    const got = await m.press(two);
+    assert.equal(got.status, 409);
+    assert.match(got.refusal, /^The health probes of mini1 changed since this page was drawn/);
+    assert.match(got.refusal, since);
+    assert.match(got.refusal, /Nothing was changed\. Reload the page/);
+    assert.ok(!got.refusal.includes("/srv/"), "names, never a path");
+    assert.deepEqual([m.world.value, m.world.cancelled], [joined(...left), 1], "the file is as the first tab left it, and the refused plan is let go");
+    // Read again, the same press is made of what is there now.
+    assert.equal((await m.press(second === remove ? sends(m.page(), 1) : sends(m.page(), left.length * 2, D.name === two.body.value.split(",").at(-1).split(":")[0] ? D : C))).refusal, undefined);
+  }
+  // The last one taken away in one tab and one added in the other.
+  const m = machine(A);
+  const [last, more] = [sends(m.page(), 1), sends(m.page(), 2, C)];
+  assert.equal(last.action, "host-env-unset");
+  await m.press(more);
+  assert.match((await m.press(last)).refusal, /slow-pages added/);
+  assert.equal(m.world.value, joined(A, C));
+});
+
+test("the preview says which probe is added, changed or removed and that the others stay, not two long values", async () => {
+  const m = machine(A, B);
+  const lines = async (at, typed) => (await m.press(sends(m.page(), at, typed))).summary.join(" | ");
+  const added = await lines(4, C);
+  assert.match(added, /Adds the probe slow-pages: \/srv\/probes\/slow-pages\.sh \| The other 2 stay as they are/);
+  assert.ok(!added.includes("Now:") && !added.includes(A.path), added);
+  assert.match(await lines(0, { path: "/srv/new.sh" }), /Changes the probe error-rate: \/srv\/new\.sh, where it was \/srv\/probes\/error-rate\.sh/);
+  assert.match(await lines(1), /Removes the probe coverage \(\/srv\/probes\/coverage\.sh\).* \| The other 2 stay/);
+  const one = machine(A);
+  assert.match((await one.press(sends(one.page(), 1))).summary.join(" | "), /Removes the probe error-rate .* \| No probe is left on this machine/);
+});
+
+test("an Undo puts back what was there and is refused once another tab changed the probes", async () => {
+  const m = machine(A, B);
+  const undoOf = (done) => HOST_SETTING_WRITE_RULES["host-env-set"].inverse({ payload: done.payload });
+  const undo = undoOf(await m.press(sends(m.page(), 4, C)));
+  assert.equal((await m.press(undo)).refusal, undefined);
+  assert.equal(m.world.value, joined(A, B));
+  const late = undoOf(await m.press(sends(m.page(), 4, C)));
+  await m.press(sends(m.page(), 6, D));
+  assert.match((await m.press(late)).refusal, /queue-age added/);
+  assert.equal(m.world.value, joined(A, B, C, D));
+});
+
+test("`seen` is the probes' alone: another key's request with it is refused", async () => {
+  const got = await HOST_SETTING_ACTIONS.find((a) => a.name === "host-env-set").preview({ host: "mini1", key: "PI_CONCURRENCY", value: "3", seen: "2" }, { a: {}, session: { name: "ops" } });
+  assert.match(got.refusal, /seen is a text, and for PI_HEALTH_PROBES alone/);
 });

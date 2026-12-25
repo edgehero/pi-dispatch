@@ -28,8 +28,8 @@ export const NOT_KEPT_WORDS = Object.freeze({
   gap: "it held a gap that pushes words out of sight",
   "no-source": "it named a file that is not in the commit it ran on",
   "no-commit": "the files of its commit could not be listed",
-  known: "the project has the same one already, or a person dismissed it",
-  full: "the project holds as many notes as it can",
+  known: "the project had the same one already, or a person had dismissed it",
+  full: "the project held as many notes as it can",
   unchecked: "it could not be checked for the job's credentials",
   "store-unread": "the project's notes could not be read or written",
 });
@@ -57,9 +57,9 @@ export function notesText(notes) {
   return [`${count(notes.proposed)} proposed, ${notes.kept === 0 ? "none" : count(notes.kept)} kept for a person`, lost === 0 || why === null ? null : `${lost === 1 ? "not kept" : "the first not kept"}: ${why}`];
 }
 
-/** The view a job proposed of its project as one line (issue #1328): closed words and ids of the record's `viewProposal`, never the view's own. */
+/** What a record says is of the run's end: it never says what waits now, which a person may have settled since. The view a job proposed of its project as one line (issue #1328): closed words and ids of the record's `viewProposal`, never the view's own. */
 export function viewProposalText(u) {
-  const said = u.outcome === "proposed" ? "waits for a person to adopt it" : u.outcome === "unchanged" ? "the project has the same one already" : `refused (${u.reason}): ${nestedText("viewProposal.reason", u.reason)}${typeof u.field === "string" ? ` The field is ${u.field}.` : ""}`;
+  const said = u.outcome === "proposed" ? "proposed for a person to adopt" : u.outcome === "unchanged" ? "the project had the same one already" : `refused (${u.reason}): ${nestedText("viewProposal.reason", u.reason)}${typeof u.field === "string" ? ` The field is ${u.field}.` : ""}`;
   return `${typeof u.view === "string" ? `${u.view}, ` : ""}project ${u.project}: ${said}`;
 }
 
@@ -78,6 +78,6 @@ export function knowledgeRows(record) {
 export function proposedLinks(record, operator) {
   if (!operator || typeof record.project !== "string" || record.project === "") return null;
   const id = record.project;
-  const links = [record.notes?.kept > 0 ? html`<a class="link" href="${hrefOf("project-knowledge", { id })}#p-wk-proposed">Notes that wait</a>` : null, record.viewProposal?.outcome === "proposed" ? html`<a class="link" href="${hrefOf("project-views", { id })}">Its proposed view</a>` : null].filter(Boolean);
+  const links = [record.notes?.kept > 0 ? html`<a class="link" href="${hrefOf("project-knowledge", { id })}#p-wk-proposed">The project's proposed notes</a>` : null, record.viewProposal?.outcome === "proposed" ? html`<a class="link" href="${hrefOf("project-views", { id })}">The project's proposed views</a>` : null].filter(Boolean);
   return links.length === 0 ? null : html`<p class="ld-foot"><span>${links.map((link, i) => html`${i > 0 ? " · " : null}${link}`)}</span></p>`;
 }

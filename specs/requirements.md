@@ -3099,9 +3099,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
     shape and no other. Adopt, dismiss, delete and the default are the `project-view-*` actions. The Overview's addresses `?view=` and
     `?proposal=` shall lead to this page.
   - **Knowledge** (ADDED 2026-12-25, #1317, the WorkKnowledge card): `/projects/<id>/knowledge` draws the standing answers with each file
-    they rest on and how it stands, those held back first and outside every fold, what a person answered once for the council, what is to
-    look at again and the notes that wait. An answer whose files were not read shall say so and never read as fresh. A viewer and an
-    agent's token read counts and never a word of an answer, a note or a file's path.
+    they rest on and how it stands, those held back first and outside every fold (`p-wk-answers`), what a person keeps for the whole
+    project (`p-wk-kept`), what its council reads with every request, written in Settings (`p-wk-council`), one form that adds, edits and
+    adopts (`p-wk-form`), what is to look at again (`p-wk-reconfirm`) and the notes proposed (`p-wk-proposed`). An answer whose files were
+    not read shall say so and never read as fresh. Proposed notes in a form this release does not know shall be counted and said, to every
+    reader, here and on the Overview, and no sentence shall say that none waits over them. A viewer and an agent's token read counts and
+    never a word of an answer, a note or a file's path.
   - **A view the Assistant proposed** (ADDED 2026-12-25, #1328): its answer shall carry the view, drawn by the console from what the project
     keeps, with the ordinary form of `project-view-adopt`, which the person presses in their own session. The conversation gives
     names alone, and the form shall name no conversation. A proposal that changed, was adopted, went away or was not read has no form and says
@@ -3109,10 +3112,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **The lines of these on other pages** (ADDED 2026-12-25, #1316, #1317, #1328). An automation's Edit tab (`p-wae-knows`) has `run.knowledge`,
     `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`, each by `trigger-run-set`, and where one cannot be had, why, in the
     loader's own cases. What it loaded, on an ended run, says from its record's counts what it was told, what was held back, what did
-    not fit or why none, and what it proposed and was kept, or why not. Home has a line for each target that is off with how long; one not
-    known for a moment has none, one not known for a day has, health not read is said, and nothing is called healthy. A machine's page
+    not fit or why none, and what it proposed and was kept, or why not, in words that stay true once a person settled it. The preview of a switch
+    whose tool an older job image lacks shall say that the image needs it. Home has a line for each target that is off with how long; one not
+    known for a moment has none, one not known for a day has, health not read is said, and nothing is called healthy: while such a line stands, the line of the machines' health is not green and
+    does not say that there are no problems. A machine's page
     (`p-hostprobes`) names its probes to every reader, a probe's path to an operator on that machine's own console alone, and changes
-    them by `host-env-set` and `host-env-unset` there. Deleting or changing a rule that keeps a target's issue, from any page, shall
+    them by `host-env-set` and `host-env-unset` there. Those forms shall send the value their page was drawn from (`seen`), and a write over
+    another one is refused in words with nothing changed, its Undo's too; the preview names each probe it adds, changes or removes. Deleting or changing a rule that keeps a target's issue, from any page, shall
     name each automation it leaves with nothing to repair.
   - **Who reads what**: a viewer reads references, counts, days and closed words; the goal's name, titles, a note a model proposed and a
     view's own words are an operator's. An agent's token reads its own copy, a read-only console draws no form. What that copy lacks
@@ -6665,7 +6671,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Five more person-only actions (no tool, no agent
   token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed, confirmed and audited under its own name:
-  `host-env-set` (fields `host`, `key`, `value`, `restart`) and `host-env-unset` (`host`, `key`, `restart`) change one key
+  `host-env-set` (fields `host`, `key`, `value`, `restart`, and for `PI_HEALTH_PROBES` alone `seen`) and `host-env-unset` (`host`, `key`, `restart`, `seen` as there) change one key
   of a host's `.env` through that host's worker, for a key `INT-ENV-REGISTRY` classes `remote`, or on this console's
   own host through its setup child for a `local` one; `host-setting-set` (`host`, `key`, `value`) and
   `host-setting-unset` (`host`, `key`) change one setting of a host's settings.json; `console-restart` (no field)
@@ -17179,3 +17185,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1363, #1610, every automation's own size, and held money read in part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages: on a project's Settings a size set on a command's automation, on one of several of a flow, or on one that is off is said for what it is; and on the list and the Overview held money that not every machine reported is "at least" and in the bar. **`REQ-TRIGGER-JOB-SIZE` UNCHANGED, checked**: which size a job gets is as it was. |
 | 2026-12-25 (#1363, one task and two numbers, and what an agent's copy lacks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages of the Projects pages: a request on a task's pull request is the task's, so the council one request is with hides no other that a person must decide, and one that was answered asks nobody; and what an agent's copy lacks reads as not known, never as none. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: the copy gains references an agent reads on a project's own Roadmap tab, and a count in place of machines' names. |
 | 2026-12-25 (#1316, #1317, #1328, #1363, a project's Knowledge and Views, and their lines on other pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullet "Views" is the page `/projects/<id>/views` with its form; NEW bullets for the Knowledge page, for a view the Assistant proposed, drawn in its answer, and for the lines on an automation, a run, Home and a machine. **`REQ-PROJECT-KNOWLEDGE`, `REQ-HEALTH-TARGETS` UNCHANGED, checked**: nothing new is started, and adopting stays a person's. |
+| 2026-12-25 (#1316, #1317, #1328, #1363, those pages after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: CORRECTED, the Knowledge page's panels as they are (the council's own notes, and not what was answered for it); proposed notes this release does not know are counted and said; a run's record says what was proposed and not what waits; a switch's preview says the image it needs; no green line over a health target's; and a change of a machine's probes is refused where they moved since its page was drawn. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the field `seen` of `host-env-set` and `host-env-unset`. `REQ-PROJECT-KNOWLEDGE` UNCHANGED, checked: what is kept and what is refused past 100 is as it was. |

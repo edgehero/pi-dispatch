@@ -62,6 +62,7 @@ export const PROJECT_KNOWLEDGE_WORDS = Object.freeze({
   proposed: "Proposed by pi",
   proposedNone: "No note waits. A job or an always-on automation proposes one where its automation lets it.",
   proposedUnread: "Whether a note waits is not known: Valkey did not answer.",
+  unreadable: (n) => `${n === 1 ? "1 proposed note is" : `${n} proposed notes are`} in a form this release does not know, as a newer one may write ${n === 1 ? "it" : "them"}. ${n === 1 ? "It counts" : "They count"} towards the ${NOTES_LIMITS.open} a project keeps, and ${n === 1 ? "ends" : "end"} after ${KEEP_DAYS} days.`,
   proposedFoot: `pi wrote these, and nothing reads one until a person adopts it. A note ends after ${KEEP_DAYS} days; a project keeps ${NOTES_LIMITS.open}, then no new one is taken.`,
 });
 const W = PROJECT_KNOWLEDGE_WORDS;
@@ -99,7 +100,7 @@ export function projectKnowledgeHeadline(view) {
   return html`${tag} what ${id} knows: ${joined([
     k.answers === null ? "its answers are not known" : plural(k.answers, "standing answer"),
     k.answers === null || k.answers === 0 ? null : k.reconfirm === null ? "whether one is to look at again is not known" : `${count(k.reconfirm)} to look at again`,
-    k.notes === null ? "its notes are not known" : `${count(k.notes)} proposed`,
+    k.notes === null ? "its notes are not known" : `${count(k.notes)} proposed${k.unreadable > 0 ? `, ${count(k.unreadable)} more this release does not know` : ""}`,
   ])}`;
 }
 export function projectKnowledgeEnd(view) {
@@ -148,7 +149,8 @@ function countedAnswers(k) {
   const parts = [
     k.answers === null ? W.fileUnread : k.answers === 0 ? W.noneRead : `${plural(k.answers, "standing answer")}.`,
     k.answers === null || k.answers === 0 ? null : k.reconfirm === null ? "Whether one waits for a person to look at it again is not known." : `${k.reconfirm === 0 ? "None waits" : `${count(k.reconfirm)} ${k.reconfirm === 1 ? "waits" : "wait"}`} for a person to look at ${k.reconfirm === 1 ? "it" : "them"} again.`,
-    k.notes === null ? "Whether a note waits is not known." : `${k.notes === 0 ? "No note waits" : `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"}`} for a person to adopt.`,
+    k.notes === null ? "Whether a note waits is not known." : k.notes === 0 && k.unreadable > 0 ? null : `${k.notes === 0 ? "No note waits" : `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"}`} for a person to adopt.`,
+    k.unreadable > 0 ? W.unreadable(k.unreadable) : null,
   ];
   return card({ title: W.answers, body: html`<p class="wf-say"><span>${joined(parts, " ")}</span></p>${line("An operator reads the questions, the answers and the files they rest on.")}` });
 }
@@ -314,10 +316,11 @@ export function knowledgeProposed(view) {
   const k = wholeOf(view);
   if (k === null) return null;
   if (!Array.isArray(k.proposals)) return card({ title: W.proposed, body: line(W.proposedUnread) });
-  if (k.proposals.length === 0) return card({ title: W.proposed, sub: "0", body: line(W.proposedNone) });
+  const lost = countsOf(view)?.unreadable ?? 0;
+  if (k.proposals.length === 0) return lost > 0 ? card({ title: W.proposed, sub: `${count(lost)} not shown`, body: line(W.unreadable(lost)) }) : card({ title: W.proposed, sub: "0", body: line(W.proposedNone) });
   const act = changesOffered(view);
   const rows = k.proposals.map((n) => proposalHtml(n, view, act));
-  return card({ title: W.proposed, sub: `${count(rows.length)} ${rows.length === 1 ? "waits" : "wait"}`, body: html`<ul class="vw-props">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more notes`, html`<ul class="vw-props">${rows.slice(ROWS_SHOWN)}</ul>`)}${line(W.proposedFoot)}` });
+  return card({ title: W.proposed, sub: `${count(rows.length)} ${rows.length === 1 ? "waits" : "wait"}`, body: html`<ul class="vw-props">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more notes`, html`<ul class="vw-props">${rows.slice(ROWS_SHOWN)}</ul>`)}${lost > 0 ? line(W.unreadable(lost)) : null}${line(W.proposedFoot)}` });
 }
 
 export const PROJECT_KNOWLEDGE_PANELS = Object.freeze([["p-wk-answers", knowledgeAnswers], ["p-wk-kept", knowledgeKept], ["p-wk-council", knowledgeCouncil], [FORM, knowledgeForm], ["p-wk-reconfirm", knowledgeReconfirm], ["p-wk-proposed", knowledgeProposed]]);

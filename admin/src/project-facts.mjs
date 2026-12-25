@@ -72,12 +72,13 @@ export function healthFacts(value) {
 }
 
 /**
- * How much one project knows: `{ state, answers, reconfirm, notes }`, each a count or null where it is not known, and for a load whose words an
+ * How much one project knows: `{ state, answers, reconfirm, notes, unreadable }`, each a count or null where it is not known
+ * (`unreadable`: proposed notes in a form this release does not read), and for a load whose words an
  * operator reads (`words`) the notes that wait, newest first.
  */
 export function knowledgeFacts(value, { project = null, words = false } = {}) {
   const row = Array.isArray(value?.counts) ? value.counts.find((c) => c?.project === project) ?? null : value;
-  const out = { state: plain(value) && (Array.isArray(value.counts) || value.state === "read") ? "read" : "unread", answers: int(row?.answers), reconfirm: int(row?.reconfirm), notes: int(row?.notes) };
+  const out = { state: plain(value) && (Array.isArray(value.counts) || value.state === "read") ? "read" : "unread", answers: int(row?.answers), reconfirm: int(row?.reconfirm), notes: int(row?.notes), unreadable: int(row?.unreadable) };
   if (!words || !Array.isArray(value?.proposals)) return out;
   const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : null);
   return { ...out, proposals: value.proposals.filter((n) => project === null || n?.project === project).slice(0, 3).map((n) => ({ id: id(n?.id), title: text(n?.title, 200), text: text(n?.text, 4000), sources: list(n?.sources).slice(0, 8).map((s) => ({ path: text(s?.path, 300) })), runId: id(n?.runId), at: time(n?.at) })) };

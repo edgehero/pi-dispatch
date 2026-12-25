@@ -549,7 +549,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
-    "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
+    "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
@@ -1186,8 +1186,8 @@ test("every form a golden draws names a known action and sends only fields that 
       // Issue #1316: one health probe, joined with the machine's others to PI_HEALTH_PROBES' one value.
       if (structured === "probe") {
         assert.equal(action, "host-env-set");
-        for (const name of names) assert.ok(["host", "key", "rest", "name", "path"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
-        for (const n of ["host", "key", "value"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
+        for (const name of names) assert.ok(["host", "key", "rest", "seen", "name", "path"].includes(name), `${file}: structured ${name} is packed by bodyOf`);
+        for (const n of ["host", "key", "value", "seen"]) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
         continue;
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);

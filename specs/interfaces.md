@@ -23432,8 +23432,8 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
     `{ version: 1, at, refused }` for a file of another shape. `why` is one of `hidden`, `gap`, `invalid`, `no-source`, `no-member`, `not-here`, `unread`, `unreadable`, `limited`, `known`, `full`.
     `settled` false says a note of that file waits still (`unread` or `limited`), so the tool writes its next one beside those that do, and starts a new file otherwise.
   - The log holds `resident_notes_judged`, `resident_notes_unread` and `resident_notes_failed`: the resident's name, counts, a closed word or a code.
-- **Kept**: `knowledge:note:<project>:<id>`, 30 days; `knowledge:notes:<project>`, a sorted set of open ids, at most 100, a new one refused past that; `knowledge:seen:<project>`,
-  the ids a person adopted or dismissed, 30 days. The id is a digest of the project, the place, the words and the paths, so the same note is one note.
+- **Kept**: `knowledge:note:<project>:<id>`, 30 days; `knowledge:notes:<project>`, a sorted set of open ids, at most 100, a new one refused past that. An open note this release does not read counts among them and is reported by number
+  (`open` answers `{ notes, unreadable }`); `knowledge:seen:<project>`, the ids a person adopted or dismissed, 30 days. The id is a digest of the project, the place, the words and the paths, so the same note is one note.
 - **The record**: `notes: { proposed, kept, why? }`, `why` one of `too-large`, `not-a-file`, `invalid`, `hidden`, `gap`, `no-source`, `no-commit`, `known`, `full`, `unchecked`, `store-unread`.
   No outcome of the file changes how the run ended.
 - **Exit**: `note-propose-shadowed` where another extension took the tool's name.
@@ -25005,3 +25005,4 @@ is said before a run draws it.
 | 2026-12-25 (#1363, an item with its council) | **`INT-ROADMAP-STATE` AMENDED**, one clause: an item whose run's request its council has now is with its council and not parked. Nothing stored changes: `council` is the field a parked row had (`INT-COUNCIL-RECORD` UNCHANGED, checked). |
 | 2026-12-25 (#1363, whose item a parked run is) | **`INT-ROADMAP-STATE` AMENDED**, one clause of what the console draws: a parked run counts for the item whose board card holds it, and one whose answer a run works on leaves its item running. Nothing stored changes. |
 | 2026-12-25 (#1328, #1363, the Views page's form, and a proposed view in the Assistant's answer) | **`INT-PROJECT-VIEW` AMENDED**, NEW bullet "The form". **`INT-CONSOLE-CHAT-API` AMENDED**: NEW route `GET /api/chat/view`, an operator's, which answers the console's own card and takes names alone; a `project-view-propose` tool answer gains `digest`. Nothing stored changes; an earlier page never asks the route. |
+| 2026-12-25 (#1317, notes this release does not read) | **`INT-KNOWLEDGE-NOTES` AMENDED**, one clause: an open note in a form this release does not read is counted and reported, not left out. Nothing stored changes. |

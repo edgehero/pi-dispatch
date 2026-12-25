@@ -72,13 +72,18 @@ export function makeKnowledgeNotes({ redis, now = Date.now }) {
 			const at = now();
 			return ["full", "kept", "known"][Number(await redis.eval(KEEP_SCRIPT, 3, ...keys(note.project, note.id), note.id, JSON.stringify({ v: 1, ...note, at }), String(at - NOTE_KEEP_MS), String(at), String(NOTES_LIMITS.open), String(NOTE_KEEP_MS)))];
 		},
-		/** The project's open notes, the newest first. Throws where Valkey does. */
+		/**
+		 * The project's open notes, the newest first, and how many are there in a form this release does not read: a later release's, or a
+		 * broken one. Those count towards `NOTES_LIMITS.open` as well, so they are said and never dropped. Throws where Valkey does.
+		 */
 		async open(project) {
-			if (!isProjectId(project)) return [];
+			if (!isProjectId(project)) return { notes: [], unreadable: 0 };
 			const ids = await redis.zrevrangebyscore(openNotesKey(project), "+inf", `(${now() - NOTE_KEEP_MS}`, "LIMIT", 0, NOTES_LIMITS.open);
-			if (ids.length === 0) return [];
-			const texts = await redis.mget(...ids.map((id) => noteKey(project, id)));
-			return texts.map((text) => (typeof text === "string" ? noteOf(text, project) : null)).filter(Boolean);
+			if (ids.length === 0) return { notes: [], unreadable: 0 };
+			// A note whose own key went is over, not unread.
+			const texts = (await redis.mget(...ids.map((id) => noteKey(project, id)))).filter((text) => typeof text === "string");
+			const notes = texts.map((text) => noteOf(text, project)).filter(Boolean);
+			return { notes, unreadable: texts.length - notes.length };
 		},
 		async one(project, id) {
 			if (!isProjectId(project) || !NOTE_ID_RE.test(id ?? "")) return null;

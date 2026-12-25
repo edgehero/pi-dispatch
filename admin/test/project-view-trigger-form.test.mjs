@@ -19,11 +19,13 @@ test("run.proposeViews is a person's key of the trigger's page, widens nothing, 
   const out = preview(true);
   assert.equal(out.refusal, undefined, out.refusal);
   assert.ok(!out.summary.some((l) => l.startsWith("This widens")), out.summary.join(" | "));
+  assert.match(out.summary.join(" | "), /They need a job image that has the tool; an older image refuses its jobs until it is rebuilt/);
   assert.equal(forms.apply("trigger-run-set", out, WHO).ok, true);
   assert.equal(read().triggers[0].run.proposeViews, true);
   assert.equal(read().version, 24);
   const back = preview(undefined);
   assert.equal(back.refusal, undefined, back.refusal);
+  assert.ok(!back.summary.some((l) => l.includes("job image")), "off needs nothing");
   assert.equal(forms.apply("trigger-run-set", back, WHO).ok, true);
   assert.ok(!("proposeViews" in read().triggers[0].run));
 });

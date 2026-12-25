@@ -103,7 +103,7 @@ const versionLines = ({ beforeText, afterText }) => {
   const [before, after] = [beforeText, afterText].map((text) => JSON.parse(text).version ?? 1);
   return after > before ? [`The triggers file goes to version ${after}. A worker, receiver or poller of an earlier release does not read that: upgrade every machine first.`] : [];
 };
-const reviewLine = (days) => (days === null ? "No review date: only a changed file asks for it again." : `You are asked again after ${days} days.`);
+const reviewLine = (days, sources) => (days === null ? (sources.length === 0 ? "No file and no review date: nothing asks for it again." : "No review date: only a changed file asks for it again.") : `You are asked again after ${days} days.`);
 /** Who reads it once it is adopted: a person's own words, for what a Confirm opens. */
 export const READERS_LINE = "Answer drafts and the project's council may cite these exact words, and jobs whose automation reads what the project knows get them in a file.";
 
@@ -113,7 +113,7 @@ export function planAnswerAdopt({ params, sources, lines, adopted, days, paths, 
   const got = planStandingAnswerAdd({ params, paths, fs, now, facts, versions });
   if (!got.plan) return got;
   const answer = got.plan.answer;
-  return { plan: { ...got.plan, kind, title: "Adopt this answer?", summary: [`Adopt "${quoted(answer.title)}" for ${answer.projects.join(", ")}, about ${memberOf(answer)}`, ...lines, reviewLine(days), READERS_LINE, ...versionLines(got.plan)] } };
+  return { plan: { ...got.plan, kind, title: "Adopt this answer?", summary: [`Adopt "${quoted(answer.title)}" for ${answer.projects.join(", ")}, about ${memberOf(answer)}`, ...lines, reviewLine(days, sources), READERS_LINE, ...versionLines(got.plan)] } };
 }
 
 /**
@@ -138,7 +138,7 @@ export function planAnswerReconfirm({ id, seen, change = {}, sources, lines, ado
   if (held.some((a, i) => i !== at && a.id === next.id)) return { unchanged: "An answer with these exact words is adopted for these projects already." };
   const plan = standingAnswersPlan({ kind: "knowledge-reconfirm", answer: next, text: read.text, raw: read.raw, standingAnswers: held.map((a, i) => (i === at ? next : a)), paths, versions });
   if (plan.refusal) return plan;
-  return { plan: { ...plan, id, title: edited ? "Change this answer?" : "Agree to this answer again?", summary: [`${edited ? "Change" : "Agree again to"} "${quoted(before.title)}" for ${before.projects.join(", ")}`, ...lines, reviewLine(days), ...(edited ? ["An answer draft that waits under a rule of these projects ends, since what it may cite changed."] : []), READERS_LINE, ...versionLines(plan)] } };
+  return { plan: { ...plan, id, title: edited ? "Change this answer?" : "Agree to this answer again?", summary: [`${edited ? "Change" : "Agree again to"} "${quoted(before.title)}" for ${before.projects.join(", ")}`, ...lines, reviewLine(days, sources), ...(edited ? ["An answer draft that waits under a rule of these projects ends, since what it may cite changed."] : []), READERS_LINE, ...versionLines(plan)] } };
 }
 
 /** Drop a note: it is gone, and the same words about the same files are not proposed again for a while. */

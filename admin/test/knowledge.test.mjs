@@ -42,7 +42,7 @@ function site({ standingAnswers = [HELD], tip = {}, kept = {}, notes = [NOTE], m
     read: async () => { if (world.down) throw new Error("down"); return world.looks; },
   });
   const notesFn = () => ({
-    open: async (project) => { if (world.down) throw new Error("down"); return [...world.notes.values()].filter((n) => n.project === project); },
+    open: async (project) => { if (world.down) throw new Error("down"); return { notes: [...world.notes.values()].filter((n) => n.project === project), unreadable: 0 }; },
     one: async (project, id) => { const n = world.notes.get(id); return n?.project === project ? n : null; },
     settle: async (project, id) => { if (world.settleFails) throw new Error("down"); world.settled.push([project, id]); return world.notes.delete(id); },
   });
@@ -339,7 +339,7 @@ test("an operator reads all of it, the held back ones first, and a viewer and an
   assert.deepEqual(got.answers.map((a) => [a.id, a.stale, a.why]), [["deploy", true, ["changed"]], ["plain", false, []]]);
   assert.deepEqual([got.answers[0].adopted, got.answers[0].sources[0].state, got.answers[0].used], [{ at: NOW - 5 * DAY, by: "sam", from: "gh-old" }, "changed", 0]);
   assert.deepEqual(got.proposals.map((p) => [p.title, p.runId, p.endsAt]), [[NOTE.title, "gh-run-1", NOTE.at + 30 * DAY]]);
-  assert.deepEqual(got.counts, [{ project: "web", answers: 2, reconfirm: 1, notes: 1 }]);
+  assert.deepEqual(got.counts, [{ project: "web", answers: 2, reconfirm: 1, notes: 1, unreadable: 0 }]);
   for (const role of ["viewer", "agent", undefined, "OPERATOR"]) {
     const seen = await s.service.read({ role, project: "web", used: true });
     assert.deepEqual(seen, { state: "ok", projects: "ok", looks: "ok", notes: "ok", counts: got.counts }, String(role));
@@ -353,7 +353,7 @@ test("what could not be read is not known, and is never empty, fresh or none", a
   const got = await s.service.read({ role: "operator", project: "web" });
   assert.deepEqual([got.looks, got.notes, "proposals" in got], ["unread", "unread", false]);
   assert.deepEqual([got.answers[0].stale, got.answers[0].sources[0].state], [null, "unknown"]);
-  assert.deepEqual(got.counts, [{ project: "web", answers: 1, reconfirm: null, notes: null }]);
+  assert.deepEqual(got.counts, [{ project: "web", answers: 1, reconfirm: null, notes: null, unreadable: null }]);
   writeFileSync(s.paths.projectsFile, "{");
   assert.equal((await s.service.read({ role: "viewer" })).projects, "unread", "a list that misses projects says so");
   writeFileSync(s.paths.triggersPath, "{");
@@ -429,4 +429,14 @@ test("a waiting draft that cites an answer which went stale is not offered and c
   writeFileSync(s.paths.triggersPath, JSON.stringify({ ...doc, standingAnswers: [{ ...HELD, sources: [{ ...HELD.sources[0], sha: B }], adopted: { ...HELD.adopted, at: iso(NOW) } }] }));
   assert.equal((await answerer.privateDraft("r1"))?.draft, "a");
   assert.equal(answerConfigDigest(1).length, 64);
+});
+
+test("an answer with no review date says what asks for it again: its file when it changes, or nothing where it has none", async () => {
+  const s = site({ tip: { "package.json": A } });
+  const lines = async (body) => (await s.press("knowledge-adopt", { project: "web", id: NOTE.id, ...body })).preview.summary.join(" | ");
+  const s2 = site();
+  assert.match(await lines({}), /No review date: only a changed file asks for it again\./);
+  const bare = (await s2.press("knowledge-adopt", { project: "web", id: NOTE.id, sources: [] })).preview.summary.join(" | ");
+  assert.match(bare, /No file and no review date: nothing asks for it again\./);
+  assert.ok(!bare.includes("only a changed file"));
 });

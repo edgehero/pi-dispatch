@@ -114,7 +114,7 @@ function timeline(m, view, id) {
     return [{ after: [], scope: "v", ...bar, ref: row.key, label: row.of(REF_FIELD[m.source]).words, title }];
   }) });
   const bands = groups.map(band).filter((b) => b.rows.length > 0);
-  const chart = fleetGanttSvg({ bands, now: day, range: "all", id, label: `${LAYOUT_WORDS.timeline} of ${NOUNS[m.source][1]}` });
+  const chart = fleetGanttSvg({ bands, now: day, range: "all", id, atToday: true, label: `${LAYOUT_WORDS.timeline} of ${NOUNS[m.source][1]}` });
   const said = [
     chart.left > 0 ? `${nounOf(m.source, chart.left)} past what the chart draws ${chart.left === 1 ? "is" : "are"} in the table.` : null,
     chart.outside > 0 ? `${nounOf(m.source, chart.outside)} outside these weeks ${chart.outside === 1 ? "is" : "are"} in the table.` : null,

@@ -51,6 +51,7 @@ export const HOME_WORDS = Object.freeze({
   flowPartial: "Part of the work could not be read, so a lane may hold more.",
   flowEmpty: "No task is in flight.",
   noProblems: "No problems.",
+  noOtherProblems: "The machines, the sign-ins and the always-on automations have no problem.",
   youTitle: "Needs you",
   youSub: "the most urgent first",
   allTasks: "All on Tasks",
@@ -171,7 +172,8 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const block = s.work ?? null;
   const need = needsOf(s, { now: view.now });
   const needItems = needsItemsOf(need, view, projectsByJob(s));
-  const health = html`${healthLine(s, view, need, needItems)}${homeHealthLine(view.data?.healthByProject, view.now)}`;
+  const targets = homeHealthLine(view.data?.healthByProject, view.now);
+  const health = html`${healthLine(s, view, need, needItems, targets !== null)}${targets}`;
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: health });
   if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });
@@ -200,8 +202,8 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.flowTitle, sub, end, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<div class="fl__row">${steps}</div>${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}${health}` });
 });
 
-/** One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
-function healthLine(s, view, need, listed) {
+/** `more` is whether a line of the health targets stands under this one: nothing is then called fine as a whole, in words or in green (issue #1316). One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
+function healthLine(s, view, need, listed, more) {
   const health = healthOf(s, view, need, listed);
   const problems = health.problems.map((it) => String(it.short ?? it.title));
   // What the line stands on and could not read is named, never "No problems." over it (the reads Needs you names).
@@ -215,9 +217,9 @@ function healthLine(s, view, need, listed) {
   const facts = html`<span class="fl__hm">${machines}${registryRead && slots.cap > 0 ? ` · ${count(slots.busy)} of ${count(slots.cap)} slots busy` : ""}${spent}</span>`;
   const notRead = unread.length === 0 ? null : ` Not read: ${unread.length === 1 ? unread[0] : `${unread.slice(0, -1).join(", ")} and ${unread[unread.length - 1]}`}, so a problem may be missing.`;
   const words = problems.length === 0
-    ? html`<span>${notRead === null ? HOME_WORDS.noProblems : notRead.trim()}</span>`
+    ? html`<span>${notRead === null ? (more ? HOME_WORDS.noOtherProblems : HOME_WORDS.noProblems) : notRead.trim()}</span>`
     : html`<span><b>${plural(problems.length, "problem")}:</b> ${problems.slice(0, 3).join("; ")}${problems.length > 3 ? `; and ${count(problems.length - 3)} more` : ""}.${notRead}</span>`;
-  return html`<p class="fl__h tone-${problems.length === 0 && notRead === null ? "ok" : "attention"}"><span class="dot"></span>${words}${facts}<a class="link" href="${hrefTo(view, "system") ?? "/system"}">System</a></p>`;
+  return html`<p class="fl__h tone-${problems.length === 0 && notRead === null ? (more ? "idle" : "ok") : "attention"}"><span class="dot"></span>${words}${facts}<a class="link" href="${hrefTo(view, "system") ?? "/system"}">System</a></p>`;
 }
 
 /**

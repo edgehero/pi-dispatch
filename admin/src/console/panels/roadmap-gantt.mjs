@@ -369,12 +369,13 @@ const GRP_MAX = 60;
  *   - `crit`, whether it is on the path to a goal, and in `after` each link of that path (`crit` too).
  * A band may hold `goals`, each as `ganttSvg` takes one, drawn under its rows; one whose day lies outside the weeks drawn is
  * counted in `goalsOutside`.
+ * `atToday` marks the box for the page's script to open with today in sight (issue #1328's views; `openAtToday`, script.mjs).
  * `id` is put before each id of the drawing, so a page may draw two (issue #1328: a project's views).
  * The weeks are the whole of every row's (`ganttWindow`): a row wholly outside them is left to the table (`outside`), and so are
  * the rows past `FLEET_BAND_ROWS` in a band or `FLEET_ROWS_MAX` in all (`left`). Nothing here moves: a row is moved on its
  * project's own tab.
  */
-export function fleetGanttSvg({ bands, now, range = "all", label, id = "wtl" }) {
+export function fleetGanttSvg({ bands, now, range = "all", label, id = "wtl", atToday = false }) {
   const all = bands.flatMap((b) => [...b.rows, ...(b.goals ?? []).flatMap(goalDates)]);
   const win = ganttWindow(all, now, range);
   let goalsOutside = 0;
@@ -460,7 +461,7 @@ export function fleetGanttSvg({ bands, now, range = "all", label, id = "wtl" }) 
     rowParts.push(got.row);
     arrows.push(...got.arrows);
   }
-  const svg = html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" id="${`${id}-gt`}" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="${`${id}-gt-t`}"><title id="${`${id}-gt-t`}">${label}</title>${defsHtml(id)}${bandParts}${weeksHtml(win, now, height)}${arrows}${rowParts}</svg></div>`;
+  const svg = html`<div class="gt-wrap"${atToday ? html` role="region" data-at-today` : null} tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" id="${`${id}-gt`}" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="${`${id}-gt-t`}"><title id="${`${id}-gt-t`}">${label}</title>${defsHtml(id)}${bandParts}${weeksHtml(win, now, height)}${arrows}${rowParts}</svg></div>`;
   return { svg, left, outside: out, goalsOutside, clipped, from: win.from, to: win.to, cut: win.cut };
 }
 
