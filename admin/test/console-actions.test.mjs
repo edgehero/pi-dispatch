@@ -9656,6 +9656,15 @@ test("a plan's included credit is set by a person who says no credits were bough
   for (const body of [{ confirmed: "yes" }, { confirmed: 1 }, { usd: "0" }, { usd: "" }, { renews: "weekly" }, { nextBilling: "tomorrow" }, { usedBy: "all" }, { spent: "-1" }, { key: "OPENAI_API_KEY" }]) assert.equal((await c.act("host-auth-credit", { ...form, ...body })).status, 400, JSON.stringify(body));
   assert.equal(asks.asked.length, count);
   assert.match((await c.act("host-auth-credit-count", { host: "mini1", connection: "gpt-b", spent: "3" })).json().error, /no included credit set up on mini1/);
+  // Issue #1382 has one audit log of every machine, and the console's rows are copied to Valkey: none of them names the key's slot, holds a
+  // key a person pasted into the wrong field, or says anything of an account but the login's id.
+  const pasted = await c.act("host-auth-credit", { ...form, key: "sk-made-up-pasted" });
+  assert.deepEqual([pasted.status, pasted.text.includes("sk-made-up-pasted")], [400, false]);
+  const lost = await start({ paths, a: { hostRequests: elsewhereFake({ "auth-credit:plan": () => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { connection: "gpt-b", provider: "openai", before: null, after, spent: 0, counted: false, keyState: "missing", rewrites: true } }), "auth-credit:apply": { state: "refused", reason: "credit-key-taken" } }) } });
+  await lost.both("host-auth-credit", { ...form, key: after.key });
+  const rows = [...c.audit.rows, ...lost.audit.rows].filter((row) => String(row.kind ?? "").startsWith("host-auth-credit"));
+  assert.ok(rows.some((row) => row.outcome === "failed") && rows.some((row) => row.action === "write-applied"));
+  assert.doesNotMatch(JSON.stringify([...c.audit.rows, ...lost.audit.rows]), /PI_PLAN_CREDIT|sk-made-up|@/);
 });
 
 test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {
