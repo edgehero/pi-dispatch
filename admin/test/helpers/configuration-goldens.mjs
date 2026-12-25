@@ -6,6 +6,7 @@ import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { secretsView } from "../../src/secrets-view.mjs";
 import { readConnections } from "../../src/connections-view.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { LOGINS_DRAW } from "./logins-goldens.mjs";
 import { noSnapshotFleet, outagePaths } from "./no-snapshot.mjs";
 import { consoleProjectFixture } from "./console-project-fixture.mjs";
 import { projectSizeAction, readProjectView } from "../../src/project-view.mjs";
@@ -307,5 +308,6 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "project-not-found.operator": () => draw("project", { project: { id: "billing", state: "missing" }, status: 404 }),
   "project-not-found.viewer": () => draw("project", { project: { id: "billing", state: "missing" }, role: "viewer", status: 404 }),
   "project-unreadable.viewer": () => draw("project", { project: { id: "billing", state: "unreadable", problem: "The projects file could not be read. Reload to try again." }, role: "viewer", status: 503 }),
+  ...LOGINS_DRAW,
 });
 export const CONFIGURATION_PANEL_STATES = Object.freeze(Object.keys(CONFIGURATION_DRAW));

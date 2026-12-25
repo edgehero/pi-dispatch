@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { connectionsProviderKeys } from "../src/console/panels/provider-keys.mjs";
 import { modelConnections } from "../src/connections-view.mjs";
 import { DECLARED_KEY_NOTES } from "../src/provider-inventory.mjs";
-import { connectionsSubscriptionAuth } from "../src/console/panels/subscription-auth.mjs";
+import { connectionsSubscriptionAuth } from "../src/console/panels/logins.mjs";
 import { setupStart } from "../src/console/panels/setup.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
 import { PRIMARY_PROVIDER_HELP, providerHelp } from "../src/provider-help.mjs";

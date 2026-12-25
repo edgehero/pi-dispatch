@@ -1086,14 +1086,16 @@ export const CONSOLE_SCRIPT = `"use strict";
     var refusal = "";
     var follow = false;
     function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
-    function say(text) { live.hidden = false; live.textContent = text; }
+    // Issue #1605: a login's box stands in its card's fold, which opens for it.
+    function reveal() { var fold = closestOf(box, "details"); if (fold) fold.open = true; live.hidden = false; }
+    function say(text) { reveal(); live.textContent = text; }
     function show(state) {
       var key = JSON.stringify([state, refusal]);
       if (key === shown) return;
       shown = key;
       var now = document.activeElement;
       var here = follow && (!now || now === document.body || (typeof box.contains === "function" && box.contains(now)));
-      live.hidden = false;
+      reveal();
       live.textContent = "";
       var opens = null;
       (mcp && state.outcome ? [] : state.frames || []).forEach(function (f) {

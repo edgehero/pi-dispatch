@@ -115,6 +115,8 @@ export function residentEntryFacts(entry) {
     secretsProfile: entry.secretsProfile ?? null,
     forge: entry.forge ? { profile: entry.forge.profile, host: entry.forge.host } : null,
     egress: [...(entry.egress ?? [])],
+    // Issue #1605: the logins a person chose for it, by id, which Connections says it uses.
+    ...(entry.logins ? { logins: { ...entry.logins } } : {}),
     privateEndpoints: [...(entry.privateEndpoints ?? [])],
     exchange: entry.exchange ? { with: entry.exchange.with, out: entry.exchange.out, in: entry.exchange.in } : null,
     folder: entry.folder,

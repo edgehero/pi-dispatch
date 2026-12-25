@@ -3150,9 +3150,10 @@ export async function readIntake({ url, redisFn = makeRedisClient, timeoutMs = 2
  * key), the same read the snapshot makes for the Connections card, without the rest of a snapshot: a preview that only
  * needs to know which providers are bound to a subscription reads this. `{ state, partial, connections }` from
  * `readSubscriptionStatus`, or null when the registry or the status could not be read, which is no fact about any
- * connection. One client, one bound, closed after.
+ * connection. One client, one bound, closed after. `text` (issue #1605) also gives the names and plans a person typed: for a page an
+ * operator opened, and nothing else.
  */
-export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient, timeoutMs = 2500, now = () => Date.now() } = {}) {
+export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient, timeoutMs = 2500, now = () => Date.now(), text = false } = {}) {
   let redis;
   try {
     parseConnection(url, { failFast: true });
@@ -3160,7 +3161,7 @@ export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient,
     redis.on?.("error", () => {});
     const hosts = await withTimeout(readLiveHosts(redis, { now, timeoutMs: Math.max(250, Math.floor(timeoutMs / 2)), prune: false }), timeoutMs, { unreachable: "timed out reaching the registry" });
     if (hosts.unreachable || !Array.isArray(hosts.hosts)) return null;
-    return await readSubscriptionStatus(redis, hosts.hosts.map((h) => h.name), { timeoutMs });
+    return await readSubscriptionStatus(redis, hosts.hosts.map((h) => h.name), { timeoutMs, text });
   } catch {
     return null;
   } finally {

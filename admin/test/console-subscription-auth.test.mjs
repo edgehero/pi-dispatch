@@ -3,7 +3,8 @@ import { SUBSCRIPTION_AUTH_CSS } from "../src/console/subscription-auth-css.mjs"
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_USAGE_READ_TEXT, connectionsSubscriptionAuth, modelsSubscriptionQuota } from "../src/console/panels/subscription-auth.mjs";
+import { NO_USAGE_READ_TEXT, modelsSubscriptionQuota } from "../src/console/panels/subscription-auth.mjs";
+import { connectionsSubscriptionAuth } from "../src/console/panels/logins.mjs";
 import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.mjs";
 import { subscriptionAuthForAgent } from "../src/subscription-auth-view.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
@@ -213,7 +214,7 @@ test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's b
 });
 
 // Test the connection itself, not the folded guide above every connection.
-const account = (value, role = "operator") => draw("connections", value, { role }).match(/<article class="sa-account">([\s\S]*?)<\/article>/)[1];
+const account = (value, role = "operator") => draw("connections", value, { role }).match(/<article class="lgn" data-slot-here>([\s\S]*?)<\/article>/)[1];
 
 test("#1397: Connections shows the Google client, terms and weekly estimate before sign-in, separately from access expiry", () => {
   const notice = LOGIN_NOTICES["google-unpaid-services"];
@@ -237,10 +238,10 @@ test("#1397: Connections shows the Google client, terms and weekly estimate befo
   assert.match(own, /Google client Your own client/);
   assert.doesNotMatch(own, /approved it for pi only/);
   assert.match(own, /Weekly sign-in Expected end reached at 2026-10-31 12:00 UTC\. Sign in again/);
-  // A passed end is marked for attention, and it stays an estimate: the card keeps its Connected.
+  // A passed end is marked for attention, and it stays an estimate: the card keeps its Signed in.
   // Its words are one item of the badge, so the time does not stand apart as a column of its own on a phone.
   assert.match(ownDoc, /<dt>Weekly sign-in<\/dt><dd><span class="badge tone-attention"><svg(?:(?!<\/svg>)[^])*<\/svg><span>Expected end reached at <time(?:(?!<\/span>)[^])*<\/time>\. Sign in again\.<\/span><\/span><\/dd>/);
-  assert.match(ownDoc, /<div class="sa-title">(?:(?!<\/div>)[^])*<span class="badge tone-ok">(?:(?!<\/span>)[^])*<\/svg>Connected<\/span>/);
+  assert.match(ownDoc, /<div class="lgn__h">(?:(?!<\/div>)[^])*<span class="badge tone-ok">(?:(?!<\/span>)[^])*<\/svg>Signed in<\/span>/);
   assert.doesNotMatch(own, /Sign-in required/);
   assert.doesNotMatch(account(consoleSubscriptionFixture(NOW)), /Google client|Weekly sign-in|Unpaid Services/);
 });

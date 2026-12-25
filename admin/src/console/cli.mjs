@@ -1147,6 +1147,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       configLocations: () => m.readModel.configLocationsOf({ paths: side.paths, deploymentDir: config.dir }),
       secretsView: (snapshot, files = null) => m.secretsView.secretsView({ snapshot, files, env: side.env, fs }),
       updates: ({ within } = {}) => readUpdatesFacts({ within }),
+      // Issue #1605: the hosts' logins with the names and plans a person gave them, for an operator's page alone.
+      loginText: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now, text: true }),
       // Issue #849: the remembered browsers, for their page. The listing carries each record's hash for the actions; the page needs none of them.
       devices: devices ? () => { const listed = devices.list(); return listed.problem ? listed : { ...listed, devices: listed.devices.map(({ hash, ...rest }) => rest) }; } : null,
       connections: (snapshot, { within, files = null } = {}) => m.connectionsView.readConnections({ snapshot, files, env: shellEnv, deploymentDir: config.dir, paths: side.paths, fs, now: now(), redis, platform: io.platform ?? process.platform, uid, within }),

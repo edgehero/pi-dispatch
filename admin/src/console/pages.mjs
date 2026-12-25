@@ -6,7 +6,7 @@ import { SETUP_PANELS, SETUP_DESCRIPTION } from "./panels/setup.mjs";
 import { setupFacts } from "../setup-view.mjs";
 import { TRIGGER_RECIPES } from "../trigger-recipes.mjs";
 import { subscriptionAuthForAgent } from "../subscription-auth-view.mjs";
-import { connectionsSubscriptionAuth } from "./panels/subscription-auth.mjs";
+import { connectionsSubscriptionAuth, whichWorkLogins } from "./panels/logins.mjs";
 import { connectionsProviderKeys } from "./panels/provider-keys.mjs";
 import { MODELS_PANELS } from "./panels/models.mjs";
 import { modelsForAgent } from "../models-view.mjs";
@@ -387,7 +387,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1322 (#1293 PR 11): the Backup card, the WorkSettings card's Backup section on today's Settings > Updates.
   updates: [["p-up-problems", updatesProblems], ["p-up-jobs", updatesJobs], ["p-up-hosts", updatesHosts], ["p-up-backup", updatesBackup], ["p-up-how", updatesHow], ["p-up-recent", updatesRecent]],
   devices: [["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
-  connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
+  connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-wlg-who", whichWorkLogins], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
   project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-settled", projectSettled], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
   // real delivery must also pass, and what a viewer has.
@@ -551,7 +551,7 @@ const PAGE_LAYOUT = Object.freeze({
   "kept-pages": [{ cls: "wf-cols wf-cols--list", items: [{ cls: "wf-stack", items: ["p-wkl-list"] }, { cls: "wf-stack", items: ["p-wkl-hosts"] }] }],
   "zero-touch": [{ cls: "wf-stack", items: ["p-wzt-numbers"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wzt-asks", "p-wzt-projects"] }, { cls: "wf-stack", items: ["p-wzt-fixed", "p-wzt-rules"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts", "p-up-backup"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
-  connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
+  connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "wf-stack", items: ["p-subscription-auth", "p-wlg-who"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
   project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-settled", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
@@ -2020,7 +2020,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   }
   // Issue #1293, PR 8: this console's own release, for a host's Upgrade on these pages and a newer-release wait's lever.
   // Issue #1356: and the System page, whose In line offers a host's upgrade where a job waits for one.
-  if (["overview", "system", "fleet", "host", "run"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
+  if (["overview", "system", "fleet", "host", "run", "connections"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
   if ((name === "run" || name === "resident-new") && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }
@@ -2259,6 +2259,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1073: with no snapshot the triggers, the overlay, its MCP servers and the staged packages come from the files.
       try { data.connections = typeof deps.connections === "function" ? await drawn(() => deps.connections(data.snapshot, { within, files: data.files ?? null })) : null; }
       catch { data.connections = null; }
+      // Issue #1605: the names and plans a person gave the logins, read for an operator's page alone; null is a read that failed.
+      if (who?.role === "operator" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
       // Issue #1193: whether this console signs a connection in from the browser, and on which host.
       data.browserLogin = typeof deps.browserLogin === "function" ? deps.browserLogin() : null;
     }

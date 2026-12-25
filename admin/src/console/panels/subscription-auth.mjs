@@ -5,7 +5,7 @@ import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml } from "./common.mjs";
 
-const STATES = Object.freeze({
+export const STATES = Object.freeze({
   connected: ["ok", "Connected"], disconnected: ["idle", "Disconnected"],
   "reauth-required": ["attention", "Sign-in required"], "refresh-uncertain": ["attention", "Refresh outcome uncertain"],
   "other-host": ["idle", "Owned by another host"], "adapter-unavailable": ["attention", "Adapter unavailable"], unknown: ["idle", "Credential status unknown"],
@@ -34,7 +34,7 @@ const title = (row, status) => html`<div class="sa-title"><h3>${code(row.id)}</h
 // Issue #1046: `auth usage` only where the connection's adapter reads usage (the reviewed adapter table's `usage`, held
 // to the real adapters by the worker's tests). ChatGPT's has no usage read, so the command could only answer
 // `auth-usage-unsupported`; an adapter the page does not know is offered nothing it cannot vouch for either.
-const readsUsage = row => row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === true;
+export const readsUsage = row => row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === true;
 export const NO_USAGE_READ_TEXT = "This connection reports no usage, so its quota is known only from refusals and the automatic retest.";
 
 /**
@@ -56,7 +56,7 @@ function browserLogin(view, row) {
  * seal key, so no sign-in's answer could reach it sealed), or `unknown` (no row read through this release's reader: the
  * button is drawn, and the preview asks the host).
  */
-function authRowState(view, host) {
+export function authRowState(view, host) {
   const r = hostRowOf(view, host);
   if (!r || r.notRead === true || r.hostRequests === undefined) return "unknown";
   if (!(Number.isSafeInteger(r.hostRequests) && r.hostRequests >= 1)) return "none";
@@ -72,7 +72,7 @@ const AUTH_LABELS = Object.freeze({ logout: "Sign out", usage: "Read usage", tri
  * console's own host whose worker takes no requests, the browser sign-in above; on another host whose worker takes none,
  * or publishes no seal key, the reason.
  */
-function signIn(view, row, host) {
+export function signIn(view, row, host) {
   if (authRowState(view, host) === "no-seal") return html`<p class="sa-note">${host}'s worker publishes no seal key, so no sign-in is started from here: what the provider asks would reach it unsealed. It is from before sealed values, or it refused its key file (its log says host_seal_key_refused).</p>`;
   return html`<div class="sa-login" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label: "Sign in", kind: ["sm", "primary"] })}<div class="sa-login__live" data-host-login-live hidden aria-live="polite"></div></div>`;
 }
@@ -87,9 +87,10 @@ function trialNote(row) {
  * Issue #1293 (PR 6b): a connection's operations as buttons, each a person's preview and Confirm that the worker of the host
  * that owns it carries out (`host-auth.mjs`), with their commands folded below them ("Or on the host"): sign in (on
  * Connections), sign out (a danger confirm), read usage (where its adapter reads usage) and one quota trial (where its quota
- * is exhausted with an unknown reset and none waits). `quotaOnly` (Models) offers the last two.
+ * is exhausted with an unknown reset and none waits). `quotaOnly` (Models) offers the last two. `drawn` are the ones a login's
+ * card has as buttons of its own (issue #1605): their commands stay in the fold.
  */
-function commands(view, row, quotaOnly) {
+export function commands(view, row, quotaOnly, drawn = []) {
   if (!allowed(view)) return null;
   const trial = row.quota.blockedUnknownReset && !row.quota.trialAvailable ? ["trial"] : [];
   const usage = readsUsage(row) ? ["usage"] : [];
@@ -107,7 +108,7 @@ function commands(view, row, quotaOnly) {
   const box = verbs.includes("login") && state !== "ok" && view?.data?.browserLogin?.host === host ? browserLogin(view, row) : null;
   const rest = box === null ? verbs : verbs.filter((verb) => verb !== "login");
   if (state === "none") return html`<div class="sa-commands">${note}${box}${rest.length > 0 ? html`<p class="sa-note">${host}'s worker${versionOf(view, host)} takes no requests from the console, so ${rest.length === 1 ? "this is" : "these are"} done on the host.</p>` : null}${fold}</div>`;
-  const controls = rest.map((verb) => (verb === "login" ? signIn(view, row, host) : ui.actForm({ action: AUTH_ACTION_OF[verb], hidden: [["host", host], ["connection", row.id]], label: AUTH_LABELS[verb], kind: ["sm"] })));
+  const controls = rest.filter((verb) => !drawn.includes(verb)).map((verb) => (verb === "login" ? signIn(view, row, host) : ui.actForm({ action: AUTH_ACTION_OF[verb], hidden: [["host", host], ["connection", row.id]], label: AUTH_LABELS[verb], kind: ["sm"] })));
   return html`<div class="sa-commands">${note}${box}${controls}${fold}</div>`;
 }
 
@@ -167,20 +168,25 @@ function googleFacts(row, now) {
   ];
 }
 
-export function connectionsSubscriptionAuth(view) {
-  const data = source(view, "connections");
-  return ui.card({ title: "Subscription authentication", sub: "host-owned credentials, safe status only", body: html`<p class="pk-intro">Subscription credentials stay on the owning host. Use its supported sign-in flow, separately from API keys.</p>${subscriptionGuides(view)}${partial(data)}<div class="sa-accounts">${data.connections.map(row => {
-    const metadata = row.adapter ? SUBSCRIPTION_ADAPTERS[row.adapter] : null;
-    return html`<article class="sa-account">${title(row, STATES[row.state])}${facts([
-      ["Provider", `${row.provider ?? "Unknown"}, ${selected(row.active)}`],
-      ["Adapter", metadata ? html`${code(row.adapter)}${metadata.community ? " (community)" : " (pi-dispatch built-in)"}` : "Unsupported or unpublished adapter"],
-      ["Owner host", owner(row)], ["Compatibility", ui.badge(...COMPATIBILITY[row.compatibility])],
-      ...googleFacts(row, data.now),
-      ["Access token expiry", html`${exact(row.expiresAt)}${expiredWords(row)}`],
-      ["Last refresh", row.lastRefreshAt === null ? "Not published" : timeHtml(row.lastRefreshAt, data.now)], ["Extra usage", extra(row)], ["Paid overage ceiling", credit(row)],
-    ])}<p class="sa-note">Credentials stay on the owning host. Connected describes the credential record, not a successful paid request. ${row.state === "refresh-uncertain" ? "The refresh result could not be durably established. Sign in again on the owning host before retrying." : row.state === "other-host" ? "Only the owning host may refresh or sign in for this connection." : row.state === "adapter-unavailable" ? "Check the selected exact package, staged extension and provider override before signing in." : null}</p>${commands(view, row, false)}</article>`;
-  })}${data.connections.length ? null : empty(data)}</div>` });
+/** The rows of one connection's facts on Connections, as the panel of before issue #1605 drew them; `machine` where the card does not name it. */
+export function connectionFacts(row, now, { machine = true } = {}) {
+  const metadata = row.adapter ? SUBSCRIPTION_ADAPTERS[row.adapter] : null;
+  return facts([
+    ["Provider", `${row.provider ?? "Unknown"}, ${selected(row.active)}`],
+    ["Credentials", ui.badge(...STATES[row.state])],
+    ["Adapter", metadata ? html`${code(row.adapter)}${metadata.community ? " (community)" : " (pi-dispatch built-in)"}` : "Unsupported or unpublished adapter"],
+    ...(machine ? [["Owner host", owner(row)]] : []), ["Compatibility", ui.badge(...COMPATIBILITY[row.compatibility])],
+    ...googleFacts(row, now),
+    ["Access token expiry", html`${exact(row.expiresAt)}${expiredWords(row)}`],
+    ["Last refresh", row.lastRefreshAt === null ? "Not published" : timeHtml(row.lastRefreshAt, now)], ["Extra usage", extra(row)], ["Paid overage ceiling", credit(row)],
+  ]);
 }
+
+/** What a connection's credential record means and, for a state that needs more, what to do. */
+export const connectionNote = (row) => html`<p class="sa-note">Credentials stay on the owning host. Connected describes the credential record, not a successful paid request. ${row.state === "refresh-uncertain" ? "The refresh result could not be durably established. Sign in again on the owning host before retrying." : row.state === "other-host" ? "Only the owning host may refresh or sign in for this connection." : row.state === "adapter-unavailable" ? "Check the selected exact package, staged extension and provider override before signing in." : null}</p>`;
+
+/** What each provider's sign-in asks, and the state of a status that holds no connection, for logins.mjs. */
+export { partial as subscriptionPartial, empty as subscriptionEmpty };
 
 function windowTitle(window) {
   // Issue #1397: the one allowance every model of a plan shares (the Google AI Ultra plan's), which its refusal writes.
@@ -234,7 +240,7 @@ function reserveFacts(row) {
 const atReserve = (row, window, now) => row.reservePercent !== null && window.usedPercent !== null && window.usedPercent >= row.reservePercent && (window.resetAt !== null ? window.resetAt > now : row.quota.fresh);
 
 /** Whether the reserve holds this connection's unmarked jobs (exhaustion says its own words first). */
-const heldByReserve = (row, now) => row.quota.state !== "exhausted" && row.quota.windows.some(window => atReserve(row, window, now));
+export const heldByReserve = (row, now) => row.quota.state !== "exhausted" && row.quota.windows.some(window => atReserve(row, window, now));
 
 /**
  * Whether only scoped windows hold: the worker counts a scoped window for every route it applies to, and the reviewed

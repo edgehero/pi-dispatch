@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "585d17819d4be8658dc9ad76d03e78a52af7c92e4e420ac31e09b8ac22fa0909";
+export const PULSE_CSS_SHA256 = "7fea133c9bd1672ff327199927ea9def41ad3287930f2e45b83ccb0de9a3eb70";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2084,4 +2084,45 @@ input.cst-n { width: 76px; }
 .as-plan small { white-space: pre-wrap; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
 .as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
+
+/* ============ several logins, and the credit a plan includes (#1605, #1606) ============ */
+.lgns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.lgn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; min-width: 0; padding: 18px; border-radius: var(--radius-lg); background: var(--surface-2); }
+.lgn__h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lgn__h > b { min-width: 0; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
+.lgn__h .badge { margin-left: auto; }
+.lgn__p, .lgn__u, .lgn__n { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.lgn__p .code { white-space: normal; }
+.lgn__u b { color: var(--ink); }
+.lgn .pbar__bed { fill: var(--surface-3); }
+.lgn .meterrow { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+.lgn .meterrow .pbar { grid-column: 1 / -1; grid-row: 2; }
+.lgn .chip { background: var(--surface-3); }
+.lgn .wf-fold, .lgn .banner .tile { background: var(--surface); }
+.lgn .tk__acts { align-items: flex-start; }
+.lgn .tk__acts > .wl-open[open] { flex-basis: 100%; }
+.lgn-f { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; align-items: start; margin-bottom: 16px; }
+.lgn-c { margin: 14px 0; }
+.lgn2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 32px; align-items: start; }
+.lgn-w { display: inline-flex; align-items: center; gap: 6px; }
+.lgn-t td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
+.lgn-t td { overflow-wrap: anywhere; }
+.lgn-list { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.lgn-list b { color: var(--ink); }
+.lgw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.lgw li { position: relative; display: grid; gap: 4px; align-content: start; padding: 16px; border-radius: var(--radius-lg); background: var(--surface-2); min-width: 0; }
+.lgw li > b { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+.lgw small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.lgw__n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-3); font-size: 12px; font-weight: 700; }
+.lgw__l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.lgo { display: grid; margin: 4px 0 14px; padding: 0; list-style: none; }
+.lgo li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.lgo li > span:nth-child(2) { display: grid; flex: 1; min-width: 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.lgo small { color: var(--ink-muted); font-size: 13px; }
+.crm { display: grid; gap: 6px; padding: 10px 0; }
+.crm p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; font-size: 14px; line-height: 20px; }
+.crm small { color: var(--ink-muted); font-size: 13px; }
+.crm .pbar__aside { fill: var(--tone); opacity: .35; }
+.tc--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .tc--3, .tc--3.tc--sm, .lgw { grid-template-columns: minmax(0, 1fr); } }
 `;

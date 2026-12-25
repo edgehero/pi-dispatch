@@ -1,0 +1,64 @@
+/**
+ * The credit that comes with a plan (issue #1606), in the parts every page draws it with: its one line, its bar, and why it is closed.
+ * `credit` is what the login's machine published of it (`creditSaid`): its amounts are null where the count is not known, which is said
+ * and never drawn as nothing spent. No page is told the name of its key's slot.
+ *
+ * MONEY IS ROUNDED AGAINST US: what is left goes down to a whole cent and what was spent goes up, so the page never says there is more
+ * than there is.
+ */
+import { DEFER_CREDIT_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { html } from "../html.mjs";
+import { clockHtml, dayText } from "../when.mjs";
+
+const CENT = 10_000;
+const dollars = (cents) => `$${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+/** An amount that was spent, set aside or given: a part of a cent counts as one. */
+export const spentText = (micros) => (Number.isSafeInteger(micros) && micros >= 0 ? dollars(Math.ceil(micros / CENT)) : "not known");
+/** What is left, never more than there is; below nothing is nothing. */
+export const leftText = (micros) => (!Number.isSafeInteger(micros) ? "not known" : micros > 0 && micros < CENT ? "under $0.01" : dollars(Math.floor(Math.max(0, micros) / CENT)));
+
+/** Why nothing is spent of it now, as `DEFER_CREDIT_WHYS` names it, or null while it can be used. */
+export function creditShut(credit) {
+  if (credit.left === null) return "count-unknown";
+  if (credit.key !== "ok") return `key-${credit.key}`;
+  if (credit.closed !== null) return credit.closed;
+  return credit.left > 0 ? null : "used-up";
+}
+
+/** The one short line of a credit: what is left of it, or what it waits for. `now` is the page's clock. */
+export function creditLine(credit, now) {
+  const why = creditShut(credit), amount = spentText(credit.amount);
+  const day = credit.end === null ? null : dayText(credit.end, now);
+  if (why === null) return html`${leftText(credit.left)} left of ${amount}`;
+  if (why === "count-unknown") return html`not known, of ${amount}. Closed until you say what was spent`;
+  if (why === "key-missing") return html`${amount}, not used until its key is in`;
+  if (why === "key-shared") return html`${amount}, not used while its key is another one's too`;
+  if (why === "key-refused") return html`the provider refused its key. ${leftText(credit.left)} left of ${amount} by our count`;
+  if (why === "refused-for-now") return credit.opens !== null && credit.opens > now ? html`refused just now, opens at ${clockHtml(credit.opens, now)}. ${leftText(credit.left)} left of ${amount}` : html`refused a while ago, and one job is trying it. ${leftText(credit.left)} left of ${amount}`;
+  if (why === "provider-closed") return html`used up, the provider says, at ${spentText(credit.spent)} by our count. Closed until ${day}`;
+  if (why === "used-up") return html`used up until ${day}`;
+  return html`${DEFER_CREDIT_WHYS[why] ?? "closed"}`;
+}
+
+/** The status a credit reads as: `attention` where a person can do something, `idle` where only time does. */
+export const creditStatus = (credit) => ({ "count-unknown": "attention", "key-missing": "attention", "key-shared": "attention", "key-refused": "attention", "provider-closed": "attention" })[creditShut(credit)] ?? (creditShut(credit) === null ? "ok" : "idle");
+
+/** How often it comes and when next: "every month, 3 Jan". */
+export const creditRenews = (credit, now) => `every ${credit.renews === "yearly" ? "year" : "month"}${credit.end === null ? "" : `, ${dayText(credit.end, now)}`}`;
+
+/**
+ * A credit's bar: what was spent, and what runs at work set aside behind it, of the whole amount. With a count nobody knows there is no
+ * level to draw, so the bar is empty and says so. `name` is the login's, `plan` what a person calls it or null.
+ */
+export function creditMeter({ name, plan = null, credit, now }) {
+  const known = credit.left !== null;
+  const part = (micros) => `${Math.min(100, (100 * micros) / credit.amount).toFixed(1)}%`;
+  const label = known ? `${name}: ${spentText(credit.spent)} of ${spentText(credit.amount)} spent, ${spentText(credit.reserved)} set aside` : `${name}: what was spent of ${spentText(credit.amount)} is not known`;
+  const bar = known
+    ? html`<svg class="pbar tone-${creditStatus(credit) === "attention" ? "attention" : "ok"}" height="10" role="meter" aria-valuenow="${Math.min(100, Math.round((100 * credit.spent) / credit.amount))}" aria-valuemin="0" aria-valuemax="100" aria-label="${label}"><rect class="pbar__bed" width="100%" height="10" rx="5"/>${credit.reserved > 0 ? html`<rect class="pbar__aside" width="${part(credit.spent + credit.reserved)}" height="10" rx="5"/>` : null}${credit.spent > 0 ? html`<rect class="pbar__fill" width="${part(credit.spent)}" height="10" rx="5"/>` : null}</svg>`
+    : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
+  return html`<div class="crm"><p><span><b>${name}</b>${plan === null ? null : html` <small>${plan}</small>`}</span><span>${known ? html`<b>${spentText(credit.spent)}</b> of ${spentText(credit.amount)}` : "not known"}</span></p>${bar}<p><small>${creditLine(credit, now)}${known && credit.reserved > 0 ? `, ${spentText(credit.reserved)} set aside for runs at work` : null}</small><small>${credit.end === null ? null : `renews ${dayText(credit.end, now)}`}</small></p></div>`;
+}
+
+/** The first two days of a cycle, where the last one's spending counts too; null outside them. */
+export const creditEdge = (credit, now) => (credit.before > 0 && credit.sure !== null && credit.sure > now ? html`Until ${dayText(credit.sure, now)} the ${spentText(credit.before)} of the last cycle counts too, since the new credit may not be there yet.` : null);
