@@ -113,7 +113,7 @@ def host_page():
     restart = pv("p-who-restart", "Restart says what it closes", confirm("danger", "Restart build3&#39;s worker", ["It takes no new job and waits up to 30 minutes for the 1 that runs", "<b>1 sandbox that waits for an answer closes.</b> Its question stays open, and an answer then starts a new run"], "what a restart closed stays closed.", "Restart", undoable=False))
     states = wcard("This machine in its other states", tile_row(
         state_tile("ready", "Nothing is wrong", "Its worker beats, its queues are served and doctor found nothing that fails.", ""),
-        state_tile("fix", "Late", "build3 last beat 3m ago; a beat is due within a minute. Until it is back, another machine takes the jobs that any may run, and those for build3 alone wait in its line.", btn("Pause pi-jobs@build3", "danger", "pause")),
+        state_tile("fix", "Late", "build3 last beat 3m ago; a beat is due within a minute. Another machine takes the shared jobs, and those for build3 alone wait in its line.", btn("Pause pi-jobs@build3", "danger", "pause")),
         state_tile("fix", "Its worker stopped taking jobs", "It still beats, but takes nothing from its queue. Its worker needs a restart.", btn("Restart", "", "rerun")),
         state_tile("fix", "Takes no new job: its disk is nearly full", "Docker&#39;s disk has 9 GB left; jobs start again at 13 GB. It closed 2 sandboxes that waited, and their questions stay open.", btn("Free space now", "", "clock")),
         state_tile("fix", "Docker has no image left", "So how full its disk is cannot be measured, and the hold stays. Pull the job image: the next look measures it again.", btn("Pull the job image", "", "rerun")),
