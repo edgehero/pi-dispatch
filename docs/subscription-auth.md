@@ -243,9 +243,13 @@ Valkey and in this machine's private store. If both are lost, the credit is clos
 pi-dispatch auth credit-count claude-main --spent <amount from the provider's page>
 ```
 
-Setting the count also mends a machine whose clock was once ahead: until then the credit stays in the cycle of that later day. Do the same after you used that key for something else, and after the login moved to a machine of another name. After a restore of Valkey and this
-machine's files from one backup it is asked of you: what was spent since that day is not in the backup, so `pi-dispatch restore` closes the credit until
-you set the count, and its preview names the logins ([backup](backup.md)).
+Do the same after you used that key for something else, and after the login moved to a machine of another name. Do it too after this machine's clock was
+ahead for a while: a job that ran then leaves the credit in the cycle of that later day until you set the count.
+
+After a restore of Valkey and this machine's files from one backup it is asked of you: what was spent since that day is not in the backup, so
+`pi-dispatch restore` closes the credit until you set the count, and its preview names the logins ([backup](backup.md)). **If you put both copies back by
+hand, without that command, nothing closes it**: the credit is open again with the count of the day of the backup, and jobs can spend what was spent since
+once more. Set the count with the command above before you start the worker.
 
 **When it closes by itself.** The provider can refuse a job on the credit. What happens then depends on what it said:
 
