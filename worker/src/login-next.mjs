@@ -61,11 +61,14 @@ export function modelsAsked(job, { modelRoles = {}, project = null } = {}) {
  * Whether the credit of a login of `provider` could pay for the whole job once it runs a model of it: nothing else the job may call is
  * another provider's. A pool's and a list's candidates each stand for themselves; any other job may call its whole allowed list.
  */
-function creditCouldPay(job, provider, { aux }) {
+export function creditCouldPay(job, provider, { aux }) {
 	const listed = job.modelSelection === undefined && job.fallbackModels === undefined ? [...byProvider(job.models ?? []).keys()] : [];
 	const roles = [job.watchDecisionModel, job.questionGroupModel, job.answerDecisionModel].map((role) => role?.provider).filter(Boolean);
 	return [...aux.keys(), ...listed, ...roles].every((one) => one === provider);
 }
+
+/** Whether a job asks models of more than one provider (`modelsAsked`): it goes on with a next login of its own login's machine alone. */
+export const heldToItsMachine = ({ mains, aux }) => new Set([...mains.keys(), ...aux.keys()]).size > 1;
 
 /** The job as one model of it alone, on the login `id`, a next one inside its plan only: what the subscription check judges. */
 function onLogin(job, ref, id, next, credit) {
@@ -224,7 +227,7 @@ export function makeNextLogins({ lists, keeps, ownerOf, check, readUsage, elsewh
 			if (await keeps(provider, id)) return loginStands(base, provider, id, { ...asked, check, readUsage, next });
 			// Only the machine that keeps the job's own login decides, and a job on this machine's own queue is met by no other. A job of
 			// more than one provider stays here too: what it has for the other one, a login or a key, is this machine's.
-			if (id === logins[provider] || ownQueue || every.size > 1) return { state: "unknown" };
+			if (id === logins[provider] || ownQueue || heldToItsMachine(asked)) return { state: "unknown" };
 			const host = await ownerOf(provider, id);
 			if (host === null) return { state: "unknown" };
 			if (!checks.has(host)) checks.set(host, await elsewhere(job, host));
@@ -262,7 +265,7 @@ export async function nextPublished({ logins, status, host, base, asked, ...more
 		if (list === undefined) continue;
 		const stands = async (_provider, id, { next = false } = {}) => {
 			const keeper = status.hosts[owner].logins?.[id]?.ownerHost;
-			if (!status.hosts[keeper] || (keeper !== owner && every.length > 1)) return { state: "unknown" };
+			if (!status.hosts[keeper] || (keeper !== owner && heldToItsMachine(asked))) return { state: "unknown" };
 			return loginStands(base, provider, id, { ...asked, check: publishedCheck(status, keeper, more), next });
 		};
 		Object.assign(moves, (await nextLogins({ logins, lists: { [provider]: { logins: list } }, providers: [provider], stands })).moved);
