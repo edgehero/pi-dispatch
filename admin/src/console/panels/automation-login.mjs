@@ -8,7 +8,7 @@
  * always shown, also one that names a login nobody has, so it can be taken away.
  */
 import { creditMarkRefusal } from "../../login-plans.mjs";
-import { automationOfRow, loginReach, unsaidWords } from "../../login-reach.mjs";
+import { apartWords, automationOfRow, loginReach, unsaidWords } from "../../login-reach.mjs";
 import { loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
@@ -46,16 +46,19 @@ const defaultLine = (p) => {
  */
 function creditsOf(view, m, t) {
   const files = view.data?.snapshot?.projects, projects = Array.isArray(files?.projects) ? files.projects : files?.missing === true || files?.unset === true ? [] : null;
-  const reach = loginReach({ status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects });
+  // What the deployment runs on where the file names no model: only from a `.env` and settings that were read, or it stays not known.
+  const editor = view.data?.triggerEditor, d = (editor?.settingsProblem ?? editor?.forgeProblem ?? null) === null ? editor?.defaults : null;
+  const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null } : null;
+  const reach = loginReach({ status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment });
   if (reach === null) return null;
   const named = reach.credits.map((one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: reach.credits.some((other) => other.id === one.id && other.host !== one.host) }));
   const set = named.filter((one) => one.credit !== null), unsaid = named.filter((one) => one.unsaid !== null);
-  return { ...reach, named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread };
+  return { ...reach, never: apartWords(reach), named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread };
 }
 const nameHtml = ({ login, host, twice }) => html`${loginName(login)}${twice ? ` on ${host}` : null}`;
 const nameText = ({ login, host, twice }) => `${login.title}${twice ? ` on ${host}` : ""}`;
 /** Whether there is anything to say of a credit: one it can spend, its mark, or a login whose machine is away. */
-const saysCredit = (c, t) => c !== null && (c.set.length > 0 || t.planCredit === true || c.unsaid.some((one) => one.unsaid === "away"));
+const saysCredit = (c, t) => c !== null && (c.set.length > 0 || c.never !== null || t.planCredit === true || c.unsaid.some((one) => one.unsaid === "away"));
 
 /** The credit's state in one line, or null where there is nothing to say of one. */
 export function automationCreditLine(view, t) {
@@ -63,8 +66,9 @@ export function automationCreditLine(view, t) {
   const c = creditsOf(view, loginsOf(view), t);
   if (!saysCredit(c, t)) return null;
   if (creditMarkRefusal({ type: t.type }, t) !== null) return "can't use the included credit without dollars a run";
-  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt) return "goes on with the included credit when the plan is full, as every automation may";
-  if (t.planCredit === true) return c.set.length > 0 ? `goes on with the included credit${c.doubt ? ` of ${listed(c.set.map(nameText))}` : ""} when the plan is full` : c.doubt ? "may use an included credit, which is not known now" : "may use an included credit, and its logins have none";
+  if (c.never !== null && c.set.length === 0) return "can't use the included credit with models of more than one provider";
+  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt && c.never === null) return "goes on with the included credit when the plan is full, as every automation may";
+  if (t.planCredit === true) return c.set.length > 0 ? `goes on with the included credit${c.doubt || c.never !== null ? ` of ${listed(c.set.map(nameText))}` : ""} when the plan is full` : c.doubt ? "may use an included credit, which is not known now" : "may use an included credit, and its logins have none";
   return c.open.length > 0 ? `goes on with the included credit of ${listed(c.open.map(nameText))} when the plan is full` : null;
 }
 
@@ -82,15 +86,18 @@ function creditRow(view, m, t, form) {
   const still = (is) => ui.switchHtml({ on: is, label: W.credit });
   // Without dollars a run nothing is set aside, so no credit is spent, whoever it is open to.
   if (why !== null) return row(why, still(false));
+  // Nothing it may call is one provider's alone, so no credit pays: a mark that is there can be taken off.
+  const mark = form("plan-credit-use", html`<input type="hidden" name="on" value="${on ? "false" : "true"}" data-sends-empty><button class="wf-sw${on ? " wf-sw--on" : ""}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${W.credit}"></button>`);
+  if (c.never !== null && c.set.length === 0) return row(`${c.never}.`, on ? mark : still(false));
   const most = `At most ${capText(t.maxCostUsd)} a run, its own limit`;
   const line = (one, more = null) => html`<p class="wf-sys__l">${nameHtml(one)}: ${creditLine(one.credit, m.now)}${more}</p>`;
-  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt) return html`${row(html`${most}. ${c.set.length === 1 ? "This credit is" : "These credits are"} open to every automation, so it is no choice here. ${connections("Change who may use it")}`, still(true))}${c.set.map((one) => line(one))}${orderNotes(c, c.set)}`;
+  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt && c.never === null) return html`${row(html`${most}. ${c.set.length === 1 ? "This credit is" : "These credits are"} open to every automation, so it is no choice here. ${connections("Change who may use it")}`, still(true))}${c.set.map((one) => line(one))}${orderNotes(c, c.set)}`;
   // What each credit does whatever the switch says stands with it, so an off switch never reads as "nothing is spent".
   const each = c.set.map((one) => line(one, c.open.length === 0 ? null : one.open ? ". Used with this off too: it is open to every automation" : ". Used only with this on"));
   const unknown = [...c.unsaid.map((one) => note(html`${nameHtml(one)}: not known, ${unsaidWords(one)}`)), ...c.lost.map(({ id }) => note(html`<span class="code">${id}</span>: not known, since not every machine could be read`)), ...(c.projectsUnread ? [note("Its project may have chosen another login: the projects could not be read.")] : [])];
   const change = c.open.length === 0 ? null : note(connections("Change who may use a credit"));
   const none = c.set.length > 0 || c.doubt ? null : note(html`No login it can run on has an included credit, so there is none to use. ${connections("Included credit")}`);
-  return html`${row(most, form("plan-credit-use", html`<input type="hidden" name="on" value="${on ? "false" : "true"}" data-sends-empty><button class="wf-sw${on ? " wf-sw--on" : ""}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${W.credit}"></button>`))}${each}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;
+  return html`${row(most, mark)}${each}${c.never === null ? null : note(`${c.never}.`)}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;
 }
 
 /** The part, as `{ says, body }`, or null where nothing is asked. `slot` is where the tab opens a preview. */

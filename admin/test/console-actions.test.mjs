@@ -9627,7 +9627,7 @@ test("a person marks an automation for its plan's included credit, only with dol
   assert.deepEqual([on.preview.danger, on.preview.agent.mode], [true, "person"]);
   const said = on.preview.summary.join("\n");
   assert.match(said, /\$2\.00 a run at most, its own limit/);
-  assert.match(said, /^It may then go on with the credits of claude-team and chatgpt-main$/m, "of the defaults: no work of it runs on claude-own");
+  assert.match(said, /^It may then go on with the credit of claude-team$/m, "the default login of the deployment's model: no work of it runs on claude-own or on ChatGPT");
   assert.match(said, /^It spends no other login's credit$/m);
   assert.match(said, /1 job in line takes it when it starts, unless an attempt already ran: .*gh-1/);
   const undo = on.confirm.json().change.inverse;
@@ -9735,14 +9735,15 @@ async function loginMachine({ path, connections, bindings, uses = {}, missing = 
 test("each preview and each refusal of a login and of a plan's credit that a person can meet, in the words they read (#1605, #1606)", async () => {
   const { paths } = deployment();
   const file = JSON.parse(read(paths.triggersPath));
-  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, maxCostUsd: "2.00" } }, { on: { type: "label", any: ["pi:two"] }, run: { ...file.triggers[0].run, maxCostUsd: "2.00", planCredit: true } }] }, null, 2)}\n`);
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, maxCostUsd: "2.00" } }, { on: { type: "label", any: ["pi:two"] }, run: { ...file.triggers[0].run, maxCostUsd: "2.00", planCredit: true } },
+    { on: { type: "label", any: ["pi:both"] }, run: { ...file.triggers[0].run, maxCostUsd: "2.00", provider: "openai", model: "gpt-5", models: ["openai/gpt-5", "anthropic/claude-opus-4-1"] } }, { on: { type: "pull_request", action: ["labeled"], any: ["pi:pr"] }, run: { ...file.triggers[0].run, secrets: undefined, maxCostUsd: "2.00", resume: true } }] }, null, 2)}\n`);
   const credit = { usd: "100", renews: "monthly", nextBilling: "2027-02-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked", confirmsNoPaidCredits: true };
   const machine = await loginMachine({ path: join(nodeFs.realpathSync(tempDir("pd-logins-")), "auth-connections.json"), uses: { "gpt-b": [{ kind: "project", name: "web" }] }, missing: ["gpt-c"], bindings: { openai: "gpt-a" },
     connections: ["gpt-a", "gpt-b", "gpt-c"].map((id) => ({ id, name: `Name of ${id}`, provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1", plan: "ChatGPT Pro", ...(id === "gpt-a" ? { credit } : {}) })) });
   // What mini1 publishes: its default is gpt-a, and each login's credit is for marked automations, for every one, or none.
   const published = (a, b, next = null) => { const row = (id, usedBy) => ({ id, provider: "openai", ownerHost: "mini1", active: id === "gpt-a", state: "connected", credit: usedBy === null ? null : creditFixture(T0, { usedBy }) }); const at = { provider: "openai", ownerHost: "mini1" }; return { state: "ready", partial: false, connections: [row("gpt-a", a), row("gpt-b", b)], hosts: { mini1: { bound: { openai: { id: "gpt-a", ownerHost: "mini1" } }, logins: { "gpt-a": at, "gpt-b": at }, ...(next ? { next: { openai: next } } : {}) } } }; };
   let status = null;
-  const c = await start({ paths, a: { hostRequests: machine, readSubscriptionStatus: async () => status, fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
+  const c = await start({ paths, a: { env: { PI_PROVIDER: "openai", PI_MODEL: "gpt-5" }, hostRequests: machine, readSubscriptionStatus: async () => status, fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
   const row = { index: 0, pageDigest: triggerDigest(paths) }, marked = { index: 1 }, at = { host: "mini1" }, LIST = ["gpt-b", "gpt-a"];
   const amount = { ...at, connection: "gpt-b", usd: "20", renews: "monthly", nextBilling: "2027-02-10", confirmed: "true" };
   const asks = {
@@ -9771,10 +9772,14 @@ test("each preview and each refusal of a login and of a plan's credit that a per
     "an automation on a login no machine has": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-x" }],
     "an automation on everyone's already": ["login-choose", { level: "automation", ...row, provider: "openai", login: "" }],
     "an automation on a login with a list of next logins": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "an automation of two providers on a login with a list of next logins": ["login-choose", { level: "automation", index: 2, provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "an automation whose job goes on with its pull request, on a login with a list of next logins": ["login-choose", { level: "automation", index: 3, provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "a project on a login with a list of next logins": ["login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
     "an automation on a login, the machines unread": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-b" }, null],
     "an automation may use the credit": ["plan-credit-use", { ...row, on: "true" }],
     "an automation may use the credit, open to every one already": ["plan-credit-use", { ...row, on: "true" }, published("every", null)],
     "an automation may use the credit, with a list of next logins": ["plan-credit-use", { ...row, on: "true" }, published("marked", "every", LIST)],
+    "an automation of two providers may use the credit": ["plan-credit-use", { index: 2, on: "true" }, published("marked", "every")],
     "an automation may use the credit, and no login has one": ["plan-credit-use", { ...row, on: "true" }, published(null, null)],
     "an automation may use the credit, the machines unread": ["plan-credit-use", { ...row, on: "true" }, null],
     "an automation stops using the credit": ["plan-credit-use", { ...marked, on: "false" }],

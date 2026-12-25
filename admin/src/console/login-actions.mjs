@@ -15,8 +15,8 @@ import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
-import { creditMarkLines, loginReach, takesItsPlaceLines } from "../login-reach.mjs";
-import { readProjects } from "../read-model.mjs";
+import { apartWords, creditMarkLines, deploymentModelsOf, loginReach, takesItsPlaceLines } from "../login-reach.mjs";
+import { readProjects, readSettingsView } from "../read-model.mjs";
 import { triggerToMark } from "../write-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -140,24 +140,32 @@ async function statusOf(ctx) {
   return Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
+/** The entry a preview is about, as the file has it now, and what the deployment runs where it names no model. */
+const entryOf = ({ index, pageDigest }, ctx) => triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs }).entry;
+const modelsHere = (ctx) => {
+  const settings = readSettingsView({ settingsFile: ctx.a.paths.settingsFile, fs: ctx.fs });
+  return settings?.invalid ? null : deploymentModelsOf(ctx.a.env, settings?.overlay);
+};
+
 /** Where the login is now and what may take its place, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */
-async function whereLines({ provider, login }, ctx) {
+async function whereLines({ provider, login, level, index, pageDigest }, ctx) {
   if (login === null) return [];
-  const status = await statusOf(ctx);
-  const instead = takesItsPlaceLines(status, { provider, login });
+  const status = await statusOf(ctx), entry = level === "automation" ? entryOf({ index, pageDigest }, ctx) : undefined;
+  const instead = takesItsPlaceLines(status, { provider, login, ...(entry === undefined ? {} : { on: entry.on, run: entry.run ?? {}, deployment: modelsHere(ctx) }) });
   if (!status?.hosts) return [...instead, `Which machine has ${login} could not be read just now`];
   const keepers = Object.entries(status.hosts).filter(([host, said]) => said?.logins?.[login]?.provider === provider && said.logins[login].ownerHost === host).map(([host]) => host);
   if (keepers.length > 0) return [...instead, `${listed(keepers)} ${keepers.length === 1 ? "has" : "have"} this login, so the jobs run there`];
   return [...instead, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
 }
 
-/** Which credits the automation's jobs use with the mark as asked, and which whatever it says (login-reach.mjs). */
+/** Which credits the automation's jobs use with the mark as asked, and which whatever it says (login-reach.mjs): `never` where no job of it can spend one. */
 async function creditLines({ index, pageDigest, on }, ctx) {
-  const { entry } = triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs });
-  if (entry === undefined) return [];
+  const entry = entryOf({ index, pageDigest }, ctx);
+  if (entry === undefined) return { lines: [], never: false };
   const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
   const projects = read?.invalid || read?.unreadable ? null : read?.projects ?? [];
-  return creditMarkLines(loginReach({ status: await statusOf(ctx), on: entry.on, run: entry.run, projects }), on, { limited: creditMarkRefusal(entry.on, entry.run) === null });
+  const reach = loginReach({ status: await statusOf(ctx), on: entry.on, run: entry.run, projects, deployment: modelsHere(ctx) });
+  return { lines: creditMarkLines(reach, on, { limited: creditMarkRefusal(entry.on, entry.run) === null }), never: reach !== null && reach.credits.length === 0 && apartWords(reach) !== null };
 }
 
 /**
@@ -188,10 +196,10 @@ export function makeLoginActions({ fileAction, writeProjects, writeTriggers, job
       if (ask.refusal) return ask;
       const out = await creditUse.preview(ask, ctx);
       if (!out.plan) return out;
-      const [credits, line] = await Promise.all([creditLines(ask, ctx), lineOfJobs(() => jobsOf(ctx, { index: ask.index }))]);
+      const [{ lines: credits, never }, line] = await Promise.all([creditLines(ask, ctx), lineOfJobs(() => jobsOf(ctx, { index: ask.index }))]);
       // Off, what its jobs still spend is the first thing to read.
       const [title, ...rest] = out.summary;
-      return { ...out, summary: [title, ...(ask.on ? [...rest, ...credits] : [...credits, ...rest]), line] };
+      return { ...out, summary: [title, ...(ask.on ? [...(never ? [] : rest), ...credits] : [...credits, ...rest]), line] };
     },
   }];
 }

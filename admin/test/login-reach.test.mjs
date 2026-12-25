@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { creditOf, creditVerdict } from "@edgehero/pi-dispatch/plan-credit";
 import { nextLogins } from "../../worker/src/login-next.mjs";
-import { creditMarkLines, loginReach, takesItsPlaceLines } from "../src/login-reach.mjs";
+import { creditMarkLines, deploymentModelsOf, loginReach, takesItsPlaceLines } from "../src/login-reach.mjs";
 import { automationCreditLine, automationLoginPart } from "../src/console/panels/automation-login.mjs";
 import { creditFixture, loginsFixture } from "./helpers/logins-fixture.mjs";
 
@@ -11,12 +11,12 @@ const NOW = Date.UTC(2026, 6, 18, 15, 50);
 const text = (value) => String(value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#39;", "'").replace(/ ([.,;:])/g, "$1");
 const NO_PROJECTS = { missing: true };
 /** Claude alone: the row an automation's Edit tab draws, and both previews, over the same published status and files. */
-function said({ change = () => {}, t = {}, projects = NO_PROJECTS } = {}) {
+function said({ change = () => {}, t = {}, projects = NO_PROJECTS, defaults, editor = {} } = {}) {
   const { status, text: names } = loginsFixture(NOW, change), row = { type: "label", forge: "github", provider: "anthropic", model: "claude-opus-4-1", maxCostUsd: "2.00", ...t };
-  const view = { role: "operator", now: NOW, data: { now: NOW, loginText: names, snapshot: { subscriptionAuth: status, projects } } };
+  const view = { role: "operator", now: NOW, data: { now: NOW, loginText: names, ...(defaults ? { triggerEditor: { defaults, ...editor } } : {}), snapshot: { subscriptionAuth: status, projects } } };
   const part = automationLoginPart(view, row, { index: 0, pageDigest: "a".repeat(64), slot: "x" });
   const { type, forge, folder, repository, runKind, ...run } = row;
-  const reach = loginReach({ status, on: { type }, run: { ...run, kind: runKind ?? forge, folder, repository }, projects: projects.projects ?? (projects.missing ? [] : null) });
+  const reach = loginReach({ status, on: { type }, run: { ...run, kind: runKind ?? forge, folder, repository }, projects: projects.projects ?? (projects.missing ? [] : null), deployment: defaults ? { ...defaults, allowedModels: defaults.models } : null });
   const body = text(part?.body ?? ""), at = body.indexOf("Use the included credit when the plan is full");
   return { reach, row: at < 0 ? "" : body.slice(at), html: String(part?.body ?? ""), line: automationCreditLine(view, row), on: creditMarkLines(reach, true).join("\n"), off: creditMarkLines(reach, false).join("\n") };
 }
@@ -121,17 +121,34 @@ test("a credit nobody could read is not known, on the tab and in both previews, 
   const files = said({ projects: { unreadable: "EACCES" } });
   assert.match(files.row, /Its project may have chosen another login: the projects could not be read/);
   assert.match(files.off, /Its project may have chosen another login/);
+  for (const words of [files.on, files.off]) assert.doesNotMatch(words, /no other login's credit/, "which login it is, is not known");
+  assert.match(files.on, /credit of claude-team/);
   assert.match(said({ change: (s) => { s.partial = true; }, t: { ...on, logins: { anthropic: "claude-gone" } } }).row, /claude-gone: not known, since not every machine could be read/);
   assert.deepEqual([creditMarkLines(null, true).length, creditMarkLines(null, false)], [1, ["Which credits are open to every automation could not be read just now. Its jobs still go on with those"]]);
   assert.match(creditMarkLines(files.reach, false, { limited: false }).join(), /no dollar limit, so it spends no credit/);
 });
 
 test("choosing a login says what takes its place: nothing, the list with its credits after every plan, or that it is not known", () => {
-  const lines = (change, login = "claude-team", provider = "anthropic") => takesItsPlaceLines(loginsFixture(NOW, change).status, { provider, login }).join("\n");
+  const MINE = { on: { type: "label" }, run: { provider: "anthropic", model: "claude-opus-4-1" } };
+  const lines = (change, login = "claude-team", provider = "anthropic", more = MINE) => takesItsPlaceLines(loginsFixture(NOW, change).status, { provider, login, ...more }).join("\n");
   assert.equal(lines(), "No other login takes its place\nWork that may use an included credit goes on with claude-team's once the plan is full");
   assert.equal(lines(listOn), "A list of next logins is on for it on mini1: when its plan is full, new jobs go on with claude-own\nWork that may use an included credit goes on with claude-team and claude-own's once every plan in the list is full, in this order");
   assert.equal(lines(both(listOn, (s, { row }) => { row("claude-own").credit = null; })).split("\n")[1], "Work that may use an included credit goes on with claude-team's once every plan in the list is full");
-  assert.equal(lines(() => {}, "ultra-main", "google-ai-ultra"), "No other login takes its place");
+  assert.equal(lines(() => {}, "ultra-main", "google-ai-ultra", { ...MINE, run: { provider: "google-ai-ultra", model: "gemini-3-pro" } }), "No other login takes its place");
+  assert.equal(lines(() => {}, "ultra-main", "google-ai-ultra"), "It uses no model of Google AI Ultra now, so its jobs use this login only once it does");
+  // The automation's own: a list its jobs do not use, or use in part, is not promised, and says why.
+  const two = { run: { ...MINE.run, fallbackModels: ["openai/gpt-5"] }, on: MINE.on };
+  assert.equal(lines(listOn, "claude-team", "anthropic", two), "No other login takes its place. Its jobs use models of more than one provider, so they go on with no login of another machine\nWork that may use an included credit goes on with claude-team's once the plan is full");
+  const resumes = { on: { type: "pull_request" }, run: { ...MINE.run, resume: true } }, KEEPS = "No other login takes its place, and no list does: a job on a pull request goes on with its conversation, so it stays on its login";
+  assert.equal(lines(listOn, "claude-team", "anthropic", resumes), `${KEEPS}\nWork that may use an included credit goes on with claude-team's once the plan is full`);
+  assert.equal(takesItsPlaceLines(null, { provider: "anthropic", login: "x", ...resumes }).join(), KEEPS, "whatever the machines say");
+  assert.match(lines(listOn, "claude-team", "anthropic", { on: { type: "label" }, run: resumes.run }), /new jobs go on with claude-own/, "an issue's job is moved");
+  const allowed = { on: MINE.on, run: { ...MINE.run, models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] } };
+  assert.equal(lines(() => {}, "claude-team", "anthropic", allowed), "No other login takes its place\nIt uses models of Claude and ChatGPT, and a credit pays for one provider alone. So its jobs spend none, and wait for the plan");
+  const gpt = { on: MINE.on, run: { provider: "openai", model: "gpt-5", models: ["openai/gpt-5"] } };
+  assert.equal(lines(listOn, "claude-team", "anthropic", gpt), "It uses no model of Claude now, so its jobs use this login only once it does");
+  assert.equal(lines(listOn, "claude-team", "anthropic", { ...gpt, run: { ...gpt.run, models: ["openai/gpt-5", "anthropic/claude-opus-4-1"] } }), "No other login takes its place", "a list goes with the model a job starts on");
+  assert.match(lines(listOn, "claude-team", "anthropic", {}), /new jobs go on with claude-own\n[^]*\nA job that resumes a pull request's conversation stays on its login all the same, and one with models of more than one provider/, "a project's automations are not known here");
   for (const unknown of [lines(() => {}, "claude-gone"), takesItsPlaceLines(null, { provider: "anthropic", login: "x" }).join(), lines((s, { row }) => { row("claude-own").state = "other-host"; delete s.hosts.mini2; }, "claude-own")]) assert.match(unknown, /^No other login takes its place, unless a list of next logins is on for it\. Then every plan in the list goes first, then their included credits$/);
 });
 
@@ -142,4 +159,46 @@ test("one id on two machines: each is a login of its own, with its own credit, a
   assert.match(got.off, /no more with the credit of claude-team on mini1\nIts jobs still go on with the credit of claude-team on mini2/);
   assert.equal(got.html.match(/<option value="claude-team"/g).length, 1);
   assert.match(got.html, />Claude, work, claude-team, on mini1 and mini2<\/option>/);
+});
+
+test("an automation that may call two providers: no credit pays for its jobs, on the tab and in both previews", () => {
+  const two = { models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] }, WHY = "It uses models of Claude and ChatGPT, and a credit pays for one provider alone. So its jobs spend none, and wait for the plan";
+  for (const t of [two, { ...two, auxiliaryModels: ["openai/gpt-5"] }]) for (const word of ["every", "marked"]) {
+    const got = said({ change: usedBy(word, word), t });
+    assert.ok(got.row.includes(`${WHY}.`), got.row);
+    assert.doesNotMatch(got.row, /left of|open to every|Used /);
+    assert.deepEqual([got.on, got.off], [WHY, WHY]);
+    assert.match(got.line, /can't use the included credit with models of more than one provider/);
+    assert.doesNotMatch(got.html, /data-action="plan-credit-use"/, "nothing to switch on");
+    assert.match(said({ change: usedBy(word, word), t: { ...t, planCredit: true } }).html, /data-action="plan-credit-use"[^]*aria-checked="true"/, "a mark that is there can be taken off");
+  }
+  // The list may still move it to another plan, and then that is what it waits for.
+  assert.match(said({ change: both(usedBy("every", "every"), listOn), t: two }).off, /spend none, and wait for a plan in its list with room$/);
+  // A pool's models each stand for themselves; an auxiliary model comes with every one of them.
+  const pool = { provider: undefined, model: undefined, modelSelection: { strategy: "random", candidates: two.models }, ...two };
+  assert.deepEqual(said({ t: pool }).reach.credits.map((one) => one.id), ["claude-team", "chatgpt-main"]);
+  const part = said({ change: usedBy("every", "every"), t: { ...pool, auxiliaryModels: ["openai/gpt-5"] } });
+  assert.deepEqual([part.reach.credits.map((one) => one.id), part.reach.apart.map((one) => one.id)], [["chatgpt-main"], ["claude-team"]]);
+  for (const words of [part.row, part.on, part.off]) assert.match(words, /A job of it on Claude may call another provider's models too, and a credit pays for one provider alone\. So that job spends none, and waits for the plan/);
+  assert.equal(said({ change: (s, { row }) => { row("claude-team").credit = null; row("chatgpt-main").credit = null; }, t: two }).row, "", "and with no credit anywhere nothing is said of one");
+});
+
+test("the models an automation does not name are the deployment's: its default, and its list of allowed ones", () => {
+  const { status } = loginsFixture(NOW), of = (run, deployment) => loginReach({ status, on: { type: "label" }, run, projects: [], deployment });
+  const env = { PI_PROVIDER: "openai", PI_MODEL: "gpt-5", PI_ALLOWED_MODELS: "openai/gpt-5" }, ids = (reach) => reach.credits.map((one) => one.id);
+  assert.deepEqual([ids(of({}, deploymentModelsOf(env))), ids(of({}, null)), ids(of({}, deploymentModelsOf(env, { provider: "anthropic", model: "claude-opus-4-1" })))], [["chatgpt-main"], ["claude-team", "chatgpt-main"], []]);
+  const both = deploymentModelsOf({ ...env, PI_ALLOWED_MODELS: "openai/gpt-5,anthropic/claude-opus-4-1" });
+  assert.deepEqual([ids(of({}, both)), ids(of({ models: ["openai/gpt-5"] }, both))], [[], ["chatgpt-main"]], "a list of its own stands before the deployment's");
+  assert.equal(deploymentModelsOf({ PI_ALLOWED_MODELS: "no list" }), null);
+  const view = said({ t: { models: undefined }, defaults: { provider: "anthropic", model: "claude-opus-4-1", models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] } });
+  assert.match(view.row, /It uses models of Claude and ChatGPT/, "on the tab too, from what its editor read");
+  for (const editor of [{ settingsProblem: "does not load" }, { forgeProblem: "could not be read" }]) assert.doesNotMatch(said({ t: { models: undefined }, defaults: { provider: "anthropic", model: "claude-opus-4-1", models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] }, editor }).row, /It uses models of/, "nothing is said from a file that was not read");
+});
+
+test("a job of one machine's own queue: that machine's default pays, and no login another machine keeps", () => {
+  const change = (s, { row }) => { usedBy("every", "every")(s, { row }); s.hosts.mini2.bound = { anthropic: { id: "claude-own", ownerHost: "mini2" } }; };
+  const at = (worker, more = {}) => said({ change, t: { type: "cron", forge: "github", repository: "acme/web", ...(worker ? { worker } : {}), ...more } });
+  assert.deepEqual([at("mini1"), at("mini2"), at(null)].map((one) => one.reach.credits.map((c) => c.id)), [["claude-team"], ["claude-own"], ["claude-team", "claude-own"]]);
+  assert.match(at("mini2").off, /still go on with the credit of claude-own when/);
+  assert.deepEqual(at("mini1", { logins: { anthropic: "claude-own" } }).reach.credits, [], "chosen, and kept by a machine that never meets the job");
 });
