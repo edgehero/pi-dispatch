@@ -3725,7 +3725,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and a project's pages shall carry its own tabs (Overview, Runs, Settings; Roadmap joins them second, AMENDED
   2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, as its Overview is)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
-  (`/projects/<id>`, viewer, not live) shall show what of it waits for a person, its recent runs, its spend and its
+  (`/projects/<id>`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, drawn from the WorkProject card) shall show what of it waits for a person, its recent runs, its spend and its
   settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automations (`/automation`,
   viewer, not live; AMENDED 2026-12-20 by #1359, in (g3) below) shall list everything that starts work on its own with
   what starts each and its state. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
@@ -5190,8 +5190,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `admin/test/console-spend-goldens.test.mjs` and the goldens `spend-split.viewer`, `spend-split-no-snapshot.viewer`
       and `spend-split-snapshot-newer.operator`.
     - Capacity offers 24 hours, 7 days and 30 days, supports carried mtd, and draws the shared capacity report's fleet
-      KPIs, per-host charts and missing/truncated coverage. It always says jobs only; project size suggestions remain
-      below host cards until the project page takes them.
+      KPIs, per-host charts and missing/truncated coverage. It always says jobs only; a project's size suggestion is on its Settings (#751), not here.
     - Breakdown draws the classified cost fold, daily/cumulative and per-flow series, trigger/repository/model
       breakdowns, plan comparisons, provenance and per-flow what-if with window-scoped totals. Trigger links open the
       map, (g5), selected by the stable trigger index. Saved `/spend?whatif=...&flow=...` links redirect here.
@@ -5810,7 +5809,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     state drawn by the real page over a record built the way the worker builds it (`admin/test/helpers/loaded-goldens.mjs`),
     since the fixture deployment's triggers all withhold their packages. The RunLoaded, LoadedStates and ProjectLoads
     ledgers are new, and `ProjectDetail.json` gains `p-proj-loads`. (o) is UNCHANGED, checked: it measures every panel
-    golden, so these join it by being goldens, and `LOADED_CSS` adds no rule of its own to what it reads.
+    golden, so these join it by being goldens, and `LOADED_CSS` adds no rule of its own to what it reads. (Those cards and their ledgers left with their pages: #1360, #1363.)
   - (j) **Live updates.** Given a live page open, its stream first sends every panel of the page (since #737 PR 2 after
     its state, below), then only the panels whose content changed; given a reconnect whose `Last-Event-ID` is the
     current id, no panel is resent, and any other id gets every panel again; given no change, a `: ping` arrives every
@@ -8577,7 +8576,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   refuses a size. A project whose triggers run one flow
   and set no size shall read as before.
 
-- **AMENDED 2026-10-30 (#751)**: Project memory/CPU suggestions and measured peak series move from Capacity to the project detail page. Spend’s job sizes remain a histogram of per-run metered cost.
+- **AMENDED 2026-10-30 (#751)**: Project memory/CPU suggestions and measured peak series move from Capacity to the project's Settings page. Spend’s job sizes remain a histogram of per-run metered cost.
 
 - **Statement**: The operator shall be told, per project, what job size its recent runs suggest (issue #596, phase 3):
   its memory and CPUs now, the p95 of what its runs used, and either "fits", "not enough runs", or a suggested size
@@ -8591,7 +8590,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   offers, and for a size admission would refuse), in the panel's
   PROJECTS view (the call wrapped, never cut and never broken inside a JSON string, with a line saying to join it), in
   the `dispatch_limit_edit` confirm when a size field of a project row is edited, and on the operator console's
-  project detail page (`REQ-OPERATOR-CONSOLE-SCREENS` (g7)), which draws each run's peak memory over time against its size.
+  Settings page of a project (Job size, `p-wps-size`; `REQ-OPERATOR-CONSOLE-SCREENS`), which draws each run's peak memory over time against its size.
   Capacity retains each live host's budget and use. A suggestion is NEVER
   applied by anything but that call, confirmed by the operator. **The call is offered exactly when admission would
   accept the suggested job** (the suggested size per dimension, else the current one), one rule on every surface:
@@ -17180,3 +17179,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1363, one task and two numbers, and what an agent's copy lacks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages of the Projects pages: a request on a task's pull request is the task's, so the council one request is with hides no other that a person must decide, and one that was answered asks nobody; and what an agent's copy lacks reads as not known, never as none. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: the copy gains references an agent reads on a project's own Roadmap tab, and a count in place of machines' names. |
 | 2026-12-25 (#1316, #1317, #1328, #1363, a project's Knowledge and Views, and their lines on other pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullet "Views" is the page `/projects/<id>/views` with its form; NEW bullets for the Knowledge page, for a view the Assistant proposed, drawn in its answer, and for the lines on an automation, a run, Home and a machine. **`REQ-PROJECT-KNOWLEDGE`, `REQ-HEALTH-TARGETS` UNCHANGED, checked**: nothing new is started, and adopting stays a person's. |
 | 2026-12-25 (#1363, the close-out of the project pages) | `REQ-OPERATOR-CONSOLE-SCREENS` is UNCHANGED, checked: the last four old cards of the project pages (ProjectsScreen, ProjectHome, ProjectDetail and ProjectLoads) left `design/legacy`, and every line of their ledgers was found on a new page first. The ledgers of WorkProjects, WorkProject and WorkProjectSettings hold what was on them. **UNCHANGED, checked**: every address, query and panel link the project pages had before their new cards, for an operator and for a viewer (`admin/test/helpers/project-addresses.mjs`). |
+| 2026-12-25 (#1363, what still described the old project pages) | `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-SIZE-SUGGESTIONS`: four sentences CORRECTED that sent a reader to a project detail page or called a project's Overview not live. Nothing asked changes. **UNCHANGED, checked** against the code and 5.8.1, the last release: job data 28, triggers file 24 and projects file 5, all three new since it. |

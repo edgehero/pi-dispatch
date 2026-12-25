@@ -18109,7 +18109,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   now each section's row. (Since #1359 a resident's page draws its own views, Overview, Messages, Edit and History, from
   `tabRowOf`, `residentViews` in `panels/resident-page.mjs`, and `p-rd-tabs` is gone.) New pages: `projects` (`panels/projects.mjs` `projectsList`, `projectsStuck`, from the
   snapshot's projects file, parked runs and waiting rows), `project-home` (`projectWaiting`, `projectSettingsSummary`
-  and the project page's `projectSpend` and `projectRecent` over the same `projectView`), `project-runs` (the runs
+  and the project page's `projectSpend` and `projectRecent` over the same `projectView`; since #1363 `projects` and `project-home` draw
+  `p-wps-*` and `p-wp-*` from their cards, `panels/projects.mjs` and `panels/project-overview.mjs`), `project-runs` (the runs
   table over the runs page's reads, filtered to the project) and `automation` (`panels/automation.mjs`
   `automationRows`, `automationAll`, `automationKinds`, `automationHeld`, from the snapshot and the dispatchers' list; since
   #1359 `automationsOf` and the `p-wau-*` panels).
@@ -29157,3 +29158,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-25 (#1363, an item with its council) | **`DES-ROADMAPS` AMENDED**, one sentence in "Every roadmap's timeline is the server's": the state is split off where an item's status is made, not on each page. |
 | 2026-12-25 (#1363, the close-out of the project pages) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: four old cards left `design/legacy` with the generators that drew only them, and the stylesheet lost the rules of the old path to a goal, which nothing drew. |
+| 2026-12-25 (#1363, what still described the old project pages) | `DES-OPERATOR-CONSOLE` CORRECTED: "eight sections" names the panels the Projects list and a project's Overview draw now. |
