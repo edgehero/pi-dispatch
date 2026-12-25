@@ -1,7 +1,7 @@
 /**
  * The goldens for what a run loaded (issue #800): one per `LOADED_STATES` member, one per other row the old LoadedStates card
- * had (#1360 deleted it), and each state of ProjectLoads, drawn with those cards' sample runs by the real page, over records built the way
- * the worker builds them. The long names' are for the width check, which can only see a name a golden holds.
+ * had (#1360 deleted it), and each state of a project's What its runs load, by the real page over records built the way the worker
+ * builds them. The long names' are for the width check, which can only see a name a golden holds.
  *
  * The shared fixture deployment (`launch/fixture-deployment.mjs`) sets `"packages": false` on every trigger and has no
  * `run.progress` on trigger 3, so it cannot produce gh-9575's record. Each record is handed to its page here, rather than

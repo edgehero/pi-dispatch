@@ -283,7 +283,8 @@ rename only goes forward. If the machine loses its power then, Valkey may hold i
 `pi-dispatch doctor` says what it waits for and which command ends it.
 Automations that name the machine in its own triggers file, or in that of the console's own machine, are said in the preview and not changed: give them the new name yourself. For
 30 days the page of the old name says which name the machine has now, also after another rename, and no longer once another machine takes the name. Runs it
-did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
+did before keep the old name, and the files they kept can then only be opened on that machine. What the machine last saw of the files that
+[a project's answers](knowledge.md) rest on goes with it. A [view](project-views.md) narrowed to the machine keeps the name it was given, as those runs do. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.
 
 **A machine with no name** (`PI_WORKER_NAME` is not set) cannot be renamed. A console on that machine, started with `--host-setup`, can first
@@ -848,8 +849,9 @@ when it started (read every minute, file to file, names only), so Fleet can mark
 
 ## A machine's own scripts, from any console
 
-Two settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
-(`PI_ON_FAILURE`, [notifications](notifications.md)) and the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md)).
+Three settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
+(`PI_ON_FAILURE`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
+and the health probes (`PI_HEALTH_PROBES`, [health targets](watch.md#health-targets)).
 They are changed on that machine alone, until it says where its scripts live:
 
 ```sh
@@ -857,7 +859,7 @@ They are changed on that machine alone, until it says where its scripts live:
 PI_SCRIPT_ROOTS=/opt/pi
 ```
 
-After a restart of its worker a person can choose either from any console. The machine takes a script only when all of this holds:
+After a restart of its worker a person can choose each from any console. The machine takes a script only when all of this holds:
 
 - its real path is inside one of the folders (a link that leads out of them does not count);
 - it is an executable file;

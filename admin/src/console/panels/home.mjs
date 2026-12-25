@@ -17,9 +17,10 @@ import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../art
 import { outcomeKey, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { decisionsWait } from "./goal-decisions.mjs";
+import { homeHealthLine } from "./home-health.mjs";
 import { usd2 } from "../../panel.mjs";
 import { NEED_GROUP_WORDS, NEEDS_YOU_HELP, NEEDS_YOU_HOME_MAX, needItemHtml } from "../needs-you.mjs";
-import { shortRefOf } from "../roadmap-status.mjs";
+import { WITH_COUNCIL, itemStatuses, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml, unaskedQueuesText, waitingFloor } from "./common.mjs";
@@ -52,6 +53,7 @@ export const HOME_WORDS = Object.freeze({
   flowPartial: "Part of the work could not be read, so a lane may hold more.",
   flowEmpty: "No task is in flight.",
   noProblems: "No problems.",
+  noOtherProblems: "The machines, the sign-ins and the always-on automations have no problem.",
   youTitle: "Needs you",
   youSub: "the most urgent first",
   allTasks: "All on Tasks",
@@ -172,7 +174,8 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const block = s.work ?? null;
   const need = needsOf(s, { now: view.now });
   const needItems = needsItemsOf(need, view, projectsByJob(s));
-  const health = healthLine(s, view, need, needItems);
+  const targets = homeHealthLine(view.data?.healthByProject, view.now);
+  const health = html`${healthLine(s, view, need, needItems, targets !== null)}${targets}`;
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: health });
   if (block.read === "unreadable" || block.lanes === null || typeof block.lanes !== "object") return wfCard({ title: HOME_WORDS.flowTitle, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<p class="wf-sys__l">${HOME_WORDS.flowUnread}</p>${health}` });
@@ -201,8 +204,8 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   return wfCard({ title: HOME_WORDS.flowTitle, sub, end, cls: "fl", label: HOME_WORDS.flowTitle, body: html`<div class="fl__row">${steps}</div>${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}${health}` });
 });
 
-/** One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
-function healthLine(s, view, need, listed) {
+/** `more` is whether a line of the health targets stands under this one: nothing is then called fine as a whole, in words or in green (issue #1316). One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
+function healthLine(s, view, need, listed, more) {
   const health = healthOf(s, view, need, listed);
   const problems = health.problems.map((it) => String(it.short ?? it.title));
   // What the line stands on and could not read is named, never "No problems." over it (the reads Needs you names).
@@ -216,9 +219,9 @@ function healthLine(s, view, need, listed) {
   const facts = html`<span class="fl__hm">${machines}${registryRead && slots.cap > 0 ? ` · ${count(slots.busy)} of ${count(slots.cap)} slots busy` : ""}${spent}</span>`;
   const notRead = unread.length === 0 ? null : ` Not read: ${unread.length === 1 ? unread[0] : `${unread.slice(0, -1).join(", ")} and ${unread[unread.length - 1]}`}, so a problem may be missing.`;
   const words = problems.length === 0
-    ? html`<span>${notRead === null ? HOME_WORDS.noProblems : notRead.trim()}</span>`
+    ? html`<span>${notRead === null ? (more ? HOME_WORDS.noOtherProblems : HOME_WORDS.noProblems) : notRead.trim()}</span>`
     : html`<span><b>${plural(problems.length, "problem")}:</b> ${problems.slice(0, 3).join("; ")}${problems.length > 3 ? `; and ${count(problems.length - 3)} more` : ""}.${notRead}</span>`;
-  return html`<p class="fl__h tone-${problems.length === 0 && notRead === null ? "ok" : "attention"}"><span class="dot"></span>${words}${facts}<a class="link" href="${hrefTo(view, "system") ?? "/system"}">System</a></p>`;
+  return html`<p class="fl__h tone-${problems.length === 0 && notRead === null ? (more ? "idle" : "ok") : "attention"}"><span class="dot"></span>${words}${facts}<a class="link" href="${hrefTo(view, "system") ?? "/system"}">System</a></p>`;
 }
 
 /**
@@ -678,7 +681,9 @@ export const homeNext = homePanel(HOME_WORDS.nextTitle, (s, view) => {
     return shown === r ? html`<span class="code">${r}</span>` : html`<span class="code" title="${r}">${shown}</span>`;
   };
   const byItem = s.work?.byItem ?? {};
-  const stateOf = (r) => HOME_LANES[byItem[String(r).toLowerCase()]]?.state ?? null;
+  // A task its council has stands in the Needs you lane and waits for no person yet, so it is not said to wait for you.
+  const council = new Set([...itemStatuses(s, [], null, null, view.now)].filter(([, status]) => statusWordOf(status) === "council").map(([ref]) => ref.toLowerCase()));
+  const stateOf = (r) => { const lane = byItem[String(r).toLowerCase()]; return lane === "you" && council.has(String(r).toLowerCase()) ? WITH_COUNCIL : HOME_LANES[lane]?.state ?? null; };
   const nextRows = rows.flatMap((row) => (Array.isArray(row.next) ? row.next : []).slice(0, 1).map((r) => ({ project: row.project, r }))).slice(0, HOME_NEXT_MAX);
   const nextHtml = nextRows.map(({ project, r }) => html`<li>${ptagHtml(project, s)}<span><b>${refHtml(project, r)}</b><small>${stateOf(r) ?? `next on ${project}'s roadmap`}</small></span></li>`);
   const nowHtml = rows.map((row) => {

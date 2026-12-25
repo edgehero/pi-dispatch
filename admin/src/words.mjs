@@ -451,6 +451,9 @@ export function answeredWords({ item, said = null, amount = null }) {
   return `${verb} ${what}${tail(decision === "declined" ? said.words : null)}`;
 }
 
+/** Why a file a standing answer rests on could not be read (issue #1317), by the look's own word: on the page and in a preview. */
+export const SOURCE_WHY_WORDS = Object.freeze({ "no-credential": "no worker here has a credential for it", refused: "the forge refused the read", "not-found": "it was not found", "no-commit": "the folder has no commit", link: "it is a link", "no-answer": "the forge did not answer", timeout: "the read took too long", "too-large": "the repository is too large to read", redirected: "the forge sent the read elsewhere", failed: "the read failed" });
+
 /** Names in a sentence: "a", "a and b", "a, b and c". The order is the caller's. */
 export function listed(names) {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -527,6 +530,10 @@ export function capitalised(s) {
   // or a colon or a full stop with no space after it, joins it into an id.
   return /^[a-z]+(?![a-z0-9@_/-]|[.:]\S)/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }
+
+/** Issue #1363: a record whose reason an agent's copy leaves out (agent-read.mjs `reasonHeld`): there is one, and it is not shown. */
+export const REASON_HELD_TEXT = "Its record gives a reason that an agent's token is not shown.";
+export const REASON_HELD_SHORT = "a reason is recorded, and an agent's token is not shown it";
 
 /** A failed record with no reason (an older worker's untagged failure, or one whose reason was free text). */
 export const NO_REASON_FAILED = "Failed: no reason was recorded. The worker that ran it predates the reasons for infrastructure exits.";

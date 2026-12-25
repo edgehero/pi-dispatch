@@ -1,4 +1,4 @@
-/** Populated ProjectDetail fixture shared by panel, ledger, width and browser checks (#751). */
+/** A populated project, billing, its fixture shared by panel, ledger, width and browser checks (#751). */
 import { projectSizeAction } from "../../src/project-view.mjs";
 import { projectLoadsOf } from "../../src/loaded-words.mjs";
 import { billingRecords } from "./loaded-samples.mjs";

@@ -11,8 +11,9 @@
  *     there (put there by a person, an agent, a job or a resident, or pinned there: roadmap-store.mjs `personsNow`);
  *   - nothing works on it, read again just before the claim (no queued or running job, no question parked on it, no open
  *     pull request that closes it), and Now holds fewer items being worked than its limit;
- *   - no start was claimed for it since it entered Now (`roadmap:<p>:drive:claims`, set before the job is queued and
- *     cleared by the store's write that takes the item out of Now). The claim names the queue its job goes on where that is a
+ *   - no start was claimed for it since someone last moved it into Now (`roadmap:<p>:drive:claims`, set before the job is
+ *     queued and cleared by the store's write that is such a move: a person's, an agent's, a job's or a resident's, from
+ *     another lane or from none; never the flow's own, never an Undo's, never a pin). The claim names the queue its job goes on where that is a
  *     machine's own (issue #1321, job-placement.mjs), chosen once: a later try adds there or, while that machine is gone or
  *     its queue is paused, not at all.
  * Each start is appended to the roadmap's audit file before the job is queued: a start that cannot be recorded does not
@@ -27,6 +28,7 @@ import { mergePolicyDigest } from "./merge-policy.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
+import { positionsOf } from "./roadmap-plan.mjs";
 import { personsNow, roadmapKeys } from "./roadmap-store.mjs";
 import { readIsIncomplete } from "./roadmap-collect.mjs";
 
@@ -43,9 +45,9 @@ export const DRIVE_READ_TIMEOUT_MS = 15_000;
  * names the Azure repository); `mayMerge` and its policy digest are added as the receiver adds them. Held equal to the
  * rule's keys by a receiver test.
  */
-export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "thinkingLevel", "requires", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
+export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "thinkingLevel", "requires", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "proposeViews", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
 /** Switches a label job carries only when armed (the receiver's `=== true` rule), so an unarmed job's data is unchanged. */
-const ARMED_ONLY = ["awaitInput", "progress", "statusComment", "recover", "steer"];
+const ARMED_ONLY = ["awaitInput", "progress", "proposeViews", "statusComment", "recover", "steer"];
 /** Each forge's label event, as the receiver names it on the job (`trigger.event`). */
 export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
 
@@ -165,15 +167,18 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 	};
 	return {
 		/**
-		 * Every claim of an item no longer in Now goes, so its next entry into Now may start once more. The store's own
-		 * write releases them as an item leaves Now (roadmap-store.mjs); this is the backstop for a write that did not,
-		 * one of an earlier release.
+		 * The claims of items that are gone go, so the hash does not grow: those of an item on no lane whose placer the store no
+		 * longer remembers. Every other claim stays, also of an item that left Now however long ago (issue #1363): the flow may
+		 * put it there again, and a pin would then start it a second time. What frees one is someone's own move into Now, in the
+		 * store's write.
 		 */
-		async release(project, roadmap) {
+		async release(project) {
 			try {
-				const now = new Set(Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : []);
+				const record = await store.current(project);
+				if (!record || record.corrupt) return;
+				const kept = new Set([...positionsOf(record.roadmap).keys(), ...Object.keys(record.before ?? {})]);
 				const claims = (await redis.hgetall(driveClaimsKey(project))) ?? {};
-				const gone = Object.keys(claims).filter((ref) => !now.has(ref));
+				const gone = Object.keys(claims).filter((ref) => !kept.has(ref));
 				if (gone.length > 0) await redis.hdel(driveClaimsKey(project), ...gone);
 			} catch (error) {
 				log("roadmap_drive_claims_unreleased", { project, code: typeof error?.code === "string" ? error.code : "error" });
@@ -204,7 +209,9 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				if (!open) return says("not-open", { ref: would });
 				const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
 				if (!current || current.corrupt || !Array.isArray(current.roadmap?.lanes?.now) || !current.roadmap.lanes.now.includes(would)) return says("not-in-now", { ref: would });
-				if (!personsNow(current, pins ?? {}).has(would)) return says("not-a-persons", { ref: would });
+				// What the flow may do alone is read again too: a switch turned on since the pickup counts at once.
+				const alone = (projects() ?? []).find((p) => p?.id === project)?.roadmap?.alone ?? null;
+				if (!personsNow(current, pins ?? {}, alone).has(would)) return says("not-a-persons", { ref: would });
 				// Issue #1310: what blocks it, read again now: its "blocked by" links as the read and the forge have them now, and
 				// what a goal's plan says it needs; each blocker read alone unless the read holds it open.
 				const blockers = await blockersNow({ would, fact, facts, needs: await planNeeds(project) });
@@ -217,7 +224,7 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				const worked = (ref) => busy.has(ref) || openPull.has(ref);
 				if (worked(would)) return says("busy", { ref: would });
 				if (Number.isSafeInteger(entry.roadmap.nowLimit) && current.roadmap.lanes.now.filter(worked).length >= entry.roadmap.nowLimit) return says("now-full", { ref: would });
-				// The claim: one delivery id per entry into Now. A start whose job was not queued keeps its claim unqueued and
+				// The claim: one delivery id per move into Now by someone. A start whose job was not queued keeps its claim unqueued and
 				// its id, so the next try asks the queue for the same job (its id is the guard), never a second one.
 				const seq = Number(await redis.incr(driveSeqKey(project)));
 				const d = `roadmap-drive-${project}-${number}-${seq}`;

@@ -10,8 +10,8 @@ import { outcomeKey } from "../src/words.mjs";
 import { failedOverlayEntries, heldBackOverlay, recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { HOST_LOADS, HOSTILE_LOADED, LOADED_SAMPLES as S, SCRIPT, billingRecords, incompleteRecords, loadedField, loadedRecord, source, webRecords } from "./helpers/loaded-samples.mjs";
 
-// Issue #800, the words every surface reads for what a run loaded. The cards drew these lines (RunLoaded and
-// LoadedStates, whose words these tests and the goldens hold since #1360, and ProjectLoads), each checked word for word.
+// Issue #800, the words every surface reads for what a run loaded. The old cards drew these lines (RunLoaded,
+// LoadedStates and ProjectLoads); these tests and the goldens hold their words since #1360 and #1363.
 // What the pages do with them is console-loaded.test.mjs's.
 
 const lineOf = (v) => [v.lead, v.bold, v.rest, ...v.then.flatMap((part) => [part.bold, part.rest])].filter(Boolean).join(" ");
@@ -227,7 +227,7 @@ test("a run stopped before ready never reads as everything, whatever brought it 
   const sessionAt = runner.indexOf('loaded.record("session", liveTools);');
   const readyAt = runner.indexOf('loaded.record("ready", liveTools);');
   const reasons = [...runner.slice(sessionAt, readyAt).matchAll(/configError\(\s*(?:`[^`]*`|"[^"]*"),\s*"([a-z-]+)",?\s*\)/g)].map((match) => match[1]);
-  assert.deepEqual([...new Set(reasons)].sort(), ["approval-shadowed", "await-input-shadowed", "mcp-shadowed", "model-roles-shadowed", "report-progress-shadowed"]);
+  assert.deepEqual([...new Set(reasons)].sort(), ["approval-shadowed", "await-input-shadowed", "mcp-shadowed", "model-roles-shadowed", "note-propose-shadowed", "report-progress-shadowed"]);
   for (const reason of reasons) {
     const record = await recordThroughPipeline({ stages: ["start", "loader", "session"], exit: { code: 2, reason, message: "another extension" } });
     assert.equal(record.loaded.at, "session", reason);

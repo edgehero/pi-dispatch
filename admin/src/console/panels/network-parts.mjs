@@ -1,6 +1,7 @@
 /**
  * The hosts jobs may reach, as every page that shows a list draws them (issue #1416, the WorkNetwork card): one list open with a way to
- * take a host off and to add more, a project's own card for its page, an automation's for its Edit tab, and what one run was refused.
+ * take a host off and to add more, an automation's for its Edit tab, and what one run was refused. A project's own card is its Settings'
+ * (`projectNetwork`, project-settings.mjs).
  * Each is a part of its own, so that a page can take it along when it moves.
  *
  * EVERY PRESS IS `egress-allow`, `egress-block` OR `egress-remove` (`egress-actions.mjs`), a person's alone, and each opens a preview that
@@ -24,7 +25,6 @@ export const NETWORK_WORDS = Object.freeze({
   hintEveryone: "One or more, with a space between. A leading dot takes the subdomains too: .example.com. No address, port or path.",
   viewer: "Which hosts are on a list is an operator's to read.",
   unread: "What the proxies refused could not be read just now, so nothing here says that nothing was.",
-  projectUnread: "Its list is in the projects file, so which hosts are on it is not known.",
   listsUnread: "The file that holds this list could not be read, so which hosts are on it is not known.",
   nobody: "nothing",
   open: "Open Fleet > Network",
@@ -108,22 +108,6 @@ export function hostsText(hosts, none = NETWORK_WORDS.nobody) {
   if (hosts === null) return "not read";
   if (hosts.length === 0) return none;
   return html`${hosts.slice(0, 2).map((host, i) => html`${i > 0 ? ", " : null}<span class="wnet-host">${host}</span>`)}${hosts.length > 2 ? ` and ${hosts.length - 2} more` : null}`;
-}
-
-/** `p-wps-network`: a project's own list on the project's page, and what its jobs were refused in 7 days. */
-export function projectNetwork(view) {
-  const id = view.query?.id;
-  const net = networkOf(view);
-  if (!operatorOf(view)) return wfCard({ title: "Network", body: note(NETWORK_WORDS.viewer) });
-  const l = net?.lists ? listAt(view, `project-${id}`) : { unread: true };
-  // Why the project's file gives no list (it does not load, or could not be read) is the page's own first word: here only what follows.
-  if (l === null || l.unread) return wfCard({ title: "Network", body: note(net?.lists ? NETWORK_WORDS.projectUnread : "The lists were not read for this page.") });
-  const rows = Array.isArray(net.rows) ? net.rows.filter((row) => row.project === id) : null;
-  const refused = rows === null ? "not read" : rows.length === 0 ? (net.counts.recorded === "all" && net.more === 0 && net.untied === 0 ? "nothing" : "none that was listed") : `${plural(rows.reduce((sum, row) => sum + row.count, 0), "request")} to ${plural(new Set(rows.map((row) => row.host)).size, "host")}`;
-  return wfCard({
-    title: "Network",
-    body: html`${props([["Allows", hostsText(l.allow, "nothing beyond everyone's list")], ["Blocks", hostsText(l.block)], ["Refused in 7 days", refused]])}<div class="tk__acts">${ui.btn({ kind: ["ghost", "sm"], icon: "chev-r", label: canAct(view) ? "Change on Fleet > Network" : NETWORK_WORDS.open, href: networkHref({ list: `project-${id}` }, "#p-wnet-edit") })}</div>${note(`${id}'s lists apply to all its automations and tasks. A block here wins over every allow.`)}`,
-  });
 }
 
 /** `p-wae-reach`: the hosts one automation's jobs may reach beyond everyone's and its project's, on its Edit tab. */

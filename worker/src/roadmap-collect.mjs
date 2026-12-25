@@ -12,7 +12,7 @@
  *
  * WHAT IT KEEPS: in advise mode the whole plan as the project's proposal, which a person applies; in keep and drive mode
  * what applies alone (`applyRoadmapPlan`), written over the roadmap it read (a lost compare is `plan-stale`), and what
- * needs a person (into or out of Now, a drop, the goals) as the proposal's requests. In every mode the decisions its goal waits
+ * needs a person (the goals, and each kind of change `alone` does not name) as the proposal's requests. In every mode the decisions its goal waits
  * for (issue #1573), which a person answers and which move nothing: the update's list is the whole list, and an update that names none
  * at all leaves the last one. Every outcome is the project's `last`. Never throws: a fault inside is `plan-collect-error`, logged with no text.
  */
@@ -68,6 +68,8 @@ export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {
 		draft: i.draft === true,
 		updatedAt: Number.isFinite(i.updatedAt) ? i.updatedAt : null,
 		blockedBy: links(i.blockedBy),
+		// Issue #1363: links not read whole are kept as such, so a goal's slack is not known rather than counted without one.
+		...(i.linksUnread === true && { linksUnread: true }),
 		blocks: links(i.blocks),
 		parent: typeof i.parent === "string" ? i.parent : null,
 		children: links(i.children),
@@ -142,9 +144,10 @@ export function itemsToJudge(read, current) {
 /**
  * The collector. `store` the roadmap store, `projects()` the live parsed projects.json, `readItems(members)`
  * `readRoadmapItems` over the host's readers (read again here: an item closed since the snapshot is no longer one a plan
- * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs).
+ * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs). `workingRefs(project)` the items
+ * a job is queued or running for, or a question is open on (issue #1363); a caller that gives none leaves it unread.
  */
-export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now(), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), workingRefs = async () => null, driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now(), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
@@ -191,7 +194,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				// Issue #1310: what each item of a goal's plan needs, which only the plan knows where its issue's text says it.
 				const needs = await Promise.resolve(planNeeds(p)).catch(() => null);
 				const skip = new Map();
-				const candidate = () => (busy === null || needs === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}), needs, skip }));
+				const candidate = () => (busy === null || needs === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}, settings.alone ?? null), needs, skip }));
 				let said = candidate();
 				// Drive's real starts (roadmap-drive-start.mjs): a claim whose item left Now goes, then the item drive would
 				// start is started when every check holds again. Off, stopped or refused, the journal row says so. Issue #1310:
@@ -200,7 +203,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				let started = null;
 				const passed = [];
 				if (driveStarter) {
-					await driveStarter.release(p, roadmap);
+					await driveStarter.release(p);
 					for (let tries = 0; said.would !== null && tries < 8; tries += 1) {
 						started = await driveStarter.start({ project: p, would: said.would, facts: read });
 						const machine = DRIVE_MACHINE_WAITS.includes(started?.outcome);
@@ -249,7 +252,11 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const ladder = roadmapRefusal({ plan: parsed.plan, current, lastAt: Date.parse(keptAt ?? ""), now: at });
 			if (ladder !== null) return await done("refused", ladder.reason);
 			const mode = settings.mode === "advise" ? "advise" : "keep";
-			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate } });
+			// Issue #1363: an update that may take an item out of Now or drop one is told what is being worked, read as late as it
+			// can be; unread is null, and then neither is done alone. With both switches off nothing is read.
+			const mayTake = mode === "keep" && Array.isArray(settings.alone) && (settings.alone.includes("out-of-now") || settings.alone.includes("drop"));
+			const working = mayTake ? await Promise.resolve().then(() => workingRefs(project)).catch((error) => { log("roadmap_work_unread", { jobId, project, code: typeof error?.code === "string" ? error.code : "error" }); return null; }) : null;
+			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate, nowLimit: settings.nowLimit, working } });
 			const counts = { applied: applied.changes.filter((c) => c.outcome === "applied").length, clamped: applied.clamped, requests: applied.requests.length };
 			if (mode === "advise") {
 				const kept = await store.setProposal(project, { basis: current ? roadmapId(current) : null, roadmap: parsed.plan.roadmap, goalsProposal: parsed.plan.goalsProposal, changes: applied.changes, at: new Date(at).toISOString(), jobId });

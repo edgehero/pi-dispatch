@@ -109,8 +109,9 @@ automation's, and the page says so. On again opens a preview. In the file it is 
 
 ## The roadmap's requests
 
-A [roadmap](roadmaps.md) update may not move an item into or out of Now, drop one, or change the goals: those wait for you.
-With `roadmap` in `mandate.classes` (the **Roadmap** switch) and a decision model, each of them goes to the council first, at most
+A [roadmap](roadmaps.md) update may not change the goals, and may move an item into or out of Now, or drop one, only where you
+[switched that on](roadmaps.md#what-the-flow-may-do-in-now): the rest waits for you. A move into Now while Now is full waits too. A
+council cannot turn those switches on. With `roadmap` in `mandate.classes` (the **Roadmap** switch) and a decision model, each of them goes to the council first, at most
 ten of one update. The rest go with the next update, and the worker's log says how many are left (`council_roadmap`). The
 roadmap's run is the run that asked.
 

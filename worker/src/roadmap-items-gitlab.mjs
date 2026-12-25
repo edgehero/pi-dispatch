@@ -142,7 +142,7 @@ export function gitlabRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_MA
 		const hierarchy = await readHierarchy(request, repo, iids);
 		const items = issues.list.map((issue, i) => {
 			const family = hierarchy?.of?.get(Number(issue?.iid));
-			return { kind: "issue", number: issue?.iid, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.author?.username ?? null, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [], parent: family?.parent ?? null, children: family?.children ?? [] };
+			return { kind: "issue", number: issue?.iid, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.author?.username ?? null, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [], ...(!read.links[i] && { linksUnread: true }), parent: family?.parent ?? null, children: family?.children ?? [] };
 		});
 		const linksCut = read.cut || hierarchy === null;
 		for (const mr of merges.list) items.push({ kind: "pr", closes: closesOfBranch(mr?.source_branch), number: mr?.iid, title: mr?.title, updatedAt: mr?.updated_at, draft: mr?.draft === true || mr?.work_in_progress === true, author: mr?.author?.username ?? null });

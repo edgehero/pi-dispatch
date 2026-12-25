@@ -47,6 +47,7 @@ import { envProblemOf, makeRestartWatch, thrownProblem } from "./restart-notice.
 import { isLocalBrowserSession, openBrowser } from "@edgehero/pi-dispatch/open-browser";
 import { shellWord } from "./link.mjs";
 import { makeAnswererService } from "../answerer-data.mjs";
+import { makeKnowledgeService } from "../knowledge-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
@@ -62,6 +63,7 @@ import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
 import { metricsFileState } from "../metrics-file.mjs";
+import { DELIVERED_DAYS } from "../project-outcomes.mjs";
 import { fleetChatState, makeChatService, readOperateSkill } from "../chat-service.mjs";
 
 export const USAGE = `usage: pi-dispatch-console <command> [--deployment <dir>]
@@ -153,12 +155,17 @@ export async function loadModules() {
   const fleetUpgrade = await import("../fleet-upgrade.mjs");
   const machineRead = await import("./machine-read.mjs");
   const goneMachines = await import("../gone-machines.mjs");
+  // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
+  const projectViewPages = await import("./project-view-page.mjs");
+  const chatProposedView = await import("./chat-proposed-view.mjs");
+  // Issue #1363: what the Projects list and a project's Overview read of every project at once.
+  const projectOverviewReads = await import("../project-overview-reads.mjs");
   const fleetChangesRead = await import("./fleet-changes-read.mjs");
   // Issue #1361: a spend counter that was lost, raised from the machines' own runs.
   const counterRestore = await import("../counter-restore.mjs");
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
-  return { agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -960,7 +967,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       if (env.PI_OUTCOMES !== undefined) return side.env;
       try { return { ...side.env, PI_OUTCOMES: readHostEnv(["PI_OUTCOMES"]).env.PI_OUTCOMES }; } catch { return side.env; }
     };
-    fleet = m.readModel.createFleetReader({ ...side.paths, deploymentDir: config.dir }, { dollarEnvFn: () => side.env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
+    fleet = m.readModel.createFleetReader({ ...side.paths, deploymentDir: config.dir }, { dollarEnvFn: () => side.env, probeEnvFn: () => readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }).env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
     // either declined a changed password. Every page
@@ -989,6 +996,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     if (gatewayEnrollment.refusal) io.err(`pi-dispatch-console: ${gatewayEnrollment.refusal}`);
     if (redis) gateway = makeGatewayBroker({ redis, sessions, readTokens, findToken: m.tokens.findToken, readRegistry: gatewayRegistry, audit, readOnly: () => config.readOnly, now, ...(random ? { random } : {}), readSessions: () => fleet.sandboxSessions(), readRun: (id) => fleet.runById(id) });
     const answerer = makeAnswererService({ paths: side.paths, env: side.env, fs, now });
+    // Issue #1317: what each project knows: `read` for a page, and the four acts of a person.
+    const knowledge = makeKnowledgeService({ paths: side.paths, env: side.env, fs, now });
     const pricing = pricingOf(m.pricing);
     // The page's snapshot passes through as it is: null (the page could not read it) is not read a second time, and a
     // caller with none (undefined) has the view read its own (issue #962). `within` is a page load's deadline (issue
@@ -1077,6 +1086,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       const [windowDays, filters] = JSON.parse(asked);
       return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
     }, { now, failed: ({ report }) => report === null || report.state === "unavailable", failedMs });
+    const deliveredIn = (days, filters = {}, within = undefined) => { const env = outcomesEnv(); return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within }); };
     const triggerHistory = cachedFor(() => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !Array.isArray(got), failedMs });
     // The fleet's records and not this host's: a canary runs on whichever host took the job, and Adopt's gate reads its record.
     const updatesHistory = cachedFor(() => m.readModel.scanFleetRunRecords({ redis, logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unread === true, failedMs });
@@ -1122,6 +1132,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       builtinModel: m.modelCatalog?.builtinModel, builtinChatModels: m.modelCatalog?.builtinChatModels,
     });
     const draftTerms = () => draftTermsOf({ env: side.env ?? {}, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {} });
+    const overviewReads = m.projectOverviewReads?.makeOverviewReads({ now }) ?? null; // Issue #1363.
     const pageDeps = {
       fleet,
       sandboxes,
@@ -1135,6 +1146,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return { enabledHosts: Object.keys(read.config.hosts), sessions: shells?.sessions ?? [], partial: Boolean(shells?.unreachable || shells?.more || shells?.unreadable), unread: Boolean(shells?.unreachable), more: shells?.more ?? 0, unreadable: shells?.unreadable ?? 0 };
       },
       answerer,
+      knowledge,
       modelsView,
       // Issue #1361: the file of what doctor asks about models, for Models > Change.
       modelChecks: () => m.modelChecksFile?.readModelChecks({ dir: config.dir, fs }),
@@ -1258,6 +1270,14 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
+      projectViews: fleet.projectViews,
+      projectSpend: m.insights.makeProjectSpendReader?.({ paths: side.paths, pricing, now }),
+      // Issue #1363: what every project's work delivered, the one report Outcomes' page of the same days draws; the budget's split as its own counters
+      // have it; and a project's Overview, over one scan of the runs that every Overview shares.
+      projectOutcomes: async () => (await deliveredIn(DELIVERED_DAYS)).report,
+      projectsSpend: (ids, snapshot, { within } = {}) => m.projectView.readProjectsSpend({ ids, snapshot, paths: side.paths, env: side.env, pricing, fleet, fs, now: now(), within, reads: overviewReads ? { scan: overviewReads.scan } : {} }),
+      ...(overviewReads ? { projectOverview: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, reads: overviewReads }) } : {}),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
       // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.
       portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),
@@ -1284,8 +1304,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       folderSkills: m.readModel.makeFolderSkills({ now }),
       // Issue #1308: what the runs of some days delivered, and what the triggers file called each automation at that read.
       outcomes: async ({ days, filters = {}, within } = {}) => {
-        const env = outcomesEnv();
-        return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within });
+        return deliveredIn(days, filters, within);
       },
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
@@ -1387,6 +1406,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     mergeGate: fleet.mergeGate,
     // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
     roadmap: fleet.roadmap,
+    // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
+    projectViews: fleet.projectViews,
+    drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
+    // The same for a view the Assistant proposed, in its answer (chat-proposed-view.mjs), with the project's own proposals read.
+    drawProposedView: (ask, { readOnly }) => m.chatProposedView.drawProposedView(pageDeps, ask, { pages: m.pages.PAGES, readOnly, projects: m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })?.projects?.map((p) => p.id) ?? null }),
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
@@ -1394,6 +1418,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     zeroTouch,
     sandboxes,
     answerer,
+    knowledge,
     rm: m.readModel,
     plans: m.writePlans ?? null,
     paths: side.paths,

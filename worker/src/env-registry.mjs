@@ -31,6 +31,7 @@ import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles 
 import { parseWaitProfiles } from "./wait-for.mjs";
 import { SCRIPT_ROOTS_MAX } from "./script-roots.mjs";
 import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
+import { parseHealthProbes } from "./health-profiles.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
 import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
@@ -254,8 +255,9 @@ const ENTRIES = {
 	PI_SECRET_RESOLVE_TIMEOUT_MS: key(W, "How long one secret reference may take to resolve.", { parse: on((env) => positiveInt(env, "PI_SECRET_RESOLVE_TIMEOUT_MS", 10000)), exact: true }),
 	PI_SECRET_BUNDLES: key(W, "The scripts that print a project's whole environment.", { parse: (value) => parseSecretBundleProfiles(value), ...local(SCRIPT_RUN) }),
 	PI_RENEWABLE_PROFILES: key(W, "The scripts that mint a writer resident's forge token.", { parse: (value) => parseRenewableProfiles(value), ...local(SCRIPT_RUN) }),
-	PI_SCRIPT_ROOTS: key(W, "The folders the failure script and the wait checks may live in, which lets a person choose them from any console.", { parse: folders, ...local("the bound on which scripts a person may choose from another console; a bound widened from the surface it bounds is no bound") }),
+	PI_SCRIPT_ROOTS: key(W, "The folders the failure script, the wait checks and the health probes may live in, which lets a person choose them from any console.", { parse: folders, ...local("the bound on which scripts a person may choose from another console; a bound widened from the surface it bounds is no bound") }),
 	PI_WAIT_PROFILES: key(W, "The scripts that say whether a held job may go.", { parse: (value) => parseWaitProfiles(value), scripts: (value) => Object.values(parseWaitProfiles(value)), ...local(SCRIPT_RUN) }),
+	PI_HEALTH_PROBES: key(W, "The scripts that answer a health target's own number.", { parse: (value) => parseHealthProbes(value), scripts: (value) => Object.values(parseHealthProbes(value)), ...local(SCRIPT_RUN) }),
 	PI_WAIT_CHECK_TIMEOUT_MS: key(W, "How long one wait check may take.", { parse: on((env) => positiveInt(env, "PI_WAIT_CHECK_TIMEOUT_MS", 10000)), exact: true }),
 	PI_WAIT_INTERVAL_MS: key(W, "How often a held job is checked again, at first.", { parse: on((env) => positiveInt(env, "PI_WAIT_INTERVAL_MS", 60_000)), exact: true }),
 	PI_WAIT_CHECK_SLOTS: key(W, "How many wait checks may run at once.", { parse: on((env) => positiveInt(env, "PI_WAIT_CHECK_SLOTS", 1)), exact: true }),

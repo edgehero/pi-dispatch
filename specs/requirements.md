@@ -302,6 +302,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-UPSTREAM-CONTRACT-TESTS
 
+- **pi 1.12.0 review (#1363)**: two content pins moved, each after its file was read again in the tarball. The Google AI
+  Ultra protocol file reads a pasted address through `authorizationCodeFromRedirect` of the callback file, whose bytes are
+  the same: the state is checked before the error and the code, as before. The worker's closed codes follow pi's new words, a
+  consent the person refused among them, and the evaluation reads an import list that ends in a comma. pi's client file changed
+  in a comment alone. The derived tables, the provider key table, the pricing surface, the renderer, the agent loop, the
+  resource loader and the composer are UNCHANGED, checked.
 - **pi 1.11.0 review (#1563)**: every pin the release moved was read again in its tarball before its value moved: the
   pricing surface (calculateCost byte-identical), the provider key table (regenerated, only its source hash moved), the
   renderer's width table (only a memo's size moved), the sign-in files on the owner host, the agent loop's and the
@@ -2185,6 +2191,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
+  goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
+  a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. Only `project-goal` sets it, a
+  person's alone, and no kept page may ask for it (`admin/test/console-goal-dates.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-24 (#1360), a run's raw log.** Raw container output (`PI_CAPTURE_JOB_LOGS`) shall reach a signed-in
   operator who asked for it, on the console of the machine that captured it, and nobody and nothing else: `GET /api/run-log`
   (`INT-CONSOLE-RUN-LOG`), an operator's route that a viewer and an agent token are refused with 403. No page, page's data, state
@@ -2556,7 +2566,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   before private dependencies. CSP and exclusion of deployment secrets from the console environment are
   UNCHANGED, checked. No future acceptance is claimed satisfied by this prerequisite specs PR.
 
-- **AMENDED 2026-10-31 (#766, #772)**: `agent` is a distinct role, never an operator rank. It reads the viewer projection with operator/job prose removed, bundle names replaced by counts, and failed reasons restricted to catalog tokens. Its API writes require a single-use session/action ticket and an `unattended` transition. Host, Origin, fetch-site, JSON, read-only, session-person and revocation guards still apply. `confirm` and `person` actions refuse by name and policy reason before private dependencies are read. Operator-only reads include classifications, rule/standing-answer text, citations and drafts; only the operator run pages receive question/draft bodies, including live refreshes. Agent caches and event groups are separate from operator/viewer caches.
+- **AMENDED 2026-10-31 (#766, #772)**: `agent` is a distinct role, never an operator rank. It reads the viewer projection with operator/job prose removed, bundle names replaced by counts, and failed reasons restricted to catalog tokens (AMENDED 2026-12-25, #1363: a reason that is none of them is left out and `reasonHeld: true` stands beside it, so a page says that an agent's token is not shown the reason, never that the record names none). Its API writes require a single-use session/action ticket and an `unattended` transition. Host, Origin, fetch-site, JSON, read-only, session-person and revocation guards still apply. `confirm` and `person` actions refuse by name and policy reason before private dependencies are read. Operator-only reads include classifications, rule/standing-answer text, citations and drafts; only the operator run pages receive question/draft bodies, including live refreshes. Agent caches and event groups are separate from operator/viewer caches.
 
 - **Extension (#771)**: The sole additional outbound scheme is a canonical `pi-dispatch-open://` link built from a checked `open` or `attach` verb, sandbox ID and host. No credential, command or path is carried. Only operators receive these links, sandbox commands, preparation results or shell observations, including direct pages, APIs and event streams. Existing CSP and every write guard are UNCHANGED, checked.
 
@@ -3057,6 +3067,89 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-24 (#1363), the Projects list and a project's Overview from their cards.** `/projects` shall be drawn as the
+  WorkProjects card and `/projects/<id>` as the WorkProject card draws it, each in the one shell and LIVE (read at most every 5 s,
+  `LIVE_DEFAULTS.pageMinMs`; until then neither was live). A panel shall be read on its own: a read that failed says so in its panel,
+  costs no other panel, and is never a zero, an empty list or good health; a count of a list read in part is "at least", and one that
+  would be "at least 0" is "not known". No panel shall scan every run for itself: what was delivered is the one report behind Outcomes
+  over 30 days (`readDeliveredByName`, AMENDED 2026-12-25), what was paid one read for every project (`readProjectsSpend`).
+  - **ONE REPORT OF WHAT WAS DELIVERED (AMENDED 2026-12-25, #1363).** The list, the Overview's Delivered and a view of the source
+    `outcomes` shall draw the very read that `/runs/outcomes` and `/api/outcomes` draw for the same days, so the same work has the same
+    numbers on all of them. They shall take its rules too (`REQ-RUN-OUTCOMES`): a count is "at least" only where a run may be missing from
+    it (`outcomesShort`), records that begin inside the 30 days are whole from there on and the page says from when, and Reverted is a
+    floor where what followed a merge is not known. Delivered leads to Outcomes for the same project and days.
+  - **ONE FIGURE FOR ONE PROJECT.** What a project paid shall be one count (`projectSpendOf`) on the list, its Overview and its Settings:
+    under an envelope the allocation's own, else what its runs were paid for in the window, by Spend's rule (`recordPaidOf`, AMENDED
+    2026-12-25), over EVERY machine, the local files and the fleet's mirror. What a plan carried is said beside it at list price, and is in no amount; so on a run of Recent runs. What is held shall be in no amount and said beside it, or said not to be known; where only some machines said it (AMENDED
+    2026-12-25, #1363), "at least" what they said, and the Overview why. A bar against a share counts paid and held, as the budget does. Where the mirror did not answer or was read
+    short of the window's first moment, an amount is "at least", and one of which nothing was counted is not known, never $0.00.
+  - **ONE RULE FOR WHOSE A REQUEST IS.** Every count and word of both pages shall take it from Needs you's (`needsOf`): one a council looks at
+    first, and a To do held until a day, are no person's yet, on a card, across projects, on a goal's path and in Now.
+    **AMENDED 2026-12-25 (#1363, the owner's decision), with its council**: a roadmap item whose request a council looks at first has a
+    state of its own, *with its council*, on every page that draws an item's state (`itemStatuses`, by `councilHas`: the Roadmap tab, an
+    item's page, every project's timeline, a central list, a project's view, the Overview and Home's Now). It shall be in no count of
+    what waits for a person and have no person's mark and no Decide; it is not finished, so what it holds up shall still be said. One
+    whose council did not settle it, or could not be read, is a person's again. A job whose sandbox waits for an answer is active in its
+    queue and shall not make its item *being worked*: the item waits for that answer (AMENDED 2026-12-25, #1361).
+    **AMENDED 2026-12-25 (#1363), one task and two numbers**: a request of a run on a task's pull request is the task's, by the board's
+    own cards where the page read them, so a person's request there shall never be hidden by a council the task's other request is
+    with. A request whose answer a run works on (`answering`) asks nobody on these pages either: the item is being worked.
+  - **The list** (`p-wps-grid`, `p-wps-across`, `p-wps-new`): a card a project in the file's order: the status slot's mark, its goal with
+    day, slack and the decisions it waits for, its open tasks by lane with what needs a person and the jobs in line that are no task on its board, what it merged in 30 days and what each cost, the window's money
+    against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects (AMENDED 2026-12-25,
+    #1363, the owner's decision): EVERYTHING that needs a person, the one number (`needsCountOf`) the sidebar and Needs you say for the
+    same data and reader, with what it is made of, how many each project has and of none, and the roadmap items its requests hold up;
+    "at least" with the parts not read, not known where the questions were not, and "Nothing needs you" only where every part was. The
+    cards' numbers and what belongs to no project shall add up to it, and where a card's count of tasks makes another sum that is
+    said. Then each goal with a day, the jobs in line, how many of them are for a machine that is gone (AMENDED 2026-12-25, #1361: they are
+    no request, on Needs you nor here) and what is of no project, with why. New project is
+    `project-add` as it was, with its preview, Confirm and audit row.
+  - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
+    (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
+    stands on every project of its forge, and the panel says why; an Azure DevOps rule's repository is a member's last part), what it delivered (`p-wp-delivered`), its views (`p-wp-views`, the one it opens with always among those named; its words to the Assistant only where one is switched on); beside them
+    what waits for a person (`p-wp-you`), health (`p-wp-health`), what it knows (`p-wp-knowledge`), its council (`p-wp-council`), recent
+    runs (`p-wp-runs`), spend (`p-wp-spend`) and its settings in short (`p-wp-settings`). Each panel of a project with nothing shall say
+    what it is and, for an operator, have the one way that starts it.
+  - **Views** (AMENDED 2026-12-25, #1328, the WorkViews card): a page of its own, `/projects/<id>/views`, with each adopted view as a tab
+    (`?view=<id>`) and the first two proposals drawn small; a proposal also opens alone (`?proposal=`), as does every one past the
+    second. A page shall draw ONE view whole, since drawing several held the event loop. `project-view-set` shall take the form's own boxes
+    as well as a spec, build the spec from them and judge it by the one validator; the form shall offer the fields of its source and
+    shape and no other. Adopt, dismiss, delete and the default are the `project-view-*` actions. The Overview's addresses `?view=` and
+    `?proposal=` shall lead to this page.
+  - **Knowledge** (ADDED 2026-12-25, #1317, the WorkKnowledge card): `/projects/<id>/knowledge` draws the standing answers with each file
+    they rest on and how it stands, those held back first and outside every fold (`p-wk-answers`), what a person keeps for the whole
+    project (`p-wk-kept`), what its council reads with every request, written in Settings (`p-wk-council`), one form that adds, edits and
+    adopts (`p-wk-form`), what is to look at again (`p-wk-reconfirm`) and the notes proposed (`p-wk-proposed`). An answer whose files were
+    not read shall say so and never read as fresh. Proposed notes in a form this release does not know shall be counted and said, to every
+    reader, here and on the Overview, and no sentence shall say that none waits over them. A viewer and an agent's token read counts and
+    never a word of an answer, a note or a file's path.
+  - **A view the Assistant proposed** (ADDED 2026-12-25, #1328): its answer shall carry the view, drawn by the console from what the project
+    keeps, with the ordinary form of `project-view-adopt`, which the person presses in their own session. The conversation gives
+    names alone, and the form shall name no conversation. A proposal that changed, was adopted, went away or was not read has no form and says
+    which. At most the newest two of a conversation are drawn; the others are a link.
+  - **The lines of these on other pages** (ADDED 2026-12-25, #1316, #1317, #1328). An automation's Edit tab (`p-wae-knows`) has `run.knowledge`,
+    `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`, each by `trigger-run-set`, and where one cannot be had, why, in the
+    loader's own cases. What it loaded, on an ended run, says from its record's counts what it was told, what was held back, what did
+    not fit or why none, and what it proposed and was kept, or why not, in words that stay true once a person settled it. The preview of a switch
+    whose tool an older job image lacks shall say that the image needs it. Home has a line for each target that is off with how long; one not
+    known for a moment has none, one not known for a day has, health not read is said, and nothing is called healthy: while such a line stands, the line of the machines' health is not green and
+    does not say that there are no problems. A machine's page
+    (`p-hostprobes`) names its probes to every reader, a probe's path to an operator on that machine's own console alone, and changes
+    them by `host-env-set` and `host-env-unset` there. Those forms, and the two of the same key under Connections, shall send the value their page was drawn from (`seen`; no form there where it could not be read or the worker refuses it), and a write over
+    another one is refused in words with nothing changed, its Undo's too; the preview names each probe it adds, changes or removes. Deleting or changing a rule that keeps a target's issue, from any page, shall
+    name each automation it leaves with nothing to repair.
+  - **Who reads what**: a viewer reads references, counts, days and closed words; the goal's name, titles, a note a model proposed and a
+    view's own words are an operator's. An agent's token reads its own copy, a read-only console draws no form. What that copy lacks
+    shall read as not known and never as none (AMENDED 2026-12-25, #1363): it holds each roadmap's lanes and links by reference
+    (`agentRoadmap`), and how many machines are too old to say which approvals they hold, never which; a goal without its name has no
+    slack and no path that is known, so neither is whether it waits on an item; and a waiting job without its item is on its project's
+    board or not, which is not known.
+  - **What is not built is said**: the sentence on what a week was for names #1572, a view pi draws itself #1329, one change in two
+    repositories #1319.
+  - Every address of both pages still answers, `/projects/<id>/overview` among them, and a link to an old panel by its anchor lands on
+    what took its part (`OLD_PANEL_ANCHORS`).
+  - Acceptance: `admin/test/console-project-pages.test.mjs`, `console-addresses.test.mjs`, `console-live.test.mjs`,
+    `project-view-draw.test.mjs`, the goldens of `helpers/project-page-goldens.mjs`, and the WorkProjects and WorkProject ledgers.
 - **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
   panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
   (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
@@ -3205,6 +3298,32 @@ writes retain their existing interactive confirmation. This adds no unattended p
   five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
   `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
   `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the WorkSystem ledger.
+- **AMENDED 2026-12-24 (#1363, #1316, #1416), a project's Settings from its card.** `/projects/<id>/settings` shall be drawn as the
+  WorkProjectSettings card: Council, Health targets, What tasks were for, Job size, What its runs load, Runs and triggers here;
+  beside them Defaults this project opts out of, Settled for the whole project, Network, Members, Share of the budget, Limits, Secrets
+  and Delete (`p-wps-*`). It replaces the ProjectDetail and ProjectLoads cards' page, whose facts (g7) says; its window spend and newest runs are the Overview's
+  alone. Each panel shall fail alone: a source that could not be read is said in its panel, and is never shown as zero, as
+  empty, as met or as the same on every host. A host whose registry row did not answer shall be named as not read, never as one
+  that agrees or differs. A health target that could not be measured reads "Not known" with its reason and its last number,
+  is counted apart and is never met; one that is off or not known shall never be folded away. Its forms are `health-set`'s, one a
+  target, with the action's own preview, Confirm and audit row; a preview that leaves an automation that repairs targets (`run.healthRepair`) no
+  issue to repair shall name it. A size suggestion shall read "the size it has" only where memory and CPUs both fit: runs killed for memory ask for more
+  than it has, or than this host offers, and too few runs are said as that. Where an automation sets a size of its own (`REQ-TRIGGER-JOB-SIZE`), or where that could not be read, the size
+  given shall be said to be the project's unless an automation sets its own, and each such flow shall have its size, what its runs suggest and the way to its automation.
+  AMENDED 2026-12-25 (#1363): so shall an automation that runs a command, which is in no flow; a flow whose automations give different sizes says each; a
+  dimension nobody could read is not known, never a default; and one that is off or spent, which starts no job, is not in what Given says and
+  has a line that its jobs still in line get its size. Network shall say what the project's `egress` allows and blocks and what
+  its jobs were refused in the log's 7 days, and where a machine records none it shall not say none were refused. **A viewer** reads
+  how many hosts, never which, and no form, Delete, decision note, answer or host link; **an agent's token** reads counts, closed words and times, and a
+  target's label only when it is an id (`agentProjectHealth`, `agentProjectNetwork`). What an
+  agent's copy leaves out its page shall leave out or call not known, never none or a no (the size's sentences, a bundle's resolver, why no
+  split was read). A read-only console draws the facts and no
+  form. The exact size call is an operator's on a console that takes changes (CORRECTED: (g7) said the page had it, and #1293 had taken it off). While a
+  bundle locks the members the name shall still have its form. A link to a panel of the old page by its anchor shall land on the
+  panel that took its part (`OLD_PANEL_ANCHORS`). A list of more than ten shall fold the rest, and a page of 30 members, 20 targets,
+  12 hosts and names at their bounds shall not scroll sideways at 1440, 1280 or 390.
+  Acceptance: `admin/test/console-project-settings.test.mjs`, `console-addresses.test.mjs`, the goldens `project-settings*` and `project-council*`, and the
+  card's ledger.
 - **AMENDED 2026-12-21 (#1363, its roadmap pages' last part), the roadmap pages done.** A project's Roadmap tab, one item's
   page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
   (WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
@@ -3238,10 +3357,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the weeks drawn, an item outside them, the rows past its bounds, and a range with nothing in it named, never an empty
   roadmap), and over it the project filter (`?project=`), Only what is
   blocked or parked (`?only=stuck`) and the range (`?range=2w`, else to the end), each a link; then, in a row of three, the
-  path to a goal (`p-wtl-path`, a tile until goals have dates and forecasts come from outcomes, #1363), what needs a person
+  path to a goal (`p-wtl-path`, AMENDED 2026-12-24, #1363: the slack and the path of each goal with a day), what needs a person
   and what each holds up (`p-wtl-parked`, followed down every arrow and across projects, the most first, with Decide for an
-  operator on a console that takes changes, to the task's page or the resident's question) and what is blocked
-  (`p-wtl-blocked`, by what, and how long the person up its chain has waited). The page reads, for an operator's load alone
+  operator on a console that takes changes, to the task's page or the resident's question; AMENDED 2026-12-25, #1363: the items with
+  their council after them, uncounted and with no Decide, and in the chart a grey bar of their own in the legend) and what is blocked
+  (`p-wtl-blocked`, by what, and how long the person up its chain has waited, or that it is with its council). The page reads, for an operator's load alone
   and never the fleet chat's, the titles pi-dispatch keeps of the items on every roadmap; a viewer reads references, bars,
   arrows and "a person". No page loads the browser's timeline library for a roadmap. The old card it replaced
   (ProjectsTimeline) stayed in `design/legacy` with a ledger that named where each part went, until the issue's last part
@@ -3286,11 +3406,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-21 (#1363 row C), a project's Roadmap tab from its card.** `/projects/<id>/roadmap` shall be drawn as the
   WorkRoadmap card draws it, in the one shell, its panels in the card's order: the goals (`p-wrm-goal`, an operator's to
-  read, with how many items closed in 14 days against what is open, a tile until forecasts from outcomes, #1363, give the
-  slack and the path, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
+  read, with how many items closed in 14 days against what is open, and since 2026-12-24 the project's goal with its day, its
+  slack, its path and the form that sets it, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
   badge its task's lane, its marks, the flow's reason and an item's title an operator's, pi-dispatch's facts every role's,
   Not planned folded, the board's drag, Move menu, Add box, Not on the roadmap and Make a new item as before), a plan
-  (`p-wrm-plan`, #1310), what waits for you (`p-wrm-waiting`), what changed (`p-wrm-changed`, a line a change, Undo on the
+  (`p-wrm-plan`, #1310), what waits for you (`p-wrm-waiting`; "you" is an operator's word on a roadmap's pages and the Timeline, a viewer
+  reads "a person"), what changed (`p-wrm-changed`, a line a change, Undo on the
   newest line of an item still where it put it), how the roadmap is kept as controls (`p-wrm-keep`: the mode, the limits,
   what the flow may change alone, the goals' box, drive's shadow record and switches) and the timeline (`p-wrm-timeline`),
   drawn by the server in the card's marks with no seed for a script, its range two weeks or the whole roadmap
@@ -3438,7 +3559,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
   where it could not. A question asked again shall say **What changed** first among its facts, or under its question in a set, as pi's
   words. Submit of a set shall say that its answers stay settled, and it and a single question shall hold the box that keeps them for the whole project, never ticked. How many answers of the project hold here too stands
-  under the task's own, and the project's Settings list them (`p-proj-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
+  under the task's own, and the project's Settings list them (`p-wps-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
 - **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
   `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
   the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
@@ -3664,9 +3785,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   an operator, Zero touch), Automation (All, Triggers, Watch, Dispatchers, Residents, Starters), Fleet (Hosts, Venues),
   Spend (its views and Models) and Settings (Secrets, Connections, Access, the audit log for an operator, Updates),
   and a project's pages shall carry its own tabs (Overview, Runs, Settings; Roadmap joins them second, AMENDED
-  2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live)
+  2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, as its Overview is)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
-  (`/projects/<id>`, viewer, not live) shall show what of it waits for a person, its recent runs, its spend and its
+  (`/projects/<id>`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, drawn from the WorkProject card) shall show what of it waits for a person, its recent runs, its spend and its
   settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automations (`/automation`,
   viewer, not live; AMENDED 2026-12-20 by #1359, in (g3) below) shall list everything that starts work on its own with
   what starts each and its state. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
@@ -5171,8 +5292,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `admin/test/console-spend-goldens.test.mjs` and the goldens `spend-split.viewer`, `spend-split-no-snapshot.viewer`
       and `spend-split-snapshot-newer.operator`.
     - Capacity offers 24 hours, 7 days and 30 days, supports carried mtd, and draws the shared capacity report's fleet
-      KPIs, per-host charts and missing/truncated coverage. It always says jobs only; project size suggestions remain
-      below host cards until the project page takes them.
+      KPIs, per-host charts and missing/truncated coverage. It always says jobs only; a project's size suggestion is on its Settings (#751), not here.
     - Breakdown draws the classified cost fold, daily/cumulative and per-flow series, trigger/repository/model
       breakdowns, plan comparisons, provenance and per-flow what-if with window-scoped totals. Trigger links open the
       map, (g5), selected by the stable trigger index. Saved `/spend?whatif=...&flow=...` links redirect here.
@@ -5614,16 +5734,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
     panel, never to an `agent` token or a viewer invitation. AMENDED 2026-11-14 (#882): a sign-in with a link or a code the host made is remembered at
     once wherever the box would be drawn, and is never offered it; one the store could not remember is told so on its next page, as a ticked box is. At
     the cap of 32 such a sign-in forgets the person's least recently used browser in its place, where a ticked box at the cap is told to remove one.
-  - (g7) **One project** (`/projects/<id>/settings`, page `project`, viewer, not live; #751). ProjectDetail validates
-    PROJECT_ID_RE. An unknown id in a successfully read file yields the dedicated no-project 404; an unread file
+  - (g7) **One project** (`/projects/<id>/settings`, page `project`, viewer, not live; #751; drawn from the WorkProjectSettings card since #1363, whose bullet above wins
+    where the two differ). The page validates PROJECT_ID_RE. An unknown id in a successfully read file yields the dedicated no-project 404; an unread file
     yields an unavailable state. Configuration stays current, with its back link and Runs filtered to the id.
     Three cards give window spend/share with held separate (never counted twice), 24-hour outcomes/in-line/worst
     reason, and memory/CPUs with per-field project/env/default source and oversized flag. When combined spend is known
     but its settled/held split is not, the known total leads with that qualification. The allocation meter labels
     both total and share. Primary spend text retains heading size and ink, including nested formatted amounts.
     The worst run uses one short catalog-grounded sentence. No envelope means no share.
-    **What its runs load** (issue #800, `p-proj-loads`, first in the main column; the ProjectLoads card) reads the records of
-    the last 7 days, rolling, and nothing else (`projectLoadsOf`); Members, under it, stays this week and says so, so the two can
+    **What its runs load** (issue #800, `p-wps-loads` since #1363) reads the records of
+    the last 7 days, rolling, and nothing else (`projectLoadsOf`); Members stays this week and says so, so the two can
     differ. One line says its state (`differs`, `same`, `incomplete` or `none`), then the rows that state has, and a difference draws
     a table by host and a foot. A host's fact comes from the newest of its runs able to show that fact: pi and its image from its newest run on the host's own image (`loaded.imageFromJob` absent), its packages from its newest run that did not withhold them, was no canary and kept their whole list, and its overlay from its newest run with the overlay open and its whole list kept. A fact no run could show is unknown, never empty, and differs from nothing, and a sentence names only what it knows: a host's unknown version is no difference, and no line says "runs pi in". So an update every host took is no difference whichever trigger ran last. It claims a difference when two hosts it can read differ by that, whatever a third says and however few
     runs it read, and says how few under the line. It says
@@ -5839,7 +5959,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     state drawn by the real page over a record built the way the worker builds it (`admin/test/helpers/loaded-goldens.mjs`),
     since the fixture deployment's triggers all withhold their packages. The RunLoaded, LoadedStates and ProjectLoads
     ledgers are new, and `ProjectDetail.json` gains `p-proj-loads`. (o) is UNCHANGED, checked: it measures every panel
-    golden, so these join it by being goldens, and `LOADED_CSS` adds no rule of its own to what it reads.
+    golden, so these join it by being goldens, and `LOADED_CSS` adds no rule of its own to what it reads. (Those cards and their ledgers left with their pages: #1360, #1363.)
   - (j) **Live updates.** Given a live page open, its stream first sends every panel of the page (since #737 PR 2 after
     its state, below), then only the panels whose content changed; given a reconnect whose `Last-Event-ID` is the
     current id, no panel is resent, and any other id gets every panel again; given no change, a `: ping` arrives every
@@ -6220,6 +6340,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-24 (#1363), a project's goal, and what a roadmap may do alone.** `project-goal` (fields `project`, `name`,
+  `date`, or `clear`) shall set, change or clear a project's goal in `projects.json` through the one funnel of that file, with its
+  preview, Confirm, Undo and audit row (`project-edit`); the preview names the projects that share the goal and says where their
+  days differ. It is a person's alone (`action-policy.mjs`: no agent's token, tool, fleet chat card or kept page), and every other
+  writer of the file keeps the goal. `roadmap-settings` shall take `into-now` with `out-of-now` as one switch and `drop` as
+  another; turning either on widens what the flow may do, so it waits for a person's Confirm, and turning it off applies at once,
+  as the bullet below says of every narrowing. No kept page may ask for `roadmap-settings` (`PAGE_UNASKABLE`), whichever way it
+  goes: a page is a job's own words. An Undo of a move gives an item of Now back the placer it had
+  (`INT-ROADMAP-STATE`).
 - **AMENDED 2026-12-24 (#1361): plans, the portfolio manager and the split.** Four actions, a person's alone, and a fifth, `model-checks-save`
   (`REQ-MODEL-PROPOSALS-AND-CANARY`, the checks form):
   - `plan-save` (the fields of one entry of `subscriptions.json`; `was` names the plan it changes) and `plan-remove` (`id`), destructive.
@@ -6423,9 +6552,25 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-23 (#1568), Set Done means** (`finish-set`, fields `item`, `lines` and `was`): sets the lines a task is done by (`REQ-FINISH-LINE`), one a line, an emptied box
   none. A person's alone, free, one preview that lists the lines as they will stand and each that goes. `was` names the lines the page showed, and where others stand by then, at the preview or at the Confirm,
   nothing is written. Its inverse is the same action with the earlier lines, which are then the person's. No page a job wrote may ask for it (`admin/test/console-actions.test.mjs`).
+- **AMENDED 2026-12-24 (#1317), what a project knows** (`standing-answer-add`, `knowledge-adopt`, `knowledge-dismiss`, `knowledge-reconfirm`): the four acts of
+  `REQ-PROJECT-KNOWLEDGE`. Each a person's alone, free, one preview with the file's diff where it writes one, no inverse. `standing-answer-add` moved from the
+  answer drafts' service and gains `folder`, `sources` and `reviewAfterDays`; `runId`, the run whose answer it was, fills the sources from that run's draft.
+  `knowledge-reconfirm` takes `seen`, a digest of the answer the page drew, and is refused where the file's answer is another by then. A preview waits at most 9
+  seconds for a worker to read the files as they are now and says which look it rests on. A note adopted whose list could not be written afterwards is said, and the
+  answer stays. No page a job wrote may ask for any of them (`admin/test/knowledge.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), an answer for the whole project** (`REQ-SETTLED-ANSWERS`): `parked-answer` and `question-answer` take `keep`, the id of the project the box named, written after the enqueue and
   said in the preview; `answer-withdraw` takes off what its answer kept. `settled-project-drop` (fields `project` and `id`) takes one answer off a project on the terms of `settled-drop`, whose own preview says when the project keeps
   the same answer. No page a job wrote, no tool and no fleet chat may keep one or take one off (`admin/test/console-actions.test.mjs`).
+  **AMENDED 2026-12-25 (#1317)**: the preview of a ticked answer says that it can be adopted on the project's Knowledge page, with the link in the console's own bar. `standing-answer-add` takes `kept`, the id of such an
+  answer, with `projects` naming its one project. The console reads the entry at the preview and again at the Confirm, and writes the entry's `run` as `adopted.from`. A `runId` beside `kept` is not read. Without `kept`, a `runId` that a run's own page sends is written as `adopted.from`, and the preview names that run.
+- **AMENDED 2026-12-24 (#1328), a project's own views** (`INT-PROJECT-VIEW`), seven actions, all free, each one preview and its Confirm.
+  `project-view-set` (`project`, `spec`, `digest`), `project-view-delete`, `project-view-adopt` (`project`, `proposal`, `digest`, `as`, `replace`),
+  `project-view-dismiss` and `project-view-repository` are a person's alone (policy `person`). `project-view-propose` and `project-view-default` are
+  `unattended`: an agent's token and the Assistant propose a view, and choose the default among the ones that stand, never one that only
+  waits. A preview says a refused spec's field by its name, draws the view for an operator with the project's own rows (a few, and without what is
+  late: a drawing never holds a preview up), and is bound to the digest the page showed. Adopting over a view of the same name says that it
+  replaces it, and without `replace` is refused. Over a view this release cannot read, both that make one say there is no Undo; a proposal it cannot read can only
+  be dismissed. All but `project-view-default` are out of reach of a page a job wrote (`PAGE_UNASKABLE`).
 - **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
   (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
   inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote
@@ -6720,7 +6865,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   undone (no previous value or reference is kept). The controls: every secret row of Connections' Deployment environment
   card on any host (with Generate one on a receiver's webhook secret), the Provider API keys card's host picker (this
   console's own host keeps its setup child's editor, another host's worker writes a sealed key), the Generate secret
-  button on Connections' missing `WEBHOOK_SECRET`, and a project's own page under Secret bundle; Secrets no longer says a
+  button on Connections' missing `WEBHOOK_SECRET`, and a project's Settings page under Secrets; Secrets no longer says a
   binding is an edit of the triggers file. Tests: `admin/test/console-actions.test.mjs` ("a host's secret over its
   routes", "a secret's private input", "a host's secret is a person's", "a host's seal key is pinned", "Generate secret
   for a receiver", "a project's secret bundle bound on its page", "a secret end to end through a real Valkey"),
@@ -6728,7 +6873,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-10 (#1293, PR 4), a host's settings are forms.** Five more person-only actions (no tool, no agent
   token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed, confirmed and audited under its own name:
-  `host-env-set` (fields `host`, `key`, `value`, `restart`) and `host-env-unset` (`host`, `key`, `restart`) change one key
+  `host-env-set` (fields `host`, `key`, `value`, `restart`, and for `PI_HEALTH_PROBES` alone `seen`) and `host-env-unset` (`host`, `key`, `restart`, `seen` as there) change one key
   of a host's `.env` through that host's worker, for a key `INT-ENV-REGISTRY` classes `remote`, or on this console's
   own host through its setup child for a `local` one; `host-setting-set` (`host`, `key`, `value`) and
   `host-setting-unset` (`host`, `key`) change one setting of a host's settings.json; `console-restart` (no field)
@@ -6958,7 +7103,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   resident for 7 days. Tests: `admin/test/console-actions.test.mjs`.
 
 - **AMENDED 2026-12-03 (#1192), a kept page's ask**: a kept page in the console's frame (`REQ-FORGE-JOB-ARTIFACTS`)
-  may ask for any action's preview but a setup one (`PAGE_ASKABLE_ACTIONS`), by posting a message the console's own
+  may ask for any action's preview but a setup one and those `PAGE_UNASKABLE` names (`PAGE_ASKABLE_ACTIONS`), by posting a message the console's own
   script takes; the page never confirms. The preview shall be the action's own, under every rule it has (role, agent
   mark, fields, ticket), and shall name the page that asked as its first line, in the attention colour; the ticket
   shall keep the page, and the confirm's `write` rows shall carry it as `asked` (`INT-CONSOLE-AUDIT-LOG`). A request
@@ -7507,7 +7652,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `plan-remove`, `split-remove`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `host-forge-connect`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `project-view-delete`, `receiver-restart`, `host-secret-replace`, `host-forge-connect`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
     `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `host-disk-clean`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
@@ -8659,7 +8804,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   refuses a size. A project whose triggers run one flow
   and set no size shall read as before.
 
-- **AMENDED 2026-10-30 (#751)**: Project memory/CPU suggestions and measured peak series move from Capacity to the project detail page. Spend’s job sizes remain a histogram of per-run metered cost.
+- **AMENDED 2026-10-30 (#751)**: Project memory/CPU suggestions and measured peak series move from Capacity to the project's Settings page. Spend’s job sizes remain a histogram of per-run metered cost.
 
 - **Statement**: The operator shall be told, per project, what job size its recent runs suggest (issue #596, phase 3):
   its memory and CPUs now, the p95 of what its runs used, and either "fits", "not enough runs", or a suggested size
@@ -8673,7 +8818,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   offers, and for a size admission would refuse), in the panel's
   PROJECTS view (the call wrapped, never cut and never broken inside a JSON string, with a line saying to join it), in
   the `dispatch_limit_edit` confirm when a size field of a project row is edited, and on the operator console's
-  project detail page (`REQ-OPERATOR-CONSOLE-SCREENS` (g7)), which draws each run's peak memory over time against its size.
+  Settings page of a project (Job size, `p-wps-size`; `REQ-OPERATOR-CONSOLE-SCREENS`), which draws each run's peak memory over time against its size.
   Capacity retains each live host's budget and use. A suggestion is NEVER
   applied by anything but that call, confirmed by the operator. **The call is offered exactly when admission would
   accept the suggested job** (the suggested size per dimension, else the current one), one rule on every surface:
@@ -11875,7 +12020,7 @@ What became of a run's work is followed on its forge and counted (issue #1308, 2
   AMENDED 2026-12-25: a number narrowed or split by what only a run record says (project, trigger, flow, model) shall say that it may be short where the record of a run of its window is gone, on every page that narrows, and by no run outside its window. Such a run is "not recorded", never "no project".
 - **Settings**: `PI_OUTCOMES`, on by default, `0` off for one worker's own runs; any other word refuses to boot.
 - **On the pages (NEW 2026-12-24)** (`REQ-OPERATOR-CONSOLE-SCREENS`, "what became of the work"): `/runs/outcomes`, the Outcome of an ended run's page, and what was delivered on Runs, Home, an automation's page and Spend, every number of the one reader. The records hold no text, so an operator and a viewer shall read the same numbers and rows; an agent token reads
-  the numbers and the runs, and no repository, target or split by repository there, and a page it narrows to a repository has no number and does not name it (2026-12-25).
+  the numbers and the runs, and no repository, target or split by repository there, and a page it narrows to a repository has no number and does not name it (2026-12-25). So it is on the Projects list, a project's Overview and a project's own view of `outcomes` (AMENDED 2026-12-25, #1363): a view's row says "not in an agent's read" for its task, pull request and repository, never "none", and an agent's view of one repository has nothing to show and says why.
 - **Not here**: GitLab and Azure DevOps, whose runs are in no number and no share, which the page says with their count; the week (#1572) and what it learned (#1327).
 - **Rationale**: an exit code says that the agent finished. Whether its work was merged, and stayed, is what decides which skill, model and trigger is worth its money, and nobody counted it.
 - **Acceptance**: Given 20 runs on 12 pull requests over two hosts, every number equals a count made by hand in the test. Given a run whose forge answers nothing, no field of its record reads as passed, merged or none. Given a merge and its revert as each forge wrote them in the lab, the record reads `reverted`. Given a pull request with every
@@ -12082,6 +12227,11 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **Extension (#917)**: answer drafts follow resume-mode parks only. A fresh-mode question starts no draft job in this
   version: it keeps no transcript to classify, and its answer starts a new run rather than resuming one.
 
+- **A standing answer that is held back is no source (AMENDED 2026-12-24, #1317)**: a draft job is handed only the answers that no changed file and no
+  passed review date holds back (`REQ-PROJECT-KNOWLEDGE`), judged where it is resolved and again where its draft is collected and offered. The digest a
+  draft is bound to covers what an answer says, for whom and about what (`answerAsCited`), never `sources`, `adopted` or `reviewAfterDays`, so agreeing
+  again to the same words ends no draft.
+
 - **A choice question takes no draft (AMENDED 2026-11-30, #1165)**: a park whose verified ask is a `choice` question
   (`REQ-QUESTION-LIFECYCLE`) asks a person to pick one of its named choices, which no draft answers. The worker records
   the pass `choice-question` at the park, before any forge identity read, job or reserve, under a `classify` rule and a
@@ -12182,6 +12332,62 @@ What a person answered on a task stays settled for its later runs and reviews (i
     the person.
   - **Spend.** A draft job refused by a cap spends nothing.
   - **No text off the run pages.** No list, no hub panel and no `/api/state` body carries the question or the draft.
+
+## REQ-PROJECT-KNOWLEDGE
+
+- **Statement** (#1317, 2026-12-24): What a project knows shall be the standing answers a person agreed to, each saying which files it rests
+  on, who agreed, when and from which run or resident. A worker shall look at those files once a day, with no model, and an answer whose file changed or
+  is gone, or whose review date passed, shall be told to nothing until a person agrees again. A run, or a resident whose own entry says so, may propose such an answer as a note, and
+  a note shall reach no draft, council or job before a person adopts it.
+- **A person agrees to what they can see.** The one rule of characters nobody sees (`outOfSight`, worker/src/unseen.mjs) is held over the title, the text,
+  every path and the folder of a note where the worker takes it in (`hidden`) and of an answer in every plan that writes one, before anything is written.
+  An answer that is in the file already with a hidden character in its words, by hand or from an earlier release, does not stop the file from loading: it is
+  held back, named to its operator and in the worker's log, and refused at Agree again until its words are clean.
+- **Only a person adopts.** Add an answer, Adopt, Edit then adopt, Dismiss and Agree again are plans with a preview, a Confirm and an audit row
+  (`REQ-OPERATOR-CONSOLE-ACTIONS`). No agent token, no tool of the extension, the fleet chat, a job, a resident or a dispatcher does any of them
+  under any name, and no page a job wrote asks for one. `adopted` is the console's own, from the session and its clock.
+- **An answer kept for the whole project says which run asked (ADDED 2026-12-25)** (`REQ-SETTLED-ANSWERS`). Where a person's tick keeps one, the run that asked is kept beside it. Adopt it on the Knowledge page writes that run as
+  `adopted.from`, read from the kept answer and never from what the page sends, and drawn as a note's is. One without a known run writes no `from`, and its preview says so. One that is no longer kept, or that names another run at the Confirm, is refused.
+- **Held back** (`freshnessOf`): `changed`, `gone`, `unowned` (a source in a repository or folder that no project of the answer has, which no worker looks
+  at), `review`, or `hidden` (its title or text holds a character nobody sees). Then no draft may cite the answer, no council reads it and no job gets it. A
+  draft that already cites it is not offered and is refused at its send, and is offered again once a person agreed to the same words. Agreeing
+  again changes no digest a draft is bound to; other words do, and end the drafts under a rule of those projects.
+- **What could not be read says nothing.** An answer keeps the last state that was read, with since when and why it could not be read. Where the
+  looks themselves cannot be read, a draft and a council wait and are tried again, a waiting draft is not offered, and a job runs without the
+  file and its record says so. No count is shown as 0 for want of a read.
+- **Jobs that read it.** `run.knowledge: true` gives a job `/job/knowledge.md` and one fixed sentence that names it (`INT-PROJECT-KNOWLEDGE`): the
+  answers of its own project about its own repository or folder that are not held back. **Jobs that propose.** `run.proposeNotes: true` gives it
+  `note_propose` (`INT-KNOWLEDGE-NOTES`). Both are read from the worker's live triggers file at pickup and never from the queued job.
+- **Which runs get neither, whatever the trigger says**: a pull request from another repository or whose head repository could not be read; a chained
+  child; a run of a dispatcher or a workflow; a managed fork; a watch investigation; a task on a folder; a merge review; an answer draft, a
+  council and a drafted task, which read what their own contracts name; the question grouping, pool check and command jobs; a run
+  in no project. A run started again, a follow-up and the run of an answer are runs of their trigger and get what it says. A resident is no run
+  of a trigger: no switch gives it `/job/knowledge.md`, and it proposes by the next bullet alone.
+- **A resident that proposes** (the owner's decision of 2026-12-09: a starter's desk may, through the same tool). `proposeNotes: true` in its own entry, which
+  only a person sets and no starter does, gives it `note_propose` or its desk's `notes`, with a note's bounds, checks and store. It never adopts, and is told what became of each.
+  - **Its bound is a day's, since its session never ends**: at most 3 notes kept a UTC day for a resident, a run's own number, and at most 20 files of notes judged. Both are counted
+    by its name in Valkey before what they count, so no restart, new container or other worker starts them again. A note past the day waits in its file.
+  - **Its sources are checked as they are when its worker takes the note in**: the tip of the repository's default branch, or the folder's `HEAD` on that host. It has no commit of its
+    own. What this worker cannot read is said (`not-here`, `unread`), and a note with such a source is not kept.
+  - **An image without `notePropose` is refused before its container starts** (`image-capability`), so before any hold and any call.
+- **Roles.** Titles, texts, files, runs and who agreed are an operator's. A viewer and an agent token read counts by project.
+- **Acceptance**: Given a file that changed on the default branch, then the next look holds its answer back, and a job started after it does not
+  get it. Given a force push that leaves the file's content, then nothing is held back. Given a file that became a link, then it is gone. Given a
+  forge that does not answer for days, then the answer stands and says since when. Given one host that lacks the credential, then another's look
+  serves both. Given a run that says it rests on a file its commit does not hold, then the note is dropped. Given a fourth note, a malformed
+  file or a link in the outbox, then the run ends as it would have. Given project A's answer, then no job of project B holds it, on the same
+  host. Given an older draft that cites an answer held back since, then it cannot be sent. Given a resident that writes a new note every minute for a day,
+  through restarts and on two workers, then three are kept. Given a note of it about another project's repository, then no repository is read and nothing is kept.
+- **Residuals**: a look is a day old at most, so a change of today is told until the next one. A folder's changes that were never committed are
+  not seen. The text of an adopted answer is as trusted as the person who read it: a job may have written it, and the preview shows the exact words.
+- **Traces to**: `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL`, `INT-PROJECT-KNOWLEDGE`, `INT-KNOWLEDGE-NOTES`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `DES-PROJECT-KNOWLEDGE`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-NO-CONTEXT-FILES-MANDATORY`, `CONST-BUDGET-BEFORE-TOKENS`.
+- **Code evidence**: worker/src/knowledge.mjs -> freshnessOf; worker/src/knowledge-check.mjs -> makeKnowledgeCheck; worker/src/knowledge-git.mjs;
+  worker/src/knowledge-looks.mjs; worker/src/knowledge-file.mjs -> knowledgeFor; worker/src/knowledge-collect.mjs -> collectNotes;
+  worker/src/knowledge-runtime.mjs -> makeKnowledgeRuntime; image/runner/src/note-propose.mjs; admin/src/knowledge-plans.mjs;
+  admin/src/knowledge-data.mjs; admin/src/console/knowledge-actions.mjs; worker/src/resident-notes.mjs -> makeResidentNotes;
+  image/runner/src/resident-notes.mjs. Tests: worker/test/knowledge*.test.mjs, worker/test/resident-notes.test.mjs,
+  image/runner/test/note-propose.test.mjs, image/runner/test/resident-notes.test.mjs, admin/test/knowledge.test.mjs.
 
 ## REQ-PROJECT-COUNCIL
 
@@ -12358,8 +12564,8 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **A trigger may leave the council out (ADDED 2026-12-13, #1242)**: `run.council: false` (`INT-TRIGGERS-FILE-CONTRACT`), asked of the
   live file when a run of it parks and again before and after the vote. Its requests, and those of a run it started, go to a person.
 - **The roadmap's requests (ADDED 2026-12-13, #1242, the owner's decision of 2026-12-06).** `roadmap` is a word of the mandate.
-  Where it is named, what a kept roadmap update may not change alone (`REQ-ROADMAPS`: into or out of Now, a drop, the goals, a lane its
-  settings do not leave to it) goes to the council, the update's run as the run that asked (`worker/src/council-roadmap.mjs`): those that had a
+  Where it is named, what a kept roadmap update may not change alone (`REQ-ROADMAPS`: the goals, and into or out of Now, a drop or a lane where its
+  settings do not leave that to it) goes to the council, the update's run as the run that asked (`worker/src/council-roadmap.mjs`): those that had a
   council already are left out, then at most `COUNCIL_ROADMAP_MAX` (10) go, and the log says how many are left for the next update. Such a request is inside the mandate by its kind and not by its class; the floor by its words, the
   agreement, the context and the caps hold unchanged. So none starts without a decision model (`council-no-class` where this worker can ask none
   by the council's name for it), and one whose votes came in without a class ends `no-class`. It is named by what it would change, so the next
@@ -14898,6 +15104,48 @@ instead of drifting.
 - **A vendor's own alerts (AMENDED 2026-12-25, #1323):** a source shall be able to take an Alertmanager or Grafana webhook and a Sentry alert as their vendors send them, each alert judged as a finding of its own by the rules, caps and cooldowns above. Which format a source takes, and so which check, is the source's to say: a wrong token, a wrong signature and another check's valid header are each refused before the body is parsed. A delivery sent twice starts nothing twice, a delivery of 150 alerts is read for 100 and says how many it left out, and changing a source to the weaker check is said on a line of its own. Tests: `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`, `admin/test/watch-learn-forms.test.mjs`.
 - **Traces:** `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-WATCH-EVENT-CONTRACT`, `DES-WATCH-DETERMINISTIC-PRODUCER`.
 
+## REQ-HEALTH-TARGETS
+
+- **Statement** (#1316, 2026-12-24): A person shall be able to say what a project's health is as targets in the reviewed triggers
+  file, and a worker shall measure them itself: how long the default branch's checks have been red, how many open issues and pull
+  requests carry a label, how old the oldest of them is, or a number a script of the operator's answers (a probe). A target that is
+  off shall be a finding like any other watch finding, so the rule's match, caps, window and cooldown hold, and the rule's issue
+  mode keeps one issue a target, closed only once the target was measured as met for `closeAfter`. A target that
+  could not be measured is `unknown` with a closed reason, shown beside the others and never counted as met.
+- **What it never does**: it makes no model call and spends no token; it reads the forge and writes nothing there but the issue
+  the watch publisher keeps; no agent token, job or tool writes a target or names a probe's script; no reading shows a probe's
+  path to a viewer, an agent token, a log, a record or `/api/state`.
+- **The repair record**: a label trigger may opt in with `run.healthRepair`. Once a minute the worker then writes down, where it changed,
+  whether a roadmap's drive would start that trigger's job on each open issue of a target that is off, and why not where it would
+  not, and compares a person's own start with it by drive's rule and drive's bar. It starts nothing, whatever the bar says.
+- **What counts as met**: the time between two neighbouring measurements that both met the target. ONE look between them that finds the
+  branch's checks still running does not part them, and that time counts. Two or more of those in a row do: the time around them does
+  not count, and what was counted before stays. An unknown, an off and a missing look start the count again.
+- **Acceptance**: Given a target off at every look, then one issue is open and its updates keep the rule's cooldown. Given the forge
+  or a probe that does not answer, for days, then the issue stays open and its quiet time starts again. Given an unknown, or a gap
+  longer than one and a half intervals, between two met measurements, then nothing closes until `closeAfter` has passed since.
+  Given a target that goes off while its issue closes, then the issue is open again. Given a target or a source taken out of the
+  file, then its state goes and its open issue stays open for a person. Given an issue a signed source opened, whose source is now a
+  health source, then it closes by the same measurements as one opened here. Given a create the forge refused, then a later finding
+  creates the issue, and given one that succeeded without an answer, then it is found and not repeated. Given two green looks three
+  hours apart with running checks at every look between, then those hours do not count. Given a branch that is green and running in
+  turn, look after look, then all its time counts and its issue closes. Given a worker that is busy for longer than the others wait,
+  then its probes are still left to it. Given a label the repository does not have, then the target
+  is unknown and not 0. Given a count longer than the pages read, then it may prove
+  a `max` broken and never one met. Given five workers, then one measures a target each interval, and given two that each have one of
+  a source's probes, then both targets are measured. Given a repository the project does
+  not hold, then it is not read. Given a trigger that opts in and a met bar, then the queue holds no job.
+- **Residuals**: a green that came and went between two looks is not seen, so a red clock can run over it. A probe is the
+  operator's own code and its number is taken as it is (`OQ-030`). A branch whose tip has no checks at all is `no-checks` for as
+  long as that lasts. Azure DevOps is not measured but by a probe (`INT-HEALTH-TARGETS`).
+- **Traces to**: `REQ-WATCH-TRIGGER`, `INT-HEALTH-TARGETS`, `INT-WATCH-EVENT-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `DES-WATCH-DETERMINISTIC-PRODUCER`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `OQ-030`.
+- **Code evidence**: worker/src/health-measurer.mjs -> makeHealthMeasurer; worker/src/health-reads.mjs -> readForgeTarget;
+  worker/src/health-probe.mjs -> makeProbeRunner; worker/src/health-state.mjs -> nextHealthState, coveredMs;
+  worker/src/health-issue.mjs; worker/src/health-repair.mjs; worker/src/health-day-cap.mjs; worker/src/health-view.mjs -> readHealth;
+  worker/src/watch-ingest.mjs -> ingestWatchFinding; admin/src/health-forms.mjs; admin/src/health-view.mjs. Tests:
+  worker/test/health-*.test.mjs, admin/test/health-forms.test.mjs.
+
 ## REQ-WATCH-DECISION-STEP
 
 - **Statement:** An optional reviewed `decide` block uses an input-only priced classifier. `shadow` defaults to true: record the decision without changing the rule's original action. Explicit `shadow: false` lets thresholded reviewed options choose investigate, ignore or file_issue. Low probability, invalid answers and an unanswered call fall back to a person through the reviewed issue target. No decision starts a code-changing job.
@@ -15751,7 +15999,7 @@ says so in its own words.
   the row holds another by then. A card the console refused says so and offers to ask again. **Nine more changes**, each always a proposal whatever its action's policy says
   (`CHAT_ALWAYS_ASKS`; the owner's decision of 2026-12-10): `dispatch_run`, `dispatch_rerun`, `dispatch_retry_failed`,
   `dispatch_remove_failed`, `dispatch_wait_cancel`, `dispatch_set`, `dispatch_envelope_set`, `dispatch_priorities_set` and
-  `dispatch_allocation_revert`: 75 tools, under the job image's 96. What else it makes at once stays as it was (the owner's
+  `dispatch_allocation_revert`: 75 tools, 77 with the two of a project's views (#1328), under the job image's 96. What else it makes at once stays as it was (the owner's
   answer of 2026-12-24), so in a clean conversation `dispatch_cancel` takes a held job away at once while `dispatch_wait_cancel` always
   asks. **Words from outside**: an item `dispatch_answer` read is outside text from the moment it is found, a refused draft's too. **Suggestions and links** are the console's: the questions it offers are fixed for the page the person is on, and
   the buttons under an answer are made from what its reads returned, never from the model's text. A change to a protected file
@@ -16028,6 +16276,25 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 ## REQ-ROADMAPS
 
+- **AMENDED 2026-12-24 (#1363, a goal with a day, and what the flow may do in Now)**. LANDED:
+  - A project's goal has a name and a day of its own, set by a person alone (`INT-PROJECTS-FILE-CONTRACT` `goal`); projects whose
+    goals have one name share it, and two days for one name are both said and never picked from.
+  - The Roadmap tab and Projects > Timeline shall draw each goal at its day with its slack and its path (`INT-ROADMAP-CONTRACT`
+    "The path to a goal"). The slack shall come from forecasts alone. A goal that is late says by how many days; one whose slack
+    is not known says so in other words, and names each item or project that keeps it unknown. An item without a forecast never
+    counts as the three days a timeline draws it with. Work whose last day is the goal's own day is in time. That nothing is left
+    is said only where everything was read and nothing is open: what is open elsewhere in its projects is counted beside it, and what
+    was not read is not known.
+  - A person may let an update move items into and out of Now, and drop items to Not planned, by two switches that are off by
+    default and that nothing but a person's Confirm turns on. The Now limit, the moves of an update, a pin, a drop's reason, the
+    freshness of an update and Undo each hold for these moves (`INT-ROADMAP-CONTRACT` says how), and what is not allowed or does
+    not fit is a request. So is a drop, or a move out of Now, of an item that is being worked (a job queued or running, or a question
+    open to a person), or whose work could not be read. An item a person placed and did not pin may be dropped: the switch, its
+    preview and the documentation shall say so, and that a pin prevents it. The goals stay a person's in every mode.
+  - Drive shall never start an item only the flow put in Now, with the switch on or off, nor one somebody only ordered inside Now;
+    and it shall start an item once for each time someone moves it into Now, never again for an Undo (`INT-ROADMAP-DRIVE`).
+  - **Superseded where they differ**: "Decided" below (into or out of Now and a drop as always a person's), and the tab's
+    acceptance that draws them as never alone.
 - **Status**: **LANDED in part** (2026-12-06, issue #1254). LANDED: the open items and their links on every forge
   (`INT-ROADMAP-ITEMS`); a project's roadmap settings (`INT-PROJECTS-FILE-CONTRACT`); the roadmap job, a folder
   schedule with `run.roadmap` (`INT-TRIGGERS-FILE-CONTRACT`); its facts in and its update out (`INT-ROADMAP-CONTRACT`);
@@ -16156,7 +16423,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   per update or Now limit; an advise-mode roadmap applies none; a project takes at most 30 edits an hour; the Roadmap
   tab marks an item a job or a resident put into Now and names the job or resident in what changed; and drive starts
   none of those until a person pins it to Now.
-- **Acceptance (the roadmap elsewhere)**: a project's Overview shows its Now and its goals (an operator's to read) and
+- **Acceptance (the roadmap elsewhere)**: a project's Overview shows its Now and Next, its goal with day and slack (AMENDED
+  2026-12-24, #1363) and what the roadmap steers by (an operator's to read) and
   links its roadmap, for a project whose roadmap is on; Home and Projects show each project's Now by reference; the
   fleet chat reads a roadmap by reference (no flow reason, no goals, no item text) and proposes a move, a pin or taking
   one off as a card the person confirms, never applied by the chat alone, since an item in Now is what drive may
@@ -16186,8 +16454,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   and what lies outside the weeks drawn is said to be in its table. Each item's mark is in the card's words: its lane badge (In line, Working, Needs
   you, In review, Ready to merge, Done, else Blocked or Not started) and its marks beside it (from a plan, pinned, who put it
   there, blocked by, its open pull request); the tones of the bullet below hold on the timeline, a project's Overview and
-  the fleet's timeline. What the flow may change alone is a switch each for the three keys projects.json knows, and into or
-  out of Now, a drop and the goals are drawn as never alone. Every project's timeline is drawn the same way (the acceptance
+  the fleet's timeline. What the flow may change alone is a switch each for what projects.json knows (since 2026-12-24 into and
+  out of Now, one switch, and a drop too), and the goals are drawn as never alone. Every project's timeline is drawn the same way (the acceptance
   below, CORRECTED 2026-12-21, #1363 row F: it said that one kept the browser's chart).
 - **Acceptance (an item's own page, AMENDED 2026-12-21, #1363 row D)**: each item has a page under its project's Roadmap
   tab (`REQ-OPERATOR-CONSOLE-SCREENS`), which reads what the tab reads with the roadmap's log whole (its newest
@@ -16208,8 +16476,9 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   in the attention tone. An item with no forecast keeps its own project's estimate, so it may be drawn starting before another
   project's item it waits on ends. What an item a person is waited on for holds up is every item that waits on it, followed
   down every arrow; the one that holds up most comes first. An item is blocked for as long as the earliest wait for a person
-  up its chain. The path to a goal, its slack, a goal's diamond and whether an item is on a goal's path are not drawn: no goal
-  has a date in projects.json, and its slack needs forecasts from outcomes (#1363).
+  up its chain. **AMENDED 2026-12-24 (#1363)**: each goal with a day is a diamond under the last of its projects' bands, the
+  bars and the forge's links of its path outlined; `p-wtl-path` says each goal's slack and path, the earliest day first, and a
+  row of Needs you that is on a goal's path says so. The range to the end reaches the goal's day.
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -17181,6 +17450,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1364, the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, NEW first bullet "It is the Assistant": its name, where it opens, what an answer cost, a card for every change, a row that moved, when an answer's item marks the conversation, nine more changes that always wait, its rules on `/chat` for a viewer too. |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
+| 2026-12-24 (#1363, a goal and two switches) | **`REQ-ROADMAPS` AMENDED**, NEW bullet "a goal with a day, and what the flow may do in Now", and the two acceptances that said a goal is not drawn and that Now is never the flow's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: `p-wrm-goal` and `p-wtl-path` draw a goal. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `project-goal`, and the two switches of `roadmap-settings`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a goal's name. Work under way is not dropped, a reorder inside Now is no say-so, one move into Now is one start, and no kept page may ask for `roadmap-settings`. **`REQ-PROJECT-COUNCIL` AMENDED**, one phrase. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its tools set neither). |
 | 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: no fact the record does not hold, and what a viewer's banner names. **`REQ-CONSOLE-SECURITY` AMENDED**, its raw log bullet: the values a deployment hands its jobs are blanked out too, what was blanked out is said, and a console with no `.env` beside it says that it does not know the keys. Who may read a line is UNCHANGED, checked. |
 | 2026-12-24 (#1360, an ended run's page, after its recheck) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: what started a run names the person, drive, follow-up, answer or recovery before the automation, a viewer's banner says that the tokens and how the cost is made up are held back and never the cost, and the MCP servers of the record are named. `REQ-CONSOLE-SECURITY` is UNCHANGED, checked. |
 | 2026-12-24 (#1360, the close-out of System, Runs and their pages) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, its #1360 paragraph: each project's causes in words, as the old card had them. **`REQ-CONSOLE-SECURITY` CORRECTED**, clause (n): the page a 404 offers is Home. The eleven old cards of Runs, a kept page, Sandboxes, Zero touch and an ended run left `design/legacy`; the Work cards' ledgers hold what was on them. **UNCHANGED, checked**: every address, query and anchor of 5.8.1 for these pages, over a running console in both roles. |
@@ -17190,6 +17460,12 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
+| 2026-12-24 (#1316, health targets) | **`REQ-HEALTH-TARGETS` NEW**: what a target measures, that a target off is a watch finding, that an unknown one keeps its issue open, and the repair record that starts nothing. **`REQ-WATCH-TRIGGER` UNCHANGED, checked**: a sent finding is signed as it was, and a measured one meets the same admission. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**, its rule for the triggers file's forms: `health-set` is one more of them, a person's, previewed, confirmed and audited. **`REQ-ROADMAPS` UNCHANGED, checked**: drive's checks, `compareStart` and `shadowBar` are read, and none of its state is written. |
+| 2026-12-24 (#1316, health targets, after review) | **`REQ-HEALTH-TARGETS` AMENDED**: NEW bullet "What counts as met" (one look at running checks between two that met the target counts, two or more in a row do not, and neither undoes the count); acceptance for an issue a signed source opened, a refused and an unanswered create, a label that is not there, probes on different machines and a busy one; the repair record is judged once a minute. **`REQ-WATCH-TRIGGER` UNCHANGED, checked** |
+| 2026-12-24 (#1317, what a project knows) | **`REQ-PROJECT-KNOWLEDGE` NEW**: standing answers with the files they rest on, the daily look, what is held back and from what, notes a run proposes, which runs get neither, and who reads what. **`REQ-PARKED-ANSWERER` AMENDED**: an answer that is held back is no source, at the resolve, the collect and the offer. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the four acts, `standing-answer-add` among them with its new fields. **UNCHANGED, checked**: `REQ-PROJECT-COUNCIL` (its settled answers are another list), `REQ-SETTLED-ANSWERS`, `REQ-MULTI-HOST-COORDINATION`. |
+| 2026-12-24 (#1317, what a project knows, after review) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "A person agrees to what they can see" (hidden characters refused in a note and in every act, held back in an answer that is in the file already), `unowned` and `hidden` among what holds an answer back, and projects or looks that cannot be read as not known, which is not told. NEW bullet "A resident that proposes": a switch in its own entry, 3 notes a UTC day and 20 files judged, its sources as they are when its worker takes the note in, an older image refused before its start. |
+| 2026-12-24 (#1328, a project's own views) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a project's own views": the seven `project-view-*` actions, who may use each, what a preview draws and what a page a job wrote may not ask for; `project-view-delete` joins the destructive actions. **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: no page draws a view yet. |
+| 2026-12-24 (#1328, a project's own views beside the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, its #1364 bullet: `dispatch_view_propose` and `dispatch_view_default` each answer with a card, so the Assistant has 77 tools. |
 | 2026-12-24 (#1361 with #1422 and #1567, a machine's disk, and what a stop closes) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-disk-clean`, `host-image-list` and `host-image-adopt`, a person's, and the line on sandboxes that wait in the preview of every action that stops a worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |
 | 2026-12-24 (#1361 with #1422, #1321 and #1567, a machine's page and its Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Machine replaces Host, and Machine settings is NEW. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a machine's description, its labels and what it asks of a venue sent empty are taken away, and three places name the page a button stands on now. **UNCHANGED, checked**: `REQ-MACHINE-LABELS` (who may write a label or a description), `REQ-QUESTION-PAUSE`, `REQ-CONSOLE-SECURITY` (a viewer has no form, no command, no path and no name of a held check). |
 | 2026-12-24 (#1361 with #1422 and #1567, after a review of a machine's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): which image is pulled for a machine that cannot measure its disk, a held disk that did not read for another cause, and a leftover, which is a job that ended and never a cancelled one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: what a clean-up says on a machine that starts no job, and the line on sandboxes that wait for a setting or a secret whose write restarts the worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |
@@ -17197,12 +17473,25 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1361, the pages that change the fleet, after a review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): when a finished run's workspace goes, who may be retired as gone, a machine in the middle of a change, a rename's old name, Valkey's address as it is, a machine that does not report at its step, and a console that restarts only itself. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, `REQ-CONSOLE-SECURITY` (no password in the step). |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
+| 2026-12-24 (#1363, the Projects list and a project's Overview) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Projects list and a project's Overview from their cards": both pages live, a panel a read, one view a page, one count of what a project paid over every machine, one rule for whose a request is, what each role reads, what is not built. Its #1259 bullet points there. **`REQ-ROADMAPS` AMENDED**, "the roadmap elsewhere": Next and the goal's day and slack on the Overview. |
+| 2026-12-24 (#1363, #1316, #1416, a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Settings from its card": the WorkProjectSettings card's panels, health targets as forms with not known apart from met, the project's network with what it was refused, a host whose row did not answer named as not read, a size said to fit only where memory and CPUs both do, the automation a removed target leaves with nothing to repair, and who reads which names; (g7) CORRECTED on the exact size call, which the page has again, and it names its new panel ids. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: every write is an action that existed, with its preview, Confirm and audit row, and none is newly reachable by an agent. |
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`REQ-CONSUMER-LIVENESS` AMENDED**: a dead sandbox-control consumer is replaced, and before a restart running jobs finish first, for at most one hour, unless their locks are no longer renewed. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet: an answer whose question ended while it waited in line starts nothing. **`REQ-WAIT-FOR` AMENDED**: a run a person confirmed after a hold cleared is admitted at once, and a job whose own conditions cleared is ended by no other job's hold. |
 | 2026-12-24 (#1608, #1611, a lost answer and the file mask) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's answer, a To do's change, a question's withdrawal and an approval request's end that were sent and not answered say they may or may not have been made. **`REQ-FOLDER-TASK` AMENDED**, its acceptance: what two Applies make at one moment has the mode the host's file mask gives. |
 | 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the two fields on the Edit form and in `PAGE_RUN_FIELDS`. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |
 | 2026-12-24 (#1614, the other lost answers of the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nine more changes that were sent and not answered say they may or may not have been made, and a test lists every place an action file says that nothing was changed. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
+| 2026-12-25 (#1363, #1610, an automation's own size on a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "a project's Settings from its card": the size given is no longer said to be every job's where an automation sets its own, and such a flow has a line in Job size. **`REQ-TRIGGER-JOB-SIZE`, `REQ-SIZE-SUGGESTIONS` UNCHANGED, checked**: the figures are the ones they name. |
+| 2026-12-25 (#1363, what needs a person across projects, and an item with its council) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, three passages, the owner's decisions of that day: Across projects counts everything Needs you counts, by the one number, and says what it is made of, whose it is and what belongs to no project; a roadmap item whose request its council looks at first is *with its council* and no longer parked, on every page that draws an item's state; and the timeline draws and lists it apart. **`REQ-PROJECT-COUNCIL` UNCHANGED, checked**: which requests a council has, and for how long, is as it was. |
+| 2026-12-25 (#1363, #1610, every automation's own size, and held money read in part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages: on a project's Settings a size set on a command's automation, on one of several of a flow, or on one that is off is said for what it is; and on the list and the Overview held money that not every machine reported is "at least" and in the bar. **`REQ-TRIGGER-JOB-SIZE` UNCHANGED, checked**: which size a job gets is as it was. |
+| 2026-12-25 (#1363, one task and two numbers, and what an agent's copy lacks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages of the Projects pages: a request on a task's pull request is the task's, so the council one request is with hides no other that a person must decide, and one that was answered asks nobody; and what an agent's copy lacks reads as not known, never as none. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: the copy gains references an agent reads on a project's own Roadmap tab, and a count in place of machines' names. |
+| 2026-12-25 (#1316, #1317, #1328, #1363, a project's Knowledge and Views, and their lines on other pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullet "Views" is the page `/projects/<id>/views` with its form; NEW bullets for the Knowledge page, for a view the Assistant proposed, drawn in its answer, and for the lines on an automation, a run, Home and a machine. **`REQ-PROJECT-KNOWLEDGE`, `REQ-HEALTH-TARGETS` UNCHANGED, checked**: nothing new is started, and adopting stays a person's. |
+| 2026-12-25 (#1363, the close-out of the project pages) | `REQ-OPERATOR-CONSOLE-SCREENS` is UNCHANGED, checked: the last four old cards of the project pages (ProjectsScreen, ProjectHome, ProjectDetail and ProjectLoads) left `design/legacy`, and every line of their ledgers was found on a new page first. The ledgers of WorkProjects, WorkProject and WorkProjectSettings hold what was on them. **UNCHANGED, checked**: every address, query and panel link the project pages had before their new cards, for an operator and for a viewer (`admin/test/helpers/project-addresses.mjs`). |
+| 2026-12-25 (#1363, what still described the old project pages) | `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-SIZE-SUGGESTIONS`: four sentences CORRECTED that sent a reader to a project detail page or called a project's Overview not live. Nothing asked changes. **UNCHANGED, checked** against the code and 5.8.1, the last release: job data 28, triggers file 24 and projects file 5, all three new since it. |
+| 2026-12-25 (#1363, a reason an agent is not shown) | **`REQ-CONSOLE-SECURITY` AMENDED**, the #766 bullet: an agent's copy says that a reason was left out, by a yes and never the reason. `REQ-OPERATOR-CONSOLE-SCREENS` is UNCHANGED, checked: an automation's Limits, its new form and its machines quote the deployment's cap only where it is an amount, and two councils look first, as it says already. |
+| 2026-12-25 (#1363, two lines of the project's Overview) | `REQ-OPERATOR-CONSOLE-SCREENS`, `p-wp-views`: the view a project opens with is always among those named, also where it has more views than are listed. With no council, a viewer reads that a person still decides, where the line said "you". |
+| 2026-12-25 (#1316, #1317, #1328, #1363, those pages after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: CORRECTED, the Knowledge page's panels as they are (the council's own notes, and not what was answered for it); proposed notes this release does not know are counted and said; a run's record says what was proposed and not what waits; a switch's preview says the image it needs; no green line over a health target's; and a change of a machine's probes is refused where they moved since its page was drawn. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the field `seen` of `host-env-set` and `host-env-unset`. `REQ-PROJECT-KNOWLEDGE` UNCHANGED, checked: what is kept and what is refused past 100 is as it was. |
+| 2026-12-25 (#1316, #1328, #1363, a stale probe form, the Assistant's link and whom a roadmap waits for) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, three passages: the two forms of `PI_HEALTH_PROBES` under Connections send `seen` too, and are not drawn where the value could not be read or the worker refuses it; the project's Overview offers a view from the Assistant only where one is switched on; and a roadmap's pages and the Timeline say "a person" to a viewer where an operator reads "you". `REQ-OPERATOR-CONSOLE-ACTIONS` is UNCHANGED, checked: `seen` is the field it names. |
 | 2026-12-25 (#1361, the pages that change the fleet, after a second review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): how the password of Valkey is written on a new machine. **UNCHANGED, checked**: the page of an old name gives the name its machine has, now also after another rename. |
 | 2026-12-25 (#1361, sentences that waited for something that is there) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the slack and the path to a goal wait for #1363 (outcomes are kept since #1308), pi suggests waits for #1314 and #1268 (advice about a model stands on Spend > Models, #1313), and a machine's Services draws the metrics timer in every case where its console has the command. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a job may ask, a person alone opens, and whose list it is. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_EGRESS`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Network from its card, and its parts on four other pages. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a host a question names. |
@@ -17210,3 +17499,9 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
+| 2026-12-25 (#1363, one report of what was delivered) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the Projects list, a project's Overview and its views draw the read of Outcomes, with its rule of when a count is "at least" and from when the records are whole, and lead to it. **`REQ-RUN-OUTCOMES` AMENDED**: what an agent's token is not shown of a project's view. Tests: `admin/test/console-project-pages.test.mjs`, `project-view-draw.test.mjs`. |
+| 2026-12-25 (#1363, one meaning of paid) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: without an envelope a project's amount is what Spend counts as paid, on the list, the Overview, its Settings and its recent runs, and a plan's use at list price is said apart. Test: `admin/test/project-view.test.mjs` (the test that names #1361). |
+| 2026-12-25 (#1363, jobs that wait and jobs for a machine that is gone) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a roadmap item whose run waits paused for an answer is not said to be worked on as well, and the Projects list says how many jobs in line are for a machine that is gone. Whose a request is stays `needsOf`'s one rule. Tests: `admin/test/console-council-first.test.mjs`. |
+| 2026-12-25 (#1317, which run an adopted answer came from) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "An answer kept for the whole project says which run asked". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a ticked answer's preview names the Knowledge page, and `standing-answer-add` takes `kept`. **`REQ-SETTLED-ANSWERS` UNCHANGED, checked**: who may keep an answer, what is kept and what a run is told are as they were. Tests: `admin/test/console-actions.test.mjs`, `worker/test/settled.test.mjs`. |
+| 2026-12-25 (#1316, a machine with a probe, read by an agent) | **`REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked**: an agent's copy of a machine keeps the names of its health probes and none of its labels and profiles, and the machine's page says "not in an agent's read" of those whether it declares a probe or not. Test: `admin/test/console-values-said.test.mjs`. |
+| 2026-12-25 (#1363, pi 1.12.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. `REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked: a Google AI Ultra sign-in, its renewal and its closed codes are the same. |

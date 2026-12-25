@@ -27,6 +27,8 @@ export const TOOL_ACTIONS = Object.freeze({
   dispatch_roadmap_move: "roadmap-move", dispatch_roadmap_pin: "roadmap-pin", dispatch_roadmap_unpin: "roadmap-unpin", dispatch_roadmap_apply: "roadmap-apply", dispatch_roadmap_dismiss: "roadmap-dismiss", dispatch_roadmap_view: "roadmap-view", dispatch_roadmap_drive_on: "roadmap-drive-on", dispatch_roadmap_drive_off: "roadmap-drive-off", dispatch_roadmap_drive_stop: "roadmap-drive-stop",
   // Issue #1292: a central list's items moved, pinned or unpinned, as a project's roadmap's are (the fleet chat's tools).
   dispatch_list_move: "list-move", dispatch_list_pin: "list-pin", dispatch_list_unpin: "list-unpin",
+  // Issue #1328: a view proposed for a project, and which of its adopted views it opens with.
+  dispatch_view_propose: "project-view-propose", dispatch_view_default: "project-view-default",
   // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat's answer card, `parked-answer` or, for a question
   // record, `question-answer` (issue #1470: for a To do, `todo-report` or `todo-hold`). Policy `chat-card`: no tool applies it (`executeToolAction` refuses it first); the fleet
   // chat only drafts the card, which the person confirms in their own session (`chat-service.mjs`).

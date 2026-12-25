@@ -1,8 +1,9 @@
 /**
  * The folders this machine's own scripts may live in (`PI_SCRIPT_ROOTS`, issue #1362, `DES-SCRIPT-ROOTS`): the failure script
- * (`PI_ON_FAILURE`) and the wait checks (`PI_WAIT_PROFILES`), which the worker runs outside every sandbox, as its own account.
+ * (`PI_ON_FAILURE`), the wait checks (`PI_WAIT_PROFILES`) and the health probes (`PI_HEALTH_PROBES`, issue #1316), which the worker
+ * runs outside every sandbox, as its own account.
  *
- * Unset is as it always was: both are written in this machine's `.env` alone, and nothing here judges them. Set, a person may choose
+ * Unset is as it always was: each is written in this machine's `.env` alone, and nothing here judges them. Set, a person may choose
  * them from any console, and every one, wherever it was written, must stand up to `scriptProblem`: at the save, and again before
  * each run, since a file is swapped or opened up long after somebody chose it. The variable itself is changed on this
  * machine alone (`env-registry.mjs`, class `local`): a bound widened from the surface it bounds is no bound.
@@ -80,7 +81,7 @@ export function scriptJobPaths(paths, config) {
 }
 
 /**
- * The path to run, or null, for the two runners' own probe (`realExecutablePath`): judged where this machine has folders, else as it
+ * The path to run, or null, for the runners' own probe (`realExecutablePath`, `realProbePath`): judged where this machine has folders, else as it
  * always was. A script that is refused is a line in the log with its reason, never its path.
  */
 export function makeScriptGate({ roots, jobPaths, probe, log = () => {}, ...io }) {
@@ -101,15 +102,16 @@ const DOCTOR_WORDS = Object.freeze({
 
 /**
  * Doctor's lines on this machine's scripts: none without `PI_SCRIPT_ROOTS`. The folders are a fact; a script in use that may not run
- * is a failure, since the failure script stays silent and a job that waits on a check is refused. doctor.mjs names the fact by its mark.
+ * is a failure, since the failure script stays silent, a job that waits on a check is refused and a target goes unmeasured. A line that
+ * failed is published, so it names a script by its setting and its name, never by its path. doctor.mjs names the fact by its mark.
  */
-export function scriptDoctorChecks({ roots, onFailure = null, waitProfiles = {}, jobPaths, ...io }) {
+export function scriptDoctorChecks({ roots, onFailure = null, waitProfiles = {}, healthProbes = {}, jobPaths, ...io }) {
 	if (roots.length === 0) return [];
-	const out = [{ ok: true, about: "folders", label: `PI_SCRIPT_ROOTS: a person may choose the failure script and the wait checks from any console, in ${roots.join(", ")}` }];
-	const used = [...(onFailure === null ? [] : [["The failure script", onFailure, "it is not run, so nobody hears of a failure"]]), ...Object.keys(waitProfiles).sort().map((name) => [`Wait check ${name}`, waitProfiles[name], "every job that waits on it is refused before it spends"])];
+	const out = [{ ok: true, about: "folders", label: `PI_SCRIPT_ROOTS: a person may choose the failure script, the wait checks and the health probes from any console, in ${roots.join(", ")}` }];
+	const used = [...(onFailure === null ? [] : [["The failure script (PI_ON_FAILURE)", onFailure, "it is not run, so nobody hears of a failure"]]), ...Object.keys(waitProfiles).sort().map((name) => [`Wait check ${name}`, waitProfiles[name], "every job that waits on it is refused before it spends"]), ...Object.keys(healthProbes).sort().map((name) => [`Health probe ${name}`, healthProbes[name], "a target that names it is not known here"])];
 	for (const [what, script, costs] of used) {
 		const { problem } = judgeScript(script, { roots, jobPaths, ...io });
-		if (problem) out.push({ ok: false, label: `${what} ${script} ${DOCTOR_WORDS[problem][0]}, so ${costs}`, fix: DOCTOR_WORDS[problem][1] });
+		if (problem) out.push({ ok: false, label: `${what} ${DOCTOR_WORDS[problem][0]}, so ${costs}`, fix: DOCTOR_WORDS[problem][1] });
 	}
 	return out;
 }

@@ -25,7 +25,7 @@ test("a host is an operator's to read: no viewer's page or data, no agent's docu
     }
     for (const [, href] of String(page).matchAll(/(?:href|action)="([^"]*)"/g)) assert.equal(hostIn(decodeURIComponent(href)), null, `${name}: ${href}`);
   }
-  for (const state of ["run-refused-hosts.viewer", "run-asks-hosts.viewer", "project-network.viewer"]) assert.equal(hostIn(await drawPanelState(state)), null, state);
+  for (const state of ["run-refused-hosts.viewer", "run-asks-hosts.viewer", "project-council-shadow.viewer"]) assert.equal(hostIn(await drawPanelState(state)), null, state);
   const deps = { now: () => NOW, fleet: { snapshot: async () => ({}), parkedCount: async () => 0, ...networkReads() } };
   const operator = await loadPageData("network", {}, deps, { role: "operator" });
   assert.equal(hostIn(JSON.stringify(operator.network)), "registry.yarnpkg.com");

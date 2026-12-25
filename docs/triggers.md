@@ -108,9 +108,9 @@ A trigger's page has three editors, and no key has two:
 - **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
   `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
-  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
+  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `proposeViews`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
-  `thinkingLevel`, `auxiliaryModels`, `retainSandbox` and `review` in one more, its value as JSON (empty removes the key). Its
+  `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge` and `proposeNotes` in one more, its value as JSON (empty removes the key). Its
   own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
@@ -686,16 +686,19 @@ a resident entry that lists more than four models, or has `pages`, needs version
 `console` (the [Assistant](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
-([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19; `thinkingLevel`
+([its messages](residents.md#its-messages)) needs version 18, and one with `proposeNotes`
+([its notes](residents.md#notes-it-proposes)) version 24; `locks` (named locks) needs version 19; `thinkingLevel`
 ([thinking level](#thinking-level)) needs version 20; `maxTurns` or `maxCostUsd` at `"none"` ([no limit](#no-limit)) needs
 version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 `run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
-([its own job size](#its-own-job-size)), `run.egress`,
+([its own job size](#its-own-job-size)), `run.proposeViews`, `run.egress`, `run.healthRepair` and a watch source with `health`
+([health targets](watch.md#health-targets)),
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
+`knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -743,8 +746,8 @@ other top-level block, `secretBundles` among them, so upgrade them first.
 
 The file's `residents` block declares [residents](residents.md): long-running services a named worker starts, watches
 and stops outside the job slots. It needs version 14, even empty, 15 when an entry lists more than four models
-or has `pages`, 16 when an entry has `console`, 17 when one has `starter`, and 18 when one has `messages` or
-`forgeRead`, even written `false`. Each entry is keyed by its name and holds the fields [residents](residents.md#the-entry) lists; an
+or has `pages`, 16 when an entry has `console`, 17 when one has `starter`, 18 when one has `messages` or
+`forgeRead`, and 24 when one has `proposeNotes`, even written `false`. Each entry is keyed by its name and holds the fields [residents](residents.md#the-entry) lists; an
 unknown key, a near miss of the block's name (`resident`, `Residents`) or an entry outside the rules refuses the whole
 file, as a malformed trigger does. No console form or tool writes the block, and every writer keeps it as it is. Upgrade
 every worker, then every receiver, then the console before you add it, and again before an entry needs a later
@@ -861,6 +864,13 @@ how much room each job gets.
   committed to the repo or added to the deployment wide persona. Cron triggers use `task` instead, which
   is the same text in the same place.
 
+- `"knowledge": true` gives the trigger's jobs what their project knows, in the file `/job/knowledge.md`: the standing answers a person
+  agreed to that are about the job's own repository or folder ([jobs that read it](knowledge.md#jobs-that-read-it)). It is off by default.
+
+- `"proposeNotes": true` lets the trigger's jobs propose up to three notes a run for their project. A note reaches no other job until a person adopts it
+  ([notes a run proposes](knowledge.md#notes-a-run-proposes)). It needs a job image that has the tool, or its jobs are refused before they cost anything
+  (`job-image-notes-unsupported`). It is off by default. Both are refused as `true` beside `"command"`, and only a person sets them.
+
 - `"mayMerge": true` permits this trigger's agent to land its own pull or merge request when its flow or
   `instructions` asks it to, subject to the forge's checks, approvals and token permissions. Absent or false
   keeps the original rule that a human lands the change. This setting belongs in the reviewed file, on a forge
@@ -936,6 +946,10 @@ how much room each job gets.
   envelope, `delegation.enabled` false, or `portfolio-job` not in `delegation.writers`), the job is refused as
   `portfolio-no-envelope` before it costs anything. A chained child never inherits the flag. A working flow to
   copy is in [`docs/portfolio-manager.md`](portfolio-manager.md).
+
+`"proposeViews": true` gives that trigger's jobs the tool `view_propose`, with which the agent leaves one
+[view of its project](project-views.md) for a person to adopt or dismiss. A person sets it, in the file or in
+the console, and any trigger type may have it. The job image must declare the `viewPropose` capability; a job on an older image is refused before it costs anything.
 
 Two more fields change what you see of a run, not what it can do, so the AI tools that add and edit a trigger
 (`dispatch_trigger_add`, `dispatch_trigger_edit`) can set them too, behind the operator's confirm:

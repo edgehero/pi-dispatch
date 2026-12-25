@@ -14,10 +14,11 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const VALKEY = process.env.VALKEY_TEST_URL;
 if (!VALKEY && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS) throw new Error("spend-wired.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS is set");
-// Database 6, which no test flushes (updates-wired's reason); the keys a console writes by serving at all are deleted again.
+// Database 14, where no other file keeps a run: the runs, their outcomes and the plan have fixed names, which this file deletes again.
+// Not 6: updates-wired keeps a run there, and each took the other's away. The shared queue's own key, which every console makes, stays.
 const databaseUrl = () => {
   const url = new URL(VALKEY);
-  url.pathname = "/6";
+  url.pathname = "/14";
   return url.href;
 };
 const NOW = 1_800_000_000_000;
@@ -98,7 +99,7 @@ test("the page after a Confirm shows what was just written, not what was read be
   } finally {
     stop();
     await running?.catch(() => {});
-    for (const pattern of ["console:audit", "bull:pi-jobs:*", "alloc:plan"]) {
+    for (const pattern of ["console:audit", "alloc:plan"]) {
       const keys = await direct?.keys(pattern).catch(() => []) ?? [];
       if (keys.length > 0) await direct.del(...keys).catch(() => {});
     }
@@ -136,7 +137,7 @@ test("Adopt, as Models draws it, writes the role beside an automation with a poo
   let stop = () => {}, running = null;
   t.after(async () => {
     stop(); await running?.catch(() => {});
-    const mine = (await direct.keys("*")).filter((key) => !before.has(key) && /^(?:runs:|outcome|console:audit|bull:pi-jobs:)/.test(key));
+    const mine = (await direct.keys("*")).filter((key) => !before.has(key) && /^(?:runs:|outcome|console:audit)/.test(key));
     if (mine.length > 0) await direct.del(...mine);
     direct.disconnect();
   });

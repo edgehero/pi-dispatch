@@ -87,8 +87,8 @@ test("every word of pi's this module maps to a code is in the pinned source, and
 	assert.match("Google token refresh failed: 401 invalid_client The OAuth client was not found.", PI_CLIENT_REFUSED);
 	assert.doesNotMatch("Google token refresh failed: 400 invalid_grant", PI_CLIENT_REFUSED);
 	for (const [words] of PI_SIGN_IN_FAILURES) {
-		// Two of pi's words are built from parts: the callback server names its provider (`providerName`).
-		const built = words.replace(/^Google AI Ultra plan /, "");
+		// Some of pi's words are built from parts: the callback server names its provider (`providerName`), and after them what Google answered.
+		const built = words.replace(/^Google AI Ultra plan /, "").replace(/: access_denied$/, ":");
 		assert.ok(both.includes(words.replace(/:$/, "")) || (protocol.includes('providerName: "Google AI Ultra plan"') && server.includes(built.replace(/:$/, ""))), words);
 	}
 	const evaluated = new Map();
@@ -98,9 +98,9 @@ test("every word of pi's this module maps to a code is in the pinned source, and
 	// The protocol file: its two preludes, then its own text with each import a binding, its fetch the transport, its clock ours.
 	const lines = evaluated.get(piFile(PROTOCOL)).split("\n");
 	assert.match(lines[1], /^export function configureDispatchAuth\(/);
-	assert.match(lines[2], /^export function configureDispatchModules\(modules\) \{ \(\{ startOAuthCallbackServer, waitForCallbackOrManualInput \} = modules\["auth\/oauth\/callback-server\.js"\]\); \(\{ generatePKCE \} = modules\["auth\/oauth\/pkce\.js"\]\); \}$/);
+	assert.match(lines[2], /^export function configureDispatchModules\(modules\) \{ \(\{ authorizationCodeFromRedirect, startOAuthCallbackServer, waitForCallbackOrManualInput \} = modules\["auth\/oauth\/callback-server\.js"\]\); \(\{ generatePKCE \} = modules\["auth\/oauth\/pkce\.js"\]\); \}$/);
 	const body = lines.slice(3).join("\n");
-	assert.equal(body.replace("await dispatchFetch(TOKEN_URL, {", "await fetch(TOKEN_URL, {").replaceAll("dispatchNow()", "Date.now()"), protocol.replace(/^import \{ ([^}]+) \} from "\.[^"]+";$/gm, "let $1;"), "the source runs as pinned but for its imports, its one fetch and its clock");
+	assert.equal(body.replace("await dispatchFetch(TOKEN_URL, {", "await fetch(TOKEN_URL, {").replaceAll("dispatchNow()", "Date.now()"), protocol.replace(/^import \{ ([^}]+?),? \} from "\.[^"]+";$/gm, "let $1;"), "the source runs as pinned but for its imports, its one fetch and its clock");
 	assert.doesNotMatch(body, /\bDate\.now\(\)|(?<!dispatch)fetch\(/);
 });
 

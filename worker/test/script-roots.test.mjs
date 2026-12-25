@@ -112,6 +112,8 @@ test("from another console: a script inside the machine's own folders, and nothi
 	for (const origin of ["queue", "child"]) {
 		assert.equal(plan("PI_WAIT_PROFILES", `ci:${m.good}`, { origin }), `ci:${m.good}`, origin);
 		assert.equal(plan("PI_ON_FAILURE", outside, { origin }), "script-outside", origin);
+		assert.equal(plan("PI_HEALTH_PROBES", `coverage:${m.good}`, { origin }), `coverage:${m.good}`, origin);
+		assert.equal(plan("PI_HEALTH_PROBES", `coverage:${outside}`, { origin }), "script-outside", origin);
 		assert.equal(plan("PI_WAIT_PROFILES", `ci:${m.good},jira:${outside}`, { origin }), "script-outside", "every check of the list");
 	}
 	assert.equal(plan("PI_ON_FAILURE", null), "unset");
@@ -128,6 +130,7 @@ test("on the machine itself, folders that leave out a script in use are refused,
 	assert.equal(plan("PI_SCRIPT_ROOTS", m.folder, { origin: "child" }), m.folder);
 	assert.equal(plan("PI_SCRIPT_ROOTS", other, { origin: "child" }), "script-outside");
 	assert.equal(plan("PI_SCRIPT_ROOTS", `${other}:${m.folder}`, { origin: "child" }), `${other}:${m.folder}`);
+	assert.equal(planner(m, `PI_HEALTH_PROBES=coverage:${m.good}\n`)("PI_SCRIPT_ROOTS", other, { origin: "child" }), "script-outside", "a health probe is one too");
 	assert.equal(planner(m, "PI_CONCURRENCY=3\n")("PI_SCRIPT_ROOTS", other, { origin: "child" }), other);
 	assert.equal(envValueProblem("PI_SCRIPT_ROOTS", "scripts"), "invalid-value");
 	assert.throws(() => loadConfig({ PI_SCRIPT_ROOTS: "scripts" }), /PI_SCRIPT_ROOTS/);
@@ -138,21 +141,24 @@ test("doctor: nothing without the folders; with them the fact, by an id a consol
 	const checks = (over = {}) => scriptDoctorChecks({ roots: [m.folder], jobPaths: m.jobPaths, ...over });
 	assert.deepEqual(scriptDoctorChecks({ roots: [], onFailure: "/gone", jobPaths: null }), []);
 	assert.deepEqual(checks({ onFailure: m.good }).map((c) => [c.ok, c.about]), [[true, "folders"]]);
-	const bad = checks({ onFailure: "/gone.sh", waitProfiles: { ci: m.script("w.sh", { mode: 0o777 }), ok: m.good } });
-	assert.deepEqual(bad.map((c) => c.ok), [true, false, false]);
-	assert.match(bad[1].label, /^The failure script \/gone\.sh is not an executable file, so it is not run/);
-	assert.match(bad[2].label, /^Wait check ci .* can be changed by another account, so every job that waits on it is refused before it spends/);
-	for (const c of bad.slice(1)) assert.ok(c.fix.length > 0);
+	const bad = checks({ onFailure: "/gone.sh", waitProfiles: { ci: m.script("w.sh", { mode: 0o777 }), ok: m.good }, healthProbes: { coverage: "/gone.sh" } });
+	assert.deepEqual(bad.map((c) => c.ok), [true, false, false, false]);
+	assert.match(bad[1].label, /^The failure script \(PI_ON_FAILURE\) is not an executable file, so it is not run/);
+	assert.match(bad[2].label, /^Wait check ci can be changed by another account, so every job that waits on it is refused before it spends/);
+	assert.match(bad[3].label, /^Health probe coverage is not an executable file, so a target that names it is not known here/);
+	for (const c of bad.slice(1)) { assert.ok(c.fix.length > 0); assert.doesNotMatch(c.label, /\//, "a line that failed is published, so it holds no path"); }
 });
 
-test("the reasons travel the wire, the two keys alone carry scripts, and the worker hands both runners the gate", () => {
+test("the reasons travel the wire, three keys alone carry scripts, and the worker hands each runner the gate", () => {
 	for (const reason of SCRIPT_REASONS) assert.ok(SETUP_REASONS.includes(reason), reason);
 	assert.deepEqual(envKeyOf("PI_ON_FAILURE").scripts("/a.sh"), ["/a.sh"]);
 	assert.deepEqual(envKeyOf("PI_WAIT_PROFILES").scripts("a:/a.sh,b:/b.sh"), ["/a.sh", "/b.sh"]);
+	assert.deepEqual(envKeyOf("PI_HEALTH_PROBES").scripts("c:/c.sh"), ["/c.sh"]);
 	assert.equal(envKeyOf("PI_SCRIPT_ROOTS").class, "local");
 	assert.equal(envKeyOf("PI_SECRET_PROFILES").scripts, null);
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.equal([...start.matchAll(/realExecutablePath: scriptGate\(realExecutable\)/g)].length, 2);
+	assert.match(start, /makeProbeRunner\(\{ probes: config\.healthProbes, realPath: scriptGate\(realProbePath\) \}\)/);
 	assert.match(start, /makeScriptGate\(\{ roots: config\.scriptRoots, jobPaths: scriptPathsNow, probe, log \}\)/);
 	assert.match(start, /bootCheck: \(next\) => loadConfigFn\(next\), jobPaths: scriptPathsNow,/);
 });

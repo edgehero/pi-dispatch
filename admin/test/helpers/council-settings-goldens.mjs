@@ -78,12 +78,12 @@ export function switchOf({ council = councilOf({ mode: "decide" }), agreed = 9, 
 }
 
 /** The project's Settings page with `council`, its records from `store` (null: Valkey does not answer). */
-export async function councilSettingsPage({ council = councilOf(), role = "operator", readOnly = false, store = councilStoreOf(), held = null, lately = 0, hosts = COUNCIL_HOSTS, env = { PI_MAX_COST_USD: "2.00" }, chat = true, settledAnswers = null, triggersPath = COUNCIL_TRIGGERS, flash = null, dock = "closed", network = {} } = {}) {
+export async function councilSettingsPage({ council = councilOf(), role = "operator", readOnly = false, store = councilStoreOf(), held = null, lately = 0, hosts = COUNCIL_HOSTS, env = { PI_MAX_COST_USD: "2.00" }, chat = true, settledAnswers = null, triggersPath = COUNCIL_TRIGGERS, flash = null, dock = "closed", knowledge = undefined, network = {} } = {}) {
   const value = { ...consoleProjectFixture(NOW), council, councilWho: council === null ? null : councilWho(council), councilEntry: council === null ? null : { id: "billing", council, members: COUNCIL_REPOSITORIES } };
   const parsed = parsePageQuery("project", "id=billing");
   const fleet = { ...networkReads(network), snapshot: async () => ({ parked: [] }), parkedCount: async () => 0, councilRecord: async (project, settings, options) => (store === null ? { unread: true } : countsOf(store, settings, { ...options, held })),
     councilSwitch: { standing: async (entry) => (store === null ? null : councilStanding({ entry, records: (await store.list()).records, held, lately, now: NOW })), hosts: async () => hosts }, ...(settledAnswers === null ? {} : { settledAnswers }) };
-  const deps = { now: () => NOW, env, fleet, projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "google/gemini-3.5-flash", "openai/gpt-5.2"] };
+  const deps = { now: () => NOW, env, fleet, ...(knowledge && { knowledge }), projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "google/gemini-3.5-flash", "openai/gpt-5.2"] };
   const data = await loadPageData("project", parsed.query, deps, { role, readOnly });
   return String((await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly, theme: null, flash, ...(chat && role === "operator" ? { fleetChat: { declared: true, dock, waiting: 0, state: null } } : {}) })).html);
 }
@@ -105,11 +105,6 @@ const UNCAPPED = (() => {
 })();
 
 export const COUNCIL_SETTINGS_DRAW = Object.freeze({
-  // Issue #1416: the project's own card of its network list.
-  "project-network.operator": () => councilSettingsPage(),
-  "project-network.viewer": () => councilSettingsPage({ role: "viewer" }),
-  "project-network-read-only.operator": () => councilSettingsPage({ readOnly: true }),
-  "project-network-unread.operator": () => councilSettingsPage({ network: { projects: null } }),
   "project-council-shadow.operator": () => councilSettingsPage(),
   "project-council-shadow.viewer": () => councilSettingsPage({ role: "viewer" }),
   "project-council-none.operator": () => councilSettingsPage({ council: null, store: councilStoreOf([], { decisions: 0 }) }),

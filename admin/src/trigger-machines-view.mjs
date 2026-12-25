@@ -19,7 +19,7 @@ import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
 import { EXCLUDABLE_TOOL_NAMES } from "@edgehero/pi-dispatch/triggers";
 import { hostLoadsRow, hostPiFor, triggerLastRun } from "./loaded-words.mjs";
-import { TRIGGER_GETS_WORDS, cannotSay, flowAnswer, flowRowFor, lacksFlow, listsWhole, overlayLoaded, overlayServersOf, packagesLoaded } from "./trigger-gets-view.mjs";
+import { TRIGGER_GETS_WORDS, cannotSay, deploymentCapOf, flowAnswer, flowRowFor, lacksFlow, listsWhole, overlayLoaded, overlayServersOf, packagesLoaded } from "./trigger-gets-view.mjs";
 import { listed } from "./words.mjs";
 
 /** The card's words for the table, its marks and its line. */
@@ -92,7 +92,8 @@ function fileModel(trigger, defaults) {
     : kind.badge === "Fixed"
       ? [typeof trigger.model === "string" ? code(`${trigger.provider ? `${trigger.provider}/` : ""}${trigger.model}`) : `the deployment's model${typeof defaults?.model === "string" ? `, ${defaults.provider ? `${defaults.provider}/` : ""}${defaults.model}` : ""}`]
       : ["what it falls back to, next in line when the first is rate limited"];
-  const cap = typeof trigger.maxCostUsd === "string" ? `$${trigger.maxCostUsd} a run` : typeof defaults?.maxCostUsd === "string" ? `the deployment's $${defaults.maxCostUsd} a run` : "no dollar cap of its own";
+  const deployed = deploymentCapOf(defaults?.maxCostUsd);
+  const cap = typeof trigger.maxCostUsd === "string" ? `$${trigger.maxCostUsd} a run` : deployed !== null ? `the deployment's $${deployed} a run` : "no dollar cap of its own";
   const allowance = typeof trigger.maxSubscriptionUsd === "string" ? `; $${trigger.maxSubscriptionUsd} at list price on a plan` : "";
   const allowed = Array.isArray(trigger.models) ? `; only ${trigger.models.length} allowed` : "";
   return { badge: kind.badge, says, sub: `${cap}${allowance}${allowed}` };

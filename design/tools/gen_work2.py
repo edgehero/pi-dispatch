@@ -35,13 +35,13 @@ def subtabs(names, cur, label):
 # ---------------------------------------------------------------- WorkProjects
 PROJS = [
     dict(p="api", repos="acme/api, acme/api-docs", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[1, 1, 1, 2, 0],
-         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10"),
+         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10", mark="ask", road="its roadmap is kept, 1 blocked", now="api#131 and api#158", off="Not on its board: 1 roadmap to decide for you.", held="$1.00 more is held for its runs that are going."),
     dict(p="web", repos="acme/web", goal=("flag", "Billing launch, 15 Jan", "on its path: Date format for exports"), lanes=[1, 1, 1, 1, 1],
-         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council=""),
+         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council="", mark="decide", road="its roadmap is kept, drive in shadow, 1 blocked", now="web#520 and web#415", off="Not on its board: 1 failed job for you."),
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
-         merged="9", cpm="$2.05", spend=paid_week("billing", 25), health=("ok", "2 health targets met"), council=""),
-    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=paid_week("docs", 5), health=None, council=""),
-    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=paid_week("ops", 5), health=None, council=""),
+         merged="9", cpm="$2.05", spend=paid_week("billing", 25), health=("ok", "2 health targets met"), council="", mark="fix", road="its roadmap is advised, none blocked", now="nothing"),
+    dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=paid_week("docs", 5), health=None, council="", mark="ask", road="no roadmap"),
+    dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=paid_week("ops", 5), health=None, council="", mark=None, road="no roadmap", off="Not on its board: 1 job in line."),
 ]
 LANE_TONES = ["idle", "running", "parked", "attention", "ok"]
 
@@ -54,14 +54,17 @@ def project_card(d):
     health = (f'<p class="pc__h tone-{d["health"][0]}"><span class="dot"></span>{d["health"][1]}</p>' if d["health"] else
               '<p class="pc__h pc__h--none">No health targets</p>')
     council = f'<span class="pc__c">{sm("fleet")}{d["council"]}</span>' if d["council"] else ""
+    now = f'<span class="pc__c">{sm("layers")}<a class="link" href="#">Now</a> {d["now"]}</span>' if d.get("now") else ""
+    said = lambda k: f'<p class="wf-sys__l">{d[k]}</p>' if d.get(k) else ""
     sp, cap, pct = d["spend"]
+    pct += 1 / float(cap.strip("$")) if d.get("held") else 0  # what is held for its runs is gone of its share too
     return f"""<article class="pc">
-  <div class="pc__top">{ptag(d["p"])}<span class="pc__r">{d["repos"]}</span></div>
+  <div class="pc__top">{mark(d["mark"])}{ptag(d["p"])}<span class="pc__r">{d["repos"]}</span></div>
   {goal}
-  {bar}
+  {bar}{said("off")}
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>{d["merged"]}</dd></div><div><dt>Per merged change</dt><dd>{d["cpm"]}</dd></div></dl>
-  {meterrow("This week", f"of {cap}", pct, sp, cap)}
-  <div class="pc__f">{health}{council}</div>
+  {meterrow("This week", f"of {cap}", pct, sp, cap)}{said("held")}
+  <div class="pc__f">{health}{council}<span class="pc__c">{sm("flag")}{d["road"]}</span>{now}</div>
 </article>"""
 
 
@@ -69,11 +72,17 @@ def projects_page():
     cards = "".join(project_card(d) for d in PROJS)
     grid = f'<div class="pcs" id="p-wps-grid" data-panel>{cards}<a class="pc pc--new" href="#">{ic("plus")}<b>New project</b><small>Group repositories and folders, give it a goal and a budget</small></a></div>'
     across = wcard("Across projects", f"""<ul class="wf-next">
-  <li>{sm("chain")}<span><b>Export filters, in the API and the page</b><small>2 parts, api#168 and web#527: merged together, api first. Ready when web&#39;s checks pass.</small></span></li>
+  <li>{sm("parked")}<span><b>{NEEDS} requests wait for you, and hold up 2 items</b><small>api#163 and web#419 each wait on what one of them decides. <a class="link" href="#">Needs you</a></small><small>3 questions, 1 approval, 1 To do, 1 roadmap to decide, 1 failed job and 3 more to fix.</small><small>api 2, web 2, billing 1, docs 2, and 3 of no project. 1 more is with its council first.</small></span></li>
   <li>{sm("flag")}<span><b>Billing launch, 15 Jan</b><small>api, web and billing: 7 days of slack. api#131 waits for you on its path.</small></span></li>
-</ul>""", id_="p-wps-across", end='<a class="link" href="#">Timeline</a>')
+  <li>{sm("info")}<span><b>1 job in line and 3 requests belong to no project</b><small>an always-on automation and a subscription are no project&#39;s; the job&#39;s repository is in none of them. <a class="link" href="#">Tasks</a></small></span></li>
+</ul>
+<div class="stts stts--2">{state_tile(None, "One change in two repositories", "Merged together, in order, as one piece of work. Not built yet: #1319.")}</div>""", id_="p-wps-across", end='<a class="link" href="#">Timeline</a>')
+    field = lambda l, h, v: f'<div class="field"><label>{l}</label><input class="input" aria-label="{l}" value="{v}"><p class="field__help">{h}</p></div>'
+    new = wcard("New project", field("Id", "a-z, 0-9 and dashes: its name in every address, and it stays", "mobile") + field("Name", "what a person calls it; leave it out and the id is shown", "") +
+                '<div class="field"><label>Repositories and folders</label><textarea class="input" rows="3" aria-label="Repositories and folders">github:acme/mobile</textarea><p class="field__help">one a line; a repository or folder belongs to one project</p></div>' +
+                f'<div class="tk__acts">{btn("Preview the project", "primary")}<span class="tk__note">Nothing is written before you confirm. Its goal, its budget and its roadmap are set on its own page after that.</span></div>', id_="p-wps-new")
     inner = (head("Projects", "What each project works toward, and how it is going", end=btn("New project", "primary", "plus", sm=False)) +
-             views(["Cards", "Timeline", "Lists"], "Cards", "Projects views") + grid + across)
+             views(["Cards", "Timeline", "Lists"], "Cards", "Projects views") + grid + f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{across}</div><div class="wf-stack">{new}</div></div>')
     return wshell("Projects", ["Projects"], inner)
 
 
@@ -82,24 +91,32 @@ def project_page():
     goal = wcard("Goal", f"""<p class="wf-q">Stable exports for the billing launch on 15 Jan.</p>
   <div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
   <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then api#140 and billing#270.</span></p>
-  <p class="wf-goal">{sm("flag")}<span><a class="link" href="#">Its goal waits for 6 decisions</a></span></p>""",
+  <p class="wf-goal">{sm("flag")}<span><a class="link" href="#">Its goal waits for 6 decisions</a></span></p>
+  <p class="wf-goal">{sm("layers")}<span><b>Now:</b> api#131 and api#158. <b>Next:</b> api#163.</span></p>
+  {fold("Change the goal", "", sub="its name and its day")}""",
                  id_="p-wp-goal", end='<a class="link" href="#">Roadmap</a>')
+    you = wcard("What waits for you", f"""<ul class="htl">
+  <li>{mark("ask")}<span><b>Export limit: per API key or per account?</b><small>api#131, a question, for 38m</small></span></li>
+  <li>{mark("decide")}<span><b>Drop the SOAP adapter</b><small>its roadmap asks to stop planning api#97</small></span></li>
+</ul>""", sub="2", id_="p-wp-you", end='<a class="link" href="#">Needs you</a>')
     lanes = [("line", "In line", ["Retry exports on HTTP 429"]), ("work", "Working", ["Clear error for expired keys"]),
              ("you", "Needs you", ["Export limit: per API key or per account?"]), ("review", "In review", ["Rotate the staging key", "Export filters (2 parts)"]),
              ("merge", "Ready to merge", []), ("done", "Done", ["Bump the SDK pin"])]
     lt = {"line": "idle", "work": "running", "you": "parked", "review": "attention", "merge": "ok", "done": "ok"}
     cols = "".join(f'<div class="mini tone-{lt[k]}"><b>{n} <span>{len(ts)}</span></b>' + "".join(f"<span>{t}</span>" for t in ts) + "</div>" for k, n, ts in lanes)
     board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
-    delivered = wcard("Delivered, last 30 days", stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
-                                                         ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) +
-                      '<p class="wf-sys__l"><b>Last week the billing launch moved 1 task.</b> 3 product tasks finished, and 3 of the pipeline&#39;s own. <a class="link" href="#">The week</a></p>',
+    delivered = wcard("Delivered, last 30 days", "<div>" + stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
+                                                         ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) + "</div>" +
+                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.")}</div>',
                       id_="p-wp-delivered")
-    health = wcard("Health", f"""<ul class="hl">
-  <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, waiting for a person to start a repair</small></span></li>
+    health = wcard("Health", f"""<ul class="htl">
+  <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, open since 09:30</small></span></li>
   <li class="tone-ok"><span class="dot"></span><span><b>No open security issues</b><small>target: 0 · checked 12m ago</small></span></li>
   <li class="tone-ok"><span class="dot"></span><span><b>Oldest open bug: 9 days</b><small>target: at most 14 · checked 12m ago</small></span></li>
-</ul><p class="wf-sys__l">Measured without a model, every 30 minutes. Repair, in shadow: Fix api issues would have started api#171 at 09:12. The shadow starts nothing.</p>""", id_="p-wp-health", end=btn("Targets", "ghost", "config"))
-    knowledge = wcard("What api knows", f"""<p class="wf-say"><b>14 standing answers</b> that jobs and the council read. 2 need a re-confirm: their source file changed.</p>
+</ul><p class="wf-sys__l">Measured without a model, every 30 minutes.</p>
+  {fold("What a repair would have started", "", sub="4 of 5 the same")}
+  <p class="wf-sys__l">Repairs are recorded and none is started: Fix api issues would have started api#171 at 09:12.</p>""", id_="p-wp-health", end=btn("Targets", "ghost", "config"))
+    knowledge = wcard("What api knows", f"""<p class="wf-say"><b>14 standing answers</b> that jobs and the council read. 2 are held back until you look at them again: their source file changed.</p>
   <div class="kn"><span class="kn__h">{pi_avatar("sm")}<b>pi proposes a note</b><small>from gh-a90d, 2h ago</small></span>
     <p>Run the export tests with <code class="wf-mono">EXPORT_FAKE=1</code>; the real exporter needs the staging key.</p>
     <span class="kn__s">Source: <code class="wf-mono">test/exports/README.md</code></span>
@@ -112,16 +129,27 @@ def project_page():
               ("api roadmap", "daily, and 15m after an event", ["updates Now and Next"], "")]
     cr = "".join(f'<li><span class="cr__n"><b>{n}</b><small>{w}</small></span><span class="cr__p">' + '<i class="cr__a" aria-hidden="true">→</i>'.join(f'<span>{x}</span>' for x in st) +
                  (f'<small class="cr__s">{sm("skill")}{src}</small>' if src else "") + "</span></li>" for n, w, st, src in chains)
-    chains_card = wcard("How work runs in api", f'<ul class="cr">{cr}</ul><p class="wf-sys__l">The boxes are each automation&#39;s own fields. The steps inside a job are declared by its skill&#39;s SKILL.md in acme/api (#1355); another repository or folder declares others.</p>',
+    chains_card = wcard("How work runs in api", f'<ul class="cr">{cr}</ul><p class="wf-sys__l">An automation that names no repository starts work in any repository its forge sends events from, so it stands here too.</p><p class="wf-sys__l">The boxes are each automation&#39;s own fields. The steps inside a job are declared by its skill&#39;s SKILL.md in acme/api (#1355); another repository or folder declares others.</p>',
                         id_="p-wp-chains", end='<a class="link" href="#">Skills</a>')
     views_ = wcard("Views", f"""<ul class="vw">
   <li>{sm("layers")}<span><b>Board</b><small>the default: tasks by lane</small></span></li>
-  <li>{sm("runs")}<span><b>Exports migration</b><small>a table of the 12 migration tasks, by repository</small></span></li>
-  <li>{sm("eye")}<span><b>Retry storm map</b><small>drawn by pi in a sealed frame, from api&#39;s numbers; it cannot fetch or act</small></span></li>
-</ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Skills", "Settings"], "Overview", "Project views")
+  <li>{sm("runs")}<span><b>Exports migration</b><small>a table of tasks, by repository; made by sam</small></span>{btn("Open with it", "ghost")}</li>
+  <li>{mark("decide")}<span><b>Which part lags</b><small>a matrix of tasks, proposed by the Assistant 2h ago</small></span>{btn("Look at it", "")}</li>
+</ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>
+<div class="stts stts--2">{state_tile(None, "A view pi draws itself", "In a sealed frame, from api&#39;s numbers; it cannot fetch or act. Not built yet: #1329.")}</div>""", id_="p-wp-views")
+    runs_ = wcard("Recent runs", f"""<ul class="htl">
+  <li>{mark("ask")}<span><b><span class="code">gh-7b21</span> triage, api#131</b><small>awaiting input, 1h ago</small></span></li>
+  <li>{mark()}<span><b><span class="code">gh-c41e</span> council, gh-7b21&#39;s request</b><small>completed, 1h ago</small></span></li>
+  <li>{mark()}<span><b><span class="code">gh-r7a1</span> roadmap, its daily update</b><small>completed, 3h ago</small></span></li>
+  <li>{mark()}<span><b><span class="code">gh-99aa</span> fix, api#157</b><small><span class="badge tone-failed">{sm("failed")}Failed</span> Nothing happened in this run for its idle limit, so it was ended, 1d ago</small></span></li>
+</ul><p class="wf-sys__l">Council runs and roadmap updates are runs of api, listed with its others.</p>""", id_="p-wp-runs", end='<a class="link" href="#">All of api&#39;s runs</a>')
+    sp, cap, pct = paid_week("api", 40)
+    spend = wcard("Spend this week", meterrow("api", f"of {cap}", pct + 1 / 40, sp, cap) + '<p class="wf-sys__l">$1.00 more is held for its runs that are going.</p><p class="wf-sys__l">Its floor is $10.00 and its weight is 3 in this week&#39;s split.</p>', id_="p-wp-spend", end='<a class="link" href="#">Spend</a>')
+    settings = wcard("Settings in short", props([("Members", "acme/api, acme/api-docs"), ("Its runs load", "2 skills and 1 MCP server, on every machine"), ("Secrets", "bundle api, 3 names"), ("Limits", "1 of its own"), ("Automations", "4 can start work here")]),
+                     id_="p-wp-settings", end=btn("Settings", "ghost", "config"))
+    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Runs", "Skills", "Settings"], "Overview", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · {paid_week("api", 40)[0]} of $40.00 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
-             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{health}{knowledge}{council}</div></div>')
+             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{you}{health}{knowledge}{council}{runs_}{spend}{settings}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
 
 
@@ -341,7 +369,7 @@ def run_page():
   {fold("Under the hood", props([("Machine", "mini1"), ("Venue", "local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Model roles", "strong " + code("claude-sonnet-5-5") + "; left out: cheap; class: a subscription"), ("Exit code", "0"), ("Session", "resumed, kept for the next run on web#516"), ("Plan", "none"), ("Read from", "this host&#39;s run history")]) +
         '<h3 class="wf-h3">Raw log</h3><p>What its container printed, as captured on mini1. It may hold issue text, what people wrote and what its tools printed. The keys and passwords this console finds in the deployment&#39;s settings and known token shapes are blanked out. A secret that only the job held can still stand in it.</p><div class="tk__acts">' + btn("Read its last 200 lines", "", "eye") + '</div>', sub="machine, model, session, raw log")}
   {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
-                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Tools", "9; removed: web_search"), ("Prompt additions", "1, " + code("sha256:7c1e0b4")), ("Used", "frontend-fix (its flow), playwright-check"), ("Failed to load", "none")]), sub="everything it asked for")}
+                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Tools", "9; removed: web_search"), ("Prompt additions", "1, " + code("sha256:7c1e0b4")), ("Used", "frontend-fix (its flow), playwright-check"), ("Failed to load", "none"), ("Knowledge", "4 standing answers given, 1 left out until a person agrees to it again, 1 did not fit"), ("Proposed notes", "2 proposed, 1 kept for a person: another was the same as one the project had"), ("Proposed view", "proposed for a person to adopt")]), sub="everything it asked for")}
 </aside>"""
     # A run with No limit (#1456): turns and dollars with no "of", and what is still there to stop it, said beside them.
     nolimit = wcard("A run with No limit", f"""{props([("Turns", "74, No limit"), ("Paid", "$3.12 on OpenRouter; No limit of its own, this deployment&#39;s cap is $10.00 a run")])}
@@ -677,39 +705,49 @@ P2 = "**Proposed (#1352).** Not built. It draws this page in the Work first shel
 README2 = {
 "WorkProjects": f"""Projects: each project as a card, how it is going, and what spans projects.
 
-{P2}
+**Built by #1363, part of #1352.** One change in two repositories waits for #1319: the page draws a tile that names the issue.
 
 **How a person uses it.**
-- **Each project's card**: its repositories, its goal date and slack, its tasks by lane as one bar, what it merged in 30 days and what each merged change cost, this week's spend against its allocation, and its health and council in a line.
-- **Across projects**: a change in two repositories shown as one piece of work (#1319), and the goal date projects share.
+- **Each project's card**: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with what waits for a person and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost (#1308); what its runs on every machine paid in the split's window against its share (#1318), and what is held apart; its health targets (#1316), its council's mode (#1242), and how its roadmap is kept with how many of its items are blocked. Its name opens the project.
+- **What its council looks at first** is counted apart from what waits for a person, on the card and across projects, as on the project's own page.
+- **Across projects**: how many requests wait for a person, the number the sidebar and Needs you say (questions, approvals, To dos, roadmaps, failed jobs and what else is to fix), what it is made of, how many of them each project has and how many roadmap items they hold up; each goal with a day and its slack; and what belongs to no project, with why.
+- **The cards and this number**: what the cards say and what belongs to no project add up to it. A card counts its tasks, so a task with two requests is one there, which is then said.
+- **New project**: its id, a name and its members, with a preview under the form before anything is written. The button above opens the form.
 - **Views**: Cards, Timeline (the Gantt), Lists.
+- **A viewer** reads the same cards without a goal's name and without the form.
+- **Not known** is said where it is: one read that failed leaves its own line without a number, and the other lines stand. An amount that may be short says *at least*, and one of which nothing was counted is not known, never $0.00. No project yet is one sentence with the form beside it.
 
-**Panels.** `p-wps-grid`, `p-wps-across`.
+**Panels.** `p-wps-grid`, `p-wps-across`, `p-wps-new`.
 
-**The server provides.** Projects and their members; #1309's lane counts; #1308's merged counts and cost per merged change; the week's allocation (#1318); health targets (#1316); the council's mode (#1242).
+**The server provides.** Projects and their members; #1309's lane counts; #1308's merged counts and cost per merged change; the week's allocation (#1318); health targets (#1316); the council's mode (#1242); each roadmap in force.
 
 **Why it works this way.** A person picks a project by how it is going, not by its settings.
 
 {FIX}
 """,
-"WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, health, what the project knows, its council and its views.
+"WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, what waits for you, health, what the project knows, its council, its views, its runs and its settings in short.
 
-{P2}
+**Built by #1363, part of #1352.** What last week was for waits for #1572 and a view pi draws itself for #1329: the page draws a tile for each. The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
 
 **How a person uses it.**
-- **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Skills (WorkSkills), Settings.
-- **Goal**: how much of it is done and how much slack is left, what is on its path, and how many decisions it waits for (#1573).
-- **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles.
-- **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
-- **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted. Under it last week's sentence, with the way to the week on Outcomes (#1572).
-- **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
-- **Health** (#1316): each target, its last value, since when it is off, and the issue filed for it; the repair in shadow, which starts nothing.
-- **What api knows** (#1317): standing answers, the ones to re-confirm, and a note pi proposes with its source: Adopt, Edit then adopt, or Dismiss.
+- **Tabs**: Overview, Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
+- **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here.
+- **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles. A project that opens with another view has that view drawn here.
+- **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none. One that names no repository stands on every project it may start work in, and a line says so.
+- **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted, and what of it is not known.
+- **Views** (#1328): the board and each view the project adopted, who made it, and Open with it. A proposed view is looked at before it is adopted or dismissed.
+- **Recent runs**: the last ones, a council's and a roadmap's update among them, one that failed or was refused with its badge and why; the Runs tab has all of them with the page's own filters.
+- **What waits for you**: each question, approval, look and failed check of this project, the most urgent first, with its task; one its council looks at first is counted apart.
+- **Health** (#1316): each target, its last value against its bound, since when it is off or why it is not known, and the issue kept for it; what a repair would have started, which nothing starts.
+- **What api knows** (#1317): how many standing answers, how many are held back until a person looks at them again, and the notes pi proposes with their sources: Adopt, Edit, then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
+- **Spend** and **Settings in short**: what it paid against its share, what is held apart, its floor and weight; its members, what its runs load, its secrets, limits and automations.
+- **A viewer** reads references, lanes, counts and closed words: no title, no goal's name, no note, no form.
+- Each part says for itself when it could not be read. A part with nothing in it is one line and the one button that starts it.
 
-**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`.
+**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. A view's own tab is the project's Views page (WorkViews).
 
-**The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328, #1329).
+**The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 
 **Why it works this way.** A project's page answers "is it on track, and what does it need from me", then where its details are.
 
@@ -749,7 +787,7 @@ README2 = {
 - **Failed tool calls and the terminal's chat** (#1201, #647), folded under the steps: the last failed calls with what each asked and its error, kept after the transcript is gone; and `pi-dispatch chat <job id>`, or why this run has no session to go on with.
 - **What the agent could read** (#1311), for operators: the model key's source and who held it; the variables of a secret bundle by name, each its value or a placeholder, and a name the automation's own secret shadowed; the MCP servers its record holds, by name, and that whether the job held an access token for one is not recorded; what waits for #1311 says so. **Its sandbox** is folded there: the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private endpoints, and why a bundle, the live transcript or steering was skipped.
 - **Kept files** (`p-artifacts`, #920): an image small and opened whole, text opened in the console with the note that it was cleaned of the job's secrets, anything else a download; what was not kept and why; until when; on another machine, that machine and why it cannot be asked now. A viewer opens them too, but for a request's own.
-- **The side**: the task, the attempt, what started it (the person who made the task, a drive, a follow-up and for what, an answer, a recovery, a schedule, pi-dispatch itself, and beside it the automation whose settings it ran with), time, turns taken of its limit, cost, and follow-ups (#1309). Under them, folded: **Tokens and dollars** (calls, tokens and cache for each model with the credential's source, the token split, the job cap's bar, a floor written with ≥ and what it settled on), **Limits it ran under** (turns, dollars and time, what each stood on, the last step and activity, and whether its warning at 70% went out), **Memory and size** (the peak against the size given, pressure, swap and what the machine offered), **Related runs** (parent, children, depth, refused children, replicas, recoveries and forks), **Under the hood** and **What it loaded** (what loaded, what was left out and what went wrong, with versions, sources and the prompt additions' hashes).
+- **The side**: the task, the attempt, what started it (the person who made the task, a drive, a follow-up and for what, an answer, a recovery, a schedule, pi-dispatch itself, and beside it the automation whose settings it ran with), time, turns taken of its limit, cost, and follow-ups (#1309). Under them, folded: **Tokens and dollars** (calls, tokens and cache for each model with the credential's source, the token split, the job cap's bar, a floor written with ≥ and what it settled on), **Limits it ran under** (turns, dollars and time, what each stood on, the last step and activity, and whether its warning at 70% went out), **Memory and size** (the peak against the size given, pressure, swap and what the machine offered), **Related runs** (parent, children, depth, refused children, replicas, recoveries and forks), **Under the hood** and **What it loaded** (what loaded, what was left out and what went wrong, with versions, sources and the prompt additions' hashes). What it loaded says what it was told of the project: how many standing answers, how many were left out until a person agrees to them again, how many did not fit, or why it was told none; and what it proposed, with what was kept (#1317, #1328).
 - **Let go on by** (#1241), for a run that went on by what its project's council settled: whose council, the vote, that no person answered, and a person's no to it. While the run waits or works the top of the page says it too, with how a person says no: steer or stop it, close the issue, or reply there with the comment phrase and /decline or another /choose.
 - **The raw log**, under Under the hood, for operators: what the run's container printed, read from the machine that captured it and from no other. It is fetched when a person presses, its last 200 lines, drawn as text; it goes to no model, no viewer and no other machine. A run of another machine names that machine; one that captured none says so. What was blanked out or cut is said beside it, never "all of it"; without the deployment's settings file it says that the keys are not known there.
 - **As a viewer**: this attempt's tokens and how its cost is made up, its dollar and time limits, memory, transcript, notes, chat, secrets, sandbox, workspace, session, parent and child runs and raw log are an operator's, and the banner says so. This work is a viewer's too, with what each run of the task cost, this one included.
@@ -862,8 +900,8 @@ A skill declares its steps in its SKILL.md frontmatter, beside `ai-trigger`. pi-
 }
 
 CARDS2 = [
-    ("WorkProjects", 1100, 1440, "Projects as cards: goal, lanes, delivered, spend, health", "Projects", projects_page),
-    ("WorkProject", 1500, 1440, "A project's Overview: goal, board, delivered, health, knowledge, council, views", "Project api", project_page),
+    ("WorkProjects", 1500, 1440, "Projects as cards: goal, lanes, delivered, spend, health, and New project", "Projects", projects_page),
+    ("WorkProject", 2300, 1440, "A project's Overview: goal, board, delivered, health, knowledge, council, views, runs, settings", "Project api", project_page),
     ("WorkSkills", 1200, 1440, "A project's skills and the steps each declares in its SKILL.md", "Project web, Skills", skills_page),
     ("WorkRuns", 1000, 1440, "Runs: every attempt with a status mark, its filters, the questions runs keep asking", "Runs", runs_page),
     ("WorkRun", 1200, 1440, "One attempt: outcome, what pi did, what the agent could read", "Attempt gh-4c2e", run_page),

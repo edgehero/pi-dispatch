@@ -8,8 +8,8 @@ import { sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 
 /**
  * The live transcript readers (issue #643, INT-LIVE-TRANSCRIPT-STREAM): `readTranscriptSince` / `readTranscriptMeta` and
- * the fleet reader's `transcriptSince` / `transcriptMeta`, against a LIVE Valkey (VALKEY_TEST_URL, database 15, flushed
- * before each test). The stream is seeded with plain XADDs in the contract's shape, so these tests pin the READER's
+ * the fleet reader's `transcriptSince` / `transcriptMeta`, against a LIVE Valkey (VALKEY_TEST_URL, database 15, its
+ * streams cleared before each test). The stream is seeded with plain XADDs in the contract's shape, so these tests pin the READER's
  * reading of the contract and not the worker's writing of it.
  */
 const BASE = process.env.VALKEY_TEST_URL;
@@ -35,12 +35,17 @@ async function fresh() {
     const { Redis } = await import("ioredis");
     client = new Redis(URL15, { maxRetriesPerRequest: 1 });
   }
-  await client.flushdb();
+  await forget();
   return client;
+}
+/** The streams, and nothing else: another file's keys are in this database too. */
+async function forget() {
+  const keys = await client.keys(`${LIVE_KEY_PREFIX}*`);
+  if (keys.length > 0) await client.del(...keys);
 }
 after(async () => {
   if (client) {
-    await client.flushdb().catch(() => {});
+    await forget().catch(() => {});
     await client.quit().catch(() => {});
   }
 });

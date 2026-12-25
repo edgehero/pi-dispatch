@@ -18,6 +18,7 @@ import { ARTIFACTS_RETENTION_DAYS_DEFAULT, LOG_RETENTION_DAYS_DEFAULT, RUN_MIRRO
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, parseWaitProfiles } from "./wait-for.mjs";
+import { parseHealthProbes } from "./health-profiles.mjs";
 import { DEFERRED_START_MAX_DEFAULT_MS } from "./deferred-start.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
@@ -788,6 +789,9 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// is no overlay half to bound: the wait gate runs ABOVE the per-job settings read, so a wait profile
 		// can only ever be declared here, beside the forge tokens.
 		waitProfiles: parseWaitProfiles(env.PI_WAIT_PROFILES),
+		// Issue #1316: the scripts a health target's `probe` measure names, the same grammar and a variable of its own for the
+		// same reason: one prints a number for a page, the other lets a paid job go.
+		healthProbes: parseHealthProbes(env.PI_HEALTH_PROBES),
 		// Per-check ceiling, `secretResolveTimeoutMs`' twin and for its reason: this runs before a paid
 		// container and holds a PI_CONCURRENCY slot while it waits.
 		waitCheckTimeoutMs: positiveInt(env, "PI_WAIT_CHECK_TIMEOUT_MS", 10000),

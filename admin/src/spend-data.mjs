@@ -15,6 +15,40 @@ import { readableRecords } from "./newer-release.mjs";
 export const PAID_DIMENSIONS = Object.freeze(["trigger", "repository", "model", "plan", "flow", "project"]);
 const byAmount = (a, b) => (b.paidMicros ?? -1) - (a.paidMicros ?? -1) || (b.planListMicros ?? 0) - (a.planListMicros ?? 0) || b.runs - a.runs || String(a.key).localeCompare(String(b.key));
 
+/** Several `paidOf` sums of different runs as one, by its own rule: a cost that is not known is counted and makes the sum a floor, never a zero. */
+export function paidSum(sums) {
+  const add = (field) => sums.reduce((n, s) => n + (s[field] ?? 0), 0);
+  const [runs, paidUnpriced] = [add("runs"), add("paidUnpriced")];
+  return {
+    runs, paidMicros: runs > 0 && paidUnpriced === runs ? null : add("paidMicros"), paidFloor: sums.some((s) => s.paidFloor === true), paidEstimated: sums.some((s) => s.paidEstimated === true), paidUnpriced,
+    planRuns: add("planRuns"), planListMicros: add("planListMicros"), planListUnknown: add("planListUnknown"),
+  };
+}
+
+/**
+ * One run's part in a view of a project's spend (issue #1328): `{ record, paid, models }`, `paid` its `paidOf` and `models` the same of each model
+ * it asked, `[{ model, paid }]`, as `paidTables` splits a run between them. `model` is null where nobody can say which one.
+ */
+export function spendPartOf(record, opts) {
+  const paid = paidOf([record], opts);
+  const models = new Map();
+  for (const part of paidPartsOf(record, opts).models) {
+    const name = part.key === null ? null : part.key.slice(part.key.indexOf("/") + 1);
+    const model = UNNAMED_MODELS.includes(name) ? null : name;
+    models.set(model, [...(models.get(model) ?? []), part]);
+  }
+  return {
+    record, paid,
+    models: [...models].map(([model, parts]) => {
+      const list = parts.reduce((n, p) => n + p.listMicros, 0);
+      const unpriced = parts.some((p) => p.paidMicros === null);
+      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 ? 1 : 0, planListUnknown: 0 } };
+    }),
+  };
+}
+/** What a ledger calls the models past the eight it names, and a run whose model it was not told. */
+const UNNAMED_MODELS = Object.freeze(["unknown", "other"]);
+
 /** The groups of one way: `[{ key, label?, runs, ...paidOf }]`, most paid first. `key` is null for the runs that have none. */
 function groupsOf(records, keyOf, opts) {
   const groups = new Map();

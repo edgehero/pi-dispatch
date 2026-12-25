@@ -74,14 +74,17 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
 18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
-   `run.requires`, `run.egress`, `run.memory` and `run.cpus`. And plan to pause once, since each egress proxy is recreated
-   ([what to do first](#next-release-fleet-spend-and-network-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
-19. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
+   `run.requires`, `run.egress`, `run.memory`, `run.cpus`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`. And plan to pause once, since each egress proxy is recreated
+   ([what to do first](#next-release-fleet-spend-network-and-projects-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
+19. **Before the next release**, look for five names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
    - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
      ([the notes](#a-sandbox-that-waits-for-its-answer-1567));
-   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264)).
+   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264));
+   - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same;
+   - a tool of an extension of yours called `note_propose` or `view_propose`, in `run.excludeExtensionTools`: the worker and the receiver do not start on
+     that trigger ([the notes](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)).
 
 ## The order
 
@@ -239,10 +242,13 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
+| An older worker or console, a project with a `goal`, or with `into-now`, `out-of-now` or `drop` in its roadmap's `alone` | The file needs projects file version 5, so an older worker or console refuses it: a running worker keeps its last good copy, and one that restarts does not start. An older worker never makes such a move alone | Upgrade every worker and console before a person sets a goal or turns either switch on, then give every host that keeps a copy of the file the same one ([the next release](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)) |
 | An older worker, console, receiver or poller, a council that decides | `"mode": "decide"` needs projects file version 5, so an older worker or console refuses the file. A run a council let go on is queued at job data version 28, which an older worker holds. An older receiver or poller does not say that a bot sent an event | Upgrade every host before anyone presses **Let the council decide**. While an older worker is live nothing is settled, and every request is yours ([unreleased](#a-council-that-decides-1241)) |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
+| An older worker, receiver, poller or console, an answer with files, a review date or a folder, a trigger with `run.knowledge` or `run.proposeNotes`, or a resident with `proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns a switch on, and the job image, a resident's too, before `proposeNotes` ([the next release](#what-a-project-knows-1317)) |
+| An older worker, receiver, poller or console, a health source, `run.healthRepair` or `run.proposeViews` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A job of a trigger with `run.proposeViews` is queued at job data version 28, which an older worker holds (`newer-release`), and a newer worker refuses an older image before it spends | Upgrade every host, and the job image before `run.proposeViews`, before anyone writes one ([health targets](#health-targets-1316), [views](#a-projects-own-views-1328)) |
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
@@ -427,7 +433,7 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Next release: Fleet, Spend and Network in the one layout, hosts per automation, and a run's questions in one set
+## Next release: Fleet, Spend, Network and Projects in the one layout, hosts per automation, and a run's questions in one set
 
 This part is one story: what to do and in which order, what each step gives, what changes by itself, and how to go back. Each new
 thing has a part of its own under it.
@@ -435,19 +441,19 @@ thing has a part of its own under it.
 ### What to do, in this order
 
 **First look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
-19 in [Before you start](#before-you-start), of which one stops the worker and the receiver from starting. And whether you keep hosts out of
+19 in [Before you start](#before-you-start), of which two stop the worker and the receiver from starting. And whether you keep hosts out of
 everyone's list by a rule of your own, since [the lists](egress.md#allow-and-block-a-host) can do that now. Then back up.
 
 | | Step | What it gives | Until it is done |
 |---|---|---|---|
 | 1 | **Pause everything**, and wait until no job runs | Nothing is cut off: step 5 cuts what running jobs have open | |
-| 2 | **The job image**, on every machine | Questions in one set, a sandbox that waits, pi asking for a host, what a run has spent so far | Runs ask one question at a time, and a job that names an MCP server with a sign-in is refused |
-| 3 | **Every worker**. A machine that was switched off: before its worker starts | Disks kept free, what runs delivered, jobs placed by venue and label, what the proxies refused | A machine of an earlier release does none of it, and while there is one a venue chooses no machine |
+| 2 | **The job image**, on every machine | Questions in one set, a sandbox that waits, pi asking for a host, what a run has spent so far, jobs that propose a note or a view of their project | Runs ask one question at a time, and a job that names an MCP server with a sign-in is refused |
+| 3 | **Every worker**. A machine that was switched off: before its worker starts | Disks kept free, what runs delivered, jobs placed by venue and label, what the proxies refused, health targets measured, answers held back when their file changed | A machine of an earlier release does none of it, and while there is one a venue chooses no machine |
 | 4 | **The receivers and pollers** | They read the new fields of the triggers file | They refuse a file that uses one, and keep the rules they had |
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
-| 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network and Outcomes | An earlier console shows the earlier pages, and a set of questions as one question in words |
+| 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress` | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, and an answer added or adopted in the new console | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -483,6 +489,10 @@ You set nothing for these, and each can be switched off or needs no switch:
 - **Runs ask everything at once** where they may ask at all.
 - **A trigger with `run.backend` goes to a machine that has that venue.**
 - **Spend opens on 7 days**, not 30.
+- **Projects and a project's Overview are live**, and what a project paid is one number on every page.
+- **Roadmap drive is stricter**: ordering Now no longer says who put an item there, an item is paid for once for one move into Now, and
+  work waiting on any machine counts ([below](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)). There is no switch.
+- **A standing answer with a character nobody sees is told to no one** until you write its words clean.
 
 ### How to go back to 5.8.1
 
@@ -491,7 +501,9 @@ Do the first two while this release still runs.
 1. **Finish what an earlier release cannot go on with**: an open fleet upgrade, rename or retirement; a council that decides (**Back to shadow**);
    proposed changes to a protected file; the open To dos a review left. Let jobs that carry labels end, or cancel them.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
-   `whilePaused`, the gate `protected-change` and a `maxTries` above 3; from `projects.json` each `egress` and each council that decides; from
+   `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, a
+   resident's `proposeNotes`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
+   from `projects.json` each `egress`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
    `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24 and a `projects.json` that still says 5 ([the
    versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
 3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
@@ -501,6 +513,37 @@ Do the first two while this release still runs.
 
 What was written meanwhile and an earlier release does not know, it leaves alone, and it goes by itself. The rows of [Next release](#next-release) say
 it for each. For a file you cannot bring back by hand, the backup from before the upgrade is the way.
+
+### pi 1.12.0, and the models its catalog drops
+
+Jobs, the worker and the console move from pi 1.11.0 to 1.12.0, with the job image of this release. Run
+`pi-dispatch triggers check` and `pi-dispatch doctor` before you resume: both name a model that is gone.
+
+- **The catalog drops 23 models.** Twelve are Amazon Bedrock names without a region. Put the region before the name, as in
+  `us.anthropic.claude-haiku-4-5-20251001-v1:0`, or `global.` or `eu.` where Bedrock has it:
+  - `anthropic.claude-fable-5-1`, `anthropic.claude-fable-5-2`, `anthropic.claude-haiku-4-5-20251001-v1:0`,
+    `anthropic.claude-opus-4-1-20250805-v1:0`, `anthropic.claude-opus-4-5-20251101-v1:0`, `anthropic.claude-sonnet-4-5-20250929-v1:0`;
+  - `amazon.nova-2-lite-v1:0`, `meta.llama4-maverick-17b-instruct-v1:0`, `meta.llama4-scout-17b-instruct-v1:0`,
+    `mistral.pixtral-large-2502-v1:0`, `writer.palmyra-x4-v1:0`, `writer.palmyra-x5-v1:0`.
+- **The other eleven:**
+  - `openrouter`: `inclusionai/ling-3.0-flash`, `nvidia/nemotron-3-nano-30b-a3b`, `scaledown/toolcall-fast:free` (`scaledown/toolcall-fast`
+    is new, and paid), `thinkingmachines/inkling-small`, and the decision model `togethercomputer/tev1-4b-experimental`;
+  - `huggingface`: `nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16`, `thinkingmachines/Inkling-Small`;
+  - `vercel-ai-gateway`: `moonshotai/kimi-k2.7-code`, `moonshotai/kimi-k2.7-code-highspeed`;
+  - `opencode` and `opencode-go`: `subq-savant-1.4-free` (`subq-savant-1.4` is new, and paid).
+- **What a reference to one does** is as [it was for 5.8.1](#581-pi-1110-the-models-its-catalog-drops-and-decision-and-image-models-in-the-overlay):
+  a job is refused as `model-unknown` before it spends, and a watch rule or a dispatcher that names the decision model makes
+  the whole triggers file refuse to load. No trigger, list, role or limit is changed for you.
+- **61 models have another price**, and a cap or a floor counts with the new one. The `google` provider's `gemini-3.5-flash` went
+  from $9 to $7.50 a million output tokens; the same model on OpenRouter and Vercel stays at $9. On `cloudflare-ai-gateway`,
+  `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.5` and `gpt-5.5-pro` now charge for writing the cache, the two `pro` models for reading it as well,
+  and all four charge more for a call over 272,000 input tokens. The most such a call can cost is higher.
+- **17 models have another output limit**, and what a call can cost at most, which a cap checks before the call, goes with it. The
+  `google` provider's `gemini-4-carbon` and `gemini-4-argon` went from 32,768 to 65,536 tokens, so that most about doubles. The other 15 are
+  on OpenRouter and Vercel. A job with a tight cap can be refused a call that it was allowed before: raise the cap, or set the model's
+  `maxTokens` in the overlay `models.json`.
+- **Stored state** is unchanged, checked: triggers, job data, run records, the overlay `models.json`, sign-ins, Valkey keys and backup paths. A
+  Google AI Ultra sign-in stays as it is.
 
 ### A set of questions
 
@@ -565,6 +608,83 @@ This is on after the upgrade ([how](sizing.md#a-machine-keeps-its-own-disk-free)
 - **Only the worker needs this release** to clean up. The console needs it to say which machine holds its jobs, and to cancel a job that waits for its machine.
 
 What it stores is [below](#next-release).
+
+### Projects: a goal, health targets, what a project knows, its views, and their pages (#1363, #1316, #1317, #1328)
+
+The Projects list and every page of a project are drawn anew, and four things are new: a goal with a day, health targets, answers
+that jobs are given, and views of a project's own.
+
+- **Release the job image, every worker, every receiver and every console together**, as [the order](#the-order) has it.
+- **Then write the first of the new fields, not before.** A goal, a switch that lets a flow fill Now, or a project's own hosts makes
+  `projects.json` a version 5 file; a health source, an answer added in the new console, or one of the new switches of an automation
+  makes `triggers.json` a version 24 file. An earlier release refuses such a file. For `triggers.json` its receiver keeps the rules it
+  had and its worker holds the jobs it takes. For `projects.json` a worker that runs keeps the last good projects, and one that
+  restarts does not start. Its console does not read either file.
+- **Nothing runs, is asked or is paid for until a person sets one of them.** Every switch is off.
+- **To go back**, take those fields out first ([rolling back](#rolling-back)). The pages need nothing undone.
+
+What it stores is under [a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363),
+[health targets](#health-targets-1316), [what a project knows](#what-a-project-knows-1317) and
+[a project's own views](#a-projects-own-views-1328).
+
+**The pages.** Every address, and every link to a panel of an old page, still opens, and lands on what took its part. The pages are
+the console's alone: they change nothing in what is stored, and rolling the console back brings the old ones back.
+
+- **Projects** draws a card a project with its goal, its open tasks, what it delivered, its week's money and its health, what needs a
+  person across projects, and **New project** ([the Projects list](console.md#the-projects-list)). Both it and a project's Overview are live now.
+- **What a project paid is one number** on the list, its Overview and its Settings, over every machine and by Spend's own rule: a plan's
+  use at list price stands beside it, and so does what is held for running jobs. Neither is in the amount.
+- **An item a council looks at first says *with its council*** and counts as nobody's to decide yet, on every page.
+- **A project's Settings** has its health targets as forms, the name people read, what its network lists allow and block with what its
+  jobs were refused, and the runs and triggers of the last 24 hours. What it spent and its newest runs are on its Overview.
+- **Knowledge** and **Views** are new pages of a project ([What a project knows](knowledge.md), [A project's views](project-views.md)). An
+  automation's Edit tab has the four settings that belong to them, under *What it knows and proposes*.
+- **A machine's page lists its health probes**, with a change on the console's own machine. A probe changed there is a line in that
+  machine's `.env`: restart its worker to use it.
+
+**A project can have a goal with a day, and a roadmap's flow can be allowed to fill Now** ([roadmaps](roadmaps.md#a-goal-and-its-day),
+#1363). The Roadmap tab and Projects, Timeline draw the goal, its slack and the path of items it still needs. Two new switches,
+[both off](roadmaps.md#what-the-flow-may-do-in-now), let an update move items into or out of Now, and drop items to Not planned,
+without asking.
+
+- **Nothing changes until a person sets a goal or turns a switch on.** Until then an update still asks for each such move.
+- **Drive still starts nothing the flow put in Now.** Once you let the flow fill Now, an item that stood in Now since before
+  pi-dispatch recorded who put it there waits too, until you pin it to Now, or take it out and move it in again.
+- **Ordering Now no longer says who put an item there.** Until now, moving an item up or down inside Now made it yours, and drive
+  could start it. Now only a move into Now from another lane, or a pin, does. This holds with both switches off too.
+- **Drive pays once for one move into Now.** Until now an item that left Now and came back by an Undo could be started again. Now
+  only someone's own move into Now lets it start once more ([real starts](roadmaps.md#real-starts)).
+- **Drive sees the work waiting on every machine.** Until now each worker looked at the shared queue and its own, so a job waiting
+  for another machine did not hold drive back. A read that is not whole (a queue does not answer, or one holds 1000 jobs or more
+  waiting, running or delayed) now starts nothing until the next update.
+- **A page a job wrote can no longer ask you to change a roadmap's settings**, its switches among them. Change them on the
+  Roadmap tab.
+- **If you copied the example flow**, copy its `SKILL.md` again: it reads the goal and the new switches.
+
+**Health targets** ([watch.md](watch.md#health-targets), #1316) measure a project from its triggers file: a red default branch, open
+items with a label, or a number from a script of yours. Nothing is measured until a source says `health`.
+
+- **Set `PI_HEALTH_PROBES`** on the machines that hold your scripts, and restart their workers. The other measures need nothing.
+
+**What a project knows** ([knowledge.md](knowledge.md), #1317): a standing answer can say which files it rests on. Once a day a worker looks whether they still are what
+they were, and holds the answer back when one changed. Jobs can be given such answers, and can propose new ones for a person to adopt.
+
+- **Your standing answers stay as they are**, with one exception. An answer whose title or text holds a character nobody sees (a zero width
+  space, tag characters, a direction mark) is not told to any draft, council or job any more. The file still loads. The worker logs
+  `standing_answer_hidden_character` with the answer's id, and the Answer rules page names it. Write its words clean in `triggers.json`.
+- **Every answer added or adopted in the new console** makes `triggers.json` a version 24 file, also one added after an answer you sent.
+- **Two switches, both off**: `run.knowledge` and `run.proposeNotes`. The second needs the job image of this release.
+- **A resident has a switch of its own, off too**: `proposeNotes` in its entry. Rebuild its image from this release's job image first: a start on an
+  older one is refused (`image-capability`). No starter turns it on. **If a resident of yours already writes `notes.json` in `/pages`**, that file is
+  no longer kept as a page: give it another name.
+- **If an extension of yours has a tool named `note_propose`**, a job with `run.proposeNotes` ends before its agent starts (`note-propose-shadowed`). A trigger that
+  names `note_propose` in `run.excludeExtensionTools` no longer loads, as with the job's other own tools: take the name out first.
+
+**A project's own views** ([project-views.md](project-views.md), #1328): agents, jobs and always-on automations can propose one, and a
+person adopts it. Nothing changes until somebody makes or proposes a view.
+
+- **`run.proposeViews` needs the job image of this release too.** An earlier image is refused as `job-image-view-propose-unsupported`, before
+  it spends.
 
 ### Hosts a job may reach, at three levels, and what was refused (#1416)
 
@@ -682,7 +802,7 @@ Nothing changes until you add one ([integrations](mcp.md#integrations), [alerts]
 
 ### A machine's scripts, from any console (#1362)
 
-Nothing changes until you set `PI_SCRIPT_ROOTS` in a machine's `.env`. With it, the machine's failure script and wait checks can be
+Nothing changes until you set `PI_SCRIPT_ROOTS` in a machine's `.env`. With it, the machine's failure script, wait checks and health probes can be
 chosen from any console, and it runs them only from those folders ([how](multi-host.md#a-machines-own-scripts-from-any-console)).
 
 - **Once it is set, a script outside the folders does not run**, also one you set years ago. Run `pi-dispatch doctor` on the machine
@@ -825,6 +945,14 @@ with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/c
 - **It can bring nine more changes**: start a run in a folder, run a job again, try failed jobs again or clear them, cancel a job
   that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
 - **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
+
+**A character that is none, U+FFFE among them, is refused as one nobody sees.** An automation's name, or a council's notes or what a member looks for, that holds one
+no longer loads, and its whole file with it: take it out before you upgrade.
+
+**Issues that watch rules keep** ([watch.md](watch.md#issue-escalation-and-quiet-closure), #1316): when the forge refused to create one,
+or its answer was lost, no issue was ever made for that finding. Now a later finding makes it, an hour or more after the attempt and
+only when a search of the forge found none. An issue that waits like this from before the upgrade can appear about an hour after its
+next finding.
 
 ### A lost connection no longer ends your running jobs (#1595), and three smaller fixes
 
@@ -1868,6 +1996,62 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### A goal with a day, and two more things a roadmap may do alone (#1363)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json` | Version 5, only for a file where a project has the new `goal` (`{ name, date }`) or whose `roadmap.alone` holds `into-now` with `out-of-now`, or `drop`. Every other file keeps the version it has. `alone` left out still means the first three. |
+| `roadmap:<p>` in Valkey | New field `noted`, true once the roadmap was written with who put each item in Now. A roadmap from before has none until its next write. |
+| `roadmap:<p>:placed` in Valkey | New fields `_id` (the roadmap it was written with) and `_b:<ref>` (who had put an item in Now before it left, for Undo, the newest 200), and the new word `unrecorded` for an item that stood in Now before this was kept. The key is the same. |
+| `roadmap:<p>:drive:claims` in Valkey | The key and its shape are the same. A claim now stays after its item leaves Now, and goes when someone moves the item into Now again, or once the item is on no lane any more and who had placed it is forgotten. An earlier worker still drops it as the item leaves. |
+| `roadmap:<p>:items` in Valkey | An item may say `linksUnread`, where the forge did not give its links whole. Its goal's slack is then not known. |
+| `/job/roadmap.json` | New field `goal`, the project's or null. A flow that does not read it works as before. |
+| Triggers file, job data, run records, settings | No version moves. |
+| Audit log | Setting, changing or clearing a goal is a `project-edit` row. |
+| Rolling back | Clear every goal and turn both switches off in the console first: it then writes the file at the lowest version it needs. By hand, take out `goal` and the three words, and set `version` back to 4 unless a project has `egress` or a council in `decide`. In Valkey nothing is to be undone: an earlier worker ignores the new fields and does not start an item marked `unrecorded` until a person moves it or pins it to Now. |
+
+#### Health targets (#1316)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW `watchSources.<name>.health` and, on a label trigger, `run.healthRepair`. Either makes the file version 24, which an earlier release refuses whole. A file with neither stays byte for byte what it was. |
+| Valkey | NEW keys `health:*` ([backup](backup.md)): each target's last answer, one mark an interval, and the repair record. They end by themselves after 35 days. |
+| `watch:issue:*` | An issue's row gains `health`, the target it is for, only for a health source's rule. While its create has no answer it has `askedAt` and `firstAskedAt`, the times of the last and the first attempt. An earlier release ignores all three. |
+| The host's registry row | `caps` gains the names of that worker's probes (`h:<name>`), never a path. An earlier release skips them. |
+| Environment | NEW `PI_HEALTH_PROBES`, on a worker's own machine. |
+| Audit log | One new kind of `write` row, `health-set`. |
+| Rolling back | Take the health sources, the rules on them and `run.healthRepair` out of the triggers file first. Issues they opened stay open. |
+
+#### What a project knows (#1317)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder`, and a trigger's `run` gains `knowledge` and `proposeNotes`. A resident's entry gains `proposeNotes`. Any of them makes the file version 24, which an earlier release refuses whole. A file with none stays byte for byte what it was. `adoptedAt` is still read. |
+| Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. NEW `resident:notes:*`, how many notes a resident proposed today and what became of its last file (40 days). An answer kept for a whole project (`work:sp:*`) gains `run`, the run that asked. One kept before has none and still counts. An earlier release ignores the field, and drops it from every answer of a list it writes. |
+| Job input | NEW `/job/knowledge.md` and one sentence that names it, only for a trigger with `run.knowledge`. |
+| Job environment | NEW `PI_PROPOSE_NOTES`, `1`, or `only` for a forge job, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Job tools | NEW `note_propose`, offered with that flag alone. |
+| Residents | NEW `PI_RESIDENT_PROPOSE_NOTES`, `1`, only for an entry with `proposeNotes`. `notes.json` is a reserved name in `/pages`, never kept as a page, and in `/inbox`, where its worker answers. |
+| Run records | `knowledge` and `notes`, counts and closed words, only on a run of such a trigger. An earlier release ignores both. |
+| Audit log | Three new kinds of `write` row, `knowledge-adopt`, `knowledge-dismiss` and `knowledge-reconfirm`. |
+| Job data | UNCHANGED, checked. |
+| Rolling back | Take the switches, a resident's `proposeNotes` among them, and the four fields out of `triggers.json` first, and its `version` with them if nothing else needs 24. Notes that wait are lost after 30 days. |
+
+#### A project's own views (#1328)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey | NEW keys `project-views:*`, `project-views-lock:*`, `project-views-reading:*`, `project-views-projects` and `resident:views:*` ([backup](backup.md)). `project-views:<project>` holds what people adopted and is kept nowhere else, so back it up. |
+| `<PI_LOGS_DIR>/project-views/` | NEW folder: a row before each change to a project's views, with ids, who and when, and none of a view's words. |
+| Triggers file | NEW `run.proposeViews`. It makes the file version 24, which an earlier release refuses whole. A file without it stays byte for byte what it was. |
+| Job data | A job of such a trigger is stamped version 28, so an earlier worker holds it. Every other job is what it was. |
+| Job environment | New `PI_PROPOSE_VIEWS`, `1`, only for such a job. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Run records | NEW `viewProposal`, only where a job proposed a view: closed words and ids. |
+| An always-on automation's `/pages/views.json` | Read as its views where its entry names a project. A page an automation kept under that name is no longer kept as one: rename it. |
+| Audit log | Seven new kinds of `write` row, `project-view-*`. |
+| Two releases side by side | A view or a proposal another release wrote and this one cannot read is said to be unreadable on its page, kept as it is and written back unchanged. |
+| Rolling back | Take `run.proposeViews` out of the triggers file first. The views stay in Valkey, unread by an earlier release, and are there again after the next upgrade. |
+
 #### The metrics file (#1312)
 
 | Stored state | What changes and how to move it |
@@ -2063,7 +2247,6 @@ upgrade **every worker**: a delivery that was already forgotten cannot be brough
 | Valkey keys | No new key. `chat:meta:<person>:<conv>` gains `spentMicros`, `planMicros` and `spentFloor`, what the conversation's answers cost. A message in `chat:msgs:*` gains the time it was kept (`metadata.at`) and, on an answer, one `data-console-spent` part; a card's note may hold `left`, for Not now. An earlier console passes over the amounts and the times, and draws a card put away with Not now as *Confirmed in your session.*, though nothing was changed: its note under it says it was left as it is. A conversation an earlier console kept opens as it did, with no amount. |
 | `chat:out:<turn>` | A `done` or `fail` record's `usage` gains `costMicros`, `planMicros` and `floor`, from this release's job image. |
 | Audit log | No new kind. The nine changes above are written as the console's own, with the person's name and the conversation in `asked`. |
-
 #### Projects, problems and one search in the console (#1449)
 
 Nothing stored moves: the console reads what it read, so the order of the upgrade does not change.
@@ -4930,11 +5113,17 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 23 (a trigger with `run.repositoryLock`) is refused before 5.8.0: drain its jobs, put back
      the file from before the field and check it on every host before the readers go back
      ([5.8.0](#one-lock-chosen-by-repository-1394));
-   - a triggers file of version 24 (4 or 5 rounds a task, a lock with `whilePaused`, or the gate `protected-change`) is refused before the next release: take
-     each of them out ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568), [locks](#a-sandbox-that-waits-for-its-answer-1567),
-     [the gate](#a-change-to-a-protected-file-approved-in-the-console-1571));
-   - projects.json of version 5 (a council that decides) is refused before the next release: press **Back to shadow** and set it back to version 4
-     ([the council's notes](#a-council-that-decides-1241));
+   - a triggers file of version 24 is refused before the next release: take each of these out. 4 or 5 rounds a task
+     ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)), a lock with `whilePaused` ([locks](#a-sandbox-that-waits-for-its-answer-1567)),
+     the gate `protected-change` ([the gate](#a-change-to-a-protected-file-approved-in-the-console-1571)), `run.requires`
+     ([labels](#machine-labels-and-a-job-placed-by-its-venue-1321)), `run.memory` and `run.cpus` ([its size](#a-triggers-own-job-size-1610)), `run.egress`
+     ([lists](#allow-and-block-lists-and-refused-hosts-1416)), a source with `health` and `run.healthRepair` ([health targets](#health-targets-1316)),
+     `run.knowledge`, `run.proposeNotes`, a resident's `proposeNotes` and an answer's `sources`, `adopted`, `reviewAfterDays` and `folder`
+     ([what a project knows](#what-a-project-knows-1317)), and `run.proposeViews` ([views](#a-projects-own-views-1328));
+   - projects.json of version 5 is refused before the next release: press **Back to shadow** where a council decides
+     ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
+     ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`
+     ([lists](#allow-and-block-lists-and-refused-hosts-1416)). Then set it back to version 4;
    - whoever takes such a field out by hand also lowers `version` to what the rest of the file needs. A plain file that still says 24, or 5, is refused all the
      same. The console lowers it itself;
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).

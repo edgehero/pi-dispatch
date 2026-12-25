@@ -147,10 +147,10 @@ test("what an item is doing and what depends on what: its parked, held and runni
     held: { rows: [{ jobId: "gh-5", target: "acme/web#4", after: NOW }, { jobId: "gh-6", target: "other/repo#4", after: NOW }] },
   }, ["github:acme/web"]);
   assert.deepEqual(Object.fromEntries([...statuses].map(([ref, s]) => [ref, s])), {
-    [R(1)]: { running: [{ jobId: "gh-1" }], parked: [], held: [] },
-    [R(2)]: { running: [], parked: [{ by: "question", jobId: "gh-3", since: null }], held: [] },
-    [R(3)]: { running: [], parked: [{ by: "approval", action: "deploy:prod", jobId: "gh-4", since: null }], held: [] },
-    [R(4)]: { running: [], parked: [], held: [{ until: NOW, jobId: "gh-5" }] },
+    [R(1)]: { running: [{ jobId: "gh-1" }], parked: [], council: [], held: [] },
+    [R(2)]: { running: [], parked: [{ by: "question", jobId: "gh-3", since: null }], council: [], held: [] },
+    [R(3)]: { running: [], parked: [{ by: "approval", action: "deploy:prod", jobId: "gh-4", since: null }], council: [], held: [] },
+    [R(4)]: { running: [], parked: [], council: [], held: [{ until: NOW, jobId: "gh-5" }] },
   });
   // Two at a time from today; #3 waits for #1, its dependency, and a cycle falls back to the lanes' order.
   const day = 86_400_000;
@@ -211,6 +211,6 @@ test("the fleet's timeline: a bar per project for an item two projects hold, an 
   assert.ok(rows[0] > bands[0][1] && rows[0] < bands[1][1] && rows[1] > bands[1][1], "each in its own project's band");
   assert.match(html, /c: the roadmap could not be read/);
   assert.match(html, /2 more projects with a roadmap are not drawn/);
-  assert.match(html, /aria-label="[^"]*"[^>]*>[\s\S]{0,400}All projects[\s\S]{0,300}Timeline/, "the Projects section's tabs");
+  assert.match(html, /aria-label="[^"]*"[^>]*>[\s\S]{0,400}Cards[\s\S]{0,300}Timeline/, "the Projects section's tabs");
   assert.match(await page({ unreadable: "snapshot" }, null), /The roadmaps could not be read/);
 });

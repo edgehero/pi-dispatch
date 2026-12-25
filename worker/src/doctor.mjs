@@ -147,7 +147,8 @@ import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey } from "./host-reg
 import { CGROUP_PARENT, DOCTOR_HELPER_NAME_RE, DOCTOR_HELPER_PREFIX, HELPER_LABEL_KEY, RESERVE_STEP_TIMEOUT_MS, cgroupParentFor, guardHelperRun, helperName as cpuReserveHelperName, operatorQuotaCommand, readQuota, reservePlan, stepFailure, userQuotaCommand } from "./cpu-reserve.mjs";
 import { HOST_BUDGET_KEYS, budgetLessReservations, computeHostBudget, hostBudgetSettings, largestFit, neverFits, projectBudgetRow, publishedBudget, readUserServiceLimits, residentReservationsOf } from "./host-budget.mjs";
 import { makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
-import { watchSecretsMissing } from "./watch-contract.mjs";
+import { isHealthSource, watchDurationMs, watchSecretsMissing } from "./watch-contract.mjs";
+import { parseHealthProbes } from "./health-profiles.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, JOB_USER_FIX, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
 import { mergeSecretProfiles, parseSecretProfiles, servableSecretProfiles } from "./secret-profiles.mjs";
 // The OAuth-suffix rule and the variable it selects live in their own import-free module so the worker
@@ -920,7 +921,7 @@ export const GITHUB_SERVICE_KEYS = Object.freeze(["GITHUB_AUTH_SOURCE", "GITHUB_
  *  `.env`. TEMP is TMPDIR's twin in the worker's temp root; PI_CODING_AGENT_DIR is where the worker reads auth.json.
  *  Issue #761: PI_CONSOLE_AUDIT_RETENTION_DAYS is here and not in `CONSOLE_ENV_KEYS` although it is named for the
  *  console: the worker reads it (it runs the audit reaper), and a console key set alone makes doctor judge a console. */
-export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 /** Issue #471: the receiver's keys doctor judges its boot by (the receiver's unit reads the same `.env`). */
 export const RECEIVER_SERVICE_KEYS = Object.freeze(["WEBHOOK_SECRET", "GITHUB_INGEST", "POLL_REPOS", "RECEIVER_PORT", "RECEIVER_IDENTITY_RETRY_SECONDS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_WEBHOOK_SECRET", "AZURE_ORG_URL", "AZURE_TOKEN", "AZURE_WEBHOOK_MODE", "AZURE_WEBHOOK_SECRET", "AZURE_WEBHOOK_HEADER"]);
 /**
@@ -1194,6 +1195,7 @@ export const EMPTY_READ_AS_UNSET = Object.freeze({
 	PI_WAIT_PROFILES: "blank",
 	PI_SCRIPT_ROOTS: "blank",
 	PI_ON_FAILURE: "empty",
+	PI_HEALTH_PROBES: "blank",
 	PI_WAIT_AFTER_MAX_MS: "empty",
 	PI_DEFERRED_START_MAX_MS: "empty",
 	PI_SANDBOX_RETENTION_HOURS: "empty",
@@ -2243,8 +2245,9 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
-	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const projectFacts = readProjectFacts(bootEnv, fileExists);
+	const modelRoleProjects = projectFacts.projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
 	section("triggers");
@@ -2258,8 +2261,10 @@ export async function collectChecks(shellVars, seams) {
 	// Issue #970: each source's secret as the service reads it, this shell's else the deployment `.env`'s (`extra`, which
 	// says a disagreement without either value). A name outside doctor's own keys was read from this shell alone before,
 	// so a secret only the `.env` set was called missing. The lines judge its presence only.
-	const watchSecretFile = service.extra(Object.values(triggerWatchSources ?? {}).map((source) => source.secretEnv)).fromFile;
+	const watchSecretFile = service.extra(Object.values(triggerWatchSources ?? {}).map((source) => source.secretEnv).filter((name) => name !== undefined)).fromFile;
 	checks.push(...watchDoctorChecks({ sources: triggerWatchSources, rules: triggerWatchRules, env: { ...env, ...watchSecretFile } }));
+	// Issue #1316: each health source with its targets, and each probe a target names with whether its script is there.
+	checks.push(...healthDoctorChecks({ sources: triggerWatchSources, rules: triggerHealthRules, projects: projectFacts.parseError === null ? projectFacts.projects : null, probes: env.PI_HEALTH_PROBES }));
 	// Issue #1097: each dispatcher, what it reads and what it may spend (the loader has already judged the block).
 	checks.push(...dispatcherDoctorChecks({ dispatchers: triggerDispatchers }));
 	// FIRST, and fail rather than warn: every check below this line reads counts that a parse failure
@@ -6293,12 +6298,15 @@ function parseWaitProfilesSafe(raw) {
 function scriptsAsTheWorker(env, waitProfiles) {
 	const roots = delimitedList(env.PI_SCRIPT_ROOTS);
 	const onFailure = nonEmpty(env.PI_ON_FAILURE);
+	// One that does not parse is `health.probes`' own line.
+	let healthProbes = {};
+	try { healthProbes = parseHealthProbes(env.PI_HEALTH_PROBES); } catch { /* said there */ }
 	// Read at each script, never kept: a triggers file that does not load is its own line, and leaves no script judged as safe.
 	const jobPaths = () => scriptJobPaths(
 		envelopeJobPaths({ triggersFile: nonEmpty(env.PI_TRIGGERS_FILE), dispatchRunRoots: delimitedList(env.PI_DISPATCH_RUN_ROOTS), globalPiDir: nonEmpty(env.PI_GLOBAL_PI_DIR) }),
 		{ jobsDir: jobsDirPath(env), sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env), residentsDir: residentsDirPath(env), artifactsDir: artifactsDirPath(env), logsDir: logsDirPath(env), sessionsDir: nonEmpty(env.PI_SESSIONS_DIR) },
 	);
-	return scriptDoctorChecks({ roots, onFailure: typeof onFailure === "string" ? onFailure : null, waitProfiles, jobPaths }).map(({ about, ...check }) => (about === "folders" ? { id: "scripts.folders", ...check } : check));
+	return scriptDoctorChecks({ roots, onFailure: typeof onFailure === "string" ? onFailure : null, waitProfiles, healthProbes, jobPaths }).map(({ about, ...check }) => (about === "folders" ? { id: "scripts.folders", ...check } : check));
 }
 
 /** Is this path something the worker could actually execute? The resolver's probe, reused verbatim. */
@@ -8127,7 +8135,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8183,6 +8191,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			jobDataVersionNeed: triggers.reduce((need, t) => Math.max(need, triggerJobDataVersion({ ...t?.run, ...(t?.run?.kind === "local" && sourceForgeOf(t) ? { localEvent: {} } : {}) }, versionTables.jobData)), 1),
 			watchSources,
 			watchRules: triggers.filter(t => t.on.type === "watch").length,
+			healthRules: triggers.filter((t) => t.on.type === "watch" && isHealthSource(watchSources?.[t.on.source])),
 			// Issue #1097: the dispatchers block, for one line per dispatcher.
 			dispatchers: dispatchers ?? {},
 			secretBundles,
@@ -13893,12 +13902,67 @@ export function watchDoctorChecks({ sources = {}, rules = 0, env = {} } = {}) {
 	const missing = new Set(watchSecretsMissing(sources, env).map((m) => m.source));
 	for (const [source, declaration] of entries) {
 		const identity = createHash("sha256").update(source).digest("hex").slice(0, 16);
+		// Issue #1316: a health source is measured here and signed by nobody; its own lines are `healthDoctorChecks`'.
+		if (isHealthSource(declaration)) continue;
 		const present = !missing.has(source);
 		checks.push({ id: `watch.secret-${identity}`, ok: present, ...(!present ? { warn: true } : {}), label: present ? `watch source ${source}: signing secret is available` : `watch source ${source}: signing secret ${declaration.secretEnv} is unset or blank, so the receiver (\`pi-dispatch-receiver serve\`) refuses to start on this triggers file (exit 2), and one already running keeps the last copy that loaded; the poller and the watch collector do not read it`, ...(!present ? { fix: `Set ${declaration.secretEnv} to a non-blank value wherever \`pi-dispatch-receiver serve\` runs, or remove the source from the triggers file.` } : {}) });
 		if (declaration.pull?.secretEnv) {
 			const name = declaration.pull.secretEnv; const available = typeof env[name] === "string" && env[name].length > 0;
 			checks.push({ id: `watch.pull-${identity}`, ok: available, ...(!available ? { warn: true } : {}), label: available ? `watch source ${source}: pull credential is available` : `watch source ${source}: pull credential ${name} is missing`, ...(!available ? { fix: `Set ${name} on the watch collector host.` } : {}) });
 		}
+	}
+	return checks;
+}
+
+/**
+ * The health targets of the triggers file (issue #1316): a line a source with its targets, what would keep one from ever being
+ * measured or its issue from ever closing, and a line a probe with whether its script is there on this host. The probes are read
+ * as the worker reads them (`parseHealthProbes`) and each path asked as the runner asks it (`statPath`). A probe's path is on the
+ * line that passed alone, whose words stay on the host's own terminal: a line that failed is published with its words
+ * (`doctor-results.mjs`), where a viewer reads it.
+ */
+export function healthDoctorChecks({ sources = {}, rules = [], projects = null, probes: raw = undefined, stat = statPath } = {}) {
+	const checks = [];
+	let probes = Object.create(null);
+	try {
+		probes = parseHealthProbes(raw);
+	} catch (error) {
+		// Asked whatever the file says, as PI_WAIT_PROFILES' parse is: the worker does not start on it.
+		checks.push({ id: "health.probes", ok: false, label: "PI_HEALTH_PROBES does not parse", fix: `${error.message} -- the worker refuses to start until this is fixed` });
+	}
+	const parsed = checks.length === 0;
+	const digestOf = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+	const named = new Map();
+	for (const [source, declared] of Object.entries(sources ?? {}).filter(([, s]) => isHealthSource(s))) {
+		const { intervalMinutes, targets } = declared.health;
+		const id = `health.source-${digestOf(source)}`;
+		const list = targets.map((t) => `${t.id} (${t.measure}${t.repo ? ` of ${t.repo}` : ""}${t.label ? `, label ${t.label}` : ""}${t.probe ? ` ${t.probe}` : ""}, ${t.max !== undefined ? `at most ${t.max}` : `at least ${t.min}`})`).join("; ");
+		for (const t of targets) if (t.probe !== undefined) named.set(t.probe, [...(named.get(t.probe) ?? []), `${source}/${t.id}`]);
+		checks.push({ id, ok: true, label: `Health source ${source}: project ${declared.project}, measured every ${intervalMinutes} minutes: ${list}` });
+		const project = Array.isArray(projects) ? projects.find((p) => p.id === declared.project) : undefined;
+		if (Array.isArray(projects) && project === undefined) checks.push({ id: `health.project-${digestOf(source)}`, ok: false, warn: true, label: `Health source ${source}: projects.json has no project ${declared.project}, so its repositories are not measured and their targets stay unknown (not-in-project)`, fix: `Add the project ${declared.project} to projects.json with the repositories the targets name, or change the source's project` });
+		const outside = project === undefined ? [] : targets.filter((t) => t.repo !== undefined && !project.members.includes(t.repo));
+		if (outside.length > 0) checks.push({ id: `health.members-${digestOf(source)}`, ok: false, warn: true, label: `Health source ${source}: ${outside.map((t) => `${t.id} names ${t.repo}`).join(", ")}, which project ${declared.project} does not hold, so ${outside.length === 1 ? "it stays" : "they stay"} unknown (not-in-project)`, fix: `Add the repository to the project's members in projects.json, or name one it holds` });
+		const own = rules.filter((r) => r.on.source === source);
+		if (own.length === 0) checks.push({ id: `health.rule-${digestOf(source)}`, ok: false, warn: true, label: `Health source ${source}: no watch rule that is on reads it, so its targets are measured and shown and nothing is opened when one is off`, fix: `Add a watch rule on source ${source} with fingerprint ["target"], or leave it as it is if the page is all you want` });
+		for (const rule of own) {
+			const close = rule.run.issue?.closeAfter;
+			if (close !== undefined && watchDurationMs(close) < intervalMinutes * 60000) checks.push({ id: `health.close-${digestOf(`${source} ${rule.on.id}`)}`, ok: false, warn: true, label: `Health source ${source}: rule ${rule.on.id} closes an issue after ${close} of met measurements, which is shorter than the ${intervalMinutes} minutes between two, so two that met it in a row close it`, fix: `Set closeAfter to a few intervals, such as ${Math.ceil((intervalMinutes * 4) / 60)}h, so one good look does not close an issue` });
+		}
+	}
+	if (!parsed) return checks;
+	for (const [name, users] of [...named].sort(([a], [b]) => (a < b ? -1 : 1))) {
+		const id = `health.probe-${digestOf(name)}`;
+		if (!Object.hasOwn(probes, name)) {
+			checks.push({ id, ok: false, warn: true, label: `Health probe ${name}, named by ${users.join(", ")}, is not declared on this host`, fix: `Declare it in PI_HEALTH_PROBES as ${name}:/absolute/path on a host that can run it; where no host has it the target stays unknown (probe-unknown)` });
+			continue;
+		}
+		const st = stat(probes[name]);
+		checks.push({ id, ok: st.ok, label: st.ok ? `Health probe ${name} -> ${probes[name]}, named by ${users.join(", ")}` : `Health probe ${name}, named by ${users.join(", ")}: the path PI_HEALTH_PROBES gives it cannot be run ${st.why}`, ...(!st.ok && { fix: "its targets stay unknown (probe-unknown) until the path is an executable file" }) });
+	}
+	for (const name of Object.keys(probes).filter((n) => !named.has(n)).sort()) {
+		const st = stat(probes[name]);
+		checks.push({ id: `health.probe-${digestOf(name)}`, ok: st.ok, ...(!st.ok && { warn: true }), label: st.ok ? `Health probe ${name} -> ${probes[name]} (declared, named by no target)` : `Health probe ${name}: the path PI_HEALTH_PROBES gives it cannot be run ${st.why}, and no target names it`, ...(!st.ok && { fix: "fix the path or drop the entry before a target names it" }) });
 	}
 	return checks;
 }

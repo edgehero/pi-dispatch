@@ -45,12 +45,104 @@ export const WATCH_BODY_MAX = Object.freeze({ finding: 65536, alertmanager: 1048
 export const watchFormatOf = (source) => source?.format ?? "finding";
 /** Whether a file's `watchSources` holds a source an older release refuses, which the file's version says (`triggers.mjs`). */
 export const namesVendorFormat = (sources) => sources !== null && typeof sources === "object" && !Array.isArray(sources) && Object.values(sources).some((source) => source !== null && typeof source === "object" && ["format", "severityLabel"].some((key) => Object.hasOwn(source, key)));
+
+/**
+ * Health targets (issue #1316, `INT-HEALTH-TARGETS`): a source this deployment measures itself, beside the sources that sign
+ * what they send. What each measure counts, its limit and how it is read are `health-reads.mjs` and `health-measurer.mjs`; here
+ * is only what a file may say.
+ */
+export const HEALTH_MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days", "probe"]);
+export const HEALTH_TARGETS_MAX = 16;
+export const HEALTH_INTERVAL_MIN = 15;
+export const HEALTH_INTERVAL_MAX = 1440;
+/** The severity of every finding a health source makes, which a rule's `match.severity` has to hold. */
+export const HEALTH_SEVERITY = "warning";
+/**
+ * The forges whose default branch and labels a target can read. Azure DevOps is refused by name: the state of a pipeline there is
+ * read on a pull request, never on a branch's commit, so a red default branch would read as one with no checks or, with one
+ * other status on it, as green; and its work items carry tags of the whole Azure project rather than a repository's labels.
+ */
+export const HEALTH_FORGES = Object.freeze(["github", "gitlab", "forgejo"]);
+/** Which of a target's own keys each measure takes, all of them required. */
+const HEALTH_KEYS = Object.freeze({ "ci-red-hours": ["repo"], "open-items": ["repo", "label"], "oldest-open-days": ["repo", "label"], probe: ["probe"] });
+/** A probe's name: what `PI_HEALTH_PROBES` declares and a target names. It starts with no dash or dot, so it is never a flag or a path. */
+export const HEALTH_PROBE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const REPO_PART_RE = /^[A-Za-z0-9_.-]+$/;
+
+/** A target's repository as the file writes it, forge first (`github:acme/web`): `{ kind, repo }`, or null for anything else. */
+export function healthRepo(value) {
+	const m = typeof value === "string" && value.length <= 256 ? /^([a-z]+):(.+)$/.exec(value) : null;
+	if (m === null) return null;
+	const parts = m[2].split("/");
+	if (parts.length < 2 || (m[1] !== "gitlab" && parts.length !== 2) || parts.some((part) => !REPO_PART_RE.test(part) || part === "." || part === "..")) return null;
+	return { kind: m[1], repo: m[2] };
+}
+
+function normalizeHealthTarget(target, source, seen) {
+	object(target, `source ${source} health target`);
+	if (typeof target.id !== "string" || !WATCH_ID_RE.test(target.id)) fail(`source ${source}: a health target needs an id of letters, digits, _ and -, at most 64, starting with a letter or digit`);
+	const at = `source ${source}, target ${target.id}`;
+	if (seen.has(target.id)) fail(`${at}: two targets have this id`);
+	seen.add(target.id);
+	if (typeof target.measure !== "string" || !HEALTH_MEASURES.includes(target.measure)) fail(`${at}: measure must be one of ${HEALTH_MEASURES.join(", ")}`);
+	const own = HEALTH_KEYS[target.measure];
+	for (const key of Object.keys(target)) if (!["id", "measure", "max", "min", ...own].includes(key)) fail(`${at}: ${target.measure} takes ${own.join(" and ")} beside its limit, and nothing else`);
+	const out = { id: target.id, measure: target.measure };
+	if (own.includes("repo")) {
+		const repo = healthRepo(target.repo);
+		if (repo === null) fail(`${at}: repo must be a repository with its forge, such as github:acme/web`);
+		if (repo.kind === "azure") fail(`${at}: ${target.measure} is not measured on Azure DevOps, which shows a pipeline's state on a pull request and not on a branch, and labels a project's work items and not a repository's; use a probe`);
+		if (!HEALTH_FORGES.includes(repo.kind)) fail(`${at}: repo must start with one of ${HEALTH_FORGES.join(", ")}`);
+		out.repo = `${repo.kind}:${repo.repo}`;
+		if (own.includes("label")) {
+			const label = target.label;
+			// A comma is how each forge's list takes a second label, and GitLab reads two words as "no label" and "any label".
+			if (typeof label !== "string" || label.trim() === "" || label !== label.trim() || Buffer.byteLength(label) > 100 || /[\u0000-\u001f\u007f,]/.test(label)) fail(`${at}: label must be one label of at most 100 bytes, with no comma`);
+			if (repo.kind === "gitlab" && ["none", "any"].includes(label.toLowerCase())) fail(`${at}: GitLab reads the label ${label} as a word of its own, so it cannot be counted`);
+			out.label = label;
+		}
+	}
+	if (own.includes("probe")) {
+		if (typeof target.probe !== "string" || !HEALTH_PROBE_RE.test(target.probe)) fail(`${at}: probe must be a name PI_HEALTH_PROBES declares (letters, digits, dot, dash and underscore)`);
+		out.probe = target.probe;
+	}
+	const bounds = ["max", "min"].filter((key) => Object.hasOwn(target, key));
+	if (bounds.length !== 1) fail(`${at}: give exactly one of max and min`);
+	if (typeof target[bounds[0]] !== "number" || !Number.isFinite(target[bounds[0]])) fail(`${at}: ${bounds[0]} must be a number`);
+	out[bounds[0]] = target[bounds[0]];
+	return out;
+}
+
+/**
+ * A health source: the project it speaks for and its targets. It has no secret and no route: nothing signs what this deployment
+ * measured itself, so a source that names both is refused, and so are a body limit and a pull.
+ */
+function normalizeHealthSource(name, source) {
+	for (const key of ["verify", "secretEnv", "maxBodyBytes", "pull"]) if (source[key] !== undefined) fail(`source ${name}: ${key} is for a source that sends findings; a health source is measured here and takes none`);
+	keys(source, ["project", "maxPerDay", "health"], `source ${name}`);
+	if (!isProjectId(source.project)) fail(`source ${name}: a health source needs the id of its project`);
+	object(source.health, `source ${name} health`);
+	keys(source.health, ["intervalMinutes", "targets"], `source ${name} health`);
+	const { intervalMinutes, targets } = source.health;
+	if (!Number.isSafeInteger(intervalMinutes) || intervalMinutes < HEALTH_INTERVAL_MIN || intervalMinutes > HEALTH_INTERVAL_MAX) fail(`source ${name}: health.intervalMinutes must be a whole number from ${HEALTH_INTERVAL_MIN} to ${HEALTH_INTERVAL_MAX}`);
+	if (!Array.isArray(targets) || targets.length < 1 || targets.length > HEALTH_TARGETS_MAX) fail(`source ${name}: health.targets must hold 1 to ${HEALTH_TARGETS_MAX} targets`);
+	const seen = new Set();
+	const normalized = targets.map((target) => normalizeHealthTarget(target, name, seen));
+	// Every target off at every measurement of a day has to fit, so the default follows the targets where 1000 would not do.
+	const aDay = normalized.length * Math.ceil(1440 / intervalMinutes);
+	return { project: source.project, maxPerDay: integer(source.maxPerDay ?? Math.max(WATCH_SOURCE_MAX_PER_DAY, aDay), 1, 100000, "source maxPerDay"), health: { intervalMinutes, targets: normalized } };
+}
+
+/** Whether a normalized source is one this deployment measures itself: it has no secret, no push and no pull. */
+export const isHealthSource = (source) => source?.health !== undefined && source.health !== null;
 export function normalizeWatchSources(value = {}) {
 	object(value, "watchSources");
 	if (Object.keys(value).length > 64) fail("too many sources");
 	const sources = {};
 	for (const [name, source] of Object.entries(value)) {
-		id(name, "source"); object(source, "source"); keys(source, ["verify", "secretEnv", "maxBodyBytes", "project", "maxPerDay", "pull", "format", "severityLabel"], "source");
+		id(name, "source"); object(source, "source");
+		if (source.health !== undefined) { sources[name] = normalizeHealthSource(name, source); continue; }
+		keys(source, ["verify", "secretEnv", "maxBodyBytes", "project", "maxPerDay", "pull", "format", "severityLabel"], "source");
 		const format = watchFormatOf(source);
 		if (typeof format !== "string" || !Object.hasOwn(WATCH_FORMATS, format)) fail(`source format must be ${Object.keys(WATCH_FORMATS).join(", ")}`);
 		if (source.verify !== WATCH_FORMATS[format]) fail(format === "finding" ? "source requires hmac-sha256" : `a source of format ${format} requires verify ${WATCH_FORMATS[format]}`);
@@ -72,15 +164,33 @@ export function normalizeWatchSources(value = {}) {
  * rules, while `poll` and `watch`, which read no push, take the file; the push handler answers such a source 503;
  * doctor warns with it, and `pi-dispatch triggers check` judges a candidate file with it. Doctor used to test presence
  * with `length > 0` while the loader trimmed, so a secret of spaces passed doctor and refused the receiver. Names only:
- * a value never leaves this function.
+ * a value never leaves this function. A health source has no secret to miss (issue #1316).
  */
 export function watchSecretsMissing(watchSources, env) {
 	const missing = [];
 	for (const [source, declared] of Object.entries(watchSources ?? {})) {
+		if (isHealthSource(declared)) continue;
 		const value = env[declared.secretEnv];
 		if (typeof value !== "string" || !value.trim()) missing.push({ source, secretEnv: declared.secretEnv });
 	}
 	return missing;
+}
+/**
+ * What a rule on a health source has to say for its caps, its cooldown and its issue to be about one target each (issue #1316):
+ * the target is the fingerprint, the match names targets the source has, the severity holds the one its findings carry, and as
+ * many findings as it asks for can come within its window. Each refused by name: such a rule would load and never do anything.
+ */
+function refuseHealthRule(on, match, labels, minCount, source) {
+	const at = `rule ${on.id}`;
+	const { intervalMinutes, targets } = source.health;
+	if (on.fingerprint.length !== 1 || on.fingerprint[0] !== "target") fail(`${at}: on a health source the fingerprint is ["target"], so each target has its own caps and its own issue`);
+	if (match.severity !== undefined && !match.severity.includes(HEALTH_SEVERITY)) fail(`${at}: a health source's findings have the severity ${HEALTH_SEVERITY}, which match.severity leaves out`);
+	for (const [key, values] of Object.entries(labels)) {
+		if (key !== "target") fail(`${at}: on a health source match.labels can name target alone`);
+		for (const value of values) if (!targets.some((target) => target.id === value)) fail(`${at}: match.labels names the target ${JSON.stringify(value)}, which its source does not have`);
+	}
+	const most = Math.floor(watchDurationMs(on.window) / (intervalMinutes * 60000)) + 1;
+	if (minCount > most) fail(`${at}: minCount ${minCount} is never reached: a target is measured every ${intervalMinutes} minutes, so at most ${most} findings come within ${on.window}`);
 }
 export function normalizeWatchOn(on, sources) {
 	object(on, "on"); keys(on, ["type", "id", "source", "match", "fingerprint", "minCount", "window", "cooldown", "maxPerDay", "maxFingerprints"], "on");
@@ -98,6 +208,7 @@ export function normalizeWatchOn(on, sources) {
 	if (Object.keys(labels).length > 16) fail("too many match labels");
 	for (const [key, values] of Object.entries(labels)) { field(key); if (!Array.isArray(values) || !values.length || values.length > 16 || values.some(x => typeof x !== "string" || Buffer.byteLength(x) > 256)) fail("invalid match label values"); }
 	if (watchDurationMs(on.window) > 86400000) fail("digest window exceeds one day"); if (watchDurationMs(on.window) + watchDurationMs(on.cooldown) > 7 * 86400000) fail("digest window plus cooldown exceeds seven-day finding retention");
+	if (sources && isHealthSource(sources[on.source])) refuseHealthRule(on, match, labels, integer(on.minCount ?? 1, 1, 1000000, "minCount"), sources[on.source]);
 	return { type: "watch", id: on.id, source: on.source, match: structuredClone(match), fingerprint: [...on.fingerprint], minCount: integer(on.minCount ?? 1, 1, 1000000, "minCount"), window: on.window, cooldown: on.cooldown, maxPerDay: integer(on.maxPerDay, 1, 10000, "maxPerDay"), maxFingerprints: integer(on.maxFingerprints ?? 256, 1, 4096, "maxFingerprints") };
 }
 export function parseWatchFinding(value) {

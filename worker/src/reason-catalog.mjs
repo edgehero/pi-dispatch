@@ -174,7 +174,7 @@ const ROWS = [
 	["roadmap-drive-off", "A run the roadmap's drive queued was not started: by the time it was picked up, drive's real starts for its project were off, every project's drive was stopped, or the roadmap was no longer in drive mode. Nothing was spent.", "Switch real starts on again on the project's Roadmap tab, or resume drive, if the run is still wanted; drive starts the item again at its next update."],
 	["watch-config-invalid", "The job image refused its watch isolation marker or incompatible integrations.", "Use a current watch-capable image and read-only reviewed configuration."],
 	["watch-issue-cap", "The source reached its durable watch issue identity limit before calling the forge.", "Inspect existing issue mappings and reduce fingerprint cardinality."],
-	["watch-issue-uncertain", "An earlier issue creation has an uncertain result; another issue was not created.", "Reconcile its stable marker on the forge before retrying or changing the mapping."],
+	["watch-issue-uncertain", "An earlier attempt to create this issue got no answer, and a search of the forge did not find it; no other was created.", "Nothing is needed: the next finding looks for it again, and creates it once an hour has passed since that attempt and the forge says it is not there. If it stays, check that the worker may create issues in that repository."],
 	["watch-issue-close-policy-changed", "The quiet-close policy changed before the issue could be closed.", "Inspect the current reviewed rule and issue status."],
 	["watch-issue-close-raced", "A new finding arrived during issue closure; the host reopened the issue.", "Inspect the ongoing incident and its latest count."],
 	["watch-issue-close-uncertain", "The forge outcome of quiet closure is uncertain.", "Inspect the issue on the forge and retry reconciliation."],
@@ -343,6 +343,8 @@ const ROWS = [
 	["job-image-forge-mcp-unsupported", imageRefusal("the forge's own MCP server", "it does not carry the server `run.mcp` names as `forge`"), REBUILD],
 	["job-image-await-input-unsupported", imageRefusal("support for stopping to wait for an answer", "its runner would ignore `run.awaitInput`"), REBUILD],
 	["job-image-progress-unsupported", imageRefusal("support for reporting progress", "its runner would ignore `run.progress`"), REBUILD],
+	["job-image-notes-unsupported", imageRefusal("support for proposing notes", "its runner would ignore `run.proposeNotes`"), REBUILD],
+	["job-image-view-propose-unsupported", imageRefusal("support for proposing a project's view", "its runner would ignore `run.proposeViews`"), REBUILD],
 	["job-image-recover-unsupported", imageRefusal("support for continuing a lost run", "its runner would ignore `run.recover`"), REBUILD],
 	["job-image-secret-files-unsupported", imageRefusal("secret files", "it cannot verify their owner, permissions and paths"), REBUILD],
 	["job-image-steer-unsupported", imageRefusal("support for receiving messages while it runs", "its runner would ignore `run.steer`"), REBUILD],
@@ -469,6 +471,7 @@ const ROWS = [
 	["await-input-shadowed", TERMINAL_COMMENTS["await-input-shadowed"], "Remove the extension that registers the wait tool, or the trigger's `run.awaitInput`."],
 	["await-input-without-session", TERMINAL_COMMENTS["await-input-without-session"], "Run a worker and a job image of the same release."],
 	["report-progress-shadowed", TERMINAL_COMMENTS["report-progress-shadowed"], "Remove the extension that registers the progress tool, or the trigger's `run.progress`."],
+	["note-propose-shadowed", TERMINAL_COMMENTS["note-propose-shadowed"], "Remove the extension that registers `note_propose`, or the trigger's `run.proposeNotes`."],
 	["exclude-tool-not-loaded", TERMINAL_COMMENTS["exclude-tool-not-loaded"], "Fix the name in `run.excludeExtensionTools`, stage the package that brings the tool on this host, or if the extension registers the tool after it loads, exclude that extension in `run.excludeExtensions`. If only a repository registers the tool, take the name off the key, since a job on every repository stops the same way."],
 	["steer-inbox-missing", TERMINAL_COMMENTS["steer-inbox-missing"], "Run a worker and a job image of the same release."],
 	["steer-no-exit-key", TERMINAL_COMMENTS["steer-no-exit-key"], "Run a worker and a job image of the same release."],
@@ -595,8 +598,22 @@ const ROADMAP_UPDATE_ROWS = [
 ];
 export const ROADMAP_UPDATE_REASON_TEXT = tableOf(ROADMAP_UPDATE_ROWS, () => ROADMAP_UPDATE_ANCHOR);
 
+const VIEW_PROPOSAL_ANCHOR = `${REASONS_DOC}#view-proposal-reasons`;
+
+/** The record's `viewProposal.reason` (run-history.mjs `VIEW_PROPOSAL_REASONS`, issue #1328): why the view a job proposed was not kept. */
+const VIEW_PROPOSAL_ROWS = [
+	["view-oversize", "The view the job proposed was larger than a view may be, so it was not kept.", "Check the skill: a view is a small file."],
+	["view-not-regular-file", "The view the job proposed was not a regular file (a link or a folder), so it was not kept.", "Check the skill: the view_propose tool writes the file."],
+	["view-unreadable", "The view the job proposed could not be read, so it was not kept.", "Check the worker log for the error."],
+	["view-invalid", "The view the job proposed broke a rule of a view, so it was not kept.", "The run page names the field."],
+	["view-full", "The project already had as many proposals waiting as it keeps, so this one was not kept.", "Adopt or dismiss some of them, then run the job again if its view should still be proposed."],
+	["view-busy", "Another change to this project's views held them at the same moment, so the proposal was not kept.", "Run the job again if its view should still be proposed."],
+	["view-store-unread", "The project's views could not be read, so nothing was written over them.", "Check the worker log and that Valkey answers."],
+];
+export const VIEW_PROPOSAL_REASON_TEXT = tableOf(VIEW_PROPOSAL_ROWS, () => VIEW_PROPOSAL_ANCHOR);
+
 /** The nested tables `explainReason` reads by `field`, keyed by the record's field path. */
-export const NESTED_REASONS = Object.freeze({ "session.reason": SESSION_REASON_TEXT, recoverSkipped: RECOVER_SKIPPED_TEXT, "plan.reason": PLAN_REASON_TEXT, "roadmapUpdate.reason": ROADMAP_UPDATE_REASON_TEXT });
+export const NESTED_REASONS = Object.freeze({ "session.reason": SESSION_REASON_TEXT, recoverSkipped: RECOVER_SKIPPED_TEXT, "plan.reason": PLAN_REASON_TEXT, "roadmapUpdate.reason": ROADMAP_UPDATE_REASON_TEXT, "viewProposal.reason": VIEW_PROPOSAL_REASON_TEXT });
 
 // ── Why a run went without a feature (moved from admin/src/read-model.mjs in issue #710, which re-exports them) ───────
 // Each is a CLAUSE the surfaces print after the token ("skipped (fork): ..."), not a sentence, so they keep their shape.

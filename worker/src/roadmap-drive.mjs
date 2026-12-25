@@ -22,6 +22,7 @@
  * started, would, same }`). References, ids, times and closed words only.
  */
 import * as nodeFs from "node:fs";
+import { lostJobsOf } from "./host-lost.mjs";
 import { parseTriggers } from "./triggers.mjs";
 
 /** `startedBy` of a job drive's real starts queued (roadmap-drive-start.mjs). */
@@ -97,6 +98,41 @@ export function jobIssueRefOf(data) {
 	return ["github", "gitlab", "forgejo"].includes(data.kind) && typeof data.repo === "string" ? `${data.kind}:${data.repo}#${n}` : null;
 }
 
+/** `jobIssueRefOf`, and the pull or merge request a job is for, as the roadmap spells one (issue #1363): `!` on GitLab and Azure DevOps. */
+export function jobItemRefOf(data) {
+	const n = data?.target?.number;
+	if (data?.target?.type !== "pull_request" || !Number.isSafeInteger(n) || n <= 0) return jobIssueRefOf(data);
+	if (data.kind === "azure") return typeof data.azure?.project === "string" && typeof data.azure.repository === "string" ? `azure:${data.azure.project}/${data.azure.repository}!${n}` : null;
+	return ["github", "gitlab", "forgejo"].includes(data.kind) && typeof data.repo === "string" ? `${data.kind}:${data.repo}${data.kind === "gitlab" ? "!" : "#"}${n}` : null;
+}
+
+/** The most jobs of a queue's one state, and open questions, one read of the work takes. */
+const WORK_JOBS_MAX = 1000;
+/**
+ * What is being worked, read now: the items with a queued or running job on any of `queues()` (BullMQ queues, a promise or not),
+ * those whose job waits there for its machine to come back (issue #1422, `lostJobsOf`), and those with a question open on them (`questions()`, the question store), as `refOf` names them. It answers whole or it
+ * THROWS: where a queue or the questions did not answer, where a read stopped at its bound, and at a question a newer release
+ * wrote (issue #1363). Short, it would call an item free that somebody works on, and drive would then pay for it twice and an
+ * update would take it away.
+ */
+export function makeWorkReader({ queues, questions, refOf = jobIssueRefOf }) {
+	return async function workRefs() {
+		const lists = await Promise.all((await queues()).flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, WORK_JOBS_MAX - 1), q.getJobs(["delayed"], 0, WORK_JOBS_MAX - 1), lostJobsOf(q)]));
+		const refs = new Set(lists.flat().map((job) => refOf(job?.data)).filter(Boolean));
+		const open = await questions().openIds(1000);
+		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
+		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questions().readMany(open.ids) : null;
+		if (parked?.error || parked?.refused) throw Object.assign(new Error("the open questions could not be read"), { code: parked.error ?? parked.refused });
+		const records = parked?.records instanceof Map ? [...parked.records.values()] : [];
+		if (lists.some((jobs) => jobs.length >= WORK_JOBS_MAX) || !Array.isArray(open?.ids) || open.total > open.ids.length || records.some((record) => record?.newer)) throw Object.assign(new Error("what is being worked could not be read whole"), { code: "not-whole" });
+		for (const record of records) {
+			const ref = record ? refOf(record) : null;
+			if (ref) refs.add(ref);
+		}
+		return refs;
+	};
+}
+
 /** Whether a plan's need names a task whose issue nobody knows (`planNeedsOf`): never known to be closed, so what needs it waits. */
 const unknownNeed = (ref) => ref.startsWith("unknown:");
 
@@ -145,7 +181,7 @@ export function openBlockers(ref, { facts, needs = new Map() }) {
  * What drive would start: `{ would, reason }`. `roadmap` the roadmap in force, `facts` the last read's (`member`,
  * `kind`, `closes` per item), `busy` the references with a queued or running job, `nowLimit` the project's,
  * `servedMembers` the members a drive trigger serves, `persons` the items of Now someone's say-so put or pinned there
- * (roadmap-store.mjs `personsNow`; null counts every item, as a roadmap kept before edits was), `needs` what `blockersOf`
+ * (roadmap-store.mjs `personsNow`; anything but that Set counts none, so a caller that does not say starts nothing), `needs` what `blockersOf`
  * reads (issue #1310): an item with an open blocker waits and is passed over, and where every one waits, `waits` names the first;
  * one whose blockers the read could not judge is drive's with `check`, which the starter reads one by one before its claim.
  * `skip` the items the starter just found blocked, passed over as waiting, or one of `DRIVE_MACHINE_WAITS`.
@@ -164,7 +200,7 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 	for (const ref of now) {
 		const fact = factOf.get(ref);
 		if (!fact || fact.kind !== "issue" || worked(ref) || !servedItem(fact, servedMembers)) continue;
-		if (persons instanceof Set && !persons.has(ref)) {
+		if (!(persons instanceof Set) || !persons.has(ref)) {
 			notAPersons = true;
 			continue;
 		}

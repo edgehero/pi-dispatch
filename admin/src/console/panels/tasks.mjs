@@ -36,7 +36,7 @@ import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.
 import { comesFirst } from "../pause-part.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
-import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
 import { SEARCH_MAX, projectsNamed, runsTake, taskMatcher } from "../search.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, timeHtml } from "./common.mjs";
@@ -64,11 +64,8 @@ export const TASK_WORDS = Object.freeze({
   partial: "Part of the work could not be read, so a lane may hold more. The next refresh tries again.",
   unread: "The tasks could not be read, so where each one stands is not known. The next refresh tries again.",
   titlesUnread: "The titles could not be read, so each task shows its reference. The next refresh tries again.",
-  // The same on a page drawn once, a project's Overview, where nothing refreshes by itself.
-  partialOnce: "Part of the work could not be read, so a lane may hold more. Reload to read it again.",
-  unreadOnce: "The tasks could not be read, so where each one stands is not known. Reload to read them again.",
-  titlesOnce: "The titles could not be read, so each task shows its reference. Reload to read them again.",
-  projectsOnce: "The projects file could not be read, or does not load, so which tasks are this project's is not known. Doctor says why.",
+  // Without the projects file no task is any project's.
+  projectsUnread: "The projects file could not be read, or does not load, so which tasks are this project's is not known. Doctor says why.",
   recordUnread: "This task's record could not be read, so its story and what it cost may be missing here. The next refresh tries again.",
   emptyTitle: "No task is in flight",
   emptyText: "Put a trigger's label on an issue, or comment its phrase, and the task shows here.",
@@ -92,7 +89,7 @@ export const TASK_WORDS = Object.freeze({
   gateNote: "its merge gate merges it when its wait ends",
   asksUnread: "What it asks could not be read. The next refresh tries again.",
   answering: "Its answer is being worked on. The task moves in a moment.",
-  withCouncil: "With the council",
+  withCouncil: COUNCIL_LANE_WORDS,
   settled: "Settled by the council",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",
@@ -778,6 +775,9 @@ function listSay(card, view, items) {
   return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? html`${NEED_GROUPS.do} · ${todoListText(item.request.question, view.now)}` : groupedWordOf(item, !operatorOf(view))}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
+/** A task's status slot as the list draws it, for a project's own view of the same cards (issue #1328). */
+export const taskMarkOf = (card, view, items) => listSay(card, view, items).mark;
+
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */
 function listHtml(board, view, items) {
   const s = view.data.snapshot;
@@ -834,7 +834,7 @@ export function tasksBoard(view) {
 // ---- a project's board in short ----------------------------------------------------------------------------------------------------
 
 /**
- * `p-project-board`, a project's Overview (issue #1309, the WorkProject card's `p-wp-board`): the five lanes and Done, each with how
+ * `p-wp-board`, a project's Overview (issue #1309, the WorkProject card): the five lanes and Done, each with how
  * many of the project's tasks stand in it and the first ones, from the same cards as the Tasks board. A task opens beside that
  * board, a lane's name opens the lane. An operator reads titles, anyone else the references. No lane is left out for being
  * empty: 0 there is what was read, and where the lanes were not read no number is drawn.
@@ -844,12 +844,12 @@ export function projectBoard(view) {
   const s = view?.data?.snapshot ?? null;
   const tasks = (over = {}) => hrefTo(view, "tasks", { project: id, ...over });
   const open = html`<a class="link" href="${tasks()}">Open the board</a>`;
-  const card = (body, sub = null) => ui.card({ title: TASK_WORDS.board, sub, end: open, body });
+  const card = (body, sub = null) => html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_WORDS.board}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}<span class="wf-card__end">${open}</span></div>${body}</div>`;
   if (s === null) return card(html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);
   // Without the projects file no task is any project's, which six zeros would not say.
-  if (s.projects?.invalid !== undefined || s.projects?.unreadable !== undefined) return card(html`<p class="wf-sys__l">${TASK_WORDS.projectsOnce}</p>`);
+  if (s.projects?.invalid !== undefined || s.projects?.unreadable !== undefined) return card(html`<p class="wf-sys__l">${TASK_WORDS.projectsUnread}</p>`);
   const board = shortBoardOf(s, id, view.now);
-  if (board === null) return card(html`<p class="wf-sys__l">${TASK_WORDS.unreadOnce}</p>`);
+  if (board === null) return card(html`<p class="wf-sys__l">${TASK_WORDS.unread}</p>`);
   const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true;
   const lanes = WORK_LANES.map((lane) => {
     const { total, cards, council = 0 } = board.lanes[lane];
@@ -857,7 +857,7 @@ export function projectBoard(view) {
     const href = lane === "done" ? `${tasks({ all: "done" })}#lane-done` : `${tasks()}#lane-${lane}`;
     return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total - council)}</span></b>${council === 0 ? null : html`<small>${withCouncilText(total - council, council)}</small>`}${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
   });
-  return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partialOnce}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesOnce}</p>` : null}<div class="minis">${lanes}</div>`, `${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight`);
+  return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partial}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesUnread}</p>` : null}<div class="minis">${lanes}</div>`, `${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight`);
 }
 
 // ---- above the board ----------------------------------------------------------------------------------------------------------------

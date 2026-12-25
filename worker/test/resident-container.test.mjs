@@ -346,6 +346,21 @@ test("an entry whose worker reads items for it runs with PI_RESIDENT_FORGE_READ=
 	assert.equal(residentEnv({ name: "triage", command: "/triage", heartbeat: false, segmentEndMs: SEGMENT_END, maxTurns: 30, forgeRead: true }).PI_RESIDENT_FORGE_READ, "1");
 });
 
+test("an entry with proposeNotes runs with PI_RESIDENT_PROPOSE_NOTES=1, never a job's flag, and one without has neither (#1317)", () => {
+	const dir = tempDir("resident-runner-notes-");
+	const base = { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false, pages: {}, project: "web" };
+	const flags = [{ ...base, proposeNotes: true }, base].map((entry) => {
+		let seen = null;
+		const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args, opts) => (seen = { args, env: opts?.env ?? {} }, fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv: { PATH: "/usr/bin" } });
+		runner.run({ entry: validateResidents({ triage: entry }, "t.json").triage, segment: 1, segmentEndMs: SEGMENT_END, maxTurns: 30, options: { user: null, relabel: false, cgroupParent: RESIDENT_CGROUP_PARENT } }).kill();
+		return seen.args.filter((arg, i) => seen.args[i - 1] === "-e" && arg.includes("PROPOSE_NOTES")).map((arg) => [arg.split("=")[0], seen.env[arg] ?? arg.split("=")[1]]);
+	});
+	assert.deepEqual(flags, [[["PI_RESIDENT_PROPOSE_NOTES", "1"]], []]);
+	const env = { name: "triage", command: "/triage", heartbeat: false, segmentEndMs: SEGMENT_END, maxTurns: 30 };
+	assert.throws(() => residentEnv({ ...env, proposeNotes: "yes" }), /proposeNotes/);
+	assert.throws(() => residentEnv({ ...env, command: "/fleet-chat", models: ["a/b"], fleetChat: true, proposeNotes: true }), /proposeNotes/);
+});
+
 test("every mount a resident's container gets but its models file is one the runner reads no configuration from: the worker's mounts and the runner's roots agree (#1162)", () => {
 	for (const [field, path] of Object.entries(RESIDENT_MOUNTS)) {
 		if (field === "models") continue;

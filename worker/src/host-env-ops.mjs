@@ -85,7 +85,7 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	const after = unset ? null : value;
 	// Judged here and again before each run; a folder list that leaves out a script in use would silence it, so that one is moved first.
 	if (after !== null && (roots.length > 0 || key === FOLDERS)) {
-		const inUse = () => ["PI_ON_FAILURE", "PI_WAIT_PROFILES"].flatMap((name) => {
+		const inUse = () => ["PI_ON_FAILURE", "PI_WAIT_PROFILES", "PI_HEALTH_PROBES"].flatMap((name) => {
 			const set = deploymentServiceEnv({ env: {}, dir, keys: [name], fs, uid, platform })?.env?.[name];
 			return typeof set === "string" && set !== "" ? envKeyOf(name).scripts(set) : [];
 		});

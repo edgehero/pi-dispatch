@@ -38,7 +38,7 @@ test("issue #1568: beside the plan, never in it, stands what the answer settles,
   const over = { target: { type: "issue", number: 1360 }, key: "limit", text: "Per key or per account?" };
   const of = async (more, answer) => { const got = await plan(JSON.stringify(record({ ...over, ...more })), answer); assert.equal(JSON.stringify(got.plan).includes("settles"), false); return got.settles; };
   const words = await of({ options: "free-text" }, { text: "Per key" });
-  assert.deepEqual(words, { kind: "github", repo: "acme/web", item: "github:acme/web#1360", entries: [{ id: `${QID.slice(0, 16)}-2`, flow: "review", key: "limit", question: "Per key or per account?", answer: "Per key", at: T0, by: "operator" }] });
+  assert.deepEqual(words, { kind: "github", repo: "acme/web", item: "github:acme/web#1360", run: "gh-ask", entries: [{ id: `${QID.slice(0, 16)}-2`, flow: "review", key: "limit", question: "Per key or per account?", answer: "Per key", at: T0, by: "operator" }] });
   const choices = { version: 2, options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "both", label: "Both" }] };
   assert.equal((await of(choices, { decision: "choice", choice: "per-key" })).entries[0].answer, "Per API key (per-key)");
   assert.equal((await of(choices, { text: "Neither of them" })).entries[0].answer, "Neither of them");

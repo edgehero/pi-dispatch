@@ -993,17 +993,19 @@ opens the page it pointed at.
 | `/settings` | Under the section links, where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its resident page, its state and today's spend against its day hold, since no resident list draws it. Then the triggers, the settings overlay, the pause windows, the scoped limits, the projects, the envelope and allocation, the MCP servers, the staged packages, the secret profiles (their names only, never where a secret comes from or its value; those `PI_SECRET_PROFILES` declares are listed beside the overlay's, and a name in both is marked ambiguous; a "Secret profiles in use" table gives each profile's source, where its resolver stands against `PI_SECRET_RESOLVER_ROOTS`, the triggers and projects that use it, the last resolve a run recorded and the live hosts that advertise it, still with no path: [`secrets.md`](secrets.md#from-the-panel)), and the secret bundles: each project bundle in `triggers.json` with its project, its profile and whether this deployment declares it, fork reviews, its endpoint names and hosts, the triggers that opt out and the variable names the newest run received, plus the bundle resolvers by name and format ([`secrets.md`](secrets.md#from-the-panel)). Never a bundle's reference or a value. |
 | `/settings/secrets` | Secret profiles and bundles by name, never a value ([Secrets](secrets.md)). |
 | `/settings/connections` | Forges, the receiver, model endpoints, provider keys, MCP servers and the egress rules. |
-| `/projects` | Every project: its members, what of it is parked and what waits in line, each linked to its Overview; across projects, what is parked, what waits and what is parked with no project ([Projects](projects.md)). |
-| `/projects/timeline` | Every project on one timeline, as the WorkTimeline card draws it (#1254, #1363): a band a project with its items of Now, Next and Later as bars (the flow's forecast, or an estimate in its roadmap's order) and what holds each, what each waits on as an arrow, across projects too (solid from the forge's blocked-by, dashed from a roadmap's flow, amber from an item that is stuck), each [central list](roadmaps.md#central-lists) a band of its own with its items drawn again as their projects' bars, and Done (14 days) at the foot with a check or a cross. Drawn by the server: at most 16 weeks, 12 items a band and 96 in all, the rest in the tables under it, folded, with the one that says which list item has no bar; the line under it says what the drawing leaves out whenever it does (a bar cut at the edge of the weeks drawn, an item outside them, the rows past its bounds), and a range with nothing in it is named. Over it the project filter (`?project=`), Only what is blocked or parked (`?only=stuck`) and the range (`?range=2w` for two weeks, else to the end). Under it the path to a goal, a tile until goals have dates and forecasts come from outcomes (#1363); Needs you: each item a person is waited on for and what it holds up down every arrow, across projects, the most first, with Decide for an operator on a console that takes changes; and Blocked: what the forge says is blocked by an open item, by what, and how long the person up its chain has waited. A viewer reads references, bars, arrows and "a person"; an operator also the titles pi-dispatch keeps of the items it worked on. |
+| `/projects` | Every project as a card, as the WorkProjects card draws it (#1363): its goal with the day and the slack, its open tasks by lane, what it merged in 30 days and what each cost, its health, its council, how its roadmap is kept, how much of it needs a person, and this week's money against its share; then what spans projects, and New project ([The Projects list](#the-projects-list)). |
+| `/projects/timeline` | Every project on one timeline, as the WorkTimeline card draws it (#1254, #1363): a band a project with its items of Now, Next and Later as bars (the flow's forecast, or an estimate in its roadmap's order) and what holds each, what each waits on as an arrow, across projects too (solid from the forge's blocked-by, dashed from a roadmap's flow, amber from an item that is stuck), each [central list](roadmaps.md#central-lists) a band of its own with its items drawn again as their projects' bars, and Done (14 days) at the foot with a check or a cross. Drawn by the server: at most 16 weeks, 12 items a band and 96 in all, the rest in the tables under it, folded, with the one that says which list item has no bar; the line under it says what the drawing leaves out whenever it does (a bar cut at the edge of the weeks drawn, an item outside them, the rows past its bounds), and a range with nothing in it is named. Over it the project filter (`?project=`), Only what is blocked or parked (`?only=stuck`) and the range (`?range=2w` for two weeks, else to the end, or to the goal where one is drawn). Each project's [goal](roadmaps.md#a-goal-and-its-day) is a diamond at its day, with the bars and links of its path outlined. Under it the path to a goal: each goal with a day, the earliest first, its slack or how late it is, the items it still needs, and what keeps the slack unknown; Needs you: each item a person is waited on for and what it holds up down every arrow, across projects, the most first, with Decide for an operator on a console that takes changes; and Blocked: what the forge says is blocked by an open item, by what, and how long the person up its chain has waited. A viewer reads references, bars, arrows and "a person"; an operator also the titles pi-dispatch keeps of the items it worked on. |
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists), as the WorkLists card draws them (#1363), under the head Projects: the list the address names (`?id=`, else the first) as its board, its name, its projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its project and its short reference, a mark where a run of it waits on a person, its other marks under it (blocked on the forge, pinned, its open pull request, a pull request, not open), and folded under the lanes Not on the list (an operator's) and About this list (its id, Now limit and goals, an operator's to read, and Delete the list); under the board every list in a table (its name and id, its projects, how full its Now is, and a note where a project left it or where its projects' jobs and always-on automations may not move its items) with Add a list; beside them What changed, from the list's own log, and Who may move its items, with Change. An operator adds, changes and deletes lists, and moves and pins their items behind each item's round Move button or by dragging, on a console that takes changes; a viewer sees the same lanes and marks and no control. |
-| `/projects/<id>` | One project's Overview: its board in short (the five lanes and Done, each with how many of its tasks stand in it and the first two, which open on [Tasks](#tasks); an operator reads titles, anyone else references; the page is drawn once, so the board says when; where the projects file does not load it says so, and no number), the questions and approvals of it that wait (decided in Needs you), its recent runs, its spend this week against its share, and its settings in short, with its tabs Overview, Roadmap, Runs, Skills and Settings. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline` and `lists`, Projects' Timeline and Lists): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
+| `/projects/<id>` | One project's Overview, as the WorkProject card draws it (#1363): its goal, its board in short or the view it opens with, what starts work here, what it delivered, its views, and beside them what waits for a person, its health, what it knows, its council, its recent runs, its spend and its settings in short ([A project's Overview](#a-projects-overview)). `?view=` and `?proposal=` here open its Views page. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline` and `lists`, Projects' Timeline and Lists): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
-| `/projects/<id>/roadmap` | One project's roadmap, as the WorkRoadmap card draws it (#1254, #1363): its goals (an operator's to read), how many items closed in the last 14 days against what is open, and a tile until forecasts from outcomes give the slack and the path (#1363), under every state the roadmap is in; Now (of its limit), Next and Later side by side with Not planned folded under them, each item with its lane badge (its task's lane as Home names it, else Blocked or Not started), its marks (from a plan, pinned, who put it there, blocked by, its open pull request), for an operator its title where pi-dispatch worked on it and the flow's reason, and pi-dispatch's facts (what holds it, what it cost so far, its forecast, what it waits on and holds up); items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first); a plan in short (#1310); what waits for you (an item a run or a resident parks, the flow's waits for you, a proposal, or requests to apply or keep as is, each with what the project's council made of it); what changed and why, a line a change with Undo on the newest; how the roadmap is kept, as controls (the mode, the limits, what the flow may change alone, the goals with Save and Draft with the Assistant, drive's shadow record and switches, what the Assistant may do and what never happens), where a narrowing applies at once and a widening asks for a Confirm; and the timeline of what waits on what, drawn by the server (Now, Next, Later and Done for 14 days, two weeks or the whole roadmap with `?range=2w`, at most 16 weeks with the rest in its table, its legend, and the same as a table; an operator drags a row within its lane). Update now (a paid run, a person's) stands at the head where a trigger keeps it. The project's default (`roadmap-view`) says whether the lanes or the timeline come first; `?view=` names one. Viewers see references, lanes, statuses and facts; titles, the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
+| `/projects/<id>/roadmap` | One project's roadmap, as the WorkRoadmap card draws it (#1254, #1363): its [goal](roadmaps.md#a-goal-and-its-day) with its day, its slack or how late it is and the path of items it still needs, the form that sets it, the goals the flow steers by (an operator's to read) and how many items closed in the last 14 days against what is open, under every state the roadmap is in; Now (of its limit), Next and Later side by side with Not planned folded under them, each item with its lane badge (its task's lane as Home names it, else Blocked or Not started), its marks (from a plan, pinned, who put it there, blocked by, its open pull request), for an operator its title where pi-dispatch worked on it and the flow's reason, and pi-dispatch's facts (what holds it, what it cost so far, its forecast, what it waits on and holds up); items an operator drags or moves from each item's Move menu, adds by reference or makes on the forge, at once with an Undo (#1294; a new item is previewed first); a plan in short (#1310); what waits for you (an item a run or a resident parks, the flow's waits for you, a proposal, or requests to apply or keep as is, each with what the project's council made of it); what changed and why, a line a change with Undo on the newest; how the roadmap is kept, as controls (the mode, the limits, what the flow may change alone, the goals with Save and Draft with the Assistant, drive's shadow record and switches, what the Assistant may do and what never happens), where a narrowing applies at once and a widening asks for a Confirm; and the timeline of what waits on what, drawn by the server (Now, Next, Later and Done for 14 days, two weeks or the whole roadmap with `?range=2w`, at most 16 weeks with the rest in its table, its legend, and the same as a table; an operator drags a row within its lane). Update now (a paid run, a person's) stands at the head where a trigger keeps it. The project's default (`roadmap-view`) says whether the lanes or the timeline come first; `?view=` names one. Viewers see references, lanes, statuses and facts; titles, the flow's reasons and the goals are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/roadmap/<item>` | One item of a project's roadmap, as the WorkRoadmapItem card draws it (#1363), its reference one segment of the address (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`): where it stands (its lane and place, its badge and marks, for an operator its title and the flow's reason, who put it in its lane and when, its pin, what holds it, when it starts, and a request on it that waits with what the project's council made of it), with Pin here or Unpin and its Move menu, each previewed and confirmed with its Undo; its parent, its parent's parts and its own, as its forge gives them; what it waits on and what waits on it, the forge's links across repositories and projects and the flow's order; what an item of the project may cost and take, measured from the items it closed as done in 90 days (#1318), and what was spent on this one so far; its history from the roadmap's log; and the open items no lane holds, with Add to a lane, Add by reference, Make a new item and what was asked of the host that keeps the roadmap. Each item on the Roadmap tab's lanes and in its timeline's table links here. Viewers see references, lanes, statuses and facts; titles and the flow's reasons are an operator's. See [roadmaps.md](roadmaps.md#one-items-page). |
 | `/projects/<id>/roadmap/update` | The newest update of one project's roadmap, as the WorkRoadmapRun card draws it (#1363), which the Roadmap tab's Last update opens: each change with the flow's reason (an operator's) and its result (applied, waits for you, refused past the moves an update may make or because the item is pinned), and an advise update's Apply the proposal and Keep as is; what the flow read (the roadmap it named, the open items and their lanes from the forge's read, the forge's links, what it may change alone and what happened since the update before it, and, folded, the keys of `/job/roadmap.json`); the checks worker code made in the judge's order, a refused update failing the check its reason names, with what a plan may hold and what an update can record folded under them; and every state a roadmap can be in, a state it is in now marked with its act (Add a goal, Review and apply, Update now, Open the update). Update now, a paid run with its preview, stands at the head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job, so the page draws the newest update from the roadmap's store and its run record; an older one is its run's page. See [roadmaps.md](roadmaps.md#an-updates-own-page). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
+| `/projects/<id>/knowledge` | What pi knows in one project, as the WorkKnowledge card draws it (#1317): what to look at again, with Agree again and Edit; the notes runs proposed, with Adopt, Edit then adopt and Dismiss; the standing answers, each with where it came from, its files as they are now and when it is asked about again; the answers a person kept for the whole project, with Adopt it; and the form that adds one. `?open=` is one form open ([A project's Knowledge](#a-projects-knowledge)). |
+| `/projects/<id>/views` | One project's views, as the WorkViews card draws it (#1328), one drawn a page: the view the project opens with, the one `?view=` names or the proposal `?proposal=` names, its shape with Change, Open the project with it and Delete, the form New view and Change share (`?form=<source>.<shape>`), the proposals that wait, every view of the project and what its repository gives it ([A project's Views](#a-projects-views)). |
 | `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
-| `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
+| `/projects/<id>/settings` | One project's Settings: its council, health targets, job size, what its runs load, its members, network, limits, secrets and share of a budget split ([One project](#one-project)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | [Models](#models): every pool, what each model delivered on the same work and pi's advice, who does what, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. Not live; Reload reads again. |
@@ -1353,7 +1355,10 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   scheduled run), which pi is working on lists. Under it one line of health: the machines' problems Needs you counts
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
-  spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
+  spend against its cap, with a link to System. Lanes that could not be read say so, never 0. Under it stands each project with a
+  [health target](watch.md#health-targets) that is off and for how long, three at most (issue #1316). A target that is not known gets a line
+  only after a day; health that could not be read is said. No line means that no target is known to be off, not that all are met.
+  While there is such a line, the line of health above it is not green and does not say "No problems."
 - **What ran, and what is next** (issue #1476): the run timeline as a summary, one row per project, the last 3 hours left
   of now and the next 90 minutes right of it. Each run is a thin bar: done grey, running blue, waiting for you purple with
   a dotted tail to now, failed red, refused a dot, and what is in line a short dashed mark right of now. **1h**, **3h** and
@@ -2709,7 +2714,7 @@ The same thing by hand, for a folder you want to control yourself:
 ```bash
 umask 022    # Debian and Ubuntu give 002, and setup refuses files your group could change
 npm init -y
-npm install --save-exact @edgehero/pi-dispatch@5.8.1 @edgehero/pi-dispatch-admin@5.8.1 @earendil-works/pi-coding-agent@1.11.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+npm install --save-exact @edgehero/pi-dispatch@5.8.1 @edgehero/pi-dispatch-admin@5.8.1 @earendil-works/pi-coding-agent@1.12.0 --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
@@ -2960,6 +2965,11 @@ value back. Where they are:
   per run; and on this console's own host whether a kept HTML page opens as a page, and whether its own scripts run
   (a danger confirm).
 - **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
+- **A machine's page, Health probes** (issue #1316): the names a [health target](watch.md#a-probe) can use there. On the console's own machine, and
+  for an operator only, also which script answers to each, with Change, Remove and Add a probe. Each writes `PI_HEALTH_PROBES`, and the
+  preview names the probe it adds, changes or removes. Where the probes changed since the page was drawn, in another tab say, the change
+  is refused and nothing is written: reload and make it again. Setting or unsetting the whole value under Connections is refused the same way. The machine's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
+  worker refuses are said at the preview. Another machine's probes are set on that machine.
 - **A machine's page, Settings** ([above](#a-machines-settings)): its description and labels, how many jobs run at once and the
   budgets, its venues and what it asks of them, what it keeps and for how long, the disk's marks, the egress policy and the
   overlay's extensions; where doctor says the concurrency is above the host's slot budget, Lower it.
@@ -3380,6 +3390,19 @@ line is one of these states:
 | `absent` | This run's runner did not say what it loaded. An older image never says, a runner that died did not get to, and a stop can read the same, and the record cannot tell them apart, so the line names no cause. | If every run on a host says this, check that its job image is this release's. |
 | `invalid` | What the runner said did not hold up, so the page keeps only what the worker knows. | Find `loaded_invalid` in the worker's log, which names the check by a fixed word. A re-stage during the run can cause it. Otherwise, read what the repository's extensions do. |
 | `cut` | What the run loaded had no room, on its exit line or in its record. | Nothing: the rest of the record stands. |
+
+Under the list an ended run says what it was told of its project and what it proposed (issues #1317, #1328), from its record's counts:
+
+- **Knowledge**: how many standing answers it was given, how many were left out until a person agrees to them again and how many did not fit,
+  or why it was given none.
+- **Proposed notes**: how many it proposed, how many were kept for a person, and why the first other one was not. Only for a run that
+  could propose one.
+- **Proposed view**: whether it was proposed for a person to adopt, was the same as one the project had, or was refused and why.
+
+These are what the record says of the run's end. What waits now is on the project's own pages.
+
+An operator has a link to what waits. No note's and no view's own words stand on a run's page. A run that still goes on says that this
+is written when it ends.
 
 A smaller line under any of these says what a record left out, and when that was to fit. A name can also be left out because the job's redactor would have changed it.
 
@@ -3827,6 +3850,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Home, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#home)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | Home, a project's Roadmap | Undo, Take the answer back | `decision-undo`: the decision is open again, or the answer before it stands again. Free, and it starts nothing. A run that works keeps what it was told. A person's action, which no tool reaches. |
 | A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
+| A project's views | Save view, Delete, Open the project with it, Adopt, Replace, Dismiss | `project-view-set` and its neighbours, for a [project's own views](project-views.md). Free, each after a Confirm whose preview draws the view, and Delete, Save and Adopt have an Undo, but not over a view this release cannot read. Such a view can only be deleted or replaced, and such a proposal only dismissed. A person's actions, but for two: an agent may propose a view (`project-view-propose`) and choose which of the ones that stand the project opens with (`project-view-default`). The pages that hold these buttons come next. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The Assistant | Review and confirm, on an answer card | The Assistant's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the Assistant ([Assistant](fleet-chat.md#answering-for-you)). A card sends one answer. |
@@ -3853,8 +3877,10 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A project's Roadmap | Add, Undo | The Add box under the lanes takes an item's reference (`#1589`, `repo#1589`, `owner/repo#1589`, `github:owner/repo#1589`) or its address on the forge, a lane and where in it, and Not on the roadmap has Add to Now, Next and Later for each open item no lane holds: each applies at once, as a move does, and its Undo takes the item off the lanes again. An item the last read does not hold is read by the host that keeps the roadmap, which then places it; its line under the board says it is being added, then where it went, with its Undo ([roadmaps](roadmaps.md#adding-and-making-items)). |
 | A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. On Azure DevOps it is not tested yet, and the preview says so. The Assistant proposes one as a card. |
 | A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
+| A project's Roadmap | Set the goal, Change the goal, Clear the goal, Undo | The project's [goal and its day](roadmaps.md#a-goal-and-its-day) in `projects.json` (`project-goal`, audited as `project-edit`): a name and a date, with a preview that says which projects share the goal and where their dates differ, and a Confirm. A person's action, which no tool reaches. |
+| A project's Settings | Preview the change, Remove this target | A [health target](watch.md#health-targets), its source and the rule that keeps its issue (`health-set`), as forms: the file's lines first, then your Confirm. A person's action, which no tool reaches. |
 | A project's Settings | Follow-ups, a switch | Turns them off or on for every repository of the project (`project-follow-ups`, audited as `project-edit`). A person's action, which no tool reaches. Taking a repository out of a project that turned them off, or deleting such a project, turns them on again there too: that preview names the automations and what each may cost, and only a person makes it. |
-| A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a timeline's row by its label within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the goals preview as every action does; a change of the settings that only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo, and one that widens it previews and waits for a Confirm. |
+| A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a timeline's row by its label within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the goals preview as every action does; a change of the settings that only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo, and one that widens it previews and waits for a Confirm. Letting the flow [move items into or out of Now, or drop them](roadmaps.md#what-the-flow-may-do-in-now), is such a widening, off until a person switches it on. |
 | Projects, Lists | Add, Change, Delete a list; Move, Pin, Unpin its items | A [central list](roadmaps.md#central-lists): `list-add`, `list-edit` and `list-delete` declare, change and delete one (an id, a name, 1 to 10 projects `projects.json` names, goals, a Now limit, and whether its projects' jobs and residents may move and pin its items), a person's alone, the delete destructive and its Undo declaring it again without its lanes; `list-move`, `list-pin` and `list-unpin` move its items (several, to a place, with an Undo that puts each back), pin and unpin them, judged against its projects' open items and its Now limit, an operator's agent's too. On the Lists tab a move is a project board's: drag an item, or use its Move menu behind the item's round button (the way on a phone) or Not on the list's Add to a lane, and it applies at once with an Undo on the line above the lanes; a move past the list's Now limit shows its preview first. Add, Change, Delete, Pin and Unpin preview and confirm. |
 | Configuration | Edit | Triggers, settings, pause windows, scoped limits, projects, the envelope, priorities, reverting the budget split, secret profile names, and bundle resolvers (a name, a path and a format). |
 
@@ -4482,12 +4508,12 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, New task, System, Timeline, runs, Sandboxes, run, Needs you, fleet, jobs, host, Retire, Add a machine, Upgrade, Always on, resident,
-resident's Messages, resident's History, skills and council pages update
+The setup, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, fleet, jobs, host, Retire, Add a machine, Upgrade, Always on, resident,
+resident's Messages, resident's History, skills, views and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
 its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs, Needs you and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
@@ -5263,17 +5289,23 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
-Four parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
+Five parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
-**When it asks** (its project's council, a switch) and **Image, skills folder, waiting, locks, labels** (`trigger-run-set`, a person's: the job
+**When it asks** (its project's council, a switch), **What it knows and proposes** (below) and **Image, skills folder, waiting, locks, labels** (`trigger-run-set`, a person's: the job
 image, the skills folder, how long [a sandbox waits](questions.md#a-sandbox-that-waits), the locks, the labels its machine must hold and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
 get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
 stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
 file, so it is refused unless it mends it, and its write puts the version the file needs; `pi-dispatch doctor` says why. A file that
 does not load here at all, a newer release's or one that cannot be read, draws the card every tab draws, in doctor's words, and no form.
+
+**What it knows and proposes** (issues #1316, #1317, #1328) holds four fields a person sets, each by its own preview (`trigger-run-set`):
+whether its jobs are [told what the project knows](knowledge.md#jobs-that-read-it) (`run.knowledge`), whether they
+[may propose notes](knowledge.md#notes-a-run-proposes) (`run.proposeNotes`) or [a view](project-views.md#what-may-propose-one)
+(`run.proposeViews`), which need a job image that has their tool, as the preview says, and whose [health targets](watch.md#see-what-it-would-repair) it repairs (`run.healthRepair`), chosen from the
+projects. Where an automation cannot have one, its place says why: a command has no agent, and only an issue's label can start a repair.
 
 **No limit** (issue #1456) is a word, never 0. On turns it lets a run go on until it is done, on a schedule too; on dollars it
 lifts this automation's own cap and nothing else, so the deployment's `PI_MAX_COST_USD` still applies where it is set. What still
@@ -5780,7 +5812,7 @@ No declaration date is recorded, so an unused profile says **no run in view**.
 Bundle resolvers include declarations in both the `.env` and settings overlay. Each bound bundle shows its
 project, resolver, format, fork-review rule, OpenShell endpoint hosts, opt-outs and the newest run's received
 variable names, with its run and time. A project absent from projects.json is flagged. A project's bundle is bound
-on its own page, under Secret bundle: the resolver, its reference (never shown back) and whether a fork's pull request
+on its Settings page, under Secrets: the resolver, its reference (never shown back) and whether a fork's pull request
 gets it, previewed as the triggers file's `secretBundles` with the reference not shown, a widening line, and Unbind.
 
 Operators can declare a profile or bundle resolver in one form; a bundle also chooses dotenv or json.
@@ -5905,7 +5937,7 @@ The roadmap pages of Projects (issue #1363) show what each project works on next
 light and dark. A project's three are under its Roadmap tab; Timeline and Lists are views of the section, beside All
 projects. Page by page:
 
-- **A project's Roadmap tab** (`/projects/<id>/roadmap`, the WorkRoadmap card): its goals under every state the roadmap is in,
+- **A project's Roadmap tab** (`/projects/<id>/roadmap`, the WorkRoadmap card): its goal with its day, slack and path under every state the roadmap is in,
   Now, Next and Later with each item's badge, marks and Move, a plan in short, what waits for you, what changed and why, how
   the roadmap is kept as controls, and its timeline, drawn by the server. `?view=timeline` opens it with the timeline first,
   `?range=2w` draws two weeks of the timeline and `?repo=` keeps one repository's items ([the Roadmap
@@ -5918,14 +5950,13 @@ projects. Page by page:
   with its reason and result, what the flow read, the checks worker code made and every state a roadmap can be in ([An
   update's own page](roadmaps.md#an-updates-own-page)).
 - **Timeline** (`/projects/timeline`, WorkTimeline): every project on one timeline, drawn by the server, each central list's
-  band under them and Done (14 days) at the foot; the path to a goal, a tile until goals have dates and forecasts come from
-  outcomes (#1363); what needs you, with what each item holds up and Decide; and what is blocked, and for how long.
+  band under them and Done (14 days) at the foot; each goal at its day, and the path to it with its slack; what needs you, with what each item holds up and Decide, and under it the items that are with their council; and what is blocked, and for how long.
   `?project=`, `?only=stuck` and `?range=2w` narrow it ([The Timeline](roadmaps.md#the-timeline)).
 - **Lists** (`/projects/lists`, `?id=` naming the list, WorkLists): the chosen central list's board, every list in a table
   with Add a list, what changed and who may move its items ([Central lists](roadmaps.md#central-lists)).
 
-An operator reads the goals, the flow's reasons and the titles pi-dispatch keeps of the items it worked on; a viewer reads
-references, lanes, statuses, marks and pi-dispatch's facts, with no form; an agent's token reads a list by its id and
+An operator reads the goals, a goal's name, the flow's reasons and the titles pi-dispatch keeps of the items it worked on; a viewer reads
+references, lanes, statuses, marks and pi-dispatch's facts (a goal's day, slack and path, never its name), with no form; an agent's token reads a list by its id and
 references alone; a read-only console draws no button. Every move, pin, add, make, apply, keep as is, change of the
 settings and change of a list is the action it was, with its preview, Confirm or Undo and its audit row.
 
@@ -5936,16 +5967,126 @@ fragment in place: `#p-roadmap-waiting` is `#p-wrm-waiting`, `#p-list-lanes` the
 chart, and so on for the fifteen panels the three old pages had. The old layout's cards these pages replaced are gone
 from the design; `design/legacy/README.md` names where each went.
 
+## The Projects list
+
+`/projects` answers what each project works toward and how it is going, on one card a project, in the projects file's order.
+The page updates itself. A card's heading opens the project's Overview.
+
+- **Its goal**, with the day and how many days of slack are left or how late it is, and how many decisions it waits for, or that this could
+  not be read. A viewer reads "the goal" and the day; the name is an operator's.
+- **Its open tasks**, as a bar by lane with the counts under it, how many need a person among them, and under it
+  what else of the project needs a person (a question, a failed job, a change to its roadmap) and the jobs in line that are no
+  task on its board. Where some lanes could not be read a count is "at least",
+  and where none could it is not known.
+- **What it merged** in 30 days and what each merged change cost, from the same report as its Overview.
+- **Its health** (how many targets are off, not known or fine), **its council** (the mode, and its record where it has one)
+  and **its roadmap** (how it is kept, how many of its items another open item blocks, and what is in Now).
+- **The status mark**, in the card's corner, where something of the project needs a person or is wrong.
+- **This week's money** against its share of the budget split (the bar counts what its runs hold too, as the budget does), or what it paid where no split is set, over the runs of every
+  machine: the figure its Overview gives. What its runs still hold is not in the amount and is said beside it, "at least" where not every machine said so. Where a machine's runs
+  could not be read, or there were more than are read, it says "at least", and "not known" where none were counted.
+
+A request that a project's council looks at first is not yours yet, so it is counted apart, here as on the project's own page.
+
+**Across projects**, under the cards, says how many requests wait for a person, which is the number [Needs you](#needs-you)
+and the sidebar say, and how many roadmap items they hold up. Under it stands what the number is made of (questions, approvals,
+To dos, roadmaps, workflows and merges to decide, failed jobs, and what else is to fix), how many each project has and how many
+belong to no project. Where a part could not be read it says "at least" and names the part, and where the questions could not
+be read the number is not known. "Nothing needs you" is said only when every part was read. Then each goal that has a day, the
+jobs in line, and what belongs to no project, with why: a machine, a subscription and an always-on automation are no
+project's, and a run's repository may be in none of them.
+
+What the cards say and what belongs to no project add up to the number. A card counts its tasks, though, so a task with two
+requests is one there, and then the page says so. **Timeline** and **Lists** are the section's other views.
+
+**New project**, in the head and under the cards, opens a form for the id, the name and the members, one a line. **Preview the
+project** shows what would be written, and nothing is written before you confirm. A viewer, an agent's token and a read-only
+console get no form.
+
+## A project's Overview
+
+`/projects/<id>` is the first tab of a project, and updates itself. The left column is the work, the right column what stands
+around it. Each panel is read on its own: one that could not be read says so in its place and leaves the others as they are,
+and none of them shows a zero, an empty list or good health for something that was not read.
+
+- **Goal**: its name, its day, the slack and the path to it, how many decisions it waits for (they are taken on Home), and what
+  is in Now and Next. **Change** opens the form that sets the name and the day.
+- **The board in short**: the five lanes and Done, each with its count and its first tasks, which open on [Tasks](#tasks).
+  A project that chose another view to open with shows that view here.
+- **What starts work here**: each automation with its boxes and the steps its skill declares, then the council and the
+  roadmap. An automation without a repository in its rule starts work in every project of its forge, so it stands on each, and a line
+  says why. An Azure DevOps rule names a repository by its last part, and stands on the project that has it.
+- **Delivered, last 30 days**: how many pull requests were merged, how many as first pushed, how long that took, what each
+  merged change cost and how many were reverted.
+  These are the numbers of [Outcomes](#outcomes) for the same project and days, which **Outcomes** in its corner opens. A count
+  that may miss a run says "at least", and one nobody can tell is "not known". Where the records begin inside the 30 days, a line says
+  from when. One line says that what last week was for is not built yet (#1572).
+- **Views**: what the project may open with. **Open with it** chooses, and each proposal can be looked at with the project's
+  real rows and then adopted or dismissed. An adopted view is a tab of its own ([a project's own views](project-views.md)).
+- **What waits for a person**, in Needs you's order and words, with the way to answer. A request that the council looks at first is counted apart.
+- **Health**: each target against its bound, the ones that are off first, and what a repair would have started. Repairs are
+  recorded and none is started.
+- **What it knows**: how many answers stand, how many have to be looked at again, and the first note pi proposes, which an
+  operator adopts or dismisses here. A viewer reads the counts alone.
+- **Council**: its mode, its record, what it may decide and what it came to today.
+- **Recent runs**, council runs and roadmap updates among them, one that failed or was refused with why, and the way to all of
+  them.
+- **Spend**: what it paid in the budget's window, what is held, and its floor and weight in the split. Paid is what Spend counts as
+  paid: what its runs on a plan would have cost stands under it, at list price, and is in no amount. Under an envelope it is the
+  budget's own count.
+- **Settings in short**: its members, what its runs load, its secrets and its limits, with the way to change them.
+
+A viewer sees the same panels with references, numbers and times, and no words a person or a model wrote. A read-only console
+draws no button.
+
+A link to a panel of the older Overview or Projects list by its anchor lands on what took its part: `#p-project-waiting` is
+`#p-wp-you`, `#p-project-now` is `#p-wp-goal`, `#p-projects-list` is `#p-wps-grid`, and so on.
+
 ## One project
 
-Open a project row's link, `/projects/<id>/settings`. The title gives its name/id, member count and projects
-filename, with **Open in Runs** filtered to that id. An unknown id in a readable projects file has its own
-not-found page; an unreadable file is an unavailable state.
+A project's **Settings** tab is `/projects/<id>/settings`. Its title is the project's name with its members under it, and
+**Open in Runs** beside it opens Runs on that project. An id the projects file does not hold has its own not-found page. Where the
+file cannot be read, the page says so and shows no project.
 
-**Defaults this project opts out of**, first in the side column, holds what is on for every project unless this one says
-otherwise: today its [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it
-back on previews first: which triggers send them on the project's forges, and what each may cost. It is kept in projects.json
-(`followUps: false`), and a fleet whose hosts keep their own copies needs it on each. A viewer reads its state.
+This page is the **Settings** tab of a project (issue #1363). What the project spent and its newest runs are on its Overview; its goal
+and how its roadmap is kept are on its Roadmap. Every form opens under its own button, and every preview under the panel that asked.
+Each panel reads its own source: one that cannot be read says so in its panel, the others stay, and nothing is shown as zero, as
+met or as the same on every host for want of a read.
+
+The main column:
+
+- **Council** ([councils](council.md#change-it-in-the-console)): every setting, what it may decide, your decision notes, the shadow record
+  and Let the council decide.
+- **Health targets** ([watch.md](watch.md#health-targets)): each target with its repository or its script's name, its limit and what
+  it is now. One that is off says since when and which issue is open for it, and stands first with those that are not known; the rest of
+  a long list is folded. A target that could not be measured reads **Not known**, with the reason and the number it last had, and is
+  never counted as met. **Change targets** (**Add a target** where there are none) opens one form a target, one to add a target to a
+  source and one for a new source. Each is previewed (`health-set`), as its removal is: taking away the last target that opens an issue an
+  automation can repair (`healthRepair`) names that automation as left with nothing to repair, and so does changing or deleting that rule
+  on its own page. A viewer reads the table.
+- **What tasks were for** waits for #1572.
+- **Job size**, [below](#a-projects-job-size).
+- **What its runs load**, [below](#what-a-projects-runs-load).
+- **Runs and triggers here**: the last 24 hours' runs by outcome, the jobs in line, the worst run by name, and the triggers that
+  started them. **All its runs** opens Runs on this project. With the history read in part each count is "at least".
+
+The side column:
+
+- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
+  [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
+  triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
+  whose hosts keep their own copies needs it on each. Four more wait for their issues (#1311, #1314, #1315 and #1329) and have no
+  switch. A viewer reads its state.
+- **Settled for the whole project**, [below](#what-is-settled-for-a-project).
+- **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
+  refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
+  "none on record" is not "none". A viewer reads how many hosts, never which. An operator changes the lists on Fleet, Network, which this panel opens at the project's own list.
+- **Members**: each repository or folder with its runs this week and its last run. **Edit** opens the members and the name people read.
+- **Share of the budget**: weight, floor, share, the split in force with who applied it and until when, and what it refused this week.
+- **Limits**, **Secrets** (names only) and **Delete**, which names everything that refuses it before any press.
+
+A link to a panel of the page before this one (`#p-proj-members`, `#p-proj-sizing` and the rest) lands on the panel that took its
+part. An agent's token reads counts, ids and closed words of the page, never the name of a host a job was refused.
 
 ### What is settled for a project
 
@@ -5956,9 +6097,9 @@ there are, and none of their words. Where they could not be read the card says s
 
 ### What a project's runs load
 
-**What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days (and, for an
+**What its runs load** reads the records of the project's runs in the last 7 days (and, for an
 operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or
-"not known" where no run's job image says); Members, under it,
+"not known" where no run's job image says); Members
 counts this week, so the two can differ. It says the runs differ by host, and how, when two hosts it can read differ, however few
 runs it read, and it then says how few. It says they load the same only when every host that ran something has a record that says
 so and the history could be read whole; otherwise it says how many runs it read and why it will not say more. A trigger that
@@ -5974,31 +6115,36 @@ run with no agent loads nothing, so the card leaves it out and says how many it 
 extension or stopped by an MCP server, and with anything in it the line is not green, however well the hosts agree. A run from an
 older release, or one refused before its container, is counted as not read ([What a run loaded](#what-a-run-loaded)).
 
-Three cards show spend against the current share (settled and held separately), 24-hour runs and jobs in line,
-and job size with each dimension's source. When combined spend is known but the settled/held split is not,
-the known total leads and the split is explicitly unknown. The allocation meter labels both total and share.
-No allocation envelope means no share. The main column has
-members with weekly/last runs, the measured size chart and the last five runs. Existing records keep the
-project recorded at pickup even after membership changes. Local folders appear by their last folder.
+### A project's job size
 
-Editing members uses the existing preview/confirm: joining counts from next pickup, leaving can widen spend,
-written records retain their id. The page's form edits members; project naming remains available through
-Configuration and the project tools. When a bundle names the project a short planner-backed refusal appears
-instead of the form. Invalid or unreadable triggers make bundle state unknown, never absent; the fixed source-load
-explanation never repeats parser text or secret references. The Delete section similarly names scoped-limit,
-bundle or envelope-floor blockers before any press, with a disabled Delete control. Otherwise delete uses a red confirm.
+**Job size** says the size a job is given, where each half comes from, and the size suggested. The chart plots peak memory over the
+last 30 days, at most 50 measured runs, against the size each ran with (solid) and the suggestion (dashed); a red dot is a run killed
+for memory. The verdicts for memory and for CPUs explain the sample and the host's CPU ceiling. It is measured inside the jobs, so it
+advises. **Preview this size** adds or changes the project's row of scoped limits through the usual Confirm, and **The same change as
+a call** has the exact tool call to copy, in the worker's own units; both are an operator's, on a console that takes changes. No
+suggestion means no button, and **Suggested** says why: runs killed for memory ask for more than they have or than this host offers, or
+there are not enough runs yet. It is the size it has only where memory and CPUs both fit. With the host registry read in part the size is judged against the hosts that answered, and
+the ones that did not are named.
 
-The job-size chart plots peak memory over the last 30 days, at most 50 measured runs, against configured sizes
-(solid) and a suggestion (dashed); red dots mean confirmed out-of-memory kills. Worker memory/CPU verdicts
-explain the sample and host CPU ceiling. Memory verdicts use GiB beside the chart; the exact tool call keeps
-the worker's original units. Measurements are advisory. A viable suggestion shows its exact add/edit call
-and **Preview this size**, applying the correct scoped row through the existing confirm. No suggestion means
-no button and a reason. This section moves from Capacity; Capacity keeps host utilization.
+An automation can have [a size of its own](triggers.md#its-own-job-size), which its jobs get instead of the project's. **Given** then ends with
+"unless its automation sets its own", and each such flow has a line with its size, what its own runs suggest and **Change its automation**. Where
+several automations run one flow at different sizes, the line says which trigger gives which. A flow without one has a line when its runs ask
+for another size than the project's. An automation that runs a command has a line of its own with its size. So has one that is off or has
+run its one time: it starts no job now, so Given leaves it out, and only its jobs still in line get its size. Past four lines the rest are folded.
 
-The side column shows allocation weight/floor/share/current split, scoped limits, bundle facts and trigger
-activity. A viewer sees the chart and facts with no copy call, member form, size preview or Delete.
+### A project's members, its share and Delete
+
+Existing records keep the project recorded at pickup, also after its members change. A local folder appears by its last folder.
+Editing members uses the usual preview and Confirm, with the lines of the projects file it changes: a member that joins counts from the
+next pickup, one that leaves can widen what it may spend, and written records keep their id. The name is previewed by itself; the id
+never changes. While a secret bundle names the project the planner's refusal stands in place of the members' form, and the name can
+still be changed. Triggers that are invalid or unreadable make the bundle's state unknown, never absent, and what the page says
+of them never repeats the file's text or a secret's reference. Delete names the scoped limit, the bundle or the envelope floor that refuses it,
+with a disabled button; otherwise it uses a red Confirm. No allocation envelope means no share.
+
+A viewer reads the chart and the facts, with no form, no call to copy, no Preview this size and no Delete.
 With Valkey not answering, the page still reads the project from the projects file and its runs from this host's
-files: its counts and spend are "at least", the money held with the hosts is not known, and no form is drawn.
+files: its counts are "at least", and no form is drawn.
 `dispatch_projects` includes safe spend/share, size suggestions/calls and edit/delete refusal facts; project
 and sizing writes still require a person. See [Projects](projects.md).
 
@@ -6043,6 +6189,61 @@ yet.
 commit are for operators. An agent reads which skills there are and how many steps each has, never a step's name. Only an
 operator's page has a repository read: a viewer's and an agent's show what was last read, and a viewer's says so where that is
 nothing. The page changes nothing, so a read-only console shows it whole.
+
+### A project's Knowledge
+
+**Knowledge** on a project's pages (`/projects/<id>/knowledge`) is what pi knows in one project (issue #1317). Its head counts the
+standing answers, those to look at again and the notes proposed. An operator reads:
+
+- **What pi may answer without asking you**: each standing answer with its question, who adopted it and when, the run it came from, the
+  files it rests on and how each is now (the same, changed since, gone, or not read since when and why), when it is asked about again,
+  and how often a kept draft cited it. **Edit** opens it in the form. An answer that is held back stands first, outside every fold. An
+  answer with no file and no review date says that nothing asks for it again.
+- **Answers kept for the whole project**: what a person answered once for every task of this project, so pi asks it no more here.
+  **Adopt it** makes one a standing answer too, which names the run that asked where the console knows it.
+- **The council's decision notes**: what each member of the project's council reads with every request, with the way to Settings,
+  where they are written.
+- **Add an answer**: the question, the answer, the repository or folder it is about, the files it rests on and after how many days to
+  look at it again. The same form opens for Edit, for Edit then adopt and for Adopt it.
+- **To look at again**: an answer whose file changed or is gone, whose review date passed, or whose words hold a character nobody
+  sees, with why. **Agree again** agrees to it as it reads now, **Edit** changes it. Until then no job, draft or council reads it.
+- **Proposed by pi**: a note a run or an always-on automation left, with where it came from, the files it rests on and the day it ends,
+  and **Adopt**, **Edit, then adopt** and **Dismiss**. Nothing reads a note until a person adopts it. A note in a form this release does
+  not know, as a newer one may write it, is counted and said, never left out: it takes one of the 100 places too.
+
+A viewer and an agent's token read how many of each there are and no words. A viewer also reads how many answers are kept for the
+project and whether its council has notes. What could not be read says so and is never 0.
+
+Every change shows a preview first and asks a person's Confirm; the Assistant and an agent's token are refused. See
+[What pi knows](knowledge.md).
+
+### A project's Views
+
+**Views** (`/projects/<id>/views`, issue #1328) draws one view of a project at a time: the one its address names (`?view=`), or the one
+the project opens with. Each view the project has is a tab of it, the first six; "N more" goes to the list. The page updates itself
+while open.
+
+- **The view**: a board, a table, a timeline (it opens with today in sight), a matrix or counts of what pi-dispatch records: tasks, runs, the roadmap, spend, what
+  became of the work, or an always-on automation's own page. An operator reads its title and its rows' titles; everyone else reads
+  its id and the same rows by reference.
+- **Shape**: what it is made of, with **Change**, **Open the project with it** and **Delete**. The work board is built in, and a view
+  of the repository is a file, so neither has Change or Delete, and the page says why.
+- **New view**, and Change: choose what it shows and its shape, then its fields. The form has the fields of that source and no
+  other, so a field it does not have cannot be chosen. A column that stays ticked keeps its place and its label. The preview draws
+  the view before the Confirm. On the project's Overview, **ask pi to propose one** beside New view opens the Assistant with the
+  project named, and nothing is sent until you send it; it is there where an Assistant is switched on.
+- **Proposed views**: what a run, an agent's token, the Assistant or an always-on automation asks for, with who asks. The first two
+  are drawn; the others open alone. **Adopt** makes one the project's, **Replace** over a view of its name, **Dismiss** takes it off.
+- **All its views**: every one with who made it. One this release cannot read stands in its place with Delete.
+- **Views from the repository**: the files under `.pi/views/` at a commit, a file that is no view and why, and the choice of the
+  repository.
+
+A view the Assistant proposed is also drawn in its answer, with Adopt. The answer holds only the names of the project and the view; the
+console draws what the project keeps under them, and you press Adopt in your own session. When the proposal changed, was adopted or
+went away since, the card says so and has no button.
+
+Making, changing, deleting and adopting a view are a person's: the Assistant and an agent's token are refused. See
+[A project's own views](project-views.md).
 
 ### A project's council
 
@@ -6228,6 +6429,7 @@ a narrower rule a person previews and confirms, or classify-only when it is the 
 Viewers and agents see that a question waits, that a draft exists and who answered. They see no question, draft,
 sources, probabilities, rule or standing answers. Operators can read `/parked/rules`; only a person may adopt a
 standing answer. The adoption checkbox prepares a separate preview after sending; it does not silently save text.
+A draft that cites a standing answer that is [held back](knowledge.md#an-answer-that-is-held-back) is not offered until a person agrees to that answer again.
 A successful send followed by a refused adoption remains a successful send with an unsaved standing proposal.
 
 

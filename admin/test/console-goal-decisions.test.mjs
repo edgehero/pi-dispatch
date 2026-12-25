@@ -9,7 +9,7 @@ import { ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { decisionsCount, decisionsSentence, decisionsWait } from "../src/console/panels/goal-decisions.mjs";
-import { projectGoals } from "../src/console/panels/roadmap.mjs";
+import { overviewGoal } from "../src/console/panels/project-overview.mjs";
 import { decisionsShown, makeRoadmapService } from "../src/roadmap-view.mjs";
 import { ASKED, decidedRecord, decisionWorld, drawDecisions, laterRecord, mixedRecord, recordOf, settledOf } from "./helpers/decision-goldens.mjs";
 import { NEEDS_NOW, needsFleet } from "./helpers/needs-goldens.mjs";
@@ -85,8 +85,8 @@ test("the project's Roadmap lists what is open and what was decided, says what a
   const { snapshot } = await decisionWorld({ records });
   for (const role of ["operator", "viewer", "agent"]) {
     const view = { role, now: NEEDS_NOW, query: { id: "billing" }, data: { snapshot, now: NEEDS_NOW } };
-    assert.match(String(projectGoals(view)), /<a class="link" href="\/projects\/billing\/roadmap#p-wrm-decisions">Its goal waits for 4 decisions<\/a>/, role);
-    assert.ok(!/Its goal waits/.test(String(projectGoals({ ...view, query: { id: "web" } }))), "and not where it waits for none");
+    assert.match(String(overviewGoal(view)), /<a class="link" href="\/projects\/billing\/roadmap#p-wrm-decisions">Its goal waits for 4 decisions<\/a>/, role);
+    assert.ok(!/Its goal waits/.test(String(overviewGoal({ ...view, query: { id: "web" } }))), "and not where it waits for none");
   }
 });
 

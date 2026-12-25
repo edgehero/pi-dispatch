@@ -94,6 +94,8 @@ export function secretFilesFixture() {
     projects: { projects: [{ id: "shop", members: ["/srv/shop"] }] },
   };
 }
+/** The automations that set a size: review's, one that runs a command, and one that is off (issue #1363, `sizedBy`). */
+const FLOWS_SIZED_BY = [{ index: 3, flow: "review", memMiB: 6144, cpuCenti: null, idle: false }, { index: 6, flow: null, memMiB: 12288, cpuCenti: null, idle: false }, { index: 7, flow: "fix", memMiB: null, cpuCenti: 200, idle: true }];
 /** Three flows' own figures, as `readSizeSuggestions` hands them over (issue #1610). */
 const flowSizes = () => {
   const words = (memory, more = {}) => ({ memory, cpu: "p95 3.4 cores used, largest 3.9 cores, over 24 runs", memoryHeld: "", memoryFact: "", cpuFact: "", memoryCeiling: "", refusal: "", byHand: "", ...more });
@@ -112,7 +114,7 @@ async function draw(page, { role = "operator", readOnly = false, secrets = null,
   assert.ok(!parsed.refusal, `${page}: fixture query is valid`);
   const data = await loadPageData(page, parsed.query, {
     // Issue #1293 (PR 4): the hosts a settings form names, this console's own (mini1) and one more.
-    now: () => NOW, env: {}, fleet: fleet ?? { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }] }), parkedCount: async () => 0 },
+    now: () => NOW, env: {}, fleet: fleet ?? { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }] }), parkedCount: async () => 0, healthProbes: async () => ({ host: "mini1", state: "read", probes: [] }) },
     secretsView: async (snapshot, files) => secretsFromFiles ? secretsView({ snapshot, files, env: SECRET_FILES_ENV, fs: { realpathSync: (path) => path } }) : secrets ?? consoleSecretsFixture(NOW),
     connections: connectionsRead ?? (async () => connections === undefined ? await consoleConnectionsFixture(NOW) : connections),
     setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }),
@@ -265,7 +267,8 @@ export const CONFIGURATION_DRAW = Object.freeze({
     r.environment = (...args) => { const metadata = original(...args); return { ...metadata, env: { ...metadata.env, PI_WORKER_NAME: "invalid/name" } }; };
   } }, "viewer"),
   "project-members-editable.operator": () => project((p) => { p.bundle = null; p.editRefusal = null; }),
-  "project-populated.operator": () => project(),
+  // The READMEs show this one, so its Network card is one whose reads answered.
+  "project-populated.operator": () => draw("project", { project: consoleProjectFixture(NOW), fleet: { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }], projects: { projects: [{ id: "billing", members: ["github:acme/billing"], egress: { allow: ["registry.npmjs.org", "api.stripe.com"], block: ["telemetry.vendor.io"] } }] } }), parkedCount: async () => 0, refusedHosts: async () => ({ counts: { read: "whole", recorded: "all", requests: 9, hosts: 1, suggested: 0 }, more: 0, untied: 0, suggestions: [], rows: [{ project: "billing", host: "telemetry.vendor.io", count: 9, last: NOW - 5 * 3_600_000 }] }) } }),
   "project-populated.viewer": () => project(() => {}, "viewer"),
   // Issue #962: the project page over a history that was not read whole and hosts that were not read. Nothing was found
   // in what was read, which is not "no retained run": the counts and the spend are floors, and the held money is unknown.
@@ -287,8 +290,8 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "project-no-envelope.operator": () => project((p) => { p.spend.envelope = false; p.spend.shareMicros = null; p.allocation.unset = true; p.allocation.shareMicros = null; }),
   "project-no-suggestion.viewer": () => project((p) => { p.sizing = { memory: { reason: "not-enough-runs" }, cpu: { reason: "not-enough-runs" }, words: { memory: "not enough measured runs", cpu: "not enough measured runs" }, call: null, series: [] }; }, "viewer"),
   // Issue #1610: a flow whose automation sets its size, one that two automations run, and one that suggests nothing.
-  "project-flow-sizes.operator": () => project((p) => { p.sizing.flows = flowSizes(); }),
-  "project-flow-sizes.viewer": () => project((p) => { p.sizing.flows = flowSizes(); }, "viewer"),
+  "project-flow-sizes.operator": () => project((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }),
+  "project-flow-sizes.viewer": () => project((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }, "viewer"),
   "project-oom.operator": () => project((p) => { p.sizing.series[9].oom = true; p.sizing.series[9].peakMiB = 8192; }),
   // Fractional GiB tick labels are wider than whole GiB labels. The real width/CSP sweep
   // checks their font and bounds at every phone width, including the 320px shell floor.
