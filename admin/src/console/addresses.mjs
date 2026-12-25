@@ -42,6 +42,8 @@ export const PAGE_PATHS = Object.freeze({
   "task-new": "/tasks/new",
   parked: "/parked",
   "answer-rules": "/parked/rules",
+  // Issue #1580: one fault behind several stopped runs, whose request no task owns.
+  fault: "/parked/fault",
   insights: "/spend",
   "insights-budget-split": "/spend/budget-split",
   "insights-capacity": "/spend/capacity",

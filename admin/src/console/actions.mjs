@@ -126,6 +126,7 @@ import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from ".
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
 import { PROJECT_GOAL_ACTION, PROJECT_GOAL_WRITE_RULE, projectGoalAction } from "./project-goal-actions.mjs";
+import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
 import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
@@ -3978,6 +3979,7 @@ const WRITE_RULES = {
   ...SETTLED_WRITE_RULES,
   ...DECISION_WRITE_RULES,
   ...PAUSE_WRITE_RULES,
+  ...FAULT_WRITE_RULES,
   ...FINISH_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
@@ -4886,7 +4888,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4920,8 +4922,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1317: nor anything a person does with what a project knows: a page a job wrote never puts its own words up for adoption.
 // Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
+// Issue #1580: nor a fault's try, nor its jobs let go on: each starts paid runs.
 // Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, "egress-answer", ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, "egress-answer", ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

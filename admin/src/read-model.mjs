@@ -50,6 +50,8 @@ import { itemOfFolderJob, parseLocalItem } from "@edgehero/pi-dispatch/local-ite
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import * as nodeFs from "node:fs";
 import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
+import { makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
+import { faultRows, faultSettingsOf } from "./faults-view.mjs";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
@@ -7331,6 +7333,24 @@ export function createFleetReader(
     return got.why === "unsure" || got.why === "unreachable" ? { ...got, why: tracked.mayStand ? "unsure" : "unreachable" } : got;
   };
 
+  // Issue #1580. The store answers `false` for a fault that is no longer open and for a Valkey that did not take the write alike, so which
+  // of the two it was is told by its log.
+  const faultStoreOf = (client, failed = () => {}) => makeFaultStore({ redis: client, settings: () => ({ runs: 1, firstMs: 0, everyMs: 0 }), now: nowFn, log: failed, timeoutMs: FLEET_READ_TIMEOUT_MS });
+  async function faultsNow() {
+    const settings = faultSettingsOf(dollarEnvFn() ?? {});
+    const state = await faultStoreOf(redis).read().catch(() => null);
+    if (state === null) return { rows: [], unreadable: "error", settings };
+    if (state.faults.length === 0) return null;
+    let entries = null;
+    try { entries = queuedByEntries(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* an automation then has no name here */ }
+    return { rows: faultRows(state, { entries }), settings };
+  }
+  const faultWrite = (write) => trackedWrite(redis, async (client) => {
+    let failed = false;
+    const done = await write(faultStoreOf(client, () => { failed = true; }), (fault) => fault.closedAt === null && fault.trying === null);
+    return failed ? { error: "error" } : done ? { ok: true } : { gone: true };
+  });
+
   return {
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
@@ -7405,6 +7425,16 @@ export function createFleetReader(
       // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
       keepGoalAnswer: (id, entry, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "goal", replaces })),
       dropForProject: (id, ids) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropForProject(id, ids)),
+    },
+    // Issue #1580: one fault as it stands, `{ fault }` (null for none) or `{ unread }`; and a person's word on it: the next try is due now, or
+    // its jobs go on. Each `{ ok: true }` where the fault was still open, `{ gone: true }` where it was not, else `{ error }`.
+    faults: {
+      async read(id) {
+        const got = await faultsNow();
+        return got?.unreadable !== undefined ? { unread: true } : { fault: got?.rows.find((row) => row.id === id) ?? null };
+      },
+      tryNow: (id) => faultWrite((store, open) => store.patch(id, (fault) => (open(fault) ? { nextTryAt: nowFn(), checkedAt: nowFn() } : null))),
+      letGo: (id, by) => faultWrite((store) => store.letGo(id, by)),
     },
     // Issue #1567: where the sandbox that asked a question is while that waits, `{ pause }` (null for none) or `{ unread }`; the same of
     // the question a run waited on; and a person's word to the worker that holds it, `{ ok: true }` where it was left, else `{ error }`.
@@ -7615,6 +7645,8 @@ export function createFleetReader(
       const residentsRead = readResidentsView({ triggersPath: paths.triggersPath, redis, fs, now: nowFn() }).catch(() => ({ state: "read", rows: [], unreadable: "error" }));
       // Issue #1359 (#1462): the workflows that stopped for a person, one need each, bounded on their own beside the residents'.
       const stoppedRead = withTimeout(dispatchersService.stopped(), FLEET_READ_TIMEOUT_MS, { rows: [], unreadable: "timeout" }).catch(() => ({ rows: [], unreadable: "error" }));
+      // Issue #1580: the faults behind several stopped runs, open and over (`faultRows`), one read of one value; absent where there is none.
+      const faultsRead = faultsNow();
       const preview = opts?.switchQueues === true ? await switchPreviewQueues(opts?.queue, { lookupBound: opts?.switchLookupBound === true, stopUnanswered: opts?.stopUnanswered === true }) : null;
       // The registry as THIS snapshot's own read saw it (`fleetRead`'s view, issue #1036), beside the queues that read
       // named. Every mark below that speaks of the registry is this value's, never the reader's variables, which
@@ -8024,6 +8056,8 @@ export function createFleetReader(
         residents: await residentsRead,
         // Issue #1359 (#1462): the workflows that stopped for a person (`stopped()`), Needs you's; absent where none is declared.
         ...(await stoppedRead.then((got) => (got?.none === true ? {} : { workflowsStopped: got }))),
+        // Issue #1580: `{ rows, settings }`, or with `unreadable` where they were not read, and then no page says that there is none.
+        ...(await faultsRead.then((got) => (got === null ? {} : { faults: got }))),
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),

@@ -77,7 +77,7 @@ export const WAIT_STATES = Object.freeze({
   "workspace-orphan": wait("An old container still holds its folder", "host"),
   canary: wait("Behind the model canary"),
   "pause-window": wait("In a pause window", "config"),
-  fault: wait("Waits for a fault", "parked"),
+  fault: wait("Waits for a fault", "fault"),
   "dispatcher-paused": wait("Its dispatcher is paused", "dispatchers"),
   "size-never-fits": wait("Too big for its machine", "host"),
   "host-slot": wait("Every slot is busy", "host"),

@@ -70,6 +70,7 @@ export function durText(ms) {
 // The console's one rule for a time (issue #1325), in its own module since the browser script is served the same function;
 // given on here, where every panel takes its other words from.
 import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
+import { faultsUnread } from "../../faults-view.mjs";
 export { clockHtml, dayText, exactTimeHtml, timeHtml, utcText, waitHtml } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
@@ -681,7 +682,7 @@ function viewReadsUnread(d) {
   return (r.lanes === true && lanesUnread(d.snapshot)) || r.runs?.state === "unread" || r.outcomes?.state === "unread" || Boolean(r.roadmap?.unreadable) || [...(r.spend ?? []), ...(r.residents ?? [])].some((one) => one.state === "unread");
 }
 /** What the number of everything that needs a person stands on in the snapshot (`needsOf`), which Needs you and the Projects list both say where it was not read. */
-const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || d.snapshot?.councilsUnreachable === true;
+const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || d.snapshot?.councilsUnreachable === true || faultsUnread(d.snapshot);
 /** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
 const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread";
 
