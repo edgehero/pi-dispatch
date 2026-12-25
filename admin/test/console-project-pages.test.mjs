@@ -234,7 +234,7 @@ test("a project with nothing yet says in one line what each panel is, with the o
   for (const [id, [words, href]] of Object.entries(starts)) {
     assert.ok(textOf(panel(op, id)).includes(words), `${id}: ${textOf(panel(op, id))}`);
     assert.ok(panel(op, id).includes(`href="${href}"`), `${id} starts at ${href}`);
-    assert.ok(textOf(panel(viewer, id)).includes(words) && !/class="btn/.test(panel(viewer, id)), `${id}, viewer`);
+    assert.ok(textOf(panel(viewer, id)).includes(id === "p-wp-council" ? W.councilNoneViewer : words) && !/class="btn/.test(panel(viewer, id)), `${id}, viewer`);
   }
   assert.match(textOf(panel(op, "p-wp-delivered")), new RegExp(W.deliveredNone.replace(/[.()]/g, "\\$&")));
 });

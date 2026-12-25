@@ -80,6 +80,7 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   knowledgeNone: "No standing answer yet. An answer you keep is read by every later job here, so pi does not ask it again.",
   knowledgeStart: "Keep an answer",
   councilNone: "No council. A few models can look at what pi asks here first, and you still decide.",
+  councilNoneViewer: "No council. A few models can look at what pi asks here first, and a person still decides.",
   councilStart: "Set up a council",
   heldUnread: "What is held for its runs is not known.",
   runsFoot: "Council runs and roadmap updates are among them.",
@@ -446,7 +447,7 @@ export const overviewCouncil = (view) => {
   const at = settingsAt(view, "p-wps-council");
   if (view.data?.snapshot === null || view.data?.snapshot === undefined || p === null) return card({ title: "Council", body: line(W.unread) });
   const c = p.council ?? null;
-  if (c === null) return card({ title: "Council", body: html`${line(W.councilNone)}${changesOffered(view) ? start(at, W.councilStart, "fleet") : null}` });
+  if (c === null) return card({ title: "Council", body: html`${line(operatorOf(view) ? W.councilNone : W.councilNoneViewer)}${changesOffered(view) ? start(at, W.councilStart, "fleet") : null}` });
   const t = view.data.councilTallies?.[id] ?? null;
   const on = councilOn(c);
   const record = !on ? null : t === null ? "its record could not be read" : t.would > 0 ? `${count(t.agreed)} of ${count(t.would)}${c.mode === "shadow" ? " toward its bar" : " as you chose"}` : "nothing it would have settled yet";
