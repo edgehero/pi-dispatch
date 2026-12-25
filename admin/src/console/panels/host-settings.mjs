@@ -221,15 +221,16 @@ export const REQUEST_WORDS = Object.freeze({
   "auth-add": "Add a login", "auth-edit": "Change a login's name or plan", "auth-default": "Another default login", "auth-next": "The list of next logins", "auth-credit": "A plan's included credit",
   "auth-credit-stop": "Stop using a plan's included credit", "auth-credit-count": "The count of a plan's included credit", "auth-remove": "Remove a login",
 });
+/** Words that stand inside a sentence elsewhere, as one: a machine's name keeps its own letters. */
+const sentenceOf = (words, name) => (typeof words !== "string" || words.startsWith(name) ? words : `${words.charAt(0).toUpperCase()}${words.slice(1)}`);
 /** Why a request was refused, in one sentence: what the person asked for did not happen, which the row's own word says already. */
 function refusedWords(view, row) {
   if (row.reason === null) return "its worker did not say why";
   const host = nameOf(view), version = machineOf(view)?.version ?? null;
   const words = ["disk-clean", "image-adopt"].includes(row.op) ? diskReasonWords(row.reason, { host, version, op: row.op })
     : ["env-set", "env-unset", "overlay-set", "overlay-unset"].includes(row.op) ? settingReasonWords(row.reason, { host, key: "That setting" })
-      : (HOST_LOGIN_OPERATIONS.includes(row.op) ? loginReasonWords(row.reason, { host }) : null) ?? machineReasonWords(row.reason, { host, version, op: row.op });
-  const first = /^.*?[.!?](?=\s|$)/.exec(String(words))?.[0] ?? String(words);
-  return `${first.charAt(0).toUpperCase()}${first.slice(1)}`;
+      : (HOST_LOGIN_OPERATIONS.includes(row.op) ? sentenceOf(loginReasonWords(row.reason, { host }), host) : null) ?? machineReasonWords(row.reason, { host, version, op: row.op });
+  return /^.*?[.!?](?=\s|$)/.exec(String(words))?.[0] ?? String(words);
 }
 const REQUESTS_FIRST = 6;
 export function settingsRequests(view) {

@@ -126,7 +126,7 @@ test("the last requests: every operation has words, a preview that was answered 
   // Issues #1605 and #1606: each no that a change of its logins has reads as words too, without the login's name.
   for (const reason of LOGIN_REASONS) {
     const said = (await card("p-whs-requests", { machine: { self: "build3", requests: { more: false, rows: [row({ op: "auth-credit", state: "refused", reason })] } } })).text;
-    assert.match(said, /A plan's included credit ?refused .*, asked by ops: [A-Z]/, reason);
+    assert.match(said, /A plan's included credit ?refused .*, asked by ops: (?:[A-Z]|build3 |build3's )/, reason);
     assert.doesNotMatch(said, new RegExp(reason));
   }
   assert.match((await card("p-whs-requests", { machine: { self: "build3", requests: { rows: [], more: false } } })).text, /No change was asked of it lately\./);
