@@ -10,7 +10,7 @@
  * the value of when the worker started (plan-credit-keys.mjs, which nothing a console loads reaches). It is in no status, log line, record or error; a look answers `ok`, `missing` or `shared`.
  */
 import { createHash } from "node:crypto";
-import { creditMicros, creditOpenTo, creditVerdict, ownCapMicros } from "./plan-credit.mjs";
+import { creditMicros, creditOpenTo, creditVerdict, ownCapMicros, saidVerdict } from "./plan-credit.mjs";
 
 /** What tells two keys of one login apart, for a key the provider refused; it is written beside the count and says nothing of the key. */
 export const keyMark = (id, value) => createHash("sha256").update(`plan-credit\0${id}\0${value}`).digest("hex").slice(0, 16);
@@ -107,10 +107,9 @@ export function publishedCredits({ viewOf, marked = async () => false }) {
 		async look({ job, provider, routes, id }) {
 			const said = viewOf(id);
 			const credit = said === null ? null : { usedBy: said.usedBy };
-			const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, before: said.before, sure: said.sure, closed: said.closed, opens: said.opens, end: said.end };
 			const mark = credit !== null && !creditOpenTo(credit) ? await marked(job) === true : false;
-			const got = creditVerdict({ job, provider, routes, credit, marked: mark, view, key: said?.key ?? "missing" });
-			return { ...got, set: credit !== null, spend: ownCapMicros(job), left: view?.left ?? null };
+			const got = saidVerdict(said, { job, provider, routes, marked: mark });
+			return { ...got, set: credit !== null, spend: ownCapMicros(job), left: said?.left ?? null };
 		},
 	};
 }

@@ -208,3 +208,9 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, p
 	if (view.closed !== null) return no(view.closed, view.opens ?? null);
 	return creditRoom(view, micros ?? cap, cap);
 }
+
+/** The same answer over what a machine published of a login's credit (`creditSaid`), null where it has none: a count it could not read has nothing left to give. */
+export function saidVerdict(said, { job, provider, routes, marked = false, priced = true }) {
+	const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, before: said.before, sure: said.sure, closed: said.closed, opens: said.opens, end: said.end };
+	return creditVerdict({ job, provider, routes, credit: said === null ? null : { usedBy: said.usedBy }, marked, priced, view, key: said?.key ?? "missing" });
+}

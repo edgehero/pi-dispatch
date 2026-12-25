@@ -18,7 +18,7 @@ import { effectiveJobOf } from "@edgehero/pi-dispatch/effective-job";
 import { creditCouldPay, heldToItsMachine, mayTakeNext, modelsAsked } from "@edgehero/pi-dispatch/login-next";
 import { subscriptionRoutes } from "@edgehero/pi-dispatch/model-ref";
 import { automationScope } from "@edgehero/pi-dispatch/never-takes-effect";
-import { CREDIT_PROVIDERS, creditOpenTo, creditSaid } from "@edgehero/pi-dispatch/plan-credit";
+import { CREDIT_PROVIDERS, creditOpenTo, creditSaid, saidVerdict } from "@edgehero/pi-dispatch/plan-credit";
 import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { listed } from "./words.mjs";
@@ -88,6 +88,55 @@ function listFrom(row, { status, worker = null, moves = true, held = false }) {
 }
 
 /**
+ * The logins of `provider` that new work of `run` starts on: `{ mine, lost, projectsUnread }`, `mine` the published rows and `lost` the ids a
+ * person chose that no machine says it keeps. The automation's own choice, else its project's, else each machine's default.
+ */
+function startsOn(provider, { status, run, projects, scope, worker }) {
+  const rows = status.connections.filter((row) => row?.provider === provider);
+  // Only its own machine takes a job of that machine's queue, so a login another one keeps never pays for it.
+  const kept = (id) => rows.filter((row) => row.id === id && (worker === null || row.ownerHost === worker));
+  // A status from before the reader said what each machine has: its default is the row that is active.
+  const defaults = () => (status.hosts === undefined ? rows.filter((row) => row.active === true && (worker === null || row.ownerHost === worker))
+    : Object.entries(status.hosts ?? {}).filter(([host]) => worker === null || host === worker).map(([, host]) => own(host?.bound, provider)).filter(Boolean).flatMap((at) => kept(at.id).filter((row) => row.ownerHost === at.ownerHost)));
+  const chosen = own(run?.logins, provider);
+  if (chosen !== undefined) { const mine = kept(chosen); return { mine, lost: mine.length === 0 ? [chosen] : [], projectsUnread: false }; }
+  const project = scope === null || projects === null ? null : projectOf(scope, projects);
+  const said = rowsOf(projects).filter((one) => (scope === null || one.id === project) && own(one.logins, provider) !== undefined).map((one) => one.logins[provider]);
+  return { mine: [...(scope !== null && said.length > 0 ? [] : defaults()), ...said.flatMap(kept)], lost: said.filter((id) => kept(id).length === 0), projectsUnread: projects === null };
+}
+
+/**
+ * Every login of `provider` the jobs of `{ on, run }` can run on, for a page that says which of its models can run now: `{ logins, unsure,
+ * lost }`, or null where the logins were not read. `logins` is `{ id, host, next }`, its own first and then those its lists go on with; none
+ * and nothing `lost` is work an API key pays for. `unsure` is that another one may be used that nothing here could read.
+ */
+export function loginsOfWork({ status, on, run, projects, deployment = null }, provider) {
+  if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
+  const worker = typeof run?.worker === "string" ? run.worker : null, asked = { status, worker, moves: listMoves(on, run), held: modelsOf(run, deployment).held };
+  const { mine, lost, projectsUnread } = startsOn(provider, { status, run, projects, scope: automationScope({ on, run }), worker });
+  const out = new Map(mine.map((row) => [`${row.ownerHost}:${row.id}`, { id: row.id, host: row.ownerHost, next: false }]));
+  let unsure = projectsUnread || (status.partial === true && lost.length > 0);
+  for (const row of mine) {
+    const to = listFrom(row, asked);
+    if (to === null) unsure = true;
+    for (const at of to ?? []) if (!out.has(`${at.ownerHost}:${at.id}`)) out.set(`${at.ownerHost}:${at.id}`, { id: at.id, host: at.ownerHost, next: true });
+  }
+  return { logins: [...out.values()], unsure, lost };
+}
+
+/**
+ * Whether a job of `run` that drew `ref` could start on the credit of the login `at` once its plan is full, by the engine's own rule over what
+ * that login's machine published: `creditVerdict`'s answer, or one with `unsaid` (`creditOfRow`) where nobody can say. `capMicros` is the run's whole limit, and `priced`
+ * whether the model has a price.
+ */
+export function creditOfDraw({ status, run, deployment = null, at, provider, ref, capMicros, priced }) {
+  const { credit, unsaid } = creditOfRow(rowsOf(status?.connections).find((row) => row?.provider === provider && row.id === at.id && row.ownerHost === at.host), status?.hosts);
+  if (unsaid !== null) return { ok: false, why: null, until: null, unsaid };
+  if (credit !== null && !modelsOf(run, deployment).pays(provider)) return { ok: false, why: "other-provider", until: null };
+  return saidVerdict(credit, { job: { maxCostUsd: run?.maxCostUsd, maxCostMicros: capMicros }, provider, routes: [{ provider, ref }], marked: run?.planCredit === true, priced });
+}
+
+/**
  * `{ credits, apart, uses, lists, listUnread, projectsUnread, lost }` for the automation `{ on, run }`, or null where the logins were not read. `credits`
  * is each login of a plan that can bring one, its own first and then those of the lists in their order: `{ provider, id, host, next,
  * credit, unsaid, open }`, `open` where it is spent with no mark. `apart` are those no job of it can spend, since what it may call is not
@@ -99,7 +148,6 @@ export function loginReach({ status, on, run, projects, deployment = null }) {
   const { only, pays, held, names } = modelsOf(run, deployment);
   const asked = { status, worker: typeof run?.worker === "string" ? run.worker : null, moves: listMoves(on, run), held };
   const scope = automationScope({ on, run });
-  const project = scope === null || projects === null ? null : projectOf(scope, projects);
   const reach = { credits: [], apart: [], uses: names, lists: [], listUnread: false, projectsUnread: false, lost: [] };
   const seen = new Set();
   const add = (at, row, next) => {
@@ -110,20 +158,9 @@ export function loginReach({ status, on, run, projects, deployment = null }) {
     (pays(at.provider) ? reach.credits : reach.apart).push({ provider: at.provider, id: at.id, host: at.ownerHost, next, credit, unsaid, open: credit !== null && creditOpenTo(credit) });
   };
   for (const provider of CREDIT_PROVIDERS.filter((one) => only === null || only.includes(one))) {
-    const rows = status.connections.filter((row) => row?.provider === provider);
-    // Only its own machine takes a job of that machine's queue, so a login another one keeps never pays for it.
-    const kept = (id) => rows.filter((row) => row.id === id && (asked.worker === null || row.ownerHost === asked.worker));
-    const defaults = () => Object.entries(status.hosts ?? {}).filter(([host]) => asked.worker === null || host === asked.worker).map(([, host]) => own(host?.bound, provider)).filter(Boolean).flatMap((at) => kept(at.id).filter((row) => row.ownerHost === at.ownerHost));
-    const chosen = own(run?.logins, provider);
-    let mine;
-    if (chosen !== undefined) mine = kept(chosen);
-    else {
-      if (projects === null) reach.projectsUnread = true;
-      const said = rowsOf(projects).filter((one) => (scope === null || one.id === project) && own(one.logins, provider) !== undefined).map((one) => one.logins[provider]);
-      mine = [...(scope !== null && said.length > 0 ? [] : defaults()), ...said.flatMap(kept)];
-      if (status.partial === true) reach.lost.push(...said.filter((id) => kept(id).length === 0).map((id) => ({ provider, id })));
-    }
-    if (chosen !== undefined && mine.length === 0 && status.partial === true) reach.lost.push({ provider, id: chosen });
+    const { mine, lost, projectsUnread } = startsOn(provider, { status, run, projects, scope, worker: asked.worker });
+    if (projectsUnread) reach.projectsUnread = true;
+    if (status.partial === true) reach.lost.push(...lost.map((id) => ({ provider, id })));
     for (const row of mine) add(row, row, false);
     for (const row of mine) {
       const to = listFrom(row, asked);
