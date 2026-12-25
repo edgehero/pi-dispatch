@@ -2865,6 +2865,9 @@ change, each with its audit row:
 - **Read and change the global files** (`host-global-read`, `host-global-write`): the persona (`APPEND_SYSTEM.md`), the skills
   and the model providers (`models.json`) in the machine's [global pi folder](global-pi-overlay.md). Every job there gets them from its next
   start. The machine refuses a text with a key in it, one pi would not load, and a change made from an older text than it has now.
+- **Add an integration** (`integration-add`), **a server of your own** (`mcp-server-add`), and take either out (`integration-remove`): on every
+  machine that runs, or on one ([integrations](mcp.md#integrations)). Each machine puts it in its own list and opens its host on the egress allow
+  list. A machine that could not is named, and the others go on. No automation uses it until you turn it on there.
 - **Connect a forge** (`host-forge-connect`): GitLab, Forgejo or Azure DevOps with its address and a token. The machine asks the forge once
   whose token it is and writes nothing if the forge says no. The console makes the webhook secret and shows it once: paste it
   into the forge's webhook form. A receiver that had no way of checking set gets `token` for GitLab and `basic` for Azure DevOps.

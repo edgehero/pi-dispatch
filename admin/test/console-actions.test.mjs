@@ -428,6 +428,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
+    "integration-add": "integration-add", "mcp-server-add": "mcp-server-add", "integration-remove": "integration-remove",
     "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
@@ -558,6 +559,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
+    "integration-add": ["name", "url", "host"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
@@ -631,7 +633,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 240 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 243 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -835,6 +837,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-updates-look", { target: "mini1" }, twice("A look changes nothing, so there is nothing to put back."), null, "Look now", "mini1 is looking for newer packages; Updates shows what it finds"],
     ["host-global-write", { target: "mini1", payload: { input: { file: "persona", was: "a".repeat(64), becomes: "b".repeat(64) }, before: { text: "Be brief.\n" } } }, twice("Put the persona back as it was"), { action: "host-global-write", body: { host: "mini1", file: "persona", was: "b".repeat(64), text: "Be brief.\n" } }, "Save it", "Saved the persona on mini1; its next job gets it so"],
     ["host-global-write", { target: "mini1", payload: { input: { file: "skill", name: "triage", was: "a".repeat(64), becomes: null }, before: null } }, twice("The text it had was not read here, so it cannot be put back from here."), null, "Remove it", "Removed the skill triage on mini1; its next job gets it so"],
+    ["integration-add", { target: "mini1, build3", payload: { label: "Sentry", undo: { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } } } }, twice("Remove Sentry again, and take mcp.sentry.dev off the allow list"), { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } }, "Add Sentry", "Added Sentry on mini1, build3. No automation uses it until you turn it on there"],
+    ["mcp-server-add", { target: "mini1", payload: { label: "acme", undo: null } }, twice("No single step back: some machines had part of it already. Remove it machine by machine."), null, "Add acme", "Added acme on mini1. No automation uses it until you turn it on there"],
+    ["integration-remove", { target: "mini1", payload: { label: "Sentry", undo: { action: "integration-add", body: { name: "sentry" } } } }, twice("Add Sentry again"), { action: "integration-add", body: { name: "sentry" } }, "Remove Sentry", "Removed Sentry on mini1"],
+    ["integration-remove", { target: "mini1", payload: { label: "acme", undo: null } }, twice("Add it again with the same fields."), null, "Remove acme", "Removed acme on mini1"],
     ["host-forge-connect", { target: "mini1", payload: { host: "mini1", input: { forge: "gitlab", url: "https://gitlab.example.com" }, privateRef: "a".repeat(32) } }, twice("The token there before is not kept: connect it again with that one, or take its keys away on the machine's Settings."), null, "Check and save", "Connected GitLab to mini1; its receiver takes webhooks with the secret shown once"],
     ["host-venue-check", { target: "mini1", payload: { input: { venue: "podman" } } }, twice("A check changes nothing, so there is nothing to put back."), null, "Check it", "mini1 is checking Podman; its page says how it ended"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
@@ -9906,6 +9912,88 @@ test("everyone's egress lists are asked of every machine, one that cannot is nam
   assert.equal(none.asked.length, 1);
   const same = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({ "egress-lists:plan": { state: "unchanged", reason: "ready" } }) } });
   assert.equal((await same.act("egress-block", { level: "everyone", names: "ads.example.com" })).json().unchanged, true);
+});
+
+test("an integration goes on every machine and its host on their allow lists, turned on for nobody; its Undo takes back just that (#1323)", async () => {
+  const { paths } = deployment();
+  const { INTEGRATION_ACTION_NAMES } = await import("../src/console/integration-actions.mjs");
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const planned = (plan) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan });
+  const servers = (r) => planned({ added: Object.keys(r.input.set), changed: [], removed: r.input.remove, before: {} });
+  const net = (r) => planned({ list: "allow", change: r.input.change, names: r.input.names, covered: [], folded: [], shut: [], proxies: ["docker"] });
+  const applied = { state: "applied", reason: "ready" };
+  const world = async (over = {}, fleet = { mini1: HELD, build3: HELD }) => {
+    const hostRequests = elsewhereFake({ "mcp-servers:plan": servers, "egress-lists:plan": net, "mcp-servers:apply": applied, "egress-lists:apply": applied, ...over });
+    return { asked: hostRequests.asked, c: await start({ paths, a: { fleet: egressFleet(fleet), hostRequests } }) };
+  };
+  const w = await world();
+  const done = await w.c.both("integration-add", { name: "sentry" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.equal(done.preview.danger, true, "it opens a host to every job");
+  const says = done.preview.summary.join("\n");
+  assert.match(says, /^Add Sentry on mini1 and build3\nsentry offers 20 reading tools, and hides every other\. Its token: SENTRY_READ_TOKEN\nsentry-write offers those and 2 tools that change something: it sets an issue's state/);
+  assert.match(says, /No automation uses it yet/);
+  assert.match(says, /Every job on mini1 and build3 may then reach mcp\.sentry\.dev: what any job holds can be sent there/);
+  assert.deepEqual(w.asked.filter((r) => r.phase === "apply").map((r) => [r.host, r.op]).sort(), [["build3", "egress-lists"], ["build3", "mcp-servers"], ["mini1", "egress-lists"], ["mini1", "mcp-servers"]]);
+  for (const host of ["mini1", "build3"]) assert.deepEqual(w.asked.filter((r) => r.phase === "apply" && r.host === host).map((r) => r.op), ["mcp-servers", "egress-lists"], "the entry first");
+  assert.equal(w.asked.find((r) => r.op === "mcp-servers" && r.phase === "apply").input.confirm.name, w.asked.find((r) => r.op === "mcp-servers" && r.phase === "apply").host);
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "integration-remove", body: { name: "sentry", close: "mcp.sentry.dev" } });
+  assert.doesNotMatch(JSON.stringify(w.c.audit.rows), /TOKEN|mcp\.sentry/, "neither a variable nor a host is on the trail");
+
+  // Taken out again: both names, the host it opened, and which automations stop.
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", mcp: ["sentry-write"] } }] }));
+  const entries = (await import("@edgehero/pi-dispatch/integrations")).integrationEntries((await import("../src/console/integration-actions.mjs")).integrationCatalogue().find((d) => d.name === "sentry")).entries;
+  const gone = await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry", "sentry-write"], before: entries }) });
+  const off = await gone.c.both("integration-remove", { name: "sentry", close: "mcp.sentry.dev" });
+  assert.equal(off.confirm.status, 200, off.confirm.text);
+  assert.match(off.preview.summary.join("\n"), /Named by trigger row 1: their jobs are refused before they start[^]*mcp\.sentry\.dev goes off everyone's allow list on mini1 and build3/);
+  assert.deepEqual(gone.asked.find((r) => r.op === "mcp-servers").input, { set: {}, remove: ["sentry", "sentry-write"] });
+  assert.deepEqual(off.confirm.json().change.inverse, { action: "integration-add", body: { name: "sentry" } });
+  const kept = await (await world({ "mcp-servers:plan": () => planned({ added: [], changed: [], removed: ["sentry"], before: { sentry: { ...entries.sentry, description: "By hand" } } }) })).c.both("integration-remove", { name: "sentry" });
+  assert.equal(kept.confirm.json().change.inverse, null, "not this release's entry, so the same Add would not make it again");
+  assert.match(kept.preview.summary.join("\n"), /The hosts it used stay on the allow list/);
+
+  // One machine cannot: it is named, the other is still changed. A list that failed after the entry is said, and the entry stays.
+  const some = await world({ "mcp-servers:plan": (r) => (r.host === "build3" ? { state: "refused", reason: "mcp-name-taken" } : servers(r)), "egress-lists:apply": { state: "refused", reason: "egress-file-unwritable" } });
+  const half = await some.c.both("integration-add", { name: "sentry" });
+  assert.match(half.preview.summary.join("\n"), /build3's own mcp\.json has a server of that name, and a name in both lists is refused in both/);
+  assert.equal(half.confirm.json().change.inverse, null);
+  assert.match(half.confirm.json().change.summary, /Sentry was added on mini1, but its allow list may not have changed/);
+  assert.equal(some.asked.filter((r) => r.host === "build3" && r.op === "egress-lists").length, 0, "no host is opened for a server that is not there");
+  const shut = await world({ "mcp-servers:apply": { state: "refused", reason: "plan-stale" } });
+  const lost = await shut.c.both("integration-add", { name: "sentry", host: "mini1" });
+  assert.notEqual(lost.confirm.status, 200);
+  assert.equal(shut.asked.filter((r) => r.op === "egress-lists" && r.phase === "apply").length, 0);
+  const free = await (await world({ "egress-lists:plan": { state: "refused", reason: "egress-off" } })).c.act("integration-add", { name: "sentry" });
+  assert.deepEqual([free.status, free.json().danger ?? false], [200, false], "a machine with no policy has no host to open");
+  assert.equal((await (await world({ "mcp-servers:plan": { state: "unchanged", reason: "ready" }, "egress-lists:plan": { state: "unchanged", reason: "ready" } })).c.act("integration-add", { name: "sentry" })).json().unchanged, true);
+
+  // A server of your own, and what no body gets past: a typed token never leaves this console.
+  const own = { name: "acme", server: "https://mcp.acme.dev/mcp", description: "The Acme handbook.", header: "Authorization", readValue: "Bearer ${ACME_TOKEN}", readTools: "search, read" };
+  const mine = await world();
+  const added = await mine.c.act("mcp-server-add", own);
+  assert.equal(added.status, 200, added.text);
+  assert.match(added.json().summary.join("\n"), /acme offers 2 reading tools, and hides every other\. Its token: ACME_TOKEN/);
+  const before = mine.asked.length;
+  for (const [more, why] of [[{ readValue: `Bearer ${SECRET_CANARY}` }, /never written in the overlay/], [{ readValue: "${GITHUB_TOKEN}" }, /keeps for the job itself/], [{ writeTools: "save" }, /token of its own/], [{ server: "file:///etc/passwd" }, /http/], [{ server: "npx -y thing", header: "", readValue: "" }, /package registry/], [{ name: "forge" }, /name must be/]]) {
+    const no = await mine.c.act("mcp-server-add", { ...own, ...more });
+    assert.equal(no.status, 400, JSON.stringify(more));
+    assert.match(no.json().error, why);
+    assert.doesNotMatch(no.text, new RegExp(SECRET_CANARY));
+  }
+  assert.equal(mine.asked.length, before);
+  const local = await mine.c.act("mcp-server-add", { ...own, server: "https://10.0.0.9:8443/mcp" });
+  assert.match(local.json().summary.join("\n"), /10\.0\.0\.9 is not opened from here/);
+  const command = await mine.c.act("mcp-server-add", { ...own, server: "/opt/acme/mcp --stdio", header: "", readValue: "${ACME_TOKEN}" });
+  assert.equal(command.status, 200, command.text);
+  assert.equal(mine.asked.at(-1).op, "mcp-servers", "a command opens no host");
+  assert.match((await mine.c.act("integration-add", { name: "grafana" })).json().error, /address of your own server/);
+  const agent = await mine.c.cookieFor(AGENT_TOKEN), viewer = await mine.c.cookieFor(VIEW_TOKEN);
+  for (const name of INTEGRATION_ACTION_NAMES) {
+    for (const who of [agent, viewer]) assert.equal((await mine.c.act(name, { name: "sentry" }, who)).status, 403, name);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), name);
+    assert.equal(actionAgentPolicy(name).mode, "person");
+  }
 });
 
 test("work on other machines: a page a job wrote never asks one, the gates' start said used, a copy's Put back as its Undo, and one never taken said not sent (#1359)", async () => {

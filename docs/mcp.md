@@ -4,9 +4,40 @@ pi can call tools on MCP servers. In pi-dispatch a job connects only the servers
 its trigger names. A repo's own `.pi/mcp.json` is never read for a job, and a server an extension registers is never
 connected.
 
-This page covers the overlay file, `import-pi`, `doctor`, [signing in to a server](#sign-in-to-a-server), naming servers
+This page covers [integrations](#integrations), the overlay file, `import-pi`, `doctor`, [signing in to a server](#sign-in-to-a-server), naming servers
 in a trigger (`run.mcp`) and what happens in the job. The job image must declare the `mcp` capability (this repository's image does); on one that does not, every
 job that names a server is refused before it costs anything.
+
+## Integrations
+
+The quick way. A release comes with a few servers worked out: the address, the header, which tools read and which write.
+
+| Integration | Reads | Writes | Its token |
+|---|---|---|---|
+| `sentry` | issues, events, releases, logs, traces | `sentry-write`: an issue's state and who has it, notes | a user auth token |
+| `linear` | everything Linear offers for reading | no | an API key with only the Read permission |
+| `jira` | work items, by JQL | `jira-write`: makes, edits, moves and comments | an API token, as the base64 text of `email:token` |
+| `grafana` | dashboards, alert rules, Prometheus and Loki queries | no | a service account token with the Viewer role |
+| `sonarqube` | issues, quality gate, measures, coverage | no | a user token |
+
+`grafana` and `sonarqube` need the address of an MCP server you run yourself.
+
+1. **Add it** in the console, to every machine or to one (`integration-add`). The preview says which tools it offers, which tokens to make with
+   which scopes, and that its host opens on the egress allow list, which every job can then reach.
+2. **Store the token** under Secrets, under the name the preview gives.
+3. **Turn it on for an automation**: name it in `run.mcp`, and pass its token ([below](#naming-servers-in-a-trigger)). Until then no job has it.
+
+- **Reading and writing are two names with two tokens.** Give an automation `jira` and it cannot reach for a tool that changes anything. Make
+  the reading token without writing scopes: the scopes are what stops it, hiding a tool only keeps pi from trying.
+- **Every other tool is hidden**, also one the vendor adds later. None merges, approves, deploys, publishes or deletes.
+- **Add a server of your own** the same way (`mcp-server-add`): its address, or a command your job image carries, a header with `${NAME}` for the
+  token, and the tools for reading and for writing. For a server that takes only OAuth, name the machine that
+  [signs in](#sign-in-to-a-server).
+- **Remove it** the same way (`integration-remove`). An automation that still names it is refused before it starts.
+- They go in `mcp.integrations.json` beside `mcp.json`, by the same rules. `import-pi` leaves that file alone. A name that stands in both files
+  is refused in both, and `import-pi` and `doctor` say so.
+
+The facts come from the vendors' own documentation. If a vendor renames a tool, that tool is no longer offered and the others go on.
 
 ## The overlay file
 
@@ -378,7 +409,7 @@ like the issue that started the job. Treat it as untrusted input, as you would a
 
 ## What doctor checks
 
-- that `mcp.json` reads, and which servers it offers;
+- that `mcp.json` and `mcp.integrations.json` read, and which servers they offer;
 - each server it refuses, and why (a job that names it is refused), an overlay server named `forge` among them;
 - no `mcp-auth.json` in the overlay (it offers to delete one);
 - a server that uses a package runner;

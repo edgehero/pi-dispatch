@@ -278,6 +278,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-updates-look": rule("person", "A machine asks a package registry when a person wants to know."),
   "host-global-read": rule("person", "It reads out what every job of a machine is told; no agent or tool asks for it."),
   "host-global-write": rule("person", "It is an instruction to every job of a machine, so only a person writes it."),
+  // Issue #1323: what outside tools a job can be given at all, and where its token goes.
+  "integration-add": rule("person", "It gives jobs an outside tool and opens its host to every one of them; only a person adds one."),
+  "mcp-server-add": rule("person", "It gives jobs an outside tool and opens its host to every one of them; only a person adds one."),
+  "integration-remove": rule("person", "Jobs that use the tool stop before they start; only a person takes it out."),
   "host-forge-connect": rule("person", "It gives a machine's jobs a forge's token and opens its receiver to that forge; only a person does it."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
   "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),

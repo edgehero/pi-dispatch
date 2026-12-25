@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DISPATCHER_FORM_FIELDS, FORM_DRAFT_KEYS, WATCH_FORM_FIELDS, dispatcherFormValues, dispatcherFromForm, formDraftRefusal, watchFormValues, watchFromForm } from "../src/watch-learn-forms.mjs";
+import { DISPATCHER_FORM_FIELDS, FORMAT_WORDS, FORM_DRAFT_KEYS, WATCH_FORM_FIELDS, dispatcherFormValues, dispatcherFromForm, formDraftRefusal, watchFormValues, watchFromForm } from "../src/watch-learn-forms.mjs";
 import { draftOf } from "../src/console/panels/automation-edit.mjs";
 import { fillHrefOf } from "../src/console/chat-parts.mjs";
 import { writeFileSync } from "node:fs";
@@ -25,7 +25,7 @@ const panelOf = (page, id) => {
 };
 
 test("the forms' boxes, by name: the fields each form sends, held here as the planner and the browser read them", () => {
-  assert.deepEqual([...WATCH_FORM_FIELDS], ["sourceId", "secretEnv", "maxBodyBytes", "sourcePerDay", "pull", "path", "contains", "unit", "url", "query", "readKey", "every", "says", "ruleId", "match", "fingerprint", "minCount", "window", "cooldown", "perDay", "mode", "forge", "repo", "closeAfter", "flow", "folder", "task", "maxCostUsd", "sourceDigest", "ruleDigest"]);
+  assert.deepEqual([...WATCH_FORM_FIELDS], ["sourceId", "format", "secretEnv", "maxBodyBytes", "sourcePerDay", "pull", "path", "contains", "unit", "url", "query", "readKey", "every", "says", "ruleId", "match", "fingerprint", "minCount", "window", "cooldown", "perDay", "mode", "forge", "repo", "closeAfter", "flow", "folder", "task", "maxCostUsd", "sourceDigest", "ruleDigest"]);
   const answers = [1, 2, 3, 4].flatMap((n) => [`opt${n}`, `at${n}`, `means${n}`, `would${n}`]);
   assert.deepEqual([...DISPATCHER_FORM_FIELDS], ["id", "purpose", "dmode", "reads", "model", "decisionCap", ...answers, "decisionsPerDay", "paidPerDay", "stepModel", "wfReads", "wakes", "task", "stepCap", "stepTurns", "stepMinutes", "waitMin", "waitMax", "handsOn", "maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive", "expectedDigest"]);
   // A draft holds the boxes and never a digest, which only a page that drew the file's values carries.
@@ -188,4 +188,23 @@ test("a change of a source or a learning automation reads as one: its name in th
   assert.match(parsePageQuery("trigger-add", new URLSearchParams(`starts=watch&source=prod-alerts&draft=${encodeURIComponent(JSON.stringify({ kind: "watch", sourceId: "x" }))}`)).refusal, /never beside source or dispatcher/);
   // The operator extension's tool says where a person adds one.
   assert.match(triggerRequestRefusal({ kind: "learning" }), /a person adds one on New automation \(\/automation\/triggers\/new\?starts=learning\)/);
+});
+
+test("what a source sends picks its one check, both ways: a collector's own, Alertmanager's or Sentry's (#1323)", () => {
+  const own = { verify: "hmac-sha256", secretEnv: "S", maxBodyBytes: 4096, project: "shop" };
+  const doc = { triggers: [], watchSources: { own, alerts: { format: "alertmanager", verify: "bearer", secretEnv: "S", severityLabel: "level" } } };
+  const from = (id, more) => { const source = doc.watchSources[id]; return watchFromForm({ ...watchFormValues({ sourceId: id, source }), ruleId: "", ...more }, doc, { sourceDrawn: true }); };
+  assert.equal(watchFormValues({ sourceId: "own", source: own }).format, "finding");
+  assert.equal(watchFormValues({ sourceId: "alerts", source: doc.watchSources.alerts }).format, "alertmanager");
+  assert.equal(from("own", {}).source, undefined, "left as drawn, nothing is written");
+  assert.deepEqual(from("own", { format: "sentry" }).source, { verify: "sentry", secretEnv: "S", project: "shop", format: "sentry" }, "the check goes with it, and the old cap goes");
+  assert.deepEqual(from("alerts", { sourcePerDay: "50" }).source, { ...doc.watchSources.alerts, maxPerDay: 50 }, "a key no box draws stays");
+  assert.deepEqual(from("alerts", { format: "finding" }).source, { verify: "hmac-sha256", secretEnv: "S" });
+  assert.equal(from("alerts", { maxBodyBytes: "1000000" }).source.maxBodyBytes, 1000000);
+  assert.equal(from("own", { maxBodyBytes: "1000000" }).field, "maxBodyBytes");
+  assert.equal(from("own", { format: "grafana" }).field, "format");
+  assert.equal(from("alerts", { pull: "file", path: "/x", says: "a=b" }).field, "pull");
+  const fresh = watchFromForm({ sourceId: "new", format: "alertmanager", secretEnv: "AM_TOKEN", ruleId: "" }, doc);
+  assert.deepEqual(fresh.source, { verify: "bearer", format: "alertmanager", secretEnv: "AM_TOKEN" });
+  for (const words of Object.values(FORMAT_WORDS)) assert.ok(words.pick && words.checked && words.why.endsWith("."));
 });

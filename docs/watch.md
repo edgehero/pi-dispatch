@@ -74,9 +74,43 @@ HTTP 202 reports admission, usually `held` while the digest window is open. It c
 
 The first admitted fingerprint starts a digest window. Subsequent events contribute bounded count/samples; after the window, the minimum count controls whether work proceeds. Cooldown suppresses later occurrences. Structured fingerprint values can still be chosen by attackers, so source daily limits, rule daily limits and active-fingerprint caps are essential alongside dollar windows.
 
+## Alerts from Alertmanager, Grafana and Sentry
+
+These three can send to a watch source as they are, with no relay between. Give the source a `format`, which also fixes how a delivery is
+checked:
+
+```json
+{
+  "watchSources": {
+    "prometheus": { "format": "alertmanager", "verify": "bearer", "secretEnv": "WATCH_PROMETHEUS_SECRET", "maxPerDay": 1000 },
+    "sentry-shop": { "format": "sentry", "verify": "sentry", "secretEnv": "WATCH_SENTRY_SECRET", "maxPerDay": 1000 }
+  }
+}
+```
+
+| Format | Send it from | Checked by |
+|---|---|---|
+| `alertmanager` | Alertmanager's `webhook_config` with `http_config.authorization.credentials`, or a Grafana webhook contact point with the Authorization header scheme `Bearer` | the shared token |
+| `sentry` | a Sentry internal integration, its webhook URL set and Alert Rule Action on | Sentry's signature, made with the integration's client secret |
+
+The address is `https://<your receiver>/watch/<source>`.
+
+- **A shared token is the weaker check.** It proves that the sender knows it, and nothing about the text. Whoever reads it once can send any
+  alert, at any time. Send it over HTTPS alone, and give each sender its own. The two others are signed over the body.
+- **Neither has a time in what is checked**, so there is no five-minute window. The same alert sent again is known: an Alertmanager
+  alert by its fingerprint and start, a Sentry one by its event and rule.
+- **Each alert is a finding of its own**, up to 100 a delivery. The answer counts what was taken, held, capped, unmatched and left out.
+  A resolved alert does nothing.
+- **Fields to match on**: an Alertmanager alert's labels (`alertname` first), and for Sentry `project`, `environment`, `error.type`, `issue`,
+  `rule` and its tags. Annotations, titles and messages are samples: data for the job to read, never instructions.
+- **Severity** comes from the label `severity`, or the one you name in `severityLabel`, and from Sentry's level. `page` and `fatal` count as
+  `critical`, and a word that is not known as `warning`.
+
+An alert needs a rule on that source, as a finding does. The shapes come from the vendors' documentation, not from an account there.
+
 ## Collector recipes
 
-For a push collector such as Vector or Alertmanager, match and group at the collector, project the structured finding schema above, redact samples, then sign the final serialized body in a webhook relay. Native forge webhook signatures are not watch signatures. Keep the relay secret out of log output and error text. Delivery retries must retain an id; a new id is a new delivery.
+For a push collector such as Vector, match and group at the collector, project the structured finding schema above, redact samples, then sign the final serialized body in a webhook relay. Native forge webhook signatures are not watch signatures. Keep the relay secret out of log output and error text. Delivery retries must retain an id; a new id is a new delivery.
 
 An existing issue-filing collector can use the ordinary issue plus human-label path without a watch rule. Group by a stable fingerprint and update the existing issue rather than creating one per log line.
 

@@ -15384,6 +15384,35 @@ files read and written, and a forge connected.
 - **Tests**: `worker/test/machine-manage.test.mjs`, `worker/test/forge-connect.test.mjs`, `worker/test/machine-requests.test.mjs`,
   `admin/test/machine-actions.test.mjs`, `admin/test/console-actions.test.mjs`.
 
+## DES-INTEGRATIONS
+
+**Issue #1323**: giving jobs Sentry or Jira took a person an address, a header, a list of tools, an egress line and a file on every
+machine. A release now carries that work done once and reviewed (`worker/integrations/<name>/integration.json`), and one Confirm adds it.
+
+- **A file of its own** (`mcp.integrations.json`), written by the console alone. `import-pi` replaces `mcp.json` from the host's own pi on every
+  run, so an entry put there would be gone with the next. Both files go through one reader, so the pickup, doctor, egress and the
+  runner have no second path. A name in both is refused in both: letting one file win would let it say where the other's token goes.
+- **Two names, two tokens.** `jira` reads, `jira-write` reads and writes. A trigger names one word, a person reads one word, and the
+  writing name is refused before a job spends where its token is not passed. The token's scopes are the boundary. Hiding a tool keeps pi
+  from reaching for it, and stops nobody who holds the token.
+- **A list of what is offered**, never of what is not. The entry's own exposure is `hidden` and each tool stands in `toolExposure`, so a tool
+  the vendor adds, and the server's resources, reach no job until a release lists them. Linear publishes no tool names, and has an
+  address that answers its reading tools alone: that is the one entry with `tools: "all"`, it has to say why, and it has no writing twin.
+- **What is never in the catalogue**: a tool that merges, approves, deploys, publishes or deletes, by its name (`neverOffered`), held by
+  the validator. A person's own server may name any tool: it is their server, and the preview lists what it offers.
+- **The host opens for every job.** An allow list knows no automation when it is everyone's, so the preview says that what any job
+  holds can be sent there, and the Confirm is a danger one. The entry goes in first and the host second: a job refused at its pickup
+  for a host that is still shut costs nothing, and a host open for a server that is not there serves nobody.
+- **The machine merges.** A console sends entries and names, never the file, so two people adding at once lose nothing, and a machine
+  whose file was changed since the preview refuses (`plan-stale`).
+- **Facts from the vendors' own sources, read 2026-12-25, none tried with an account.** GitHub's and the forges' own server stays
+  `forge` (`DES-FORGE-MCP`). Hosted Grafana and HubSpot sign in with OAuth alone: a person adds them as a server of their own with a
+  sign-in (`REQ-MCP-HOST-SIGN-IN`).
+- **Alerts are watch sources, no part of an integration.** What a vendor sends in starts work and what a job asks of it does not, so
+  each has its own secret and its own switch. `worker/src/watch-formats.mjs` has the shapes.
+- **Tests**: `worker/test/integrations.test.mjs`, `worker/test/mcp-config.test.mjs`, `worker/test/machine-manage.test.mjs`,
+  `admin/test/console-actions.test.mjs`, `receiver/test/watch-vendors.test.mjs`, `worker/test/watch-formats.test.mjs`.
+
 ## DES-SCRIPT-ROOTS
 
 **Issue #1362.** A machine's failure script (`PI_ON_FAILURE`) and its wait checks (`PI_WAIT_PROFILES`) run on the host as the
@@ -29011,6 +29040,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
 | 2026-12-25 | Issue #1362, one machine managed from any console. **NEW `DES-MACHINE-MANAGED`**: reads asked for and forgotten, what is never read out, a write bound to what was seen, and a forge asked before anything is written. |
+| 2026-12-25 (#1323, integrations and vendor alerts) | NEW **`DES-INTEGRATIONS`**. |
 
 | 2026-11-15 (#907) | DES-OPERATOR-CONSOLE AMENDED: locally bundled read-only vis timeline, text-only metadata rendering, bounded range cache and visual density drill-down, stable SSE/Back and per-instant offsets. Narrowly supersedes the rejected browser build step and general JSON rendering for this chart alone. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: no new persistent state. |
 | 2026-11-16 (#912) | DES-OPERATOR-CONSOLE AMENDED for the restored Pulse timeline styling, short-label layout and library-managed future background. Reject unchanged tokens as a sufficient visual-preservation claim. Bounded history loading, text-only projection, CSP, dependency pins, DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED are UNCHANGED, checked. |

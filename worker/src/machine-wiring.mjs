@@ -139,6 +139,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		"updates-look": makeUpdatesLook({ host, runs: lookRuns }),
 		"global-files": globals["global-files"],
 		"global-write": globals["global-write"],
+		"mcp-servers": globals["mcp-servers"],
 		"forge-connect": makeForgeConnect({ host, envFile, seal, receiver, restart, managed, lock, now }),
 		"metrics-timer": makeMetricsTimer({ host, dir: deployDir, home, platform, uid, fs, cliPath, managed, lock, log, ready: () => fs.existsSync(new URL("./metrics-cli.mjs", import.meta.url)) }),
 	};

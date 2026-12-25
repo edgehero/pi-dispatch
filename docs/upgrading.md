@@ -668,6 +668,18 @@ them only from what they were started with.
   names in the audit log (`host-settings-read`, `host-bundle-try`, `host-updates-look`, `host-global-read`, `host-global-write`,
   `host-forge-connect`). No Valkey key and no stored file is new.
 
+### Integrations, and alerts from Alertmanager, Grafana and Sentry (#1323)
+
+Nothing changes until you add one ([integrations](mcp.md#integrations), [alerts](watch.md#alerts-from-alertmanager-grafana-and-sentry)).
+
+- **Every machine's worker needs this release before you add an integration.** An earlier one does not read `mcp.integrations.json`, so a job that
+  names the integration there is refused before it starts. The console names a machine that cannot take it.
+- **A triggers file with an Alertmanager or Sentry source is version 24**, which an earlier worker or receiver refuses whole. Upgrade both, on every
+  machine that reads the file, before you save such a source.
+- **To go back to an earlier release**, take those sources out first. `mcp.integrations.json` can stay: an earlier release ignores it.
+- One new operation (`mcp-servers`), one new file (`mcp.integrations.json`) and three new names in the audit log (`integration-add`, `mcp-server-add`,
+  `integration-remove`).
+
 ### A machine's scripts, from any console (#1362)
 
 Nothing changes until you set `PI_SCRIPT_ROOTS` in a machine's `.env`. With it, the machine's failure script and wait checks can be

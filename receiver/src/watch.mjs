@@ -1,5 +1,6 @@
 import { makeWatchVerifiedHandler } from "./verify-watch.mjs";
-import { parseWatchFinding, matchesWatchFinding, watchFingerprint, watchRuleDigest, watchSecretsMissing } from "@edgehero/pi-dispatch/watch-contract";
+import { parseWatchFinding, matchesWatchFinding, watchFingerprint, watchFormatOf, watchRuleDigest, watchSecretsMissing } from "@edgehero/pi-dispatch/watch-contract";
+import { readVendorAlerts } from "@edgehero/pi-dispatch/watch-formats";
 import { respond } from "@edgehero/pi-dispatch/http-body";
 import { createHash } from "node:crypto";
 
@@ -38,6 +39,30 @@ export async function ingestWatchFinding({ cfg, store, enqueue, source, finding,
 	return { status, results };
 }
 
+/**
+ * A vendor's delivery (issue #1323): each alert as a finding of its own, through the one admission above. An alert that cannot be
+ * one is counted `invalid` and never sinks the others, since the sender would send the whole group again and lose it the same way.
+ * A store that fails does refuse the delivery: its sender retries, and an alert already taken is known by its own id.
+ */
+async function ingestVendorDelivery({ source, declared, body, now, log, ...rest }) {
+	const read = readVendorAlerts(declared, body, now());
+	if (read === null) return null;
+	if (read.ignored) return { status: "ignored", alerts: { taken: 0 } };
+	const counts = { taken: 0, held: 0, suppressed: 0, capped: read.over, unmatched: 0, invalid: read.invalid, resolved: read.resolved };
+	for (const { delivery, finding } of read.findings) {
+		try {
+			const { status } = await ingestWatchFinding({ ...rest, source, finding, delivery, log });
+			counts.taken++;
+			counts[status]++;
+		} catch (error) {
+			if (!error?.piDispatchConfig) throw error;
+			counts.invalid++;
+		}
+	}
+	if (read.over > 0 || counts.invalid > 0) log("watch_alerts_left_out", { source, over: read.over, invalid: counts.invalid });
+	return { status: ["held", "capped", "suppressed", "unmatched"].find((status) => counts[status] > 0) ?? (counts.invalid > 0 ? "invalid" : "resolved"), alerts: counts };
+}
+
 /** Config is read per request so a reviewed source removal takes effect without restarting. */
 export function makeWatchHandler({ cfg, store, enqueue, env = process.env, now = () => Date.now(), log = () => {}, redact = () => "[redacted]" }) {
 	return async function watchHandler(req, res, namedSource) {
@@ -48,7 +73,13 @@ export function makeWatchHandler({ cfg, store, enqueue, env = process.env, now =
 		// The loader's own predicate (issue #994), so a blank secret is missing here as it is to `serve`'s start: a secret of
 		// spaces is a key anyone can sign with, and only a caller that loads as a command other than `serve` reaches this.
 		if (watchSecretsMissing({ [source]: declared }, env).length > 0) return respond(res, 503, { error: "watch source secret unavailable" });
-		const verified = makeWatchVerifiedHandler({ secret, bodyLimit: declared.maxBodyBytes, now, log: (_event, fields) => log("watch_signature", { source, ...fields }) }, async ({ rawBody, delivery }, reply) => {
+		const verified = makeWatchVerifiedHandler({ secret, verify: declared.verify, bodyLimit: declared.maxBodyBytes, now, log: (_event, fields) => log("watch_signature", { source, ...fields }) }, async ({ rawBody, delivery }, reply) => {
+			if (watchFormatOf(declared) !== "finding") {
+				let body;
+				try { body = JSON.parse(rawBody); } catch { return respond(reply, 400, { error: "invalid watch alerts" }); }
+				const result = await ingestVendorDelivery({ cfg, store, enqueue, source, declared, body, now, log, redact });
+				return result === null ? respond(reply, 400, { error: "invalid watch alerts" }) : respond(reply, 202, result);
+			}
 			let finding;
 			try { finding = parseWatchFinding(JSON.parse(rawBody)); } catch { return respond(reply, 400, { error: "invalid watch finding" }); }
 			if (finding.source !== undefined && finding.source !== source) return respond(reply, 400, { error: "finding source mismatch" });

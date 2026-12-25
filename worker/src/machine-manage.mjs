@@ -11,6 +11,8 @@
  *                 what looks like a secret is named and not read out: it may not be there at all, and a page would show it.
  * global-write    One of them written or taken away, bound to the bytes the person saw. Refused where it would hold a secret, would
  *                 not load, or lies behind a link.
+ * mcp-servers     (issue #1323) Entries put in the console's own list of MCP servers (`mcp.integrations.json`), and names taken out.
+ *                 This machine merges them into the list it has, so what another person added meanwhile stays.
  */
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
@@ -18,7 +20,9 @@ import { dirname, join } from "node:path";
 import { ENV_REGISTRY } from "./env-registry.mjs";
 import { frontmatterOf } from "./flow-gate.mjs";
 import { findLiteralSecret } from "./import-pi.mjs";
+import { judgedEntries } from "./integrations.mjs";
 import { MACHINE_LIMITS, skillName, textDigest } from "./machine-contract.mjs";
+import { addedMcpText, MCP_ADDED_FILE_NAME, MCP_CONFIG_FILE_NAME, MCP_CONFIG_MAX_BYTES, parseAddedMcp, parseOverlayMcp } from "./mcp-config.mjs";
 import { parseModelsJson } from "./models-json.mjs";
 import { HOST_SET_KEYS } from "./runtime-settings.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
@@ -127,6 +131,11 @@ export function globalTextProblem({ file, name }, text, { redact }) {
 	return null;
 }
 
+/** Whether an entry the overlay's rules took holds what looks like a secret. Its headers and its environment are references by those rules, and `Bearer ${NAME}` only looks like a key. */
+const entryHoldsSecret = (entry, redact) => { const said = JSON.stringify({ ...entry, headers: undefined, env: undefined }); return redact(said) !== said; };
+const ordered = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordered(v[k])])) : Array.isArray(v) ? v.map(ordered) : v);
+const same = (a, b) => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));
+
 /** `redact(text)` doctor's rule for what looks like a secret (this deployment's own values and every known token's shape). */
 export function makeGlobalFiles({ host, dir, fs = nodeFs, uid = process.geteuid?.(), redact, lock = () => ({ release() {} }), random = randomBytes }) {
 	const max = MACHINE_LIMITS.globalTextBytes;
@@ -148,6 +157,55 @@ export function makeGlobalFiles({ host, dir, fs = nodeFs, uid = process.geteuid?
 		}
 	}
 	const readDigest = hash({ op: "global-files", host, dir });
+
+	/** `text` over the file at `path`, whole or not at all: a new file of ours renamed over it, so a link there is replaced, never followed. */
+	function put(path, text) {
+		fs.mkdirSync(dirname(path), { recursive: true, mode: 0o755 });
+		const tmp = `${path}.${random(6).toString("hex")}.tmp`;
+		try {
+			fs.writeFileSync(tmp, text, { mode: 0o644, flag: "wx" });
+			fs.renameSync(tmp, path);
+		} catch (error) {
+			try { fs.unlinkSync(tmp); } catch { /* never made */ }
+			throw error;
+		}
+	}
+
+	/** What `mcp-servers` would write, or why not. Its `before` are the entries it replaces or takes out, for Undo. */
+	function listed({ set, remove }) {
+		if (!dir) return refused("no-overlay-dir");
+		const path = join(dir, MCP_ADDED_FILE_NAME);
+		let had, own;
+		try {
+			if (!fs.lstatSync(dir).isDirectory()) return refused("no-overlay-dir");
+			plainFolders(path);
+			had = read(path);
+			own = read(join(dir, MCP_CONFIG_FILE_NAME));
+		} catch (error) {
+			return refused(error?.code === "ENOENT" ? "no-overlay-dir" : "global-unsafe");
+		}
+		let there = {}, taken;
+		try {
+			if (had !== null) { parseAddedMcp(had.text); there = JSON.parse(had.text).mcpServers ?? {}; }
+			// Both lists refuse a name that stands in both, so one that is there is never added here.
+			const theirs = own === null ? { servers: {}, refused: [] } : parseOverlayMcp(own.text);
+			taken = [...Object.keys(theirs.servers), ...theirs.refused.map((r) => r.name)];
+		} catch {
+			return refused("mcp-list-unread");
+		}
+		if (Object.keys(set).length > 0 && judgedEntries(set).problem) return refused("global-invalid");
+		if (Object.values(set).some((entry) => entryHoldsSecret(entry, redact))) return refused("global-secret");
+		if (Object.keys(set).some((name) => taken.includes(name))) return refused("mcp-name-taken");
+		const added = Object.keys(set).filter((name) => !Object.hasOwn(there, name)).sort();
+		const changed = Object.keys(set).filter((name) => Object.hasOwn(there, name) && !same(there[name], set[name])).sort();
+		const removed = remove.filter((name) => Object.hasOwn(there, name)).sort();
+		if (added.length + changed.length + removed.length === 0) return { state: "unchanged", reason: "ready" };
+		const text = addedMcpText(had?.text ?? null, { set, remove: removed });
+		if (Buffer.byteLength(text, "utf8") > MCP_CONFIG_MAX_BYTES) return refused("global-invalid");
+		// An entry a hand wrote with a key in it is refused by every reader, and is not read out here either.
+		const before = Object.fromEntries([...changed, ...removed].map((name) => [name, there[name]]).filter(([name, entry]) => !judgedEntries({ [name]: entry }).problem && !entryHoldsSecret(entry, redact)));
+		return { path, text, plan: { added, changed, removed, before }, digest: hash({ op: "mcp-servers", host, dir, was: had?.digest ?? null, own: own?.digest ?? null, set: ordered(set), removed }) };
+	}
 
 	function planned(input) {
 		if (!dir) return refused("no-overlay-dir");
@@ -216,17 +274,27 @@ export function makeGlobalFiles({ host, dir, fs = nodeFs, uid = process.geteuid?
 						fs.unlinkSync(got.path);
 						if (input.file === "skill") try { fs.rmdirSync(dirname(got.path)); } catch { /* a file made there meanwhile stays */ }
 					} else {
-						fs.mkdirSync(dirname(got.path), { recursive: true, mode: 0o755 });
-						const tmp = `${got.path}.${random(6).toString("hex")}.tmp`;
-						try {
-							fs.writeFileSync(tmp, input.text, { mode: 0o644, flag: "wx" });
-							fs.renameSync(tmp, got.path);
-						} catch (error) {
-							try { fs.unlinkSync(tmp); } catch { /* never made */ }
-							throw error;
-						}
+						put(got.path, input.text);
 					}
 					return { state: "applied", reason: "ready", effects: ["write-global"], plan: got.plan };
+				} catch {
+					return refused("process-failed");
+				} finally {
+					held?.release?.();
+				}
+			},
+		},
+		"mcp-servers": {
+			async plan(input) { const got = listed(input); return got.state ? got : { state: "planned", reason: "ready", digest: got.digest, plan: got.plan }; },
+			async apply(input, expected) {
+				const held = lock();
+				if (held?.refusal) return refused(held.refusal);
+				try {
+					const got = listed(input);
+					if (got.state) return got;
+					if (got.digest !== expected) return refused("plan-stale");
+					put(got.path, got.text);
+					return { state: "applied", reason: "ready", effects: ["write-mcp-list"], plan: got.plan };
 				} catch {
 					return refused("process-failed");
 				} finally {

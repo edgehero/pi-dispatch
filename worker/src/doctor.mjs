@@ -104,7 +104,7 @@ import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./
 import { scriptDoctorChecks, scriptJobPaths } from "./script-roots.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
 import { findLiteralSecret, ADMIN_RE } from "./import-pi.mjs";
-import { mcpServerWhere, readOverlayMcp } from "./mcp-config.mjs";
+import { MCP_ADDED_FILE_NAME, mcpServerWhere, readOverlayMcp } from "./mcp-config.mjs";
 import { allowlistEntryFor, egressRefusalFor, packageRunnerHosts, parseAllowlist } from "./egress-allowlist.mjs";
 import { agentDirFrom, readHostPi } from "./host-pi.mjs";
 import { PACKAGES_SUBDIR, readStagedSkills, readStageManifest, STAGE_MANIFEST } from "./packages.mjs";
@@ -1193,7 +1193,7 @@ export const EMPTY_READ_AS_UNSET = Object.freeze({
 	PI_SECRET_RESOLVER_ROOTS: "blank",
 	PI_WAIT_PROFILES: "blank",
 	PI_SCRIPT_ROOTS: "blank",
-	PI_ON_FAILURE: "blank",
+	PI_ON_FAILURE: "empty",
 	PI_WAIT_AFTER_MAX_MS: "empty",
 	PI_DEFERRED_START_MAX_MS: "empty",
 	PI_SANDBOX_RETENTION_HOURS: "empty",
@@ -8988,14 +8988,15 @@ export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [
 		parsed = read();
 	} catch (error) {
 		const why = error?.mcpConfig ? error.message : `cannot be read (${error?.code ?? "unreadable"})`;
-		checks.push({ ok: false, label: `Overlay mcp.json: ${why}`, fix: "re-run `pi-dispatch import-pi`, or fix the file: docs/mcp.md. Until it reads, no job can use an MCP server" });
+		const which = String(why).includes(MCP_ADDED_FILE_NAME) ? MCP_ADDED_FILE_NAME : "mcp.json";
+		checks.push({ ok: false, label: `Overlay ${which}: ${why}`, fix: `${which === "mcp.json" ? "re-run `pi-dispatch import-pi`, or fix the file" : "fix the file, or move it away and add its servers again under Settings > Integrations in the console"}: docs/mcp.md. Until it reads, no job can use an MCP server` });
 		return checks;
 	}
 	if (parsed === null) return checks;
 	const names = Object.keys(parsed.servers);
-	checks.push({ ok: true, label: names.length === 0 ? "Overlay mcp.json offers no MCP server" : `Overlay mcp.json offers ${names.length} MCP server${names.length === 1 ? "" : "s"} to triggers that name them (${names.join(", ")})` });
-	for (const { name, problem } of parsed.refused) {
-		checks.push({ ok: false, label: `Overlay mcp.json: server ${quotedShown(name)} is refused: ${problem}`, fix: "fix the entry and re-run `pi-dispatch import-pi`: docs/mcp.md. Until then no job can use it" });
+	checks.push({ ok: true, label: names.length === 0 ? "Overlay mcp.json offers no MCP server" : `Overlay mcp.json offers ${names.length} MCP server${names.length === 1 ? "" : "s"} to triggers that name them (${names.join(", ")})${(parsed.added ?? []).length > 0 ? `; added in the console: ${parsed.added.join(", ")}` : ""}` });
+	for (const { name, problem, added } of parsed.refused) {
+		checks.push({ ok: false, label: `Overlay ${added ? MCP_ADDED_FILE_NAME : "mcp.json"}: server ${quotedShown(name)} is refused: ${problem}`, fix: `${added ? "take it out under Settings > Integrations in the console, or fix the entry" : "fix the entry and re-run `pi-dispatch import-pi`"}: docs/mcp.md. Until then no job can use it` });
 	}
 	let armed = false;
 	try {

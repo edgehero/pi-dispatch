@@ -33,7 +33,7 @@ import { FROM_HOST, PACKAGES_SUBDIR, mergeHostPackages, parsePackagesFile } from
 import { newStagingDir, preparePackage, pruneStagedTrees, stagedTreeName, withStageLock, writeStageManifest } from "./package-stage.mjs";
 import { AGENT_SETTINGS_FILE, agentDirFrom, hostExtensionState, parseHostSettings, parsePackageSource, readHostPi } from "./host-pi.mjs";
 import { ENTRY_NAME_RE, copyDirContents, copySkillTree } from "./copy-tree.mjs";
-import { MCP_CONFIG_FILE_NAME, MCP_CONFIG_MAX_BYTES, mcpServerWhere, overlayMcpText, parseOverlayMcp } from "./mcp-config.mjs";
+import { MCP_ADDED_FILE_NAME, MCP_CONFIG_FILE_NAME, MCP_CONFIG_MAX_BYTES, mcpServerWhere, overlayMcpText, parseOverlayMcp, readOverlayMcp } from "./mcp-config.mjs";
 
 /**
  * A valid skill/extension entry name. Defined in copy-tree.mjs, which is the module that enforces it,
@@ -424,6 +424,13 @@ function stageMcp({ fs, from, to, skip }) {
 	} else {
 		rows.push([MCP_CONFIG_FILE_NAME, "no MCP server a job may connect"]);
 		removeOld("nothing to offer");
+	}
+	// The console's own list (issue #1323) is never this command's to write. A name now in both is refused in both, so it is said here.
+	try {
+		const twice = (readOverlayMcp(to, fs)?.refused ?? []).filter((r) => r.problem.includes(MCP_ADDED_FILE_NAME)).map((r) => r.name);
+		if (twice.length > 0) rows.push([`${MCP_ADDED_FILE_NAME} (overlay)`, `WARN: ${twice.join(", ")} ${twice.length === 1 ? "stands" : "stand"} in both lists, so no job can use ${twice.length === 1 ? "it" : "them"}: rename it in your pi setup, or remove it under Settings > Integrations in the console`]);
+	} catch {
+		// A list that does not read is doctor's to name.
 	}
 	if (parsed.refused.length > 0) {
 		rows.push([`${MCP_CONFIG_FILE_NAME} (left)`, `${parsed.refused.length} server${parsed.refused.length === 1 ? "" : "s"} not staged`]);

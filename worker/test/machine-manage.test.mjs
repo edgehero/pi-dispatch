@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { publishRedactor } from "../src/doctor-results.mjs";
+import { readOverlayMcp } from "../src/mcp-config.mjs";
 import { globalTextProblem, makeBundleTry, makeGlobalFiles, makeSettingsRead, makeUpdatesLook } from "../src/machine-manage.mjs";
 import { MACHINE_LIMITS, textDigest, validHostResult } from "../src/setup-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -127,4 +128,31 @@ test("global-write: a secret, what pi would not load and a link are refused, and
 	linkSync(join(dir, "APPEND_SYSTEM.md"), join(dir, "..", "second-name"));
 	assert.equal((await write(ops, change("persona", "Be brief.\n", "New.\n"), "New.\n")).reason, "global-unsafe");
 	assert.equal((await both("global-files", ops["global-files"])).plan.shown.persona.why, "unsafe");
+});
+
+const DOCS = { type: "http", url: "https://mcp.example.com/mcp", headers: { Authorization: "Bearer ${DOCS_TOKEN}" }, description: "Docs", exposure: "hidden", toolExposure: { search: "codemode" } };
+test("mcp-servers: put in this machine's own list beside what is there, taken out again, and never over the other list (#1323)", async () => {
+	const { dir, ops } = overlay();
+	const path = join(dir, "mcp.integrations.json");
+	const ask = async (input) => { const plan = ok("mcp-servers", "plan", await ops["mcp-servers"].plan(input)); return plan.state === "planned" ? ok("mcp-servers", "apply", await ops["mcp-servers"].apply(input, plan.digest)) : plan; };
+	assert.deepEqual((await ask({ set: { docs: DOCS }, remove: [] })).plan, { added: ["docs"], changed: [], removed: [], before: {} });
+	const late = await ops["mcp-servers"].plan({ set: { wiki: DOCS }, remove: [] });
+	await ask({ set: { "docs-write": { ...DOCS, headers: { Authorization: "Bearer ${DOCS_WRITE}" } } }, remove: [] });
+	assert.deepEqual(Object.keys(readOverlayMcp(dir).servers), ["docs", "docs-write"]);
+	assert.equal((await ops["mcp-servers"].apply({ set: { wiki: DOCS }, remove: [] }, late.digest)).reason, "plan-stale", "someone added one meanwhile");
+	assert.equal((await ask({ set: { docs: { ...DOCS } }, remove: [] })).state, "unchanged");
+	const changed = (await ask({ set: { docs: { ...DOCS, description: "Other" } }, remove: ["docs-write", "never-there"] })).plan;
+	assert.deepEqual([changed.changed, changed.removed, Object.keys(changed.before)], [["docs"], ["docs-write"], ["docs", "docs-write"]]);
+	assert.equal(changed.before.docs.description, "Docs", "what Undo puts back");
+
+	writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { linear: DOCS } }));
+	const was = readFileSync(path, "utf8");
+	for (const [set, reason] of [[{ linear: DOCS }, "mcp-name-taken"], [{ x: { ...DOCS, headers: { Authorization: "Bearer abc" } } }, "global-invalid"], [{ x: { ...DOCS, description: `Use ${TOKEN}` } }, "global-secret"], [{ x: { ...DOCS, headers: { Authorization: "Bearer ${GH_TOKEN}" } } }, "global-invalid"]]) assert.equal((await ask({ set, remove: [] })).reason, reason);
+	writeFileSync(path, "{");
+	assert.equal((await ask({ set: { x: DOCS }, remove: [] })).reason, "mcp-list-unread");
+	writeFileSync(path, was);
+	rmSync(path);
+	symlinkSync(join(dir, "mcp.json"), path);
+	assert.equal((await ask({ set: { x: DOCS }, remove: [] })).reason, "global-unsafe");
+	assert.equal((await makeGlobalFiles({ host: "a", dir: null, redact: (t) => t })["mcp-servers"].plan({ set: { docs: DOCS }, remove: [] })).reason, "no-overlay-dir");
 });

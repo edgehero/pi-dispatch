@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "jira",
+  "label": "Jira",
+  "summary": "Work items in Jira Cloud, found by JQL and read whole.",
+  "docs": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/configuring-authentication-via-api-token/",
+  "server": {
+    "url": "https://mcp.atlassian.com/v2/mcp",
+    "headers": { "Authorization": "Basic ${TOKEN}" }
+  },
+  "read": {
+    "tools": ["atlassianUserInfo", "getAccessibleAtlassianResources", "getJiraIssue", "searchJiraIssuesUsingJql"],
+    "token": { "name": "JIRA_READ_TOKEN", "make": "An Atlassian API token with scopes, stored as the base64 text of your-email:the-token. An admin has to allow API tokens for the Atlassian MCP server.", "scopes": "read:jira:agent-interface, search:jira:agent-interface, read:me and read:account" }
+  },
+  "write": {
+    "does": "makes and edits a work item, moves it to another status, and comments",
+    "tools": ["addOrEditJiraIssueComment", "createJiraIssue", "editJiraIssue", "transitionJiraIssue"],
+    "token": { "name": "JIRA_WRITE_TOKEN", "make": "A second Atlassian API token, stored the same way.", "scopes": "the reading ones, and write:jira:agent-interface" }
+  }
+}

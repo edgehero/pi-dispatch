@@ -42,10 +42,10 @@ import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
-import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
+import { WATCH_BODY_MAX, WATCH_ID_RE, watchFormatOf } from "@edgehero/pi-dispatch/watch-contract";
 import { DISPATCHER_ID_RE, validateDispatchers } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
-import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
+import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, FORMAT_WORDS, checkedWords, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
@@ -274,10 +274,12 @@ const raised = (before, after) => num(after) !== null && num(before) !== null &&
  */
 function sourceWidenings(id, current, next) {
   const perDay = (s) => s?.maxPerDay ?? 1000;
-  const bytes = (s) => s?.maxBodyBytes ?? 65536;
+  const bytes = (s) => s?.maxBodyBytes ?? WATCH_BODY_MAX[watchFormatOf(s)] ?? 65536;
   return [
-    ...(current === undefined ? [`A new source: the receiver takes deliveries at /watch/${id}, signed with the secret named ${next.secretEnv ?? "?"}, up to ${perDay(next)} a day.`] : []),
+    ...(current === undefined ? [`A new source: the receiver takes deliveries at /watch/${id}, ${watchFormatOf(next) === "finding" ? "signed with" : `${checkedWords(next)},`} the secret named ${next.secretEnv ?? "?"}, up to ${perDay(next)} a day.`] : []),
     ...(current !== undefined && raised(perDay(current), perDay(next)) ? [`A higher cap: source ${id} takes up to ${perDay(next)} deliveries a day, where it took ${perDay(current)}.`] : []),
+    // Issue #1323: a shared token covers no byte of an alert, so a source that moves to it is checked less than it was.
+    ...(current !== undefined && watchFormatOf(next) === "alertmanager" && watchFormatOf(current) !== "alertmanager" ? [`A weaker check: a delivery to ${id} is ${checkedWords(next)}, where it was ${checkedWords(current)}. The token covers no byte of the alert.`] : []),
     ...(current !== undefined && raised(bytes(current), bytes(next)) ? [`A higher cap: source ${id} takes findings of up to ${bytes(next)} bytes, where it took ${bytes(current)}.`] : []),
     ...((current === undefined || !same(current.pull, next.pull)) && plain(next.pull) ? [`A read: the receiver's host reads ${next.pull.kind === "file" ? `the file ${next.pull.path}` : next.pull.kind === "journald" ? `the journal of ${next.pull.unit}` : `${next.pull.url ?? "a Loki endpoint"}`} for it.`] : []),
   ];
@@ -644,7 +646,7 @@ const PLANNERS = {
       row: `watch source ${id}`,
       title: next === undefined ? `Delete watch source ${id}` : current === undefined ? `Add watch source ${id}` : `Change watch source ${id}`,
       edit,
-      lines: next === undefined ? [`Watch source ${id} is removed: the receiver refuses its deliveries from its next start`] : [`Watch source ${id} checks each delivery's hmac-sha256 signature with the secret named ${next.secretEnv ?? "?"}, from the receiver's next start`],
+      lines: next === undefined ? [`Watch source ${id} is removed: the receiver refuses its deliveries from its next start`] : [watchFormatOf(next) === "finding" ? `Watch source ${id} checks each delivery's hmac-sha256 signature with the secret named ${next.secretEnv ?? "?"}, from the receiver's next start` : `Watch source ${id} takes ${FORMAT_WORDS[watchFormatOf(next)]?.pick ?? "a vendor"}'s own alerts, each delivery ${checkedWords(next)}, its secret named ${next.secretEnv ?? "?"}, from the receiver's next start`],
       widenings: next === undefined ? [] : sourceWidenings(id, current, next),
       inverseOf: (afterDoc) => (next === undefined ? { id, source: structuredClone(current) } : current === undefined ? { id, source: null, expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) } : { id, source: structuredClone(current), expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) }),
       undoWords: next === undefined ? `Add watch source ${id} back` : current === undefined ? `Delete watch source ${id} again` : `Put watch source ${id} back as it was`,

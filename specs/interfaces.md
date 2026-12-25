@@ -10101,6 +10101,11 @@ validator rather than a second copy of it.
     either would let one server's tool name read as another's), holding no `dispatch`, and not `forge`, which names
     the worker's own forge server (`DES-FORGE-MCP`); an entry by that name is refused like any per-server problem.
 
+  **AMENDED 2026-12-25 (#1323), a second file**: `<PI_GLOBAL_PI_DIR>/mcp.integrations.json`, optional, by the same rules, an object of `mcpServers` and
+  no other top-level key. A console writes it (`mcp-servers`, `INT-HOST-REQUESTS`) and `import-pi` never does. `readOverlayMcp` answers the two
+  as one list, so every reader has both: a name in both is refused in both, and either file that does not read refuses the whole. What
+  `mcp.json` says of codemode holds for all. A header's scheme word may be `Sentry-Bearer`.
+
   A server is streamable HTTP (`url`) or stdio (`command`), never both:
   - **both**: `description` (required, at most 250 characters with no control, format or line-separator character;
     pi puts it in the job's prompt and cuts it at 250 where it lists the server, AMENDED 2026-12-10 for pi 1.9.0), `type` (`http`, `streamable-http` or `stdio`, matching the transport),
@@ -18720,6 +18725,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
       value is with `forge/<forge>` as its key. Plan `{ forge, url: { before, after }, token, hook, receiver, managed, account }`, `token` and `hook` whether each was set,
       `account` the token's own name, in the answer alone. Reasons `forge-refused`, `forge-scope`, `forge-bot-id`, `forge-unreachable`, and a secret's. Effects `write-env`,
       `restart-receiver`, `restart-scheduled`.
+    - **AMENDED 2026-12-25 (#1323)**: `mcp-servers` `{ set, remove }`: entries by name (at most 4, 24 KiB) put in that machine's `mcp.integrations.json`
+      (`INT-OVERLAY-MCP-CONFIG`) and at most 4 names taken out, merged there with what the file holds. Plan `{ added, changed, removed, before }`, `before` the entries it
+      replaces or takes out. Judged by the overlay's own rules. `unchanged` where it is so already. Reasons `no-overlay-dir`, `mcp-name-taken` (the machine's `mcp.json`
+      has it), `mcp-list-unread`, `global-invalid`, `global-secret`, `global-unsafe`, `plan-stale`. Effect `write-mcp-list`.
     - The applies of the first two, `global-files`, `global-write` and `forge-connect` are kept apart: their jobs go when they end, and a `shown` is never in the events stream.
       A look (`settings-read`, `bundle-try`, `global-files`, as `service-log`) goes on beside whatever else runs there.
   - **A person's Confirm**: each apply carries `confirm: { at, name }`, when it was confirmed and the machine as the person saw it. A plan with one is
@@ -22519,6 +22528,8 @@ Active state has no expiry. Queue terminal acknowledgement sets `MODEL_ATTEMPT_F
 
 The finding schema is source (optional, must match route), fields (structured strings), severity, count, firstSeen, lastSeen and samples. At most eight samples of 2048 bytes each are accepted. Fingerprints hash a length-delimited source/rule/field tuple; identity alone does not bypass source/rule/cardinality caps. Replay/digest/cooldown/cap admission is atomic in Valkey. Delayed queue entries carry the finding reference only. Private evidence and histories of findings have bounded retention; ordinary run records never contain samples or structured field values. Optional `run.issue.closeAfter` enables quiet closure, disabled by default. A durable per-source issue index is capped at 4096 identities before forge calls. Suppressed matched deliveries still advance activity; a bounded sweep closes only a matching activity version and reopens if activity raced the remote close. Uncertain remote results are explicit. Issue identity excludes quiet policy and recurrence reopens the same issue.
 
+**AMENDED 2026-12-25 (#1323), a vendor's own alerts.** A source may carry `format`: `finding` (the default, all of the above), `alertmanager` (an Alertmanager or Grafana webhook, `verify: "bearer"`) or `sentry` (a Sentry alert, `verify: "sentry"`), one check per format (`WATCH_FORMATS`), and `severityLabel` for `alertmanager` alone (the label its severity is in, `severity` by default). Such a source takes no `pull`, and a file that holds one is version 24. `maxBodyBytes` goes to 1 MiB for the two (`WATCH_BODY_MAX`); a finding stays at 65536. The receiver checks the raw bytes, parses, and `readVendorAlerts` (`worker/src/watch-formats.mjs`) makes each alert that fires a finding of this contract, each through the one admission above: at most 100 a delivery (`WATCH_ALERTS_MAX`), 32 fields of 256 bytes (`alertname` first; for Sentry `project`, `environment`, `error.type`, `issue`, `rule`, then its tags), 8 samples of 2048 bytes. A value too long or with a control character is cut, never refused, and an unknown severity word is `warning`. An alert is known by its fingerprint and `startsAt`, a Sentry one by `event_id` and the rule that fired. A resolved alert is counted and does nothing; a Sentry delivery that is no alert is taken as `ignored`. The answer is 202 `{ status, alerts: { taken, held, suppressed, capped, unmatched, invalid, resolved } }`, one invalid alert never refuses the rest, and `watch_alerts_left_out` logs counts alone. 400 is for a body that is not that vendor's.
+
 ## INT-WATCH-FINDINGS-FILE
 
 **Worker to fresh watch container, extending `INT-CONTAINER-JOB-INPUTS`.** `/job/watch.json` is exactly `{ "version": 1, "mode": "investigate" }` on the existing read-only job mount. Malformed, linked or oversized markers refuse rather than falling back to writable ordinary behavior. `/job/event.json` contains the bounded watch metadata; `/job/findings.json` contains capped host-redacted evidence as data, never executable settings. The workspace is read-only and a watch job has no forge-mint or outbox-chain authority. `/job/board.json`, when staged, is adopted board data only.
@@ -24600,6 +24611,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
 | 2026-12-25 (#1362, what a person manages on one machine) | **`INT-HOST-REQUESTS` AMENDED**: `settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write` and `forge-connect`, their shapes, reasons and effects, and which answers are kept apart. `INT-HOST-SEAL-KEY` UNCHANGED, checked: a forge's pair is sealed as a secret's value is, under a key name of its own. No Valkey key is new. |
+| 2026-12-25 (#1323, integrations and vendor alerts) | **`INT-WATCH-EVENT-CONTRACT` AMENDED**: `format`, `severityLabel`, the two vendor shapes and their answer; version 24 of the triggers file. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: a second file, `mcp.integrations.json`, read as one list with `mcp.json`. **`INT-HOST-REQUESTS` AMENDED**: `mcp-servers`. |
 
 | 2026-11-15 (#907) | INT-HISTORY-READ-TRANSPORT AMENDED: validated structured interval responses, role projection, source failures and idle-cursor eviction under pressure. Worker pub/sub shape, file/page limits, run-record format and retention UNCHANGED, checked. INT-RUN-HISTORY-FILE-CONTRACT and INT-CONSOLE-STATE-API UNCHANGED, checked. |
 | 2026-11-16 (#912) | INT-HISTORY-READ-TRANSPORT, INT-CONSOLE-STATE-API, INT-CONSOLE-EVENT-STREAM and INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: the timeline styling correction consumes the same metadata and live seed, changes no endpoint, record, cursor or retention behavior, and creates no persistent state. |

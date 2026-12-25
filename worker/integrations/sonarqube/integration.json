@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "sonarqube",
+  "label": "SonarQube",
+  "summary": "A project's issues, quality gate, measures and coverage.",
+  "docs": "https://github.com/SonarSource/sonarqube-mcp-server",
+  "server": {
+    "address": "Your own SonarQube MCP server, over HTTPS, such as https://sonarqube-mcp.example.com/mcp",
+    "headers": { "Authorization": "Bearer ${TOKEN}" }
+  },
+  "read": {
+    "tools": [
+      "get_component_measures", "get_file_coverage_details", "get_project_quality_gate_status", "list_pull_requests",
+      "search_files_by_coverage", "search_my_sonarqube_projects", "search_security_hotspots", "search_sonar_issues_in_projects",
+      "show_rule", "show_security_hotspot"
+    ],
+    "token": { "name": "SONARQUBE_READ_TOKEN", "make": "A SonarQube user token.", "scopes": "Browse on the projects it may read" }
+  }
+}

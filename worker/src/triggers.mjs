@@ -72,7 +72,7 @@ import { PROVIDER_STEERING_VARS } from "./provider-steering.mjs";
 // a generated data-only table (issue #1013), so a declared key is judged at load with no provider SDK loaded.
 import { apiKeyVariable, needsHostAuthentication, nonApiKeyKind } from "./provider-key.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
-import { normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./watch-contract.mjs";
+import { namesVendorFormat, normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./watch-contract.mjs";
 import { validateWatchDecision } from "./watch-decision.mjs";
 import { builtinClassifier } from "./model-catalog.mjs";
 import { runnerPricesApi } from "./model-status.mjs";
@@ -560,6 +560,9 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// at 16, `starter` at 17, `messages` and `forgeRead` at 18 (`residentsBlockVersion`). A block with none of them keeps
 	// the 14 its row above gives it.
 	residents: (block) => residentsBlockVersion(block),
+	// Issue #1323: a source that takes a vendor's own alerts (`format`), which an older loader refuses as an unknown field, the
+	// whole file with it; stamped 24, that receiver keeps the file it had and waits for an upgrade instead.
+	watchSources: (sources) => namesVendorFormat(sources) ? 24 : 1,
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
 	dispatchers: (block) => dispatchersBlockVersion(block),
 	// Issue #1193: a role listing `candidates`, which a loader before it refuses as a role it cannot read, so the whole file

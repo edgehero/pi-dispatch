@@ -6215,7 +6215,7 @@ export function createFleetReader(
       const sources = config.watchSources ?? {};
       // Issue #1359: how each is read where it is pulled (a file, journald or Loki), by its kind alone: the path, the unit and the
       // address stay in the file, as its secret's name does.
-      return Object.entries(sources).slice(0, 256).map(([id, source]) => ({ id, verify: source.verify, maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) }));
+      return Object.entries(sources).slice(0, 256).map(([id, source]) => ({ id, verify: source.verify, ...(["alertmanager", "sentry"].includes(source?.format) && { format: source.format }), maxBodyBytes: source.maxBodyBytes, maxPerDay: source.maxPerDay, ...(["file", "journald", "loki"].includes(source?.pull?.kind) && { pull: source.pull.kind }) }));
     },
     async listRules() {
     const configured = readTriggers({ triggersPath: paths.triggersPath, fs });

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "grafana",
+  "label": "Grafana",
+  "summary": "Dashboards, alert rules, and Prometheus and Loki queries.",
+  "docs": "https://github.com/grafana/mcp-grafana",
+  "server": {
+    "address": "Your own Grafana MCP server (mcp-grafana, over streamable HTTP), such as https://grafana-mcp.example.com/mcp",
+    "headers": { "X-Grafana-Service-Account-Token": "${TOKEN}" }
+  },
+  "read": {
+    "tools": [
+      "alerting_rules_read", "alerting_silences_read", "get_annotations", "get_dashboard_by_uid", "get_dashboard_panel_queries",
+      "get_dashboard_summary", "get_datasource", "list_datasources", "list_loki_label_names", "list_loki_label_values",
+      "list_prometheus_label_names", "list_prometheus_label_values", "list_prometheus_metric_names", "query_loki_logs",
+      "query_loki_stats", "query_prometheus", "search_dashboards", "search_folders"
+    ],
+    "token": { "name": "GRAFANA_READ_TOKEN", "make": "A token of a Grafana service account.", "scopes": "the Viewer role" }
+  }
+}
