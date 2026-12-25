@@ -9,7 +9,7 @@
  */
 import { existsSync } from "node:fs";
 import { readDiskRecord } from "@edgehero/pi-dispatch/disk-doctor";
-import { readRetired } from "@edgehero/pi-dispatch/machine-journal";
+import { readRenamed, readRetired } from "@edgehero/pi-dispatch/machine-journal";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
 import { hostDiskOf } from "../machine-view.mjs";
 
@@ -28,6 +28,7 @@ export function makeMachineReads({ redis = null, hostRequests = null, self = () 
   const held = async (read) => { if (redis === null) return { unread: true }; try { return { value: await read() }; } catch { return { unread: true }; } };
   const disk = async (host) => { const got = await held(() => readDiskRecord(redis, host)); return got.unread ? got : hostDiskOf(got.value); };
   const retired = async (host) => { const got = await held(() => readRetired(redis, host)); return got.unread ? got : got.value; };
+  const renamed = async (host) => (await held(() => readRenamed(redis, host))).value ?? null;
   /** Its receiver as it reported itself: `{ version, startedAt }`, null for none, or unread. */
   const receiver = async (host) => {
     const got = await held(() => readReceiverStatus(redis, { names: [host] }));
@@ -64,8 +65,8 @@ export function makeMachineReads({ redis = null, hostRequests = null, self = () 
   }
   return {
     disk, retired,
-    /** For the Overview: `{ disk, retired }`. */
-    overview: async (host) => { const [d, r] = await Promise.all([disk(host), retired(host)]); return { disk: d, retired: r }; },
+    /** For the Overview: `{ disk, retired, renamed }`, `renamed` `{ to, at }` under a name a machine had before. */
+    overview: async (host) => { const [d, r, n] = await Promise.all([disk(host), retired(host), renamed(host)]); return { disk: d, retired: r, renamed: n }; },
     /** For the Settings, an operator's alone. `own` null where the page is another machine's. */
     async settings(host) {
       const [d, r, took, requests] = await Promise.all([disk(host), retired(host), receiver(host), Promise.resolve().then(() => hostRequests?.requests?.(host)).then((got) => got ?? { unreachable: true }, () => ({ unreachable: true }))]);

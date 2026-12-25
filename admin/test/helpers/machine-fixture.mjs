@@ -29,9 +29,9 @@ export const IMAGES = () => ({ at: NOW - 2 * MIN, more: 0, images: [
 ] });
 export const OWN_ENV = Object.freeze({ PI_EGRESS: "1", PI_BACKENDS: "podman,openshell", PI_SANDBOX_IDLE_MINUTES: "45", PI_VALKEY_LISTEN: "10.0.0.5" });
 /** `self` names the console's own machine; `down` a Valkey that answers nothing. */
-export function machineReads({ disk = DISK(), retired = null, self = null, requests = REQUESTS(), log = null, images = null, env = OWN_ENV, unread = [], hostSetup = true, managed = true, finished = null, receiver = { version: "4.3.1", startedAt: NOW - 60 * MIN }, metrics = false, down = false } = {}) {
+export function machineReads({ disk = DISK(), retired = null, renamed = null, self = null, requests = REQUESTS(), log = null, images = null, env = OWN_ENV, unread = [], hostSetup = true, managed = true, finished = null, receiver = { version: "4.3.1", startedAt: NOW - 60 * MIN }, metrics = false, down = false } = {}) {
   const redis = {
-    get: async (key) => { if (down) throw new Error("ECONNREFUSED"); return key.includes("retired") ? (retired === null ? null : JSON.stringify(retired)) : disk === null ? null : JSON.stringify(disk); },
+    get: async (key) => { if (down) throw new Error("ECONNREFUSED"); return key.includes("renamed") ? (renamed === null ? null : JSON.stringify(renamed)) : key.includes("retired") ? (retired === null ? null : JSON.stringify(retired)) : disk === null ? null : JSON.stringify(disk); },
     sscan: async () => { if (down) throw new Error("ECONNREFUSED"); return ["0", []]; }, pttl: async () => -2,
   };
   const reads = makeMachineReads({

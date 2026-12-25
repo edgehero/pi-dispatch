@@ -21,6 +21,8 @@ import { freeOwnSetupLock, isSetupLockText, removeDeadSetupLock } from "./setup-
 export const MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json";
 export const RETIRED_TTL_S = 30 * 86_400;
 export const hostRetiredKey = (host) => `host:retired:${host}`;
+/** Which name a machine that was renamed goes by now, under the one it had, for that one's page. */
+export const hostRenamedKey = (host) => `host:renamed:${host}`;
 
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const time = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -94,3 +96,10 @@ export function parseRetired(raw) {
 }
 export const writeRetired = (redis, record) => redis.set(hostRetiredKey(record.host), JSON.stringify(record), "EX", RETIRED_TTL_S);
 export const readRetired = async (redis, host) => parseRetired(await redis.get(hostRetiredKey(host)));
+export function parseRenamed(raw) {
+	let v;
+	try { v = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
+	return object(v) && v.v === 1 && machineName(v.to) && time(v.at) ? { v: 1, to: v.to, at: v.at } : null;
+}
+export const writeRenamed = (redis, { from, to, at }) => redis.set(hostRenamedKey(from), JSON.stringify({ v: 1, to, at }), "EX", RETIRED_TTL_S);
+export const readRenamed = async (redis, host) => parseRenamed(await redis.get(hostRenamedKey(host)));

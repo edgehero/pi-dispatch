@@ -7,7 +7,7 @@ import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { diskHeldKey } from "../src/disk-guard.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
 import { hostKey } from "../src/host-registry.mjs";
-import { MACHINE_JOURNAL_FILE, readJournal } from "../src/machine-journal.mjs";
+import { MACHINE_JOURNAL_FILE, hostRenamedKey, readJournal, readRenamed } from "../src/machine-journal.mjs";
 import { NAME_KEYS, NAME_QUEUES, boundInValkey, claimName, freeName, jobsOn, nameClaimKey, nameKnown, nameTaken, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce, makeRename, ownName, renameAtStart } from "../src/machine-rename.mjs";
 import { runMachineFinish } from "../src/machine-wiring.mjs";
@@ -91,6 +91,10 @@ test("a rename: planned, applied, restarted, and nothing goes by the old name; a
 	assert.equal(await finishRenameOnce({ again, dir: m.dir, redis, open, fs, afterwards: async (j) => told.push(j.to) }), true);
 	await nothingLeft(m);
 	assert.deepEqual(told, [m.to]);
+	// The page of the name it had says which it has now, for a month.
+	assert.equal((await readRenamed(redis, m.from)).to, m.to);
+	assert.ok(await redis.ttl(hostRenamedKey(m.from)) > 29 * 86_400);
+	await redis.del(hostRenamedKey(m.from));
 	const now = open(hostQueueName(m.to));
 	assert.equal(await now.isPaused(), true);
 	assert.deepEqual((await jobsOn(now)).waiting.map((j) => [j.id, j.data.a]).sort(), [["late", 1], ["now", 2]]);

@@ -49,7 +49,7 @@ function builtOtherwise(files) {
 /** Each of those, by what it is: a builder of the table's, or why a rename has nothing to do with it. */
 const BUILT = {
 	...Object.fromEntries([...NAME_KEYS, ...NAME_QUEUES].filter((k) => k.of).map((k) => [`${k.of.name}()`, "the table's"])),
-	"hostRetiredKey()": "host:retired", "hostLoginKey()": "host:login", "hostRequestSlotKey()": "host:req:pending", "hostRequestResultKey()": "host:req:result",
+	"hostRetiredKey()": "host:retired", "hostRenamedKey()": "host:renamed", "hostLoginKey()": "host:login", "hostRequestSlotKey()": "host:req:pending", "hostRequestResultKey()": "host:req:result",
 	"sandboxPrepareSlotKey()": "sandbox:prepare:pending", "sandboxSessionKey()": "sandbox:shell", "sandboxNoticeKey()": "sandbox:notice", "consumerQueueName()": "the machine's own queue",
 	"approvalDueKey()": "work bound to the machine: both are refused while it holds any",
 	"pi-jobs@<name>": "the machine's own queue",

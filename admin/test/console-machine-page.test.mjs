@@ -155,6 +155,12 @@ test("no row: each case says which it is, and nothing is asked of a machine no w
   assert.match((await now({}, { machine: { retired } })).text, /It retired\. It left the fleet .*, by ops\. Its worker could not take down its network proxy, so that is left on the machine\./);
   assert.doesNotMatch((await now({}, { machine: { retired: { ...retired, done: false } } })).text, /It retired/, "a retirement under way is none yet");
   assert.doesNotMatch((await now({}, { machine: { retired }, role: "viewer" })).text, /by ops/);
+  // The name it had says which it has now, and no longer once another machine went by it.
+  const renamed = { v: 1, to: "attic", at: NOW - 48 * HOUR };
+  const said = async (machine) => (await now({}, { machine: { disk: null, ...machine } })).text;
+  assert.match(await said({ renamed }), /It has another name now\. It was renamed .*, and goes by attic/);
+  assert.match(await said({ renamed: { ...renamed, at: NOW - 72 * HOUR }, retired }), /It retired\./, "one that took the name since and left");
+  assert.doesNotMatch(await said({ renamed, disk: DISK() }), /another name now/);
   const unread = await now({ queue: { ...fleetSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null, doctor: { unreachable: "registry" } });
   assert.match(unread.text, /It was not read\./);
   assert.doesNotMatch(unread.text, /It is gone|No machine/);

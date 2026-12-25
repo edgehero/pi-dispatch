@@ -1703,7 +1703,7 @@ Release numbers come from the git tags.
 | Stored state | What changes and how to move it |
 |---|---|
 | Host requests | Eight new operations: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check`, `metrics-timer`. An older worker answers that it does not know them, and the console says to upgrade it. |
-| Valkey keys | NEW: `fleet:upgrade`, `fleet:upgrade:lease` and `fleet:upgrade:reruns` (the fleet upgrade), `host:changing:<host>` and `host:name:<name>` (a rename or retirement, a day), and `host:retired:<host>`, 30 days ([backup](backup.md)). An earlier release does not read them. |
+| Valkey keys | NEW: `fleet:upgrade`, `fleet:upgrade:lease` and `fleet:upgrade:reruns` (the fleet upgrade), `host:changing:<host>` and `host:name:<name>` (a rename or retirement, a day), and `host:retired:<host>` and `host:renamed:<host>`, 30 days ([backup](backup.md)). An earlier release does not read them. |
 | `.pi-dispatch-machine.json`, `.pi-dispatch-fleet-upgrade.json`, `.pi-dispatch-valkey-listen.json` | NEW, in the deployment folder, only while a rename or a retirement, a fleet upgrade, or a change of Valkey's listen address is going on. |
 | Audit log | Seventeen new action names: `host-rename`, `host-name`, `valkey-listen`, `host-retire`, `host-retire-gone`, `host-image-pull`, `host-proxy-reload`, `host-proxy-rules`, `host-log-read`, `host-venue-check`, `host-metrics-timer`, `fleet-upgrade-start`, `fleet-upgrade-stop`, `fleet-upgrade-go-on`, `fleet-upgrade-end`, `fleet-upgrade-back`, `fleet-upgrade-rerun`. |
 | Job data, triggers file, `.env` | UNCHANGED, checked. A rename writes `PI_WORKER_NAME` in that machine's `.env`. |

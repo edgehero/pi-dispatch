@@ -83,7 +83,7 @@ export const NAME_KEYS = Object.freeze([
 	place("host:login", "expires"), place("host:req:pending", "expires"), place("host:req:result", "expires"),
 	place("sandbox:prepare:pending", "expires"), place("sandbox:shell", "expires"), place("sandbox:notice", "expires"),
 	place("trigger-fire", "expires"),
-	place("host:name", "expires"), place("host:retired", "kept"),
+	place("host:name", "expires"), place("host:retired", "kept"), place("host:renamed", "kept"),
 	place("receiver:h", "shared"), place("poller:h", "shared"),
 ]);
 /** The machine's own queues, by the text before the name. */
