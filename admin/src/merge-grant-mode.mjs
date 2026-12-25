@@ -9,10 +9,17 @@
  * grant it changes `mode` and nothing else; every other field is written by hand in the reviewed file. A trigger with no
  * grant is refused: a grant is never created here. The page sends the digest of the entry it drew (`pageDigest`), so a
  * file reordered or edited since then is refused rather than switching whatever grant now sits at that position.
+ *
+ * A CLASS AT A TIME (issue #1315). Where a grant sorts its changes, `class` names the one that is switched and the others keep their mode;
+ * without it, putting back means the whole grant. A class is turned on only once its record meets the bar, read at the preview and again at
+ * the Confirm, and a record that cannot be read is not the bar met. The gate holds a class to the same bar itself, whatever the file says:
+ * this refusal is only so that nobody presses a switch that then does nothing. Putting back asks for no record.
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+import { GRANT_MODE_CLASSES, classMode, grantRecordDigest, modeClassesOf } from "@edgehero/pi-dispatch/merge-grant";
+import { barText } from "@edgehero/pi-dispatch/shadow-bar";
 import { dryRunFs } from "./console/actions.mjs";
 import { writeInputs } from "./read-model.mjs";
 import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
@@ -22,8 +29,15 @@ export const MERGE_GRANT_MODE_ACTIONS = Object.freeze({ "merge-grant-on": "merge
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const DIGEST_RE = /^[0-9a-f]{64}$/;
 
-/** `{ preview(name, params, who), apply(name, entry, who) }`, for the two actions. */
-export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now }) {
+/** The mode as the file has it once `classes` are switched to `mode`: one word where every class then has the same. */
+function modeAfter(grant, classes, mode) {
+	const after = Object.fromEntries(modeClassesOf(grant).map((cls) => [cls, classes.includes(cls) ? mode : classMode(grant, cls)]));
+	const words = [...new Set(Object.values(after))];
+	return words.length === 1 ? words[0] : after;
+}
+
+/** `{ preview(name, params, who), apply(name, entry, who) }`, for the two actions. `bars` is the console's read of each class's record (merge-gate-view.mjs). */
+export function createMergeGrantModeActions({ paths, bars = null, fs = nodeFs, now = Date.now }) {
 	const refuse = (refusal, status = 400) => ({ refusal, status });
 
 	/** The judged change, from ONE read of the file: the row, the modes, the bytes it read and how to write it. Never writes. */
@@ -45,17 +59,36 @@ export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now
 		if (triggerEntryDigest(entry) !== params.pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
 		const grant = entry?.run?.mergeGrant;
 		if (grant === null || typeof grant !== "object" || Array.isArray(grant)) return refuse(`${row} holds no merge grant: a grant is written by hand in the reviewed triggers file; nothing was changed`, 404);
-		const before = grant.mode ?? "shadow";
-		const mutate = (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, mergeGrant: { ...tr.run.mergeGrant, mode } } } : tr));
-		return { index, mode, before, row, grant, doc, beforeText, expect, mutate, unchanged: before === mode };
+		const has = modeClassesOf(grant);
+		const cls = params.class;
+		if (cls !== undefined && (!GRANT_MODE_CLASSES.includes(cls) || !has.includes(cls))) return refuse(`${row}'s merge grant has no class ${GRANT_MODE_CLASSES.includes(cls) ? cls : "of that name"} to switch; nothing was changed`);
+		const classes = cls === undefined ? has : [cls];
+		// What is said of the change names the class only where the grant has more than one.
+		const of = cls !== undefined && has.length > 1 ? `the ${cls} changes of ${row}` : row;
+		const written = modeAfter(grant, classes, mode);
+		const mutate = (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, mergeGrant: { ...tr.run.mergeGrant, mode: written } } } : tr));
+		return { index, mode, cls, classes, of, digest: grantRecordDigest(entry), before: grant.mode ?? "shadow", row, grant, doc, beforeText, expect, mutate, unchanged: classes.every((c) => classMode(grant, c) === mode) };
+	}
+
+	/** Why the classes may not merge yet, by their records as they stand, or null (issue #1315). */
+	async function belowBar({ classes, digest, of, grant }) {
+		for (const cls of classes) {
+			if (classMode(grant, cls) === "merge") continue;
+			const bar = bars === null ? { unread: true } : await bars.barOf(digest, cls);
+			if (bar.unread) return refuse(`how often a person agreed with ${of} could not be read, so whether it may merge is not known; nothing was changed: try again`, 503);
+			if (!bar.met) return refuse(`${classes.length > 1 ? `the ${cls} changes of ${of}` : of} cannot merge yet: ${barText(bar, "pull request")}. Until then it stays in shadow; nothing was changed`, 409);
+		}
+		return null;
 	}
 
 	return {
-		preview(name, params, who) {
+		async preview(name, params, who) {
 			const judged = judge(name, params, who);
 			if (judged.refusal) return judged;
-			const { row, mode, grant, index } = judged;
-			if (judged.unchanged) return { unchanged: `${row}'s merge grant is already in ${mode} mode; nothing was changed` };
+			const { row, of, mode, grant, index, cls } = judged;
+			if (judged.unchanged) return { unchanged: `${cls === undefined || of === row ? `${row}'s merge grant is` : `${of} are`} already in ${mode} mode; nothing was changed` };
+			const held = mode === "merge" ? await belowBar(judged) : null;
+			if (held !== null) return held;
 			// The funnel itself against a file system that keeps every write in memory: the bytes the Confirm will write, or the
 			// loader's own refusal in its words.
 			const dry = dryRunFs(fs);
@@ -71,7 +104,7 @@ export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now
 			const reach = "on each host whose worker reads this triggers file; a fleet whose hosts keep their own copies needs the switch on each";
 			const summary = mode === "merge"
 				? [
-					`Turn shadow off for ${row}: when every condition of its merge grant holds for a pull request's exact head commit, the worker approves that commit and merges it with the merge identity`,
+					`Turn shadow off for ${of}: when every condition of its merge grant holds for a pull request's exact head commit, the worker approves that commit and merges it with the merge identity`,
 					`Its paths (${grant.paths?.join(", ") ?? "none"}), at most ${grant.maxFiles} files and ${grant.maxLines} lines, the floor, the checks${grant.review ? ", a second agent's review" : ""} and the default branch's protection still decide; anything unknown leaves the pull request for a person`,
 					"A worker with no merge identity, or whose jobs do not run as a GitHub App, leaves every run merge-identity-missing: pi-dispatch doctor on each worker says whether it has one",
 					"A merge cannot be taken back, only reverted",
@@ -80,18 +113,19 @@ export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now
 					"Audited as merge-grant-on",
 				]
 				: [
-					`Back to shadow for ${row}: the gate records what it would do and merges nothing, from its next look, ${reach}`,
+					`Back to shadow for ${of}: the gate records what it would do and merges nothing, from its next look, ${reach}`,
 					"A pull request already merged stays merged",
+					"It merges again only once its record meets the bar: 9 of the last 10 pull requests that count agreed",
 					...layout,
 					"Audited as merge-grant-shadow",
 				];
 			return {
 				target: paths.triggersPath,
-				payload: { index, mode, pageDigest: params.pageDigest },
+				payload: { index, mode, pageDigest: params.pageDigest, ...(cls !== undefined && { class: cls }) },
 				expect: judged.expect,
 				beforeText: judged.beforeText,
 				afterText,
-				plan: { row, mode, before: judged.before, inverseDigest: triggerEntryDigest(afterEntry) },
+				plan: { row, of, ...(cls !== undefined && { class: cls }), mode, before: judged.before, inverseDigest: triggerEntryDigest(afterEntry) },
 				summary,
 				// The file's, for the audit row (INT-CONSOLE-AUDIT-LOG), as the trigger edit's are.
 				beforeDigest: sha(judged.beforeText),
@@ -99,7 +133,7 @@ export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now
 			};
 		},
 
-		apply(name, entry, who) {
+		async apply(name, entry, who) {
 			const judged = judge(name, entry?.payload ?? {}, who);
 			if (judged.refusal) return { invalid: judged.refusal };
 			// Switched by someone else since the preview: nothing to write, and nothing this confirm did.
@@ -107,7 +141,12 @@ export function createMergeGrantModeActions({ paths, fs = nodeFs, now = Date.now
 			// The preview's snapshot: a file that changed between the two is refused by the funnel, not overwritten. A confirm
 			// without one is refused, never written blind.
 			if (!Array.isArray(entry?.expect) || entry.expect.length === 0) return { invalid: "this confirm carries no read of the triggers file; preview it again" };
-			return writeTriggers({ triggersPath: paths.triggersPath, mutate: judged.mutate, expect: entry.expect, fs, now });
+			const held = judged.mode === "merge" ? await belowBar(judged) : null;
+			if (held !== null) return { invalid: held.refusal };
+			const out = writeTriggers({ triggersPath: paths.triggersPath, mutate: judged.mutate, expect: entry.expect, fs, now });
+			// Every class back in shadow: a grant that merged before there was a bar has to meet it from now on.
+			if (judged.mode === "shadow" && out?.invalid === undefined && out?.unreadable === undefined && modeAfter(judged.grant, judged.classes, "shadow") === "shadow") await bars?.endBefore(judged.digest);
+			return out;
 		},
 	};
 }

@@ -98,7 +98,7 @@ import { machineChangeChecks } from "./machine-doctor.mjs";
 import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
-import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
+import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
@@ -2240,7 +2240,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, mergeFloor, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2676,6 +2676,8 @@ export async function collectChecks(shellVars, seams) {
 	// Issue #834: the merge identity's settings, and every merge grant in merge mode this deployment cannot honor.
 	// Issue #1359: its identity line by a named id (`about`, merge-doctor.mjs), which an automation's Merging tab reads per worker.
 	checks.push(...mergeGrantChecks({ env, grants: parseError ? [] : mergeGrants, fileExists, modeOf: (path) => { try { return statSync(path).mode; } catch { return null; } } }).map(({ about, ...check }) => (about === "identity" ? { ...check, id: "merge.identity" } : about === "identity-none" ? { ...check, id: "merge.identity-none" } : check)));
+	// Issue #1315: the deployment's own floor, and a class path no change of its grant can meet.
+	checks.push(...mergeClassChecks({ grants: parseError ? [] : mergeGrants, floor: parseError ? [] : mergeFloor }));
 	// Issue #1228: with a merge identity set up, what GitHub says of each merge-mode grant's repository and of every
 	// repository the file names, bounded (merge-doctor.mjs). `seams.mergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.mergeNetwork ?? mergeGrantNetworkChecks)({ env, grants: parseError ? [] : mergeGrants, repositories: parseError ? [] : repositories, fileExists })));
@@ -8110,7 +8112,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], mergeFloor: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8122,7 +8124,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		if (!statSync(path).isFile()) return { ...none, parseError: `triggers file is not a regular file: ${path}`, path };
 		const text = readFileSync(path, "utf8");
 		// The document parser, so the file's `secretBundles` (issue #704) is judged by the loaders' one rule too.
-		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch, residents, dispatchers } = parseTriggersDocument(text, path, versionTables.triggers);
+		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch, residents, dispatchers, mergeFloor = [] } = parseTriggersDocument(text, path, versionTables.triggers);
 		// Issue #1013: each answer rule and the zeroTouch block that declares its models' provider keys, for the secret lines:
 		// its label, its main and role model (the zeroTouch block's main model is the deployment default, the grouping job's,
 		// so null here), the names, and the profile the worker resolves them through.
@@ -8299,6 +8301,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #918: the triggers that name private endpoints (private-endpoints-doctor.mjs).
 			// Issue #834: the merge grants, for the merge identity lines (merge-doctor.mjs).
 			mergeGrants: mergeGrantsOf(triggers, automationLabel),
+			mergeFloor,
 			changeGates: changeGatesOf(triggers, automationLabel),
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
 			councilUncapped: uncappedTriggers(triggers, { capUsd: null }),

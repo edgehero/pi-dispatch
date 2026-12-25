@@ -11,7 +11,11 @@ import { TASK_OPEN_REASONS } from "../../worker/src/merge-open.mjs";
 const ENTRY = { on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy-docs", task: "t", mergeGrant: { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 } } };
 
 test("the display carries the grant as written, and nothing for a trigger without one", () => {
-	assert.deepEqual(normalizeTriggerForDisplay(ENTRY).mergeGrant, { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120 });
+	assert.deepEqual(normalizeTriggerForDisplay(ENTRY).mergeGrant, { mode: "shadow", from: ["cron"], paths: ["docs/**"], maxFiles: 10, maxLines: 300, allowManifests: false, checksWaitMinutes: 120, modes: { normal: "shadow" } });
+	const sorted = (over) => normalizeTriggerForDisplay({ ...ENTRY, run: { ...ENTRY.run, mergeGrant: { ...ENTRY.run.mergeGrant, ...over } } }).mergeGrant;
+	const one = sorted({ classes: { low: ["docs/notes/**"] }, mode: { low: "merge" } });
+	assert.deepEqual([one.mode, one.classes, one.modes], ["merge", { low: ["docs/notes/**"] }, { low: "merge", normal: "shadow" }], "issue #1315: a grant that merges one class is never shown as one in shadow");
+	assert.equal(sorted({ classes: { person: ["docs/law/**"] } }).modes.person, undefined);
 	const { mergeGrant: _g, ...run } = ENTRY.run;
 	assert.equal("mergeGrant" in normalizeTriggerForDisplay({ ...ENTRY, run }), false);
 	assert.equal("mergeGrant" in normalizeTriggerForDisplay({ ...ENTRY, run: { ...run, mergeGrant: { paths: [] } } }), false, "a shape the loader refuses is not drawn");
@@ -39,6 +43,16 @@ test("every reason the gate records has words on the page, and every condition w
 	assert.match(MERGE_GATE_FACT_WORDS.review.waiting, /no checks/);
 	assert.equal(MERGE_GATE_FACT_WORDS.checks.unreadable, "Not readable with this App's permissions, or more than one page of them");
 	assert.match(MERGE_GATE_FACT_WORDS.checks["passed-once"], /looks again/);
+});
+
+test("issue #1315: a change of a class, the reviewer who asks for a person and a bar not met each say so", () => {
+	const row = (facts, of) => mergeGateRows({ facts }).find(([l]) => l === of);
+	assert.deepEqual(row({ files: { state: "person", person: "deployment" } }, "Every file is inside its paths").slice(1), ["One is on this deployment's own floor", false]);
+	assert.deepEqual(row({ files: { state: "person", person: "grant" } }, "Every file is inside its paths").slice(1), ["One is in the grant's class for a person", false]);
+	assert.deepEqual(row({ review: "person" }, "A second agent reviewed it").slice(1), ["Nothing wrong, and a person should look", false]);
+	assert.equal(row({ review: "skipped-low" }, "A second agent reviewed it")[2], true, "a low change holds that condition with no review");
+	assert.equal(row({ bar: "not-met" }, "Its class has earned merging")[2], false);
+	assert.equal(row({ review: "approve" }, "Its class has earned merging"), undefined);
 });
 
 test("issue #1358: an option of a task's own is a condition of its own, said only where the gate met one", () => {

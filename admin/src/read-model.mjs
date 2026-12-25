@@ -51,6 +51,7 @@ import { declaredLocks } from "@edgehero/pi-dispatch/triggers-file";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
+import { classMode, grantMerges, modeClassesOf } from "@edgehero/pi-dispatch/merge-grant";
 import { lastFollowUpNow, makeFollowUpAsks } from "@edgehero/pi-dispatch/follow-up-asks";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
@@ -4644,8 +4645,12 @@ function mergeGrantShown(grant) {
   if (grant === null || typeof grant !== "object" || Array.isArray(grant)) return null;
   const paths = Array.isArray(grant.paths) ? grant.paths.filter((p) => typeof p === "string") : [];
   if (paths.length === 0 || !Number.isSafeInteger(grant.maxFiles) || !Number.isSafeInteger(grant.maxLines)) return null;
+  const sorted = Object.fromEntries(["low", "person"].map((cls) => [cls, Array.isArray(grant.classes?.[cls]) ? grant.classes[cls].filter((p) => typeof p === "string") : []]).filter(([, globs]) => globs.length > 0));
+  const classes = Object.keys(sorted).length > 0 ? sorted : null;
   return {
-    mode: grant.mode === "merge" ? "merge" : "shadow",
+    // Issue #1315: `merge` where any class asks for it, `classes` as the file sorts them, and `modes` a word for each class the grant has a mode for.
+    mode: grantMerges(grant) ? "merge" : "shadow",
+    ...(classes !== null && { classes }), modes: Object.fromEntries(modeClassesOf({ classes }).map((cls) => [cls, classMode(grant, cls)])),
     from: Array.isArray(grant.from) ? grant.from.filter((t) => ["cron", "label", "issue"].includes(t)) : ["cron"],
     paths, maxFiles: grant.maxFiles, maxLines: grant.maxLines, allowManifests: grant.allowManifests === true,
     ...(["merge", "squash", "rebase"].includes(grant.method) && { method: grant.method }),

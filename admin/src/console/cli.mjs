@@ -1353,7 +1353,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       readSubscriptionStatus: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now }),
     });
     // Issue #834: a merge grant's mode, a person's; built here alone, as the trigger environment's actions are.
-    const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, fs, now });
+    const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, bars: fleet.mergeGate, fs, now });
     // Issue #1293 (PR 7): the triggers file's person-only forms, built here alone, as the merge grant's are.
     const fileForms = m.fileFormPlans?.createFileFormActions({ paths: side.paths, fs, now }) ?? null;
     // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in,

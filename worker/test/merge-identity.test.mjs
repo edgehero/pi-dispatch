@@ -25,7 +25,7 @@ test("unset is no identity; set needs its installation and exactly one key, and 
 });
 
 test("the line that says whether a worker has a merge identity names it by its id, set, refused or none, and doctor publishes it so (issue #1359)", async () => {
-	const { mergeGrantChecks } = await import("../src/merge-doctor.mjs");
+	const { mergeGrantChecks, mergeGrantsOf } = await import("../src/merge-doctor.mjs");
 	const shadow = [{ label: "label trigger #1", kind: "github", mode: "shadow", from: ["label"], repo: null }];
 	const ids = { MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/merge.pem" };
 	const about = (env, grants = shadow) => mergeGrantChecks({ env, grants, fileExists: exists, modeOf: () => 0o100600 }).filter((c) => c.about !== undefined).map((c) => [c.about, c.ok]);
@@ -66,7 +66,7 @@ test("doctor: the identity as the worker loads it, its key kept private, and eve
 	assert.ok(same.some((c) => c.ok === false && c.label.includes("must be a second App")));
 	assert.deepEqual(mergeGrantChecks({ env: {}, grants: [], fileExists: exists }), [], "no grant and no identity: no line at all");
 	const parsed = parseTriggers(JSON.stringify({ version: 17, triggers: [{ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", task: "x", mergeGrant: { mode: "merge", paths: ["docs/**"], maxFiles: 1, maxLines: 1 } } }] }), "t");
-	assert.deepEqual(mergeGrantsOf(parsed, (t) => `cron "${t.on.id}"`), [{ label: "cron \"docs\"", kind: "github", mode: "merge", from: ["cron"], repo: "acme/web" }]);
+	assert.deepEqual(mergeGrantsOf(parsed, (t) => `cron "${t.on.id}"`), [{ label: "cron \"docs\"", kind: "github", mode: "merge", only: null, paths: ["docs/**"], classes: null, from: ["cron"], repo: "acme/web" }]);
 });
 
 test("start hands the gate merge access only with an identity and App jobs, a token scoped to one repository, and the one merging file", async () => {
@@ -202,7 +202,7 @@ test("Forgejo's merge identity: FORGEJO_MERGE_TOKEN, never the jobs' token, neve
 });
 
 test("doctor: a Forgejo merge-mode grant needs FORGEJO_MERGE_TOKEN, and a Forgejo label grant needs it in shadow too", async () => {
-	const { mergeGrantChecks } = await import("../src/merge-doctor.mjs");
+	const { mergeGrantChecks, mergeGrantsOf } = await import("../src/merge-doctor.mjs");
 	const grants = [{ label: "cron \"docs\"", kind: "forgejo", mode: "merge", from: ["cron"], repo: "acme/web" }, { label: "label trigger #1", kind: "forgejo", mode: "shadow", from: ["label"], repo: null }];
 	const none = mergeGrantChecks({ env: { GITHUB_AUTH_SOURCE: "app" }, grants, fileExists: exists });
 	assert.ok(none.some((c) => c.ok === false && !c.warn && c.label.includes("FORGEJO_MERGE_TOKEN is unset")), JSON.stringify(none));
@@ -255,4 +255,19 @@ test("doctor reads Forgejo with FORGEJO_MERGE_TOKEN: its account, its admin role
 	assert.equal(many.lines.length, 1 + 5 + 1);
 	assert.ok(many.lines.at(-1).label.includes("2 more repositories not checked"));
 	assert.deepEqual(await forgejoMergeNetworkChecks({ env: { ...env, FORGEJO_MERGE_TOKEN: "" }, grants: [grant("acme/web")], fetchFn: async () => { throw new Error("no read without an identity"); } }), []);
+});
+
+test("issue #1315: doctor prints the deployment's floor, says which class merges, and names a class path no path of its grant reaches", async () => {
+	const { mergeClassChecks, mergeGrantChecks, mergeGrantsOf } = await import("../src/merge-doctor.mjs");
+	const grant = (over) => ({ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", mergeGrant: { mode: "shadow", paths: ["docs/**", "src/a?.mjs"], ...over } } });
+	const of = (over) => mergeGrantsOf([grant(over)], () => "trigger 1");
+	assert.deepEqual([of({})[0].mode, of({ mode: "merge" })[0].only], ["shadow", null]);
+	const low = of({ classes: { low: ["docs/notes/**"], person: ["**"] }, mode: { low: "merge", normal: "shadow" } });
+	assert.deepEqual([low[0].mode, low[0].only], ["merge", ["low"]]);
+	const said = mergeGrantChecks({ env: {}, grants: low, fileExists: () => true });
+	assert.equal(said.filter((c) => !c.ok).length, 1, "a grant that merges one class needs the merge identity as one that merges all");
+	assert.deepEqual(mergeClassChecks({ grants: low }), [], "a pattern that starts with a wildcard can meet every path");
+	const [floor, dead] = mergeClassChecks({ grants: of({ classes: { low: ["doc/**", "docs/a.md"], person: ["src/"] } }), floor: ["db/**", "a", "b", "c", "d", "e"] });
+	assert.match(floor.label, /^merge floor: 6 paths no grant merges \(db\/\*\*, a, b, c, d, and 1 more\)/);
+	assert.deepEqual([dead.warn, /class low lists doc\/\*\*, which none/.test(dead.label)], [true, true]);
 });

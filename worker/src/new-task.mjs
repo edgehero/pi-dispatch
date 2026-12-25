@@ -19,6 +19,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
+import { grantMerges } from "./merge-grant.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -134,7 +135,7 @@ export const automationDigest = (entry) => sha256(JSON.stringify(ordered(JSON.pa
  * Who may merge the pull request of a run of this automation besides a person: `job`, the run itself (`run.mayMerge`); `gate`,
  * the worker's merge gate (a label trigger's grant in merge mode); or null, a person alone. Shadow mode merges nothing.
  */
-export const taskMergeOf = (run) => (run?.mayMerge === true ? "job" : run?.mergeGrant?.mode === "merge" ? "gate" : null);
+export const taskMergeOf = (run) => (run?.mayMerge === true ? "job" : run?.mergeGrant !== undefined && grantMerges(run.mergeGrant) ? "gate" : null);
 
 /** Whether a trigger serves the member: its forge, and for Azure DevOps, whose trigger names one, its repository. */
 function serves(entry, m) {

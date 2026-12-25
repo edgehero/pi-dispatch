@@ -206,8 +206,10 @@ test("an ask is judged for what nobody sees where it is written, never where it 
 });
 
 test("who may merge besides a person, as the trigger allows it: its own run, a grant in merge mode, and nobody for a grant that only watches", () => {
-	const grant = (mode) => ({ mergeGrant: { mode, from: ["label"], paths: ["docs/**"], maxFiles: 1, maxLines: 9 } });
+	const grant = (mode, classes) => ({ mergeGrant: { mode, from: ["label"], paths: ["docs/**"], ...(classes && { classes }), maxFiles: 1, maxLines: 9 } });
 	assert.deepEqual([{}, { mayMerge: true }, { mayMerge: false }, grant("merge"), grant("shadow")].map((run) => taskMergeOf(parsed([label(["x"], run)])[0].run)), [null, "job", null, "gate", null]);
+	const byClass = [["merge", "shadow"], ["shadow", "merge"], ["shadow", "shadow"]].map(([low, normal]) => grant({ low, normal }, { low: ["docs/a/**"] }));
+	assert.deepEqual(byClass.map((run) => taskMergeOf(parsed([label(["x"], run)])[0].run)), ["gate", "gate", null], "issue #1315: any class that merges is said");
 	const ask = { v: 1, id: "0123456789abcdef", at: new Date(0).toISOString(), by: "ops", state: "started", mode: "start", project: "web", member: "github:acme/web", same: "a".repeat(64), options: {} };
 	const kept = (merge) => askOf(JSON.stringify({ ...ask, automation: { index: 0, digest: "b".repeat(64), flow: "fix", labels: ["x"], merge } }))?.automation.merge;
 	assert.deepEqual(["job", "gate", undefined, null, "yes", true].map(kept), ["job", "gate", undefined, undefined, undefined, undefined], "and an ask keeps the two words alone");

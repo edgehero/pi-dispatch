@@ -2178,7 +2178,7 @@ const DRAW = {
   "automation-grant-on.operator": async () => {
     const triggersPath = await automationTriggersPath();
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
-    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry) });
     return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
   },
   // Issue #1359, #1324: the starters pages (the WorkAutomations card's), and what each of their buttons previews, from the real
@@ -2191,7 +2191,7 @@ const DRAW = {
     const file = { grant: { ...GRANT, mode: "merge" } };
     const triggersPath = await automationTriggersPath(file);
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
-    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, now: () => NOW }) }).preview("merge-grant-shadow", { index: 1, pageDigest: triggerEntryDigest(entry) });
+    const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-shadow", { index: 1, pageDigest: triggerEntryDigest(entry) });
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
     return openSlotAfter(await drawAutomation({ page: "trigger-merging", file }), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant back to shadow") });
   },

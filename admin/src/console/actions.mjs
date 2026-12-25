@@ -4082,18 +4082,18 @@ const WRITE_RULES = {
   // Issue #834: a merge grant's mode, a person's on the trigger's page (merge-grant-mode.mjs). Turning shadow off is the
   // destructive one: from then on the worker merges, and a merge cannot be taken back.
   "merge-grant-on": {
-    fields: ["index", "pageDigest"], danger: true,
-    undo: (out) => `Back to shadow for ${out.plan.row}; a pull request already merged stays merged`,
-    inverse: (out) => ({ action: "merge-grant-shadow", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest } }),
-    confirmLabel: (out) => `Turn shadow off for ${out.plan.row}`,
-    done: (out) => `${out.plan.row}'s merge grant now merges; no run was started`,
+    fields: ["index", "pageDigest", "class"], danger: true,
+    undo: (out) => `Back to shadow for ${out.plan.of}; a pull request already merged stays merged`,
+    inverse: (out) => ({ action: "merge-grant-shadow", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest, ...(out.payload.class !== undefined && { class: out.payload.class }) } }),
+    confirmLabel: (out) => `Turn shadow off for ${out.plan.of}`,
+    done: (out) => `Shadow is off for ${out.plan.of}: the worker merges; no run was started`,
   },
   "merge-grant-shadow": {
-    fields: ["index", "pageDigest"], danger: false,
-    undo: (out) => `Turn shadow off for ${out.plan.row} again`,
-    inverse: (out) => ({ action: "merge-grant-on", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest } }),
-    confirmLabel: (out) => `Back to shadow for ${out.plan.row}`,
-    done: (out) => `${out.plan.row}'s merge grant is back in shadow mode; nothing merges`,
+    fields: ["index", "pageDigest", "class"], danger: false,
+    undo: (out) => `Turn shadow off for ${out.plan.of} again, once its record meets the bar`,
+    inverse: (out) => ({ action: "merge-grant-on", body: { index: out.payload.index, pageDigest: out.plan.inverseDigest, ...(out.payload.class !== undefined && { class: out.payload.class }) } }),
+    confirmLabel: (out) => `Back to shadow for ${out.plan.of}`,
+    done: (out) => `Back to shadow for ${out.plan.of}: nothing merges`,
   },
   "automation-add": {
     fields: ["trigger", "entry"], danger: false,
@@ -4516,7 +4516,7 @@ const triggerEnvironmentActions = [{
 const mergeGrantModeActions = ["merge-grant-on", "merge-grant-shadow"].map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["mergeGrantMode"],
   async preview(body, ctx) {
-    const out = await ctx.a.mergeGrantMode.preview(name, { index: index(body, "index"), pageDigest: str(body, "pageDigest", { max: 64 }) }, { surface: "console", role: ctx.session?.role });
+    const out = await ctx.a.mergeGrantMode.preview(name, { index: index(body, "index"), pageDigest: str(body, "pageDigest", { max: 64 }), ...(body?.class !== undefined && { class: str(body, "class", { max: 16 }) }) }, { surface: "console", role: ctx.session?.role });
     return out.beforeText !== undefined ? { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) } : out;
   },
   apply(entry, ctx) {
