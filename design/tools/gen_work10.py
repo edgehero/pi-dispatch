@@ -114,6 +114,7 @@ def net_page():
         state_tile(None, "OpenShell on mini2", "The same lists go into each job&#39;s policy. What it refuses there is not recorded.", ""),
         state_tile("fix", "Could not read what was refused", "Valkey did not answer. What was refused is not known, which is not the same as nothing.", ""),
         state_tile(None, "A list has it by now", "The refusals from before stay for 7 days, and the row says that a list has the host by now.", ""),
+        state_tile("fix", "Which automation is not known", "Written down before this release, or two automations fit the run. No Allow for the automation is offered.", ""),
         state_tile(None, "Many hosts", "Past 500 hosts a day, or 100 of one run, the rest are counted and not listed.", ""),
         state_tile(None, "As a viewer", "Numbers only: 68 requests, 6 hosts. No host, no list, no button.", ""),
         state_tile("ready", "Nothing refused", "Every proxy records, and none refused a request in 7 days.", "")), id_="p-wnet-states")
@@ -121,7 +122,8 @@ def net_page():
         [code("registry.yarnpkg.com"), "on no list", "3m ago"]]) + acts(btn("Allow or block on Fleet &gt; Network", "ghost", "chev-r")) +
         note("What this run asked for and did not get. A viewer reads how many."), id_="p-wnet-run", sub="gh-77b1")
     ask = wcard("On a request: pi asks to reach a host", say("I need the package registry to run the tests. May I reach it?") + f"""<ul class="wnet-list"><li>{code("registry.yarnpkg.com")}<small class="wnet-flag">on no list</small></li></ul>""" +
-        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.") + note("An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."),
+        acts(btn("Allow and answer", "", "plus")) + note("One press, after a preview: the host goes on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.") +
+        note("It stays on that list until a person takes it off, on Fleet &gt; Network.") + note("Where a host was left out: 1 host it asked to reach left out: a part of it may be a secret.") + note("An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."),
         id_="p-wnet-ask", sub="asked by Fix frontend issues")
     inner = (head("Fleet", "Network: what the proxy refused, and the lists that decide what each job may reach.") + views(FLEET_VIEWS, "Network", "Fleet views") +
              blocked + f'<div class="wf-cols"><div class="wf-stack">{suggest}{lists}{edit}</div><div class="wf-stack">{reach}{inbound}</div></div>' + states + f'<div class="cards-2">{run}{ask}</div>')
@@ -140,8 +142,8 @@ README10 = {
                       "- **A list open**: take a host off, add one or more, and the preview.\n"
                       "- **What a job reaches**: everyone's list, its project's and its automation's, but nothing on a blocklist that applies, and the endpoints it is granted.\n"
                       "- **From outside**: nothing connects to a job, so there is nothing inbound to block.\n"
-                      "- **On a run's page**: the hosts that run was refused. **On a request**: hosts pi asks to reach (`egressHosts`), opened by one press after a preview, by a person alone.\n"
-                      "- **Every state**: not recorded on a machine, not known, no egress policy, OpenShell, not read, on a list by now, many hosts, as a viewer, nothing refused.",
+                      "- **On a run's page**: the hosts that run was refused. **On a request**: hosts pi asks to reach (`egressHosts`), opened by one press after a preview, by a person alone; how many were left out as a possible secret, never which.\n"
+                      "- **Every state**: not recorded on a machine, not known, no egress policy, OpenShell, not read, on a list by now, which automation is not known, many hosts, as a viewer, nothing refused.",
                       ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound", "p-wnet-states", "p-wnet-run", "p-wnet-ask"],
                       "Each machine's proxy refusals, read from the proxy's own log by that machine's worker, tied to a run by the address the request came in on, scrubbed with that run's secrets, counted in Valkey for 7 days. The lists from egress-allowlist.conf, egress-blocklist.conf, projects.json and triggers.json.",
                       "Deny by default already holds; what was missing is seeing it. A refused host is the moment a person knows what a job needs, so the allow is one press from it, at the narrowest scope that works. A refused name can carry data a job tried to send out, so it is scrubbed and kept from viewers.", PNET) + """

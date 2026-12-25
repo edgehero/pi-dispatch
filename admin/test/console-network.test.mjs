@@ -99,6 +99,6 @@ test("a run's page and an automation's own list say it where nothing could be re
   assert.doesNotMatch(await drawPanelState("run-asks.operator"), /Hosts it was refused|Hosts it asks to reach/);
   assert.match(said(await drawPanelState("automation-edit-reach-unread.operator"), "p-wae-reach"), /could not be read/);
   assert.match(said(await drawPanelState("automation-edit-reach.operator"), "p-wae-reach"), /May reach 2 hosts .*storybook\.js\.org Take off/);
-  assert.match(said(await drawPanelState("run-asks-hosts.operator"), "p-chat"), /Hosts it asks to reach registry\.yarnpkg\.com \.files\.example\.com Allow and answer/);
+  assert.match(said(await drawPanelState("run-asks-hosts.operator"), "p-chat"), /Hosts it asks to reach registry\.yarnpkg\.com \.files\.example\.com and every name under it 1 host it asked to reach left out: a part of it may be a secret\. Allow and answer/);
   assert.doesNotMatch(await drawPanelState("run-asks-hosts-read-only.operator"), /data-action="egress-answer"/);
 });
