@@ -69,9 +69,13 @@ test("project facts and command guidance distinguish viewer, operator and read-o
     assert.match(page, /No.*|Recent runs/);
   }
   assert.match(operator, /data-action="limit-edit"/);
-  // Issue #1293 (PR 7): its limits are changed here, by forms; no tool call to copy.
+  // Issue #1293 (PR 7): its limits are changed here, by forms. Issue #1363: the size's one call is the WorkProjectSettings card's
+  // fold, closed under the press that makes the same change, and the only line to copy on the page.
   assert.match(operator, /data-action="limit-add"/);
-  assert.doesNotMatch(operator, /data-copy|dispatch_limit_edit/);
+  const folds = [...operator.matchAll(/<details class="wf-fold"><summary>(?:(?!<\/details>).)*The same change as a call(?:(?!<\/details>).)*<\/details>/gs)].map((m) => m[0]);
+  assert.equal(folds.length, 1);
+  assert.match(folds[0], /dispatch_limit_edit/);
+  assert.doesNotMatch(operator.replace(folds[0], ""), /data-copy|dispatch_limit_edit \{/);
   assert.doesNotMatch(viewer, /data-action=|data-copy|dispatch_limit_edit/);
   assert.doesNotMatch(readonly, /data-action=|data-copy|dispatch_limit_edit/);
 });

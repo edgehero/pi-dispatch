@@ -386,7 +386,7 @@
         "CI of acme/api is red for 6h",
         "target: at most 4h",
         "filed as api#171, open",
-        "its probe did not end in time",
+        "its script took too long",
         "4 of 5 the same",
         "Repairs are recorded and none is started."
       ]

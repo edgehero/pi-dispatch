@@ -40,6 +40,7 @@
         "panels/project-council-read-only",
         "panels/project-overview-read-only",
         "panels/project-readonly",
+        "panels/project-settings-read-only",
         "panels/projects-cards-read-only",
         "panels/projects-timeline-read-only",
         "panels/read-only",

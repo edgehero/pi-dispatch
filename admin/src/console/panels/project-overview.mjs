@@ -536,11 +536,13 @@ export const overviewSettings = onOverview((view) => {
   if (p === null && declared === null) return card({ title: W.settingsTitle, end, body: line(W.unread) });
   const starts = startsOf(view)?.here.length ?? null;
   const b = p?.bundle ?? null;
-  const secrets = p === null || p.bundleKnown === undefined ? null : p.bundleKnown === false ? "not known" : b === null ? "no bundle" : `bundle ${b.id}${Array.isArray(b.last?.variables) ? `, ${plural(b.last.variables.length, "name")} when it was last received` : ""}`;
+  // As the Settings page has it: a triggers file that is not there binds no bundle, and a reader who gets no names gets how many.
+  const names = Array.isArray(b?.last?.variables) ? b.last.variables.length : b?.last?.variablesCount;
+  const secrets = p === null || p.bundleKnown === undefined ? null : p.bundleKnown === false && p.triggersFile !== "does not exist" ? "not known" : b === null ? "no bundle" : `bundle ${b.id}${Number.isSafeInteger(names) ? `, ${plural(names, "name")} when it was last received` : ""}`;
   const lost = p === null && !agentOf(view) ? line(W.settingsPart) : null;
   return card({ title: W.settingsTitle, end, body: html`${props([
     ["Members", declared === null ? "not known" : membersShort(declared.members, 6)],
-    p?.loads ? ["Its runs load", p.loads.top] : null,
+    p === null || agentOf(view) ? null : ["Its runs load", p.loads ? p.loads.top : "not known"],
     secrets === null ? null : ["Secrets", secrets],
     p !== null && Array.isArray(p.limits) ? ["Limits", p.limitsUnreadable ? "not known" : p.limits.length === 0 ? "none of its own" : `${count(p.limits.length)} of its own`] : null,
     ["Automations", starts === null ? "not known" : starts === 0 ? "none can start work here" : `${count(starts)} can start work here`],

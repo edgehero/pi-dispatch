@@ -187,7 +187,7 @@ export const MANY_PROJECTS = Object.freeze(Array.from({ length: 30 }, (_, i) => 
 const NOTHING = Object.freeze({
   projects: [{ id: "api", members: ["github:acme/api"] }], triggers: [], tasks: { list: [], running: [], waiting: [], parked: [] }, health: { sources: [], projects: {}, probes: [] }, outcomes: { ...OUTCOMES, groups: { project: [] } }, split: { unset: true },
   knowledge: { counts: [{ project: "api", answers: 0, reconfirm: 0, notes: 0 }], proposals: [] }, views: { views: [], covered: [], default: null, missingDefault: null, repository: null, files: null, proposals: [] }, roadmaps: {}, decisions: { rows: [] },
-  read: { ...PROJECT_READ, allocation: { ...PROJECT_READ.allocation, unset: true, split: null, shareMicros: null }, recent: [], totalRuns: 0, limits: [], bundle: null, loads: null },
+  read: { ...PROJECT_READ, allocation: { ...PROJECT_READ.allocation, unset: true, split: null, shareMicros: null }, recent: [], totalRuns: 0, limits: [], bundle: null, loads: projectLoadsOf([]) },
 });
 const asked = (jobId, project, over) => ({ jobId, project, kind: "local", target: "local:site", reason: "awaiting-input", askedAt: ago(HOUR), waitingSince: ago(HOUR), question: { id: jobId, text: "Which one?" }, ...over });
 const BESIDE = Object.freeze({

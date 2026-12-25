@@ -6,7 +6,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, projectViewForAgent, readProjectFleetRuns, readProjectsSpend } from "../src/project-view.mjs";
 import { planProjectEdit, planProjectDelete, planLimitEdit } from "../src/write-plans.mjs";
 import { readTriggers, writeProjects, envelopeRefusal } from "../src/read-model.mjs";
-import { projectMembers, projectDelete, projectBundle, projectTriggers } from "../src/console/panels/project.mjs";
+import { projectMembers, projectDelete, projectBundle, projectRunsHere } from "../src/console/panels/project-settings.mjs";
 import { LOADED_SAMPLES } from "./helpers/loaded-samples.mjs";
 
 const NOW = Date.parse("2026-10-30T12:00:00Z");
@@ -38,7 +38,7 @@ test("the list of triggers that ran here says it could not be told from a file i
   fs.writeFileSync(fine, JSON.stringify({ triggers: [] }));
   const said = async (triggersPath) => {
     const projectView = await readProjectView(input({ reads: { triggers: () => readTriggers({ triggersPath }) } }));
-    return String(projectTriggers({ role: "operator", data: { projectView } }));
+    return String(projectRunsHere({ role: "operator", data: { projectView } }));
   };
   // One word per case (issue #988): one umbrella, "could not be loaded", said all three.
   const UNKNOWN = (word) => `The triggers file ${word}, so which triggers ran here is unknown.`;
@@ -52,7 +52,7 @@ test("the list of triggers that ran here says it could not be told from a file i
   }
   const page = await said(fine);
   assert.ok(page.includes(NONE) && !page.includes("is unknown") && !page.includes(ABSENT), "a file it read, holding no such trigger");
-  assert.ok(String(projectTriggers({ role: "operator", data: { projectView: { state: "ready", triggers: [] } } })).includes(UNKNOWN("could not be read")), "a view that does not say it read the file claims no run of none");
+  assert.ok(String(projectRunsHere({ role: "operator", data: { projectView: { state: "ready", id: "billing", runs24h: { total: 0, counts: {}, inLine: 0, worst: null }, triggers: [] } } })).includes(UNKNOWN("could not be read")), "a view that does not say it read the file claims no run of none");
 });
 
 test("project holds use exact UTC enforcement windows, not today's holds for a weekly or monthly envelope", () => {
@@ -145,7 +145,7 @@ test("a member with no runs this week still links its newest retained run from b
   assert.equal(got.members[0].last.jobId, "gh-last-week");
   assert.equal(got.members[0].last.at, lastAt);
   const markup = String(projectMembers({ role: "viewer", data: { projectView: got } }));
-  assert.match(markup, /0 runs this week/);
+  assert.match(markup, /<td class="num">0<\/td>/);
   assert.match(markup, /href="\/run\?id=gh-last-week"/);
   assert.match(markup, /datetime="2026-10-24T12:00:00.000Z"/);
   assert.doesNotMatch(markup, /no run in view/);
@@ -359,7 +359,7 @@ test("typed preflights name the actual bundle, scoped row or envelope floor with
     assert.doesNotMatch(actual.deleteRefusal, /rejected:|dispatch_|floorsUsd|Nothing was written|PRIVATE_REFERENCE|\/private\/|\/tmp\//);
     const ctx = { role: "operator", readOnly: false, data: { projectView: actual } };
     const blocked = String(projectDelete(ctx));
-    assert.match(blocked, /class="proj-refusal".*href="#i-attention".*Delete project billing/s);
+    assert.match(blocked, /class="wf-say tone-attention".*href="#i-attention".*Delete project billing/s);
     assert.match(blocked, /<button[^>]*disabled aria-disabled="true">Delete billing<\/button>/);
     assert.doesNotMatch(blocked, /data-action="project-delete"/);
     assert.doesNotMatch(String(projectDelete({ ...ctx, readOnly: true })), /<button|aria-disabled/);
@@ -367,8 +367,8 @@ test("typed preflights name the actual bundle, scoped row or envelope floor with
     if (kind === "bundle") {
       assert.equal(planProjectEdit({ params: { id: "billing", members: ["github:acme/other"] }, paths, env }).blocker.kind, "bundle");
       assert.match(actual.editRefusal, /secret bundle payments names billing/);
-      assert.doesNotMatch(String(projectMembers(ctx)), /data-action="project-edit"/);
-      assert.match(String(projectMembers(ctx)), /class="proj-refusal".*href="#i-attention".*Members cannot be edited/s);
+      assert.doesNotMatch(String(projectMembers(ctx)), /name="members"/);
+      assert.match(String(projectMembers(ctx)), /class="wf-say tone-attention".*href="#i-attention".*Members cannot be edited/s);
     }
   }
 });

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { makeWorkStore } from "../../worker/src/work-record.mjs";
 import { projectOfItem } from "../src/console/project-keep.mjs";
-import { PROJECT_SETTLED_WORDS } from "../src/console/panels/project.mjs";
+import { PROJECT_SETTLED_WORDS } from "../src/console/panels/project-settings.mjs";
 import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM, drawProject } from "./helpers/settled-goldens.mjs";
 import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
@@ -86,7 +86,7 @@ test("the box that keeps the answers for the whole project is on Submit and on a
 });
 
 test("a project's Settings list what is kept for all its tasks, with the task each came from and a button; a viewer reads how many, and an agent nothing", async () => {
-  const card = (page) => part(page, "p-proj-settled");
+  const card = (page) => part(page, "p-wps-settled");
   const html = card(await SETTLED_DRAW["project-settled.operator"]());
   assert.match(text(html), /^Settled for the whole project 3 answers Later runs and reviews of every task here work by these answers\./);
   const rows = [...html.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);

@@ -544,6 +544,13 @@ Upgrade every worker, and the console with them. Decisions and steps wait in the
 still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
 The files do not change.
 
+### A project's Settings in the one layout (#1363)
+
+`/projects/<id>/settings` is drawn from its card. It gains the project's health targets with their forms, its network lists with what
+its jobs were refused, the name people read, and the runs and triggers of the last 24 hours as one panel. What it spent and its newest runs are on the
+project's Overview. Each address and each link to a panel of the old page still opens. It is the console's alone: nothing stored
+changes shape, and rolling the console back brings the old page back.
+
 ### System and Zero touch in the one layout
 
 **System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and

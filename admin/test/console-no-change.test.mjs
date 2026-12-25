@@ -47,7 +47,7 @@ const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set"
 const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "health-set", "limit-add", "project-delete", "project-edit", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
 const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
@@ -177,8 +177,9 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   assert.match(after.words, /Last 24 hours Not known runs started/);
   const project = await drawn("project", "id=web", on(MIRROR_ONLY()), "operator");
   assert.equal(project.data.projectView.historyIncomplete, true);
-  assert.match(project.words, /Trigger 1 .{0,80}at least 1 run /);
-  assert.match(project.words, /github:acme\/web repository at least 1 run this week/, "a member's count agrees with its noun");
+  // Issue #1363: the WorkProjectSettings card's table, its count under Runs, and its members each with where they are.
+  assert.match(project.words, /Trigger 1 label on github, fix at least 1 /);
+  assert.match(project.words, /acme\/web a repository on GitHub at least 1 /, "a member's count is a floor too");
   // A mirror that answered, and one that is off: the counts are themselves.
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
     const whole = await drawn("trigger-history", "index=0", on(state), "operator");
@@ -186,7 +187,7 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
     assert.match(whole.words, /Last 24 hours 1 run started .*Paid \$0\.00/, name);
     assert.ok(!whole.words.includes(W.historyUnread) && !/Last 24 hours at least/.test(whole.words), name);
     const page = await drawn("project", "id=web", on(state), "operator");
-    assert.match(page.words, /Trigger 1 .{0,80} 1 run /, name);
+    assert.match(page.words, /Trigger 1 label on github, fix 1 /, name);
     assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
     const empty = await drawn("trigger-history", "index=1", on(state), "operator");
     assert.ok(empty.words.includes("It never ran: no run of it is in the available history.") && /Last 24 hours 0 runs started/.test(empty.words) && !/Last 24 hours at least/.test(empty.words), name);

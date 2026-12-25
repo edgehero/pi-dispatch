@@ -230,7 +230,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the Projects list and a project's Overview, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_SETTINGS_PANELS), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -253,6 +253,26 @@ test("issue #1363: the Projects list and a project's Overview keep their address
       assert.match(drawn, new RegExp(`<section id="${to}" data-panel>[^]`), `${page}, ${role}: ${to}`);
       assert.ok(!drawn.includes(`<section id="${to}" data-panel></section>`), `${page}, ${role}: ${to} is drawn`);
       assert.ok(!drawn.includes(` id="${old}"`), `${page}, ${role}: nothing of ${old}`);
+    }
+  }
+});
+
+/** The panels a project's Settings drew before issue #1363, each with the one that took its part. What it spent and its newest runs stand on its Overview. */
+const OLD_SETTINGS_PANELS = Object.freeze({
+  ...Object.fromEntries(["council", "loads", "members", "defaults", "settled", "limits", "bundle", "delete", "size", "runs", "alloc"].map((id) => [`p-proj-${id}`, `p-wps-${id}`])),
+  "p-proj-spend": "p-wps-alloc", "p-proj-sizing": "p-wps-size", "p-proj-recent": "p-wps-runs", "p-proj-triggers": "p-wps-runs",
+});
+
+test("issue #1363: every link into a project's Settings still lands: its two addresses, and each old card's anchor on what took its part", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  for (const address of ["/projects/billing/settings", "/config/project?id=billing"]) assert.equal(landOf(address).name, "project", address);
+  for (const role of ["operator", "viewer"]) {
+    const page = readFileSync(new URL(`./fixtures/console/panels/project-settings.${role}.html`, import.meta.url), "utf8");
+    for (const [id, now] of Object.entries(OLD_SETTINGS_PANELS)) {
+      assert.equal(OLD_PANEL_ANCHORS[id], now, id);
+      assert.ok(!page.includes(` id="${id}"`), `${id}: nothing of the old id`);
+      assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `/projects/billing/settings#${id}` }).location.hash, `#${now}`, `${role}: ${id}`);
     }
   }
 });

@@ -9,6 +9,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { usd2 } from "../../panel.mjs";
 import { needsOf, projectSlot } from "./overview.mjs";
+import { HEALTH_REASON_WORDS } from "./project-health.mjs";
 
 export const operatorOf = (view) => view?.role === "operator";
 /** Who a wait is for, in its reader's words. */
@@ -73,20 +74,6 @@ export function spendRow({ label, spend }) {
 
 // ---- health -----------------------------------------------------------------------------------------------------------------
 
-/** Why a target's state is not known, in words; the reasons are the worker's closed list (docs/watch.md). */
-const UNKNOWN_WORDS = Object.freeze({
-  "forge-unreadable": "the forge did not answer, or the token may not read it",
-  "probe-timeout": "its probe did not end in time",
-  "probe-invalid": "its probe printed no number",
-  "probe-unknown": "no machine that measures has its probe",
-  "no-label": "the repository has no such label",
-  "label-unread": "whether the label exists could not be found out",
-  "count-cut": "there are more open items than one look reads",
-  "checks-pending": "the newest commit's checks still run",
-  "no-checks": "the newest commit has no checks",
-  "not-in-project": "its repository is not the project's",
-  "not-measured": "nothing measured it in its time",
-});
 const repoShort = (repo) => (typeof repo === "string" ? repo.slice(repo.indexOf(":") + 1) : "its repository");
 const hours = (v) => (v < 1 ? "under an hour" : `${Math.floor(v)}h`);
 export const healthAmount = (t, v) => (t.measure === "ci-red-hours" ? `${v}h` : t.measure === "oldest-open-days" ? plural(v, "day") : count(v));
@@ -104,7 +91,8 @@ export function healthTitle(t) {
 }
 /** A target's bound: "at most 4h". */
 export const healthBound = (t) => (t.max !== null ? (t.max === 0 ? "0" : `at most ${healthAmount(t, t.max)}`) : t.min !== null ? `at least ${healthAmount(t, t.min)}` : "not known");
-export const healthUnknownWords = (t) => UNKNOWN_WORDS[t.unknown?.reason] ?? "why is not known";
+/** Why a target's state is not known, in the words its Settings page has for it. */
+export const healthUnknownWords = (t) => HEALTH_REASON_WORDS[t.unknown?.reason] ?? "why is not known";
 /** The one line a project's card has for its health: `{ tone, words }`, an off target before an unknown one, and one that is not known never counted as met. */
 export function healthShort(health, id) {
   if (health === null || health === undefined || health.state !== "read") return { tone: null, words: "Its health could not be read" };

@@ -3228,7 +3228,8 @@ ${FIT_JS}
       // Issue #1456: a tick that sends a word of its own (\`data-sends\`), as No limit beside a number sends "none" over it.
       if (el.type === "checkbox") { if (el.checked) out[el.name] = el.getAttribute("data-sends") || true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
-      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
+      // Of a part one choice draws (\`data-with\`) that is not picked, a radio is sent no more than a box is (issue #1316).
+      if (el.type === "radio") { if (el.checked && el.getAttribute("data-key") && withPicked(el, els)) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
       var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;
       for (var r = 0; of && r < els.length; r++) if (els[r].type === "radio" && els[r].checked && els[r].value === of.getAttribute("data-with")) on = true;
       if (!on) continue;

@@ -3181,6 +3181,28 @@ writes retain their existing interactive confirmation. This adds no unattended p
   five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
   `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
   `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the WorkSystem ledger.
+- **AMENDED 2026-12-24 (#1363, #1316, #1416), a project's Settings from its card.** `/projects/<id>/settings` shall be drawn as the
+  WorkProjectSettings card: Council, Health targets, What tasks were for, Job size, What its runs load, Runs and triggers here;
+  beside them Defaults this project opts out of, Settled for the whole project, Network, Members, Share of the budget, Limits, Secrets
+  and Delete (`p-wps-*`). It replaces the ProjectDetail and ProjectLoads cards' page, whose facts (g7) says; its window spend and newest runs are the Overview's
+  alone. Each panel shall fail alone: a source that could not be read is said in its panel, and is never shown as zero, as
+  empty, as met or as the same on every host. A host whose registry row did not answer shall be named as not read, never as one
+  that agrees or differs. A health target that could not be measured reads "Not known" with its reason and its last number,
+  is counted apart and is never met; one that is off or not known shall never be folded away. Its forms are `health-set`'s, one a
+  target, with the action's own preview, Confirm and audit row; a preview that leaves an automation that repairs targets (`run.healthRepair`) no
+  issue to repair shall name it. A size suggestion shall read "the size it has" only where memory and CPUs both fit: runs killed for memory ask for more
+  than it has, or than this host offers, and too few runs are said as that. Network shall say what the project's `egress` allows and blocks and what
+  its jobs were refused in the log's 7 days, and where a machine records none it shall not say none were refused. **A viewer** reads
+  how many hosts, never which, and no form, Delete, decision note, answer or host link; **an agent's token** reads counts, closed words and times, and a
+  target's label only when it is an id (`agentProjectHealth`, `agentProjectNetwork`). What an
+  agent's copy leaves out its page shall leave out or call not known, never none or a no (the size's sentences, a bundle's resolver, why no
+  split was read). A read-only console draws the facts and no
+  form. The exact size call is an operator's on a console that takes changes (CORRECTED: (g7) said the page had it, and #1293 had taken it off). While a
+  bundle locks the members the name shall still have its form. A link to a panel of the old page by its anchor shall land on the
+  panel that took its part (`OLD_PANEL_ANCHORS`). A list of more than ten shall fold the rest, and a page of 30 members, 20 targets,
+  12 hosts and names at their bounds shall not scroll sideways at 1440, 1280 or 390.
+  Acceptance: `admin/test/console-project-settings.test.mjs`, `console-addresses.test.mjs`, the goldens `project-settings*` and `project-council*`, and the
+  card's ledger.
 - **AMENDED 2026-12-21 (#1363, its roadmap pages' last part), the roadmap pages done.** A project's Roadmap tab, one item's
   page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
   (WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
@@ -3414,7 +3436,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
   where it could not. A question asked again shall say **What changed** first among its facts, or under its question in a set, as pi's
   words. Submit of a set shall say that its answers stay settled, and it and a single question shall hold the box that keeps them for the whole project, never ticked. How many answers of the project hold here too stands
-  under the task's own, and the project's Settings list them (`p-proj-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
+  under the task's own, and the project's Settings list them (`p-wps-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
 - **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
   `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
   the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
@@ -5502,16 +5524,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
     panel, never to an `agent` token or a viewer invitation. AMENDED 2026-11-14 (#882): a sign-in with a link or a code the host made is remembered at
     once wherever the box would be drawn, and is never offered it; one the store could not remember is told so on its next page, as a ticked box is. At
     the cap of 32 such a sign-in forgets the person's least recently used browser in its place, where a ticked box at the cap is told to remove one.
-  - (g7) **One project** (`/projects/<id>/settings`, page `project`, viewer, not live; #751). ProjectDetail validates
-    PROJECT_ID_RE. An unknown id in a successfully read file yields the dedicated no-project 404; an unread file
+  - (g7) **One project** (`/projects/<id>/settings`, page `project`, viewer, not live; #751; drawn from the WorkProjectSettings card since #1363, whose bullet above wins
+    where the two differ). The page validates PROJECT_ID_RE. An unknown id in a successfully read file yields the dedicated no-project 404; an unread file
     yields an unavailable state. Configuration stays current, with its back link and Runs filtered to the id.
     Three cards give window spend/share with held separate (never counted twice), 24-hour outcomes/in-line/worst
     reason, and memory/CPUs with per-field project/env/default source and oversized flag. When combined spend is known
     but its settled/held split is not, the known total leads with that qualification. The allocation meter labels
     both total and share. Primary spend text retains heading size and ink, including nested formatted amounts.
     The worst run uses one short catalog-grounded sentence. No envelope means no share.
-    **What its runs load** (issue #800, `p-proj-loads`, first in the main column; the ProjectLoads card) reads the records of
-    the last 7 days, rolling, and nothing else (`projectLoadsOf`); Members, under it, stays this week and says so, so the two can
+    **What its runs load** (issue #800, `p-wps-loads` since #1363) reads the records of
+    the last 7 days, rolling, and nothing else (`projectLoadsOf`); Members stays this week and says so, so the two can
     differ. One line says its state (`differs`, `same`, `incomplete` or `none`), then the rows that state has, and a difference draws
     a table by host and a foot. A host's fact comes from the newest of its runs able to show that fact: pi and its image from its newest run on the host's own image (`loaded.imageFromJob` absent), its packages from its newest run that did not withhold them, was no canary and kept their whole list, and its overlay from its newest run with the overlay open and its whole list kept. A fact no run could show is unknown, never empty, and differs from nothing, and a sentence names only what it knows: a host's unknown version is no difference, and no line says "runs pi in". So an update every host took is no difference whichever trigger ran last. It claims a difference when two hosts it can read differ by that, whatever a third says and however few
     runs it read, and says how few under the line. It says
@@ -6567,7 +6589,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   undone (no previous value or reference is kept). The controls: every secret row of Connections' Deployment environment
   card on any host (with Generate one on a receiver's webhook secret), the Provider API keys card's host picker (this
   console's own host keeps its setup child's editor, another host's worker writes a sealed key), the Generate secret
-  button on Connections' missing `WEBHOOK_SECRET`, and a project's own page under Secret bundle; Secrets no longer says a
+  button on Connections' missing `WEBHOOK_SECRET`, and a project's Settings page under Secrets; Secrets no longer says a
   binding is an edit of the triggers file. Tests: `admin/test/console-actions.test.mjs` ("a host's secret over its
   routes", "a secret's private input", "a host's secret is a person's", "a host's seal key is pinned", "Generate secret
   for a receiver", "a project's secret bundle bound on its page", "a secret end to end through a real Valkey"),
@@ -16998,3 +17020,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
 | 2026-12-24 (#1363, the Projects list and a project's Overview) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Projects list and a project's Overview from their cards": both pages live, a panel a read, one view a page, one count of what a project paid over every machine, one rule for whose a request is, what each role reads, what is not built. Its #1259 bullet points there. **`REQ-ROADMAPS` AMENDED**, "the roadmap elsewhere": Next and the goal's day and slack on the Overview. |
+| 2026-12-24 (#1363, #1316, #1416, a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Settings from its card": the WorkProjectSettings card's panels, health targets as forms with not known apart from met, the project's network with what it was refused, a host whose row did not answer named as not read, a size said to fit only where memory and CPUs both do, the automation a removed target leaves with nothing to repair, and who reads which names; (g7) CORRECTED on the exact size call, which the page has again, and it names its new panel ids. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: every write is an action that existed, with its preview, Confirm and audit row, and none is newly reachable by an agent. |

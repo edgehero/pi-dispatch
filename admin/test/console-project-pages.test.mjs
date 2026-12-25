@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { councilShadowTally } from "@edgehero/pi-dispatch/council-count";
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { hrefOf } from "../src/console/addresses.mjs";
 import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { CHAINS_SHOWN, PROJECT_OVERVIEW_WORDS, VIEWS_SHOWN } from "../src/console/panels/project-overview.mjs";
+import { HEALTH_REASON_WORDS } from "../src/console/panels/project-health.mjs";
 import { PROJECTS_WORDS } from "../src/console/panels/projects.mjs";
 import { VIEW_TABS_MAX } from "../src/console/panels/section-tabs.mjs";
 import { PROJECT_TABS } from "../src/console/sections.mjs";
@@ -14,7 +16,8 @@ import { DELIVERED_KEEP_MS, DELIVERED_RETRY_MS, deliveredOf, makeProjectOutcomes
 import { triggerMembers } from "../src/skills-view.mjs";
 import { projectWindowStart, readProjectsSpend } from "../src/project-view.mjs";
 import { makeOverviewReads, OVERVIEW_SCAN_KEEP_MS } from "../src/project-overview-reads.mjs";
-import { API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, paidRun, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
+import { COUNCIL_RECORDS, COUNCIL_TRIGGERS, councilStoreOf, councilWho, countsOf } from "./helpers/council-settings-goldens.mjs";
+import { API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, paidRun, PROJECT_READ, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1363: the Projects list and a project's Overview. The pages are drawn from what their own loader made of a deployment's reads.
 
@@ -234,7 +237,7 @@ test("the goal waits for its open decisions beside the slack, and a viewer reads
 
 test("health says each target against its bound, off ones first; one not known says why, since when and what it last was, and a repair is only recorded", async () => {
   const health = await said("p-wp-health", {});
-  assert.match(health, /Health Targets CI of acme\/api is red for 6h target: at most 4h · off since .* · filed as api#171, open · checked .* api-p95: not known now target: at most 400 · its probe did not end in time, since .* · last 310, .* No open items labelled security in acme\/api target: 0 · checked .* Oldest of the open items labelled bug in acme\/api: 9 days target: at most 14 days/);
+  assert.match(health, /Health Targets CI of acme\/api is red for 6h target: at most 4h · off since .* · filed as api#171, open · checked .* api-p95: not known now target: at most 400 · its script took too long, since .* · last 310, .* No open items labelled security in acme\/api target: 0 · checked .* Oldest of the open items labelled bug in acme\/api: 9 days target: at most 14 days/);
   assert.match(health, /What a repair would have started 4 of 5 the same/);
   assert.match(health, /Repairs are recorded and none is started\./);
   assert.equal(health.match(/It would have started the same/g).length, 4);
@@ -465,4 +468,84 @@ test("the pages ask for each read once, and one view's own tab for nothing but t
   assert.deepEqual(await count("project-home", "id=api"), { projectOutcomes: 1, projectOverview: 1, health: 1, knowledge: 1, views: 1, tally: 1 });
   assert.deepEqual(await count("project-home", "id=api&view=exports-migration"), { views: 1 });
   assert.ok(Object.keys(ROADMAPS).length === 3);
+});
+
+// ---- the Overview and the Settings page of one project ------------------------------------------------------------------------------
+
+/** One project's Settings page over the deployment its Overview reads: the same view of the project, the same health, and one council's kept records. */
+const settingsPage = async ({ role = "operator", ...opts }) => {
+  const deps = await projectDeps(opts);
+  const councilRecord = opts.tally === null ? async () => ({ unread: true }) : async (id, who, options) => countsOf(councilStoreOf(), who, options);
+  return (await drawProjectPage("project", { role, query: "id=api", deps: { ...deps, projectView: deps.projectOverview, paths: { triggersPath: COUNCIL_TRIGGERS }, fleet: { ...deps.fleet, councilRecord } } })).html;
+};
+const bothPages = async (opts) => ({ overview: (await drawProjectPage("project-home", { query: "id=api", ...opts })).html, settings: await settingsPage(opts) });
+/** A project as its reader has it whole: what the Settings page needs beside what the Overview does. */
+const wholeRead = (over = {}) => ({ ...PROJECT_READ, council: PROJECTS[0].council, memberInput: "", bundleResolvers: [], deleteRefusal: null, editRefusal: null, ...over });
+
+test("the Overview's settings in short say what the Settings page says of the same project: members, loads, bundle, limits, council and health", async () => {
+  for (const role of ["operator", "viewer"]) {
+    const { would, agreed } = councilShadowTally(COUNCIL_RECORDS, councilWho(), null);
+    const { overview, settings } = await bothPages({ role, read: wholeRead({ councilWho: councilWho() }), tally: { would, agreed } });
+    const short = textOf(panel(overview, "p-wp-settings"));
+    for (const member of ["acme/api", "acme/api-docs"]) { assert.ok(short.includes(member), member); assert.ok(textOf(panel(settings, "p-wps-members")).includes(member), member); }
+    assert.ok(short.includes(PROJECT_READ.loads.top) && textOf(panel(settings, "p-wps-loads")).includes(PROJECT_READ.loads.top), "one line for what its runs load");
+    assert.match(short, /Secrets bundle api, 3 names/);
+    assert.match(textOf(panel(settings, "p-wps-bundle")), /Bundle api .*DB_URL , EXPORT_KEY , SENTRY_DSN/);
+    assert.match(short, /Limits 1 of its own/);
+    assert.match(textOf(panel(settings, "p-wps-limits")), /From scoped-limits row 1, project:api/);
+    const council = [textOf(panel(overview, "p-wp-council")), textOf(panel(settings, "p-wps-council"))];
+    assert.deepEqual([would, agreed], [9, 8]);
+    assert.match(council[0], /Mode shadow mode: 8 of 9 toward its bar/);
+    assert.match(council[1], /9 requests it would have settled, 8 agreed/);
+    // Each target with one state, one bound and, where it is not known, one reason.
+    const [short_, whole] = [panel(overview, "p-wp-health"), textOf(panel(settings, "p-wps-health"))];
+    assert.deepEqual([...short_.matchAll(/<li class="tone-([a-z]+)">/g)].map((m) => m[1]), ["attention", "idle", "ok", "ok"]);
+    assert.match(whole, /CI red on the default branch .* at most 4 hours 6\.2 hours off since/);
+    assert.match(textOf(short_), /target: at most 4h · off since/);
+    for (const words of [textOf(short_), whole]) assert.ok(words.includes(HEALTH_REASON_WORDS["probe-timeout"]), words);
+  }
+});
+
+test("why a health target is not known is one table, for the Overview and the Settings page", async () => {
+  for (const [reason, words] of Object.entries(HEALTH_REASON_WORDS)) {
+    const health = { ...HEALTH, sources: [{ ...HEALTH.sources[0], targets: [{ ...HEALTH.sources[0].targets[3], unknown: { reason, since: PAGES_NOW - 60_000 } }] }] };
+    const { overview, settings } = await bothPages({ read: wholeRead(), health });
+    assert.ok(textOf(panel(overview, "p-wp-health")).includes(words), `${reason} on the Overview`);
+    assert.ok(textOf(panel(settings, "p-wps-health")).includes(words), `${reason} on the Settings page`);
+  }
+});
+
+test("what neither page could read is not known on both, and a triggers file that is not there binds no bundle on both", async () => {
+  const gone = await bothPages({ read: wholeRead({ bundle: null, bundleKnown: false, triggersFile: "does not exist", triggersKnown: false }) });
+  assert.match(textOf(panel(gone.overview, "p-wp-settings")), /Secrets no bundle/);
+  assert.match(textOf(panel(gone.settings, "p-wps-bundle")), /no secret bundle is bound to this project/);
+  const lost = await bothPages({ read: wholeRead({ bundle: null, bundleKnown: false, triggersFile: "could not be read", triggersKnown: false, loads: null, limits: [], limitsUnreadable: true }), health: null, tally: null, day: null });
+  const short = textOf(panel(lost.overview, "p-wp-settings"));
+  assert.match(short, /Its runs load not known Secrets not known Limits not known/);
+  assert.match(textOf(panel(lost.settings, "p-wps-loads")), /could not be read/);
+  assert.match(textOf(panel(lost.settings, "p-wps-bundle")), /whether this project has a secret bundle is unknown/);
+  assert.match(textOf(panel(lost.settings, "p-wps-limits")), /Its limits are not known/);
+  assert.match(textOf(panel(lost.overview, "p-wp-health")), /could not be read/);
+  assert.match(textOf(panel(lost.settings, "p-wps-health")), /could not be read/);
+  assert.match(textOf(panel(lost.overview, "p-wp-council")), /its record could not be read/);
+  assert.match(textOf(panel(lost.settings, "p-wps-council")), /could not be read/);
+  const none = await bothPages({ read: wholeRead({ bundle: null, limits: [], council: null }), projects: [{ ...PROJECTS[0], council: null }], health: { sources: [], projects: {}, probes: [] } });
+  assert.match(textOf(panel(none.overview, "p-wp-settings")), /Secrets no bundle Limits none of its own/);
+  assert.match(textOf(panel(none.settings, "p-wps-bundle")), /No secret bundle names this project/);
+  assert.match(textOf(panel(none.settings, "p-wps-limits")), /No scoped-limits row names this project/);
+  assert.match(textOf(panel(none.settings, "p-wps-council")), /No council\./);
+  assert.ok(textOf(panel(none.overview, "p-wp-council")).includes(PROJECT_OVERVIEW_WORDS.councilNone));
+});
+
+test("every link from the list and the Overview into a project's Settings lands on a panel that page draws, the first target and the first council too", async () => {
+  const none = { projects: [{ ...PROJECTS[0], council: null }], health: { sources: [], projects: {}, probes: [] }, read: wholeRead({ council: null }) };
+  const seen = new Set();
+  for (const role of ["operator", "viewer"]) for (const opts of [{ read: wholeRead() }, none]) {
+    const settings = await settingsPage({ role, ...opts });
+    for (const name of ["projects", "project-home"]) {
+      const { html } = await drawProjectPage(name, { role, ...(name === "projects" ? {} : { query: "id=api" }), ...opts });
+      for (const [, id] of html.matchAll(/href="\/projects\/api\/settings#([^"]+)"/g)) { seen.add(id); assert.ok(has(settings, id), `${name}, ${role}: ${id}`); }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["p-wps-council", "p-wps-health"]);
 });

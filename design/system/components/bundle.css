@@ -1224,6 +1224,43 @@ input.cst-n { width: 76px; }
 .cst-m:has(.cst-rm input:checked) .wf-box { color: var(--ink-faint); text-decoration: line-through; }
 @media (max-width: 760px) { .cst-m__f { grid-template-columns: minmax(0, 1fr); } }  /* on a phone a model's whole name is read, so it has its own line */
 
+/* ============ a project's Settings beside its council (WorkProjectSettings, #1363) ============ */
+.wt--wrap td { overflow-wrap: anywhere; vertical-align: top; }  /* a repository, a host or a list of names wraps in its cell */
+.wt--wrap .wt__t { min-width: 96px; }
+.wt--wrap .code, .wps-forms .code { white-space: normal; overflow-wrap: anywhere; }
+.wps .wf-props dd .code { display: inline; }  /* a comma stays on the line of the name before it */
+.wps .wf-hint .code, .wps .wf-props dd > .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.wps-forms { display: grid; gap: 8px; min-width: 0; }  /* a form a target, each folded under its name */
+.wps-forms .ae-forms { grid-template-columns: minmax(0, 1fr); }  /* the target over its issue: beside each other a choice of three forges has no room */
+.wps-wide { grid-column: 1 / -1; }
+.wps .wf-sys__l { overflow-wrap: anywhere; }
+.wps-forms .wf-fold summary > span { flex: none; max-width: 45%; text-align: right; overflow-wrap: anywhere; }  /* a target's id has no space to break at */
+.wps form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
+.wps form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
+.wps .wl-open:not([open]) > form.act { display: none; }  /* closed, a form of boxes is not laid out either: the grid above would lay it out at its button's width, past the card */
+.wps .tk__acts > .wl-open[open] { flex-basis: 100%; }  /* an open form has the card's width, its button the others' line */
+.wps-later { grid-template-columns: minmax(0, 1fr); }  /* the parts that wait for their own issue */
+.wps-chart { display: grid; gap: 6px; min-width: 0; margin: 0; container-type: inline-size; }
+.wps-chart figcaption { color: var(--ink-muted); font-size: 11px; line-height: 14px; }
+.wps-chart svg { display: block; width: 100%; height: auto; }
+.wps-grid { stroke: var(--line); stroke-width: 1; }
+.wps-axis { fill: var(--ink-muted); font-family: var(--font-sans); font-size: 11px; }
+.wps-given { stroke: var(--ink-muted); stroke-width: 2; }
+.wps-suggested { stroke: var(--attention); stroke-width: 2; stroke-dasharray: 6 5; }
+.wps-peak { fill: var(--running); }
+.wps-peak--oom { fill: var(--failed); stroke: var(--failed-ink); stroke-width: 1; }
+.wps-key { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wps-key span { display: inline-flex; align-items: center; gap: 6px; }
+.wps-key i { flex: none; width: 16px; border-top: 2px solid var(--ink-muted); }
+.wps-key .wps-key--suggested { border-top: 2px dashed var(--attention); }
+.wps-key :is(.wps-key--peak, .wps-key--oom) { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--running); }
+.wps-key .wps-key--oom { background: var(--failed); }
+@media (max-width: 760px) { .wt--rows.wt--wrap th { width: 84px; } .wps-forms .wf-fold__b { padding-inline: 10px; } }
+/* The chart shrinks with its card, its words do not: 10 px or more on screen at every width of the card. */
+@container (max-width: 560px) { .wps-axis { font-size: 14px; } }
+@container (max-width: 400px) { .wps-axis { font-size: 19px; } }
+@container (max-width: 295px) { .wps-axis { font-size: 25px; } }
+
 /* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmap, WorkRun, WorkBoard, #1470, #1310) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a To do's mark, steps and what Done asks, and a goal's
    tasks. With them, what those cards draw since: a tag that is no state, a task of a goal as a form, and a review's findings. */

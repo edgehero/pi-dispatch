@@ -357,6 +357,11 @@ const LONG_SUBS = [
   [/^Put the public URL of this deployment's pi-dispatch-receiver, /, "what a person has to type; #1365 redraws the page"],
   [/^Replace <cap-usd> with the new experiment's total dollar cap /, "what a person has to type; #1361 redraws the page"],
   [/^Preparing, pinning, ending a shell and saving terminal targets require JavaScript /, "what does not work here and what does; #1360 redraws the page"],
+  // Issue #1363: a project's Settings, the WorkProjectSettings card's own lines, and what it says where a read failed.
+  [/^From the records of its runs in the last 7 days\. A host’s pi, packages and overlay are from its newest run /, "the WorkProjectSettings card's words under what its runs load: which runs say it, and why hosts can differ"],
+  [/ is measured every \d+ minutes?(?:,| and ).* A target that is off keeps one issue open where a rule reads it, /, "the WorkProjectSettings card's words under the targets: how often each source is measured, that no model is, and what an off target does"],
+  [/^The host registry was read in part: this size is judged against the hosts whose rows answered, /, "a read that is short says so beside the size it was judged for, with the hosts that did not answer"],
+  [/^Valkey could not be read, so this page offers no change\. What a change to the projects file would meet is not known: /, "a failed read's sentence where the forms would be: why none is offered"],
   // Issue #1310: the WorkGoal card's own lines, each beside what it is about.
   [/^(?:Or write|Write) them yourself, beside this: that is free\. /, "the WorkGoal card's words beside the goal: writing its tasks is free, and what the Assistant does with them"],
   [/^The first ones go into Now while it has room, up to /, "the WorkGoal card's words under where its tasks go: whose say-so each move is, beside the Confirm that gives it"],

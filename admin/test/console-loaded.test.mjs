@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { projectSkillsUsedRow } from "../src/console/panels/project.mjs";
+import { projectSkillsUsedRow } from "../src/console/panels/project-settings.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -166,7 +166,7 @@ test("an agent's page draws no Loaded card: its copy has no field, by rule, and 
   const { consoleProjectFixture } = await import("./helpers/console-project-fixture.mjs");
   const view = { ...consoleProjectFixture(Date.parse(record.endedAt)), loads: projectLoadsOf(billingRecords()), bundle: null };
   const project = String((await renderPage("project", { query: { id: "billing" }, session: { name: "agent", role: "agent" }, data: { projectView: agentReadProjection(view) }, readOnly: false, theme: null })).html);
-  assert.ok(empty(project, "p-proj-loads"), "no project card");
+  assert.ok(empty(project, "p-wps-loads"), "no project card");
   assert.ok(!project.includes("could not be read"));
 });
 
@@ -453,7 +453,7 @@ test("the ProjectLoads card draws what the console says: each line from its own 
     });
   };
   const consoleRows = (rows) => rows.map((row) => [row.label, said(row.value), row.more ? said(row.more) : ""]);
-  // Issue #1201: an operator's card adds the Used line (project.mjs `projectSkillsUsedRow`).
+  // Issue #1201: an operator's card adds the Used line (project-settings.mjs `projectSkillsUsedRow`).
   const projectUsed = projectSkillsUsedRow({ read: 24, reported: 21, skills: [{ name: "fix", tier: "repository", runs: 15 }, { name: "review", tier: "overlay", runs: 6 }, { name: "db-migrate", tier: "repository", runs: 2 }] }, 24);
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads"), consoleRows([...projectLoadsOf(billingRecords()).rows, projectUsed]));
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-incomplete"), consoleRows(projectLoadsOf(incompleteRecords()).rows));
@@ -510,7 +510,7 @@ test("the page CSS is the exact published generator source, served on the pages 
   assert.equal(LOADED_CSS, css);
   assert.equal(LOADED_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
   assert.ok(PAGE_CSS.run.endsWith(LOADED_CSS));
-  assert.equal(PAGE_CSS.project, LOADED_CSS);
+  assert.equal(PAGE_CSS.project, undefined, "a project's Settings draws with the design system's own rules (issue #1363)");
   assert.doesNotMatch(LOADED_CSS, /\.c2-/, "nothing of the sample pages' stylesheet: the console ships none of it");
 });
 

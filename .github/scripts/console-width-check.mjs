@@ -1692,9 +1692,9 @@ export function measureSource(width, slack) {
 		activeProgress.push({ row: i + 1, cell: box(cell.getBoundingClientRect()), action: action ? box(action.getBoundingClientRect()) : null, parts });
 	}
 	const projectCharts = [];
-	for (const svg of document.querySelectorAll("#p-proj-sizing svg.proj-chart")) {
+	for (const svg of document.querySelectorAll("#p-wps-size .wps-chart svg")) {
 		const texts = [];
-		for (const el of svg.querySelectorAll("text.proj-axis")) {
+		for (const el of svg.querySelectorAll("text.wps-axis")) {
 			const rect = el.getBoundingClientRect();
 			if (!(rect.width > 0 && rect.height > 0)) continue;
 			const matrix = el.getScreenCTM();
@@ -1704,7 +1704,7 @@ export function measureSource(width, slack) {
 		projectCharts.push({ rect: box(svg.getBoundingClientRect()), texts });
 	}
 	const projectKpis = [];
-	for (const headline of document.querySelectorAll("#p-proj-spend .proj-kv > b")) {
+	for (const headline of document.querySelectorAll("#p-project-spend .proj-kv > b")) {
 		const texts = [];
 		const walk = document.createTreeWalker(headline, NodeFilter.SHOW_TEXT);
 		while (walk.nextNode()) {
@@ -1719,7 +1719,7 @@ export function measureSource(width, slack) {
 		}
 		projectKpis.push({ label: headline.textContent, fontPx: parseFloat(getComputedStyle(headline).fontSize), ink: getComputedStyle(headline.closest(".card")).color, texts });
 	}
-	if (document.querySelector("#p-proj-runs .card") && projectKpis.length === 0) projectKpis.push({ label: "", fontPx: null, ink: null, texts: [] });
+	if (document.querySelector("#p-project-spend .proj-kv") && projectKpis.length === 0) projectKpis.push({ label: "", fontPx: null, ink: null, texts: [] });
 	const stackedLabels = [];
 	if (W <= ${PHONE_MAX}) {
 		const canvas = document.createElement("canvas");
