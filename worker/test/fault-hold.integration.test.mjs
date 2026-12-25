@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { makeDeferTo } from "../src/defer-write.mjs";
-import { FAULT_RELEASE_MS, FAULT_TRY_LEASE_MS, factsOf, faultTaskOf, findingOf, goesAgain, makeFaultHold } from "../src/fault-hold.mjs";
+import { FAULT_RELEASE_MS, FAULT_TRY_LEASE_MS, factsOf, faultTaskOf, goesAgain, makeFaultHold } from "../src/fault-hold.mjs";
+import { findingOf } from "../src/fault-reasons.mjs";
 import { makeFaultStore } from "../src/fault-store.mjs";
 import { makeQueue } from "../src/queue.mjs";
+import { makeItemBusy } from "../src/follow-up-start.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
@@ -24,8 +26,9 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 	const { Worker, DelayedError } = await import("bullmq");
 	const tail = `${process.pid}-${Math.random().toString(16).slice(2)}`, name = `pi-jobs@fault-${tail}`, key = `faults-${tail}`;
 	const redis = makeRedisClient(url), q = makeQueue(parseConnection(url), { name });
-	const b = { redis, q, at: 0, ran: [], told: [], again: [], paged: [], doctored: 0, checks: null, restarted: new Set(), broken: () => null, settings: { runs, firstMs: 30 * MIN, everyMs: 60 * MIN }, holds: {}, ended: [] };
+	const b = { redis, q, at: 0, ran: [], told: [], again: [], paged: [], doctored: 0, checks: null, stayed: [], reopened: [], attempts: 1, bundles: {}, broken: () => null, settings: { runs, firstMs: 30 * MIN, everyMs: 60 * MIN }, holds: {}, ended: [] };
 	const now = () => Date.now() + b.at;
+	const busy = makeItemBusy({ queues: async () => [q] });
 	const workers = [];
 	for (const host of hosts) {
 		const store = makeFaultStore({ redis, key, now, settings: () => b.settings });
@@ -33,7 +36,9 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 			store, settings: () => b.settings, host, redis, now, queues: () => [q], queueOf: () => q, otherMachines: async () => others,
 			defaults: { image: "img", venue: "local" }, recordOf: (end) => buildRecord({ ...end, host }), saidOf: (_result, error) => error?.message ?? null,
 			doctor: async () => { b.doctored += 1; return b.checks; },
-			tellHeld: async (job, run) => { b.told.push([short(job.id), run.reason, job.finishedOn > 0]); return `c-${short(job.id)}`; }, tellAgain: async (job, run) => void b.again.push([short(job.id), run.comment]), startedAgain: async (job) => b.restarted.has(short(job.id)), page: (job, reason) => void b.paged.push([short(job.id), reason]),
+			tellHeld: async (job, run) => { b.told.push([short(job.id), run.reason, job.finishedOn > 0, ...(run.comment ? [run.comment] : [])]); return run.comment ?? `c-${short(job.id)}`; },
+			tellAgain: async (job, run, fault) => void b.again.push([short(job.id), run.comment, fault.closedBy.why]), beforeRetry: async (job) => void b.reopened.push(short(job.id)), stays: async (job, run) => void b.stayed.push([short(job.id), run.reason]), bundleOf: (job) => b.bundles[short(job.id)] ?? null,
+			startedAgain: (is, job) => busy(new Set(), { except: String(job.id), also: is }), page: (job, reason) => void b.paged.push([short(job.id), reason]),
 		});
 		b.holds[host] = hold;
 		b.store = store;
@@ -48,7 +53,9 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 			b.at += 1;
 			const bad = b.broken(host, { ...job, id: short(job.id) });
 			const end = bad instanceof Error ? { error: bad } : { result: bad ?? { outcome: "completed", exitCode: 0, turns: 4, tokens: null } };
-			const back = await hold.ended({ job, waits: end.error?.waits === true, ...end, startedAt, endedAt: new Date(now()).toISOString(), facts });
+			const lastTry = job.attemptsMade + 1 >= job.opts.attempts;
+			const back = end.error && !lastTry && !hold.isTry(job) ? null : await hold.ended({ job, waits: end.error?.waits === true, ...end, startedAt, endedAt: new Date(now()).toISOString(), facts });
+			if (back && !lastTry) job.discard();
 			b.ended.push([short(job.id), back === null ? "over" : back.opened ? "opened" : "back"]);
 			if (end.error) throw end.error;
 			return end.result;
@@ -59,7 +66,7 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 	b.add = async (id, data = {}) => {
 		// No two of the same moment: the oldest goes first.
 		await new Promise((resolve) => setTimeout(resolve, 3));
-		return q.add("github", { kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: Number(id.replace(/\D/g, "")) }, ...data }, { jobId: b.id(id), attempts: 1 });
+		return q.add("github", { kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: Number(id.replace(/\D/g, "")) }, ...data }, { jobId: b.id(id), attempts: b.attempts });
 	};
 	b.id = (id) => `${id}~${tail}`;
 	b.job = (id) => q.getJob(b.id(id));
@@ -121,7 +128,7 @@ test("the night: three runs stop, the rest waits unpaid, one try after half an h
 	assert.deepEqual(b.ran.slice(4).map(([, id]) => id), ["j2", "j1", "j3", "j4", "j5", "j6", "j7", "j8"], "another job tries, and then the rest go on, the oldest first");
 	for (let i = 1; i <= 8; i += 1) assert.equal(await b.state(`j${i}`), "completed", `j${i}`);
 	assert.equal((await b.fault()).closedBy.why, "run");
-	assert.deepEqual(b.again.sort(), [["j1", "c-j1"], ["j2", "c-j2"], ["j3", "c-j3"]]);
+	assert.deepEqual(b.again.sort(), [["j1", "c-j1", "run"], ["j2", "c-j2", "run"], ["j3", "c-j3", "run"]]);
 });
 
 test("one task that fails again and again is no fault, a good run between two stops starts the count anew, and 0 switches it off", { skip, timeout: 60_000 }, async (t) => {
@@ -267,7 +274,7 @@ test("a job cancelled while it waits stays gone, one whose task has run since st
 	const { id } = await b.fault();
 	await b.q.remove(b.id("j4"));
 	await b.store.patch(id, (fault) => ({ runs: fault.runs.map((run) => (run.run === b.id("j2") ? { ...run, at: run.at - 1 } : run)) }));
-	await b.store.ended({ at: Date.now() + b.at, startedAt: Date.now() + b.at, run: "later", job: "later", queue: b.q.name, task: "github:o/r#2", fault: null, reason: null, good: false, facts: {}, began: true, cost: 0, goes: true, born: 0, attempts: 1 });
+	await b.store.ended({ at: Date.now() + b.at, startedAt: Date.now() + b.at, run: "later", job: "later", queue: b.q.name, task: "github:o/r#2", fault: null, reason: null, good: false, facts: {}, began: true, cost: 0, goes: true, born: 0, attempts: 1, flow: "fix" });
 	await b.sweep();
 	assert.deepEqual([await b.state("j1"), await b.state("j2"), await b.state("j3"), await b.state("j5")], ["delayed", "failed", "delayed", "delayed"]);
 	b.broken = () => null;
@@ -311,7 +318,7 @@ test("switched off, or its machine gone for a day, a fault lets everything go on
 	b.broken = () => null;
 	await b.sweep("m2");
 	await b.sweep("m2");
-	assert.equal((await b.fault()).closedBy.by, "gone");
+	assert.deepEqual((await b.fault()).closedBy, { why: "gone", by: null });
 	for (let i = 1; i <= 4; i += 1) assert.equal(await b.state(`j${i}`), "completed", `j${i}`);
 
 	const off = await using(t);
@@ -324,21 +331,176 @@ test("switched off, or its machine gone for a day, a fault lets everything go on
 	off.broken = () => null;
 	await off.sweep();
 	await off.sweep();
-	assert.equal((await off.fault()).closedBy.by, "off");
+	assert.deepEqual((await off.fault()).closedBy, { why: "off", by: null });
 	for (let i = 1; i <= 4; i += 1) assert.equal(await off.state(`j${i}`), "completed", `j${i}`);
 });
 
-test("a task that a person started again before the fault was seen is not put back in line beside that run", { skip, timeout: 60_000 }, async (t) => {
+test("a stopped run whose work was started again does not go again, and ends as any run does; another automation's job on the same item is no such run", { skip, timeout: 60_000 }, async (t) => {
 	const b = await using(t);
 	b.broken = () => stopped();
-	b.restarted.add("j1");
-	for (let i = 1; i <= 3; i += 1) await b.add(`j${i}`);
+	const pr = (digest) => ({ target: { type: "pull_request", number: 9 }, flow: digest, queuedBy: { digest } });
+	await b.add("j1", { target: { type: "issue", number: 7 } });
+	await b.add("j2");
+	await b.add("j3", pr("review"));
+	// The same work as the first, and the other automation of the pull request: both still in line as the fault opens.
+	await b.add("j4", { target: { type: "issue", number: 7 } });
+	await b.add("j5", pr("implement"));
 	b.start();
 	await b.still();
 	await b.sweep();
 	assert.deepEqual([await b.state("j1"), await b.state("j2"), await b.state("j3")], ["failed", "delayed", "delayed"]);
-	assert.deepEqual(b.told.map(([id]) => id), ["j2", "j3"], "and its item is told nothing");
-	assert.equal((await b.fault()).runs.find((run) => short(run.run) === "j1").gone, true);
+	assert.deepEqual([b.told.map(([id]) => id), b.reopened], [["j2", "j3"], ["j2", "j3"]], "and its item is told nothing; what an end closed is opened for the others alone");
+	assert.deepEqual(b.stayed, [], "the first ended before anybody knew, with all that an end does");
+	b.broken = () => null;
+	b.at += 31 * MIN;
+	await b.sweep();
+	await b.sweep();
+	assert.deepEqual(b.ran.slice(3).map(([, id]) => id).sort(), ["j2", "j3", "j4", "j5"], "each once, and nothing is lost");
+});
+
+test("a run that showed the fault and does not go again is ended then, since its own end said nothing", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => stopped("no", { reason: "container-infra-exit", exitCode: 1, turns: 2 });
+	for (let i = 1; i <= 3; i += 1) await b.add(`j${i}`);
+	await b.add("j4", { target: { type: "issue", number: 3 } });
+	b.start();
+	await b.still();
+	await b.sweep();
+	assert.deepEqual([b.ended.at(-1), b.stayed, await b.state("j3")], [["j3", "opened"], [["j3", "container-infra-exit"]], "failed"]);
+	await b.sweep();
+	assert.equal(b.stayed.length, 1, "once");
+});
+
+test("a try is one paid run, however many attempts its job has", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.attempts = 2;
+	b.broken = () => stopped("no", { reason: "container-infra-exit", exitCode: 1, turns: 2 });
+	for (let i = 1; i <= 3; i += 1) await b.add(`j${i}`);
+	b.start();
+	await b.still();
+	for (let i = 4; i <= 6; i += 1) await b.add(`j${i}`);
+	await b.sweep();
+	assert.equal(b.ran.length, 6, "two attempts each, before anybody knew");
+	for (const id of ["j1", "j2", "j3", "j4"]) {
+		b.at += 62 * MIN;
+		await b.sweep();
+		await b.sweep();
+		assert.equal(b.ran.at(-1)[1], id);
+	}
+	assert.equal(b.ran.length, 10);
+	assert.deepEqual((await b.fault()).tries.map((one) => one.said), ["fault", "fault", "fault", "fault"]);
+	b.broken = () => null;
+	b.at += 62 * MIN;
+	await b.sweep();
+	await b.sweep();
+	for (let i = 1; i <= 6; i += 1) assert.equal(await b.state(`j${i}`), "completed", `j${i}`);
+});
+
+test("a look at a model takes no try: held before one is due and while another job has it, free when it is due", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => stopped("no", { reason: "container-infra-exit", exitCode: 1, turns: 2 });
+	for (let i = 1; i <= 3; i += 1) await b.add(`j${i}`);
+	b.start();
+	await b.still();
+	const { id } = await b.fault();
+	const job = { id: "x", queueName: b.q.name, data: { kind: "github", repo: "o/r", target: { type: "issue", number: 9 } } };
+	const facts = b.holds.m1.facts(job, { ...job.data, provider: "openrouter" });
+	const look = async () => (await b.holds.m1.holds(job, facts, { look: true }))?.fault.id ?? null;
+	assert.equal(await look(), id);
+	b.at += 31 * MIN;
+	await b.store.patch(id, (fault) => ({ checkedAt: fault.nextTryAt }));
+	assert.deepEqual([await look(), (await b.fault()).trying], [null, null]);
+	await b.store.take(id, { run: "another", untilMs: 60 * MIN });
+	assert.equal(await look(), id);
+});
+
+test("a fault that nothing waits for any more is over after a day", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => ({ outcome: "policy", reason: "mcp-server-unknown", budgetReserved: false, exitCode: null, turns: null, tokens: null });
+	for (let i = 1; i <= 4; i += 1) await b.add(`j${i}`, { queuedBy: { digest: "old" } });
+	b.start();
+	await b.still();
+	await b.sweep();
+	assert.deepEqual((await b.fault()).shared, { automationHere: "m1|old" });
+	b.at += 25 * 60 * MIN;
+	await b.sweep();
+	assert.equal((await b.fault()).closedAt, null, "its jobs wait");
+	// The one that tried just now is in line again.
+	await b.still();
+	for (let i = 1; i <= 4; i += 1) await b.q.remove(b.id(`j${i}`));
+	for (const hours of [7, 13]) { b.at += hours * 60 * MIN; await b.sweep(); }
+	assert.equal((await b.fault()).closedAt, null);
+	b.at += 25 * 60 * MIN;
+	await b.sweep();
+	assert.deepEqual((await b.fault()).closedBy, { why: "idle", by: null });
+});
+
+test("an item says what is true: over when a person lets it go, and waiting again, in the same comment, when it comes back", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => stopped();
+	for (let i = 1; i <= 3; i += 1) await b.add(`j${i}`);
+	b.start();
+	await b.still();
+	await b.sweep();
+	const { id } = await b.fault();
+	await b.store.letGo(id, "rob");
+	await b.sweep();
+	assert.deepEqual(b.again, ["j1", "j2", "j3"].map((one) => [one, `c-${one}`, "person"]));
+	await b.sweep();
+	const fault = await b.fault();
+	assert.deepEqual([fault.id, fault.closedAt, fault.again, fault.runs.map((run) => run.says)], [id, null, 1, ["held", "held", "held"]]);
+	assert.deepEqual(b.told.slice(3).map(([one, , , comment]) => [one, comment]), ["j1", "j2", "j3"].map((one) => [one, `c-${one}`]));
+});
+
+test("one folder started three times is one task, and a task of a folder that was started again runs once", { skip, timeout: 60_000 }, async (t) => {
+	const local = (b, id, more = {}) => new Promise((resolve) => setTimeout(resolve, 3)).then(() => b.q.add("local", { kind: "local", folder: "/srv/docs", flow: "docs", ...more }, { jobId: b.id(id) }));
+	const one = await using(t);
+	one.broken = () => stopped();
+	for (const id of ["j1", "j2", "j3"]) await local(one, id);
+	one.start();
+	await one.still();
+	assert.equal(await one.fault(), null);
+	const b = await using(t);
+	b.broken = () => stopped();
+	const scratch = "/srv/s";
+	await b.add("j1");
+	await b.add("j2");
+	await local(b, "j3", { folderTask: { item: "local:web#4", n: 1, scratch } });
+	await local(b, "j4", { folderTask: { item: "local:web#4", n: 2, scratch } });
+	b.start();
+	await b.still();
+	await b.sweep();
+	assert.deepEqual([await b.state("j3"), b.stayed.map(([id]) => id)], ["failed", ["j3"]]);
+	b.broken = () => null;
+	b.at += 31 * MIN;
+	await b.sweep();
+	await b.sweep();
+	assert.deepEqual(b.ran.slice(3).map(([, id]) => id).sort(), ["j1", "j2", "j4"]);
+});
+
+test("how long each wait of the stopped attempt lasted does not go with the run that goes again", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t);
+	b.broken = () => stopped();
+	for (let i = 1; i <= 3; i += 1) await b.add(`j${i}`, { subscriptionUsageHeldMs: 21_600_000, subscriptionUsageLastMs: 1, podmanRestartHoldSinceMs: 1, podmanRestartHoldLastMs: 2, netnsKeeperLoopSeen: [1], title: "kept" });
+	b.start();
+	await b.still();
+	await b.sweep();
+	const { data } = await b.job("j1");
+	assert.deepEqual([Object.keys(data).filter((key) => /Hold|Held|Usage|Loop/.test(key)), data.title, data.faultAgain.id], [[], "kept", (await b.fault()).id]);
+});
+
+test("a machine where it is switched off lets its own faults go, and leaves what the others hold to them", { skip, timeout: 60_000 }, async (t) => {
+	const b = await using(t, ["m1", "m2"], { others: true });
+	b.broken = () => stopped("no answer", { faultCause: "forge" });
+	for (let i = 1; i <= 8; i += 1) await b.add(`j${i}`);
+	b.start();
+	await b.still();
+	await b.sweep();
+	const { shared } = await b.fault();
+	assert.deepEqual(shared, { forge: "github" }, "both machines met it");
+	b.settings = { ...b.settings, runs: 0 };
+	await b.sweep("m2");
+	assert.equal((await b.fault()).closedAt, null);
 });
 
 test("two machines that put the same runs back in line at the same moment do it once, and tell each item once", { skip, timeout: 60_000 }, async (t) => {
@@ -389,7 +551,11 @@ test("what a job uses, and which jobs count", () => {
 	const of = (data) => faultTaskOf({ id: "x", data });
 	assert.deepEqual([of(forge), of({ kind: "local", folder: "/x" }), of({ ...forge, council: {} }), of({ ...forge, purpose: "merge-review" }), of({ ...forge, roadmap: {} }), of({ kind: "outcome" })].map((task) => task !== null), [true, true, false, false, false, false]);
 	const facts = (data, effective = null) => factsOf({ id: "x", data }, { host: "m1", image: "img", venue: "local", effective });
-	assert.deepEqual(facts(forge), { machine: "m1", venue: "m1|local", image: "m1|img", automation: "a", forge: "github", secrets: undefined, provider: undefined, payer: undefined });
+	const none = { secrets: undefined, bundle: undefined, provider: undefined, providerHere: undefined, payer: undefined };
+	assert.deepEqual(facts(forge), { ...none, machine: "m1", venue: "m1|local", image: "m1|img", automation: "a", automationHere: "m1|a", forge: "github", forgeHere: "m1|github" });
+	assert.equal(factsOf({ id: "x", data: forge }, { host: "m1", bundle: "vault" }).bundle, "m1|vault", "what its project gives it");
+	const folder = (more) => of({ kind: "local", folder: "/x", flow: "docs", ...more });
+	assert.deepEqual([folder({}) === folder({}), folder({}) === folder({ flow: "other" }), folder({ folderTask: { item: "local:web#4", n: 1, scratch: "/s" } })], [true, false, "local:web#4"]);
 	const paid = (more) => facts(forge, { ...forge, provider: "openrouter", ...more });
 	assert.equal(paid({}).payer, "m1|openrouter");
 	assert.match(paid({ secrets: { OPENROUTER_API_KEY: "vault:x" } }).payer, /^secret\|[0-9a-f]{16}$/);

@@ -674,7 +674,7 @@ export function makeItemBusy({ queues, states = JOB_STATES }) {
 				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });
 			}
 			// Issue #1422: one that its machine lost is in no state of these, and runs once more.
-			if (states.includes("waiting")) for (const job of await lostJobsOf(queue)) if (String(job.id) !== except && items.has(workItemOf(job.data?.kind, job.data?.repo, job.data?.target))) return true;
+			if (states.includes("waiting")) for (const job of await lostJobsOf(queue)) if (String(job.id) !== except && (items.has(workItemOf(job.data?.kind, job.data?.repo, job.data?.target)) || (job.data !== undefined && also(job.data, "waiting")))) return true;
 		}
 		return false;
 	};

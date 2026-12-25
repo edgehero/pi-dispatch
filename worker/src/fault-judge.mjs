@@ -1,11 +1,11 @@
-import { FAULT_CAUSES } from "./fault-reasons.mjs";
+import { aboutFault } from "./fault-reasons.mjs";
 
 /**
  * When several stopped runs are one fault (issue #1580, DES-ONE-FAULT-ONE-REQUEST), as steps over one plain value. No store, no clock and
  * no queue: `fault-store.mjs` keeps the value and lets one writer at a time take a step, so that two workers never open one fault twice.
  *
  * The value is `{ v, ends, faults }`. An END is one job's last attempt: `{ at, startedAt, run, job, queue, task, fault, reason, good, facts, began,
- * cost, said }`, `fault` what `faultOf` says of it, `good` true where the run got past everything it needed, `facts` what it used
+ * cost, said, flow }`, `fault` what `faultOf` says of it, `good` true where the run got past everything it needed, `facts` what it used
  * (`{ machine, payer, automation, ... }`), `began` whether its container ran, `cost` in millionths of a dollar and `said` the words it ended with.
  * A FAULT is what stopped runs of one group have in common (`shared`): a job is held where it uses all of it, so a job that needs less goes on
  * and shows which part is broken.
@@ -29,24 +29,27 @@ const none = (facts) => dims(facts).length === 0;
 const last = (list, most) => list.slice(-most);
 
 /** Whether a job of these facts needs all that the fault's runs shared. A fact nobody knows yet is no match: such a job goes on. */
-export const needsAll = (fault, facts) => !none(fault.shared) && none(without(fault.shared, facts));
+export const needsAll = (fault, facts) => !none(fault.shared) && none(without(fault.shared, aboutFault(fault, facts)));
+/** The machine a fault is of, or null where it is no one machine's. */
+export const faultHost = ({ shared }) => shared.machine ?? ["venue", "image", "secrets", "bundle", "automationHere", "providerHere", "forgeHere"].map((dim) => shared[dim]).find((value) => value !== undefined)?.split("|")[0] ?? null;
+
 export const openFaults = (state) => state.faults.filter((fault) => fault.closedAt === null);
 /** The open fault that holds a job of these facts: the one open longest. */
 export const faultOfJob = (state, facts) => openFaults(state).filter((fault) => needsAll(fault, facts)).sort((a, b) => a.openedAt - b.openedAt)[0] ?? null;
 
 /** What the stops in a row up to the newest have in common, walked back in time. A good run between two of them clears whatever it used, and one before the first says nothing. */
 function streak(ends, newest) {
-	const possible = (end) => only(end.facts, (dim) => FAULT_CAUSES[newest.fault.cause].includes(dim));
+	const possible = (end) => aboutFault(newest.fault, end.facts);
 	let shared = possible(newest);
 	const runs = [newest];
 	let left = shared;
 	for (const end of ends.slice(0, ends.indexOf(newest)).reverse()) {
 		if (newest.at - end.at > FAULT_WINDOW_MS) break;
-		if (end.good) left = without(left, end.facts);
+		if (end.good) left = without(left, possible(end));
 		if (none(left)) break;
 		if (end.fault?.group !== newest.fault.group || end.of !== undefined || runs.some((run) => run.run === end.run)) continue;
 		// One that shares nothing with these is of another fault, and no word about this one.
-		const less = both(left, end.facts);
+		const less = both(left, possible(end));
 		if (none(less)) continue;
 		shared = left = less;
 		runs.push(end);
@@ -54,11 +57,18 @@ function streak(ends, newest) {
 	return { shared, runs: runs.reverse() };
 }
 
-/** A stopped run as its fault keeps it: `backAt` once it is in line again, and what its item was told, which outlives a try that failed. */
-const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts }, before = []) => {
-	const { told, comment } = before.find((one) => one.run === run) ?? {};
-	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, ...(told && { told }), ...(comment && { comment }), backAt: null };
+/**
+ * A stopped run as its fault keeps it: `backAt` once it is in line again; `says` and `comment`, what its item reads now (`held` or `over`) and
+ * where, which outlive a try that failed; and `quiet` where its end was seen as this fault's at once, so that nothing an end does was done.
+ */
+const runOf = ({ run, job, queue, task, at, reason, began, cost, goes, born, attempts, flow, facts }, before = [], quiet = false) => {
+	const { says, comment } = before.find((one) => one.run === run) ?? {};
+	return { run, job, queue, task, at, reason, began, cost, goes, born, attempts, flow: flow ?? null, automation: facts?.automation ?? null, ...(quiet && goes && { quiet }), ...(says && { says }), ...(comment && { comment }), backAt: null };
 };
+/** Whether `end` is a later run of the same work as the stopped `run`: its task, by the same automation or with the same skill. */
+export const laterRun = (run, end) => end.task === run.task && end.run !== run.run && end.at > run.at && sameWork(run, { flow: end.flow, automation: end.facts?.automation });
+/** Two automations may each have a job on one issue: one's job is no word about the other's. */
+export const sameWork = (a, b) => (a.automation ?? null) !== null && a.automation === b.automation || (a.flow ?? null) === (b.flow ?? null);
 const saidOf = (end, before = null) => (typeof end.said === "string" && end.said !== "" ? { text: end.said, at: end.at } : before);
 /** When it is tried next, `from` the last try or the opening. */
 const nextTry = (fault, from, { everyMs }) => from + (from - fault.openedAt >= FAULT_WINDOW_MS ? Math.max(everyMs, FAULT_SLOW_TRY_MS) : everyMs);
@@ -77,23 +87,24 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 	const tried = openFaults(state).find((fault) => fault.trying?.run === end.run) ?? null;
 	if (tried !== null) {
 		const said = end.fault?.group === tried.group ? "fault" : end.good ? "good" : "unclear";
-		swap({ ...tried, trying: null, tries: last([...tried.tries, { run: end.run, at: tried.trying.at, endedAt: end.at, said }], FAULT_LIMITS.tries), nextTryAt: nextTry(tried, end.at, { everyMs }) });
+		swap({ ...tried, trying: null, tries: last([...tried.tries, { run: end.run, at: tried.trying.at, endedAt: end.at, said }], FAULT_LIMITS.tries), nextTryAt: nextTry(tried, end.at, { everyMs }), idleSince: null });
 	}
 	const ends = last([...state.ends, end], FAULT_LIMITS.ends);
 	if (end.good) {
 		for (const fault of openFaults({ faults })) {
 			// Only what began after the fault opened says that it is over: one under way at the time may have been past what broke.
 			if (end.startedAt < fault.openedAt) continue;
+			const used = both(fault.shared, aboutFault(fault, end.facts));
 			if (needsAll(fault, end.facts)) {
 				swap(closed(fault, end.at, { why: "run", run: end.run }));
 				did.closed = fault.id;
-			} else swap({ ...fault, shared: without(fault.shared, end.facts), cleared: { ...fault.cleared, ...both(fault.shared, end.facts) } });
+			} else swap({ ...fault, shared: without(fault.shared, used), cleared: { ...fault.cleared, ...used } });
 		}
 	} else if (end.fault !== null) {
 		for (const fault of openFaults({ faults }).filter((one) => one.group === end.fault.group)) {
-			const shared = both(fault.shared, end.facts);
+			const shared = both(fault.shared, aboutFault(fault, end.facts));
 			if (none(shared)) continue;
-			swap({ ...fault, shared, said: saidOf(end, fault.said), runs: last([...fault.runs.filter((run) => run.run !== end.run), runOf(end, fault.runs)], FAULT_LIMITS.runs) });
+			swap({ ...fault, shared, said: saidOf(end, fault.said), runs: last([...fault.runs.filter((run) => run.run !== end.run), runOf(end, fault.runs, true)], FAULT_LIMITS.runs), idleSince: null });
 			end.of = did.joined = fault.id;
 			break;
 		}
@@ -104,7 +115,7 @@ export function noteEnd(state, end, { runs: least, firstMs, everyMs, newId }) {
 				const fault = {
 					id: before?.id ?? newId(), group: end.fault.group, cause: end.fault.cause, shared, cleared: {}, since: runs[0].at, openedAt: end.at, again: before === null ? 0 : before.again + 1,
 					goodAt: ends.filter((one) => one.good && one.at < runs[0].at && !none(both(one.facts, shared))).at(-1)?.at ?? null,
-					said: runs.reduce((said, run) => saidOf(run, said), null), runs: runs.map((run) => runOf(run, before?.runs)), tries: [], trying: null, checking: null, checkedAt: 0, doctor: null, nextTryAt: end.at + firstMs, closedAt: null, closedBy: null,
+					said: runs.reduce((said, run) => saidOf(run, said), null), runs: runs.map((run) => runOf(run, before?.runs, run === end)), tries: [], trying: null, idleSince: null, checking: null, checkedAt: 0, doctor: null, nextTryAt: end.at + firstMs, closedAt: null, closedBy: null,
 				};
 				faults = last([...faults.filter((one) => one.id !== fault.id), fault], FAULT_LIMITS.faults);
 				for (const run of runs) run.of = fault.id;
@@ -135,8 +146,8 @@ export function endTry(state, id, { run = null, at, said, everyMs }) {
 	return { ...state, faults: state.faults.map((one) => (one.id === id ? { ...one, trying: null, tries: last([...one.tries, { run, at: one.trying?.at ?? at, endedAt: at, said }], FAULT_LIMITS.tries), nextTryAt: nextTry(one, at, { everyMs }) } : one)) };
 }
 
-/** A person lets its jobs go on. */
-export function letGo(state, id, { at, by }) {
+/** Its jobs go on without a run that got through: a person says so, its machine is `gone`, the setting is `off`, or nothing has waited for it for a day (`idle`). */
+export function letGo(state, id, { at, by = null, why = "person" }) {
 	if (!openFaults(state).some((one) => one.id === id)) return null;
-	return { ...state, faults: state.faults.map((one) => (one.id === id ? closed(one, at, { why: "person", by }) : one)) };
+	return { ...state, faults: state.faults.map((one) => (one.id === id ? closed(one, at, { why, by }) : one)) };
 }

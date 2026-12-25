@@ -12265,18 +12265,20 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 
 - **Status**: issue #1542 (2026-12-25).
 - **Contract** (`worker/src/trigger-identity.mjs`): a forge job made from an entry of triggers.json carries `queuedBy`, `{ digest, on, run,
-  name? }`: `digest` the entry's event and run as the loader reads them (sha256, `automationDigest`, the value the previews hold an entry
-  to), `on` and `run` 16 hex each over what starts it (its event, forge and repository) and what it runs, and its name. It stands at job
+  name?, beside? }`: `digest` the entry's event and run as the loader reads them (sha256, `automationDigest`, the value the previews hold an entry
+  to), `on` and `run` 16 hex each over what starts it (its event, forge and repository) and what it runs, and its name, or for one with
+  none `beside`, 16 hex over every other entry of the file in its place (`fileOfEntry`, which the loader fills). It stands at job
   level, never inside `trigger`, which `/job/event.json` copies. `forgeJobOf` rebuilds it from its closed fields and refuses a malformed one.
 - **Who writes it**: the receiver and the poller, for every route, from the matched row (`group.queuedBy`, `trigger-groups.mjs`); a
   roadmap drive's start, a follow-up, a new task, a To do a review asks for, a question that goes on, and the console's Run again and answers.
 - **Who reads it**: `queuedByRows(entries, job)` answers `{ same, edited }`, the rows with that digest, and where there is none, those that
   are the automation all the same: the one with its name, else those the job's data still fits, that start on exactly the same, or that
-  stand on its row and run exactly the same. Both empty: it is gone. The pickup's check (`makeCheckAutomationGone`) and the console's Delete
+  stand on its row and run exactly the same; and last, for one without a name, the entry on its row, of its forge and kind of event, while
+  `beside` is what it was: it was rewritten whole. Both empty: it is gone. The pickup's check (`makeCheckAutomationGone`) and the console's Delete
   ask it. A schedule's job is its id's and carries none.
 - **No version moves**: a worker that does not know the field takes the job as it did, and a job without it is judged as before.
-- **Two limits**: a deleted automation that leaves a look-alike reads as edited; one with no name whose event and run were both rewritten
-  in one edit reads as gone.
+- **Two limits**: a deleted automation that leaves a look-alike reads as edited; one with no name whose event and run were both rewritten,
+  while another entry was added, removed or changed too, reads as gone.
 - **Traces to**: `INT-TRIGGERS-FILE-CONTRACT`, `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES`.
 
 ## INT-FAULT-REASONS
@@ -12288,10 +12290,14 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   about the one request.
 - **The causes** (`FAULT_CAUSES`) are closed: `runtime`, `network`, `image`, `provider`, `secrets`, `forge`, `setup`, `unknown`. Each names
   what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `venue` (a venue on one machine), `image` (a tag on one machine),
-  `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `forge` and `automation`. A place that ends a run may give a
+  `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `bundle` (the profile its project gives it, on one machine), `forge` and
+  `automation`; and `automationHere`, `providerHere` and `forgeHere`, each of the three from one machine, so that a provider that works from another
+  machine, on a machine that reaches another provider, is still told apart. `aboutFault(fault, facts)` answers those of a job, and none for a
+  `provider` or `forge` fault where the job uses no provider or no forge: such a job is not held, and how it ends says nothing of it. A place that ends a run may give a
   more exact cause than its reason has by itself. A word that is not one of these is read as none.
-- **The group** is what may be one fault: the cause, and for `setup` the reason too. A setup refusal is about what an automation asks for,
-  so it is never blamed on the machine alone: a job that asks for nothing of it is not held for it.
+- **The group** is what may be one fault: the cause, and for `setup` the reason too. A setup refusal is about what an automation asks for on
+  its machine (`automationHere`), so it is never blamed on the machine: a job that asks for nothing of it is not held for it. The few that
+  every job meets are about the machine (`settings-overlay-invalid`) or the venue there (`SETUP_ABOUT`). `secrets` is never about the machine either.
 - **Every reason is decided**: a reason of the catalogue that is neither in `FAULT_REASONS` nor in `worker/test/fixtures/reasons-no-fault.json`
   fails `worker/test/fault-reasons.test.mjs`, which also holds the table of `docs/reasons.md` to the code.
 - **Traces to**: `INT-REASON-CATALOG`, `CONST-RETRY-INFRA-ONLY`.
@@ -12303,13 +12309,15 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   revision and `body` its value as JSON, `PEXPIRE` 30 days at every change. A change reads both, takes one pure step and writes only while
   `n` is still the one read, so that of two workers one writes and the other takes its step again.
 - **The value** is `{ v: 1, ends, faults }`. `ends`, the newest 200: `{ at, startedAt, run, job, queue, task, fault: { cause, group } | null,
-  reason, good, facts, began, cost, said, goes, born, attempts, of? }`, one per job's last attempt, `of` the fault it was counted to. `facts` holds `machine`,
-  `venue`, `automation`, `forge`, `provider`, `payer`, `image` and `secrets`, each a name or an id and never a value of a secret. `faults`, the
+  reason, good, facts, began, cost, said, goes, born, attempts, flow, of? }`, one per job's last attempt, `of` the fault it was counted to. `facts` holds
+  the dimensions of `INT-FAULT-REASONS`, each a name or an id and never a value of a secret. `faults`, the
   newest 20, a closed one for 7 days: `{ id, group, cause, shared, cleared, since, openedAt, goodAt, again, said, runs, tries, trying,
-  nextTryAt, checking, checkedAt, doctor, closedAt, closedBy }`. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
-  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, backAt, gone?, told?, comment?, edited? }`: `goes` whether it
+  nextTryAt, checking, checkedAt, doctor, idleSince, closedAt, closedBy }`, `closedBy` `{ why, by | run }` with `why` one of `run`, `person`, `gone`
+  (its machine), `off` and `idle`, `idleSince` since when nothing waits for it. `checking` is the claim of one doctor run and `doctor` what it found, `{ at, host, finding: { id, label } |
+  null }`. A `runs` row is `{ run, job, queue, task, at, reason, began, cost, goes, born, attempts, flow, automation, quiet?, backAt, gone?,
+  says?, comment? }`: `goes` whether it
   goes again by itself, `born` and `attempts` the queue's own `timestamp` and `attemptsMade` that say it is still that run, `gone` that it did not go,
-  and `told`, `comment` and `edited` what its item was told, a `tries` row
+  `quiet` that its end said nothing yet, and `comment` and `says` (`held` or `over`) what its item was told, a `tries` row
   `{ run, at, endedAt, said }` with `said` one of `fault`, `good`, `unclear`, `waited`, `doctor`.
 - **`said`**, what a provider or a machine said, is data: cleaned of secrets, at most 500 characters, for an operator's page alone.
 - **On the job** (`faultAgain`, optional, no version moves): `{ id, began, at }`, set as it goes back in line, for the new run's prompt.

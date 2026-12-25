@@ -28,6 +28,7 @@ import { dollarWindowCaps, meteredMicros, valkeyEndpointTag } from "./dollar-bud
 import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
+import { cronJobId } from "./trigger-identity.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
 import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, jobItemRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, makeWorkReader } from "./roadmap-drive.mjs";
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
@@ -75,7 +76,7 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { ForgeRetry, InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAULT_HELD_COMMENT, FAULT_OVER_COMMENT, FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "./comment-tables.mjs";
+import { FAULT_GOES_ON_COMMENT, FAULT_HELD_COMMENT, FAULT_LATER_RUN_COMMENT, FAULT_OVER_COMMENT, FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
@@ -4505,6 +4506,7 @@ export async function startWorker(
 	// signed provider failure the processor carried onto the error (index.mjs `carryLiveSkip`), validated again here, else
 	// the generic sentence. A reason row always wins, so a cause-keyed row can never hide a fixed reason's own words.
 	const failedComment = (err) => {
+		if (typeof err?.comment === "string") return err.comment;
 		if (typeof err?.reason === "string" && Object.hasOwn(HOST_WAIT_COMMENTS, err.reason)) return HOST_WAIT_COMMENTS[err.reason];
 		if (typeof err?.reason === "string" && Object.hasOwn(FAILED_COMMENT_BY_REASON, err.reason)) return FAILED_COMMENT_BY_REASON[err.reason];
 		const kind = err?.reason === CONTAINER_INFRA_EXIT ? providerFailureOf(err.providerFailure)?.kind : undefined;
@@ -5020,18 +5022,33 @@ export async function startWorker(
 	});
 	// Issue #1580 (DES-ONE-FAULT-ONE-REQUEST). The queue's own word of an end starts its passes, and so does each minute.
 	const publicWords = publishRedactor(secretValuesIn(env));
-	let runDoctor = null;
+	let runDoctor = null, endStopped = () => {};
 	const itemHasJob = makeItemBusy({ queues: everyJobQueue });
+	const findSecretBundle = makeFindSecretBundle({
+		triggersPath: onceTriggersFile,
+		log,
+		bundlesDeclared: () => {
+			if (Object.keys(config.secretBundleProfiles ?? {}).length > 0) return true;
+			const settings = getSettings();
+			return !settings.invalid && Object.keys(settings.secretBundles ?? {}).length > 0;
+		},
+	});
 	const faults = makeFaultHoldFn({
 		store: makeFaultStore({ redis, settings: () => config.faults, now, log }), settings: () => config.faults, host: config.workerName, redis,
 		defaults: { image: config.jobImage, venue: config.defaultBackend },
+		// The processor gives none to a chained or a manual job, and refuses one whose automation it cannot find.
+		bundleOf: (job) => {
+			if (job.data.trigger == null || job.data.parentJobId !== undefined || job.data.chainDepth !== undefined) return null;
+			const found = findSecretBundle(job.data, { project: projectOf(job.data, projects.current) });
+			return found.optedOut === false ? found.bundle.profile : null;
+		},
 		recordOf: (end) => buildRecord({ ...end, host: config.workerName, defaultBackend: config.defaultBackend }),
 		// What a machine or a provider said, for the request alone: no issue, no agent and no viewer reads it.
 		saidOf: (result, error) => {
 			const said = [error?.message, error?.cause?.message].filter((text) => typeof text === "string" && text !== "");
 			return redactText([...new Set(said)].join(": "), { redact: publicWords, max: FAULT_SAID_MAX }) || null;
 		},
-		queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), queueOf: queueNamed,
+		queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), queueOf: queueNamed, allQueues: everyJobQueue,
 		otherMachines: async () => (hostQueue === null ? false : liveHostNamesOf(await readLiveHosts(redis, { now, prune: false })).some((name) => name !== config.workerName)),
 		doctor: async () => {
 			if (runDoctor === null) return null;
@@ -5041,23 +5058,25 @@ export async function startWorker(
 			const looked = parseDoctorRecord(await redis.get(doctorKey(config.workerName)));
 			return looked !== null && looked.at >= from ? looked.checks : null;
 		},
-		startedAgain: async (job) => {
-			const item = isForgeKind(job.data?.kind) ? workItemOf(job.data.kind, job.data.repo, job.data.target) : null;
-			return item ? itemHasJob(new Set([item]), { except: String(job.id) }) : false;
-		},
+		// A schedule's next run always waits, delayed until its time: that one is no run yet.
+		startedAgain: (is, job) => itemHasJob(new Set(), { except: String(job.id), also: (data, state) => (state !== "delayed" || cronJobId(data) === null) && is(data) }),
+		stays: (job, run) => endStopped(job, run),
 		beforeRetry: async (job) => {
 			await keepAttempt(job);
 			if (job.data?.steer === true) await redis.del(inboxKeys(runIdOf(job)).closed);
 			if (job.data?.followUp !== undefined) await followUps.stoppedByFault(job.data, String(job.id));
 		},
 		tellHeld: async (job, run) => {
-			const posted = isForgeKind(job.data?.kind) ? await statusPost({ ...job.data, id: job.id }, FAULT_HELD_COMMENT) : null;
+			const item = { ...job.data, id: job.id };
+			// One that stopped before has a comment already, which says by now that it goes on. One that cannot be edited any more gets another.
+			const stands = run.comment !== undefined && (await statusEdit(item, run.comment, FAULT_HELD_COMMENT)).stop === undefined;
+			const posted = stands ? { id: run.comment } : isForgeKind(job.data?.kind) ? await statusPost(item, FAULT_HELD_COMMENT) : null;
 			const receipt = receiptOf(job, { held: run.reason ?? "" });
 			if (receipt !== null) void receiptPoster.post({ jobId: job.id, send: () => comment({ ...job.data, id: job.id }, receipt), stands: async () => (await queueNamed(job.queueName)?.getJob(job.id))?.finishedOn == null });
 			return posted?.id ?? null;
 		},
 		page: (job, reason) => void onFailure?.({ jobId: job.id, outcome: "failed", reason }),
-		tellAgain: (job, run) => statusEdit({ ...job.data, id: job.id }, run.comment, FAULT_OVER_COMMENT),
+		tellAgain: (job, run, fault) => statusEdit({ ...job.data, id: job.id }, run.comment, fault.closedBy?.why === "run" ? FAULT_OVER_COMMENT : FAULT_GOES_ON_COMMENT),
 		log, now,
 	});
 	extraClosers.push(faults);
@@ -5481,15 +5500,7 @@ export async function startWorker(
 			// `bundlesDeclared`: whether this host declares any bundle profile, env or panel. On such a host a MISSING
 			// triggers file is a failure (last good read, else retry), never "no bundles" (triggers-file.mjs says why).
 			canaryBusy: () => canaryBusy(redis),
-			findSecretBundle: makeFindSecretBundle({
-				triggersPath: onceTriggersFile,
-				log,
-				bundlesDeclared: () => {
-					if (Object.keys(config.secretBundleProfiles ?? {}).length > 0) return true;
-					const settings = getSettings();
-					return !settings.invalid && Object.keys(settings.secretBundles ?? {}).length > 0;
-				},
-			}),
+			findSecretBundle,
 			secretBundles: makeBundleResolver({ envBundles: config.secretBundleProfiles ?? {}, roots: config.secretResolverRoots, timeoutMs: config.secretResolveTimeoutMs, forwardEnv: config.forwardEnv, hostEnv: env, log }),
 			// The fork check's seam: the job's own forge host, the one prepare hands run.resume's fork gate. A forge with
 			// no host (none configured for that kind) answers nothing, which the processor reads as a fork: no bundle.
@@ -6178,6 +6189,21 @@ export async function startWorker(
 			const cancelled = why === "operator-cancel";
 			endUnrecorded(job, cancelled ? { outcome: "policy", reason: why } : { outcome: "failed", reason: null });
 			onFailed(job, Object.assign(new Error(why), { reason: why }), { cancelled });
+		};
+		// Issue #1580: a run that a fault stopped does not go again after all, since its work has a later run. What its end left out is done now
+		// (fault-hold.mjs `stays`), but for the operator's command, which ran for the fault.
+		endStopped = async (job, run) => {
+			const own = await previousRecord(job.id, { keep: (record) => recordOfThisJob(record, { jobId: job.id, attempt: job.attemptsMade, since: job.timestamp }) }).catch(() => null);
+			const result = own?.outcome === "failed" || !run.reason || job.returnvalue?.outcome === undefined ? undefined : { ...job.returnvalue, faultWait: undefined };
+			const error = result === undefined ? Object.assign(new Error(FAULT_LATER_RUN_COMMENT), { reason: run.reason, comment: FAULT_LATER_RUN_COMMENT }) : undefined;
+			if (own && recordReadable(own)) afterRecord({ job, record: own, result, error, endedAt: own.endedAt, projectId: own.project ?? null });
+			if (error) return onFailed(job, error, { cancelled: true });
+			if (job.data?.steer === true) void settleInbox({ redis, job, result, log, onLateForge: lateForge, messagesTtlMs });
+			if (job.data?.awaitInput === true) void heldSettle({ job, result });
+			log("job_completed", { jobId: job.id, outcome: result.outcome, reason: result.reason });
+			const receipt = receiptOf(job, { result });
+			await comment({ ...job.data, id: job.id }, FAULT_LATER_RUN_COMMENT);
+			if (receipt !== null) void postReceipt(job, job.data, receipt, "completed");
 		};
 		const stallsSeen = new Set();
 		for (const w of allWorkers) w.on("failed", (job, err) => {

@@ -9,13 +9,16 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const T0 = 1_800_000_000_000;
 
+/** The three that say it of one machine, as a worker does (fault-hold.mjs `factsOf`). */
+const here = (facts) => ({ ...facts, ...Object.fromEntries(["automation", "provider", "forge"].filter((dim) => facts[dim] !== undefined).map((dim) => [`${dim}Here`, `${facts.machine}|${facts[dim]}`])) });
+
 /** A night: every step is a run's end, a minute after the one before unless it says when. */
 function night({ runs = 3 } = {}) {
 	let n = 0;
 	const w = { state: emptyFaults(), at: T0, did: null };
 	const end = (more) => {
 		w.at = more.at ?? w.at + MIN;
-		const facts = { machine: "mini1", payer: "key-a", provider: "anthropic", image: "mini1|pi", automation: "fix", forge: "github.com", ...more.facts };
+		const facts = here({ machine: "mini1", payer: "key-a", provider: "anthropic", image: "mini1|pi", automation: "fix", forge: "github.com", ...more.facts });
 		const one = { startedAt: w.at - 30_000, run: `run-${++n}`, task: `task-${n}`, fault: null, reason: null, good: false, ...more, at: w.at, facts };
 		const before = JSON.stringify(w.state);
 		const next = noteEnd(w.state, one, { runs, firstMs: 30 * MIN, everyMs: HOUR, newId: () => `f${++n}` });
@@ -27,7 +30,7 @@ function night({ runs = 3 } = {}) {
 	w.good = (facts = {}, more = {}) => end({ facts, good: true, ...more });
 	w.other = (facts = {}, more = {}) => end({ facts, reason: "over-budget", ...more });
 	w.open = () => openFaults(w.state);
-	w.holds = (facts) => faultOfJob(w.state, { machine: "mini1", payer: "key-a", provider: "anthropic", image: "mini1|pi", automation: "fix", forge: "github.com", ...facts }) !== null;
+	w.holds = (facts) => faultOfJob(w.state, here({ machine: "mini1", payer: "key-a", provider: "anthropic", image: "mini1|pi", automation: "fix", forge: "github.com", ...facts })) !== null;
 	return w;
 }
 
@@ -37,7 +40,7 @@ test("three stops of two tasks are one fault, two are not, and one task that sto
 	assert.equal(w.stop().opened, null);
 	assert.ok(w.stop().opened);
 	const [fault] = w.open();
-	assert.deepEqual(fault.shared, { machine: "mini1", payer: "key-a", provider: "anthropic" }, "what a provider's fault can be about, and not the automation");
+	assert.deepEqual(fault.shared, { machine: "mini1", payer: "key-a", provider: "anthropic", providerHere: "mini1|anthropic" }, "what a provider's fault can be about, and not the automation");
 	assert.deepEqual([fault.since, fault.openedAt, fault.nextTryAt], [T0 + MIN, T0 + 3 * MIN, T0 + 33 * MIN]);
 	assert.equal(fault.runs.length, 3);
 	const one = night();
@@ -70,8 +73,10 @@ test("a completed run in between clears what it used, and one that shares nothin
 	half.good({ payer: "key-b", provider: "openai" });
 	half.stop();
 	half.stop();
-	assert.deepEqual(half.open()[0].shared, { payer: "key-a", provider: "anthropic" }, "the machine works, so it is the key");
-	assert.equal(half.holds({ machine: "mini2" }), true);
+	assert.deepEqual(half.open()[0].shared, { payer: "key-a", provider: "anthropic", providerHere: "mini1|anthropic" }, "the machine works, so it is the key, or the way to it from there");
+	assert.equal(half.holds({ machine: "mini2" }), false, "nobody has tried it from another machine yet");
+	half.stop({ machine: "mini2" });
+	assert.deepEqual([half.open()[0].shared, half.holds({ machine: "mini3" })], [{ payer: "key-a", provider: "anthropic" }, true], "it is the key");
 	assert.equal(half.holds({ payer: "key-b", provider: "openai" }), false);
 	const refused = night();
 	refused.stop();
@@ -89,8 +94,10 @@ test("only a job that needs all they share is held, and a job that needs less sh
 	assert.equal(w.holds({ payer: "key-b" }), false, "another key goes on");
 	assert.equal(w.holds({ payer: undefined }), false, "a fact nobody knows is no match");
 	assert.equal(w.good({ machine: "mini2" }).closed, null);
-	assert.deepEqual([w.open()[0].shared, w.open()[0].cleared], [{ machine: "mini1" }, { payer: "key-a", provider: "anthropic" }], "the key works on mini2, so it is mini1");
-	assert.equal(w.holds({ payer: "key-b", provider: "openai" }), true, "and now everything on mini1 waits");
+	assert.deepEqual([w.open()[0].shared, w.open()[0].cleared], [{ machine: "mini1", providerHere: "mini1|anthropic" }, { payer: "key-a", provider: "anthropic" }], "the key works on mini2, so it is something of mini1");
+	assert.equal(w.holds({ payer: "key-b", provider: "openai" }), false, "another provider there goes on, and shows whether it is all of mini1");
+	w.stop({ payer: "key-b", provider: "openai" });
+	assert.deepEqual([w.open()[0].shared, w.holds({ payer: "key-c", provider: "xai" })], [{ machine: "mini1" }, true], "it is");
 	const wider = night();
 	for (let i = 0; i < 3; i++) wider.stop();
 	assert.ok(wider.stop({ machine: "mini2" }).joined);
@@ -103,8 +110,45 @@ test("a setup refusal is its own fault per reason and never blames the machine a
 	w.stop({}, {}, "mcp-server-unknown");
 	assert.equal(w.open().length, 0);
 	w.stop({}, {}, "job-image-steer-unsupported");
-	assert.deepEqual(w.open()[0].shared, { machine: "mini1", automation: "fix" });
+	assert.deepEqual(w.open()[0].shared, { automationHere: "mini1|fix" });
 	assert.equal(w.holds({ automation: "another" }), false);
+	assert.equal(w.good({ machine: "mini2" }).closed, null, "good on another machine");
+	assert.equal(w.holds({ automation: "another" }), false, "and still nothing else here is held for it");
+	const turns = night();
+	for (const automation of ["a", "b", "a", "b"]) turns.stop({ automation }, {}, "mcp-sign-in-ended");
+	assert.equal(turns.open().length, 0, "two automations share the machine alone, which it is not");
+	turns.stop({ automation: "a" }, {}, "mcp-sign-in-ended");
+	assert.deepEqual([turns.holds({ automation: "a" }), turns.holds({ automation: "b" }), turns.holds({ automation: "c" })], [true, false, false]);
+	const all = night();
+	for (const automation of ["a", "b", "c"]) all.stop({ automation }, {}, "settings-overlay-invalid");
+	assert.deepEqual([all.open()[0].shared, all.holds({ automation: "d" }), all.holds({ automation: "d", machine: "mini2" })], [{ machine: "mini1" }, true, false], "a broken settings file stops every job there");
+});
+
+test("a secret's fault is of its profile, or of the automation that names it, and a job without secrets never waits for it", () => {
+	const w = night();
+	for (const [automation, secrets] of [["a", "p1"], ["b", "p2"], ["a", "p1"], ["b", "p2"]]) w.stop({ automation, secrets: `mini1|${secrets}` }, {}, "secret-unresolved");
+	assert.equal(w.open().length, 0, "two profiles");
+	w.stop({ automation: "c", secrets: "mini1|p1" }, {}, "secret-unresolved");
+	assert.deepEqual([w.open()[0].shared, w.holds({ automation: "d", secrets: "mini1|p1" }), w.holds({ automation: "d" })], [{ secrets: "mini1|p1" }, true, false]);
+	const bundled = night();
+	for (const automation of ["a", "b", "c"]) bundled.stop({ automation, bundle: "mini1|vault" }, {}, "secret-unresolved");
+	assert.deepEqual(bundled.open()[0].shared, { bundle: "mini1|vault" }, "what a project gives its jobs is one source too");
+});
+
+test("a job that uses no forge neither waits for one nor clears it, and what is left of two machines and two forges is the one from the other", () => {
+	const forge = night();
+	const stop = (facts = {}) => forge.stop(facts, { fault: { cause: "forge", group: "forge" } }, "worker-error");
+	stop();
+	forge.good({ forge: undefined });
+	for (let i = 0; i < 2; i++) stop();
+	assert.deepEqual(forge.open()[0].shared, { machine: "mini1", forge: "github.com", forgeHere: "mini1|github.com" });
+	assert.equal(forge.holds({ forge: undefined }), false);
+	forge.good({ forge: undefined });
+	assert.deepEqual(Object.keys(forge.open()[0].shared), ["machine", "forge", "forgeHere"], "a folder's run asked no forge");
+	forge.good({ machine: "mini2" });
+	assert.equal(forge.good({ forge: "gitlab.com" }).closed, null);
+	assert.deepEqual(forge.open()[0].shared, { forgeHere: "mini1|github.com" });
+	assert.deepEqual([forge.holds({}), forge.holds({ machine: "mini2" }), forge.holds({ forge: "gitlab.com" })], [true, false, false]);
 });
 
 test("two faults at once are two", () => {

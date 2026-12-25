@@ -10128,10 +10128,13 @@ test("issue #1422, BY SHAPE: every read of the jobs in line that decides whether
 test("issue #1580: a run that a fault stopped sets off nothing that an end does, and the failure command runs once for the fault", { skip }, async () => {
 	const { InfraRetry } = await import("../src/processor.mjs");
 	const { makeWorkStore } = await import("../src/work-record.mjs");
-	const { FAULT_HELD_COMMENT, FAULT_OVER_COMMENT } = await import("../src/comment-tables.mjs");
+	const { FAULT_GOES_ON_COMMENT, FAULT_HELD_COMMENT, FAULT_LATER_RUN_COMMENT, FAULT_OVER_COMMENT } = await import("../src/comment-tables.mjs");
 	const feed = feedRecorder();
 	const posted = [], edits = [];
-	const host = fakeHost({ postStatusComment: async (_job, _target, text) => (posted.push(text), { id: "7" }), editStatusComment: async (_job, _target, id, text) => void edits.push([id, text]) });
+	const host = fakeHost({ postStatusComment: async (_job, _target, text) => (posted.push(text), { id: "7" }), editStatusComment: async (_job, _target, id, text) => {
+		if (id === "gone") throw Object.assign(new Error("no such comment"), { status: 404 });
+		edits.push([id, text]);
+	} });
 	const repo = `acme/fault-${process.pid}`, secret = "sk-verysecretvalue-123456";
 	let hold = null, sweeps = 0;
 	const makeFaultHold = (opts) => {
@@ -10169,13 +10172,29 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 
 			posted.length = 0;
 			assert.equal(await hold.tellHeld(job("f-1"), { reason: "container-exit-unknown" }), "7");
-			await hold.tellAgain(job("f-1"), { comment: "7" });
-			assert.deepEqual([posted, edits], [[FAULT_HELD_COMMENT], [["7", FAULT_OVER_COMMENT]]]);
+			await hold.tellAgain(job("f-1"), { comment: "7" }, { closedBy: { why: "run" } });
+			await hold.tellAgain(job("f-1"), { comment: "7" }, { closedBy: { why: "person" } });
+			assert.deepEqual([posted, edits], [[FAULT_HELD_COMMENT], [["7", FAULT_OVER_COMMENT], ["7", FAULT_GOES_ON_COMMENT]]], "that it is over, only where a run showed it");
+			assert.equal(await hold.tellHeld(job("f-1"), { comment: "7" }), "7");
+			assert.deepEqual([posted.length, edits.at(-1)], [1, ["7", FAULT_HELD_COMMENT]], "it came back: the same comment says so");
+			assert.equal(await hold.tellHeld(job("f-1"), { comment: "gone" }), "7");
+			assert.equal(posted.length, 2, "one that somebody deleted is written anew");
 			assert.equal(await hold.tellHeld({ ...job("f-5"), data: { kind: "local", folder: "/srv/x" } }, {}), null, "a folder has no item to tell");
 			const label = { ...job("gh-poll-e41"), data: { ...job("x").data, trigger: { event: "issues", action: "labeled", deliveryId: "poll-e41", matched: { type: "label", label: "fix" } } } };
 			await hold.tellHeld(label, { reason: "container-exit-unknown" });
 			await settleDurable();
 			assert.match(posted.at(-1), /^<!-- pi-dispatch-ended:v1 job=gh-poll-e41 end=held reason=container-exit-unknown -->/);
+
+			// It does not go again after all: all that its end left out is done now, but for the operator's command.
+			posted.length = 0;
+			assert.deepEqual(await lines(() => hold.stays(job("f-1"), { reason: "container-exit-unknown" })), ["job_failed"]);
+			assert.deepEqual([posted, feed.lines.filter(([event]) => event === "ended").map(([, line]) => [line.jobId, line.outcome]).at(-1)], [[FAULT_LATER_RUN_COMMENT], ["f-1", "failed"]]);
+			for (let i = 0; i < 50 && (await run()).final !== true; i++) await new Promise((r) => setTimeout(r, 20));
+			assert.equal((await run()).final, true);
+			posted.length = 0;
+			assert.deepEqual(await lines(() => hold.stays({ ...label, returnvalue: { outcome: "policy", reason: "job-image-missing", ...back(false) } }, { reason: "job-image-missing" })), ["job_completed"]);
+			await settleDurable();
+			assert.deepEqual([posted[0], /end=(\w+)/.exec(posted[1])?.[1]], [FAULT_LATER_RUN_COMMENT, "refused"]);
 
 			const said = hold.saidOf(null, Object.assign(new Error(`refused ${secret}\n at https://u:pw@example.com/x`), { cause: new Error("y".repeat(900)) }));
 			assert.equal(said.length, 500);
@@ -10188,6 +10207,7 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 test("issue #1580: the hold sees this machine's own doctor of now, reopens a run's inbox, gives a round back and sees that a person was first", { skip }, async () => {
 	const { DOCTOR_RECORD_VERSION, doctorKey } = await import("../src/doctor-results.mjs");
 	const { inboxKeys } = await import("../src/steer-inbox.mjs");
+	const { modelAttemptIdOf, modelAttemptKey } = await import("../src/model-attempts.mjs");
 	const { makeQueue } = await import("../src/queue.mjs");
 	const { parseConnection } = await import("../src/connection.mjs");
 	const { emptyWorkRecord, workFactsKey, workRecordKey } = await import("../src/work-record.mjs");
@@ -10204,7 +10224,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 			const { redis } = captured;
 			const record = (at) => redis.set(doctorKey(host), JSON.stringify({ v: DOCTOR_RECORD_VERSION, at, counts: { ok: 0, warn: 0, fail: 1 }, checks: [{ id: "docker.answers", level: "fail", label: "no answer" }] }), "PX", 60_000);
 			const job = { id: `gh-hold-${process.pid}`, timestamp: 5, attemptsMade: 1, queueName: "pi-jobs", data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 12 }, steer: true, followUp: {} } };
-			const closed = inboxKeys(job.id).closed;
+			const closed = inboxKeys(job.id).closed, attempt = modelAttemptKey(modelAttemptIdOf("pi-jobs", job.id));
 			const shared = makeQueue(parseConnection(VALKEY_URL), { name: "pi-jobs" });
 			try {
 				await record(1);
@@ -10213,19 +10233,23 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 				assert.deepEqual((await hold.doctor()).map((check) => check.id), ["docker.answers"]);
 
 				await redis.set(closed, "1", "PX", 60_000);
+				await redis.set(attempt, "{}", "PX", 60_000);
 				await redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, 1), gen: 1, type: "issue", followUps: { made: { repo, flow: "fix" }, pushed: null, sent: [{ sig: "s", cause: "checks", pr: 40, head: "a".repeat(40), try: 1, jobId: job.id, at: 1, queued: true, passed: true }] } }), "PX", 60_000);
 				await hold.beforeRetry(job);
 				assert.equal(await redis.exists(closed), 0);
+				assert.equal(await redis.pttl(attempt), -1, "nor does the model it chose run out while it waits");
 				assert.equal(JSON.parse(await redis.get(workRecordKey(item))).followUps.sent[0].fault, true);
 
-				assert.equal(await hold.startedAgain(job), false);
+				const is = (data) => data.target?.number === 12 || data.trigger?.id === "nightly";
+				assert.equal(await hold.startedAgain(is, job), false);
+				await shared.add("local", { kind: "local", folder: "/srv/x", flow: "docs", task: "t", trigger: { id: "nightly", pattern: "0 3 * * *" } }, { jobId: `${job.id}-cron`, delay: 60_000 });
+				assert.equal(await hold.startedAgain(is, job), false, "a schedule's next run is no run yet");
 				await shared.add("github", { ...job.data, steer: undefined }, { jobId: `${job.id}-2`, delay: 60_000 });
-				assert.equal(await hold.startedAgain(job), true);
-				assert.equal(await hold.startedAgain({ ...job, data: { kind: "local", folder: "/srv/x" } }), false);
+				assert.deepEqual([await hold.startedAgain(is, job), await hold.startedAgain(() => false, job)], [true, false], "one of the same work, and no other");
 			} finally {
-				await shared.remove(`${job.id}-2`);
+				for (const id of [`${job.id}-2`, `${job.id}-cron`]) await shared.remove(id);
 				await shared.close();
-				await redis.del(closed, doctorKey(host), workRecordKey(item), workFactsKey(item));
+				await redis.del(closed, attempt, doctorKey(host), workRecordKey(item), workFactsKey(item));
 			}
 		},
 	});

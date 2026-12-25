@@ -106,9 +106,9 @@ export function makeFaultStore({ redis, settings, now = () => Date.now(), log = 
 			const next = endTry(state, id, { run, at: now(), said, everyMs: settings().everyMs });
 			return next === null ? null : [next, true];
 		}),
-		/** A person lets its jobs go on. */
-		letGo: (id, by) => change("let-go", false, (state) => {
-			const next = letGo(state, id, { at: now(), by });
+		/** Its jobs go on: a person's word, or `why` it ends by itself. */
+		letGo: (id, by, why) => change("let-go", false, (state) => {
+			const next = letGo(state, id, { at: now(), by, why });
 			return next === null ? null : [next, true];
 		}),
 		/** What the sweep did for a fault, kept with it: `patch(fault)` answers the fields that changed, or null. */

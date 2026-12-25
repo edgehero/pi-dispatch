@@ -465,6 +465,10 @@ export const HOST_FAULT_COMMENT = "Interrupted by the machine it ran on, not by 
 // first, in the same comment, once it goes on. Which fault it is stands in the console: an issue's reader can do nothing about it.
 export const FAULT_HELD_COMMENT = "Stopped by a fault that stopped other tasks too, and by nothing in this one. It waits in line and goes on by itself when the fault is over: nothing here has to be started again.";
 export const FAULT_OVER_COMMENT = "The fault that stopped this task is over, and the task is in line again. It starts as soon as a machine has room.";
+/** The same where nobody knows that it is over: a person let its tasks go on, or its machine is gone. */
+export const FAULT_GOES_ON_COMMENT = "This task no longer waits for the fault that stopped it: it is in line again, and starts as soon as a machine has room.";
+/** One that a fault stopped and that does not go again, since its work was started once more in the meantime. */
+export const FAULT_LATER_RUN_COMMENT = "Stopped by a fault that stopped other tasks too. This run does not start again: the same work was started once more since, and that run does it.";
 /** How a job that waited for its machine ended without another run, by the word for why (host-outage.mjs `HOST_WAIT_ENDS`). */
 export const HOST_WAIT_COMMENTS = Object.freeze({
 	"host-wait-expired": "Failed: the machine this job ran on was not well again within a day, so the job did not run once more. Run the work again when you want it.",

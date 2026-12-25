@@ -27,7 +27,7 @@ test.after(() => { for (const redis of clients) redis.disconnect(); });
 
 const MIN = 60_000;
 const SETTINGS = { runs: 3, firstMs: 30 * MIN, everyMs: 60 * MIN };
-const stop = (n, more = {}) => ({ at: 1_800_000_000_000 + n * MIN, startedAt: 1_800_000_000_000 + n * MIN - 1, run: `r${n}`, job: `r${n}`, queue: "pi-jobs", task: `t${n}`, reason: "container-infra-exit", fault: faultOf({ reason: "container-infra-exit" }), good: false, began: true, cost: 5, said: null, facts: { machine: "m1", payer: "k" }, ...more });
+const stop = (n, more = {}) => ({ at: 1_800_000_000_000 + n * MIN, startedAt: 1_800_000_000_000 + n * MIN - 1, run: `r${n}`, job: `r${n}`, queue: "pi-jobs", task: `t${n}`, reason: "container-infra-exit", fault: faultOf({ reason: "container-infra-exit" }), good: false, began: true, cost: 5, said: null, facts: { machine: "m1", provider: "p", payer: "k" }, ...more });
 const good = (n) => stop(n, { reason: null, fault: null, good: true });
 
 test("issue #1580: two workers that see the third stop at once open one fault, and each end counts once", { skip }, async () => {
@@ -38,8 +38,8 @@ test("issue #1580: two workers that see the third stop at once open one fault, a
 	assert.equal(did.filter((one) => one?.opened).length, 1);
 	const { ends, faults } = await stores[0].read();
 	assert.deepEqual([ends.length, faults.length, faults[0].runs.length], [12, 1, 12]);
-	assert.deepEqual((await stores[1].holds({ machine: "m1", payer: "k", automation: "any" })).id, faults[0].id);
-	assert.equal(await stores[1].holds({ machine: "m2", payer: "k" }), null);
+	assert.deepEqual((await stores[1].holds({ machine: "m1", provider: "p", payer: "k", automation: "any" })).id, faults[0].id);
+	assert.equal(await stores[1].holds({ machine: "m2", provider: "p", payer: "k" }), null);
 	assert.ok(await a.pttl(key) > 0);
 });
 

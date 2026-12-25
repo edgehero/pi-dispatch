@@ -945,8 +945,8 @@ You change nothing for these, and they work once every worker runs this release.
   [`automation-gone`](reasons.md#automation-gone). Until now it ran as if the automation were still there. An edited or switched
   off automation's jobs go on as before. A job knows this once the receiver or console that queued it runs this release; a schedule's
   job always does. A machine whose `triggers.json` is an older copy refuses nothing for an automation it was never given.
-- **An answer to a question of a run that waits reaches the question** when its automation also takes messages (`"steer": true`, #1622).
-  It went to the waiting run as a message, and the question stayed open. It takes the workers and the receivers of this release.
+- **An answer to a question of a run that waits reaches the question** when its automation, or that of another
+  running job on the same issue, takes messages (`"steer": true`, #1622). It went to that run as a message, and the question stayed open. It takes the workers and the receivers of this release.
 
 ### One audit log for every machine, and more on a run's page (#1382, #1603)
 
