@@ -359,8 +359,8 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
   confirms. While something asked of the host waits, the page reads itself again every few seconds, never while you have
   written in one of its boxes or have a preview open.
 
-A viewer reads references, lanes, statuses and pi-dispatch's facts, never a title or the flow's reasons, and no form; a
-console that takes no changes draws no form either.
+A viewer reads references, lanes, statuses and pi-dispatch's facts, never a title or the flow's reasons, and no form, and where
+an operator reads "you" the page says "a person"; a console that takes no changes draws no form either.
 
 ### A plan from a goal
 

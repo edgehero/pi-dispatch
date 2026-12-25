@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hrefOf, matchPagePath } from "../src/console/addresses.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { ROADMAP_CHANGE_WORDS, ROADMAP_PLAN_WORDS, ROADMAP_SNAPSHOT_ITEM_WORDS, ROADMAP_SNAPSHOT_WORDS, UPDATE_ROWS_MAX, roadmapUpdateModel } from "../src/console/panels/roadmap-update.mjs";
+import { ROADMAP_PLAN_WORDS, ROADMAP_SNAPSHOT_ITEM_WORDS, ROADMAP_SNAPSHOT_WORDS, UPDATE_ROWS_MAX, roadmapChangeWords, roadmapUpdateModel } from "../src/console/panels/roadmap-update.mjs";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_PLAN_KEYS } from "@edgehero/pi-dispatch/roadmap-plan";
 import { buildRoadmapSnapshot } from "../../worker/src/roadmap-snapshot.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../src/roadmap-view.mjs";
@@ -202,7 +202,7 @@ test("the contract's words are the worker's: the snapshot's keys, the plan's key
   assert.deepEqual(ROADMAP_SNAPSHOT_WORDS.map(([k]) => k), Object.keys(body));
   assert.deepEqual(ROADMAP_SNAPSHOT_ITEM_WORDS.map(([k]) => k), Object.keys(body.items[0]));
   assert.deepEqual(Object.keys(ROADMAP_PLAN_WORDS), [...ROADMAP_PLAN_KEYS]);
-  assert.deepEqual(Object.keys(ROADMAP_CHANGE_WORDS), [...ROADMAP_CHANGE_OUTCOMES]);
+  assert.deepEqual(Object.keys(roadmapChangeWords("you")), [...ROADMAP_CHANGE_OUTCOMES]);
 });
 
 test("its load reads the newest update's run record, and drive's last started run, for every role", async () => {

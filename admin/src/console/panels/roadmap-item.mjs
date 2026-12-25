@@ -40,7 +40,7 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   historyTitle: "Its history",
   offTitle: "Not on the roadmap",
   openTask: "Open the task",
-  pinNote: "A pin keeps an item where you put it: no update of the flow moves a pinned item.",
+  pinNote: (you) => `A pin keeps an item where ${you} put it: no update of the flow moves a pinned item.`,
   councilTile: "Yours to settle",
   councilTileViewer: "A person's to settle",
   depsNote: "From the forge solid, from the roadmap dashed, as on the Timeline.",
@@ -252,7 +252,7 @@ function requestLine(x) {
   const council = m.councils?.rows?.[n] ?? null;
   // The flow's reason is the item's own, under Why there; one a member of the council flagged has the flag's triangle (#1242).
   // In the reader's words, as the tab's Waiting for you: a viewer reads that it waits for a person, and answers nothing.
-  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${whyWaits(r, m.settings)}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
+  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${whyWaits(r, m.settings, m.you)}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
 }
 
 /**
@@ -329,7 +329,7 @@ export function roadmapItemOn(view) {
   const marks = it ? html`<div class="tk__acts">${laneBadge(it, x.card)}${itemTags(m, it)}</div>` : null;
   const acts = m.act && !it?.closed ? html`<div class="tk__acts">${ui.actForm({ action: Object.hasOwn(m.pins, x.ref) ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: Object.hasOwn(m.pins, x.ref) ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}</div>${moveFold(x)}` : null;
   const legend = html`<p class="rm-legend">${m.operator ? html`<span><b>Title</b>: from the issue</span><span>${ui.icon("edit", { size: "sm" })}the flow's reason</span>` : null}<span>${ui.icon("shield", { size: "sm" })}pi-dispatch's facts</span></p>`;
-  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${councilTile(m)}${acts}${note(W.pinNote)}${legend}${viewer}` });
+  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${councilTile(m)}${acts}${note(W.pinNote(m.you))}${legend}${viewer}` });
 }
 
 // ---- its parent and parts ---------------------------------------------------------------------------------------------------

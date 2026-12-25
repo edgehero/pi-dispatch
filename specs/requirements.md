@@ -3088,7 +3088,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `project-add` as it was, with its preview, Confirm and audit row.
   - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
     (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
-    stands on every project of its forge, and the panel says why; an Azure DevOps rule's repository is a member's last part), what it delivered (`p-wp-delivered`), its views (`p-wp-views`, the one it opens with always among those named); beside them
+    stands on every project of its forge, and the panel says why; an Azure DevOps rule's repository is a member's last part), what it delivered (`p-wp-delivered`), its views (`p-wp-views`, the one it opens with always among those named; its words to the Assistant only where one is switched on); beside them
     what waits for a person (`p-wp-you`), health (`p-wp-health`), what it knows (`p-wp-knowledge`), its council (`p-wp-council`), recent
     runs (`p-wp-runs`), spend (`p-wp-spend`) and its settings in short (`p-wp-settings`). Each panel of a project with nothing shall say
     what it is and, for an operator, have the one way that starts it.
@@ -3117,7 +3117,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     known for a moment has none, one not known for a day has, health not read is said, and nothing is called healthy: while such a line stands, the line of the machines' health is not green and
     does not say that there are no problems. A machine's page
     (`p-hostprobes`) names its probes to every reader, a probe's path to an operator on that machine's own console alone, and changes
-    them by `host-env-set` and `host-env-unset` there. Those forms shall send the value their page was drawn from (`seen`), and a write over
+    them by `host-env-set` and `host-env-unset` there. Those forms, and the two of the same key under Connections, shall send the value their page was drawn from (`seen`; no form there where it could not be read or the worker refuses it), and a write over
     another one is refused in words with nothing changed, its Undo's too; the preview names each probe it adds, changes or removes. Deleting or changing a rule that keeps a target's issue, from any page, shall
     name each automation it leaves with nothing to repair.
   - **Who reads what**: a viewer reads references, counts, days and closed words; the goal's name, titles, a note a model proposed and a
@@ -3355,7 +3355,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   slack, its path and the form that sets it, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
   badge its task's lane, its marks, the flow's reason and an item's title an operator's, pi-dispatch's facts every role's,
   Not planned folded, the board's drag, Move menu, Add box, Not on the roadmap and Make a new item as before), a plan
-  (`p-wrm-plan`, #1310), what waits for you (`p-wrm-waiting`), what changed (`p-wrm-changed`, a line a change, Undo on the
+  (`p-wrm-plan`, #1310), what waits for you (`p-wrm-waiting`; "you" is an operator's word on a roadmap's pages and the Timeline, a viewer
+  reads "a person"), what changed (`p-wrm-changed`, a line a change, Undo on the
   newest line of an item still where it put it), how the roadmap is kept as controls (`p-wrm-keep`: the mode, the limits,
   what the flow may change alone, the goals' box, drive's shadow record and switches) and the timeline (`p-wrm-timeline`),
   drawn by the server in the card's marks with no seed for a script, its range two weeks or the whole roadmap
@@ -17189,3 +17190,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1363, a reason an agent is not shown) | **`REQ-CONSOLE-SECURITY` AMENDED**, the #766 bullet: an agent's copy says that a reason was left out, by a yes and never the reason. `REQ-OPERATOR-CONSOLE-SCREENS` is UNCHANGED, checked: an automation's Limits, its new form and its machines quote the deployment's cap only where it is an amount, and two councils look first, as it says already. |
 | 2026-12-25 (#1363, two lines of the project's Overview) | `REQ-OPERATOR-CONSOLE-SCREENS`, `p-wp-views`: the view a project opens with is always among those named, also where it has more views than are listed. With no council, a viewer reads that a person still decides, where the line said "you". |
 | 2026-12-25 (#1316, #1317, #1328, #1363, those pages after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: CORRECTED, the Knowledge page's panels as they are (the council's own notes, and not what was answered for it); proposed notes this release does not know are counted and said; a run's record says what was proposed and not what waits; a switch's preview says the image it needs; no green line over a health target's; and a change of a machine's probes is refused where they moved since its page was drawn. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the field `seen` of `host-env-set` and `host-env-unset`. `REQ-PROJECT-KNOWLEDGE` UNCHANGED, checked: what is kept and what is refused past 100 is as it was. |
+| 2026-12-25 (#1316, #1328, #1363, a stale probe form, the Assistant's link and whom a roadmap waits for) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, three passages: the two forms of `PI_HEALTH_PROBES` under Connections send `seen` too, and are not drawn where the value could not be read or the worker refuses it; the project's Overview offers a view from the Assistant only where one is switched on; and a roadmap's pages and the Timeline say "a person" to a viewer where an operator reads "you". `REQ-OPERATOR-CONSOLE-ACTIONS` is UNCHANGED, checked: `seen` is the field it names. |

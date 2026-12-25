@@ -94,7 +94,7 @@ test("a viewer reads the settings as words and never the goals; a console that t
   const readOnly = (await keep(data(), { readOnly: true })).panel;
   assert.doesNotMatch(readOnly, /<form|data-action/);
   assert.match(readOnly, /<dt>Goals<\/dt><dd><span>Stable exports for the billing launch on 15 Jan\.<\/span>/, "an operator reads them");
-  assert.match((await keep(data({ alone: [] }), { role: "viewer" })).panel, /nothing: every change waits for you/);
+  assert.match((await keep(data({ alone: [] }), { role: "viewer" })).panel, /nothing: every change waits for a person/);
 });
 
 test("a project with no roadmap block draws the projects file's defaults, so a first save from the form keeps all three switches", async () => {

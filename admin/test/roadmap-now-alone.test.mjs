@@ -166,7 +166,10 @@ test("why a request waits: each kind by its own words, and what the switches all
   const into = { kind: "into-now", from: "next", to: "now" };
   const drop = { kind: "drop", from: "later", to: "notPlanned" };
   assert.notEqual(whyWaits(into, three), whyWaits(into, wide));
-  assert.equal(whyWaits({ ...into, because: "now-full" }, wide), "Now is at its limit, so this one waits for you");
+  assert.equal(whyWaits({ ...into, because: "now-full" }, wide, "you"), "Now is at its limit, so this one waits for you");
+  assert.equal(whyWaits({ ...into, because: "now-full" }, wide, "a person"), "Now is at its limit, so this one waits for a person");
+  assert.equal(whyWaits({ kind: "goals" }, wide, "you"), "the goals are yours: the flow may only propose them");
+  assert.equal(whyWaits({ kind: "goals" }, wide, "a person"), "the goals are a person's: the flow may only propose them");
   assert.equal(whyWaits({ ...drop, because: "in-work" }, wide), "a job is queued or running for it, or a question on it is open, so the flow may not take it away");
   assert.equal(whyWaits({ ...drop, because: "work-unread" }, wide), "what is being worked could not be read, so the flow left it where it is");
   assert.equal(whyWaits(drop, wide), "it was asked before the flow could make it alone");

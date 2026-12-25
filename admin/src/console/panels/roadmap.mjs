@@ -16,6 +16,7 @@ import { html } from "../html.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
+import { youOf } from "./project-list-parts.mjs";
 import { tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 /** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
@@ -135,7 +136,8 @@ export function roadmapModel(view) {
   const query = view?.query ?? {};
   const kept = operator && view?.data?.roadmapTitles && typeof view.data.roadmapTitles.titles === "object" ? view.data.roadmapTitles.titles : null;
   const titles = kept === null ? {} : Object.fromEntries(Object.entries(kept).filter(([, v]) => typeof v === "string"));
-  const model = { id, operator, act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils, flagUnread, query, titles };
+  // `you` is whom a wait or a choice is for in the reader's words: "you", and "a person" to anyone who is not an operator.
+  const model = { id, operator, you: youOf(view), act, s, projects, project, settings, triggers, trigger, read, unreadable, stored, roadmap, facts, complete, pins, proposal, last, log, repo, members, short, lanes, closed, done, now, timeline, shownDefault, notOn, asks, councils, flagUnread, query, titles };
   if (view) models.set(view, model);
   return model;
 }

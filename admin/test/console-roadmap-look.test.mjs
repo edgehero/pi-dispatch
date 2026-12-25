@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { ROADMAP_KEEP_MODES, changeLines } from "../src/console/panels/roadmap-tab.mjs";
+import { roadmapChangeWords } from "../src/console/panels/roadmap-update.mjs";
 import { shortRefOf } from "../src/console/roadmap-status.mjs";
 import { GANTT_LEGEND } from "../src/console/panels/roadmap-gantt.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
@@ -216,4 +219,22 @@ test("the same tones and references on a project's Overview, Home and the fleet'
   // The fleet's timeline: each project's rows labelled by its own members.
   const fleet = labelsOf(fleetSvgOf(await page("projects-timeline", "", { now: NOW, snapshot: data().snapshot, roadmaps: { rows: [{ project: "web", read: data().roadmap }] } })));
   assert.equal(fleet[R(1)], "web#1");
+});
+
+test("a viewer is never called the person a roadmap waits for: every viewer's drawing of a roadmap, a list and a timeline says a person", () => {
+  const root = new URL("./fixtures/console/", import.meta.url);
+  const files = ["", "panels/"].flatMap((dir) => readdirSync(new URL(dir, root)).filter((name) => /^(?:project-roadmap|roadmap|lists|projects-(?:timeline|lists)).*\.viewer\.html$/.test(name)).map((name) => dir + name));
+  assert.ok(files.length > 20, String(files.length));
+  // What is not said of a person who decides: the page's name, the crumbs, what the page's own script does, and the lines for viewers.
+  const allowed = [/Needs you/g, /Where you are/g, /Updates paused while you edit[^<]*/g, /It shows when you are done here/g, /Your session ended[^<]*/g, /You (?:see|read) [^<]*/gi];
+  for (const file of files) {
+    const html = readFileSync(new URL(file, root), "utf8").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
+    const at = html.indexOf("<main");
+    const left = allowed.reduce((text, one) => text.replace(one, ""), at < 0 ? html : html.slice(at, html.indexOf("</main>")));
+    assert.deepEqual([...left.matchAll(/[^<>"]*\b(?:you|yours?)\b[^<>"]*/gi)].map((m) => m[0].trim()), [], file);
+  }
+  // The words no drawing above holds, to each reader.
+  const said = (you) => JSON.stringify([ROADMAP_KEEP_MODES.map(([, , what]) => what(you)), roadmapChangeWords(you), changeLines({ short: String, you }, { kind: "update", requests: 1 }).map((l) => l.title), changeLines({ short: String, you }, { kind: "update", changes: [{ ref: "x", from: "next", to: "now", outcome: "request" }] }).map((l) => l.extra)]);
+  assert.doesNotMatch(said("a person"), /\byou/);
+  assert.equal(said("you").match(/\byou\b/g).length, 6);
 });

@@ -36,7 +36,7 @@ import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCI
 import { DONE_WORDS, ROADMAP_LANE_LABELS, listTimelineRows, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./roadmap.mjs";
 import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_TO_GOAL, GANTT_WEEKS_MAX, councilDrawnText, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
 import { ROADMAP_PARTS } from "./roadmap-tab.mjs";
-import { NOT_YET, itsCouncilLink } from "./project-list-parts.mjs";
+import { NOT_YET, itsCouncilLink, youOf } from "./project-list-parts.mjs";
 import { COUNCILS_UNREAD_TEXT } from "./overview.mjs";
 import { datedGoals, goalLines, goalLink, goalOnGantt, goalDays, goalSaid } from "../goal-part.mjs";
 import { fromPlanTag } from "./goal.mjs";
@@ -66,7 +66,7 @@ export const TIMELINE_WORDS = Object.freeze({
   pathTitle: "The path to a goal",
   pathsTitle: "The paths to the goals",
   pathNone: "No project here has a goal with a day. One is set on a project's Roadmap, under Goal.",
-  parkedTitle: "Needs you, and what each holds up",
+  parkedTitle: (you) => `${you === "you" ? "Needs you" : "Needs a person"}, and what each holds up`,
   parkedNone: "Nothing on these roadmaps waits for a person.",
   decide: "Decide",
   blockedTitle: "Blocked",
@@ -442,7 +442,7 @@ export function timelineParked(view) {
     return `${held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`}${unknown}`;
   };
   const later = council.length === 0 ? null : html`<ul class="wf-next">${council.sort(most).map(({ r, held }) => nextRow("fleet", `${r.label}: ${WITH_COUNCIL}`, html`${holds(r, held)}. ${NOT_YET} ${itsCouncilLink()}`))}</ul>`;
-  if (parked.length === 0) return card({ title: W.parkedTitle, body: html`${note(W.parkedNone)}${later}` });
+  if (parked.length === 0) return card({ title: W.parkedTitle(youOf(view)), body: html`${note(W.parkedNone)}${later}` });
   parked.sort(most);
   const rows = parked.map(({ r, held }) => {
     const p = r.item?.status?.parked?.[0] ?? { by: "question" };
@@ -451,7 +451,7 @@ export function timelineParked(view) {
     const act = href === null ? null : html`<span class="tk__acts">${ui.btn({ href, label: W.decide, kind: ["sm"], icon: "parked" })}</span>`;
     return nextRow("parked", `${r.label}: ${waitsWords(t, r, p)}`, small, act);
   });
-  return card({ title: W.parkedTitle, sub: rows.length === 1 && council.length === 0 ? null : String(rows.length), body: html`<ul class="wf-next">${rows}</ul>${later}${view.data?.snapshot?.councilsUnreachable === true ? note(COUNCILS_UNREAD_TEXT) : null}` });
+  return card({ title: W.parkedTitle(youOf(view)), sub: rows.length === 1 && council.length === 0 ? null : String(rows.length), body: html`<ul class="wf-next">${rows}</ul>${later}${view.data?.snapshot?.councilsUnreachable === true ? note(COUNCILS_UNREAD_TEXT) : null}` });
 }
 
 /**

@@ -36,7 +36,7 @@ import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { dayText, exactTimeHtml, snapshotMissingText, timeHtml } from "./common.mjs";
 import { WITH_COUNCIL, itemStatuses, shortRefOf } from "../roadmap-status.mjs";
-import { withItsCouncil } from "./project-list-parts.mjs";
+import { withItsCouncil, youOf } from "./project-list-parts.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, writerText } from "./roadmap.mjs";
 import { CHANGED_ROWS_MAX, ROADMAP_PARTS, changeLines } from "./roadmap-tab.mjs";
 import { projectSlot } from "./overview.mjs";
@@ -151,7 +151,7 @@ export function listsModel(view) {
   const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].map((i) => i.ref)));
   const notOn = facts.filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref));
   const log = list && Array.isArray(board.log) ? board.log : [];
-  const model = { operator, act, s, projects, unreadable, lists, id, board, list, members, short, lanes, notOn, pins, log, now, roadmap, stored: list ? board.current : null };
+  const model = { operator, you: youOf(view), act, s, projects, unreadable, lists, id, board, list, members, short, lanes, notOn, pins, log, now, roadmap, stored: list ? board.current : null };
   if (view) models.set(view, model);
   return model;
 }

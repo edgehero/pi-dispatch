@@ -431,7 +431,7 @@
       "kind": "readme",
       "status": "new",
       "panel": "p-wru-judge",
-      "source": "admin/src/console/panels/roadmap-update.mjs#ROADMAP_CHANGE_WORDS",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapChangeWords",
       "holds": "clamped",
       "golden": [
         "panels/roadmap-update.operator"

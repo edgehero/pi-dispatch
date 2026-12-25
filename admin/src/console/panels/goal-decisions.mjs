@@ -42,7 +42,7 @@ export const DECISION_WORDS = Object.freeze({
   after: "Starts no run and spends nothing.",
   readOnly: "This console is read-only: the choices are made on one that takes changes.",
   viewer: "An operator decides these. Only an operator reads what they ask.",
-  unread: "The decisions your goals wait for could not be read, so whether one is open is not known. The next refresh tries again.",
+  unread: "The decisions the goals wait for could not be read, so whether one is open is not known. The next refresh tries again.",
   later: "A newer release of pi-dispatch wrote these decisions, or they could not be read back, so what is open is not known.",
   title: "Decisions",
   none: "No decision is open.",
