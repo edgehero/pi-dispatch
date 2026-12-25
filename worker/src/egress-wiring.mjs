@@ -29,9 +29,9 @@ export const HELD_EVERY_MS = 300_000;
  *                      policy of its own (openshell) and the checks before a job is started
  *   field()            the registry's `egressLists`
  *   everyoneOps(o)     the host operation that changes everyone's lists here, `o` its `{ host, lock }`
- *   start()            begins the reads and answers `{ close() }`
+ *   start()            begins the reads and answers `{ close() }`; what is refused is counted under `host`, this machine's name
  */
-export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bins = [], projects, triggersPath, redis = null, log = () => {}, now = () => Date.now(), mono = () => performance.now(), readFileSync = fsReadFileSync, statSync = fsStatSync, held = proxyHoldsLists, timers = { setInterval, clearInterval }, spawnFn }) {
+export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bins = [], projects, triggersPath, redis = null, host = null, log = () => {}, now = () => Date.now(), mono = () => performance.now(), readFileSync = fsReadFileSync, statSync = fsStatSync, held = proxyHoldsLists, timers = { setInterval, clearInterval }, spawnFn }) {
 	const read = (name) => {
 		try {
 			return readFileSync(join(dir, name), "utf8");
@@ -104,7 +104,7 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 			void prove();
 			const timer = timers.setInterval(prove, HELD_EVERY_MS);
 			timer?.unref?.();
-			const reader = redis === null ? null : makeRefusalReader({ proxies: bins.map((bin) => ({ bin, proxy })), book, store: makeRefusalStore({ redis }), everyone: () => ({ allow: everyoneAllows(), block: everyoneBlocks() ?? [] }), listsOf: (job) => jobEgress.listsOf(job), log, now, timers, ...(spawnFn ? { spawnFn } : {}) });
+			const reader = redis === null ? null : makeRefusalReader({ proxies: bins.map((bin) => ({ bin, proxy })), book, store: makeRefusalStore({ redis, host }), everyone: () => ({ allow: everyoneAllows(), block: everyoneBlocks() ?? [] }), listsOf: (job) => jobEgress.listsOf(job), log, now, timers, ...(spawnFn ? { spawnFn } : {}) });
 			return {
 				async close() {
 					closed = true;

@@ -5349,7 +5349,10 @@ contract governs the argv of one container, this governs the estate that argv jo
     its four facts. `host` has every label that held part of a secret written `[redacted]`, and `hidden` is true where one was.
     `reason` is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port`, `proxy`. `automation` is
     `{ index, type, flow }`, or `{ id, flow }` for a schedule, or null: no title, author or text of an event.
-  - `n:<id>` is its count, `j:<id>` how many runs, `f:<id>` and `l:<id>` its first and last instant, `i:<id>` the last run.
+  - `n:<id>` is its count, `j:<id>` how many runs, `f:<id>` and `l:<id>` its first and last instant, `i:<id>` the last run, and
+    `m:<id>:<machine>` when that machine's proxy refused it last, one field a machine.
+  - `egress:refused:run:<job id>`, one hash a run on the same seven days: `<id>` and when it was refused last, for each listed row the
+    run was refused. A row that is not listed, and a request that was no certain run's, is in none.
   - `rows` is how many rows the day holds, at most 500; `more` counts requests past them, and past the 100 different hosts
     listed of one run; `untied` counts requests that were not certainly one job's, whose hosts are nowhere.
 - **Counting**: one run is counted once a minute for one host and reason, whatever it repeats. Every write is one atomic

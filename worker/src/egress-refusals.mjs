@@ -39,6 +39,8 @@ import { matchedEventType } from "./trigger-identity.mjs";
 
 export const REFUSAL_KEY_PREFIX = "egress:refused:";
 /** One UTC day's key. */
+/** What one run was refused: a row's id each, and when last. The rows stand in the day's hash. */
+export const refusalRunKeyFor = (jobId) => `${REFUSAL_KEY_PREFIX}run:${sanitizeJobId(jobId)}`;
 export const refusalKeyFor = (at) => `${REFUSAL_KEY_PREFIX}${new Date(at).toISOString().slice(0, 10)}`;
 export const REFUSAL_KEEP_DAYS = 7;
 export const REFUSAL_READ_MS = 10_000;
@@ -264,11 +266,11 @@ const bounded = (promise) =>
 
 /**
  * The counts in Valkey, one hash a UTC day: `r:<id>` the row as JSON, `n:<id>` its count, `f:` and `l:` the first and last
- * instant, `j:` how many runs and `i:` the last of them; `rows` how many rows there are, `more` what is counted and not listed,
+ * instant, `j:` how many runs and `i:` the last of them, `m:<id>:<machine>` when `host`'s proxy refused it last; `rows` how many rows there are, `more` what is counted and not listed,
  * and `untied` the requests that were no job's. Every write is one atomic command on one field, so workers never overwrite each
  * other, and the 500th row is counted by the server.
  */
-export function makeRefusalStore({ redis }) {
+export function makeRefusalStore({ redis, host = null }) {
 	return {
 		async record({ rows, untied, held }, at) {
 			const keep = async (key) => bounded(redis.expire(key, REFUSAL_KEEP_DAYS * 86_400));
@@ -288,7 +290,10 @@ export function makeRefusalStore({ redis }) {
 				}
 				await bounded(redis.hincrby(key, `n:${id}`, 1));
 				if (first) await bounded(redis.hincrby(key, `j:${id}`, 1));
-				await bounded(redis.hset(key, `l:${id}`, String(when), `i:${id}`, sanitizeJobId(jobId)));
+				await bounded(redis.hset(key, `l:${id}`, String(when), `i:${id}`, sanitizeJobId(jobId), ...(host === null ? [] : [`m:${id}:${host}`, String(when)])));
+				const run = refusalRunKeyFor(jobId);
+				await bounded(redis.hset(run, id, String(when)));
+				keys.add(run);
 			}
 			const today = refusalKeyFor(at);
 			if (held > 0) await bounded(redis.hincrby(today, "more", held));
@@ -323,17 +328,27 @@ export async function readRefusals(redis, { now = () => Date.now() } = {}) {
 				continue;
 			}
 			if (typeof row?.host !== "string") continue;
-			const kept = byId.get(id) ?? { id, host: row.host, hidden: row.hidden === true, reason: row.reason ?? null, project: row.project ?? null, automation: row.automation ?? null, count: 0, runs: 0, first: null, last: null, lastRun: null };
+			const kept = byId.get(id) ?? { id, host: row.host, hidden: row.hidden === true, reason: row.reason ?? null, project: row.project ?? null, automation: row.automation ?? null, count: 0, runs: 0, first: null, last: null, lastRun: null, machines: [] };
 			const [first, last] = [int(hash[`f:${id}`]) || null, int(hash[`l:${id}`]) || null];
 			kept.count += int(hash[`n:${id}`]);
 			kept.runs += int(hash[`j:${id}`]);
 			if (first !== null && (kept.first === null || first < kept.first)) kept.first = first;
 			if (last !== null && (kept.last === null || last > kept.last)) [kept.last, kept.lastRun] = [last, hash[`i:${id}`] ?? null];
+			for (const field of Object.keys(hash)) if (field.startsWith(`m:${id}:`) && !kept.machines.includes(field.slice(19))) kept.machines.push(field.slice(19));
 			byId.set(id, kept);
 		}
 	}
 	const rows = [...byId.values()].sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
 	return { rows, more, untied, total: rows.reduce((sum, row) => sum + row.count, 0) + more };
+}
+
+/**
+ * What one run was refused, off the same read (`got`): its rows with when it was refused each last, the latest first. A request that was no
+ * certain run's is in no run's list.
+ */
+export async function readRunRefusals(redis, jobId, got) {
+	const own = (await bounded(redis.hgetall(refusalRunKeyFor(jobId)))) ?? {};
+	return got.rows.filter((row) => Object.hasOwn(own, row.id)).map(({ id, host, hidden, reason, project, automation }) => ({ id, host, hidden, reason, project, automation, last: int(own[id]) || null })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
 }
 
 /**

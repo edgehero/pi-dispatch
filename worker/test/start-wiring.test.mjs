@@ -7835,12 +7835,14 @@ test("issue #1416: a job is refused where the proxy does not hold a host everyon
 		return child;
 	};
 	let holds = false;
-	const lists = (o) => ({ ...makeEgressWiring({ ...o, dir, log: () => {}, held: async () => (holds ? { held: true } : { held: false, why: "blocklist" }) }), start: () => ({ close: async () => {} }) });
+	const names = [];
+	const lists = (o) => (names.push(o.host), { ...makeEgressWiring({ ...o, dir, log: () => {}, held: async () => (holds ? { held: true } : { held: false, why: "blocklist" }) }), start: () => ({ close: async () => {} }) });
 	const { deps } = await runStart({
-		env: { PI_BACKENDS: "local,podman" }, makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
+		env: { PI_BACKENDS: "local,podman", PI_WORKER_NAME: "mini1" }, makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
 		makePodmanBackend: (o) => realPodmanBackend({ ...o, makeImagePreflight: () => async () => ({ ok: true }), spawnFn }),
 		durable: { makeEgressWiring: lists, makeEgressPreflight: (o) => makeEgressPreflight({ ...o, spawnFn }) },
 	});
+	assert.deepEqual(names, ["mini1"], "what is refused here is counted under this machine's name");
 	for (const backend of ["local", "podman"]) {
 		const ask = () => deps.egressPreflight({ kind: "github", repo: "acme/web", backend });
 		writeFileSync(join(dir, "egress-blocklist.conf"), "");
