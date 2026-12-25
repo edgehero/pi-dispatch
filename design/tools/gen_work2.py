@@ -58,6 +58,7 @@ def project_card(d):
     now = f'<span class="pc__c">{sm("layers")}<a class="link" href="#">Now</a> {d["now"]}</span>' if d.get("now") else ""
     said = lambda k: f'<p class="wf-sys__l">{d[k]}</p>' if d.get(k) else ""
     sp, cap, pct = d["spend"]
+    pct += 1 / float(cap.strip("$")) if d.get("held") else 0  # what is held for its runs is gone of its share too
     return f"""<article class="pc">
   <div class="pc__top">{mark(d["mark"])}{ptag(d["p"])}<span class="pc__r">{d["repos"]}</span></div>
   {goal}
@@ -144,7 +145,7 @@ def project_page():
   <li>{mark()}<span><b><span class="code">gh-99aa</span> fix, api#157</b><small><span class="badge tone-failed">{sm("failed")}Failed</span> Nothing happened in this run for its idle limit, so it was ended, 1d ago</small></span></li>
 </ul><p class="wf-sys__l">Council runs and roadmap updates are runs of api, listed with its others.</p>""", id_="p-wp-runs", end='<a class="link" href="#">All of api&#39;s runs</a>')
     sp, cap, pct = paid_week("api", 40)
-    spend = wcard("Spend this week", meterrow("api", f"of {cap}", pct, sp, cap) + '<p class="wf-sys__l">$1.00 more is held for its runs that are going.</p><p class="wf-sys__l">Its floor is $10.00 and its weight is 3 in this week&#39;s split.</p>', id_="p-wp-spend", end='<a class="link" href="#">Spend</a>')
+    spend = wcard("Spend this week", meterrow("api", f"of {cap}", pct + 1 / 40, sp, cap) + '<p class="wf-sys__l">$1.00 more is held for its runs that are going.</p><p class="wf-sys__l">Its floor is $10.00 and its weight is 3 in this week&#39;s split.</p>', id_="p-wp-spend", end='<a class="link" href="#">Spend</a>')
     settings = wcard("Settings in short", props([("Members", "acme/api, acme/api-docs"), ("Its runs load", "2 skills and 1 MCP server, on every machine"), ("Secrets", "bundle api, 3 names"), ("Limits", "1 of its own"), ("Automations", "4 can start work here")]),
                      id_="p-wp-settings", end=btn("Settings", "ghost", "config"))
     tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Runs", "Skills", "Settings"], "Overview", "Project views")
