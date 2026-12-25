@@ -85,14 +85,6 @@ def topbar(active="Home", parked=1, role="operator", live="live"):
   </div>
 </header>"""
 
-def fleet_tabs(cur=None):
-    """The tab row Fleet and Residents pages draw. Since #1257 Residents is a tab of Automation, and Fleet's own tabs are
-    its hosts and venues: "Fleet" draws Fleet's row, "Residents" Automation's with Residents current, None (a resident's
-    own page) Automation's with none current."""
-    if cur == "Fleet":
-        return section_tabs("Fleet views", ["Hosts", "Venues"], "Hosts")
-    return section_tabs("Automation views", AUTOMATION_TABS, "Residents" if cur == "Residents" else None)
-
 def titlebar(title, sub="", end="", back="", beside=""):
     """`beside` sits on the title's own line, after it (the run page's short link): the title stays the heading alone."""
     b = f'<a class="back" href="#">{ic("chev-l", "ic ic--sm")}{E(back)}</a>' if back else ""

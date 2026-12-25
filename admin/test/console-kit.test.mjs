@@ -208,15 +208,14 @@ test("btn: the Actions card's buttons, the confirm bar's, a round icon button, a
   assert.equal(kit, fromCard(hrefs(card, "/fleet", "/spend", "/parked", "/run?id=gh-f0c2", "/fleet", "#why")));
   const act = `<button class="btn btn--confirm" type="button">Confirm</button><button class="btn btn--ghost" type="button">Cancel</button><button class="btn btn--confirm-paid" type="button">Re-run for up to $2.00</button><button class="btn btn--confirm-danger" type="button">Pause everything</button>`;
   assert.equal([ui.btn({ kind: "confirm", label: "Confirm" }), ui.btn({ kind: "ghost", label: "Cancel" }), ui.btn({ kind: "confirm-paid", label: "Re-run for up to $2.00" }), ui.btn({ kind: "confirm-danger", label: "Pause everything" })].map(out).join(""), act);
-  // FleetScreen's round pause button: the icon alone, its label the accessible name.
-  assert.equal(out(ui.btn({ kind: ["sm", "round"], icon: "pause", label: "Pause build3" })), fromCard(onCard("FleetScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)));
+  // The round button: the icon alone, its label the accessible name. No card draws one now (Fleet's pause buttons say their word).
+  assert.equal(out(ui.btn({ kind: ["sm", "round"], icon: "pause", label: "Pause build3" })), fromCard(`<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`));
   assert.equal(out(ui.btn({ kind: ["primary", "lg"], label: "Sign in", type: "submit", id: "sign-in", name: "go", value: "1" })), `<button class="btn btn--primary btn--lg" type="submit" id="sign-in" name="go" value="1">Sign in</button>`);
   assert.equal(out(ui.btn({ kind: ["sm", "ghost"], label: "Undo", href: "/settings", disabled: true })), `<a class="btn btn--sm btn--ghost" aria-disabled="true">Undo</a>`, "a disabled link has no target");
 });
 
 test("tabs and seg: the Spend views and the Configuration sections as a page's views, the Parked filter as a segmented control", () => {
-  // SpendScreen's tabs, less its page class `sp-tabs` (page CSS is the page's, not the kit's), drawn as the WorkShell
-  // card's views row since issue #1356.
+  // Spend's views, drawn as the WorkShell card's views row since issue #1356.
   const spend = `<nav class="wf-views" aria-label="Spend views"><a href="/spend" aria-current="page"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>Spend</a><a href="/spend/budget-split"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pie"/></svg>Budget split</a><a href="/spend/capacity"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-slot"/></svg>Capacity</a><a href="/spend/breakdown"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-runs"/></svg>Breakdown</a><a href="/spend/flows"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flows"/></svg>Flows map</a></nav>`;
   const items = [["/spend", "spend", "Spend"], ["/spend/budget-split", "pie", "Budget split"], ["/spend/capacity", "slot", "Capacity"], ["/spend/breakdown", "runs", "Breakdown"], ["/spend/flows", "flows", "Flows map"]].map(([href, icon, label], i) => ({ href, icon, label, current: i === 0 }));
   assert.equal(out(ui.tabs(items, { label: "Spend views" })), fromCard(spend));
@@ -731,9 +730,9 @@ const slotsOf = (s, name) => s.replace(/<span class="sls"(?: aria-label="slots")
 test("slots: the Status card's dots, running, held and free in that order, as a named image", () => {
   const status = onCard("Status", `<span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 1, hold: 1, free: 1 })), slotsOf(status, "1 running, 1 held, 1 free"), "by default the name says the three counts");
-  // FleetScreen's host rows name theirs "slots" without a role, which a span may not carry; the kit's is an image.
-  const host = onCard("FleetScreen", `<span class="sls" aria-label="slots"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
-  assert.equal(out(ui.slots({ run: 2, free: 2, label: "mini1: 2 running, 2 free" })), slotsOf(host, "mini1: 2 running, 2 free"));
+  // A machine's dots, as WorkSystem draws them: named by the machine.
+  const host = onCard("WorkSystem", `<span class="sls" role="img" aria-label="mini1: 2 free"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
+  assert.equal(out(ui.slots({ run: 2, free: 2, label: "mini1: 2 free" })), fromCard(host));
   assert.equal(out(ui.slots({ label: "no slots" })), `<span class="sls" role="img" aria-label="no slots"></span>`);
   // At most SLOTS_MAX dots, then the rest as a count; the held are kept first, then the running, then the free.
   assert.equal(ui.SLOTS_MAX, 32);
@@ -901,11 +900,10 @@ test("schedulerRunOf: a cron trigger's run from its id, BullMQ's repeat:<trigger
 test("actForm: a write's form, its hidden fields typed as the script reads them, then the kit's button; no preview area", () => {
   // Needs you's Retry, a paid act (the card's plain link is the console's two-step write).
   assert.equal(out(ui.actForm({ action: "retry-failed", hidden: [["jobId", "gh-5d10"], ["queue", "pi-jobs"]], label: "Retry", kind: ["sm", "paid"] })), `<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--paid" type="submit">Retry</button></form>`);
-  // The Actions card's Pause everything, the card's link as the form's button, and FleetScreen's round pause of a host, destructive
-  // both.
+  // The Actions card's Pause everything, the card's link as the form's button, and a round one, destructive both.
   const fleet = fromCard(onCard("Actions", `<a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause everything</a>`)).replace(`<a `, `<button `).replace(` href="#"`, ` type="submit"`).replace(`</a>`, `</button>`);
   assert.equal(out(ui.actForm({ action: "fleet-pause", label: "Pause everything", kind: ["danger"], icon: "pause" })), `<form class="act" data-action="fleet-pause" autocomplete="off">${fleet}</form>`);
-  const host = fromCard(onCard("FleetScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)).replace(`btn--round"`, `btn--round btn--danger"`).replace(`type="button"`, `type="submit"`);
+  const host = fromCard(`<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`).replace(`btn--round"`, `btn--round btn--danger"`).replace(`type="button"`, `type="submit"`);
   assert.equal(out(ui.actForm({ action: "queue-pause", hidden: [{ name: "queue", value: "pi-jobs@build3" }], label: "Pause build3", kind: ["sm", "round", "danger"], icon: "pause" })), `<form class="act" data-action="queue-pause" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@build3">${host}</form>`);
   assert.equal(out(ui.actForm({ action: "cancel-queued", hidden: [["jobId", "gh-c9e1"], ["queue", "pi-jobs@build3"]], label: "Cancel" })), `<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="gh-c9e1"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm" type="submit">Cancel</button></form>`, "small by default");
   // A field's type is one the browser script reads (`bodyOf`'s `data-type`), and an action's name passes its check.

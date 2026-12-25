@@ -16,8 +16,8 @@ sys.path.insert(0, str(TOOLS))
 
 # Order matters only where one generator imports another's helpers or reads its cards.
 GENERATORS = [
-    "gen_components", "gen_overview", "gen_fleet", "gen_fleet2",
-    "gen_spend", "gen_spend2", "gen_pool_checks", "gen_config2", "gen_updates", "gen_devices", "gen_access",
+    "gen_components", "gen_overview", "gen_fleet",
+    "gen_config2", "gen_updates", "gen_devices", "gen_access",
     "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_loaded", "gen_residents", "gen_starters", "gen_roadmaps", "gen_structure", "gen_work", "gen_work2", "gen_work3", "gen_work4", "gen_work5", "gen_work6", "gen_work7", "gen_work8", "gen_work9", "gen_work10", "gen_work11", "gen_work12", "gen_work13", "gen_work14", "gen_work15", "gen_work16", "gen_work17", "gen_work18", "gen_work_spend", "gen_work_models", "gen_work_outcomes", "gen_work19", "gen_work20", "gen_work21", "gen_work22", "gen_guide",
     "gen_journeys",   # last: it screenshots panels of the cards above
 ]

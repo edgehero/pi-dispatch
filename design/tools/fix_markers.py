@@ -115,9 +115,6 @@ STATUS = {
     "WorkLists": (BUILT, "Built by #1363, part of #1352: Projects > Lists, every list across projects, the chosen list's four lanes with Move and drag, what changed and who may move its items, with Add, Change and Delete a list."),
     "WorkGoal": (BUILT, "Built by #1310, part of #1352: a goal as several tasks in New task, its plan's page with Close plan, the plan on the Roadmap, and drive waiting for what a task needs. Home's date of a plan waits for a later part."),
     "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),
-    **{n: (BUILT, "Built by #748, Fleet with host and venue detail.") for n in ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail"]},
-    **{n: (BUILT, "Built by #749, Spend as five views.") for n in ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown",
-                                              "SpendPhone"]},
     "ConfigScreen": (BUILT, "Built by #767 (#750)."),
     **{n: (BUILT, "Built by #751, Secrets, Connections and project detail.") for n in ["SecretsScreen", "ConnectionsScreen", "ProjectDetail"]},
     "ConnectionsScreen": (BUILT, "Built by #751; provider API key management added by PR #784 (#774); hook run display added by #775."),
@@ -128,15 +125,12 @@ STATUS = {
     **{n: (PROPOSED, "#1193. A model login first, then the fleet chat sets up the rest; starters applied with your own models in one approval. Built instead as Setup's Setting up panel and each starter's page.") for n in ["SetupLogin", "SetupChat", "SetupQuestions", "SetupReady"]},
     "ProjectsScreen": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
     "ProjectHome": (BUILT, "Built by #1259 (#1257, decided 6 Dec); its roadmap and council parts come with #1254 and #1242."),
-    "ModelsScreen": (BUILT, "#780. Scoped roles, fallbacks, cooldowns and retained canaries (#773)."),
-    "ModelPoolChecks": (BUILT, "Built by #1108. A free key read where the provider has one, a paid one-call check behind its preview otherwise."),
     "SandboxWorkbench": (BUILT, "Built by #754, #792 and #793. Maintained-library tabs, splits and read-only watches."),
     "SandboxTerminal": (BUILT, "Built by #754, on its own gateway hostname. Attaches to an existing shell only."),
     "SandboxTerminalRun": (BUILT, "Built by #793 and #792, per-pane run context and consent in the workbench."),
     "SandboxWatch": (BUILT, "Built by #792, one driver and at most three consented read-only watchers."),
     "SandboxGatewaySignIn": (BUILT, "Built by #754. Same-session fresh operator sign-in, one attachment, 60 seconds."),
     "SandboxGatewayStates": (BUILT, "Built by #754. Refusals, session and connection loss, and native fallback."),
-    "FleetPhone": (BUILT, "Built by #748, on a phone."), "FleetViewer": (BUILT, "Built by #748. As a viewer sees it."),
 }
 RIBBON_RE = re.compile(r'<div class="ds-status[^"]*" role="note"[^>]*>.*?</div>\n', re.S)
 # The ribbon is a note on the card, not console styling, so its rules live here and are added to each card that
