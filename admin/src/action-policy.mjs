@@ -295,6 +295,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-auth-credit-count": rule("person", "A count set too low spends past the credit; a person reads it from the provider's own page."),
   "host-auth-remove": rule("person", "Removing a login stops the work that would use it; only a person does it."),
   "login-choose": rule("person", "Which login work runs on decides which plan pays; only a person chooses it."),
+  "plan-credit-use": rule("person", "Whether an automation may spend the credit a plan includes is a person's to say, on its page."),
   // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.
   "host-mcp-login": rule("person", "Signing in to an MCP server gives jobs the use of a person's account; only a person does it."),
   "host-mcp-logout": rule("person", "Signing out of an MCP server stops the jobs that need it; only a person decides it."),

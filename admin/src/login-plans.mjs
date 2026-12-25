@@ -2,10 +2,14 @@
  * Which login a project's or an automation's work runs on (`logins` in projects.json, `run.logins` in triggers.json), planned and
  * not written (issue #1605, REQ-WORK-LOGINS): one provider at a time, chosen by the login's id or taken away. The file is judged by
  * its own loader. It decides who pays, so it is a person's alone: no tool plans one (`action-policy.mjs`).
+ *
+ * And whether an automation's jobs may go on with the credit that comes with their login's plan (`run.planCredit`, issue #1606,
+ * REQ-PLAN-CREDIT), the same person's choice on the same page.
  */
 import * as nodeFs from "node:fs";
 import { LOGIN_ID_RE, storedLogins } from "@edgehero/pi-dispatch/login-choice";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
+import { capText, isNoLimit } from "./no-limit-words.mjs";
 import { confirmOf, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { projectAt, projectPlan, projectsPlanned, triggerToMark } from "./write-plans.mjs";
 
@@ -71,6 +75,41 @@ export function planTriggerLogin({ params, paths, fs = nodeFs }) {
       mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
       target: paths.triggersPath, expect,
       ...confirmOf(title(row, params), said(`The jobs of ${row}`, params, "their project's login, or their machine's default,").join("\n")),
+    },
+  };
+}
+
+/** Why an automation can't be marked for the credit, or null: a run sets its own limit aside of it, so it needs one. */
+export function creditMarkRefusal(on, run) {
+  if (on?.type === "watch" || typeof run?.command === "string") return "It runs no model itself, so no plan pays for it.";
+  if (run?.maxCostUsd === undefined || run.maxCostUsd === null) return "Set dollars a run first: each run sets that much aside of the credit.";
+  return isNoLimit(run.maxCostUsd) ? "It has No limit, so it can't: set dollars a run first." : null;
+}
+
+/** Plan automation `params.index`'s mark, on or off. Taking it away needs nothing; putting it on needs dollars a run. */
+export function planTriggerCredit({ params, paths, fs = nodeFs }) {
+  const { index, pageDigest, on } = params;
+  const found = triggerToMark({ index, pageDigest, paths, surface: "console", fs });
+  if (found.refusal) return found;
+  const { entry, row, expect } = found;
+  const before = entry.run?.planCredit === true;
+  if (before === on) return { unchanged: `${row} ${on ? "may use" : "does not use"} the included credit already; nothing was changed` };
+  const why = on ? creditMarkRefusal(entry.on, entry.run) : null;
+  if (why !== null) return { refusal: `${why} Nothing was changed.` };
+  const marked = (t) => {
+    const { planCredit: _was, ...run } = t.run ?? {};
+    return { ...t, run: on ? { ...run, planCredit: true } : run };
+  };
+  const lines = on
+    ? [`When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. ${capText(entry.run.maxCostUsd)} a run at most, its own limit: that much is set aside first`,
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now. It never spends another login's credit"]
+    : ["When its login's plan is full, its jobs wait for the plan. A run at work on the credit goes on"];
+  return {
+    plan: {
+      index, row, on, before, after: triggerEntryDigest(marked(entry)),
+      mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
+      target: paths.triggersPath, expect,
+      ...confirmOf(on ? `Let ${row} use the included credit when the plan is full` : `Stop ${row} from using the included credit`, lines.join("\n")),
     },
   };
 }

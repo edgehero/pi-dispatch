@@ -5,6 +5,7 @@
  *                      connections file (`INT-HOST-REQUESTS`). The plan and the apply are that worker's; the words are
  *                      login-words.mjs', the same as `pi-dispatch auth` prints there.
  *   login-choose       which login a project or an automation runs on, in the deployment's own files (login-plans.mjs)
+ *   plan-credit-use    whether an automation's jobs may go on with the credit their login's plan includes (issue #1606), in the triggers file
  *
  * Each decides who pays, so each is a person's, previewed and confirmed, audited by the machine and the login's id: never by a name
  * or a plan a person typed. No tool, agent, chat card or kept page asks one.
@@ -12,14 +13,15 @@
 import { createHash } from "node:crypto";
 import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
-import { loginChoiceOf, planProjectLogin, planTriggerLogin } from "../login-plans.mjs";
+import { loginChoiceOf, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 
 export const HOST_LOGIN_ACTION_NAMES = Object.freeze(["host-auth-add", "host-auth-edit", "host-auth-default", "host-auth-next", "host-auth-credit", "host-auth-credit-stop", "host-auth-credit-count", "host-auth-remove"]);
 export const LOGIN_CHOOSE_ACTION = "login-choose";
-export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION]);
+export const PLAN_CREDIT_USE_ACTION = "plan-credit-use";
+export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION, PLAN_CREDIT_USE_ACTION]);
 const FIELDS = Object.freeze({
   "host-auth-add": Object.freeze(["host", "connection", "provider", "name", "plan", "client", "terms"]),
   "host-auth-edit": Object.freeze(["host", "connection", "name", "plan"]),
@@ -98,10 +100,34 @@ function chooseAsk(body) {
   if (choice.refusal) return choice;
   if (level === "project") return typeof project === "string" && PROJECT_RE.test(project) ? { level, id: project, ...choice } : bad("project must be a project's id.");
   if (level !== "automation") return bad("level must be project or automation.");
+  const at = rowAsk(row, pageDigest);
+  return at.refusal ? at : { level, ...at, ...choice };
+}
+
+/** The automation a form is about: its row, and the digest of the entry its page drew. */
+function rowAsk(row, pageDigest) {
   const index = typeof row === "string" && /^\d{1,6}$/.test(row) ? Number(row) : row;
   if (!Number.isSafeInteger(index) || index < 0) return bad("index must be a trigger's row number, 0 or more.");
   if (pageDigest !== undefined && (typeof pageDigest !== "string" || !DIGEST_RE.test(pageDigest))) return bad("pageDigest must be the page's 64-hex digest.");
-  return { level, index, pageDigest, ...choice };
+  return { index, pageDigest };
+}
+
+const ON = new Map([[true, true], ["true", true], ["on", true], [false, false], ["false", false], ["", false]]);
+function creditAsk({ index, pageDigest, on }) {
+  if (!ON.has(on)) return bad("on must be true or false.");
+  const at = rowAsk(index, pageDigest);
+  return at.refusal ? at : { ...at, on: ON.get(on) };
+}
+
+const NAMED_MAX = 4;
+/** The jobs in line that take a change as they start, named; a line nobody could read says so, and is never "none". */
+async function lineOfJobs(read) {
+  let rows = null;
+  try { rows = await read(); } catch { rows = null; }
+  if (!Array.isArray(rows)) return "Which of its jobs are in line could not be read just now, and each takes this as it starts";
+  if (rows.length === 0) return "None of its jobs is in line now";
+  const shown = rows.slice(0, NAMED_MAX), more = rows.length - shown.length;
+  return `${rows.length} ${rows.length === 1 ? "job" : "jobs"} in line ${rows.length === 1 ? "takes" : "take"} it when ${rows.length === 1 ? "it starts" : "they start"}, unless an attempt already ran: ${more > 0 ? `${shown.join(", ")} and ${more} more` : listed(shown)}`;
 }
 
 /** Where the login is now, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */
@@ -116,13 +142,27 @@ async function whereLines({ provider, login }, ctx) {
   return [`No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
 }
 
-/** Every action here, `login-choose` over the table's own file action and its two writers. */
-export function makeLoginActions({ fileAction, writeProjects, writeTriggers }) {
+/** What the machines say of the credits, for the mark's preview: a mark alone gives no login one. */
+async function creditLines(ctx) {
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, 3000, null); });
+  const status = await Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
+  if (!Array.isArray(status?.connections)) return ["Which logins have an included credit could not be read just now"];
+  const ids = [...new Set(status.connections.filter((row) => row?.credit).map((row) => row.connection))];
+  return ids.length === 0 ? ["No login that runs now says it has an included credit, so nothing changes until one is set up on Connections"] : [`Set up for ${listed(ids)}`];
+}
+
+/**
+ * Every action here, the two that write a file over the table's own file action and its writers. `jobsOf(ctx, { index })` or
+ * `({ project })`: the names of an automation's or a project's jobs in line, null where they were not read whole.
+ */
+export function makeLoginActions({ fileAction, writeProjects, writeTriggers, jobsOf = async () => null }) {
   const name = LOGIN_CHOOSE_ACTION;
   const files = {
     project: fileAction({ name, kind: name, build: (ask, ctx) => planProjectLogin({ params: ask, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }), target: (ctx) => ctx.a.paths.projectsFile, write: writeProjects }),
     automation: fileAction({ name, kind: name, build: (ask, ctx) => planTriggerLogin({ params: ask, paths: ctx.a.paths, fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers }),
   };
+  const creditUse = fileAction({ name: PLAN_CREDIT_USE_ACTION, kind: PLAN_CREDIT_USE_ACTION, build: (ask, ctx) => planTriggerCredit({ params: ask, paths: ctx.a.paths, fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers });
   return [...hostActions, {
     ...files.project,
     async preview(body, ctx) {
@@ -130,7 +170,18 @@ export function makeLoginActions({ fileAction, writeProjects, writeTriggers }) {
       if (ask.refusal) return ask;
       const out = await files[ask.level].preview(ask, ctx);
       if (!out.plan) return out;
-      return { ...out, summary: [...out.summary, ...await whereLines(ask, ctx)] };
+      const [where, line] = await Promise.all([whereLines(ask, ctx), lineOfJobs(() => jobsOf(ctx, ask.level === "project" ? { project: ask.id } : { index: ask.index }))]);
+      return { ...out, summary: [...out.summary, ...where, line] };
+    },
+  }, {
+    ...creditUse,
+    async preview(body, ctx) {
+      const ask = creditAsk(body);
+      if (ask.refusal) return ask;
+      const out = await creditUse.preview(ask, ctx);
+      if (!out.plan) return out;
+      const [credits, line] = await Promise.all([ask.on ? creditLines(ctx) : [], lineOfJobs(() => jobsOf(ctx, { index: ask.index }))]);
+      return { ...out, summary: [...out.summary, ...credits, line] };
     },
   }];
 }
@@ -152,4 +203,5 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   "host-auth-credit-count": { fields: FIELDS["host-auth-credit-count"], danger: true, undo: () => "Set the count again", inverse: () => null, confirmLabel: () => "Set the count", done: (out) => `Set what was spent of ${id(out)}'s included credit on ${at(out)}` },
   "host-auth-remove": { fields: FIELDS["host-auth-remove"], danger: true, undo: () => "Add it again and sign it in", inverse: () => null, confirmLabel: () => "Remove the login", done: (out) => `Removed ${id(out)} from ${at(out)}` },
   [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no login for ${p.provider} any more` : `${whose(p)} runs on ${p.login}`) },
+  [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.on ? "Stop using the credit" : "Let it use the credit again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: !p.on } }), confirmLabel: ({ plan: p }) => (p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} waits for its plan again`) },
 });

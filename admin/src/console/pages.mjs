@@ -2564,6 +2564,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (fireCheck !== null) data.triggerFireCheck = await askedOr(fireCheck, () => ({ refusal: FIRE_CHECK_UNREAD }));
   };
   const editorRead = async () => {
+    // Issue #1605: the names and plans of the logins, for its choice of one. Null is a read that failed, and the ids stand in.
+    if (name === "trigger-edit" && who?.role === "operator" && who?.live !== true && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
     if (name === "trigger-edit" || name === "trigger-history" || name === "trigger-add") {
       try { data.triggerEditor = typeof deps.triggerEditor === "function" ? await deps.triggerEditor() : readTriggerEditor({ paths: deps.paths ?? {}, env: deps.env ?? {} }); } catch { data.triggerEditor = {}; }
     }

@@ -8,6 +8,7 @@
  * The file is written on first use, and the temp folder helper is loaded then: a module that imports it at its top starts the
  * test runner in a process that only draws.
  */
+import { loginsFixture } from "./logins-fixture.mjs";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 // Imported with this module, so its root hook removes the folders when the file ends, and not after the first test that made one.
@@ -218,12 +219,16 @@ export const CHAIN_STORY = Object.freeze({ checks: { prs: 2, passedFirst: 1 }, r
 /** Issue #1310: the plans of web, the project whose goals Fix frontend issues works on, as its chain's Plan counts them. */
 export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d3c4b5a6978", state: "open", tasks: [{ n: 1, state: "made" }, { n: 2, state: "made" }, { n: 3, state: "made" }] }] });
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, skew = null, asks = null, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
+  // Issue #1605: the logins of loginsFixture, with a change of them: the Edit tab's choice of one and its included credit.
+  const held = logins === null ? null : loginsFixture(NOW, typeof logins === "function" ? logins : undefined);
+  if (held !== null) snapshot.subscriptionAuth = held.status;
   const deps = {
+    ...(held === null ? {} : { loginText: async () => held.text }),
     fleet: { ...tasksFleet(snapshot), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain },
     now: () => NOW,
     chainPlans: async () => chainPlans,
@@ -292,6 +297,14 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
+  "automation-edit-login.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  "automation-edit-login-default.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00" } } }),
+  "automation-edit-login-gone.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "none", logins: { anthropic: "claude-gone" } } } }),
+  "automation-edit-login-every.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { for (const row of s.connections) if (row.credit) row.credit.usedBy = "every"; }, file: { run: { maxCostUsd: "2.00" } } }),
+  "automation-edit-credit-no-limit.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "none" } } }),
+  "automation-edit-login-one.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { s.connections = s.connections.filter((row) => row.id !== "claude-own").map((row) => ({ ...row, credit: undefined })); }, file: { run: { maxCostUsd: "2.00" } } }),
+  "automation-edit-login.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  "automation-edit-login-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   // Issue #1610: its jobs' own size, on the line and in the two boxes.
   "automation-edit-size.operator": async () => {

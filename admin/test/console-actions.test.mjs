@@ -414,7 +414,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
-    "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-credit": "host-auth-credit", "host-auth-credit-stop": "host-auth-credit-stop", "host-auth-credit-count": "host-auth-credit-count", "host-auth-remove": "host-auth-remove", "login-choose": "login-choose",
+    "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-credit": "host-auth-credit", "host-auth-credit-stop": "host-auth-credit-stop", "host-auth-credit-count": "host-auth-credit-count", "host-auth-remove": "host-auth-remove", "login-choose": "login-choose", "plan-credit-use": "plan-credit-use",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -542,7 +542,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
-    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan"], "host-auth-default": ["host", "connection"], "host-auth-next": ["host", "provider", "logins", "terms"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-remove": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login"],
+    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan"], "host-auth-default": ["host", "connection"], "host-auth-next": ["host", "provider", "logins", "terms"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-remove": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login"], "plan-credit-use": ["index", "pageDigest", "on"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -612,7 +612,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 232 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 233 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -624,7 +624,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "plan-credit-use", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -801,6 +801,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-auth-remove", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Add it again and sign it in"), null, "Remove the login", "Removed gpt-b from mini1"],
     ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
     ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no login for openai any more"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, before: false, after: "d".repeat(64) } }, twice("Stop using the credit"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, before: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 waits for its plan again"],
     ["egress-allow", { plan: { level: "automation", index: 2, row: "trigger row 3", list: "allow", change: "add", names: ["pkg.example.com"], after: "d".repeat(64) } }, twice("Take pkg.example.com off the list again"), { action: "egress-remove", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), names: ["pkg.example.com"], list: "allow" } }, "Allow 1 host", "Allowed pkg.example.com for trigger row 3"],
     ["egress-block", { plan: { level: "everyone", list: "block", change: "add", names: ["a.example.com", ".b.example.com"] }, payload: { undo: { host: "mini1" } } }, twice("Take the 2 hosts off the list again"), { action: "egress-remove", body: { level: "everyone", host: "mini1", names: ["a.example.com", ".b.example.com"], list: "block" } }, "Block 2 hosts", "Blocked a.example.com and .b.example.com for everyone"],
     ["egress-remove", { plan: { level: "project", project: "web", list: "block", change: "remove", names: ["ads.example.com"] } }, twice("Block ads.example.com again"), { action: "egress-block", body: { level: "project", project: "web", names: ["ads.example.com"] } }, "Take 1 host off", "Took ads.example.com off the block list of web"],
@@ -9594,6 +9596,57 @@ test("a person chooses the login of a project and of an automation, one provider
   const before = [read(paths.triggersPath), read(paths.projectsFile)];
   for (const body of [{ provider: "nobody", login: "a" }, { provider: "openai", login: "../a" }, { provider: "openai", login: { a: 1 } }, { provider: "openai", login: "a", level: "host" }, { provider: "openai", login: "a", project: "nope" }]) assert.equal((await c.act("login-choose", { level: "project", project: "web", ...body })).status, 400, JSON.stringify(body));
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+/** A console whose line holds `rows`, all queued by the automation at row 0 as the skew read says. */
+const lineOf = (rows, more = {}) => ({ snapshot: async () => ({ waiting: { rows, ...more } }), triggerSkew: async () => ({ rows: [], queued: rows.map((row) => ({ jobId: row.jobId })), incomplete: false }) });
+
+test("a person marks an automation for its plan's included credit, only with dollars a run, and one Undo takes it off (#1606)", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const { paths } = deployment();
+  const credit = { connections: [{ connection: "claude-team", credit: { amount: 100_000_000 } }, { connection: "gpt-b", credit: null }], hosts: {} };
+  const c = await start({ paths, a: { readSubscriptionStatus: async () => credit, fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
+  const first = () => JSON.parse(read(paths.triggersPath)).triggers[0];
+  const ask = (on, more = {}) => ({ index: 0, pageDigest: triggerDigest(paths), on, ...more });
+  const before = read(paths.triggersPath);
+  const none = await c.act("plan-credit-use", ask(true));
+  assert.match(none.text, /Set dollars a run first/);
+  for (const on of [undefined, "yes", 1, null]) assert.equal((await c.act("plan-credit-use", ask(on))).status, 400, String(on));
+  assert.equal(read(paths.triggersPath), before);
+
+  const file = JSON.parse(before);
+  const write = (run) => writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, ...run } }] }, null, 2)}\n`);
+  write({ maxCostUsd: "none" });
+  assert.match((await c.act("plan-credit-use", ask(true))).text, /It has No limit, so it can't: set dollars a run first/);
+  write({ maxCostUsd: "2.00" });
+  const on = await c.both("plan-credit-use", ask("true"));
+  assert.equal(on.confirm.status, 200, on.confirm.text);
+  assert.deepEqual([first().run.planCredit, first().run.secrets.TOKEN], [true, "op://vault/secret-ref-canary"]);
+  assert.deepEqual([on.preview.danger, on.preview.agent.mode], [true, "person"]);
+  const said = on.preview.summary.join("\n");
+  assert.match(said, /\$2\.00 a run at most, its own limit/);
+  assert.match(said, /It never spends another login's credit/);
+  assert.match(said, /Set up for claude-team$/m);
+  assert.match(said, /1 job in line takes it when it starts, unless an attempt already ran: .*gh-1/);
+  const undo = on.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "plan-credit-use", body: { index: 0, pageDigest: triggerDigest(paths), on: false } });
+  assert.equal((await c.both("plan-credit-use", undo.body)).confirm.status, 200);
+  assert.equal("planCredit" in first().run, false, "taken off, not written as false");
+  assert.equal((await c.act("plan-credit-use", ask(true, { pageDigest: "0".repeat(64) }))).status, 409, "a page drawn before another change");
+  assert.equal((await c.act("plan-credit-use", ask(true), await c.cookieFor(AGENT_TOKEN))).status, 403);
+  assert.ok(!PAGE_ASKABLE_ACTIONS.includes("plan-credit-use"));
+  assert.equal(actionAgentPolicy("plan-credit-use").mode, "person");
+});
+
+test("a login's change names the jobs in line it reaches, and a line nobody could read is never none (#1605)", async () => {
+  const { paths } = deployment();
+  const rows = [{ jobId: "gh-1", target: "acme/web#7", project: "web" }, { jobId: "gh-2", target: "acme/docs#9", project: "docs" }];
+  const at = async (fleet, body) => (await (await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet } })).act("login-choose", { provider: "openai", login: "gpt-b", ...body })).json().summary.join("\n");
+  const project = await at(lineOf(rows), { level: "project", project: "web" });
+  assert.match(project, /1 job in line takes it.*gh-1/);
+  assert.doesNotMatch(project, /gh-2/, "another project's job");
+  assert.match(await at(lineOf([]), { level: "automation", index: 0 }), /None of its jobs is in line now/);
+  for (const fleet of [lineOf(rows, { truncated: true }), lineOf(rows, { unreachable: true }), { ...lineOf(rows), triggerSkew: async () => ({ rows: [], queued: [], incomplete: true }) }]) assert.match(await at(fleet, { level: "automation", index: 0 }), /could not be read just now, and each takes this as it starts/);
 });
 
 test("a machine's logins are changed by its own worker, as a person confirmed it, and by nobody else (#1605)", async () => {

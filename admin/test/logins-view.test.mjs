@@ -1,4 +1,5 @@
 /** The logins of a deployment and who uses each (issue #1605): the closed view, who may read a name, and Connections' cards. */
+import { AUTOMATION_DRAW } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { subscriptionAuthView } from "../src/subscription-auth-view.mjs";
@@ -174,4 +175,40 @@ test("the included credit: a count nobody knows is never an amount, and a refusa
   assert.match(html, /what is left is not known\. Closed until you say what was spent/);
   assert.doesNotMatch(html, /\$0\.00/);
   assert.match(html, /refused just now, opens at 16:30/);
+});
+
+const edit = (name) => AUTOMATION_DRAW[`automation-edit-${name}`]();
+const loginPart = (html) => { const at = html.indexOf('id="p-wlg-set"'); return at < 0 ? "" : html.slice(at, html.indexOf("</details>", at)); };
+
+test("an automation's Edit tab: a login for each provider, one form a choice, and what everyone has said beside it", async () => {
+  const part = loginPart(await edit("login.operator"));
+  const forms = [...part.matchAll(/<form class="act" data-action="login-choose"[^]*?<\/form>/g)].map(([form]) => form);
+  assert.deepEqual(forms.map((form) => /name="provider" value="([^"]+)"/.exec(form)[1]), ["anthropic", "openai", "google-ai-ultra"]);
+  assert.match(forms[0], /name="pageDigest" value="[0-9a-f]{64}"/);
+  assert.match(forms[0], /<select[^>]*name="login"[^>]*data-sends-empty/, "Same as everyone is sent, as no choice");
+  assert.match(forms[0], /<option value="claude-own" selected>Claude, own, claude-own<\/option>/);
+  assert.match(text(part), /The default is Claude, work/);
+  assert.match(part, /<form class="act" data-action="plan-credit-use"[^]*name="on" value="false"[^]*aria-checked="true"/);
+  assert.doesNotMatch(text(part), /Claude, work: /, "only the credit of the login it chose");
+  assert.match(text(loginPart(await edit("login-gone.operator"))), /No machine has claude-gone: its jobs wait, and are refused after ten minutes/);
+});
+
+test("the credit's switch is a choice only where it is one: not without dollars a run, and not under every automation", async () => {
+  for (const [state, says] of [["credit-no-limit.operator", /It has No limit, so it can't: set dollars a run first/], ["login-every.operator", /open to every automation, so it is no choice here/]]) {
+    const part = loginPart(await edit(state));
+    assert.match(text(part).replace(/&#39;/g, "'"), says);
+    assert.doesNotMatch(part, /data-action="plan-credit-use"/);
+  }
+  assert.match(loginPart(await edit("login-default.operator")), /name="on" value="true"/);
+});
+
+test("nobody but an operator reads a login's name on that tab, and one login with no credit asks nothing", async () => {
+  for (const state of ["login.viewer", "login-agent.viewer"]) {
+    const html = await edit(state);
+    assert.equal(loginPart(html), "");
+    assert.doesNotMatch(html, /Claude, own|Claude Ultra|139\.00/);
+  }
+  const one = String(await AUTOMATION_DRAW["automation-edit-login-one.operator"]());
+  assert.equal(loginPart(one), "");
+  assert.doesNotMatch(one, /included credit/);
 });

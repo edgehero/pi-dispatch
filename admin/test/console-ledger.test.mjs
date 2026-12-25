@@ -96,6 +96,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSkills: 1355,
   // Issue #1264: the sign-in to an MCP server that takes only OAuth, on today's Connections page and an automation's Edit tab.
   WorkMcpSignIn: 1264,
+  // Issues #1605 and #1606: the logins and the credit a plan includes, on Connections and an automation's Edit tab; the rest is the round's next part.
+  WorkLogins: 1605, WorkPlanCredit: 1606,
   // Issue #1240: a project's council and its latest ones.
   WorkCouncil: 1240,
   // Issue #1363: a project's Roadmap tab, the WorkRoadmap card, with How this roadmap is kept as controls.

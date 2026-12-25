@@ -4761,7 +4761,18 @@ export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => ac
 /** Issue #1416: the egress lists, with the file actions' funnel and the bounded snapshot read. */
 const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf, snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /** Issue #1605: the logins, with the file actions' funnel. */
-const LOGIN_ACTIONS = makeLoginActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf });
+const LOGIN_ACTIONS = makeLoginActions({
+  fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf,
+  // The jobs in line a change of who pays reaches: an automation's as a delete finds them, a project's as the line names them.
+  jobsOf: async (ctx, { index, project }) => {
+    const read = await lineSnapshotOf(ctx);
+    const waiting = read.snapshot?.waiting;
+    if (!waiting || waiting.unreachable || waiting.truncated) return null;
+    if (project !== undefined) return (waiting.rows ?? []).filter((row) => row?.project === project).map(lineJobName);
+    const line = await deleteLineOf(ctx, index, null, read);
+    return line.refusal ? null : line.mine.map(lineJobName);
+  },
+});
 /**
  * Issue #1359 (row 11): work on other machines, with the reserve a paid preview judges and the machines' published schedule facts
  * (each `{ name, fpCron, tz }` from the fleet snapshot), which a copy's preview says its schedules agree with afterwards.
@@ -4803,7 +4814,7 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // nor to be judged by less.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
 // Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
-// Issue #1605: nor a login added, chosen or taken away, or the list of next logins: a page a job wrote never asks who pays.
+// Issue #1605: nor a login added, chosen or taken away, the list of next logins or a plan's credit: a page a job wrote never asks who pays.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
 export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
