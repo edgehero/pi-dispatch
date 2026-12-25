@@ -1184,10 +1184,12 @@ export function whatIfRuns({ records, target, pricing, subscriptions = [] }) {
 /**
  * A metered-only run's cost, using the same row classification as every cost chart; mixed plan runs are excluded. A
  * run's subscription rows (issue #1008) count as the $0 they billed, so a run that called a subscription and a key is
- * measured by its billed part, which is all the job cap counted, and a run on subscriptions alone billed an exact $0.
+ * measured by its billed part, which is all the job cap counted, and a run on subscriptions alone billed an exact $0. So did a run
+ * that the credit of a plan paid for (issue #1606), whatever its meter could not finish: what it took of that credit is no bill.
  */
 export function meteredRunMicros(record, { subscriptions = [], pricing = { getPricedModel: () => null, isZeroRated: () => false } } = {}) {
 	if (fromNewerRelease(record)) return null; // a newer release's record: its cost is past the stable core (issue #761)
+	if (recordCreditMicros(record) !== null) return 0;
 	if (record?.tokens?.metered !== true) return null;
 	const contribution = runContribution(record, subscriptions, pricing);
 	const billedRows = contribution.rows.filter((r) => r.class !== "subscription");

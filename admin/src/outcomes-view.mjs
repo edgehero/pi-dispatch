@@ -90,7 +90,7 @@ export function outcomesView(report, { query = {}, role = "viewer", names = [], 
 function rowOf(row, pull, agent) {
   return {
     runId: row.runId, endedAt: row.endedAt, outcome: row.outcome, reason: row.reason, change: row.change, unread: row.unread, pending: row.pending, project: row.project, forge: row.forge,
-    kind: row.forge, target: agent ? null : row.target, checks: row.checks, checksEditable: row.checksEditable, review: row.review, billedMicros: row.billedMicros, notionalMicros: row.notionalMicros,
+    kind: row.forge, target: agent ? null : row.target, checks: row.checks, checksEditable: row.checksEditable, review: row.review, billedMicros: row.billedMicros, notionalMicros: row.notionalMicros, ...(row.creditMicros > 0 ? { creditMicros: row.creditMicros } : {}),
     delivery: row.delivery,
     pull: pull === null ? null : { number: pull.number, repo: agent ? null : pull.repo, delivery: pull.delivery, unread: pull.unread, firstPass: pull.firstPass, after: pull.after, mergedBy: pull.mergedBy },
   };
@@ -125,7 +125,7 @@ function numbersForDashboard(n, short) {
     mergeShare: { share: n.mergeShare, of: decided },
     firstPass: { share: n.firstPassShare, of: n.merged - n.firstPassUnknown, notKnown: n.firstPassUnknown },
     timeToMerge: { medianMs: n.timeToMergeMs, of: n.merged - n.timeToMergeUnknown, notKnown: n.timeToMergeUnknown },
-    costPerMerged: { paidMicros: n.costPerMergedMicros, planListMicros: n.notionalPerMergedMicros, of: n.merged - n.costUnknown, notKnown: n.costUnknown, inPart: short || n.costInDoubt > 0 },
+    costPerMerged: { paidMicros: n.costPerMergedMicros, planListMicros: n.notionalPerMergedMicros, ...(n.creditPerMergedMicros > 0 ? { includedCreditMicros: n.creditPerMergedMicros } : {}), of: n.merged - n.costUnknown, notKnown: n.costUnknown, inPart: short || n.costInDoubt > 0 },
     mergedNoTouch: ofMerged(n.mergedNoTouch, n.touchUnknown),
     reverted: ofMerged(n.reverted, n.afterUnknown), checksFailed: ofMerged(n.checksFailed, n.afterUnknown), stable: ofMerged(n.stable, n.afterUnknown), watching: count(n.watching),
   };

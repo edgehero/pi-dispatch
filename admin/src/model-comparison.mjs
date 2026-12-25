@@ -71,7 +71,7 @@ function rowOf(ref, records, pulls, attemptsOf) {
   const touches = merged.filter((p) => p.touched !== null);
   const decided = merged.length + closed;
   const looked = after("stable") + after("reverted") + after("checks-failed");
-  const sum = (key) => priced.reduce((n, p) => n + p[key], 0);
+  const sum = (key) => priced.reduce((n, p) => n + (p[key] ?? 0), 0);
   return {
     ...own,
     pulls: {
@@ -80,13 +80,20 @@ function rowOf(ref, records, pulls, attemptsOf) {
       sentBack: pulls.filter((p) => p.runs.length > 1).length, sentBackShare: share(pulls.filter((p) => p.runs.length > 1).length, pulls.length),
       stood: after("stable"), stoodOf: looked, stoodShare: share(after("stable"), looked), reverted: after("reverted"), checksFailed: after("checks-failed"),
       paidPerMergedMicros: priced.length > 0 ? Math.round(sum("billedMicros") / priced.length) : null,
-      listPerMergedMicros: priced.length > 0 ? Math.round((sum("billedMicros") + sum("notionalMicros")) / priced.length) : null,
+      listPerMergedMicros: priced.length > 0 ? Math.round((sum("billedMicros") + sum("notionalMicros") + sum("creditMicros")) / priced.length) : null,
+      ...(sum("creditMicros") > 0 ? { creditPerMergedMicros: Math.round(sum("creditMicros") / priced.length) } : {}),
       pricedOf: priced.length, costUnknown: merged.length - priced.length, costInDoubt: merged.filter((p) => p.costInDoubt === true).length,
       touched: touches.filter((p) => p.touched).length, touchedOf: touches.length, touchedShare: share(touches.filter((p) => p.touched).length, touches.length),
       enough: decided >= COMPARE_AT_LEAST,
     },
   };
 }
+
+/**
+ * What a merged one took of a person's money: what was paid, and what the credit that comes with a plan paid (issue #1606). That credit is an
+ * amount that ends, so work on it is no more free than work on a key, and no model is called cheaper for it.
+ */
+const spentPerMerged = (pulls) => pulls.paidPerMergedMicros + (pulls.creditPerMergedMicros ?? 0);
 
 /** Whether `a` is better than `b` by the bar: `"cheaper"`, `"better"` or null. A cost nobody knows, one of part of the merged ones, or one that may lack a run passes no bar. */
 export function beats(a, b, bar = ADVICE_BAR) {
@@ -95,15 +102,16 @@ export function beats(a, b, bar = ADVICE_BAR) {
   if (x.paidPerMergedMicros === null || y.paidPerMergedMicros === null || x.costUnknown > 0 || y.costUnknown > 0 || x.costInDoubt > 0 || y.costInDoubt > 0) return null;
   // In whole points of the counts, so no rounding of a share decides (58 of 72 against 15 of 26).
   const points = (100 * (x.merged * y.decided - y.merged * x.decided)) / (x.decided * y.decided);
-  if (points >= -bar.sharePointsLower && x.paidPerMergedMicros < y.paidPerMergedMicros && x.paidPerMergedMicros * 100 <= y.paidPerMergedMicros * (100 - bar.cheaperPercent)) return "cheaper";
-  if (points >= bar.sharePointsHigher && x.paidPerMergedMicros <= y.paidPerMergedMicros) return "better";
+  const [spentX, spentY] = [spentPerMerged(x), spentPerMerged(y)];
+  if (points >= -bar.sharePointsLower && spentX < spentY && spentX * 100 <= spentY * (100 - bar.cheaperPercent)) return "cheaper";
+  if (points >= bar.sharePointsHigher && spentX <= spentY) return "better";
   return null;
 }
 
 /** The row that beats `base` most clearly: the cheapest, then the one merged most. */
 function bestOver(base, rows) {
   const won = rows.filter((row) => row !== base).map((row) => ({ row, by: beats(row, base) })).filter((x) => x.by !== null);
-  return won.sort((a, b) => a.row.pulls.paidPerMergedMicros - b.row.pulls.paidPerMergedMicros || b.row.pulls.mergeShare - a.row.pulls.mergeShare || a.row.ref.localeCompare(b.row.ref))[0] ?? null;
+  return won.sort((a, b) => spentPerMerged(a.row.pulls) - spentPerMerged(b.row.pulls) || b.row.pulls.mergeShare - a.row.pulls.mergeShare || a.row.ref.localeCompare(b.row.ref))[0] ?? null;
 }
 
 /**
@@ -111,7 +119,7 @@ function bestOver(base, rows) {
  * costs. Not the whole table: a run that ends elsewhere in a busy group would ask everyone who reads the page to start over.
  */
 function adviceDigest(advice, days) {
-  const facts = (row) => [row.ref, row.pulls.merged, row.pulls.decided, row.pulls.paidPerMergedMicros];
+  const facts = (row) => [row.ref, row.pulls.merged, row.pulls.decided, row.pulls.paidPerMergedMicros, ...(row.pulls.creditPerMergedMicros > 0 ? [row.pulls.creditPerMergedMicros] : [])];
   return createHash("sha256").update(JSON.stringify([advice.kind, advice.group, days, facts(advice.to), facts(advice.from), advice.weights ?? null])).digest("hex");
 }
 
@@ -187,7 +195,7 @@ export function compareModels({ report = null, records = null, unread = false, w
     for (const g of poolGroups) {
       // One step a pool: the model beaten most clearly, by the one that beats it.
       const beaten = g.rows.map((from) => ({ from, won: bestOver(from, g.rows) })).filter((x) => x.won !== null)
-        .sort((a, b) => b.from.pulls.paidPerMergedMicros - a.from.pulls.paidPerMergedMicros || a.from.pulls.mergeShare - b.from.pulls.mergeShare)[0];
+        .sort((a, b) => spentPerMerged(b.from.pulls) - spentPerMerged(a.from.pulls) || a.from.pulls.mergeShare - b.from.pulls.mergeShare)[0];
       const weights = beaten ? steppedWeights(g.selection, beaten.from.ref, beaten.won.row.ref) : null;
       if (weights === null) continue;
       const moved = g.selection.candidates.find((ref) => weights[ref] !== modelSelectionWeight(g.selection, ref));
@@ -213,8 +221,8 @@ export function compareModels({ report = null, records = null, unread = false, w
 }
 
 const usd = (micros) => `$${(micros / 1e6).toFixed(2)}`;
-/** One side of an advice in words: "merged 58 of 72 at $0.00 paid each". */
-export const deliveredWords = (row) => `merged ${row.pulls.merged} of ${row.pulls.decided} at ${usd(row.pulls.paidPerMergedMicros)} paid each`;
+/** One side of an advice in words: "merged 58 of 72 at $0.00 paid each", and "and $0.42 of included credit" where a plan's paid a part. */
+export const deliveredWords = (row) => `merged ${row.pulls.merged} of ${row.pulls.decided} at ${usd(row.pulls.paidPerMergedMicros)} paid each${row.pulls.creditPerMergedMicros > 0 ? ` and ${usd(row.pulls.creditPerMergedMicros)} of included credit` : ""}`;
 
 /** The comparison an edit was opened from, for its preview: both sides with their counts, and that chance did not hand out the runs. */
 export const comparisonLines = (advice, days) => [
@@ -229,7 +237,7 @@ export function comparisonForAgent(comparison) {
   const model = (ref) => (splitModelEntry(ref) ? ref : null);
   const row = (r) => ({
     ref: model(r.ref), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
-    pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "costInDoubt", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ["enough", r.pulls.enough === true]]),
+    pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "costInDoubt", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ...(r.pulls.creditPerMergedMicros > 0 ? [["creditPerMergedMicros", count(r.pulls.creditPerMergedMicros)]] : []), ["enough", r.pulls.enough === true]]),
   });
   const about = (g) => ({ kind: g.kind === "pool" ? "pool" : "role", index: count(g.index), role: MODEL_ROLE_RE.test(g.role ?? "") ? g.role : null, scope: g.kind === "role" && (g.scope === "default" || isProjectId(g.scope)) ? g.scope : null, flow: SKILL_NAME_RE.test(g.flow ?? "") ? g.flow : null, randomized: g.randomized === true });
   return {

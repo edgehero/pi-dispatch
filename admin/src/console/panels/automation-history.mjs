@@ -165,7 +165,7 @@ export function historyDay(view) {
   const credits = costs.filter((c) => c?.class === "plan-credit").length;
   const paidRuns = costs.filter((c) => c && c.class !== "plan" && c.class !== "subscription" && c.usd > 0).length;
   const unmetered = costs.filter((c) => c === null).length;
-  const paidSmall = agentOf(view) ? "not in an agent's read" : mine.length === 0 ? "nothing ran" : [paidRuns > 0 ? `${count(paidRuns)} paid` : null, plans > 0 ? `${count(plans)} on plans` : null, credits > 0 ? `${count(credits)} on plan credit` : null, unmetered > 0 ? `${count(unmetered)} not metered` : null].filter(Boolean).join(", ") || "nothing billed";
+  const paidSmall = agentOf(view) ? "not in an agent's read" : mine.length === 0 ? "nothing ran" : [paidRuns > 0 ? `${count(paidRuns)} paid` : null, plans > 0 ? `${count(plans)} on plans` : null, credits > 0 ? `${count(credits)} on included credit` : null, unmetered > 0 ? `${count(unmetered)} not metered` : null].filter(Boolean).join(", ") || "nothing billed";
   return html`<div class="wf-stats">${stat(HISTORY_WORDS.day, `${floor}${count(mine.length)}`, mine.length === 1 ? "run started" : HISTORY_WORDS.dayRuns)}${stat(HISTORY_WORDS.completed, count(done), done === 0 ? "none yet" : "finished")}${stat(HISTORY_WORDS.open, count(asks), asks === 0 ? `none waits for ${person}` : `${asks === 1 ? "asks" : "ask"} ${person}`)}${stat(HISTORY_WORDS.paid, agentOf(view) ? "-" : html`${floor}${moneyHtml(Math.round(usd * 1_000_000))}`, paidSmall)}</div>`;
 }
 

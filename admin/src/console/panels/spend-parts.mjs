@@ -34,6 +34,8 @@ export const whole = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
 export const usd = (micros) => (Number.isFinite(micros) && micros >= 0 ? `$${(micros / 1e6).toFixed(2)}` : NOT_KNOWN);
 /** An amount with its marks: `~` estimated, `≥` at least. */
 export const marked = (micros, { atLeast = false, estimated = false } = {}) => (Number.isFinite(micros) && micros >= 0 ? `${estimated ? "~" : ""}${atLeast ? "≥" : ""}${usd(micros)}` : NOT_KNOWN);
+/** What the credit that comes with a plan paid (issue #1606): an amount of its own beside what was paid, never a part of it. */
+export const creditOf = (micros) => `${usd(micros)} of included credit`;
 /** What a sum paid, in words, and what its plans carried, or nothing where they carried nothing. */
 export const paidText = (row) => (row === null || row === undefined ? NOT_KNOWN : marked(row.paidMicros, row));
 export const listText = (row) => (row?.planListMicros > 0 ? marked(row.planListMicros, { atLeast: row.planListAtLeast }) : row?.planRuns > 0 ? NOT_KNOWN : "");

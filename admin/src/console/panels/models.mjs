@@ -17,7 +17,7 @@ import * as ui from "../kit.mjs";
 import { explainWait } from "../wait-words.mjs";
 import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, triggerNameAt, waitingFloor } from "./common.mjs";
 import { said, tableOf, waitHtml, waitIcon } from "./fleet-parts.mjs";
-import { NOT_KNOWN, acts, card, facts, fold, note, say, stateTiles, usd, when, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, acts, card, creditOf, facts, fold, note, say, stateTiles, usd, when, wholeTime } from "./spend-parts.mjs";
 
 export const MODELS_WORDS = Object.freeze({
   unreadable: "The models are not known. Run pi-dispatch doctor for the reason; what is missing here is not none.",
@@ -131,9 +131,9 @@ export const COMPARE_STATES = Object.freeze({
 const pct = (n, of) => `${Math.round((100 * n) / of)}%`;
 const ofShare = (n, of, none = NOT_KNOWN) => (of > 0 ? small(pct(n, of), `${n} of ${of}`) : none);
 /** A pull request's mean, with how many of the merged ones it stands on where that is not all of them, and "in part" where a run nobody followed may be missing from it. */
-const each = (micros, p) => {
+const each = (micros, p, credit = 0) => {
   if (p.merged === 0 || micros === null) return p.merged === 0 ? "" : NOT_KNOWN;
-  const beside = [p.costUnknown > 0 ? `of ${p.merged - p.costUnknown} of ${p.merged}` : null, p.costInDoubt > 0 ? "in part" : null].filter(Boolean);
+  const beside = [credit > 0 ? `and ${creditOf(credit)}` : null, p.costUnknown > 0 ? `of ${p.merged - p.costUnknown} of ${p.merged}` : null, p.costInDoubt > 0 ? "in part" : null].filter(Boolean);
   return beside.length > 0 ? small(usd(micros), beside.join(", ")) : usd(micros);
 };
 function groupTitle(view, g) {
@@ -155,7 +155,7 @@ function groupTables(view, g, ready) {
   const main = g.rows.map((r) => {
     const p = r.pulls;
     if (!p.enough) return [mute(code(name(r.ref))), mute(runs(r)), mute(small(`${p.merged} of ${p.decided}`, "too few to compare")), "", "", "", "", ""];
-    return [code(name(r.ref)), runs(r), ofShare(p.merged, p.decided), ofShare(p.firstPass, p.firstPassOf), ofShare(p.sentBack, p.opened), ofShare(p.stood, p.stoodOf, "too soon"), each(p.paidPerMergedMicros, p), each(p.listPerMergedMicros, p)];
+    return [code(name(r.ref)), runs(r), ofShare(p.merged, p.decided), ofShare(p.firstPass, p.firstPassOf), ofShare(p.sentBack, p.opened), ofShare(p.stood, p.stoodOf, "too soon"), each(p.paidPerMergedMicros, p, p.creditPerMergedMicros), each(p.listPerMergedMicros, p)];
   });
   const more = g.rows.map((r) => [code(name(r.ref)), r.pulls.notKnown > 0 ? small(String(r.pulls.opened), `${r.pulls.notKnown} not read`) : String(r.pulls.opened), String(r.pulls.reverted), String(r.pulls.checksFailed), paid(r), turns(r), time(r), ofShare(r.pulls.touched, r.pulls.touchedOf, r.pulls.merged === 0 ? "" : NOT_KNOWN)]);
   return html`${tableOf(`What each model of ${label} delivered`, ["Model", num("Runs"), num("Merged"), num("First pass"), num("Sent back"), num("Stood"), num("Paid, each merged"), num("At list price")], main, { cls: "wt--refs" })}${g.otherPool > 0 ? note(`${plural(g.otherPool, "more run")} drew from another set of models and ${g.otherPool === 1 ? "is" : "are"} not compared.`) : null}${fold("More numbers", html`${tableOf(`More of what each model of ${label} delivered`, ["Model", num("Opened"), num("Reverted"), num("Checks failed after"), num("Paid a run"), num("Turns"), num("Time"), num("Touched")], more, { cls: "wt--refs" })}${note("Paid a run, turns and time are the middle run's. Touched is a merged change a person had to answer, approve or steer.")}`, { sub: "opened, reverted, turns, time" })}`;
@@ -177,7 +177,8 @@ export function modelsCompared(view) {
 // ---- pi's advice ---------------------------------------------------------------------------------------------------------------
 
 const sideRef = (side) => (typeof side === "string" ? side : side?.ref);
-const merged = (row) => `merged ${row.pulls.merged} of ${row.pulls.decided} at ${usd(row.pulls.paidPerMergedMicros)}`;
+const paidEach = (row) => `merged ${row.pulls.merged} of ${row.pulls.decided} at ${usd(row.pulls.paidPerMergedMicros)}`;
+const andCredit = (row) => (row.pulls.creditPerMergedMicros > 0 ? ` and ${creditOf(row.pulls.creditPerMergedMicros)}` : "");
 export const piMark = () => html`<span class="wf-pi wf-pi--sm" aria-label="pi">pi</span>`;
 /** One advice in words, and where its change is made. Its two rows come from the group it stands in, so its numbers are the table's. */
 function adviceItem(view, c, a) {
@@ -188,13 +189,13 @@ function adviceItem(view, c, a) {
   const offered = editOffered(view) && typeof a.digest === "string";
   if (a.kind === "role") {
     const where = a.scope === "default" ? "" : ` in ${a.scope}`;
-    return html`<div class="wf-rec">${piMark()}<div><b>Use ${name(to.ref)} for the role ${a.role}${where}.</b> With the skill ${a.flow} it ${merged(to)} paid each; the role's own ${name(from.ref)} ${merged(from)}. Not randomized.${offered ? acts(ui.btn({ label: "Adopt it", href: `${editHref({ role: a.role, scope: a.scope, days: String(c.days), advice: a.digest })}#p-wme-role`, kind: "sm", icon: "edit" })) : null}</div></div>`;
+    return html`<div class="wf-rec">${piMark()}<div><b>Use ${name(to.ref)} for the role ${a.role}${where}.</b> With the skill ${a.flow} it ${paidEach(to)} paid each${andCredit(to)}; the role's own ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Not randomized.${offered ? acts(ui.btn({ label: "Adopt it", href: `${editHref({ role: a.role, scope: a.scope, days: String(c.days), advice: a.digest })}#p-wme-role`, kind: "sm", icon: "edit" })) : null}</div></div>`;
   }
   const refs = g.rows.map((r) => r.ref);
   const pool = list(modelsOf(view).randomPools).find((p) => p.index === a.index);
   const [was, next] = [sharesOf(refs, pool?.weights ?? null), sharesOf(refs, a.weights)];
   const text = `"weights": ${JSON.stringify(a.weights)}`;
-  return html`<div class="wf-rec">${piMark()}<div><b>Draw ${a.moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${merged(to)} paid each; ${name(from.ref)} ${merged(from)}. Randomized.${weightsUnread(pool) || !a.moved ? null : ` Weight ${a.weights[a.moved]} for ${name(a.moved)} takes it from ${was.get(a.moved)} to ${next.get(a.moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wme-pools`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
+  return html`<div class="wf-rec">${piMark()}<div><b>Draw ${a.moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${paidEach(to)} paid each${andCredit(to)}; ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Randomized.${weightsUnread(pool) || !a.moved ? null : ` Weight ${a.weights[a.moved]} for ${name(a.moved)} takes it from ${was.get(a.moved)} to ${next.get(a.moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wme-pools`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
 }
 export function modelsAdvice(view) {
   if (!readyOf(view)) return html``;

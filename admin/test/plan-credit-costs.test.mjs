@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { outcomeCostOf } from "@edgehero/pi-dispatch/outcomes";
+import { dollarWindowFloors } from "@edgehero/pi-dispatch/dollar-budget";
+import { paidOf, paidPartsOf, recordPaidOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
 import { runBilledMicros } from "@edgehero/pi-dispatch/work-record";
 import { runCost } from "../src/console/panels/common.mjs";
-import { foldCosts } from "../src/costs.mjs";
+import { foldCosts, meteredRunMicros } from "../src/costs.mjs";
 import { recordSpendOf } from "../src/insights-assembly.mjs";
+import { beats, deliveredWords } from "../src/model-comparison.mjs";
 import { fmtCost } from "../src/panel.mjs";
 import { drawnRunBillingLine } from "../src/pool-cost-words.mjs";
+import { lostCounters, paidTables } from "../src/spend-data.mjs";
 
 // Issue #1606: one run a paid key was billed for, one a plan carried and one the credit that comes with a plan paid for, each of another
 // amount, through every reader of a run's money. The credit's is in neither of the other two anywhere.
@@ -28,6 +32,7 @@ test("a run a plan's credit paid for is in neither what was paid nor what the pl
 	assert.deepEqual([paid, onPlan, credit].map((record) => runBilledMicros(record)), [1_000_000, 0, 0]);
 	const outcomes = [paid, onPlan, credit].map((record) => outcomeCostOf(record));
 	assert.deepEqual(outcomes.map(({ billed, notional }) => [billed > 0, notional > 0]), [[true, false], [false, true], [false, false]], JSON.stringify(outcomes));
+  assert.deepEqual(outcomes.map((one) => one.credit ?? 0), [0, 0, 4_000_000], "and it is said, so nobody takes that run for one that cost nothing");
 	const spends = [paid, onPlan, credit].map((record) => recordSpendOf(record, { pricing: PRICING }));
 	assert.deepEqual(spends.map((s) => [s.micros, s.notionalMicros ?? 0, s.creditMicros ?? 0]), [[1_000_000, 0, 0], [0, 2_000_000, 0], [0, 0, 4_000_000]]);
 	const costs = [paid, onPlan, credit].map((record) => runCost(record));
@@ -49,4 +54,53 @@ test("a fold of the three keeps three amounts apart, and says one class only whe
 	const cost = fold([paid, unread]).byFlow[0].cost;
 	assert.deepEqual([cost.usd, cost.floor, cost.credit], [1, false, 5]);
 	assert.equal(drawnRunBillingLine(credit, runCost(credit)), "claude-opus-5-5 on the credit that comes with its plan ($4.00 of it, not billed)");
+});
+
+// A plan a person declared for the same provider, which a run on a credit is no use of.
+const DECLARED = [{ id: "max", vendor: "Anthropic", provider: "anthropic", models: ["*"], price: { amount: 100, currency: "USD", per: "month" }, hypothetical: false }];
+
+test("what was paid and what plans carried hold no run on a credit, also where a plan is declared for its provider", () => {
+  for (const subscriptions of [[], DECLARED]) {
+    const opts = { subscriptions, pricing: PRICING };
+    assert.deepEqual(recordPaidOf(credit, opts), { paidMicros: 0, floor: false, estimated: false, onPlan: false, listMicros: 0, listUnknown: false, creditMicros: 4_000_000 });
+    assert.deepEqual(paidPartsOf({ ...credit, host: "mini1" }, opts), { models: [{ key: "anthropic/claude-opus-5-5", paidMicros: 0, listMicros: 0, creditMicros: 4_000_000 }], plans: [], credits: [{ key: "claude-a", host: "mini1", creditMicros: 4_000_000 }] });
+    const sum = paidOf([paid, onPlan, credit], opts), without = paidOf([paid, onPlan], opts);
+    assert.deepEqual(sum, { ...without, runs: 3, creditRuns: 1, creditMicros: 4_000_000 });
+    assert.equal("creditRuns" in without, false, "and nothing is said of a credit where none paid");
+    assert.deepEqual(paidTables([paid, onPlan, credit], opts).plan, paidTables([paid, onPlan], opts).plan);
+  }
+  // One whose cost nobody could read took its whole limit of the credit: it leaves no mark on what was paid.
+  const unread = { ...credit, tokens: null, usage: null, planCredit: { ...credit.planCredit, settledMicros: 5_000_000, basis: "floor" } };
+  assert.deepEqual(paidOf([paid, unread], { pricing: PRICING }), { runs: 2, paidMicros: 1_000_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 0, planListMicros: 0, planListUnknown: 0, creditRuns: 1, creditMicros: 5_000_000 });
+});
+
+test("a run on a credit is in no dollar counter: not in today's, not in a day's, and it makes no counter look lost", () => {
+  const today = { startedAt: "2026-12-20T09:00:00.000Z", endedAt: "2026-12-20T10:00:00.000Z", host: "mini1" };
+  const records = [{ ...paid, ...today }, { ...credit, ...today }];
+  const budget = { dollars: { windows: [{ ledger: "deployment", window: "day", capMicros: 25_000_000, counterMicros: 1_000_000 }] } };
+  const said = spendSummaryOf({ records, hosts: [], budget, nowMs: NOW, pricing: PRICING, subscriptions: DECLARED });
+  assert.deepEqual([said.today.settledMicros, said.today.paidMicros, said.today.unattributedMicros, said.today.creditMicros, said.today.creditRuns], [1_000_000, 0, 0, 4_000_000, 1], "the declared plan covers the paid run; the counter still adds up");
+  const day = spendChartsOf({ records, sinceMs: NOW - 86_400_000, nowMs: NOW, jobCapMicros: 5_000_000, pricing: PRICING }).daily.find((d) => d.today);
+  assert.deepEqual([day.settledMicros, day.paidMicros, day.creditMicros], [1_000_000, 1_000_000, 4_000_000]);
+  const windows = [{ ledger: "deployment", window: "day", capMicros: 25_000_000, counterMicros: 0 }];
+  const at = { valkey: "tag", nowMs: NOW };
+  assert.deepEqual(lostCounters({ records: [{ ...credit, ...today }], windows, ...at }), []);
+  const buckets = { day: "day:2026-12-20", week: "week:2026-W51", month: "month:2026-12" };
+  assert.deepEqual(dollarWindowFloors([{ ...credit, ...today }], { host: "mini1", valkey: "tag", buckets }), dollarWindowFloors([], { host: "mini1", valkey: "tag", buckets }));
+});
+
+test("a run on a credit was billed an exact nothing, so no sum of its automation is called incomplete for it", () => {
+  assert.equal(meteredRunMicros(credit), 0);
+  assert.equal(meteredRunMicros({ ...credit, tokens: null, usage: null }), 0, "its meter's silence is the credit's, not the bill's");
+  assert.equal(meteredRunMicros({ ...paid, tokens: null, usage: null, dollars: null }), null);
+});
+
+test("a model whose merged work a credit paid for is never called cheaper for it", () => {
+  const row = (ref, over) => ({ ref, pulls: { merged: 20, decided: 24, paidPerMergedMicros: 1_000_000, costUnknown: 0, costInDoubt: 0, ...over } });
+  const key = row("a/one"), onCredit = row("b/two", { paidPerMergedMicros: 0, creditPerMergedMicros: 2_000_000 }), plan = row("c/three", { paidPerMergedMicros: 0 });
+  assert.equal(beats(plan, key), "cheaper");
+  assert.equal(beats(onCredit, key), null);
+  assert.equal(beats(key, onCredit), "cheaper", "the credit is money that ends");
+  assert.equal(deliveredWords(onCredit), "merged 20 of 24 at $0.00 paid each and $2.00 of included credit");
+  assert.equal(deliveredWords(key), "merged 20 of 24 at $1.00 paid each");
 });
