@@ -128,17 +128,14 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   const renamed = await byTrigger();
   assert.doesNotMatch(renamed, /Fix frontend issues/);
   assert.equal(countOf(renamed, "Fix the pages"), countOf(named, "Fix frontend issues"));
-  // The file changed by hand, which no Confirm tells of: the kept read's own names, until it is over, and never new names on old rows.
+  // The file changed by hand, which no Confirm tells of: read again at once, for a page names an automation from the file as it is.
   const file = join(dir, "triggers.json"), held = JSON.parse(readFileSync(file, "utf8"));
   writeFileSync(file, JSON.stringify({ ...held, triggers: [{ ...held.triggers[1], name: "By hand" }] }));
-  assert.equal(await byTrigger(), renamed);
-  clock += 30_001;
   const moved = await byTrigger();
   assert.doesNotMatch(moved, /Fix the pages/);
   // The first row is another automation now, so no run of the one that stood there is given its name, and row 2 is gone.
   assert.deepEqual([countOf(moved, "By hand"), countOf(moved, "no automation on record")], [undefined, String(Number(countOf(renamed, "fix \\(Trigger 2\\)")) + Number(countOf(renamed, "Fix the pages")))]);
   writeFileSync(file, JSON.stringify(held));
-  clock += 30_001;
   assert.equal(await byTrigger(), renamed);
 
   // A read that failed is kept for a short while, not as long as an answer: Valkey is asked again after it.

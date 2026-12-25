@@ -1057,8 +1057,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // bound is no failure, and is kept), and the hosts' doctor runs not read.
     const failedMs = m.readModel.FAILED_READ_KEEP_MS;
     // Issue #1308: the one report by its days, what it is narrowed to and whether this machine follows its runs, so the page after a
-    // Confirm of that setting reads again. The automations' names are of the same read, and every Confirm drops it (`forgetInsights`).
+    // Confirm of that setting reads again. The automations' names are of the same read, every Confirm drops it (`forgetInsights`), and so
+    // does a triggers file changed by hand (`triggersStamp`): a page draws an automation's name from the file as it is.
     // One that could not be read is kept the floor.
+    const triggersStamp = () => { try { const st = fs.statSync(side.paths.triggersPath); return `${st.ino}:${st.size}:${st.mtimeMs}`; } catch { return null; } };
     const outcomesOf = cachedPerWindow((asked, { env, within }) => {
       const [windowDays, filters] = JSON.parse(asked);
       return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
@@ -1266,7 +1268,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1308: what the runs of some days delivered, and what the triggers file called each automation at that read.
       outcomes: async ({ days, filters = {}, within } = {}) => {
         const env = outcomesEnv();
-        return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null]), { env, within });
+        return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within });
       },
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),

@@ -112,14 +112,15 @@ test("a project's merged number is short where the record of a run that may be i
   assert.deepEqual(of(["r3"], { sinceMs: T(3) }), [1, false, [], false, {}]);
   // Another run on the same pull request says whose it is.
   assert.deepEqual(of(["r3"], {}, [...outcomes.slice(0, 2), outcome("r3", 1)]), [1, false, [], false, {}]);
+  assert.deepEqual(of(["r3"], {}, [...outcomes.slice(0, 2), outcome("r3", 2, { mergedDays: 5 })]), [1, false, [], false, {}], "another project's run on it says so too");
   // Closed and read: it was merged on no day. Not read, or merged with no date: it may have been.
   const ended = (set) => of(["r3"], {}, [...outcomes.slice(0, 2), outcome("r3", 3, { set: { delivery: "closed", mergedAt: null, mergeSeenAt: null, ...set } })]);
   assert.deepEqual(ended({}), [1, false, [], false, {}]);
   assert.deepEqual(ended({ delivery: "open", looks: [{ step: "look-1", at: iso(T(1)), read: false }] }), [1, true, ["run-records-missing"], true, {}]);
   assert.deepEqual(ended({ delivery: "merged" }), [1, true, ["run-records-missing"], true, {}]);
   assert.deepEqual(ended({ delivery: "unknown", change: "unknown", pullRequest: null }), [1, true, ["run-records-missing"], true, {}], "whether it opened one is not known");
-  // Over every project it is in the number, on its day.
-  assert.deepEqual(of(["r3"], { project: null }).slice(0, 2).concat([of(["r3"], { project: null })[4]]), [3, true, {}]);
+  // Over every project it is in the number, on its day, and the number is whole: only its project and its cost are not known.
+  assert.deepEqual(of(["r3"], { project: null }), [3, false, [], true, {}]);
 });
 
 /** The assembly over files on disk and an injected fleet. */

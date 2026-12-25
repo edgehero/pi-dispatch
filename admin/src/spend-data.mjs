@@ -99,8 +99,9 @@ const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
  * ones with a known cost, null where there is none; `costUnknown` are the others, and `inDoubt` is true where a run nobody followed
  * may be missing from one that has a cost. `followedFromMs` is the instant the report reaches back to where the window begins before it, else null: of a day before it nobody can say that nothing was merged. `missedFromMs` is when
  * the first run nobody followed ended, else null: what it opened may have been merged on any day since. `recordsGone` is true where a
- * run's own record is gone and what it opened was, or may have been, merged in the window: its project and its cost are not known.
- * `unplacedByDay` counts those merges by day where the numbers are one project's, for they may be its own. `followedHere` is false where this
+ * run's own record is gone and what it opened was, or may have been, merged in the window: its project and its cost are not known. The
+ * numbers are short of it, a reason and `unplacedByDay` (those merges by day), only where they are one project's, for it may be its
+ * own: over every project a merge counts without its run's record. `followedHere` is false where this
  * machine follows none of its runs. `state` other than `ready` has no number.
  */
 export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
@@ -120,13 +121,14 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   // The report's own reasons but those a number here already says, and its start where the window begins before it.
   const reasons = report.coverage.reasons.filter((r) => !["window-cut", "costs-unknown", "touches-unknown", "outcomes-unread", "run-records-missing"].includes(r));
   // A run whose record is gone matters here only where what it opened was, or may have been, merged in these days; and to one project
-  // only where no other run on the same pull request says whose it is.
+  // only where no other run on the same pull request says whose it is, its own or another's.
   const byKey = new Map(report.pulls.map((p) => [p.key, p]));
-  const lost = report.rows.filter((r) => !r.recorded && !(own?.has(r.pull) && r.pull !== null));
+  const placed = new Set(own === null ? [] : report.rows.filter((r) => r.recorded && r.pull !== null).map((r) => r.pull));
+  const lost = report.rows.filter((r) => !r.recorded && !placed.has(r.pull));
   const lostPulls = [...new Set(lost.map((r) => r.pull))].filter((key) => key !== null).map((key) => byKey.get(key));
   const lostMerged = lostPulls.filter((p) => p.delivery === "merged" && p.mergedAt !== null && p.mergedAt >= sinceMs && p.mergedAt <= nowMs);
   const recordsGone = lostMerged.length > 0 || lostPulls.some((p) => (p.delivery === "merged" ? p.mergedAt === null : p.unread)) || lost.some((r) => r.pull === null && r.unread);
-  if (recordsGone) reasons.push("run-records-missing");
+  if (recordsGone && own !== null) reasons.push("run-records-missing");
   const unplacedByDay = {};
   if (own !== null) for (const p of lostMerged) unplacedByDay[utcDay(p.mergedAt)] = (unplacedByDay[utcDay(p.mergedAt)] ?? 0) + 1;
   if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");

@@ -19488,7 +19488,7 @@ and `estimated` that a part of it is; null is a number nobody knows. A day of `d
 where the outcomes begin (null where they reach over the whole range), or that ended after `delivered.missedFromMs`, when the first run
 nobody followed ended (null for none), has `merged` null and `mergedNotFollowed` true, or the ones seen and `mergedAtLeast` true.
 So has a day of one project's on which something was merged by a run whose own record is gone, which may be its own; `delivered.recordsGone`
-is true where the range has such a run (2026-12-25).
+is true where the range has such a run, over every project too, whose merges are counted without it (2026-12-25).
 `delivered.followedHere` is false where this machine follows none of its own runs. `delivered.costPerMergedMicros` is the mean over `priced` of the `merged`; `costUnknown` are the
 others, and `costInPart` is true where runs of the range are missing or a run nobody followed may have been on one of them: a mean over a part is no lower bound of the whole.
 For every role alike an automation is its row and its kind and never its label, and a folder its last part. Zero touch's is the

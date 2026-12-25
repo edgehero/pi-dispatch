@@ -18,7 +18,7 @@ import { PORT_TEXT_MAX } from "../sandbox-port.mjs";
 import { SANDBOX_PANELS, SANDBOX_WORDS } from "./panels/sandboxes.mjs";
 import { ZERO_TOUCH_PANELS, zeroTouchTabs } from "./panels/zero-touch.mjs";
 import { zeroTouchView } from "../zero-touch-view.mjs";
-import { markUnchanged, outcomeFactOf } from "../outcome-view.mjs";
+import { DAY_MARK_MAX, markUnchanged, outcomeFactOf } from "../outcome-view.mjs";
 import { OUTCOME_UNFOLLOWED_PURPOSES } from "@edgehero/pi-dispatch/outcome-record";
 import { OUTCOME_DAYS, OUTCOME_SHOWS, OUTCOME_SPLITS, outcomesView, outcomesWithheld } from "../outcomes-view.mjs";
 import { OUTCOMES_DESCRIPTION, OUTCOME_PANELS } from "./panels/outcomes.mjs";
@@ -2087,9 +2087,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const runsPageOf = (opts) => drawn(() => deps.fleet.runsPage({ ...opts, ...mirrorBound() }));
   // Issue #1308: a list's rows, marked where a run completed and changed nothing (`markUnchanged`). An agent token's lists stay as they
   // are: it reads a run's own `outcome`.
-  const withUnchanged = async (rows) => {
+  const withUnchanged = async (rows, max) => {
     if (!Array.isArray(rows) || who?.role === "agent" || typeof deps.fleet?.outcome?.unchanged !== "function") return rows;
-    return markUnchanged(rows, (ids) => askedOr(() => deps.fleet.outcome.unchanged(ids), null));
+    return markUnchanged(rows, (ids) => askedOr(() => deps.fleet.outcome.unchanged(ids), null), max);
   };
   const withUnchangedWork = async (got) => (Array.isArray(got?.record?.runs) ? { ...got, record: { ...got.record, runs: await withUnchanged(got.record.runs) } } : got);
   // A run opened with the host that holds it is asked of that host after the mirror: the reader takes each of those
@@ -2341,6 +2341,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         const opts = { ...(reads.includes("waiting") ? { waiting: true } : {}), ...(reads.includes("work") ? { work: true } : reads.includes("workCards") ? { work: "cards" } : {}) };
         const asOf = reads.includes("workCards") ? deps.fleet.needsMark?.() : undefined;
         data.snapshot = await asked(() => (Object.keys(opts).length > 0 ? deps.fleet.snapshot(opts) : deps.fleet.snapshot()));
+        // Issue #1308: the bars of the last day, on the two pages that draw them, say it of the same runs as the lists do. A copy: the snapshot is kept.
+        if (["overview", "timeline"].includes(name) && Array.isArray(data.snapshot?.runsDay?.runs)) data.snapshot = { ...data.snapshot, runsDay: { ...data.snapshot.runsDay, runs: await withUnchanged(data.snapshot.runsDay.runs, DAY_MARK_MAX) } };
         // Issue #1309: a page that read all the one count stands on hands it on, so every other page's badge says what this list does.
         if (reads.includes("workCards")) deps.fleet.noteNeeds?.(data.snapshot, asOf);
         // Issue #1310: what a review found on the cards that say it found something, a second agent's words: an operator's alone.
