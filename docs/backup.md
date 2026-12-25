@@ -624,6 +624,8 @@ Random-pool runs (#922) add `dispatch:model-selection:v1:*`, within the `dispatc
 
 Which [logins](subscription-auth.md#which-work-uses-which-login) each run was started on is in `dispatch:job-logins:*` (issue #1605), in the same family: 400 days, or 32 after a job that nothing goes on with. Keep it with the queue. A run whose record names a login and whose note is gone is refused as `login-pin-missing`.
 
+What was spent of [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) is in `dispatch:plan-credit:*` (issue #1606), in the same family, and the same count is in `plan-credit/` of the private subscription store. The later of the two counts, so restoring one of them gives nothing back. Restoring both from one backup brings back the count of that day: set it again with `pi-dispatch auth credit-count`, from the provider's own page, before you start the worker.
+
 Random recovery also keeps `cp-N/model-selection.json` with each checkpoint snapshot. Its version-1 annotation binds the exact model and billing identity to the manifest hash. Copy the complete checkpoint directory; its manifest and pointer formats are unchanged.
 
 Session roots, their per-key `forks/` directories, and `.fork-sources` may hold

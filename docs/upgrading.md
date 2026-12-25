@@ -1746,6 +1746,25 @@ Nothing to do. Work that names no login runs on the default, where it did before
 | Run records | `logins` on a run that used one, and the reasons [`login-automation-changed`](reasons.md#login-automation-changed), [`login-project-unknown`](reasons.md#login-project-unknown), [`login-pin-missing`](reasons.md#login-pin-missing) and [`auth-policy-next-terms`](reasons.md#auth-policy-next-terms). Additive, no version. |
 | Rolling back | Take `logins` out of the files and lower their versions first. |
 
+#### The API credit that comes with a plan (#1606)
+
+Nothing to do: it is off until a person sets it up ([subscriptions](subscription-auth.md#the-credit-that-comes-with-a-plan)). Upgrade every
+worker and console before you do.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `auth-connections.json`, a login's `credit` | New. Needs version 2, which an older worker refuses whole, with every subscription on that host. |
+| `.env`, `PI_PLAN_CREDIT_KEY_<NAME>` | New: the key of a login's credit. No job can be given such a variable, by `PI_FORWARD_ENV` or as a secret. |
+| `triggers.json`, `run.planCredit` | New and needs no version. An older worker ignores it, and its jobs wait for the plan as they did. |
+| Valkey `dispatch:plan-credit:<hash>` and `plan-credit/` in the private store | New: what was spent of each credit, twice the same. An older worker reads neither. [Backups](backup.md) hold both. |
+| Valkey `dispatch:job-logins:<hash>`, `payers` | New: which runs were started on the credit. |
+| Valkey `dispatch:model-selection:v1:<hash>`, checkpoints and parked sessions of a random pool | The class of what pays has a new word, `credit`. An older worker does not know it and refuses that run. It never goes on with an API key or the plan instead. |
+| Valkey `dispatch:subscription-status:<host>`, `defer:job:<id>` | New `credit`: how a login's credit stands, and why it did not help a job that waits. An older console shows neither. |
+| Run records | New `planCredit`, a new word `plan-credit` for where the key came from, and the reason [`plan-credit-closed`](reasons.md#plan-credit-closed). Additive, no version. **An older console shows the money of such a run as paid.** |
+| Host requests and audit log | New operations `auth-credit`, `auth-credit-stop` and `auth-credit-count`, in the audit log as `host-auth-credit` and so on. |
+| The job image | Nothing new is asked of it. The image has to hold a dollar limit (`costCap`), as for every job with `run.maxCostUsd`; one that does not is refused before it starts. |
+| Rolling back | Let runs on the credit end first. Run `pi-dispatch auth credit-stop` for each login, and take the keys out of `.env`. A run on the credit that still waits would be started on the plan by an older worker. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |

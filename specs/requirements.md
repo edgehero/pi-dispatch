@@ -6132,6 +6132,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `pageDigest`, `provider`, `login`, empty for no choice), one write of projects.json or triggers.json. The default, a list, a removal
   and a choice are danger confirms and say who pays. The audit has the machine and the login's id, never a name or a plan. They have no
   page yet.
+- **AMENDED 2026-12-25 (#1606): the credit that comes with a plan.** Three more actions of the logins, a person's alone as those are and danger
+  confirms: `host-auth-credit` (`host`, `connection`, `usd`, `renews`, `nextBilling`, `usedBy`, `spent`, `key`, `confirmed`),
+  `host-auth-credit-stop` (`host`, `connection`) and `host-auth-credit-count` (`host`, `connection`, `spent`). The key itself is set as a
+  provider's key is, sealed, and is refused where another variable of that machine holds the same one. The audit has the machine and the
+  login's id. No action sets `run.planCredit` yet, and these have no page yet.
 - **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
   page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
   `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
@@ -7314,7 +7319,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `login-choose`, `host-auth-default`, `host-auth-next`, `host-auth-remove`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `login-choose`, `host-auth-default`, `host-auth-next`, `host-auth-credit`, `host-auth-credit-stop`, `host-auth-credit-count`, `host-auth-remove`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
     `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
@@ -9047,6 +9052,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-COST-ANALYTICS
 
+- **AMENDED 2026-12-25 (#1606)**: one more class, `plan-credit`. A run whose record has `planCredit` was paid for by the credit that comes with
+  its login's plan (`REQ-PLAN-CREDIT`), so its money is an exact $0 billed, no plan's use, and no notional price. It renders as
+  `$X of plan credit`, after a billed figure as `+ $X of plan credit`, and a declared plan that covers the model does not take it.
+
 - **AMENDED 2026-10-29 (#749)**: Spend re-prices each eligible run ledger across flows for 24h or this week and sums those prices; exclusions and pricing caveats are explicit. Breakdown retains the median per-flow profile but multiplies by the selected window’s run count, not the whole scan’s.
 
 - **Measured canaries (#717)**: a capped candidate replay is a new paid run with source lineage, not a counterfactual repricing. Its comparison links `/spend?whatif=<provider>/<model>&flow=<flow>` and distinguishes recorded candidate cost/outcome from estimates and unknown costs. Insights and role maps still change nothing.
@@ -10129,6 +10138,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   file's contents.
 
 ## REQ-MODEL-POLICY
+
+- **The credit that comes with a plan (2026-12-25, #1606)** changes no model: a full plan's job goes on with the same model, on the
+  same login, paid for by that login's credit (`REQ-PLAN-CREDIT`). In a fallback list or a role the same model on the credit goes before the
+  next model on a plan. In a random pool a full plan's model stays in the draw while its credit could pay for the job.
 
 - **Typed overlay entries (2026-12-22, #1563, pi 1.11.0)**: an overlay `models.json` entry is a chat, an image or a
   decision model (`type`, absent for chat). A job's main model is a chat model wherever it is defined, so an image or
@@ -14657,6 +14670,10 @@ instead of drifting.
 
 ## REQ-SUBSCRIPTION-AUTHENTICATION
 
+- **AMENDED 2026-12-25 (#1606), one exception to "never an API key instead"**: a login's own credit, set up by a person with a key of its
+  own, pays for a job when that login's plan is full (`REQ-PLAN-CREDIT`). The machine's ordinary provider key is still never used in a login's
+  place, and such an attempt has no sign-in of the plan.
+
 - **The Google AI Ultra plan (2026-12-10, #1397)**: an operator binds `google-ai-ultra` to a connection that names its
   Google OAuth client (`"pi"`, pi's own, approved by Google for pi alone as pi says, or their own `{ id, secret }`, with
   no default) and accepts Google's Unpaid Services terms in a field of its own; each missing or wrong field is refused
@@ -14972,6 +14989,46 @@ says so in its own words.
   `worker/test/host-logins.test.mjs` (every change of a machine's logins, every refusal, a file that changed under it, the command line),
   `worker/test/login-uses.integration.test.mjs` (a sleeping run over the real stores), `admin/test/wait-words.test.mjs` (signed out),
   `admin/test/console-actions.test.mjs` (the console's side, and an agent refused), `receiver/test/login-routing.test.mjs` (placing), `admin/test/login-choice.test.mjs` (every door but a person's).
+
+## REQ-PLAN-CREDIT
+
+- **Work goes on with the API credit that comes with a plan (2026-12-25, #1606).** A Claude or a ChatGPT plan may bring API credit for each
+  billing cycle, spent with an API key and apart from the plan. A person may write that credit on a login: its amount, how it renews, a
+  billing day, the variable that holds its key, whether it is for marked automations or for every one, and that no paid credit is behind
+  the key. There is no default amount, renewal or day. Without that word the file is refused. Only a person sets any of it, and only a
+  person marks an automation (`run.planCredit`): no tool, chat, agent, starter, import or file of a repository.
+- **Never past its amount.** The provider offers no read of what is left, so pi-dispatch counts. A job's whole dollar limit is set aside
+  before its container and settled once from its verified exit line. What cannot be known counts as spent whole. A lost count is never
+  zero: it closes the credit until a person says what was spent. The credit is never topped up from anything.
+- **When it pays.** Only where the login's plan is at its limit, by a reading that is valid. Not for a login that is signed out, that
+  another machine keeps, that is held back by the quota reserve, whose usage could not be read or that has a retest due, and not for a
+  plan that goes on with its paid extra usage. Then, in this order, the first that fails being the reason the wait names:
+  the job may call no model of another provider (`other-provider`); it is no canary, pool check, resident or chat (`not-for-this-work`); it
+  did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
+  positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
+  known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the
+  provider did not say it is used up (`provider-closed`); something is left (`used-up`); and the job's whole limit fits in it
+  (`too-little-left`). Every one of them waits for the plan and costs nothing.
+- **Asked twice more.** When the limit is set aside, and right before the container: a person who switched it off by then has the job put
+  back at no attempt, and every reserve given back.
+- **A run never changes what pays for it.** What it started on is written down before its first container (`INT-JOB-LOGINS-KEY`,
+  `payers`). A later attempt, a recovery, a run that goes on after an answer or an approval and a job that resumes a conversation stay on
+  it. One held to a credit that only a person can open waits for seven days and ends as `plan-credit-closed`. A run on the credit whose
+  tools ran is not started again after any limit. A container that is proven never to have started leaves the choice open again.
+- **After the next logins.** With a list of next logins every plan with room goes first. Then the credit of the job's own login, then
+  those of the list in its order. The credit is the paying login's.
+- **The key.** It is in the closed `.env` of the login's machine, read when an attempt starts, and is in that one container's environment
+  under its provider's own name, never beside a sign-in. No job can be forwarded it or name it as a secret. The slot's name is an operator's to see;
+  the value is in no page, plan, log, record, status, Valkey key or process list.
+- **What the provider says.** A verified refusal for a used-up balance, quota or billing limit closes the credit until its next cycle, with
+  the count kept beside it. A verified refusal of the key closes it until another key is there. A throttle that passes closes nothing.
+- **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). The job-count
+  windows count such a job as any other.
+- **Acceptance**: `worker/test/plan-credit.test.mjs` (the setting, the cycle, the key, the mark, each reason in its order),
+  `worker/test/plan-credit-counter.integration.test.mjs` (the count on a real Valkey: two processes at the last of it, each copy lost or older, a
+  cycle's edge, another amount), `worker/test/plan-credit-start.integration.test.mjs` (the worker's own processor on it: each reason, a person who changes their mind,
+  a worker that went away, the provider's refusals, the next logins, a pool, and the key searched for in all a run leaves),
+  `admin/test/plan-credit-costs.test.mjs` (a run of each class through every reader of money).
 
 ## REQ-DISPATCHERS
 
@@ -17002,6 +17059,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1614, the other lost answers of the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nine more changes that were sent and not answered say they may or may not have been made, and a test lists every place an action file says that nothing was changed. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
+| 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `REQ-PLAN-CREDIT`**. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY`, `REQ-COST-ANALYTICS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a bullet each. `REQ-WORK-LOGINS` UNCHANGED, checked: which login a job has is decided as before, and the credit is that login's. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
 | 2026-12-25 (#1605, what its second review found) | **`REQ-WORK-LOGINS` AMENDED**: the wait for a sign-in ends after seven days (`login-sign-in-expired`); a job a list moved is decided again at each look until its container; an automation that was edited or deleted leaves its job no other automation's login. |
 | 2026-12-24 (#1605, what its review found) | **`REQ-WORK-LOGINS` AMENDED**: NEW bullet "Signed out is a wait"; a moved row, a chained child and a run that goes on without their note; the next login spends no paid extra usage, is asked again until a container starts and never takes a job that resumes; a run that waits for a person is use; a live machine without the login is not waited for; ten minutes without a machine count looks and not the clock. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED** in the bullet "A job stays on its own login": signed out waits. UNCHANGED, checked: `REQ-RESIDENT-SERVICES`, `REQ-RUN-RECOVERY`. |

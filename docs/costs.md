@@ -597,6 +597,16 @@ leaves the cap ([what the cap counts](#what-the-cap-counts)), and such a call's 
 it as notional with no declaration ([how to read the numbers](#how-to-read-the-numbers)). Declare such a plan only to
 set its price for the plan cards: a declared plan covering it still reads `plan:<id>`.
 
+### The credit that comes with a plan
+
+A run that [the API credit of a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) paid for is on no bill, and it used nothing of the
+plan. So it is counted in no dollar window (day, week, month, project, repository or model), and it reserves nothing there. The slots that
+count jobs do count it. This page shows its money apart: `$1.25 of plan credit`, or `+ $1.25 of plan credit` after a billed amount. The run
+still stops at its own `run.maxCostUsd`.
+
+Its record has `planCredit`: the login, the cycle, what was set aside and what was counted. `basis` is `metered`, `floor` where the cost was
+not known and the whole limit was counted, or `refunded` where no container ran. Its `dollars` is empty.
+
 ### Where to look
 
 - **The panel** (`/dispatch`) shows a DOLLAR WINDOWS section when any window is set: one row per window, the

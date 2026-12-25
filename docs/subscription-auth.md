@@ -171,6 +171,84 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
   is full or signed out by then, the job is put back on its own.
 - The run's record says the login, and that it was the next one.
 
+### The credit that comes with a plan
+
+Some Claude and ChatGPT plans come with API credit for each billing cycle: what it is and which plans have it is on
+[Anthropic's page](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) and
+[OpenAI's page](https://help.openai.com/en/articles/20001626). It is spent with an API key, apart from the plan. You can let work go on
+with it when the plan is full. pi-dispatch spends it up to the amount you write down, and never past that.
+
+> **Have no paid credits behind that key.** The provider spends what you bought as soon as the included credit is gone, and it tells
+> nobody how much is left. Take a key of the organization the credit arrives in, with no bought credits, auto-reload off and nothing else
+> that uses it. `confirmsNoPaidCredits` says that you checked this.
+
+On the machine that keeps the login:
+
+```sh
+pi-dispatch auth credit claude-main --usd <amount> --renews monthly --next-billing <YYYY-MM-DD> --no-paid-credits
+```
+
+This shows what it will write and asks. Then put the key in this machine's `.env`, in the variable the command names
+(`PI_PLAN_CREDIT_KEY_...`), and in no other variable. The setting is `credit` on the login's row of the connections file, and needs
+`"version": 2`:
+
+```json
+"credit": { "usd": 25, "renews": "monthly", "nextBilling": "2027-01-15", "key": "PI_PLAN_CREDIT_KEY_CLAUDE_MAIN", "usedBy": "marked", "confirmsNoPaidCredits": true }
+```
+
+- **`usd`** is what your plan gives for one cycle. There is no default: read it on the provider's page. The amount above is an example.
+- **`renews`** is `monthly` or `yearly`. Anthropic gives a plan that is paid by the year its credit every month: choose `monthly`. OpenAI
+  gives a Business workspace that is billed by the year all of it at once: choose `yearly`.
+- **`nextBilling`** is a billing day. The cycle starts there at 00:00 UTC. The last day of a month stays the last day of every month.
+- **`usedBy`** is `marked` (the default: only automations with `"planCredit": true` in their `run`) or `every`.
+
+**Which jobs.** A job goes on with the credit when all of this is true:
+
+1. Its login's plan is at its limit. A login that is signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be
+   read does not open its credit.
+2. The credit is for it: its automation is marked, or the credit is for `every`.
+3. It has a dollar limit of its own, `run.maxCostUsd`. The machine's `PI_MAX_COST_USD` alone is not enough.
+4. That whole limit still fits in what is left.
+5. Every model it may call is of that one provider, and has a price on this machine.
+
+Otherwise it waits for the plan, as before, and the reason of its wait says which of these failed. Always-on automations, the chat,
+canaries and pool checks never use the credit. A council, an answer draft, a merge review and a grouping use it only under `every`, and
+with a limit of their own.
+
+**What goes first.**
+
+1. The plan.
+2. Paid extra usage, where the login has `extraUsageCreditMicros`. That is money on your bill, spent with the plan's own sign-in. A full
+   plan that may go on that way does so, and does not touch the credit.
+3. [The next login](#going-on-with-the-next-login) that has room in its plan.
+4. The credit: that of the job's own login, then that of the others in the order of the list.
+
+**A run keeps what pays for it.** A run that started on the credit goes on with it alone, also in a later attempt or after an approval, and
+one that started on the plan never moves to the credit. A run that already used its tools when a limit came is not started again.
+
+**How it is counted.** The job's whole limit is set aside before its container starts. After the run, what it did not use comes back. Where
+the cost of a run cannot be read, its whole limit counts as spent, so the count can be too high and is meant to be. The count is kept in
+Valkey and in this machine's private store. If both are lost, the credit is closed until you say what was spent:
+
+```sh
+pi-dispatch auth credit-count claude-main --spent <amount from the provider's page>
+```
+
+Do the same after you used that key for something else, and after you restored a backup of this machine and Valkey together: such a backup
+has the count of the day it was made.
+
+**When it closes by itself.** When the provider says that the credit is used up, sooner than was counted, it stays closed until the next
+cycle. When the provider refuses the key, it stays closed until another key is in the variable. A short throttle closes nothing. Two cases
+need you:
+
+- A provider that refuses for a short time without saying when it opens again reads as "used up". Set the count to open the credit.
+- Anthropic's credit arrives shortly after your payment. A job that starts on the billing day before that is refused, and closes the new
+  cycle. Set the count to open it, or write a `nextBilling` one day later.
+
+**Where you see it.** The run's record says how much of the credit it took. It is in no dollar window, and Spend counts it neither as paid nor
+as a plan's use ([costs](costs.md#the-credit-that-comes-with-a-plan)). `pi-dispatch auth credit-stop claude-main` takes the credit away
+again. Its count stays, so setting it up again in the same cycle gives nothing twice.
+
 A random pool's candidates may hold both classes. Each draw is one attempt in its own candidate's class: a bound
 provider's model, also one whose connection cannot sign in now, is a subscription candidate, and any other model an
 API-key one. The first draw passes over a subscription candidate that cannot take the job now (exhausted, signed

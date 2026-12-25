@@ -8624,6 +8624,13 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `_`, `-`, `.`, a space, a plural, a leading `use`), at any depth, and an edit keeps an entry's existing value. It is
   reviewed trigger content: a person writes it in the file or with the trigger page's person-only form
   (`trigger-run-set`, AMENDED 2026-12-10, #1293 PR 7), whose preview says the endpoints it adds on a line of its own.
+- **`run.planCredit` (every trigger kind but a watch rule, optional boolean, AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`)**: `true` lets this
+  trigger's jobs go on with the credit that comes with their login's plan when the plan is full, where that credit is for marked
+  automations. Strictly boolean, and refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
+  same way. **Read by the worker, never carried**, as `run.quotaReserve` is, from its own triggers file and only when it decides. A forge job's row is
+  the one whose digest it carries (`loginsRow`), never the index alone; every doubt is no. The row's digest leaves the
+  field out, so marking an automation orphans no queued job. **No version**: an older loader drops it, and its job waits for the plan. **Not
+  model-callable**, and no console action writes it yet: a person writes it in the file.
 - **`run.retainSandbox` (a local command trigger only, optional boolean, NEW 2026-11-23, #1023,
   `REQ-RESURRECTABLE-SANDBOX`)**: `false` says this trigger's runs keep no sandbox. The worker then removes a run's job
   directory when the run ends, on every outcome, where it otherwise keeps it for `PI_SANDBOX_RETENTION_HOURS`
@@ -10518,8 +10525,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "costRefusal"?: { "spentMicros": <int>, "inflightMicros": <int>,                   // issue #985: CONDITIONAL, beside a cost-cap `why`,
                       "externalMicros": <int>, "boundMicros": <int> },                  // the first refusal's numbers; below
     "notionalProviders"?: ["anthropic" | "google-ai-ultra" | "openai", ...],          // issue #1008: CONDITIONAL, providers whose calls were notional; below
-    "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless",
+    "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless" | "plan-credit",
                          "variable"?: "<a provider key variable's name>" },             // issue #998: CONDITIONAL, where the main credential came from; below
+    "planCredit"?: { "login": "<id>", "start": <ms>, "end": <ms>, "reservedMicros": <int>,
+                     "settledMicros": <int>, "basis": "metered" | "floor" | "refunded" }, // issue #1606: CONDITIONAL, what the credit of a plan paid; below
     "providerMessage"?: "<the provider's own message, redacted, at most 500 characters>", // issue #1106: CONDITIONAL, beside a provider error; below
     "skillSteps"?: { "skill": "<flow>", "source": "repository" | "trigger" | "overlay" | "package",   // issue #1355: CONDITIONAL, only
                      "commit"?: "<hex>", "package"?: "<npm name>", "file"?: "<path>" | "?",         // when the run's skill declares steps;
@@ -11399,12 +11408,17 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   carry it too: that image counted those calls against the cap, and its exit line has no `tokens.costNotional`, so
   the settlement charged them. Adding it leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it. The shared cases'
   `next.maximal` carries it. It was the last key before `v` until `mainCredential` (issue #998).
+  **`planCredit` (issue #1606, AMENDED 2026-12-25) says what the run took of the credit that comes with its login's plan**
+  (`REQ-PLAN-CREDIT`): the login's id, the first and the last instant of the credit's cycle, what was set aside and what it was settled at in
+  micro-dollars, and how: `metered`, `floor` (the cost was not known, so the whole limit) or `refunded` (no container ran). Beside it `dollars` is empty,
+  since that money is in no window, `mainCredential.source` is `plan-credit` and `notionalProviders` is absent. Rebuilt by `recordedPlanCredit`; anything else drops the key. A CONDITIONAL
+  key, the last before `v`. A reader from before it counts the run's cost as paid.
   **`mainCredential` (issue #998, AMENDED 2026-11-25) says where the run's main model got its credential**:
   `{ source, variable? }`, `source` one word of the closed list `MAIN_CREDENTIAL_SOURCES`, in that order: `host-env` (a
   key in the worker's environment, a host-authenticated provider's variables included), `pi-login` (the host's pi
   `auth.json`), `subscription` (a subscription connection's access snapshot), `run-secret` (a key declared in the
   trigger's `run.secrets`, or since issue #1013 an answer rule's or the zeroTouch block's `secrets`) or `keyless` (a
-  declared keyless endpoint, `PI_DISPATCH_KEYLESS`). `variable`, only beside `run-secret`, is the declared variable's
+  declared keyless endpoint, `PI_DISPATCH_KEYLESS`), and since issue #1606 `plan-credit` (the key of a plan's credit). `variable`, only beside `run-secret`, is the declared variable's
   NAME, and only a name pi reads for some provider (the generated key table); never a value or a reference. The container
   builder decides it as it writes the credential (`buildContainerEnvAndSource`, with the resolver's branch from
   `resolveProviderCredentialAndSource`), runContainer hands it back on every answer of a container that was spawned and
@@ -19117,6 +19131,15 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `login-use-unread`, `login-signed-in`, and `auth-unconfigured`, `auth-connection-unknown`, `auth-other-host`, `invalid-value`,
     `setup-busy` and `plan-stale` as they are. The one effect is `write-logins`. A worker from before them answers `unsupported`.
   - **What a person typed** (`name`, `plan`) is in the request, its answer and the file, for operators; in no log line and no audit row.
+- **AMENDED 2026-12-25 (#1606), the credit of a login**, three more of the same operations, by the same plan, lock and write:
+  - **The inputs**: `auth-credit` `{ connection, usd, renews, nextBilling, confirmed, usedBy?, spent?, key? }`, `confirmed` exactly `true`: that no
+    paid credit is behind the key. `auth-credit-stop` `{ connection }`, `auth-credit-count` `{ connection, spent }`. Never the key's value.
+  - **The plans**: `{ connection, provider, before, after, counted, spent, keyState }`, `before` and `after` the setting with its variable's name,
+    `counted` whether this host has a count of it already, which then stays; `{ connection, provider, before }`; and
+    `{ connection, provider, usd, before, after, end }`, amounts in micro-dollars.
+  - **The order**: the count is written before the file, so no credit is in a file with no count beside it. A stopped credit's count stays.
+  - **Refused**: `credit-provider`, `credit-unconfirmed`, `credit-key-taken`, `credit-missing` and `credit-count-unwritten`. The operation that writes a
+    secret of the `.env` refuses a key that another variable there has as `key-shared`.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -19510,6 +19533,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
   canonical variable from the generated table, never an OAuth or bearer slot, never a provider that signs in on its host)
   as a `remote` worker secret, for a sealed value alone; `envKeyOrSlotOf` is the registry's entry, else that slot.
+- **AMENDED 2026-12-25 (#1606)**: `creditSlotOf` adds the slots `PI_PLAN_CREDIT_KEY_<NAME>`, the keys of the credits that come with plans, as a
+  `remote` worker secret for a sealed value alone, read `live`. Such a name is refused in `PI_FORWARD_ENV` and as a run secret, so no job has it.
 - **AMENDED 2026-12-15 (#1456)**: `PI_MAX_TURNS` takes a whole number of 1 or more or the word `none` (`maxTurnsFrom`, the worker's
   own parse), so its `input` is `text`. `none` is above every number for the widening rule: setting it is always said as one, and
   going from it to a number never is.
@@ -21482,7 +21507,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `model-selection` | check | another pickup is committing this run's model choice; asks again at `until` |
   | `model-window` | check | no candidate is available and the first transient blocker is a full model window; asks again at `until` |
   | `local-event-debounce` | check | a local event generation is collecting matching events until its current due instant |
-  | `subscription-quota` | check | a connection/application bucket is exhausted; waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
+  | `subscription-quota` | check | a connection/application bucket is exhausted, and the credit that comes with the plan does not pay for the job (`credit` says why, #1606); waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
   | `subscription-owner` | ready | this host does not own the selected connection; waits for its owning host |
   | `login-signed-out` | check | the login the job runs on, a chosen one or its host's default, is signed out or its renewal is uncertain (issue #1605), before the job's container; `connection` names it. No attempt; asks again every minute and goes on after a person's sign-in; after seven days of it the job ends (`login-sign-in-expired`) |
   | `login-choice` | check | which login the job runs on cannot be read here yet, or was just written down for a run that resumes a conversation (`INT-JOB-LOGINS-KEY`, issue #1605); never the default meanwhile; asks again at `until` |
@@ -22424,6 +22449,37 @@ project's council was asked about.
   adds at most two minutes (`LOGIN_MISSING_STEP_MS`), so the time a whole fleet was off does not count. The worker's own, cleared once
   a machine does, and never copied into a recovery.
 
+- **`payers`** (AMENDED 2026-12-25, #1606, unreleased): `{ "openai": "credit" }`, the providers whose login was paid for by the credit that comes
+  with its plan (`REQ-PLAN-CREDIT`), the one value there is. A provider without it is on its plan. Written with the logins before the
+  container, taken out again where that container is proven never to have started, and copied by a run that goes on with this one.
+
+## INT-PLAN-CREDIT-COUNTER
+
+**worker → the same worker (and the person who sets it, through that worker).** What was spent of a login's credit (issue #1606,
+`REQ-PLAN-CREDIT`, `worker/src/plan-credit-counter.mjs`), one JSON document in two places: Valkey `dispatch:plan-credit:<sha256(login id)>`,
+for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in the private store of the login's host, the journal, which has no end.
+
+```json
+{ "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1, "seq": 14, "at": 1800000000000,
+  "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "holds": { "<attempt>": 3000000 } }],
+  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null } }
+```
+
+- Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
+  its settlement. `closed` is null, `provider-closed` until `end`, or `key-refused` with `mark`, 16 hex of a hash of the login and
+  the key, which tells another key from the one that was refused. No name, plan, account or key.
+- **A change**: the journal's lock, both copies read, the later taken (`epoch`, which a person's count raises, then `seq`; of the same step the
+  higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
+  that could not be written down in both is taken back and starts nothing.
+- **Never less by itself.** One copy lost or restored older: the other counts and is written back. Both gone, a document of a newer
+  release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
+  operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change.
+  Residual: both copies restored from one backup are the count of that day.
+- **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing. A worker's first reserve of a login
+  counts every hold it finds there as spent, whole, since the process that made them is gone.
+- A cycle that ends keeps its open holds, which settle in it. Another amount changes no count; another day or renewal moves the current count and
+  its holds into the cycle that is current by the new setting.
+
 ## INT-MODEL-COOLDOWN-KEY
 
 **Random pools (#922).** Configured random candidates also participate in bounded cooldown observations. Physical cooldowns retain their existing format; subscription allowance remains scoped to the bound account/application. Random selection stores no state in legacy `dispatch:model-attempt:*`.
@@ -22444,7 +22500,7 @@ project's council was asked about.
   and the Models page scan nothing. `LOGIN_COOLDOWN_LUA` keeps a field's later end as the key's script does, takes out the
   fields that have ended, and gives the hash the life of its last field, never past the six hours. A pickup reads the
   field of the job's own login (`HGET`), or the plain key where no login is held; never another payer's. A field name with
-  a colon is no login's id and is left for a payer added later; a reader that does not know one skips it. An earlier
+  a colon is no login's id: `credit:<id>` is the credit that comes with that login's plan (AMENDED 2026-12-25, #1606); a reader that does not know one skips it. An earlier
   release reads and writes the plain key alone, so beside it each release passes over what its own workers saw refused:
   at worst one more refused call for each model and login, and a cooldown an earlier release wrote for a login reads here
   as an API key's until it ends.
@@ -22458,7 +22514,7 @@ project's council was asked about.
 
 **Recovery annotation.** A random checkpoint writes `cp-N/model-selection.json` under its existing snapshot lock, after the unchanged version-1 manifest and before publishing `CURRENT`. This separate version-1 annotation holds `manifestSha256`, exact `ref`, billing class and binding digest. A bounded regular-file read with no symlink following couples it to the exact manifest bytes; it never changes manifest versions or pointer formats. `readManifest` returns its validation separately. Random recovery requires this evidence before selection and checks it again before spend; missing/invalid annotation refuses, future version holds, and transient reads retry. Fixed checkpoints/readers are unaffected.
 
-`dispatch:model-selection:v1:<sha256(identity)>` holds worker-owned version-1 JSON. Identity is the JSON tuple `[queueName, jobId, modelSelectionGeneration, timestamp]`. Fields are `version`, `identityDigest`, `policyDigest` (order-independent candidate digest), `candidates`, `ref`, `modelWhy`, optional `previous`, positive `revision` and `attempt`, `phase`, `selectedAt`, `billing` (subscription, API or an unwired test seam: the drawn candidate's own class, since a pool may hold both, #968), `binding` (a subscription identity/policy digest, otherwise null), and `phaseBeforeFinish` only when finished. Shape and exact identifiers are checked on every read. Newer versions hold; corrupt state refuses, and missing retry state never authorizes an initial draw unless trusted host evidence proves no execution.
+`dispatch:model-selection:v1:<sha256(identity)>` holds worker-owned version-1 JSON. Identity is the JSON tuple `[queueName, jobId, modelSelectionGeneration, timestamp]`. Fields are `version`, `identityDigest`, `policyDigest` (order-independent candidate digest), `candidates`, `ref`, `modelWhy`, optional `previous`, positive `revision` and `attempt`, `phase`, `selectedAt`, `billing` (subscription, API or an unwired test seam: the drawn candidate's own class, since a pool may hold both, #968; AMENDED 2026-12-25, #1606: `credit` from the moment a container may have started on the credit that comes with the plan, `worker/src/billing-class.mjs`, here, in a checkpoint's annotation and in a parked session's; such a run has a login's `binding`; a release before it finds a class it does not know and refuses, never reading `api` or `subscription`), `binding` (a subscription identity/policy digest, otherwise null), and `phaseBeforeFinish` only when finished. Shape and exact identifiers are checked on every read. Newer versions hold; corrupt state refuses, and missing retry state never authorizes an initial draw unless trusted host evidence proves no execution.
 
 Phases are `selected`, `execution-possible`, `quota-reselectable`, and `finished`. Every transition compares the exact prior stored bytes atomically. AMENDED 2026-12-08 (#1298): a `selected` choice may move to another candidate of the same billing class (`redrawModelSelection`: `ref` the new candidate, `previous` the drawn one, `modelWhy` "random", `revision` plus one, `selectedAt` now, `billing` unchanged, `binding` the new candidate's), only from the exact `selected` state, never after `execution-possible`; the shape is unchanged, so every build reads it. A committed choice precedes spawn; arming immediately before the runtime makes a crash conservative. Reselection requires the bounded quota proof in `DES-MODEL-FAILOVER`; the saved selected model must still be authorized. A choice whose `billing` is `api` is never made `quota-reselectable`, and a reselection commits only a candidate of the stored class (#968). Reordering the pool does not change the choice; adding or removing any candidate changes its canonical policy digest and refuses this logical run. A pool's `weights` (AMENDED 2026-11-25, #996) are no part of the digest, of `candidates` here or of any other field: a weight-only edit changes neither, so it refuses no queued run, and a queued job draws with the weights it carried at enqueue (`INT-TRIGGERS-FILE-CONTRACT`). `MODEL_SELECTION_STATE_VERSION` stays 1, and the run record's pool (`recordedModelSelection`) carries no weights. A losing admission releases endpoint holds and retries bounded CAS passes, then defers `model-selection`.
 
@@ -23251,6 +23307,16 @@ exactly `true` refuses the file as `auth-policy-next-terms`; any other fault in 
 1. Absent, nothing ever goes on with another login. It signs nothing: no binding signature holds it. What it does is
 `REQ-WORK-LOGINS`. The published status says `next`, the ids alone, on a host that has one, for the machines that may ask
 (`readSubscriptionStatus` `hosts[host].next`); a reader from before it passes over it.
+
+**AMENDED 2026-12-25 (#1606), the credit that comes with a plan.** A Claude or a ChatGPT row of version 2 may hold `credit`,
+`{ "usd", "renews": "monthly" | "yearly", "nextBilling": "YYYY-MM-DD", "key": "PI_PLAN_CREDIT_KEY_<NAME>", "usedBy"?: "marked" | "every",
+"confirmsNoPaidCredits": true }` (`plan-credit.mjs` `creditOf`): the amount of one cycle, above 0 with at most six decimals; a billing day; the
+variable of the host's `.env` that holds its key, which no other row names; whose jobs may use it, absent `marked`; and the field in which a person says
+that no paid credit is behind that key. No other field, and no default for the amount, the renewal or the day. Any fault, and a `credit` on
+another provider's row, refuses the file as `auth-policy-credit`; in version 1 it is `auth-policy-invalid`. No binding signature holds it. What
+it does is `REQ-PLAN-CREDIT`. The published status of the login's own host says `credit` on its row: `usedBy`, `renews`, `amount`, `key` as
+`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed` and `counted`, the amounts in micro-dollars
+and null where the count is not known. Never the variable's name. A reader from before it passes over it.
 
 Competing reviewed Claude adapter packages visible in the staged manifest refuse as `auth-adapter-conflicting`
 before quota claims, renewal or token mint. Arbitrary trusted factory registration conflicts are checked inside
@@ -24764,6 +24830,7 @@ is said before a run draws it.
 | 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
+| 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `INT-PLAN-CREDIT-COUNTER`**. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `credit`, unreleased, its refusal `auth-policy-credit` and the published row's `credit`. **`INT-JOB-LOGINS-KEY` AMENDED**: `payers`, unreleased. **`INT-MODEL-SELECTION-STATE` AMENDED**: the class `credit`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit`, no version. **`INT-HOST-REQUESTS` AMENDED**: `auth-credit`, `auth-credit-stop`, `auth-credit-count` and the refusal `key-shared`. **`INT-ENV-REGISTRY` AMENDED**: the slots of the credits' keys. **`INT-DEFER-REASON-KEY` AMENDED**: `credit`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `planCredit`, the source `plan-credit` and the reason `plan-credit-closed`; additive, `v` stays. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**, NEW paragraph "several logins of a provider": version 2 with a login's optional `name` and `plan`, both outside its signature, a named login judged for itself, one login a provider for a whole attempt, and on the status key `logins` a host, `sameAccount` and who reads the two texts. A file without the new fields stays version 1, with the same signature and status. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: a snapshot is rechecked by its login's row and no longer by the default. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `auth-connection-missing`, additive, no version moves. **`INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked**: its record was one a connection already. Job data UNCHANGED, checked: no login is in it, and one that is there is not read. |
 | 2026-12-25 (#1605, what its second review found) | **`INT-JOB-LOGINS-KEY` AMENDED**: `loginsRow`, `loginSignInHeldMs`, `loginSignInLastMs`; what `moved` says of a job that was put back. **`INT-DEFER-REASON-KEY` AMENDED**: `connection` on `size-never-fits`; additive, an older console says what it did. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `login-sign-in-expired`. |
 | 2026-12-24 (#1605, what its review found) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `login-signed-out`, with `connection`; additive, an older console shows its general words. **`INT-JOB-LOGINS-KEY` AMENDED**: `moved`, unreleased; a child's `loginsAsked`; `loginMissingLastMs`. **`INT-HOST-REQUESTS` AMENDED**: the use `run`, the unread word `runs`, `only`, and the lock of the file's own folder. |

@@ -1943,6 +1943,23 @@ dollar limit at all: only the account's quota and the job's turn and time limits
 The allowance is not a quota share: the account's five-hour and seven-day windows are shared by every job on it and read
 only when a job starts, so no per-job share of them can be measured. See [subscription authentication](subscription-auth.md).
 
+## Letting an automation use its plan's credit
+
+Some plans come with API credit for each cycle. A person can let work go on with it when the plan is full
+([the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan)). A credit that is set to `marked` is only
+for automations that say so, with a dollar limit of their own:
+
+```json
+{ "on": { "type": "label", "any": ["pi:deploy"] },
+  "run": { "kind": "github", "flow": "deploy", "planCredit": true, "maxCostUsd": 3 } }
+```
+
+- It is `true` or `false`. Without `maxCostUsd` in the same `run` the file is refused.
+- Every trigger type takes it but a watch rule.
+- The worker reads it when the job starts, from its own triggers file, as it reads `quotaReserve`. Where the automation changed or is gone,
+  the job waits for the plan.
+- No tool, chat or agent can set it.
+
 ## Using the subscription quota reserve
 
 A deployment can hold back the top of a Claude subscription window with `PI_QUOTA_RESERVE_PERCENT` on the host that
