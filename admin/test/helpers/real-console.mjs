@@ -14,7 +14,7 @@ import { readProjectView } from "../../src/project-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
 import { readModelsView } from "../../src/models-view.mjs";
 import { planTriggerFire } from "../../src/trigger-fire.mjs";
-import { configLocationsOf, createFleetReader, readCapacity, readDelivered, readModelDelivery, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
+import { configLocationsOf, createFleetReader, readCapacity, readDeliveredByName, readModelDelivery, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
 import { makeSandboxService } from "../../src/sandbox-data.mjs";
 import { triggerListOf } from "../../src/trigger-list.mjs";
 import { answeredWith, downQueue, downRedis, keyedRedis, quietQueue, registryKeys } from "./fleet-reader-fakes.mjs";
@@ -76,7 +76,7 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     // Issue #1360: Zero touch's groups beside the runs, as `cli.mjs` wires the service.
     zeroTouch: (query) => makeZeroTouchService({ ...services, queueFn: queue, parseConnectionFn: () => ({}) }).read(query),
     // Issue #1308: what the runs delivered beside them, by the console's own reader (its URL is parsed and never dialled).
-    outcomes: async ({ days, filters = {}, within } = {}) => ({ report: await readDelivered({ url: "redis://127.0.0.1:1", env, now, redisFn: () => redis, windowDays: days, filters, triggersPath: paths.triggersPath, ...(within ? { timeoutMs: within(2_500) } : {}) }), names: [] }),
+    outcomes: async ({ days, filters = {}, within } = {}) => readDeliveredByName({ url: "redis://127.0.0.1:1", env, now, redisFn: () => redis, windowDays: days, filters, triggersPath: paths.triggersPath, ...(within ? { timeoutMs: within(2_500) } : {}) }),
     hostLoads: () => readHostLoadsView(redis, { now }),
     // Issue #1358: New task's places, from this folder's projects and triggers files.
     newTask: async (query) => taskPlaces({ projects: projectsRead(readProjects({ projectsPath: paths.projectsFile })), triggers: readTaskTriggers({ path: paths.triggersPath, fs: { readFileSync } }), query }),

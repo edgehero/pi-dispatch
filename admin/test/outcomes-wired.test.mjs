@@ -2,11 +2,11 @@
 // draw, on every page the same, and the page after a change of what this machine follows shows it, though the read is kept a while.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { makeOutcomeStore } from "@edgehero/pi-dispatch/outcome-store";
+import { OUTCOME_PREFIX, makeOutcomeStore } from "@edgehero/pi-dispatch/outcome-store";
 import { makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
 import { makeRunMirror } from "@edgehero/pi-dispatch/run-mirror";
 import { runCli } from "../src/console/cli.mjs";
@@ -61,8 +61,9 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
     { name: "Fix frontend issues", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "frontend-fix" } },
     { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } },
   ] }));
+  let clock = NOW;
   const env = { PATH: process.env.PATH, HOME: dir, VALKEY_URL: databaseUrl(), PI_LOGS_DIR: join(dir, "logs"), PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_CONSOLE_LISTEN: "127.0.0.1:0", PI_WORKER_NAME: "build1", PI_LOG_RETENTION_DAYS: "90", PI_DISPATCH_DEPLOYMENT_FILE: join(dir, "pointer.json") };
-  const err = [], printed = [], io = { env, now: () => NOW, uid: process.geteuid?.(), err: (line) => err.push(line) };
+  const err = [], printed = [], io = { env, now: () => clock, uid: process.geteuid?.(), err: (line) => err.push(line) };
   for (const [name, role] of [["ops", "operator"], ["helper", "agent"]]) assert.equal(await runCli(["token", "add", "--name", name, "--role", role, "--deployment", dir], { ...io, out: (line) => printed.push(line) }), 0, err.join("\n"));
   const [token, agent] = printed.join("\n").match(/pdc_[A-Za-z0-9_-]+/g);
   const until = new Promise((resolve) => (stop = resolve));
@@ -111,9 +112,52 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   const on = await setting("PI_OUTCOMES=1");
   assert.doesNotMatch(on, /own machine does not follow its runs/);
 
+  // A name changed on the page is on the next one, though the read is kept; and a row deleted takes its runs' name with it, never the
+  // next row's: the names are of the same reading of the file as the numbers they stand beside.
+  const byTrigger = async () => text(await page("/runs/outcomes?days=90&by=trigger"), "p-wo-by");
+  const confirm = async (action, fields) => {
+    const pageDigest = /name="pageDigest"[^>]*value="([^"]*)"/.exec(await page("/automation/triggers/1"))[1];
+    const asked = await call(`/api/act/${action}/preview`, { cookie, body: { ...fields, pageDigest } });
+    assert.equal(asked.status, 200, asked.text);
+    const done = await call(`/api/act/${action}/confirm`, { cookie, body: { ticket: JSON.parse(asked.text).ticket } });
+    assert.equal(done.status, 200, done.text);
+  };
+  const countOf = (words, name) => new RegExp(`${name}\\s+(\\d+)`).exec(words)?.[1];
+  const named = await byTrigger();
+  await confirm("trigger-name", { index: 0, name: "Fix the pages" });
+  const renamed = await byTrigger();
+  assert.doesNotMatch(renamed, /Fix frontend issues/);
+  assert.equal(countOf(renamed, "Fix the pages"), countOf(named, "Fix frontend issues"));
+  // The file changed by hand, which no Confirm tells of: the kept read's own names, until it is over, and never new names on old rows.
+  const file = join(dir, "triggers.json"), held = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...held, triggers: [{ ...held.triggers[1], name: "By hand" }] }));
+  assert.equal(await byTrigger(), renamed);
+  clock += 30_001;
+  const moved = await byTrigger();
+  assert.doesNotMatch(moved, /Fix the pages/);
+  // The first row is another automation now, so no run of the one that stood there is given its name, and row 2 is gone.
+  assert.deepEqual([countOf(moved, "By hand"), countOf(moved, "no automation on record")], [undefined, String(Number(countOf(renamed, "fix \\(Trigger 2\\)")) + Number(countOf(renamed, "Fix the pages")))]);
+  writeFileSync(file, JSON.stringify(held));
+  clock += 30_001;
+  assert.equal(await byTrigger(), renamed);
+
+  // A read that failed is kept for a short while, not as long as an answer: Valkey is asked again after it.
+  const index = `${OUTCOME_PREFIX}:index`, aside = `${index}:aside`;
+  await direct.rename(index, aside);
+  await direct.set(index, "not an index");
+  clock += 30_001;
+  const unread = async () => /could not be read now/.test(text(await page("/runs/outcomes?days=30"), "p-wo-numbers"));
+  assert.equal(await unread(), true);
+  await direct.del(index);
+  await direct.rename(aside, index);
+  assert.equal(await unread(), true, "one look, not one a load");
+  clock += 5_001;
+  assert.equal(await unread(), false);
+
   // A run nobody followed, seen once the kept read is over: every count is at least what it says.
   const missed = missedRun(1, { target: "acme/web#990" }, NOW);
   await mirror.mirror(missed, missed.jobId);
+  clock += 30_001;
   const short = await page("/runs/outcomes?days=90");
   assert.match(text(short, "p-wo-states"), /1 run was not followed/);
   assert.match(text(short, "p-wo-numbers"), /Merged\s+≥\d+/);

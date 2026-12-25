@@ -1057,11 +1057,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // bound is no failure, and is kept), and the hosts' doctor runs not read.
     const failedMs = m.readModel.FAILED_READ_KEEP_MS;
     // Issue #1308: the one report by its days, what it is narrowed to and whether this machine follows its runs, so the page after a
-    // Confirm of that setting reads again. One that could not be read is kept the floor.
+    // Confirm of that setting reads again. The automations' names are of the same read, and every Confirm drops it (`forgetInsights`).
+    // One that could not be read is kept the floor.
     const outcomesOf = cachedPerWindow((asked, { env, within }) => {
       const [windowDays, filters] = JSON.parse(asked);
-      return m.readModel.readDelivered({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
-    }, { now, failed: (got) => got === null || got.state === "unavailable", failedMs });
+      return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
+    }, { now, failed: ({ report }) => report === null || report.state === "unavailable", failedMs });
     const triggerHistory = cachedFor(() => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !Array.isArray(got), failedMs });
     // The fleet's records and not this host's: a canary runs on whichever host took the job, and Adopt's gate reads its record.
     const updatesHistory = cachedFor(() => m.readModel.scanFleetRunRecords({ redis, logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unread === true, failedMs });
@@ -1262,10 +1263,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       folderTasks: fleet.folderTasks,
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
-      // Issue #1308: what the runs of some days delivered, and what the triggers file calls each automation now.
+      // Issue #1308: what the runs of some days delivered, and what the triggers file called each automation at that read.
       outcomes: async ({ days, filters = {}, within } = {}) => {
         const env = outcomesEnv();
-        return { report: await outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null]), { env, within }), names: m.readModel.automationNamesOf({ triggersPath: side.paths.triggersPath, fs }) };
+        return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null]), { env, within });
       },
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
@@ -1342,8 +1343,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // kept on disk beside the tokens file so a restart forgets none (`seal-pins.mjs`, `INT-HOST-SEAL-KEY`).
     const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
     actionDeps = {
-      // Issue #1361: what the Spend pages, the split and the capacity read said before a change made here (`appliedBy`).
-      forgetInsights: () => pageDeps.insights.clear(),
+      // Issue #1361: what the Spend pages, the split and the capacity read said before a change made here (`appliedBy`), and what
+      // Outcomes, Runs and an automation's page did: a row of the triggers file may be another automation's now, or have a new name.
+      forgetInsights: () => { pageDeps.insights.clear(); outcomesOf.clear(); },
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that
       // read as "nothing was changed". `readDesired` is the confirm's own look, one command under one bound: the whole read

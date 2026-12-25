@@ -127,7 +127,7 @@ import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown,
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
-import { outcomeTriggerOf, readOutcomes } from "@edgehero/pi-dispatch/outcomes";
+import { readOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { readCapacityRecords, recordsWholeFrom } from "@edgehero/pi-dispatch/capacity-records";
 import { capacityText, deploymentFacts, onlyHost } from "@edgehero/pi-dispatch/capacity-cli";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
@@ -2467,10 +2467,10 @@ export async function readFleetRecords({ url, env = process.env, sinceMs, now = 
 
 /**
  * What the fleet's runs delivered (`readOutcomes`): in 90 days, for a page's own windows inside them, or over `windowDays`, narrowed
- * by `filters`. With `triggersPath` a run's trigger is the row the triggers file has now, by the one rule every page joins them with
- * (`attributeRunsToTriggers`), and none where its number is another entry's by now. Null where it could not be read.
+ * by `filters`. With `triggers`, the triggers file's rows as they stand, a run's trigger is the row it has now, by the one rule every
+ * page joins them with (`attributeRunsToTriggers`), and none where its number is another entry's by now. Null where it could not be read.
  */
-export async function readDelivered({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, windowDays = 90, filters = {}, triggersPath = null, fs }) {
+export async function readDelivered({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, windowDays = 90, filters = {}, triggers = null, fs }) {
   const facts = await deploymentFacts(env);
   if (facts.problem) return null;
   let enabled = true;
@@ -2480,7 +2480,7 @@ export async function readDelivered({ url, env = process.env, now = () => Date.n
     parseConnection(url, { failFast: true });
     redis = redisFn(url);
     redis.on?.("error", () => {});
-    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays, filters, ...(triggersPath === null ? {} : { triggerOf: triggerOfNow({ triggersPath, fs }) }), timeoutMs, enabled, ...(fs ? { fs } : {}) });
+    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays, filters, ...(triggers === null ? {} : { triggerOf: triggerOfNow(triggers) }), timeoutMs, enabled, ...(fs ? { fs } : {}) });
   } catch {
     return null;
   } finally {
@@ -2492,22 +2492,28 @@ export async function readDelivered({ url, env = process.env, now = () => Date.n
   }
 }
 
-/** What the triggers file calls each automation now, `[{ key, label, index }]` by the report's trigger key; none where it does not read. */
-export function automationNamesOf({ triggersPath, fs }) {
+/**
+ * `readDelivered` with what the triggers file calls each automation, `{ report, names }`, both from one reading of that file: a name read
+ * later would stand beside the numbers of another row. `names` is `[{ key, label, index }]` by the report's trigger key, none where the
+ * file does not read; a run's trigger is then told by its own record alone.
+ */
+export async function readDeliveredByName({ triggersPath, fs, ...io }) {
   const view = readTriggers({ triggersPath, ...(fs ? { fs } : {}) });
-  if (view.unreadable || view.invalid || !Array.isArray(view.triggers)) return [];
-  return view.triggers.map((t) => ({ key: t.type === "cron" ? `cron:${t.id}` : `rule:${t.index}`, label: automationName(t, t.index), index: t.index }));
+  const triggers = view.unreadable || view.invalid || !Array.isArray(view.triggers) ? null : view.triggers;
+  return { report: await readDelivered({ ...io, fs, triggers }), names: triggers === null ? [] : automationNamesOf(triggers) };
 }
 
-/** The trigger a run came from as the triggers file stands now: `rule:<row>`, `cron:<id>`, or null; by the record alone where the file does not read. */
-function triggerOfNow({ triggersPath, fs }) {
-  const view = readTriggers({ triggersPath, ...(fs ? { fs } : {}) });
-  if (view.unreadable || view.invalid || !Array.isArray(view.triggers)) return outcomeTriggerOf;
+function automationNamesOf(triggers) {
+  return triggers.map((t) => ({ key: t.type === "cron" ? `cron:${t.id}` : `rule:${t.index}`, label: automationName(t, t.index), index: t.index }));
+}
+
+/** The trigger a run came from as the triggers file's rows stand now: `rule:<row>`, `cron:<id>`, or null. */
+function triggerOfNow(triggers) {
   return (record) => {
     // A recovery's run is the one it continues, as the reader's own rule has it.
     const jobId = typeof record.recoveryOf === "string" && record.recoveryOf !== "" ? record.recoveryOf : record.jobId;
-    const hit = attributeRunsToTriggers({ records: [{ ...record, jobId }], triggers: view.triggers }).byJobId[jobId];
-    return hit === undefined || hit.index === null ? null : hit.type === "cron" ? `cron:${view.triggers.find((t) => t.index === hit.index).id}` : `rule:${hit.index}`;
+    const hit = attributeRunsToTriggers({ records: [{ ...record, jobId }], triggers }).byJobId[jobId];
+    return hit === undefined || hit.index === null ? null : hit.type === "cron" ? `cron:${triggers.find((t) => t.index === hit.index).id}` : `rule:${hit.index}`;
   };
 }
 
