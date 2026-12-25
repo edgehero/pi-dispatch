@@ -9,7 +9,9 @@ Several logins of one subscription provider: which work uses which one, and what
 - **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.
 - **When a login is full**, its jobs wait and name it. Jobs on the other login go on.
 - **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it.
-- **Add a login** says when it is the account of another login, since the two then share one limit.
+- **Add a login** takes a name and, if you like, a plan: a person's own word for it, which chooses nothing. It says when it is the account of another login, since the two then share one limit.
+- **No use to show**: ChatGPT and Google AI Ultra report none, so their logins have no meter. A limit shows when it is met.
+- **Signed out**: its jobs wait at most 7 days for the sign-in. Then they end and say so.
 - **Every state**: one login, signed out, its machine is away, remove one that is used, every login is full, the reserve, an older machine, from the Assistant, a read-only console.
 
 **Panels.** `p-wlg-logins`, `p-wlg-who`, `p-wlg-pool`, `p-wlg-set`, `p-wlg-wait`, `p-wlg-add`, `p-wlg-next`, `p-wlg-shows`, `p-wlg-states`.
