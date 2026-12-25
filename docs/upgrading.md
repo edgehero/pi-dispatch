@@ -1755,7 +1755,7 @@ worker and console before you do.
 |---|---|
 | `auth-connections.json`, a login's `credit` | New. Needs version 2, which an older worker refuses whole, with every subscription on that host. |
 | `.env`, `PI_PLAN_CREDIT_KEY_<NAME>` | New: the key of a login's credit. No job can be given such a variable, by `PI_FORWARD_ENV` or as a secret. |
-| `triggers.json`, `run.planCredit` | New and needs no version. An older worker ignores it, and its jobs wait for the plan as they did. |
+| `triggers.json`, `run.planCredit` | New and needs no version. An older worker ignores it, and its jobs wait for the plan as they did. A job that an older receiver queued does not say which automation it is of, so a mark does not count for it: update the receiver too. |
 | Valkey `dispatch:plan-credit:<hash>` and `plan-credit/` in the private store | New: what was spent of each credit, twice the same. An older worker reads neither. [Backups](backup.md) hold both. |
 | Valkey `dispatch:job-logins:<hash>`, `payers` | New: which runs were started on the credit. |
 | Valkey `dispatch:model-selection:v1:<hash>`, checkpoints and parked sessions of a random pool | The class of what pays has a new word, `credit`. An older worker does not know it and refuses that run. It never goes on with an API key or the plan instead. |

@@ -122,6 +122,7 @@ test("the mark is the live file's, on the job's own row, and every doubt is no",
 	const on = flow({ maxCostUsd: 2, planCredit: true });
 	put(on);
 	assert.equal(marked(job), true);
+	assert.equal(marked({ ...job, loginsRow: undefined }), false, "an older receiver wrote no digest: its row may be gone, and this one a neighbour");
 	for (const field of ["purpose", "council", "taskDraft", "answerDraft", "mergeReview", "questionGrouping", "fork", "parentJobId", "chainDepth"]) assert.equal(marked({ ...job, [field]: "x" }), false, field);
 	assert.equal(marked({ ...job, trigger: undefined }), false, "a run no automation started");
 	put(row);

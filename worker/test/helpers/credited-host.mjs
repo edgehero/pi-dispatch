@@ -8,6 +8,8 @@ import { makeCreditKeys } from "../../src/plan-credit-keys.mjs";
 import { makePlanCredits } from "../../src/plan-credit-runtime.mjs";
 import { overlayPriced } from "../../src/subscription-config.mjs";
 import { normalizeSubscriptionQuotaError } from "../../src/subscription-quota.mjs";
+import { loginsRowDigest } from "../../src/merge-policy.mjs";
+import { parseTriggers } from "../../src/triggers.mjs";
 import { makeFindPlanCredit } from "../../src/triggers-file.mjs";
 import { done, entry, host } from "./login-host.mjs";
 import { CHATGPT, CLAUDE, HOUR, NOW } from "./login-world.mjs";
@@ -49,8 +51,11 @@ export async function credited({ valkey, used = [], at = null, provider = "opena
 	if (full) { if (provider === "openai") await w.quota.record(await w.identity(provider, id), { ...normalizeSubscriptionQuotaError({ provider, code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: NOW + 5 * HOUR }, { observedAt: NOW }) }); else w.used[id] = 100; }
 	if (setUp && at === null) await counter.setUp(id, creditOf(credit), { spent: spent * M });
 	const view = async () => { const seen = await counter.read(id, creditOf(w.policy.connections[0].credit)); return seen && { spent: seen.spent / M, reserved: seen.reserved / M, left: seen.left / M, closed: seen.closed }; };
-	const start = (options = {}) => w.pickup(provider, { ...options, data: { ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
+	// As a receiver writes it: which row queued the job.
+	const [written] = parseTriggers(JSON.stringify({ triggers: list }), "triggers.json");
+	const loginsRow = loginsRowDigest(written);
+	const start = (options = {}) => w.pickup(provider, { ...options, data: { loginsRow, ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
 	/** Another worker process of this host, as one that starts anew: the same count, nothing in its memory. */
 	const restarted = () => makeCredits({ auth: w.auth, now: () => w.clock.at });
-	return Object.assign(w, { id, key, restarted, dir, logs, counter: () => counter, view, start, credit, unmark: () => { marked = async () => false; } });
+	return Object.assign(w, { id, key, loginsRow, restarted, dir, logs, counter: () => counter, view, start, credit, unmark: () => { marked = async () => false; } });
 }

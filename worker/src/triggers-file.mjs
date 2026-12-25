@@ -1624,8 +1624,8 @@ export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {
  * its runs may go on with the credit that comes with their login's plan. Every doubt answers false, which spends nothing: no file, one
  * that is not read or not one, a job that is no automation's own work (`NO_AUTOMATION_FIELDS`) or a copy of its run (`LOCK_EXEMPT_FIELDS`:
  * a chained child or a fork, which still names its trigger), a row that cannot be told from another.
- * A forge job's row is found by its digest where it has one (`loginsRowDigest`), so a mark is never read from a row that moved into its
- * place. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
+ * A forge job's row is found by its digest alone (`loginsRowDigest`), so a mark is never read from a row that moved into its place, and a job
+ * whose receiver writes no digest has none: a neighbour with the same label and flow is not its own. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
  */
 export function makeFindPlanCredit({ triggersPath, fs = nodeFs } = {}) {
 	const docOf = makeLiveDocument({ triggersPath, fs });
@@ -1638,7 +1638,7 @@ export function makeFindPlanCredit({ triggersPath, fs = nodeFs } = {}) {
 			const { entries } = doc;
 			if (identity !== "forge") return rawEntryOfJob(entries, job)?.run?.planCredit === true;
 			const mark = loginsRowOf(job);
-			const own = mark === null ? entries.filter((one) => isForgeTriggerOf(entries, one, job)) : entries.filter((_, i) => loginsRowDigest(doc.written[i]) === mark);
+			const own = mark === null ? [] : entries.filter((_, i) => loginsRowDigest(doc.written[i]) === mark);
 			// Rows alike but for who pays: only where every one of them has the mark is it the job's.
 			return own.length > 0 && own.every((one) => one.run?.planCredit === true);
 		} catch { return false; }
