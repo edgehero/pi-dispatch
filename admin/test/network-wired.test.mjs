@@ -21,10 +21,10 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const VALKEY = process.env.VALKEY_TEST_URL;
 if (!VALKEY && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS) throw new Error("network-wired.test REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS is set");
-// Database 10: every file of the suite runs beside the others on one Valkey, and some empty a whole database between their tests. This one
-// was on 4 with one of those, which took its run away while it read it ("Run not found"). In 10 each file deletes its own keys alone, as
-// this one does, and the test at the end holds them all to it.
-const DATABASE = 10;
+// Database 2, where no other file empties the database or takes every key of a queue: the files of the suite run beside each other on one
+// Valkey, and on another database one of those took this one's run away while it read it ("Run not found"). The test at the end holds them
+// all to it.
+const DATABASE = 2;
 const databaseUrl = () => { const url = new URL(VALKEY); url.pathname = `/${DATABASE}`; return url.href; };
 const MIN = 60_000;
 // A week of its own each run: the refusals are kept by day, and a run that was cut off leaves its days behind.
@@ -292,10 +292,10 @@ test("a project's block holds whichever way its repository is spelled, as it doe
   assert.match(JSON.parse(got.text).error, /^web's block list has registry\.yarnpkg\.com, and a block wins over every allow/);
 });
 
-test("no other test file empties the database this one shares, which is what took its run away (#1416)", () => {
+test("no other test file clears the database this one shares, which is what took its run away (#1416)", () => {
   const files = ["admin", "worker", "receiver", "gateway", "image/runner"].map((dir) => new URL(`../../${dir}/test/`, import.meta.url)).flatMap((dir) => readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".mjs")).map((f) => new URL(String(f), dir)));
   assert.ok(files.length > 300, "the files were found");
   const takes = new RegExp(`(?:pathname["']?\\s*[=:]\\s*|concat\\()["'\`]/${DATABASE}["'\`]|\\}/${DATABASE}[\`"']`);
   assert.ok(takes.test(`{ pathname: "/${DATABASE}" }`) && takes.test(`url.pathname = "/${DATABASE}"`));
-  assert.deepEqual(files.filter((f) => { const source = readFileSync(f, "utf8"); return takes.test(source) && /flushdb|flushall/i.test(source); }).map((f) => f.pathname.split("/").at(-1)), []);
+  assert.deepEqual(files.filter((f) => { const source = readFileSync(f, "utf8"); return takes.test(source) && /flushdb|flushall|["'`]bull:pi-jobs:?\*|keys\("\*"\)/i.test(source); }).map((f) => f.pathname.split("/").at(-1)), []);
 });

@@ -188,10 +188,12 @@ export function makeEgressActions({ fileAction, writeProjects, writeTriggers, sn
  * THE CONFIRM LOOKS AGAIN at everything the preview stood on, right before the list is written (`look`): the question open, unanswered and
  * the same, the automation as it was, and no block on any level. A press that finds one of them changed opens no host and sends no answer.
  *
- * THE LIST FIRST, THEN THE ANSWER: an answer that says Allowed before the list holds it would be untrue. Where the answer then fails, the
- * host is open and the question may still ask, and the bar says both and where to shut it again.
+ * THE LIST FIRST, THEN THE ANSWER: an answer that says Allowed before the list holds it would be untrue. Where the answer is then refused for
+ * certain (the question withdrawn or answered in the moment between), what this press put on the list goes off it again, as `egress-remove`
+ * takes it off: bound to the entry as this press left it, so a change by another hand is never undone. Where whether the answer went is not
+ * known, or the list changed again, the host stays open, and the bar says so and where to shut it.
  */
-export function makeEgressAnswer({ allow, fresh, resumed }) {
+export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
   const look = async (body, ctx) => {
     const { paths, rm } = ctx.a;
     const read = rm.readProjects({ projectsPath: paths.projectsFile, fs: ctx.fs });
@@ -216,6 +218,15 @@ export function makeEgressAnswer({ allow, fresh, resumed }) {
     }
     return { ...asked, says, opens, goesOn, pageDigest };
   };
+  /** Whether what a press put on the list is off it again. */
+  const takeOff = async (body, entry, ctx) => {
+    try {
+      const out = await remove.preview(body, ctx);
+      return Boolean(out?.payload) && (await remove.apply({ ...entry, ...out }, ctx))?.ok === true;
+    } catch {
+      return false;
+    }
+  };
   return {
     name: "egress-answer",
     kind: "egress-answer",
@@ -235,7 +246,7 @@ export function makeEgressAnswer({ allow, fresh, resumed }) {
         ...says,
         // The same opening as `egress-allow`'s, so it weighs the same: an answer that opens nothing new does not.
         danger: opens.plan ? opens.danger === true : false,
-        payload: { mode: record.mode, questionId: record.id, generation: record.generation, goesOn, pageDigest, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest } : null, says: says.payload, hosts },
+        payload: { mode: record.mode, questionId: record.id, generation: record.generation, goesOn, pageDigest, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: back(opens)?.body ?? null } : null, says: says.payload, hosts },
         summary: [
           ...(opens.plan ? opens.summary : [`${listed(hosts)} ${hosts.length === 1 ? "is" : "are"} on this automation's list already`]),
           ...inside.map(({ whose, names }) => `${listed(names)} ${names.length === 1 ? "stays" : "stay"} blocked: ${whose} has ${names.length === 1 ? "it" : "them"}, and a block wins over every allow`),
@@ -264,11 +275,18 @@ export function makeEgressAnswer({ allow, fresh, resumed }) {
         answered = await (mode === "fresh" ? fresh : resumed).apply({ ...entry, payload: says }, ctx);
       } catch (error) {
         if (opens === null) throw error;
-        answered = { invalid: "whether the answer was sent is not known" };
+        answered = { invalid: "sending it ended in an error", partial: true };
       }
       if (answered?.ok === true || opens === null) return answered;
+      // `unreachable` is only ever an answer that was not sent, and `partial` one that may have been.
+      const refused = answered?.partial !== true && (typeof answered?.invalid === "string" || answered?.unreachable === true);
+      if (refused && opens.back !== null) {
+        const off = await takeOff({ ...opens.back, list: "allow" }, entry, ctx);
+        const reason = typeof answered.invalid === "string" ? answered.invalid.replace(/\s*Nothing was changed\.$/, "").replace(/([^.!?])$/, "$1.") : "Valkey did not answer.";
+        if (off) return { invalid: `The answer was not sent: ${reason} ${one ? "The host was on the automation's list for a moment and is" : "The hosts were on the automation's list for a moment and are"} off it again.` };
+      }
       const why = typeof answered?.invalid === "string" ? answered.invalid.replace(/[.\s]+$/, "") : "Valkey did not answer";
-      return { invalid: `${one ? "The host is" : "The hosts are"} open: ${one ? "it is" : "they are"} on the automation's list now. The answer did not go with it, and the question may still be open: ${why}. Look at the question again, or take ${one ? "it" : "them"} off on Fleet > Network.`, partial: true };
+      return { invalid: `${one ? "The host is" : "The hosts are"} open: ${one ? "it is" : "they are"} on the automation's list now. ${refused ? "The answer did not go with it, and the question may still be open" : "Whether the answer went with it is not known"}: ${why}. Look at the question again, or take ${one ? "it" : "them"} off on Fleet > Network.`, partial: true };
     },
   };
 }

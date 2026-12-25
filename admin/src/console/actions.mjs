@@ -4859,7 +4859,7 @@ export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => ac
 /** Issue #1416: the egress lists, with the file actions' funnel and the bounded snapshot read. */
 const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf, snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 // And the one press that opens the hosts a question asks to reach and answers it.
-EGRESS_ACTIONS.push(makeEgressAnswer({ allow: EGRESS_ACTIONS[0], fresh: jobActions.find((a) => a.name === "question-answer"), resumed: jobActions.find((a) => a.name === "parked-answer") }));
+EGRESS_ACTIONS.push(makeEgressAnswer({ allow: EGRESS_ACTIONS[0], remove: EGRESS_ACTIONS.find((a) => a.name === "egress-remove"), fresh: jobActions.find((a) => a.name === "question-answer"), resumed: jobActions.find((a) => a.name === "parked-answer") }));
 /**
  * Issue #1359 (row 11): work on other machines, with the reserve a paid preview judges and the machines' published schedule facts
  * (each `{ name, fpCron, tz }` from the fleet snapshot), which a copy's preview says its schedules agree with afterwards.

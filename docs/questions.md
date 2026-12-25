@@ -331,7 +331,9 @@ A job that the [egress proxy](egress.md) refused a host it cannot go on without 
 - **It is refused where it would not hold**: a host on everyone's or the project's blocklist, an automation that changed since it asked, or
   a question asked again, withdrawn or answered since the page was drawn. The Confirm looks at all of that once more: where something changed,
   it opens no host, sends no answer and says why.
-- **If the answer fails after the list was written**, the message says that the host is open and where to take it off.
+- **If the answer is refused right after the list was written**, because somebody answered or withdrew the question in that moment, the host
+  goes off the list again and the message says so. If it is not known whether the answer went, or somebody else changed the automation in
+  between, the host stays open and the message says that, with where to take it off.
 - **A host with a part that may be a secret is left out.** The request says how many, never which.
 - **The answer names no host**, since it is quoted on the issue. Only an operator reads the names.
 - **A sandbox that waits** gets the hosts by the same 30 second reload as any running job.

@@ -9738,13 +9738,40 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   const more = await w.c.act("egress-answer", { ...body, names: "evil.example.com", hosts: ["evil.example.com"], egressHosts: ["evil.example.com"] });
   assert.doesNotMatch(more.text, /evil/);
 
-  // The list written and the answer not: said as it is, and never as done.
-  const half = await world({ rm: none, enqueue: async () => ({ invalid: "the queue is paused for a test" }) });
-  const pressed = await half.c.act("egress-answer", body);
-  const ended = await half.c.confirm("egress-answer", pressed.json().ticket);
-  assert.notEqual(ended.status, 200);
-  assert.match(ended.json().error, /^The hosts are open: they are on the automation's list now\. The answer did not go with it, and the question may still be open: the queue is paused for a test\. .* take them off on Fleet > Network\.$/);
-  assert.deepEqual(half.list(), [{ allow: ["pkg.example.com", ".files.example.com"] }]);
+  // The list written and the answer refused for certain, as where a colleague said no in the moment between: the hosts go off it again.
+  const said2 = async (over) => {
+    const at = await world({ rm: none, ...over });
+    const drawn = await at.c.act("egress-answer", body);
+    const ended = await at.c.confirm("egress-answer", drawn.json().ticket);
+    assert.notEqual(ended.status, 200);
+    assert.notEqual(lastWrite(at.c).outcome, "ok");
+    return { at, error: ended.json().error };
+  };
+  for (const [enqueue, why] of [[async () => ({ invalid: "the queue is paused for a test" }), "the queue is paused for a test\\."], [async () => ({ unreachable: "ECONNREFUSED" }), "Valkey did not answer\\."]]) {
+    const { at, error } = await said2({ enqueue });
+    assert.match(error, new RegExp(`^The answer was not sent: ${why} The hosts were on the automation's list for a moment and are off it again\\.`));
+    assert.deepEqual(at.list(), [undefined], "the list is as it was");
+    assert.equal((await at.c.act("egress-answer", body)).status, 200, "and the question can be answered again");
+  }
+  // One of the two was on the list before: that one stays.
+  const had = await said2({ triggers: [{ ...fix, run: { ...fix.run, egress: { allow: ["pkg.example.com"] } } }], enqueue: async () => ({ invalid: "no" }) });
+  assert.deepEqual(had.at.list(), [{ allow: ["pkg.example.com"] }]);
+  // The entry changed in between by another hand: nothing of it is undone, and the hosts that are open are said.
+  let hand = null;
+  const touched = await world({ rm: none, enqueue: async () => (hand(), { invalid: "no" }) });
+  hand = () => writeFileSync(touched.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ ...fix, run: { ...fix.run, model: "mine", egress: { allow: ["pkg.example.com", ".files.example.com", "own.example.com"] } } }] }));
+  const kept = await touched.c.confirm("egress-answer", (await touched.c.act("egress-answer", body)).json().ticket);
+  assert.match(kept.json().error, /^The hosts are open: they are on the automation's list now\. The answer did not go with it, and the question may still be open: no\. .* take them off on Fleet > Network\.$/);
+  assert.deepEqual(touched.list(), [{ allow: ["pkg.example.com", ".files.example.com", "own.example.com"] }]);
+  // Whether it went is not known: the hosts stay open, and no sentence says that pi was told nothing.
+  for (const enqueue of [async () => ({ invalid: "the answer may or may not have been queued", partial: true }), async () => { throw new Error("cut"); }]) {
+    const { at, error } = await said2({ enqueue });
+    assert.match(error, /^The hosts are open: they are on the automation's list now\. Whether the answer went with it is not known: .* take them off on Fleet > Network\.$/);
+    assert.doesNotMatch(error, /did not go|was not sent/);
+    assert.deepEqual(at.list(), [{ allow: ["pkg.example.com", ".files.example.com"] }]);
+  }
+  const half = await world({ rm: none, enqueue: async () => ({ invalid: "it may have gone", partial: true }) });
+  await half.c.confirm("egress-answer", (await half.c.act("egress-answer", body)).json().ticket);
   // Pressed again, the list has them and the answer alone is sent.
   const second = await half.c.act("egress-answer", body);
   assert.match(second.text, /are on this automation's list already/);

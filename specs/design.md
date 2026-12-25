@@ -13892,7 +13892,8 @@ A run that asked a person waits in its own frozen container, and goes on there w
 - **Why pi asks for a host in a question and one press answers it** (2026-12-25): the hosts travel as a field a person reads, under a flag its own
   worker writes, so no older reader meets a key it does not know. The press takes the names from the record and not from the page, so what is confirmed is
   what was previewed. It writes the list first and answers second: the other order would tell pi "Allowed" over a list that was not written, and
-  what this order can leave, an open host and an open question, the page says. Rejected: an answer that opens what it names (a comment on a forge
+  an answer refused in the moment between takes the hosts off again, bound to the entry as the press left it. What can then still be left, an open host
+  where whether the answer went is not known or another hand changed the entry, the page says. Rejected: an answer that opens what it names (a comment on a forge
   would then open the network), and a vote of a council.
 - **Why the list of the job that goes on**: a resumed conversation is the comment automation's job, and the worker reads that automation's list. A
   host on the asker's list alone would leave pi refused after "Allowed".
@@ -29174,4 +29175,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-25 (#1361, what stays outside the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: raising a lost dollar counter by hand stays, where an always-on automation has a day hold. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
-| 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, and why the press looks twice. |
+| 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
