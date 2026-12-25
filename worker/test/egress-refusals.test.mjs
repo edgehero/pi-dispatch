@@ -168,6 +168,8 @@ test("a line is the job's whose network has the address, with the host scrubbed 
 	assert.equal(tieRefusals([parseRefusal(line("new.example"))], { bin: "podman", book, ...NO_LISTS }).untied, 1, "an address of the other runtime is another network's");
 	assert.deepEqual(refusalAutomation({ flow: "tidy", trigger: { id: "nightly", pattern: "0 3 * * *" } }), { id: "nightly", flow: "tidy" });
 	assert.equal(refusalAutomation({ flow: "tidy" }), null);
+	assert.deepEqual(refusalAutomation(JOB, "a1".repeat(8)), { mark: "a1".repeat(8), type: "label", flow: "fix" }, "with its own mark, its place is not kept: rows move");
+	assert.deepEqual(refusalAutomation({ flow: "tidy", trigger: { id: "nightly" } }, "a1".repeat(8)), { id: "nightly", flow: "tidy" }, "a schedule is its id, whatever is changed of it");
 	// A label on a GitLab merge request is a `pull_request` entry's: its own word there, or its Allow would find another automation.
 	assert.deepEqual(refusalAutomation({ ...JOB, kind: "gitlab", target: { type: "pull_request", number: 4 } }), { index: 3, type: "pull_request", flow: "fix" });
 });
@@ -397,7 +399,7 @@ test("a proxy with no log, a log that cannot be emptied, a skipped part and a st
 test("the run's page: its address from the grant, or asked beside the start where there was none", async () => {
 	const book = makeRefusalBook({ now: () => T0 });
 	const asked = [];
-	const egress = makeJobEgress({ projects: () => [], triggerEgress: () => ({ ok: true, allow: [] }), heldBy: async () => ({ held: true }), book, projectOf: () => "shop", run: async (_s, bin, args) => (asked.push([bin, args.at(-1)]), { code: 0, stdout: JSON.stringify({ [NETWORK]: { IPAddress: "10.77.1.9", IPPrefixLen: 24 } }) }) });
+	const egress = makeJobEgress({ projects: () => [], triggerEgress: () => ({ ok: true, allow: [], mark: "b2".repeat(8) }), heldBy: async () => ({ held: true }), book, projectOf: () => "shop", run: async (_s, bin, args) => (asked.push([bin, args.at(-1)]), { code: 0, stdout: JSON.stringify({ [NETWORK]: { IPAddress: "10.77.1.9", IPPrefixLen: 24 } }) }) });
 	const at = { bin: "docker", proxy: PROXY, network: NETWORK, job: JOB, secrets: () => [] };
 	egress.opened({ ...at, jobId: "granted", addresses: [{ address: "10.77.5.9" }] });
 	assert.deepEqual(asked, []);
@@ -408,6 +410,9 @@ test("the run's page: its address from the grant, or asked beside the start wher
 	assert.equal(book.of("docker", "10.77.1.9", then).entry.jobId, "plain");
 	assert.equal(book.of("docker", "10.77.5.9", then).entry.jobId, "granted");
 	assert.equal(book.of("docker", "10.77.5.9", then).entry.project, "shop");
+	assert.equal(book.of("docker", "10.77.5.9", then).entry.mark, "b2".repeat(8), "the automation's mark as the job starts");
+	const tied = tieRefusals([parseRefusal(line("new.example", { address: "10.77.5.9" }))].map((l) => ({ ...l, at: l.at + 60_000 })), { bin: "docker", book, everyone: { allow: [], block: [] }, clock: { at: T0, began: T0, ended: T0 } });
+	assert.deepEqual(tied.rows.map(({ row }) => row.automation), [{ mark: "b2".repeat(8), type: "label", flow: "fix" }]);
 });
 
 // ── the counts ───────────────────────────────────────────────────────────────────────────────────────
@@ -474,7 +479,10 @@ test("a row says which machines refused it, and a run's own page has that run's 
 });
 
 test("a proposal is a host no list allows that three runs of one automation were refused at, and never one with a part hidden", () => {
-	const of = (extra) => ({ ...rowOf("new.example"), runs: 3, last: T0, hidden: false, ...extra });
-	assert.deepEqual(refusalSuggestions([of()]), [{ host: "new.example", project: "shop", automation: { index: 3, type: "label", flow: "fix" }, runs: 3, last: T0 }]);
+	const automation = { mark: "a1".repeat(8), type: "label", flow: "fix" };
+	const of = (extra) => ({ ...rowOf("new.example"), automation, runs: 3, last: T0, hidden: false, ...extra });
+	assert.deepEqual(refusalSuggestions([of()]), [{ host: "new.example", project: "shop", automation, runs: 3, last: T0 }]);
+	assert.equal(refusalSuggestions([of({ automation: { id: "nightly", flow: "tidy" } })]).length, 1);
+	assert.deepEqual(refusalSuggestions([of({ automation: { index: 3, type: "label", flow: "fix" } })]), [], "a place alone does not say which automation it was");
 	for (const no of [{ runs: 2 }, { reason: "port" }, { reason: "blocked-project" }, { reason: "blocked-everyone" }, { reason: "proxy" }, { hidden: true }, { automation: null }]) assert.deepEqual(refusalSuggestions([of(no)]), [], JSON.stringify(no));
 });
