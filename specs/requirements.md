@@ -15011,8 +15011,9 @@ says so in its own words.
   did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
   positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
   known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the
-  provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); it fits but for what the old cycle spent, in a cycle's first 48 hours (`renewal-pending`, which waits for that moment); something is left (`used-up`); and the job's whole limit fits in it
-  (`too-little-left`). Every one of them waits for the plan and costs nothing.
+  provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); it fits but for what the
+  old cycle spent, in a cycle's first 48 hours (`renewal-pending`, which waits for that moment); something is left (`used-up`); and the
+  job's whole limit fits in it (`too-little-left`). Every one of them waits for the plan and costs nothing.
 - **Asked twice more.** When the limit is set aside, and right before the container: a person who switched it off by then has the job put
   back at no attempt, and every reserve given back.
 - **A run never changes what pays for it.** What it started on is written down before its first container (`INT-JOB-LOGINS-KEY`,

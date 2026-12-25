@@ -22492,9 +22492,10 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
 
 - Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
   its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
-  which of `REFUSED_FOR_MS` it was, until a run is accepted. The first attempt that sets some aside after `end` is `trial`, 16 hex of a hash of its id, and while its hold
-  stands the credit is closed to every other (`TRIAL_LOOK_MS`, five minutes, until they look again); `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a hash of the login and
-  the key, which tells another key from the one that was refused. No name, plan, account or key.
+  which of `REFUSED_FOR_MS` it was, until a run is accepted; `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a
+  hash of the login and the key, which tells another key from the one that was refused. The first attempt that sets some
+  aside after the `end` of a `refused-for-now` is its `trial`, 16 hex of a hash of its id: while its hold stands the credit is closed to every
+  other, which looks again after `TRIAL_LOOK_MS`, five minutes. No name, plan, account or key.
 - **A change**: the journal's lock, both copies read, the later taken (`epoch`, then `seq`; of the same step the
   higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
   that could not be written down in both is taken back and starts nothing. Every count a person states, the first one too, gets an `epoch` of at least the seconds of that moment (`statedEpoch`), so a copy
@@ -23358,8 +23359,8 @@ variable of the host's `.env` that holds its key, which no other row names; whos
 that no paid credit is behind that key. No other field, and no default for the amount, the renewal or the day. Any fault, and a `credit` on
 another provider's row, refuses the file as `auth-policy-credit`; in version 1 it is `auth-policy-invalid`. No binding signature holds it. What
 it does is `REQ-PLAN-CREDIT`. The published status of the login's own host says `credit` on its row: `usedBy`, `renews`, `amount`, `key` as
-`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed`, `opens` (when a closed one opens by itself, else null) and `counted`, the amounts in micro-dollars
-and null where the count is not known. Never the variable's name. A reader from before it passes over it.
+`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed`, `opens` (when a closed one opens by itself, else null), `counted`, and `before` and `sure`: how much
+of `spent` is the cycle before's, and until when that counts, else 0 and null; the amounts in micro-dollars and null where the count is not known. Never the variable's name. A reader from before it passes over it.
 
 Competing reviewed Claude adapter packages visible in the staged manifest refuse as `auth-adapter-conflicting`
 before quota claims, renewal or token mint. Arbitrary trusted factory registration conflicts are checked inside
