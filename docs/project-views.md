@@ -8,8 +8,9 @@ A view is a small file of names. It picks one of five drawings, one of the place
 fields that place has. The console draws it. There is no query in it, no formula and no markup, so a view can never show
 more than the page it reads from shows you.
 
-A project's [Overview](console.md#a-projects-overview) is where you open, adopt and choose views: each adopted view is a tab
-of the project. The form that makes one yourself is not built yet (#1363); until then ask pi to propose one.
+A project's [Views](console.md#a-projects-views) page is where you make, open, adopt and choose views: each one the project has is a tab of
+that page, the first six. **New view** makes one yourself: you choose what it shows and its shape, then its fields, and the preview draws it with
+the project's real rows before you confirm.
 
 ## A view
 
@@ -77,8 +78,8 @@ The work board is built in. Nobody can change or delete it. A person, or an agen
 another view that stands to open the project with; if that one later goes, the project opens with the work board again and
 says so.
 
-On the Overview **Views** lists them. **Open with it**, there or on the view's own tab, chooses the one the Overview draws. A
-proposal opens on a page of its own, drawn with the project's real rows, with **Adopt** and **Dismiss**.
+On the Views page **All its views** lists them, and **Open the project with it** chooses the one the Overview draws. The first two
+proposals stand on that page, drawn with the project's real rows, with **Adopt** and **Dismiss**; each other one opens alone.
 
 Every view says who made it and when. One that an agent, a job or an always-on automation made says "Made by an agent" for
 as long as it exists, also after a person adopted it.
@@ -90,7 +91,7 @@ person adopts or dismisses it. A project keeps at most 20 proposals, each for 30
 place of that automation's older one of the same name, and of nobody else's. A proposal never changes a view that
 stands: where its name is taken, adopting it says that it replaces that view, and only then does.
 
-- **An agent or the Assistant** uses the tool `dispatch_view_propose`. `dispatch_view_default` chooses the view a project
+- **An agent or the Assistant** uses the tool `dispatch_view_propose`. The Assistant's answer then shows the view, drawn, with **Adopt** for you to press. `dispatch_view_default` chooses the view a project
   opens with, among the ones that stand. Where a conversation with the Assistant holds text from outside, both wait for your
   Confirm on their card; a view proposed that way still waits to be adopted.
 - **A job** whose trigger sets [`run.proposeViews`](triggers.md) gets the tool `view_propose`. It leaves one view in

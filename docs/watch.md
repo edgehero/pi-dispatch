@@ -218,6 +218,8 @@ printf '{"value": %s}\n' "$pct"
 |---|---|---|
 | `PI_HEALTH_PROBES` | unset | The scripts a target may name on this machine, as `name:/absolute/path,...` |
 
+On this console's own host an operator can add, change and remove one on the host's page, under **Health probes**.
+
 - It must be an executable file, given by its whole path. It runs with no shell and without the worker's credentials.
 - It has 30 seconds and may print 64 KiB. Then it is ended, with everything it started.
 - It prints `{"value": <number>}` and nothing else, and exits 0. Anything else is `probe-invalid`.
@@ -231,7 +233,7 @@ script is there.
 
 ### See what it would repair
 
-A label trigger can say that its job repairs a project's health:
+A label trigger can say that its job repairs a project's health, on its Edit tab in the console or in the file:
 
 ```json
 {"on": {"type": "label", "any": ["pi-fix"]}, "run": {"kind": "github", "flow": "fix", "healthRepair": {"project": "web"}}}

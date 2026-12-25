@@ -1170,7 +1170,9 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   scheduled run), which pi is working on lists. Under it one line of health: the machines' problems Needs you counts
   (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
   stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
-  spend against its cap, with a link to System. Lanes that could not be read say so, never 0.
+  spend against its cap, with a link to System. Lanes that could not be read say so, never 0. Under it stands each project with a
+  [health target](watch.md#health-targets) that is off and for how long, three at most (issue #1316). A target that is not known gets a line
+  only after a day; health that could not be read is said. No line means that no target is known to be off, not that all are met.
 - **What ran, and what is next** (issue #1476): the run timeline as a summary, one row per project, the last 3 hours left
   of now and the next 90 minutes right of it. Each run is a thin bar: done grey, running blue, waiting for you purple with
   a dotted tail to now, failed red, refused a dot, and what is in line a short dashed mark right of now. **1h**, **3h** and
@@ -2753,6 +2755,10 @@ value back. Where they are:
   per run; and on this console's own host whether a kept HTML page opens as a page, and whether its own scripts run
   (a danger confirm).
 - **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
+- **A host's page, Health probes** (issue #1316): the names a [health target](watch.md#a-probe) can use there. On this console's own host, and
+  for an operator only, also which script answers to each, with Change, Remove and Add a probe. Each writes `PI_HEALTH_PROBES`; the
+  host's worker reads it when it next starts, and until then the page says so. A name twice, a path that is not absolute and a name the
+  worker refuses are said at the preview. Another host's probes are set on that host.
 - **A host's page, Settings on this host**: the egress policy, the overlay's extensions, workspace retention, a sandbox
   shell's idle minutes and how many jobs run at once; where doctor says the concurrency is above the host's slot budget,
   Lower it.
@@ -3170,6 +3176,17 @@ line is one of these states:
 | `absent` | This run's runner did not say what it loaded. An older image never says, a runner that died did not get to, and a stop can read the same, and the record cannot tell them apart, so the line names no cause. | If every run on a host says this, check that its job image is this release's. |
 | `invalid` | What the runner said did not hold up, so the page keeps only what the worker knows. | Find `loaded_invalid` in the worker's log, which names the check by a fixed word. A re-stage during the run can cause it. Otherwise, read what the repository's extensions do. |
 | `cut` | What the run loaded had no room, on its exit line or in its record. | Nothing: the rest of the record stands. |
+
+Under the list an ended run says what it was told of its project and what it proposed (issues #1317, #1328), from its record's counts:
+
+- **Knowledge**: how many standing answers it was given, how many were left out until a person agrees to them again and how many did not fit,
+  or why it was given none.
+- **Proposed notes**: how many it proposed, how many were kept for a person, and why the first other one was not. Only for a run that
+  could propose one.
+- **Proposed view**: whether it waits for a person, is the same as one there is, or was refused and why.
+
+An operator has a link to what waits. No note's and no view's own words stand on a run's page. A run that still goes on says that this
+is written when it ends.
 
 A smaller line under any of these says what a record left out, and when that was to fit. A name can also be left out because the job's redactor would have changed it.
 
@@ -5010,17 +5027,23 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
-Four parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
+Five parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
-**When it asks** (its project's council, a switch) and **Image, skills folder, waiting, locks, labels** (`trigger-run-set`, a person's: the job
+**When it asks** (its project's council, a switch), **What it knows and proposes** (below) and **Image, skills folder, waiting, locks, labels** (`trigger-run-set`, a person's: the job
 image, the skills folder, how long [a sandbox waits](questions.md#a-sandbox-that-waits), the locks, the labels its machine must hold and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
 get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
 stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
 file, so it is refused unless it mends it, and its write puts the version the file needs; `pi-dispatch doctor` says why. A file that
 does not load here at all, a newer release's or one that cannot be read, draws the card every tab draws, in doctor's words, and no form.
+
+**What it knows and proposes** (issues #1316, #1317, #1328) holds four fields a person sets, each by its own preview (`trigger-run-set`):
+whether its jobs are [told what the project knows](knowledge.md#jobs-that-read-it) (`run.knowledge`), whether they
+[may propose notes](knowledge.md#notes-a-run-proposes) (`run.proposeNotes`) or [a view](project-views.md#what-may-propose-one)
+(`run.proposeViews`), and whose [health targets](watch.md#see-what-it-would-repair) it repairs (`run.healthRepair`), chosen from the
+projects. Where an automation cannot have one, its place says why: a command has no agent, and only an issue's label can start a repair.
 
 **No limit** (issue #1456) is a word, never 0. On turns it lets a run go on until it is done, on a schedule too; on dollars it
 lifts this automation's own cap and nothing else, so the deployment's `PI_MAX_COST_USD` still applies where it is set. What still
@@ -5773,7 +5796,8 @@ The main column:
   a long list is folded. A target that could not be measured reads **Not known**, with the reason and the number it last had, and is
   never counted as met. **Change targets** (**Add a target** where there are none) opens one form a target, one to add a target to a
   source and one for a new source. Each is previewed (`health-set`), as its removal is: taking away the last target that opens an issue an
-  automation can repair (`healthRepair`) names that automation as left with nothing to repair. A viewer reads the table.
+  automation can repair (`healthRepair`) names that automation as left with nothing to repair, and so does changing or deleting that rule
+  on its own page. A viewer reads the table.
 - **What tasks were for** waits for #1572.
 - **Job size**, [below](#a-projects-job-size).
 - **What its runs load**, [below](#what-a-projects-runs-load).
@@ -5938,6 +5962,10 @@ while open.
 - **All its views**: every one with who made it. One this release cannot read stands in its place with Delete.
 - **Views from the repository**: the files under `.pi/views/` at a commit, a file that is no view and why, and the choice of the
   repository.
+
+A view the Assistant proposed is also drawn in its answer, with Adopt. The answer holds only the names of the project and the view; the
+console draws what the project keeps under them, and you press Adopt in your own session. When the proposal changed, was adopted or
+went away since, the card says so and has no button.
 
 Making, changing, deleting and adopting a view are a person's: the Assistant and an agent's token are refused. See
 [A project's own views](project-views.md).

@@ -20,7 +20,8 @@ Everything here is off, or stays as it was, until you use it.
 
 ## Add an answer
 
-There are three ways, and a person takes the last step in each. Each has a preview, a Confirm and an audit row.
+There are three ways, and a person takes the last step in each. Each has a preview, a Confirm and an audit row, and all of them stand on the
+project's [Knowledge](console.md#a-projects-knowledge) tab.
 
 - **Add one yourself** (`standing-answer-add`): a title, the text, the projects it is for, the repository or folder it is about, up to four files
   it rests on and, if you want, after how many days to ask you again (7 to 730).
@@ -91,6 +92,8 @@ An answer with a hidden character is named on the Answer rules page, on the proj
 { "on": { "type": "label", "any": ["pi:fix"] }, "run": { "flow": "fix-issue", "knowledge": true } }
 ```
 
+In the console it is a switch on the automation's Edit tab, under **What it knows and proposes**, beside the one for notes.
+
 With `"knowledge": true` the automation's jobs get `/job/knowledge.md`, read-only. It holds the answers of the job's own project that are
 about its own repository or folder and are not held back, the newest agreed to first, up to 32 KiB. One sentence in the job's
 instructions names the file. The answers themselves never stand in the prompt: they are reference the agent reads like any other file.
@@ -132,6 +135,7 @@ The same runs as [above](#jobs-that-read-it) are left out, and so is a failed ru
 automation's jobs before they cost anything ([`job-image-notes-unsupported`](reasons.md)).
 
 A run's record holds counts only: how many answers it was given, how many were held back, how many notes it proposed and how many were kept.
+Its page says them under **What it loaded**, with why when there was none.
 
 ## Notes a resident proposes
 

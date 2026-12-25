@@ -15249,6 +15249,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 
 **A person, an agent, a job, an always-on automation or a repository to the console.** Issue #1328.
 
+- **The form** (ADDED 2026-12-25): `project-view-set` takes `project` and either `spec` or the form's boxes (`VIEW_FORM_FIELDS`,
+  `admin/src/console/project-view-form.mjs`), where a `spec` that is sent is the one that counts, with `digest` where it changes a view that stands. The boxes make one spec, which
+  `judgeProjectView` judges like every other; a refusal names the box it is about (`field`).
+
 - **A view** is one JSON object of at most 8 KiB, rebuilt from what was read of it by the ONE validator, `judgeProjectView`
   (`worker/src/project-view.mjs`), which the console's action, the two tools, the job's collector, a resident's file and the
   repository's reader all call. Its closed fields: `id` (`PROJECT_VIEW_ID_RE`, never `PROJECT_VIEW_RESERVED_IDS`), `title`, `layout`,
@@ -25000,3 +25004,4 @@ is said before a run draws it.
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
 | 2026-12-25 (#1363, an item with its council) | **`INT-ROADMAP-STATE` AMENDED**, one clause: an item whose run's request its council has now is with its council and not parked. Nothing stored changes: `council` is the field a parked row had (`INT-COUNCIL-RECORD` UNCHANGED, checked). |
 | 2026-12-25 (#1363, whose item a parked run is) | **`INT-ROADMAP-STATE` AMENDED**, one clause of what the console draws: a parked run counts for the item whose board card holds it, and one whose answer a run works on leaves its item running. Nothing stored changes. |
+| 2026-12-25 (#1328, #1363, the Views page's form, and a proposed view in the Assistant's answer) | **`INT-PROJECT-VIEW` AMENDED**, NEW bullet "The form". **`INT-CONSOLE-CHAT-API` AMENDED**: NEW route `GET /api/chat/view`, an operator's, which answers the console's own card and takes names alone; a `project-view-propose` tool answer gains `digest`. Nothing stored changes; an earlier page never asks the route. |
