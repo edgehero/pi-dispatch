@@ -98,7 +98,7 @@ export const NAME_QUEUES = Object.freeze([
 /** Values that hold a machine's name inside them, in no key of its own: what a rename or a retirement does about each. */
 export const NAME_VALUES = Object.freeze({
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
-	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "scope, endpoint, lock and resident leases": "expires",
+	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "egress:refused days, which machine's proxy refused a host": "kept", "scope, endpoint, lock and resident leases": "expires",
 });
 /** The files that hold it. `holds`: the machine's owner changes them first. */
 export const NAME_FILES = Object.freeze({
