@@ -9,10 +9,12 @@
 import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-comparison.mjs";
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
+import { unsaidWords } from "../../login-reach.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
+import { creditLine, creditWhyHtml } from "./plan-credit-parts.mjs";
 import * as ui from "../kit.mjs";
 import { explainWait } from "../wait-words.mjs";
 import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, triggerNameAt, waitingFloor } from "./common.mjs";
@@ -26,6 +28,9 @@ export const MODELS_WORDS = Object.freeze({
   draws: "A run draws its model once, when it starts, by these shares among the models that can run then. One that drew a model that then reached its limit before it started draws again among those paid the same way, never from a plan onto a key, or back. A run that started keeps its model.",
   look: "This is what the page can see. Sign-ins, what jobs may reach, money windows and room are checked when a run starts.",
   counts: "A pull request counts for the model that opened it, with every run on it, in the cost too. Merged is of those merged or closed; stood is of those merged long enough to tell. Paid is what was billed, nothing on a plan; list price is what every model has.",
+  // Issue #1605: whose login a model of a pool runs on, and what a full one does to the draw.
+  pool: "The pool draws a model first. Then the run takes its automation's own login of that provider.",
+  poolFull: "A login that is full leaves the draw for the automations on it alone, unless they may use the credit its plan includes.",
   advice: "Advice only: nothing changes unless you make the change yourself.",
   possibleProject: "which project this folder is in is not known here; its machine finds out when a run starts",
   waitingUnread: "The waiting jobs could not be read, so which of them wait on a model is not known.",
@@ -72,11 +77,26 @@ const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "l
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
 export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && c.share !== 0 ? "It cannot run now; an operator reads why" : null);
+/**
+ * What a candidate runs on: its key's or its plan's name, and where its provider has more than one login the ones this automation's jobs
+ * start on, then those a list goes on with. `all` is `loginsOf`'s.
+ */
+export function onOf(all, c) {
+  const provider = String(c.ref).split("/")[0], logins = list(c.logins);
+  if (logins.length === 0 || list(all.providers.find((p) => p.provider === provider)?.logins).length < 2) return c.planOrKey ?? NOT_KNOWN;
+  const name = (at) => { const login = all.logins.find((l) => l.provider === provider && l.id === at.id && l.host === at.host); return login === undefined ? at.id : planOf(all, login); };
+  const [first, next] = [logins.filter((at) => at.next !== true), logins.filter((at) => at.next === true)].map((rows) => rows.map(name).join(" or "));
+  return next === "" ? first : small(first, `then ${next}`);
+}
+/** Why a full plan's credit does not keep its model in the draw, in the sentence every page has for it, or null where nothing is to be said. */
+const creditWhy = (c, now) => (c.creditUnsaid ? `Whether its plan's included credit could pay is not known: ${unsaidWords({ host: c.stoppedOn?.host ?? "its machine", unsaid: c.creditUnsaid })}.` : creditWhyHtml(c.creditWhy, { until: c.creditUntil, now }));
 /** What stops a candidate now, with when it frees, or what its last check said. */
 export function canRun(c, m = {}) {
   const stop = stopOf(c);
   const until = c.stoppedUntil ?? (c.state === "cooling-down" ? list(m.cooldowns).find((row) => row.ref === c.ref)?.until : null);
-  if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);
+  if (c.onCredit) return said(html`On its plan's included credit<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}, and the model stays in the draw.</small>`);
+  const credit = creditWhy(c, m.now);
+  if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${credit === null ? null : html`<small class="wt-n">${credit}</small>`}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);
   const text = c.check?.text ?? CHECK_SAYS[c.check?.state] ?? "Not checked";
   // What the check's line already says is not said again under it.
   const how = (c.check?.how ?? "").split(". ").filter((s) => !text.includes(s.replace(/\.$/, ""))).join(". ");
@@ -105,12 +125,13 @@ export function modelsPools(view) {
     const n = c && c.unreadRuns !== true ? c.groups?.find((g) => g.kind === "pool" && g.index === pool.index)?.draws7?.[ref] : undefined;
     return Number.isSafeInteger(n) ? `${c.historyShort ? "≥" : ""}${n}` : NOT_KNOWN;
   };
+  const logins = loginsOf(view);
   const blocks = pools.map((pool) => {
     const refs = list(pool.candidates);
     const name = shortNames(refs.map((c) => c.ref));
     const shares = poolShares(pool);
     const rows = refs.map((c) => [
-      code(name(c.ref)), c.planOrKey ?? NOT_KNOWN, shares.get(c.ref) ?? NOT_KNOWN,
+      code(name(c.ref)), onOf(logins, c), shares.get(c.ref) ?? NOT_KNOWN,
       stopOf(c) !== null ? "left out" : m.cooldownsUnread === true || !Number.isSafeInteger(c.shareNow) ? NOT_KNOWN : modelShareText(c.shareNow),
       canRun(c, m), Number.isSafeInteger(c.drawsToday) ? small(drawn(pool, c.ref), `${c.drawsToday} today`) : drawn(pool, c.ref),
     ]);
@@ -119,6 +140,37 @@ export function modelsPools(view) {
   });
   const last = list(m.recentRandom);
   return card("Pools", html`${blocks}${note(MODELS_WORDS.draws)}${note(MODELS_WORDS.look)}${last.length === 0 ? null : fold("The last draws", html`<ul class="wf-next">${last.map((r) => html`<li>${ui.icon("runs", { size: "sm" })}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${modelChoiceSentence(r)}</small></span></li>`)}</ul>`, { sub: `${last.length} of 30 days` })}`);
+}
+
+const COLUMNS = 4;
+/**
+ * `p-wlg-pool` (issue #1605): the automations that draw from the same pool on logins of their own, beside each other. Drawn only where that
+ * makes a difference: a pool of one automation, and one whose automations run on the same logins, is all said above.
+ */
+export function modelsPoolLogins(view) {
+  const m = modelsOf(view);
+  if (!readyOf(view)) return html``;
+  const all = loginsOf(view), groups = new Map();
+  for (const pool of list(m.randomPools)) {
+    const at = JSON.stringify([list(pool.candidates).map((c) => c.ref), pool.weights ?? null]);
+    groups.set(at, [...(groups.get(at) ?? []), pool]);
+  }
+  const own = (pool) => JSON.stringify(list(pool.candidates).map((c) => list(c.logins).map((l) => [l.host, l.id])));
+  const apart = [...groups.values()].filter((pools) => new Set(pools.map(own)).size > 1);
+  if (apart.length === 0) return html``;
+  const state = (c) => {
+    const until = (at) => (Number.isSafeInteger(at) ? html` until ${when(at)}` : null);
+    if (c.onCredit) return html`full${until(c.planUntil)}, on its included credit`;
+    const stop = stopOf(c);
+    if (stop !== null) return html`${c.stoppedCode === "plan-window-full" ? "full" : stop.charAt(0).toLowerCase() + stop.slice(1)}${until(c.stoppedUntil)}, left out`;
+    return m.cooldownsUnread === true ? "whether it can run is not known" : isPlanName(String(c.ref).split("/")[0], c.planOrKey) ? "can run" : "paid, as in any pool";
+  };
+  const tables = apart.map((pools) => {
+    const shown = pools.slice(0, COLUMNS), refs = shown[0].candidates.map((c) => c.ref), name = shortNames(refs), shares = poolShares(shown[0]);
+    const rows = refs.map((ref, i) => [small(code(name(ref)), `${shares.get(ref) ?? NOT_KNOWN} of the draws`), ...shown.map((pool) => { const c = pool.candidates[i]; return html`<b>${onOf(all, c)}</b><small class="wt-n">${state(c)}</small>`; })]);
+    return html`${tableOf(`One pool of ${plural(pools.length, "automation")}`, ["The pool", ...shown.map((pool) => ({ words: triggerLink(view, pool) }))], rows, { cls: "wt--refs" })}${pools.length > COLUMNS ? note(`${pools.length - COLUMNS} more draw from it, above.`) : null}`;
+  });
+  return card("One pool, each automation with its own login", html`${tables}${note(MODELS_WORDS.pool)}${note(MODELS_WORDS.poolFull)}`);
 }
 
 // ---- compared ------------------------------------------------------------------------------------------------------------------
@@ -284,7 +336,9 @@ export function modelsPlans(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view);
   const all = loginsOf(view), data = all.auth;
-  const plans = loginsDrawn(all).map((row) => { const line = planLine(row); return html`<li>${line.mark}<span><b>${planOf(all, row)}</b> ${code(row.id)}<small>${line.text}</small></span></li>`; });
+  const some = all.logins.some((row) => row.credit !== null);
+  const credit = (row) => (row.credit !== null ? html`<small>Included credit: ${creditLine(row.credit, all.now)}.</small>` : some && row.creditUnsaid !== null ? html`<small>Whether its plan has an included credit is not known: ${unsaidWords({ host: row.host, unsaid: row.creditUnsaid })}.</small>` : null);
+  const plans = loginsDrawn(all).map((row) => { const line = planLine(row); return html`<li>${line.mark}<span><b>${planOf(all, row)}</b> ${code(row.id)}<small>${line.text}</small>${credit(row)}</span></li>`; });
   const keys = list(m.keyReads).map((k) => {
     const left = Number.isSafeInteger(k.remainingMicros) && Number.isSafeInteger(k.limitMicros) ? html`${usd(k.remainingMicros)} of ${usd(k.limitMicros)} left${Number.isSafeInteger(k.resetsAt) ? html`, resets ${wholeTime(k.resetsAt)}` : null}` : KEY_STATES[k.state] ?? (Number.isSafeInteger(k.spendMicros) ? `${usd(k.spendMicros)} spent, with no limit set` : "What is left is not known");
     const bad = k.state === "key-refused" || k.remainingMicros === 0;
@@ -358,5 +412,5 @@ export function modelsStates(view) {
   return tiles.length === 0 ? html`` : card("What needs a look", stateTiles(tiles));
 }
 
-export const MODELS_PANELS = Object.freeze([["p-wm2-states", modelsStates], ["p-wm2-pools", modelsPools], ["p-wm2-compare", modelsCompared], ["p-wm2-advice", modelsAdvice], ["p-wm2-roles", modelsRoles], ["p-wm2-cool", modelsCooldowns], ["p-wm2-plans", modelsPlans], ["p-wm2-use", modelsInUse]]);
-export const MODELS_LAYOUT = Object.freeze(["p-wm2-states", "p-wm2-pools", "p-wm2-compare", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wm2-advice", "p-wm2-roles"] }, { cls: "wf-stack", items: ["p-wm2-cool", "p-wm2-plans"] }] }, "p-wm2-use"]);
+export const MODELS_PANELS = Object.freeze([["p-wm2-states", modelsStates], ["p-wm2-pools", modelsPools], ["p-wlg-pool", modelsPoolLogins], ["p-wm2-compare", modelsCompared], ["p-wm2-advice", modelsAdvice], ["p-wm2-roles", modelsRoles], ["p-wm2-cool", modelsCooldowns], ["p-wm2-plans", modelsPlans], ["p-wm2-use", modelsInUse]]);
+export const MODELS_LAYOUT = Object.freeze(["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wm2-advice", "p-wm2-roles"] }, { cls: "wf-stack", items: ["p-wm2-cool", "p-wm2-plans"] }] }, "p-wm2-use"]);

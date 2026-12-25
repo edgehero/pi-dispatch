@@ -18,7 +18,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const NOW = Date.UTC(2026, 6, 19, 12, 0);
 const HOSTS = ["mini1", "build3", "gpu1"];
-const UNREAD = "What the plans have left could not be read.";
+const UNREAD = "What the plans have left could not be read."; const UNREAD_SPEND = "What the plans and the credit they include have left could not be read.";
 const MISSING = "What a machine says of its plans was not read whole, so one may be missing here.";
 const PLAN = Object.freeze({
   id: "claude-work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, compatibility: "verified", state: "connected", extraUsage: "disabled",
@@ -99,11 +99,12 @@ test("a status that was damaged or cut may hide a plan, which is said beside wha
 
 test("a status nobody read says so, and says nothing of what is signed in", async () => {
   const pages = await pagesOver({ state: "unavailable", partial: true, connections: [] });
-  assert.deepEqual(holds(pages, UNREAD), ["spend", "models"]);
+  // Spend says it of the credit too (issue #1606).
+  assert.deepEqual([holds(pages, UNREAD), holds(pages, UNREAD_SPEND)], [["models"], ["spend"]]);
   assert.deepEqual(holds(pages, "Subscription status not known"), ["connections"]);
   assert.match(pages.settings, /Subscriptions it owns not known/);
   assert.deepEqual([holds(pages, MISSING), holds(pages, "plan is signed in")], [[], []]);
-  assert.ok((wordsOf(await drawSpend("insights", { plans: null }))).includes(UNREAD));
+  assert.ok((wordsOf(await drawSpend("insights", { plans: null }))).includes(UNREAD_SPEND));
 });
 
 test("an agent's copy keeps what the status did not say", async () => {

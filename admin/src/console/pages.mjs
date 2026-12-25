@@ -2438,7 +2438,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { data.models = typeof deps.modelsView === "function" ? await drawn(() => deps.modelsView(data.snapshot, { within, files: data.files ?? null, comparisonDays: name === "models" || q.advice ? Number(q.days ?? COMPARISON_DAYS[0]) : null })) : null; }
       catch { data.models = null; }
       // Issue #1605: a login by the name a person gave it, on an operator's page alone.
-      if (name === "models" && who?.role === "operator" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
+      if ((name === "models" || name === "models-edit") && who?.role === "operator" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
     }
     // Issue #1361: what doctor asks about models. The proxy's address goes to an operator's page alone.
     if (reads.includes("modelChecks")) {

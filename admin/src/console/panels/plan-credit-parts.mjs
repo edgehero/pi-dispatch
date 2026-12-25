@@ -36,6 +36,18 @@ export function creditLine(credit, now, { whole = true } = {}) {
   return html`${DEFER_CREDIT_WHYS[why] ?? "closed"}`;
 }
 
+/** The reasons a moment ends by itself, with what happens then: every other one waits for a person, or for nothing. */
+const CREDIT_OPENS = Object.freeze({ "refused-for-now": "opens again at", "renewal-pending": "the new cycle counts alone from", "used-up": "its next cycle begins", "provider-closed": "its next cycle begins", "too-little-left": "its next cycle begins" });
+/**
+ * Why a full plan's credit did not help, in the one sentence of `DEFER_CREDIT_WHYS` that every page, the CLI and the Assistant have for it,
+ * and when that passes by itself where it is known (`until`). Null for a word this console does not know, and for no reason.
+ */
+export function creditWhyHtml(why, { until = null, now } = {}) {
+  if (typeof why !== "string" || !Object.hasOwn(DEFER_CREDIT_WHYS, why)) return null;
+  const opens = CREDIT_OPENS[why], day = why !== "refused-for-now" && why !== "renewal-pending";
+  return html`${DEFER_CREDIT_WHYS[why]}${opens !== undefined && Number.isSafeInteger(until) && until > now ? html`; ${opens} ${day ? dayText(until, now) : clockHtml(until, now)}` : null}.`;
+}
+
 /** The status a credit reads as: `attention` where a person can do something, `idle` where only time does. */
 export const creditStatus = (credit) => ({ "count-unknown": "attention", "key-missing": "attention", "key-shared": "attention", "key-refused": "attention", "provider-closed": "attention" })[creditShut(credit)] ?? (creditShut(credit) === null ? "ok" : "idle");
 

@@ -131,8 +131,8 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
     // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it, and so is
     // what a person keeps for the whole project (issue #1568). The logins' and the plan credit's panels are the WorkLogins and WorkPlanCredit
-    // cards', on today's Connections until its own Work card is built (issues #1605 and #1606).
-    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : []), ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : [])].includes(id)).sort(),
+    // cards', on Models and on today's Connections until its own Work card is built (issues #1605 and #1606).
+    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : []), ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });
