@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "c1a065a6001c70084f736eb304c7b1315c9f54d4a88aee248ec66dccacc0a568";
+export const PULSE_CSS_SHA256 = "77dc75b982c9fe3893f0a230d7f867611dd70e6cfef0a2c6a1a4a1ca3739d5b7";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2405,6 +2405,21 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .lgn-t td, .lgn-t td:first-child { padding: 3px 0; border-top: 0; }
   .lgn-t tr:not(.crd-more) { padding-top: 12px; border-top: 1px solid var(--line); }
   .lgn-t tr.crd-more { padding-bottom: 12px; }
+}
+/* The plan, its included credit, wait (WorkPlanCredit, #1606): the same steps small, one for each login. */
+.tc--sm .tc__s { padding-top: 30px; }
+.tc--sm .tc__s:not(:last-child)::before { top: 10px; left: 28px; }
+.tc--sm .tc__m { width: 22px; height: 22px; }
+.tc--sm .tc__s b { font-size: 13px; line-height: 18px; }
+.tc--sm .tc__s small { font-size: 12px; line-height: 16px; }
+.tcs { margin: 0; padding: 0; list-style: none; }
+.tcs > li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 12px 32px; padding: 18px 0; border-top: 1px solid var(--line); }
+.tcs > li > div b { font-size: 15px; line-height: 21px; }
+.tcs > li > div p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+@media (max-width: 760px) {
+  .tc--sm .tc__s { min-height: 38px; padding: 2px 0 10px 36px; }
+  .tc--sm .tc__s:not(:last-child)::before { top: 28px; bottom: 5px; left: 10px; }
+  .tcs > li { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) { .tc--3, .tc--3.tc--sm, .lgw { grid-template-columns: minmax(0, 1fr); } }
 `;
