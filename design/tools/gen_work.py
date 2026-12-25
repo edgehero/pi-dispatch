@@ -1169,7 +1169,7 @@ def week_chart(id_="p-wh-week"):
            '<button type="button" aria-pressed="false">Today</button></div>')
     body = f"""{rng}<p class="wk__tot"><span><b>{merged}</b> merged</span><span><b>${spent:.2f}</b> spent</span><span><b>19</b> on pi&#39;s first push</span></p>
   {week_svg(DAYS)}
-  <p class="wf-sys__l">Bars: pull requests merged. Under each day: what pi spent that day, for the whole deployment. By project, window and machine on the <a class="link" href="#">Timeline</a>.</p>"""
+  <p class="wf-sys__l">Bars: pull requests merged. Under each day: what pi spent that UTC day, for the whole deployment. By project, window and machine on the <a class="link" href="#">Timeline</a>.</p>"""
     return wcard("Last 7 days", body, id_=id_, end='<a class="link" href="#">Spend</a>')
 
 
