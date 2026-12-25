@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { Redis } from "ioredis";
 import { createAuthStore } from "../src/auth-store.mjs";
@@ -12,7 +14,9 @@ import { makeCreditKeys } from "../src/plan-credit-keys.mjs";
 import { makePlanCredits } from "../src/plan-credit-runtime.mjs";
 import { boom, done, entry, host } from "./helpers/login-host.mjs";
 import { CHATGPT, CLAUDE, HOUR, NOW } from "./helpers/login-world.mjs";
+import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
+import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1606: a job whose plan is full, through the worker's own processor and login parts, with the count on a real Valkey and in a real
@@ -51,7 +55,7 @@ async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "ma
 	const list = [entry({ provider, ...run })];
 	let marked = async () => list[0].run.planCredit === true;
 	const w = await host({ rows: [row, ...more], bindings: { [provider]: id }, triggers: list, credits: makeCredits, creditMarked: (job) => marked(job), ...rest });
-	if (full) { if (provider === "openai") await w.quota.record(await w.identity(provider, id), { ...(await import("../src/subscription-quota.mjs")).normalizeSubscriptionQuotaError({ provider, code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: NOW + 5 * HOUR }, { observedAt: NOW }) }); else w.used[id] = 100; }
+	if (full) { if (provider === "openai") await w.quota.record(await w.identity(provider, id), { ...normalizeSubscriptionQuotaError({ provider, code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: NOW + 5 * HOUR }, { observedAt: NOW }) }); else w.used[id] = 100; }
 	if (setUp) await counter.setUp(id, creditOf(credit), { spent: spent * M });
 	const view = async () => { const seen = await counter.read(id, creditOf(w.policy.connections[0].credit)); return seen && { spent: seen.spent / M, reserved: seen.reserved / M, left: seen.left / M, closed: seen.closed }; };
 	const start = (options = {}) => w.pickup(provider, { ...options, data: { ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
@@ -218,4 +222,89 @@ it("a run that waits in its sandbox settles what it cost and takes only the rest
 	assert.equal((await spend.take(0.5 * M)).ok, true);
 	await spend.release();
 	assert.deepEqual([(await w.view()).left, spend.record()], [17.5, { login: w.id, ...CYCLE, reservedMicros: 3 * M, settledMicros: 2.5 * M, basis: "metered" }]);
+});
+
+/** The provider says this ChatGPT login's plan is full, until `hours` from now. */
+const fill = async (w, id, hours = 5) => w.quota.record(await w.identity("openai", id), normalizeSubscriptionQuotaError({ provider: "openai", code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: w.clock.at + hours * HOUR }, { observedAt: w.clock.at }));
+
+it("two jobs at once with room for one: one container starts, the other waits with nothing of its own set aside", async () => {
+	const w = await credited({ usd: 4 });
+	const deliveries = ["d1", "d2"].map((deliveryId) => ({ trigger: { deliveryId, receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } }));
+	const both = await Promise.all(deliveries.map((data) => w.start({ data, container: async (args) => { await new Promise((go) => setTimeout(go, 50)); return ranFor(2.5)(args); } })));
+	assert.deepEqual(both.map((out) => out.handed.length).sort(), [0, 1], JSON.stringify(both.map((out) => [out.end?.message, out.logs])));
+	assert.deepEqual(await w.view(), { spent: 2.5, reserved: 0, left: 1.5, closed: null });
+	assert.deepEqual(both.map((out) => out.end?.name ?? out.end?.outcome).sort(), ["DelayedError", "completed"]);
+});
+
+it("a later attempt of a run that began on the credit stays on it, though the plan has room again, and pays its limit anew", async () => {
+	const w = await credited();
+	const first = await w.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+	assert.equal(first.handed[0].planCredit, w.id);
+	w.clock.at += 6 * HOUR;
+	const second = await w.start({ container: ranFor(1), attemptsMade: 1 });
+	assert.deepEqual([second.end?.outcome, second.handed[0]?.planCredit, second.handed[0]?.subscriptionAuth], ["completed", w.id, undefined], JSON.stringify([second.end?.message, second.logs]));
+	assert.deepEqual(await w.view(), { spent: 4, reserved: 0, left: 16, closed: null });
+	// And one that began on the plan never goes to the credit, however full the plan is by then.
+	const plan = await credited({ full: false });
+	const began = await plan.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+	assert.deepEqual([began.logins, began.handed[0].planCredit], [[[plan.id]], undefined]);
+	await fill(plan, plan.id);
+	const held = await plan.start({ container: ranFor(1), attemptsMade: 1 });
+	assert.deepEqual([held.end?.name, held.handed.length, held.deferred.why, held.deferred.credit], ["DelayedError", 0, "subscription-quota", "held-to-plan"]);
+	assert.equal((await plan.view()).spent, 0);
+});
+
+it("a list of logins: every plan with room goes before any credit, and then the credit is that of the login that pays", async () => {
+	const other = `chatgpt-${randomUUID().slice(0, 8)}`;
+	used.push(other);
+	const made = async (more = {}) => { const w = await credited({ more: [{ id: other, ...CHATGPT, ...more }] }); w.policy.version = 2; w.policy.next = { openai: { logins: [w.id, other], acceptsNextLoginTerms: true } }; return w; };
+	const w = await made();
+	const moved = await w.start({ container: ranFor(1) });
+	assert.deepEqual([moved.logins, moved.handed[0]?.planCredit, (await w.view()).spent], [[[other]], undefined, 0], JSON.stringify([moved.end?.message, moved.logs]));
+	const both = await made();
+	await fill(both, other);
+	const own = await both.start({ container: ranFor(1) });
+	assert.deepEqual([own.handed[0]?.planCredit, (await both.view()).spent], [both.id, 1], JSON.stringify([own.end?.message, own.deferred, own.logs]));
+	// The job's own login has no credit, the other one has: the job is that login's, and so is the money.
+	const next = await made({ credit: { usd: 10, renews: "monthly", nextBilling: "2027-02-10", key: `${SLOT}B`, usedBy: "marked", confirmsNoPaidCredits: true } });
+	delete next.policy.connections[0].credit;
+	fs.writeFileSync(join(next.dir, ".env"), `${SLOT}=${next.key}\n${SLOT}B=the-other-login-key\n`, { mode: 0o600 });
+	await next.counter().setUp(other, creditOf(next.policy.connections[1].credit), { spent: 0 });
+	await fill(next, other);
+	const theirs = await next.start({ container: ranFor(1) });
+	assert.deepEqual(theirs.handed[0]?.secrets, { OPENAI_API_KEY: "the-other-login-key" }, JSON.stringify([theirs.end?.message, theirs.deferred, theirs.logs]));
+	assert.deepEqual([theirs.handed[0]?.planCredit, buildRecord(theirs.records.at(-1)).planCredit?.login], [other, other], JSON.stringify([theirs.end?.message, theirs.deferred, theirs.logs]));
+	assert.equal((await next.counter().read(other, creditOf(next.policy.connections[1].credit))).spent, M);
+});
+
+it("a random pool draws a full plan's model while its credit could pay, and its stored class is one no build before this reads as a key or a plan", async () => {
+	const w = await credited();
+	const pool = ["openai/gpt-6.1-sol", "openai/gpt-5.6-luna"];
+	const data = { provider: undefined, model: undefined, models: pool, modelSelection: { strategy: "random", candidates: pool }, modelSelectionGeneration: "12345678-1234-4234-8234-123456789abc" };
+	let stored = null;
+	const out = await w.start({ data, deps: { randomInt: (n) => n - 1, checkFailoverCandidate: async () => null }, container: async (args) => { stored = [...w.redis.store].filter(([key]) => /model-selection/.test(key)).map(([, value]) => JSON.parse(value)); return ranFor(1)(args); } });
+	assert.deepEqual([out.end?.outcome, out.handed[0]?.planCredit], ["completed", w.id], JSON.stringify([out.end?.message, out.deferred, out.logs]));
+	assert.deepEqual(stored.map((row) => row.billing), ["credit"]);
+	assert.equal(stored[0].binding.length, 64);
+});
+
+it("the key is in one container's environment by its provider's name, and in no argument, file, record, log, comment or Valkey key", async () => {
+	const w = await credited();
+	const spawned = [];
+	const spawnFn = (command, args, options) => { spawned.push({ command, args, env: options?.env ?? {} }); const child = new EventEmitter(); Object.assign(child, { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), pid: 4242, kill: () => true }); setImmediate(() => { child.stdout.end(); child.stderr.end(); child.emit("close", 0, null); }); return child; };
+	const jobDir = fs.realpathSync(tempDir("credit-job-"));
+	fs.mkdirSync(join(jobDir, "work"));
+	const real = makeRunContainer({ image: "pi-job:x", hostEnv: { HOME: "/home/x", PATH: "/usr/bin", OPENAI_API_KEY: "the-paid-key" }, forwardEnv: [], authFromPi: false, spawnFn, collectRun: async () => ranFor(1)() });
+	const out = await w.start({ container: real, deps: { prepareWorkspace: async () => ({ workspace: join(jobDir, "work"), jobDir }) } });
+	assert.equal(out.end?.outcome, "completed", JSON.stringify([out.end, out.end?.message, out.logs]));
+	assert.equal(spawned.length, 1);
+	const [{ args, env }] = spawned;
+	assert.deepEqual([env.OPENAI_API_KEY, args.includes("OPENAI_API_KEY"), Object.entries(env).filter(([, value]) => String(value).includes(w.key)).map(([name]) => name)], [w.key, true, ["OPENAI_API_KEY"]], "the credit's key, and not the paid one");
+	assert.equal(JSON.stringify(args).includes(w.key) || JSON.stringify(args).includes(SLOT), false, "no process list shows it");
+	const record = buildRecord(out.records.at(-1));
+	assert.deepEqual([record.mainCredential, record.planCredit.settledMicros], [{ source: "plan-credit" }, M]);
+	const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name));
+	const holding = [w.dir, jobDir].flatMap(files).filter((file) => fs.readFileSync(file, "utf8").includes(w.key));
+	assert.deepEqual(holding, [join(w.dir, ".env")]);
+	assert.equal(JSON.stringify([record, out.records, out.logs, w.logs, out.said, [...w.redis.store], await valkey.get(planCreditKey(w.id))]).includes(w.key), false);
 });
