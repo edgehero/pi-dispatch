@@ -65,7 +65,7 @@ export async function keepAsked(asked, settles, ctx) {
 export async function keepNow(keep, ctx) {
   if (keep === null || keep === undefined) return null;
   const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces)).catch(() => ({ error: "error" }));
-  return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : got.error === "moved" ? `it is not kept for project ${keep.project}: what it keeps changed since the preview, and this would take off an answer you were not shown` : `it is not kept for project ${keep.project}: its list could not be written`;
+  return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : got.error === "moved" ? `it is not kept for project ${keep.project}: what it keeps changed since the preview, and this would take off an answer you were not shown` : got.mayStand === true ? `Valkey did not answer keeping it for project ${keep.project}, so it may or may not be kept there: look in the project's Settings` : `it is not kept for project ${keep.project}: its list could not be written`;
 }
 
 /**
@@ -85,5 +85,5 @@ export async function keptByAnswer(settles, ctx) {
 export async function dropKept(kept, ctx) {
   if (kept === null || kept === undefined) return null;
   const gone = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.dropForProject(kept.project, kept.ids)).catch(() => ({ error: "error" }));
-  return gone?.error === undefined ? null : `project ${kept.project} still keeps it: take it off in the project's Settings`;
+  return gone?.error === undefined ? null : gone.mayStand === true ? `Valkey did not answer taking it off project ${kept.project}, so it may or may not be kept there: look in the project's Settings` : `project ${kept.project} still keeps it: take it off in the project's Settings`;
 }

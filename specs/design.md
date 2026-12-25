@@ -766,6 +766,13 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   project's minimum is judged on the largest size its jobs can have on that host: a trigger's own, where the trigger may run for the
   project, is on, its jobs run on that host, and its size can start there at all. A container found at boot without a size label is
   still counted at the largest size of any project: only a worker from before labels leaves one, and it knew no trigger size.
+- **AMENDED 2026-12-24 (#1617): a waiter is as old as its job.** Its age was its first refusal by this worker process, and the
+  map of waiters forgets a job whose attempt failed and everything at a restart, so a job queued hours earlier stood behind younger
+  ones. Now `gate` and `wake` take `dueAt` (`dueInLineMs`, run-history.mjs), read off the job alone: `timestamp` plus the delay it was
+  added with, a cron job's slot, and not before a date it was asked for (`run.waitFor`'s `after`, a request's own date, or the moment
+  Start now took that date's place). A check, a pause window or a full scope is no such date, so a job they held keeps its place. A
+  retry keeps it and a recovery has its run's, as in the line for a named lock. The waiter itself is still dropped when its attempt
+  fails: a job that waits for its next try keeps no room free.
 - **Decision** (issue #596, phase 2): each worker keeps ONE ledger of the sizes its running jobs were started at, and
   starts a job only when that size fits beside them inside the host's budget, in memory AND CPU AND the job count
   (`PI_CONCURRENCY`, one per job), with its project
@@ -801,7 +808,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     two pickups on one host cannot take the same room.
   - **Holds, so nothing starves**: a deferred job goes to the back of the delayed set, so a 20g job behind a stream of
     2g jobs would never find 20g free. Tier 1: the oldest waiter of each project running fewer than its `minJobs`
-    here; tier 2: the single oldest waiter of all. A waiter keeps its `firstAt` across deferrals. A hold is SUSPENDED
+    here; tier 2: the single oldest waiter of all. A waiter's age is when its job was due (AMENDED
+    2026-12-24, #1617, below), across deferrals. A hold is SUSPENDED
     while another gate defers its job (scope, project `concurrent`, endpoint, pause, wait), so room is kept only for a
     job whose ONLY obstacle is the budget. A hold whose job has not come back for 15 s is verified with the job's own
     `getState`: dropped when completed, failed, gone, or active and not in this host's processors; kept while waiting
@@ -20585,10 +20593,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
     is old the moment it is drawn. `readForkPoints` also asks for the first point's files, kept 30 seconds, since a list of points
     does not tell that the files under them are gone. One later point whose own files are damaged is still only refused by its
-    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text, sender's name or
-    delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
-    what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
-    REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
+    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text
+    in the Inbox, since a text is never listed (who sent it and when pi read it are shown since #1603); the fork's provider has a field of its own, as its action does.
+    WHAT A LIMIT HAS LEFT (#1603, which reverses a rejection of #1360: a second budget check that could disagree with the worker's).
+    It is no second check. `admin/src/dollars-left.mjs` imports every rule from the worker, which limits a job is held to, their keys and windows,
+    and what fits, and holds none of its own; a test compares it with the worker's own reservation over 400 random deployments. It reads
+    counters and reserves nothing, says "now", and the worker still decides at pickup. The preview's `left` stands BESIDE `reserve` and
+    never in it, since a confirm compares the reserve and a counter that moved is no change of the act. A limit is named by its kind and never
+    its scope, which for a folder is a path of the host. What could not be read is "not known", never "it fits". An act with no job of its own
+    (a canary, a model pool's check) is held to the deployment's limits alone, and its sentence says so. REJECTED: refusing a run that does
+    not fit in the preview, since money another run holds may be back before the worker takes it.
     AFTER ITS REVIEW: that a run goes on is the planners' too (`goesOnRefusal`), since a page that hides a form refuses nobody. A
     queue that answered is believed over a progress key, because a worker that died leaves a key that never says it ended for up
     to 7 days, and nothing would then start from that run; the key counts where the queue did not answer. AN ANSWER IS PLANNED AGAIN AT
@@ -26823,18 +26837,23 @@ read the row as invalid).
     token, which none of them can narrow (`OQ-062`). No sign-in held for the repository's forge: `forge-unconfigured`. No token reaches the container, its environment or its
     mounts; the container gets `PI_RESIDENT_FORGE_READ=1` and nothing else.
   - **What each forge reads** (each host's `readItem` and a one-item `readComments`, the newest 20, oldest first):
-    GitHub an issue's or a pull request's conversation by `Link` paging (the last page, and the one before when short;
-    a pull request's review comments on code are not read); GitLab an issue's or merge request's notes, newest first,
+    GitHub an issue's or a pull request's conversation by `Link` paging (the last page, and the one before when short),
+    and since #1383 a pull request's comments on code and its reviews' own words beside it (`newestOfAll`: the newest 20 of
+    all together, by the time they were written; a 403 or 404 on those two leaves the conversation, `older` null); GitLab an issue's or merge request's notes, newest first,
     people's comments only (`activity_filter=only_comments`, and a `system` note skipped for an older instance), a merge
     request's notes on its code among them, by `X-Next-Page`; Forgejo an issue's or pull request's comments, by `Link`
-    where its answer pages them and whole where it does not; Azure DevOps a work item's comments newest first in one page
+    where its answer pages them and whole where it does not (14.0.5 answers whole), and since #1383 a pull request's reviews'
+    own words and their comments on code, which it keeps under each review: the newest reviews are asked one by one until
+    they hold 20; Azure DevOps a work item's comments newest first in one page
     (the comments API's `7.1-preview.4`) and a pull request's threads whole, people's comments only (`commentType`
     `text`, none deleted), threads on its code among them, its text HTML. At most 3 pages a read. Each says how many
     older comments it left out where it can tell (`older`): GitHub from its full pages before the last, Forgejo from
     `X-Total-Count` or its first page's length, GitLab where it read every page, Azure from all its threads or a work
     item's `totalCount`; null where some were left out and it cannot say how many. A comment also says its author's
     account (`by`) and when it was last changed (`editedAt`) where the forge does (2026-12-13, #1240, for a council); a
-    resident's file is rebuilt field by field and holds neither.
+    resident's file is rebuilt field by field and holds neither. A comment on code says `on: { file, line }` (#1383), which
+    a resident's file and its frame hold too, `line` null where the change no longer has the line. A Forgejo comment on code
+    has no `editedAt`: Forgejo writes it again at every push.
   - **The text** is scrubbed as a steer message is, cleaned of the resident's own secret values, then held to its caps
     (a title of 256 characters on one line, a body of 16 KiB, the newest 20 comments of 4 KiB, 64 KiB in all with the
     oldest comments dropped first, `cut` said, older comments left out among what it says, and `commentsLeftOut` their
@@ -29134,4 +29153,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`DES-CONSUMER-LIVENESS` AMENDED**: the connect that was broken off no longer ends a client, the sandbox-control consumer is replaced, a fatal end waits up to one hour for running jobs unless their locks are lost, and the log names the connection. **UNCHANGED, checked**: `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` (what the mark stores and its 15 minutes stand; who it speaks to changed, and a job that cleared is ended by no other's hold, `REQ-WAIT-FOR`), `DES-AWAIT-INPUT-ENDS-THE-JOB` (the `parked` mark still decides whether there is a conversation to go on with) and `DES-QUESTION-RECORD-IS-THE-TRUTH` (the pickup reads the record and writes nothing). |
 | 2026-12-24 (#1611, the file mask) | **`DES-FOLDER-TASK` AMENDED**, NEW bullet "The file mask is read once": where, why, and who is handed it. |
 | 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
+| 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
+| 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-25 (#1363, an item with its council) | **`DES-ROADMAPS` AMENDED**, one sentence in "Every roadmap's timeline is the server's": the state is split off where an item's status is made, not on each page. |

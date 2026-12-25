@@ -129,7 +129,7 @@ const URL13 = BASE
   : null;
 const live = { skip: URL13 ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
 
-const seen = { logs: [], audit: [], bodies: [], previewed: new Set() };
+const seen = { logs: [], audit: [], bodies: [], previewed: new Set(), left: [], asking: 0, leftOf: new Set(), leftWhole: new Set(), leftOfPlace: new Map() };
 
 /**
  * An arrow, ASCII or Unicode, as text or as the page's escape of it (issue #737): a bar's lines and a confirm's
@@ -153,6 +153,7 @@ function heldToCopyRules(name, res) {
     return;
   }
   seen.previewed.add(name);
+  heldToWhatIsLeft(name, res, j);
   const bar = typeof j.html === "string" ? j.html.replace(/<div class="diff(?: diff--text)?">[^]*?<\/div><\/div>/g, "") : "";
   const said = [...(Array.isArray(j.summary) ? j.summary : []), String(j.error ?? ""), bar].map(String);
   if (Object.hasOwn(ARROW_PENDING, name) && res.status === 200) assert.ok(said.some((t) => ARROW_RE.test(t)), `${name} draws no arrow any more: take it out of ARROW_PENDING`);
@@ -165,6 +166,26 @@ function heldToCopyRules(name, res) {
  * planner's twin): a preview of one must still show one, so the entry goes once it is fixed.
  */
 const ARROW_PENDING = Object.freeze({});
+/** The paid acts that queue no job of their own, so only the deployment's dollar limits are known to apply to them (issue #1603). */
+const NO_JOB_OF_ITS_OWN = Object.freeze(["host-canary", "model-pool-check", "zero-touch-group"]);
+/** Every preview that says it holds dollars asked what the limits have left, for the very jobs it would start: each by the repository or the folder its limits are matched by. */
+function heldToWhatIsLeft(name, res, j) {
+  if (res.status !== 200 || !(j.reserve?.dollarsMicros > 0)) return;
+  seen.leftOf.add(name);
+  assert.ok(seen.left.length > 0, `${name} holds dollars and asked nothing of what is left`);
+  // Previews may be under way at once, so each takes the ask that holds what it says it holds.
+  const holds = seen.left.map((jobs) => jobs.reduce((sum, job) => sum + (job.reserve?.dollarsMicros ?? 0), 0));
+  assert.ok(holds.includes(j.reserve.dollarsMicros), `${name}: what its jobs hold is what it says it holds, ${j.reserve.dollarsMicros} and not ${holds}`);
+  const [jobs] = seen.left.splice(holds.indexOf(j.reserve.dollarsMicros), 1);
+  if (NO_JOB_OF_ITS_OWN.includes(name)) return assert.deepEqual(jobs.map((job) => job.data), [null], name);
+  // Whose limits were asked for, held to a list in the last test: a limit is matched by its repository or folder.
+  for (const { data } of jobs) {
+    const place = data?.kind === "local" ? data.folder : data?.repo;
+    if (typeof place === "string") seen.leftOfPlace.set(name, new Set([...(seen.leftOfPlace.get(name) ?? []), place]));
+  }
+  // A planner that is a double may answer half a job, so each action is held to a whole one at least once (the last test).
+  if (jobs.length > 0 && jobs.every(({ data }) => typeof data?.kind === "string" && typeof (data.kind === "local" ? data.folder : data.repo) === "string")) seen.leftWhole.add(name);
+}
 const logsDirs = [];
 
 let sessionCount = 0;
@@ -294,7 +315,7 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
     consumeLoginCode: () => ({ refusal: "unknown" }),
     fs,
     writePauseWindows: RM.writePauseWindows,
-    actionDeps: { rm: RM, plans: WP, paths, env: {}, urlShown: (u) => u.replace(/\/\/[^@]*@/, "//"), readJobsData, host: "console-test", ...a },
+    actionDeps: { plans: WP, paths, env: {}, urlShown: (u) => u.replace(/\/\/[^@]*@/, "//"), readJobsData, host: "console-test", ...a, ...(a.rm === null ? {} : { rm: new Proxy(a.rm ?? RM, { get: (rm, key) => (key === "readDollarsLeft" ? (args) => (seen.left.push(args.jobs), RM.readDollarsLeft(args)) : rm[key]) }) }) },
     pageDeps: { fleet: a.fleet ?? { snapshot: async () => ({}) } },
     hub,
     devices,
@@ -337,9 +358,15 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
   }
   const op = await cookieFor(OP_TOKEN);
   const act = async (name, body, cookie = op) => {
-    const preview = await post(`/api/act/${name}/preview`, body, { cookie });
-    heldToCopyRules(name, preview);
-    return preview;
+    if (seen.asking === 0) seen.left = [];
+    seen.asking += 1;
+    try {
+      const preview = await post(`/api/act/${name}/preview`, body, { cookie });
+      heldToCopyRules(name, preview);
+      return preview;
+    } finally {
+      seen.asking -= 1;
+    }
   };
   const confirm = (name, ticket, cookie = op) => post(`/api/act/${name}/confirm`, { ticket }, { cookie });
   /** Preview then confirm; asserts the preview issued a ticket. */
@@ -3118,7 +3145,7 @@ test("Fire now uses paid single-use confirmation, protects the audit boundary an
   const { paths } = deployment();
   let queued = 0;
   const rm = { ...RM,
-    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: [`Fire cron trigger row ${index + 1} (daily) now, once`] } }),
+    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: { kind: "local", folder: "/srv/repos/example" } }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: [`Fire cron trigger row ${index + 1} (daily) now, once`] } }),
     enqueueTriggerFire: async (p) => { assert.equal(p.index, 0); queued++; return { ok: true, jobId: "manual:daily:1", queue: "pi-jobs" }; },
   };
   const c = await start({ paths, a: { rm } });
@@ -3150,7 +3177,7 @@ test("issue #1254: Update now fires the project's roadmap trigger once, through 
   const asked = [];
   let queued = null;
   const rm = { ...RM,
-    planTriggerFire: async (o) => (asked.push(o), { plan: { index: o.index, schedulerId: "roadmap-web", queue: "pi-jobs", fileDigest: "a".repeat(64), roadmap: "web", reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: ["Fire cron trigger row 2 (roadmap-web) now, once"] } }),
+    planTriggerFire: async (o) => (asked.push(o), { plan: { index: o.index, schedulerId: "roadmap-web", queue: "pi-jobs", fileDigest: "a".repeat(64), roadmap: "web", schedule: { data: { kind: "local", folder: "/srv/repos/example" } }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, summary: ["Fire cron trigger row 2 (roadmap-web) now, once"] } }),
     enqueueTriggerFire: async (p) => ((queued = p), { ok: true, jobId: "manual:roadmap-web:1", queue: "pi-jobs" }),
   };
   const c = await start({ paths, a: { rm } });
@@ -3175,7 +3202,7 @@ test("managed forks use single-use paid confirmation, preserve point binding and
   const rm = { ...RM,
     planRunFork: async (args) => {
       assert.deepEqual([args.jobId, args.entry, args.position, args.message], ["gh-source", "abc123", "before", message]);
-      return { plan: { queue: "pi-jobs", branch: "pi/issue-7-fork-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", job: { fork: { id: "a".repeat(32), fromEntry: args.entry, position: args.position } }, reserve: { slots: 1, dollarsMicros: 2_000_000 }, request: args } };
+      return { plan: { queue: "pi-jobs", branch: "pi/issue-7-fork-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", forge: "github", job: { repo: "org/repo", fork: { id: "a".repeat(32), fromEntry: args.entry, position: args.position } }, reserve: { slots: 1, dollarsMicros: 2_000_000 }, request: args } };
     },
     enqueueRunFork: async (plan) => {
       applied++;
@@ -4554,7 +4581,7 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
   const base = { id: qid, generation: 2, forge: "github", target: "acme/ops#16", askedRunId: "gh-ups" };
   let runFields;
   const rm = { ...RM,
-    planTodoReport: async (o) => (calls.push(["report", o.id, o.generation, o.outcome, o.reference, o.date, o.note, o.by]), { ask: "Can someone buy two batteries?", plan: { kind: "question-answer", todo: true, ...base, queue: "pi-jobs", report: { outcome: "done", note: "answer-canary" }, leftOut: ["the order number", "a date"], steps: 3, ticked: 2, job: { trigger: { comment: { body: "Done.\nNote: answer-canary" } } }, ...(runFields ? { runFields } : {}), reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } }),
+    planTodoReport: async (o) => (calls.push(["report", o.id, o.generation, o.outcome, o.reference, o.date, o.note, o.by]), { ask: "Can someone buy two batteries?", plan: { kind: "question-answer", todo: true, ...base, queue: "pi-jobs", report: { outcome: "done", note: "answer-canary" }, leftOut: ["the order number", "a date"], steps: 3, ticked: 2, job: { repo: "acme/web", trigger: { comment: { body: "Done.\nNote: answer-canary" } } }, ...(runFields ? { runFields } : {}), reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } }),
     planQuestionAnswer: async () => ({ ask: null, plan: { kind: "question-answer", ...base, queue: "pi-jobs", job: { trigger: { comment: { body: "Yes" } } }, runFields, reserve: null } }),
     enqueueQuestionAnswer: async () => ({ ok: true, jobIds: ["gh-console-9"], queue: "pi-jobs" }),
     planTodoChange: async (o) => (calls.push([o.change, o.steps ?? o.holdKind ?? null, o.done ?? o.day ?? null]), { plan: { kind: `todo-${o.change}`, change: o.change, ...base, ...(o.change === "tick" ? { steps: o.steps, done: o.done, words: ["Buy 2 batteries"], of: 3 } : o.change === "hold" ? { holdKind: o.holdKind, until, note: o.note ?? "" } : { until }) } }),
@@ -4663,7 +4690,7 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   const { paths } = deployment();
   const qid = "d".repeat(64);
   const calls = [];
-  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
+  const choicePlan = { kind: "question-answer", id: qid, generation: 3, forge: "github", queue: "pi-jobs", cue: "decision", options: "choice", choice: { key: "fix", label: "Fix <it> now" }, target: "acme/web#1360", askedRunId: "gh-ask", job: { repo: "acme/web", questionAnswer: { id: qid, generation: 3 }, trigger: { comment: { body: "/choose fix" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } };
   const real = RM.planQuestionAnswer;
   const rm = {
     ...RM,
@@ -6340,7 +6367,7 @@ test("a canary is a paid single-use Fire now that carries one exact version, and
   const { paths } = deployment();
   const enqueued = [];
   const rm = { ...RM,
-    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: {} }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false } } }),
+    planTriggerFire: async ({ index }) => ({ plan: { index, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: { kind: "local", folder: "/srv/repos/example" } }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false } } }),
     enqueueTriggerFire: async (plan, options) => { enqueued.push(options.packageCanary); return { ok: true, jobId: "manual:daily:1:canary", queue: "pi-jobs" }; },
   };
   const u = updatesDeps(updatesRow({ canary: null }));
@@ -8994,7 +9021,7 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   let pause = waits();
   let failed = false;
   const told = [];
-  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), !failed) };
+  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), { ok: true }) };
   const a = { fleet: { questionPause } };
   const c = await start({ paths, a });
   const readOnly = await start({ paths, readOnly: true, a });
@@ -14793,6 +14820,30 @@ test("a view and a proposal this release cannot read: a person deletes and dismi
   assert.deepEqual([(await service.read("web")).views.map((v) => v.id), (await service.read("web")).proposals], [["other"], []]);
   for (const folder of ["/srv/Secret Client/web", "local:web"]) assert.match((await c.act("project-view-repository", { project: "web", repository: folder })).json().error, /one on a forge: pi-dispatch reads no views from a folder/);
   assert.equal((await service.read("web")).repository, null);
+});
+
+test("every paid preview that holds dollars asked what the limits have left for a whole job, by its repository or its folder (#1603)", live, () => {
+  const places = Object.fromEntries([...seen.leftOfPlace].map(([name, of]) => [name, [...new Set([...of].map((place) => (place.startsWith("/") ? place.split("/").at(-1) : place)))].sort()]));
+  assert.deepEqual(places, {
+    "folder-task-again": ["site"],
+    "folder-task-create": ["site"],
+    "package-canary": ["example"],
+    "parked-answer": ["org/repo"],
+    "question-answer": ["acme/web"],
+    rerun: ["example", "org/repo"],
+    "retry-all-failed": ["o/r"],
+    "retry-failed": ["o/r"],
+    "roadmap-update-now": ["example"],
+    "run-enqueue": ["example"],
+    "run-fork": ["org/repo"],
+    "task-create": ["acme/web"],
+    "task-draft": ["acme/web", "site"],
+    "todo-report": ["acme/web"],
+    "trigger-fire": ["example"],
+    "trigger-fire-elsewhere": ["site"],
+  }, "whose limits each action asked for");
+  assert.deepEqual([...seen.leftOf].filter((n) => !NO_JOB_OF_ITS_OWN.includes(n) && !seen.leftWhole.has(n)), []);
+  assert.ok(["rerun", "run-fork", "parked-answer", "question-answer", "retry-failed", "trigger-fire", "task-create"].every((n) => seen.leftOf.has(n)), [...seen.leftOf].join(", "));
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

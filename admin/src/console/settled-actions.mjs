@@ -12,6 +12,7 @@
 import { isProjectId } from "@edgehero/pi-dispatch/projects";
 import { PROJECT_SETTLED_SOURCES } from "@edgehero/pi-dispatch/settled";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
+import { writeUnanswered } from "../job-actions.mjs";
 import { shortRef } from "../words.mjs";
 import { projectOfItem } from "./project-keep.mjs";
 
@@ -28,6 +29,8 @@ const FAILED = Object.freeze({
   newer: "A newer release of pi-dispatch wrote these settled answers, so this console cannot change them. Upgrade the console.",
   contended: "Other writes to these settled answers kept winning, so nothing was changed. Try again.",
 });
+/** An answer whose taking off was sent and not answered (issue #1614). */
+const UNANSWERED = Object.freeze({ what: "The answer", done: "taken off", asked: "taking it off", next: "Read the list again before you try once more." });
 const refuse = (refusal, status = 409) => ({ refusal, status });
 const cut = (words) => { const line = words.replace(/\s+/g, " ").trim(); return line.length > SHOWN_MAX ? `${line.slice(0, SHOWN_MAX - 1).trimEnd()}…` : line; };
 
@@ -61,7 +64,7 @@ const drop = {
   },
   async apply(entry, ctx) {
     const got = await ctx.a.fleet.settledAnswers.drop(entry.payload?.item, entry.payload?.id);
-    if (got.error !== undefined) return FAILED[got.error] === undefined ? { unreachable: true } : { invalid: FAILED[got.error] };
+    if (got.error !== undefined) return FAILED[got.error] === undefined ? writeUnanswered(got, UNANSWERED) : { invalid: FAILED[got.error] };
     return got.dropped === null ? { invalid: GONE } : { ok: true };
   },
 };
@@ -85,7 +88,7 @@ const projectDrop = {
   },
   async apply(entry, ctx) {
     const got = await ctx.a.fleet.settledAnswers.dropForProject(entry.payload?.project, [entry.payload?.id]);
-    if (got.error !== undefined) return FAILED[got.error] === undefined ? { unreachable: true } : { invalid: FAILED[got.error] };
+    if (got.error !== undefined) return FAILED[got.error] === undefined ? writeUnanswered(got, UNANSWERED) : { invalid: FAILED[got.error] };
     return got.dropped.length === 0 ? { invalid: PROJECT_GONE } : { ok: true };
   },
 };

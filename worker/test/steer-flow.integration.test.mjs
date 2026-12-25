@@ -6,6 +6,7 @@ import { inboxAck } from "../../image/runner/src/inbox.mjs";
 import { makeInboxRelay } from "../src/inbox-relay.mjs";
 import { makeLateForge, settleInbox, STEER_LATE_REPLY } from "../src/inbox-settle.mjs";
 import { makeLiveTranscriptOpener } from "../src/live-transcript.mjs";
+import { parseRunMessages, runMessagesKeyFor } from "../src/run-messages.mjs";
 import { makeSteerAck } from "../src/steer-ack.mjs";
 import { forgeMessageId, isOpen, messageState, operatorMessageId, pushSteer, registerLive, storeFallback, unregisterLive } from "../src/steer-inbox.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -28,7 +29,7 @@ async function client() {
 	const r = makeRedisClient(url.toString());
 	r.on("error", () => {});
 	clients.push(r);
-	for (const pattern of ["run:inbox:*", "run:steer:*"]) {
+	for (const pattern of ["run:inbox:*", "run:steer:*", "run:messages:*"]) {
 		let cursor = "0";
 		do {
 			const [next, keys] = await r.scan(cursor, "MATCH", pattern, "COUNT", 100);
@@ -117,7 +118,12 @@ test("a pushed message becomes a file; a forged ack is ignored, the real one mar
 
 	// The final outcome (index.mjs's settleSteer): closed and counted; the undelivered message is late, a later push refused.
 	const job = { id: runId, attemptsMade: 0, opts: { attempts: 1 }, data: { kind: "local", folder: "/x", steer: true } };
-	assert.deepEqual(await settleInbox({ redis, job, result: { outcome: "completed" }, log }), { delivered: 1, late: 1, withdrawn: 0 });
+	assert.deepEqual(await settleInbox({ redis, job, result: { outcome: "completed" }, log, messagesTtlMs: 60_000 }), { delivered: 1, late: 1, withdrawn: 0 });
+	// Issue #1603: who wrote each, when pi read it and how it ended outlive the inbox, without a word of either.
+	const kept = await redis.get(runMessagesKeyFor(runId));
+	assert.deepEqual(parseRunMessages(kept).messages.map((m) => [m.id, m.author.by, m.state, m.readAt]), [[id, "cli", "delivered", T0], [second, "cli", "late", undefined]]);
+	assert.ok(!kept.includes("linter"), "no text beside the record either");
+	assert.ok((await redis.pttl(runMessagesKeyFor(runId))) > 50_000);
 	assert.equal(await messageState({ redis, runId, id: second }), "late");
 	assert.equal(await pushSteer({ redis, runId, entry: opMessage(operatorMessageId(), "after the end"), now }), "closed");
 	assert.ok(!JSON.stringify(logs).includes("linter"), "no message text in any log line");

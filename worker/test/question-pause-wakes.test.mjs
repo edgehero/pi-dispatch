@@ -69,6 +69,20 @@ test("issue #1567: a new container that never comes, fails as it starts or ends 
 	}
 });
 
+test("issue #1617: a sleeping job asks for its room back as old as it is, not since its container started", { skip }, async () => {
+	const w = await pickup();
+	await asleep(w);
+	const asked = [];
+	const { wake } = w.hostBudget;
+	w.hostBudget.wake = (ask) => (asked.push(ask.dueAt), wake(ask));
+	w.job.timestamp -= 3_600_000;
+	w.second = async ({ reads }) => (reads(), { code: 0, aborted: false, exitAuth: "verified", exitReason: null, turns: 2 });
+	await w.answer();
+	await w.result;
+	assert.ok(asked.length > 0);
+	assert.deepEqual([...new Set(asked)], [w.job.timestamp]);
+});
+
 test("issue #1567: a thaw that is refused, that fails or that nobody can confirm ends the container before its answer goes back", { skip }, async () => {
 	for (const thaw of ["credential", "answer-unwritten", "thaw-failed"]) {
 		const w = await pickup();

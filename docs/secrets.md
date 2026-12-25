@@ -1132,7 +1132,8 @@ lists that the bundle lacks is not refused.
 
 `pi-dispatch doctor` lists every bundle with its profile, format and project, fails on a profile this host does
 not declare or a project `projects.json` does not hold, and `pi-dispatch doctor --secrets` resolves each bundle
-on this host and prints its variable names and their count, never a value.
+on this host and prints its variable names and their count, never a value. Where a trigger draws its model
+from a pool, it also warns of a name that a provider of that pool reserves: a job drawn on that provider is refused.
 
 ## The traps
 

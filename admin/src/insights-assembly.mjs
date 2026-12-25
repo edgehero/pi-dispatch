@@ -54,6 +54,7 @@ import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notShar
 // insights payload carries are words the page never derives and the panel and enforcement cannot drift.
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { parseLiveJobs, parseJobsMore } from "@edgehero/pi-dispatch/live-jobs";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 import { fromNewerRelease, readableRecords } from "./newer-release.mjs";
@@ -999,7 +1000,11 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   };
   choice(out.settings.provider, out.settings.model);
   const triggerView = readTriggers({ triggersPath: paths.triggersPath });
-  for (const t of triggerView?.triggers ?? []) choice(t.provider ?? out.settings.provider, t.model ?? out.settings.model);
+  for (const t of triggerView?.triggers ?? []) {
+    // Issue #1619: a pool's jobs run on one of its models, and never on the deployment's in its place.
+    if (t.modelSelection === undefined) choice(t.provider ?? out.settings.provider, t.model ?? out.settings.model);
+    else for (const ref of t.modelSelection.candidates) { const { provider, model } = splitModelEntry(ref); choice(provider, model); }
+  }
   for (const r of Array.isArray(scanned) ? scanned : []) {
     choice(r.provider, r.model);
     for (const row of r.usage?.models ?? []) choice(row.provider, row.model);

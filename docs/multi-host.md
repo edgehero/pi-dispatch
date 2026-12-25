@@ -346,7 +346,8 @@ you want more at once.
 **A big job is not starved by small ones.** Room is kept for the oldest waiting job of each project that runs fewer
 than its `minJobs` here, and then for the oldest waiting job of all, so a stream of small jobs cannot take every
 core the moment it frees. A waiting job that something else is holding back (a full scope, a busy model server, a
-pause window) keeps its place in line but keeps no room. A job that stops coming back (finished elsewhere, removed)
+pause window) keeps its place in line but keeps no room. The oldest is the job that was due first, so one whose start
+failed, or that you retry, comes before the jobs queued after it, also when the worker restarted. A job that stops coming back (finished elsewhere, removed)
 loses its place after a check of the queue.
 
 **A size that can never fit this machine.** A job on this machine's own queue (`pi-jobs@<name>`: its folders, its

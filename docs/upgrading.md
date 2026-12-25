@@ -706,9 +706,29 @@ You change nothing for these, and they work once every worker runs this release.
   ([queue consumer health](multi-host.md#queue-consumer-health)). Until now every running job was stopped. During that hour it takes no
   new job, so on one machine jobs can wait longer in line. If you have an alert on `consumer_failed` in the log: the restart may now come up to
   an hour after it.
+- **A job whose start failed keeps its place in line** (#1617). It stood behind every job that had asked for room in the meantime, for
+  hours on a busy machine. A job's age is now when it was due, so the first start after the upgrade may take the oldest jobs first.
 - **An answer that waited in line starts no run once its question was withdrawn**, expired, or was asked again for something else (#1601).
+- **The console no longer says that nothing was changed when it cannot know** (#1614). Nine changes, Done means and a goal's decision among
+  them, said so where Valkey did not answer in time, and the change could stand all the same. They now say that it may or may not have been made.
+- **A fork of a run that drew its model from a pool starts** (#1619). It was queued and then always refused. It now runs on the model the run
+  drew, or on another of the pool that you pick.
+  It takes the console and the workers of this release: with one of the two older, such a fork is refused as before and costs nothing.
 - **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
 - **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
+
+### One audit log for every machine, and more on a run's page (#1382, #1603)
+
+There is no setting, and nothing to move. Settings > Audit log shows what the always-on automations of every machine did, beside what people did
+([the audit log](console.md#the-audit-log)). A run's page says who wrote to it, when pi read it, what it has spent so far and how long a
+step took last time, and every paid preview says what is left of the tightest dollar limit.
+
+- **Each part needs its own upgrade.** A machine's rows need its worker, and until then the audit page names that machine as
+  running an earlier release. What a run has spent so far needs the job image and the worker. Senders and read times need the worker,
+  from the next message on.
+- **A run from before the upgrade** says that these were not recorded.
+- **Always-on automations read more of a pull request** on GitHub and Forgejo: its comments on code too, each with its file and line
+  ([what it reads](residents.md), #1383). The newest 20 count over all comments together.
 
 ### A file an Apply left open to everyone
 
@@ -1733,6 +1753,16 @@ Release numbers come from the git tags.
 | Triggers file, job data, run records, settings | No version moves. |
 | Audit log | Setting, changing or clearing a goal is a `project-edit` row. |
 | Rolling back | Clear every goal and turn both switches off in the console first: it then writes the file at the lowest version it needs. By hand, take out `goal` and the three words, and set `version` back to 4 unless a project has `egress` or a council in `decide`. In Valkey nothing is to be undone: an earlier worker ignores the new fields and does not start an item marked `unrecorded` until a person moves it or pins it to Now. |
+
+#### One audit log, and more on a run's page (#1382, #1603)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `resident:audit:<machine>` and `resident:audit-hosts` (at most 35 days), `run:messages:<run>` (as long as the run is listed), `run:spent:<run>` (8 days) and `run:step-times:<digest>` (35 days) ([backup](backup.md)). Nothing to move. Each is a copy or a display: a lost one costs words on a page. |
+| Valkey `run:inbox:state:<run>` | Two more fields a message: who sent it and when pi read it. An older worker or console leaves them alone. |
+| Valkey `run:steps:<run>`, run records | `lastTook` beside a run's steps, and `skillSteps.took` in its record: how long each step took. Additive, no version. An older reader leaves them out. |
+| Files | UNCHANGED, checked: `PI_LOGS_DIR/residents/audit/` stays the record of what an always-on automation did, and the console's audit chain keeps its rows and its check. |
+| Mixed versions | Safe in any order. An older worker writes none of these, and an older job image does not say what a run has spent: the page says so. |
 
 #### A subscription's limit after a job began to work (#1592)
 

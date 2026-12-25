@@ -272,5 +272,5 @@ export function planTriggerFireElsewhere({
   if (full.data?.roadmap !== undefined) return { refusal: "A roadmap trigger is updated by a person with Update now on the project's Roadmap tab, or with pi-dispatch run --trigger. Nothing was queued." };
   const reserve = estimateReserve(full.data, { overlay, env, modelEndpoints, builtinModel, notional });
   const name = automationNameProblem(raw.name) === null ? raw.name.trim() : null;
-  return { plan: { index, ...(name === null ? {} : { name }), schedulerId: full.schedulerId, host, entry: digest(JSON.stringify(raw)), flow: full.data.flow, folder: full.data.folder, reserve, fileDigest: digest(source) } };
+  return { plan: { index, ...(name === null ? {} : { name }), schedulerId: full.schedulerId, host, entry: digest(JSON.stringify(raw)), flow: full.data.flow, folder: full.data.folder, data: full.data, reserve, fileDigest: digest(source) } };
 }

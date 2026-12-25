@@ -623,6 +623,13 @@ Evidence convention as in `constitution.md`.
 
 ## INT-RUNNER-EXIT-CODE-PROTOCOL
 
+- **The spent line (AMENDED 2026-12-24, #1603)**: while a job is at work its runner writes `{ "event": "spent", "jobId", "tokens" }`,
+  signed under the exit line's key (`writeSpent`, `image/runner/src/spent.mjs`), at most every `SPENT_EVERY_MS` (10 s) and only when an
+  amount changed. `tokens` holds the meter's `SPENT_FIELDS` alone, child runs included as the exit line's are. It is FOR A PAGE AND NEVER
+  FOR A SETTLEMENT: nothing is stopped, refused or booked by it, and a run settles from its exit line as before. A runner without a key
+  writes none, since an amount any tool could have written is no amount; none follows the exit line; a resident's runner writes none. No
+  code is new. An older worker reads past it (`event` is inside the signed bytes), and an older image writes none. Where the worker
+  keeps it: `INT-RUN-SPENT-KEY`.
 - **AMENDED 2026-12-23 (#1567)**: a run that waits for an answer in its container writes a signed `waiting` line for each wait
   (`INT-QUESTION-WAIT-CONTRACT`) before its one exit line, and an exit line of a job that may wait carries `pauseSkipped` where its question ended the run
   instead. A worker reads neither as the other: `event` is inside the signed bytes. No code is new. Three config refusals at exit 2, before any call: `pause-no-exit-key`, `pause-answer-missing` and
@@ -11755,7 +11762,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   the sink is opened with the run's key, and every one of these parsers scans `authenticExitLines(tail, key)`
   instead of the raw tail: the lines whose `"auth"` MAC verifies, each with the `auth` key removed
   (`INT-RUNNER-EXIT-CODE-PROTOCOL`). A forged line, before or after the genuine one, glued or not, is not in
-  that text. A run with a key and no verified line reads as a container that wrote no exit line: `turns`,
+  that text. One candidate a line, from its LAST anchor to its end (AMENDED 2026-12-25, #1603): a try at every anchor let a
+  tool's line packed with them hold the worker for a second of hashing. A run with a key and no verified line reads as a container that wrote no exit line: `turns`,
   `tokens`, `usage`, `session`, `context` and the exit code all `null`, so the token record says unknown and the
   dollar settlement floors. The sink then reports `exitAuth: "verified"` or `"unverified"`, logged on
   `container_exit`; without a key it reports no `exitAuth` and reads the whole tail as before.
@@ -17195,6 +17203,12 @@ panel read (part 3): never the text.
                                      keyed by the job id the comment would have been enqueued under
                                      (`forgeDeliveryJobId`, e.g. `gh-<GUID>`). Written and read by the receiver only.
   ```
+- **Who sent it and when pi read it (AMENDED 2026-12-24, #1603)**, two more fields a message in the state hash. `a:<id>` is its author,
+  `operator <name>` or `forge <user id> <association>`, written by `PUSH` and `PRESEED` in the same step as its state: always two or three
+  words, since an older worker's `CLOSE` turns every field that reads `queued` or `written` into `late`, whatever its name. `r:<id>` is the
+  time in ms the worker saw the agent's verified ack, set by `MARK` beside `delivered` alone and gone when the message is handed over again.
+  `listInboxPublic` answers `readAt`, and `author` only to a caller that asks (`authors: true`). A page shows both to an operator alone.
+  After the inbox is gone: `INT-RUN-MESSAGES-KEY`.
 - **TTLs** (`STEER_OPEN_TTL_MS` 30 s, `STEER_TARGET_TTL_MS` 60 s, `STEER_INBOX_TTL_MS` 1 h, `STEER_PRESEED_TTL_MS`
   24 h). The list and the state hash get an hour at every accepted push; `storeFallback` gives the fallback hash an
   hour; `registerLive` and its 2 s refresh renew the hour on the list, the state and the fallback hash; the close sets
@@ -17203,7 +17217,9 @@ panel read (part 3): never the text.
   hour back. At the relay's stop the open key and the target member are HELD for `STEER_HOLD_TTL_MS` (15 min,
   `holdLive`, below) until the close removes them. A crashed worker therefore leaves nothing past an hour (a day for a
   pre-seeded run that never started), a running run nothing past 30 s of liveness after its relay goes quiet, and a
-  stopped one nothing past 15 minutes. The steered marker lives 31 days.
+  stopped one nothing past 15 minutes. The steered marker lives 31 days. **AMENDED 2026-12-25 (#1603)**: a run that goes on in another
+  container later (it sleeps on a question, waits for its next attempt or for a recovery) has no relay meanwhile, so `keepInbox` gives its
+  list, state and fallback hash `STEER_KEEP_TTL_MS` (3 days); a push never shortens a life, and the next relay's refresh puts the hour back.
 - **The entry** (`normalizeSteerEntry`; only these fields are kept, rebuilt, never the caller's object):
   ```
   { "v": 1, "id": "<32 lowercase hex>", "mode": "steer" | "followUp",
@@ -17416,7 +17432,7 @@ panel read (part 3): never the text.
   (`RESIDENT_OUTBOX_ID_RE`), and only then settled behind the lease, so an entry settled `read` always has its file; a
   holder that lost its lease writes none, and a refusal's or a reuse's file is written only while the entry is not
   settled already (read again right before). The body is exactly `{"v":1,"id":"<id>","kind":"item","item":{"repo",
-  "type","number"},"at":"<ISO>","state":"read","title","itemState","body","comments":[{"author","at","body"}],
+  "type","number"},"at":"<ISO>","state":"read","title","itemState","body","comments":[{"author","at","body","on"?:{"file","line"}}],
   "commentsLeftOut","cut","framed"}` (`itemState` the forge's `open`, `closed` or `merged`, or null; `commentsLeftOut`
   how many older comments are not in it, null where the forge left some out without saying how many; a reuse's copy
   adds `"reused":true`), or `{"v":1,"id","kind":"item","item":{...} | null,
@@ -18545,6 +18561,14 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   the two. MID-UPGRADE, the same: a worker from before this release that shares `PI_LOGS_DIR` with upgraded hosts
   reaps `console-audit/` by `PI_LOG_RETENTION_DAYS`, so upgrade every host before relying on a longer audit
   retention.
+- **One list with every machine's rows, and an export (AMENDED 2026-12-24, #1382).** The audit page lists the chain's rows and each
+  machine's copied ones (`INT-RESIDENT-AUDIT-COPY`) in one order, newest first (`admin/src/console/audit-all.mjs`). THE CHAIN VOUCHES FOR ITS
+  OWN ROWS ALONE: a machine's row names the machine that kept it and never carries a state of the chain. The chain's rows keep the
+  chain's order whatever their times say; a machine's go between them by time. `whose` (`people`, `always-on`) and `machine` join the
+  page's filters, `past` its place, and `message=<id>` shows one message from sent to answered. At most 50 machines are read a page.
+  `GET /api/audit/export` (operator, `application/x-ndjson`) writes the filtered list, at most `AUDIT_EXPORT_MAX` (20,000) rows, each with
+  `keptBy` `chain` (and its `state` and `place`) or `machine`. Its last line, `{ "notInThisFile": {...} }`, says what is missing: rows past the
+  limit, a chain or a machine that could not be read, an older worker, `silent-since` or, for a retired one, `gone-since` a time. A place, a row or a message is a 400 there.
 - **The Valkey mirror**: each row `serve` writes is also pushed, after the file holds it and best effort, onto the
   list `console:audit` (`LPUSH` then `LTRIM` to 500 rows), the `alloc:log` precedent, so a console on another host
   can show recent rows later. The short-lived CLI commands do not connect to Valkey, so their rows are in the file
@@ -20732,6 +20756,8 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 - **Value**: JSON, `{ "v": 1, "startedAt": <ms>, "skillSteps": <the run record's `skillSteps`>, "notes"?: [ { "step":
   <int>, "note": "<text>" } ] }`, at most `STEPS_KEY_MAX_BYTES` (16 KiB, which twelve steps and notes at every bound fit).
   `skillSteps` is one shape with the record, rebuilt by the same function on every read.
+- **`lastTook` (AMENDED 2026-12-24, #1603)**: how long each step took the last time (`INT-STEP-TIMES-KEY`), in ms and the steps' order, null
+  where unknown; absent for no last time. An older reader rebuilds the shape without it.
 - **`notes` is MODEL TEXT**: the agent's last note on each step it reported, by the step's index, for this attempt's own
   reports (a report without a note leaves the one before it; a resumed or recovered session's prior lines leave none).
   Redacted with the job's secrets, control characters escaped and cut to `PROGRESS_NOTE_MAX`, as the progress key's `note`
@@ -20751,6 +20777,81 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 - **Who reads it**: every role the steps, since a step's name is the file's. The notes an operator alone: the run page
   draws them for that role, `/api/state` and `/api/run` carry integers, and `agentReadProjection` leaves both fields out.
 - **Acceptance**: `REQ-RUN-PROGRESS` (i).
+
+## INT-STEP-TIMES-KEY
+
+**worker → Valkey → the worker's next run of that skill.** How long each declared step took the last time the skill ran to its end
+(issue #1603, `worker/src/step-times.mjs`), so a run's page can say "about 4 min last time" beside a step.
+
+- **Key**: `run:step-times:<32 hex>`, the digest of the job's kind, its repository or folder, and the source, package and name of the skill.
+  Not per automation: an automation is known by its place in triggers.json, which an edit above it changes.
+- **Value**: `{ "v": 1, "steps": [<step id>, ...], "took": [<ms> | null, ...] }`, one time per step, for `STEP_TIMES_TTL_MS` (35 days).
+- **Measured** by the progress writer: from a step's report to the next step's, or to the run's end, less the time a question waited for
+  its answer. A step that was at work when its machine was lost spans time nobody saw, and is null; so is every step before a prompt that a
+  resumed session holds, since the time around it may be days. The record holds the same list as `skillSteps.took`, absent when no step was measured.
+- **Written** after the record of a `completed` run that did not end on a question or an approval. **Read** as the next run starts, only
+  while the skill declares the same step ids in the same order, and put in that run's steps key as `lastTook`: a page reads one key.
+- **A LABEL**: the times come from a session file the agent can write. Nothing is scheduled, stopped or priced by them.
+- **Failure**: a read or write that fails, or takes over a second, is no last time.
+- **Acceptance**: `worker/test/step-times.test.mjs`, `worker/test/run-progress.test.mjs`.
+
+## INT-RUN-SPENT-KEY
+
+**worker → Valkey → the console's run page.** What a run at work has spent so far (issue #1603, `worker/src/run-spent.mjs`).
+
+- **Key**: `run:spent:<sanitized run id>`, by the RUN's id, for `RUN_SPENT_TTL_MS` (8 days, longer than a run may sleep on a question).
+- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros" }`: what counts against the run's cap, the list price of
+  what a subscription paid for, whether the amount is not the whole of it (any of the settlement's `FLOOR_COUNTERS` but a call under way,
+  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). They are read off the
+  spent lines this attempt's key signed (`INT-RUNNER-EXIT-CODE-PROTOCOL`), by the settlement's own rules. AN AMOUNT ONLY GROWS and `atLeast`
+  stays once said: a tool can write an earlier signed line again, and it is passed over.
+- **One run, several containers**: a run that goes on after a sleep or a lost machine adds each container's amounts to what the key held. A
+  new attempt of a job that failed deletes the key as it starts, so a recovery of it that finds none says "at least" rather than the failed
+  attempt's amount. Neither writes an amount before Valkey answered that read or that delete: it is tried again with each amount. Not covered: a Valkey
+  that was away for the last amounts before a sleep or a lost machine, or from a new attempt's start until its machine was lost; the next
+  container then goes on from the older amount, and the record has the whole one.
+- **DISPLAY ONLY.** Nothing is stopped, refused or settled by it. A write that fails is an amount a page does not show.
+- **Who reads it**: an operator's run page (and the Assistant's, which loads as one), and only while the run is at work.
+- **Acceptance**: `worker/test/run-spent.test.mjs`, `image/runner/test/spent.test.mjs`, `admin/test/console-run-facts.test.mjs`.
+
+## INT-RUN-MESSAGES-KEY
+
+**worker → Valkey → an operator's run page.** Who sent each message a run got, when, when pi read it and how it ended (issue #1603,
+`worker/src/run-messages.mjs`), once the inbox itself is gone (`INT-STEER-INBOX-CONTRACT`, an hour after the run).
+
+- **Key**: `run:messages:<sanitized run id>`, for as long as the run's record is listed.
+- **Value**: `{ "v": 1, "messages": [ { "id", "author", "mode", "source", "state", "at", "bytes", "readAt" } ] }`, at most the inbox's 16 rows and
+  16 KiB, in the order they were taken. `author` is the inbox's own, or null where it was not kept. NEVER THE TEXT.
+- **Written once**, at the run's final outcome, by the step that closes its inbox. A run that got no message deletes the key, so a job
+  run again under its old id never shows an earlier run's.
+- **Why beside the record**: the record holds no person's name, and viewers, agents and an older console read it. The record keeps its three
+  counts (`steered`); the names live in this one key, which only an operator's page asks for.
+- **Acceptance**: `worker/test/run-messages.test.mjs`, `worker/test/steer-settle.test.mjs`, `admin/test/console-run-facts.test.mjs`.
+
+## INT-RESIDENT-AUDIT-COPY
+
+**each worker → Valkey → every console.** A copy of the audit rows a worker keeps of its always-on automations (issue #1382,
+`worker/src/resident-audit-copy.mjs`), so one audit log can show every machine's. THE FILE STAYS THE RECORD
+(`<logs>/residents/audit/YYYY-MM.jsonl`): a start still waits on its row in the file and never on this copy.
+
+- **`resident:audit:<machine>`**, a sorted set: a member is `<YYYY-MM>:<the line's place in that file, 12 digits> <the row's JSON>`, its score
+  the row's time. The place is in the member, so a line copied twice changes nothing, rows of one millisecond keep the file's order,
+  and two workers that share a logs folder write one copy.
+- **`resident:audit-hosts`**, a hash, a field per machine: when its worker last copied, how many days it keeps, and a mark of that process. A
+  machine silent for `RESIDENT_AUDIT_COPY_STALE_MS` (5 minutes) is said to be. One that was renamed or retired is `gone: true` there
+  (`clearNameKeys`), never silent, with when it last copied. A worker that finds
+  rows of another name in its own files (the name it had, or a machine that shares the folder) copies them under that name, and where that name
+  has no field or is gone it writes `copiedBy`, its own name, there, on every beat while it holds rows of that name: nothing is missing then, while a retired one's last rows may be. The rows stay
+  their days, under the name it had. A worker of an earlier release writes no field, which is how a
+  page tells it from a machine with nothing to say.
+- **The copier** reads the file behind its writers every 5 seconds, so it also carries what the command line wrote, what was written
+  while no worker ran, and all of it again once Valkey was emptied: each write of the hash field takes what stood there in the same step, and
+  another value than this process wrote last, or none, sends it back to the beginning at once. A pass that fails is logged once and tried
+  again. A month's file that cannot be read stops no other month's rows, and the field is not written then, so the machine reads as silent.
+- **Bounds**: 35 days, or `PI_LOG_RETENTION_DAYS` where that is shorter, and the newest 5,000 rows a machine. A worker holds the rows of another
+  machine in a shared folder to 35 days alone, since that machine's own worker knows its days.
+- **What a row may hold** is the file's rule (`auditRowOf`), on the way in and on the way out: ids, names, times and digests, never a text.
+- **Acceptance**: `worker/test/resident-audit-copy.test.mjs`, `admin/test/audit-all.test.mjs`.
 
 ## INT-SKILLS-KEYS
 
@@ -21746,6 +21847,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   in the runner. `forkPolicy` is the SHA-256 fingerprint of the current parsed trigger entry, re-read at pickup.
   `forkReserveMicros` is the preview's reserved micro-dollar amount (a non-negative safe integer, or null where
   no dollar reservation applies). Preview freezes provider/model and any effective positive per-job cost ceiling.
+  AMENDED 2026-12-24 (#1619): a job with `fork` carries no `modelSelection`, and of a pool its `models` are the one it runs on and the auxiliary ones; its trigger's pool is held by `forkPolicy` alone,
+  and the check for a field that a job lost on its way (`makeCheckWaitSkew`, `trigger-skew`) does not count the pool as lost on a fork.
   A zero-rated preview becoming paid, or a current paid cap greater than the confirmed reservation, returns
   `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A trigger with
   `run.awaitInput: true` returns `fork-await-input-unsupported` before spend: parked replies do not yet preserve
@@ -24892,5 +24995,7 @@ is said before a run draws it.
 | 2026-12-24 (#1363, a view of what became of the work) | **`INT-PROJECT-VIEW` AMENDED**: the source `outcomes`, with its layouts and fields, and what a row of it is. Additive: an older console says of such a view that it cannot draw it. |
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, one clause: `scrubCredentials` reads a text once, and cuts one above 1 MiB between words first. What it takes out of what it reads is unchanged. **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: one more key, `wait:cleared:<jobId>`; `wait:done:` keeps its value and its life, and its age is read off what is left of that life. **UNCHANGED, checked**: `INT-HOST-CONSUMERS` (a consumer that is being replaced reads `reconnecting`, a word it had), `INT-QUESTION-STATE-CONTRACT` (no field, no writer). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
 | 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |
+| 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
+| 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
 | 2026-12-25 (#1363, an item with its council) | **`INT-ROADMAP-STATE` AMENDED**, one clause: an item whose run's request its council has now is with its council and not parked. Nothing stored changes: `council` is the field a parked row had (`INT-COUNCIL-RECORD` UNCHANGED, checked). |
 | 2026-12-25 (#1363, whose item a parked run is) | **`INT-ROADMAP-STATE` AMENDED**, one clause of what the console draws: a parked run counts for the item whose board card holds it, and one whose answer a run works on leaves its item running. Nothing stored changes. |

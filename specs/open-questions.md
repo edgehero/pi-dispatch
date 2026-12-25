@@ -3183,18 +3183,21 @@ adversarial passes did.
     is the worker's own reach, not the resident's. As built (2026-12-10, #1263): unchanged; a GitHub read mints
     `{ issues: "read", pull_requests: "read", metadata: "read" }` for the one repository under the App source, and a
     `gh` or personal token is what it is.
-  - **What each forge's read leaves out, and what was not measured** (2026-12-10, #1263). A GitHub pull request's review
-    comments on code (its conversation alone is read), and every forge's comments past the newest 20. GitLab's people's
-    comments filter (`activity_filter=only_comments`) is newer than some self-managed instances; on one that ignores it
-    the worker skips `system` notes itself and reads at most 3 pages of 100, so a long run of system notes can leave fewer
-    than 20. Forgejo's comments route was read as either paged by `Link` or whole, and Azure DevOps's work item comments
-    (`7.1-preview.4`, `order=desc`) and pull request threads by their documented shapes. Only Forgejo was measured
-    against a live forge, 14.0.5 in the end-to-end lab, for issues with at most 15 comments; its pull requests, a list
-    long enough to page and the other three forges were held only to stubs of the documented answers, and a forge whose
-    answer is not a list answers `unreadable`. Azure DevOps gives its text as HTML, handed on as it is. The text is
+  - **What each forge's read leaves out, and what was not measured** (2026-12-10, #1263; measured 2026-12-24, #1383). Every forge's
+    comments past the newest 20 are left out. **Measured live** with the worker's own readers, an issue and a pull request
+    each with more than 20 comments, comments on code, system lines between them, one edited and one deleted comment:
+    github.com, GitLab CE 19.6.2 and Forgejo 14.0.5. Corrected by it: GitHub and Forgejo keep a pull request's comments on
+    code and its reviews' words outside its conversation, and both are read now; Forgejo writes a comment on code again at
+    every push, so its time of change is not used. Forgejo 14.0.5 answers a comment list whole whatever page is asked, and
+    its reviews whole; of a server that pages its reviews, the first page and the last (with the one before a short one) are read. GitLab's people's comments filter (`activity_filter=only_comments`) is newer than some self-managed
+    instances; on one that ignores it the worker skips `system` notes itself and reads at most 3 pages of 100 (measured
+    with the filter taken out: 110 system notes on top of the comments left all 20), so a run of about 280 system notes or
+    more can leave fewer than 20. **Not measured**: Azure DevOps, whose work item comments (`7.1-preview.4`, `order=desc`)
+    and pull request threads are read by their documented shapes. A forge whose answer is not a list answers `unreadable`.
+    Azure DevOps gives its text as HTML, handed on as it is. The text is
     the forge's own and may hold
-    anything its writers typed; its frame and fence are the boundary, as for an issue's text in a job. GitLab's notes of a
-    merge request and Azure DevOps's threads of a pull request include those on its code; GitHub's conversation does not.
+    anything its writers typed; its frame and fence are the boundary, as for an issue's text in a job. Every forge's
+    read of a pull request includes the comments on its code.
   - **The item file holds the raw fields beside its frame** (2026-12-10, #1263). As a message's file holds `text` beside
     `framed`, an item's holds its title, body and comments beside `framed`. The desk and `item_text` hand a model the
     frame alone, but a resident whose own code, or its own pi with a file-reading tool, hands its model the file's raw
@@ -3619,3 +3622,4 @@ adversarial passes did.
 | 2026-12-22 (#1241, a council that decides) | **`OQ-051` CLOSED for a project's council**, whose measured rate is its own shadow record against one bar, and still OPEN for an answer rule, whose drafts a person sends. `OQ-057` UNCHANGED, checked: a dispatcher gains nothing from the council's clause. `OQ-014` and `OQ-059` UNCHANGED, checked: who may answer on a forge is as it was. |
 | 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |
 | 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |
+| 2026-12-24 (#1383, an item's comments measured live) | **`OQ-062` AMENDED**, still OPEN: the row "What each forge's read leaves out" names github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 as measured, says what the measurement corrected (comments on code and reviews' words on GitHub and Forgejo), and leaves Azure DevOps as the one forge that is not measured. |

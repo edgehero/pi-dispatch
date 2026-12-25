@@ -808,6 +808,8 @@ const PAGE_UNREAD = Object.freeze({
     // is gone (run.mjs `failedCallsKept`); a viewer's and an agent's page never read it.
     // The Loaded card's Used line says so too, wherever there is a record (run.mjs `skillsUsedRow`).
     if (operator && (d.transcript?.exists === false || record !== null) && unreached(d.toolLog)) return true;
+    // Issue #1603: what a run at work has spent, and who sent an ended run's messages where its inbox is gone.
+    if (operator && (unreached(d.runSpent) || (unreached(d.runMessages) && !Array.isArray(d.inbox?.entries)))) return true;
     // The progress key is the page's only source of progress while there is no record; with one, the card draws the
     // record's. The hosts' doctor runs are no mark here: the card that holds a run against them says which other
     // hosts lack what it loaded, and says nothing of hosts it could not ask.

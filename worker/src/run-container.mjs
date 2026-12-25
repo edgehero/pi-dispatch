@@ -14,6 +14,7 @@ import { NO_LISTS, hasLists, sameLists } from "./egress-lists.mjs";
 import { REATTACH_STEP_MS, changeGrant, detachStayed, grantOnAttach, grantsHoldAt, reattachProxy, removeGrantsOf, runWithInput, wantedGrant } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
 import { requestForgeOf } from "./request-fields.mjs";
+import { spentLine, spentOf } from "./run-spent.mjs";
 import { answeredWait, authenticExitLines, providerMessageOf, waitingLine } from "./run-history.mjs";
 import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded-record.mjs";
 import { withCanaryPath } from "./package-canary.mjs";
@@ -177,6 +178,8 @@ export function makeRunContainer({
 	// then run without steering and its record says `steerSkipped: "no-transcript"`, never a silent no-op. Issue #686: a
 	// stdin-steered attempt opens it with `inboxDir: null` and `frames: { exitKey, macRunId }`, then `attach`es the pipe.
 	openInboxRelay = null,
+	// Issue #1603: opens the teller of what this attempt spends (run-spent.mjs), or null where no page would read it.
+	openRunSpent = null,
 	// Issue #646: the host fs the inbox directory is made and removed through. A seam for the tests.
 	inboxFs = { mkdirSync, rmSync },
 	// Issue #683: the venue's file layout (job-layout.mjs). `mounts` for every binding venue, byte-identical to before;
@@ -1401,7 +1404,9 @@ export function makeRunContainer({
 			});
 			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
 			// not carry this attempt's signature is a tool's own output and hands over nothing.
-			if (answerDir !== null) {
+			// Issue #1603: and what the run has spent so far, said the same way (image/runner/src/spent.mjs), for its page alone.
+			const spent = exitKey !== null && exitKey !== undefined && typeof openRunSpent === "function" && jobId !== null && jobId !== undefined ? openRunSpent({ runId: jobId, goesOn: recovering === true || waking !== null, capMicros: job.maxCostMicros ?? null }) : null;
+			if (answerDir !== null || spent !== null) {
 				let held = "";
 				const heard = new Set();
 				child.stdout?.on("data", (chunk) => {
@@ -1414,6 +1419,9 @@ export function makeRunContainer({
 					const lines = held.slice(0, cut);
 					held = held.slice(cut + 1);
 					for (const text of lines.split("\n")) {
+						const amounts = spent === null ? null : spentLine(text, exitKey);
+						if (amounts !== null) spent.said(amounts);
+						if (answerDir === null) continue;
 						const read = text.includes('{"event":"answered"') ? answeredWait(text, exitKey) : null;
 						if (read !== null && !readWaits.has(read)) {
 							readWaits.add(read);
@@ -1424,6 +1432,9 @@ export function makeRunContainer({
 						const line = text.includes('{"event":"waiting"') ? waitingLine(text, exitKey) : null;
 						if (line === null || heard.has(line.wait)) continue;
 						heard.add(line.wait);
+						// The container may sleep on this, and the next one goes on from what the page was told last.
+						const upToHere = spent === null ? null : spentOf(line.facts.tokens);
+						if (upToHere !== null) spent.said(upToHere);
 						log("question_waiting", { container: name });
 						pausing.onWaiting(line, boxOf(line));
 					}
@@ -1740,7 +1751,7 @@ export function makeRunContainer({
 					} catch {}
 					for (const id of steerCounts.deliveredIds) {
 						try {
-							await relay?.delivered(id);
+							await relay?.delivered(id, { seen: false });
 						} catch {}
 					}
 				}

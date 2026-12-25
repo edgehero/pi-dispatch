@@ -41,8 +41,8 @@ async function until(fn, { timeoutMs = 8000, intervalMs = 25 } = {}) {
 async function load() {
 	const { Queue, Worker, DelayedError } = await import("bullmq");
 	const { parseConnection } = await import("../src/connection.mjs");
-	const { buildRecord } = await import("../src/run-history.mjs");
-	return { Queue, Worker, DelayedError, parseConnection, buildRecord };
+	const { buildRecord, dueInLineMs } = await import("../src/run-history.mjs");
+	return { Queue, Worker, DelayedError, parseConnection, buildRecord, dueInLineMs };
 }
 
 async function teardown(queue, worker) {
@@ -55,7 +55,7 @@ async function teardown(queue, worker) {
 }
 
 test("opts.delay survives a moveToDelayed and a retry, so queuedAt stays the moment the job became eligible, and a retry records none", { skip }, async () => {
-	const { Queue, Worker, DelayedError, parseConnection, buildRecord } = await load();
+	const { Queue, Worker, DelayedError, parseConnection, buildRecord, dueInLineMs } = await load();
 	const name = uniqueQueueName();
 	const queue = new Queue(name, { connection: parseConnection(url) });
 	let worker;
@@ -64,8 +64,8 @@ test("opts.delay survives a moveToDelayed and a retry, so queuedAt stays the mom
 		worker = new Worker(
 			name,
 			async (job, token) => {
-				seen.push({ id: job.id, attempt: job.attemptsMade, timestamp: job.timestamp, optsDelay: job.opts.delay, queuedAt: buildRecord({ job, result: { outcome: "completed" } }).queuedAt });
-				if (job.name === "deferred" && seen.filter((s) => s.id === job.id).length === 1) {
+				seen.push({ id: job.id, attempt: job.attemptsMade, timestamp: job.timestamp, optsDelay: job.opts.delay, due: dueInLineMs(job), queuedAt: buildRecord({ job, result: { outcome: "completed" } }).queuedAt });
+				if (job.name === "deferred" && seen.filter((s) => s.id === job.id).length <= 3) {
 					await job.moveToDelayed(Date.now() + 200, token);
 					throw new DelayedError();
 				}
@@ -76,7 +76,7 @@ test("opts.delay survives a moveToDelayed and a retry, so queuedAt stays the mom
 		);
 		const deferred = await queue.add("deferred", { kind: "local" }, { delay: 300 });
 		const retried = await queue.add("retried", { kind: "local" }, { delay: 150, attempts: 2, backoff: { type: "fixed", delay: 200 } });
-		await until(() => seen.filter((s) => s.id === deferred.id).length >= 2 && seen.filter((s) => s.id === retried.id).length >= 2);
+		await until(() => seen.filter((s) => s.id === deferred.id).length >= 4 && seen.filter((s) => s.id === retried.id).length >= 2);
 
 		for (const [job, delay] of [
 			[deferred, 300],
@@ -86,6 +86,8 @@ test("opts.delay survives a moveToDelayed and a retry, so queuedAt stays the mom
 			for (const p of pickups) {
 				assert.equal(p.timestamp, job.timestamp, `${job.name}: the timestamp is the add's on every pickup`);
 				assert.equal(p.optsDelay, delay, `${job.name}: opts.delay is the add's on every pickup`);
+				// Issue #1617: its place in line, which every pickup reads the same, a retry's too.
+				assert.equal(p.due, job.timestamp + delay, `${job.name}: due when the add said`);
 				// A retry records none (its wait would include the earlier attempt); every first attempt records the add's.
 				assert.equal(p.queuedAt, p.attempt > 0 ? null : new Date(job.timestamp + delay).toISOString(), `${job.name}: queuedAt is timestamp + the add's delay`);
 			}

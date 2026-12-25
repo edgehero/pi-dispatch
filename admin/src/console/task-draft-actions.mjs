@@ -15,6 +15,7 @@ import { TASK_DRAFTS_DAY, TASK_DRAFTS_IN_HAND, TASK_DRAFT_WAIT_MS, isTaskDraftId
 import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { folderLookRefusal } from "../folder-task-view.mjs";
 import { FORGE_WORDS, TaskRefused, projectsRead, readTaskTriggers } from "../new-task-view.mjs";
+import { writeUnanswered } from "../job-actions.mjs";
 import { draftShort, draftShortSaid, draftTermsOf, planTaskDraft } from "../task-draft-view.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
@@ -95,6 +96,7 @@ export const TASK_DRAFT_ACTIONS = [
         target: look === null ? fields.member : fields.project,
         payload: { fields, again, ...(look !== null && { folder: true }) },
         reserve,
+        holds: [{ data: { kind: place.folder === undefined ? place.kind : "local", repo: place.repo, folder: place.folder, provider: fields.provider, model: fields.model, models: [model] }, reserve }],
         summary: [`Let pi draft this task, for up to ${usd(fields.capMicros)}`, ...lines],
         barLines: lines,
         diff: textHtml(fields.words),
@@ -113,8 +115,9 @@ export const TASK_DRAFT_ACTIONS = [
       if (folder === true) return { ok: true, taskDraft: id, jobId: taskDraftJobId(id) };
       const queued = await ctx.a.rm.enqueueTaskDraft(id, { url: ctx.a.paths.valkeyUrl });
       if (queued?.unreachable) {
-        await ctx.a.taskDrafts.unqueued(id);
-        return { unreachable: true };
+        const ended = await ctx.a.taskDrafts.unqueued(id);
+        // Issue #1614: the words were kept a moment ago, and stay where even their end was not answered.
+        return ended?.unreadable ? { invalid: "Valkey stopped answering: your words are kept, and no draft of them is on its way. Nothing is spent. Ask with the same words and you are shown the one there is: after 10 minutes its page lets you ask again", partial: true } : { unreachable: true };
       }
       // Queued, or perhaps queued: the page follows it either way, and one that never was expires there with nothing spent.
       return { ok: true, taskDraft: id, jobId: taskDraftJobId(id) };
@@ -141,7 +144,7 @@ export const TASK_DRAFT_ACTIONS = [
     async apply(entry, ctx) {
       const { id } = entry.payload;
       const got = await ctx.a.taskDrafts.stop(id);
-      if (got?.unreadable) return { unreachable: true };
+      if (got?.unreadable) return writeUnanswered(got, { what: "The draft", done: "stopped", asked: "the stop", next: "Reload the page to see where it stands." });
       if (got?.stopped === "stopped") return { ok: true, jobId: taskDraftJobId(id) };
       if (got?.stopped !== "running") return { invalid: "this draft was over by then: reload the page to see it" };
       const res = await ctx.a.fleet.cancelActive({ jobId: taskDraftJobId(id) });

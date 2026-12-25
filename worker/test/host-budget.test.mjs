@@ -477,6 +477,30 @@ test("suspend keeps a waiter's age and stops its hold counting; forget drops it"
 	assert.equal(b.waiting().length, 0);
 });
 
+test("issue #1617: a waiter is as old as its job says, whenever it asks: forgotten or refused first here, it stands by when it was due", async () => {
+	const clock = { t: 100 };
+	const { b } = budgetWith({ clock });
+	await b.ready;
+	const size = { memMiB: 16384, cpuCenti: 100 };
+	b.gate({ id: "run", project: null, size: { memMiB: 36864, cpuCenti: 100 } });
+	const rankOf = (id, dueAt) => b.gate({ id, project: null, size, dueAt }).rank;
+	assert.equal(rankOf("old", 10), 0);
+	b.forget("old");
+	clock.t = 200;
+	assert.equal(rankOf("young", 50), 0, "nothing older waits while it is away");
+	clock.t = 300;
+	assert.equal(rankOf("old", 10), 0, "back, it is the oldest again");
+	assert.equal(rankOf("young", 50), -1);
+	assert.equal(rankOf("silent"), -1);
+	assert.equal(rankOf("future", 9_999), -1);
+	const ages = () => Object.fromEntries(b.waiting().map((w) => [w.id, w.firstAt]));
+	assert.deepEqual(ages(), { old: 10, young: 50, silent: 300, future: 300 }, "with no moment, or one still to come, its first refusal");
+	clock.t = 400;
+	rankOf("silent");
+	rankOf("future", 9_999);
+	assert.deepEqual(ages(), { old: 10, young: 50, silent: 300, future: 300 }, "which it keeps");
+});
+
 test("ONE PICKUP, ONE TICKET: a job id the ledger holds is deferred running-here, and only its own ticket gives it back", async () => {
 	const { b } = budgetWith();
 	await b.ready;
@@ -1169,13 +1193,26 @@ test("issue #1567: a paused job keeps its memory, gives back its CPU and its pla
 	assert.equal(b.pause("waits", { ticket }), true);
 	assert.deepEqual([b.snapshot().usedMemMiB, b.snapshot().usedCpuCenti, b.snapshot().running, b.snapshot().paused], [2048, 0, 0, 1]);
 	assert.deepEqual(b.gate({ id: "next", size }), { admitted: true });
-	assert.deepEqual(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, false, "two sandboxes and one slot");
+	assert.deepEqual(b.wake({ id: "waits", ticket, dueAt: 1, size }).admitted, false, "two sandboxes and one slot");
 	assert.deepEqual([b.snapshot().usedMemMiB, b.snapshot().paused], [4096, 1], "refused, it still holds what it held");
-	assert.equal(b.wake({ id: "waits", ticket: {}, firstAt: 1, size }).admitted, false);
+	assert.equal(b.wake({ id: "waits", ticket: {}, dueAt: 1, size }).admitted, false);
 	b.release("next");
-	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, true);
+	assert.equal(b.wake({ id: "waits", ticket, dueAt: 1, size }).admitted, true);
 	assert.deepEqual([b.snapshot().running, b.snapshot().paused, b.snapshot().usedCpuCenti], [1, undefined, 200]);
-	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, false, "one that runs is not woken again");
+	assert.equal(b.wake({ id: "waits", ticket, dueAt: 1, size }).admitted, false, "one that runs is not woken again");
+});
+
+test("issue #1617: a sleeping job that wakes stands by when it was due too, before one that has waited here for longer", async () => {
+	const { b, clock } = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 } });
+	await b.ready;
+	const size = { memMiB: 3072, cpuCenti: 100 };
+	clock.t = 1_000;
+	b.gate({ id: "run", size });
+	assert.equal(b.gate({ id: "waits", size, dueAt: 500 }).rank, 0);
+	clock.t = 2_000;
+	const woken = b.wake({ id: "sleeper", size, dueAt: 400 });
+	assert.deepEqual([woken.admitted, woken.rank], [false, 0]);
+	assert.equal(b.gate({ id: "waits", size, dueAt: 500 }).rank, -1);
 });
 
 test("issue #1567: a job refused for memory that waiting sandboxes hold asks for as much as it lacks, once it would help, and stands behind the ones that came first", async () => {
@@ -1194,11 +1231,11 @@ test("issue #1567: a job refused for memory that waiting sandboxes hold asks for
 	assert.equal(b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } }).admitted, true);
 	clock.t += 1000;
 	assert.equal(b.gate({ id: "later", size: { memMiB: 2048, cpuCenti: 100 } }).admitted, true);
-	assert.equal(b.wake({ id: "waits", firstAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, false);
+	assert.equal(b.wake({ id: "waits", dueAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, false);
 	b.release("later");
 	assert.equal(b.gate({ id: "newer", size: { memMiB: 1024, cpuCenti: 100 } }).admitted, false, "the room that comes free is the sleeper's, which came first");
 	b.release("next");
-	assert.equal(b.wake({ id: "waits", firstAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, true);
+	assert.equal(b.wake({ id: "waits", dueAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, true);
 	const hopeless = [];
 	const full = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => hopeless.push(x) }).b;
 	await full.ready;
@@ -1237,7 +1274,7 @@ test("issue #1567: an answered sandbox in line is in the count of what stands be
 	b.gate({ id: "waits", size: { memMiB: 2048, cpuCenti: 100 }, ticket });
 	b.pause("waits", { ticket });
 	b.gate({ id: "runs", size: { memMiB: 1024, cpuCenti: 100 } });
-	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size: { memMiB: 2048, cpuCenti: 100 } }).why, "count");
+	assert.equal(b.wake({ id: "waits", ticket, dueAt: 1, size: { memMiB: 2048, cpuCenti: 100 } }).why, "count");
 	assert.equal(b.gate({ id: "next", size: { memMiB: 1024, cpuCenti: 100 } }).why, "count", "there is memory for it");
 	assert.deepEqual(wanted, [], "so nothing is put to sleep for it");
 	assert.equal(b.snapshot().heldMemMiB ?? 0, 0, "and a page counts its memory once");
@@ -1251,5 +1288,5 @@ test("issue #1567: a paused container nobody could end counts whole", async () =
 	b.pause("waits", { ticket });
 	b.orphan("waits", { name: "pi-job-waits", ticket });
 	assert.deepEqual([b.snapshot().running, b.snapshot().usedCpuCenti], [1, 100]);
-	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size: { memMiB: 512, cpuCenti: 100 } }).admitted, false);
+	assert.equal(b.wake({ id: "waits", ticket, dueAt: 1, size: { memMiB: 512, cpuCenti: 100 } }).admitted, false);
 });

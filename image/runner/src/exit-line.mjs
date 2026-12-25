@@ -417,9 +417,18 @@ export function createExitWriter({ key = null, jobId, write, exit, shape = (fiel
 		const body = exitLineJson({ event, jobId, wait });
 		write(`\n${key ? signExitLine(body, key) : body}\n`, { more: true });
 	}
+	/**
+	 * Issue #1603: what the run has spent so far (spent.mjs), signed as the others are. True when it was written: without a key it is
+	 * not, since a page would then show an amount any tool could have said, and nothing follows the exit line.
+	 */
+	function writeSpent(tokens) {
+		if (written || !key) return false;
+		write(`\n${signExitLine(exitLineJson({ event: "spent", jobId, tokens }), key)}\n`, { more: true });
+		return true;
+	}
 	function terminate(fields = {}) {
 		if (!written) writeExit({ code: EXIT_TERMINATED, reason: "terminated", ...fields });
 		exit(writtenCode);
 	}
-	return { writeExit, writeWaiting, writeAnswered, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
+	return { writeExit, writeWaiting, writeAnswered, writeSpent, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
 }

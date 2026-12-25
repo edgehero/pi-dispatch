@@ -848,8 +848,10 @@ export function makeCheckWaitSkew({ triggersPath, fs = nodeFs }) {
 		const waitArrived = Array.isArray(job?.waitFor) && job.waitFor.length > 0;
 		// Issue #1309 part 3: a follow-up is queued by the worker, without its trigger's merge permission on purpose
 		// (`followUpJobFields`): nothing dropped it, and a job without it can do less, never more. Nor did anything drop it of a
-		// task a person gave options of its own (issue #1358, `newTaskJobFields`).
-		const missing = AUTHORED_NARROWING_FIELDS.filter((row) => (job?.[row.key] === undefined || job[row.key] === null) && !(row.key === "mayMerge" && (job?.followUp !== undefined || job?.newTask?.options !== undefined)));
+		// task a person gave options of its own (issue #1358, `newTaskJobFields`). Nor of a fork (issue #1619): it is queued with one model
+		// of its trigger's pool and without the pool, which `forkPolicy` holds as it was previewed (fork-policy.mjs).
+		const onPurpose = (key) => (key === "mayMerge" && (job?.followUp !== undefined || job?.newTask?.options !== undefined)) || (key === "modelSelection" && job?.fork !== undefined);
+		const missing = AUTHORED_NARROWING_FIELDS.filter((row) => (job?.[row.key] === undefined || job[row.key] === null) && !onPurpose(row.key));
 		if (waitArrived && missing.length === 0) return { ok: true };
 
 		const triggers = file.triggers;

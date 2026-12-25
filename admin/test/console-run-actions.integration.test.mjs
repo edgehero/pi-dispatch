@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { dayKey } from "@edgehero/pi-dispatch/budget";
+import { DOLLAR_KEY_PREFIX } from "@edgehero/pi-dispatch/dollar-budget";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { createForkStore } from "@edgehero/pi-dispatch/fork-store";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
@@ -114,7 +116,9 @@ const has = (page, action) => page.includes(`data-action="${action}"`);
 const FORK = { point: "u1:before" };
 
 test("a finished run's page offers Run again and Fork exactly where their previews take it, in every state a run can be left in", live, async () => {
-  const dep = world();
+  // A day's limit, of which $24.00 is used: a run of $1.50 does not fit now, and one with no limit of its own holds none (issue #1603).
+  const dep = world({ env: ["PI_DAILY_COST_USD=25"] });
+  await v.redis.set(dayKey(new Date(), DOLLAR_KEY_PREFIX), "24000000");
   const local = (folderPath) => ({ kind: "local", folder: folderPath, flow: "tidy", task: "sort the exports" });
   const gone = join(tempDir("run-actions-gone-"), "nothing");
   // What the queue kept, what the record says, whether its session was saved; then what each action is expected to say.
@@ -175,6 +179,7 @@ test("a finished run's page offers Run again and Fork exactly where their previe
       for (const [part, got] of [["rerun", rerun], ["fork", fork]]) if (got.status === 200) {
         const held = new RegExp(`id="p-wra-${part}".*?<dt>Reserves</dt><dd><span>(.*?)</span>`, "s").exec(page)?.[1];
         assert.ok(held && got.json.html.toLowerCase().includes(held.toLowerCase().replace(/\.$/, "")), `${id} ${part}: ${held}`);
+        assert.equal(held.includes("Now $24.00 of today&#39;s $25.00 for the whole deployment is used or held, so it does not fit: the worker would refuse it."), s.data.kind === "github", `${id} ${part}: ${held}`);
       }
       assert.ok(!page.includes("TRANSCRIPT-WORDS"), `${id}: a fork's points carry no word of the session`);
       // A finished run takes no message, on its page and from the action.
@@ -226,7 +231,7 @@ test("a run's page takes a message, and lets one be withdrawn, exactly where the
   const kept = {};
   for (const state of ["queued", "written", "delivered", "late", "withdrawn"]) {
     kept[state] = await push("s-open");
-    if (state !== "queued") await markState({ redis: v.redis, runId: "s-open", id: kept[state], from: ["queued"], to: state });
+    if (state !== "queued") await markState({ redis: v.redis, runId: "s-open", id: kept[state], from: ["queued"], to: state, ...(state === "delivered" ? { readAt: Date.now() } : {}) });
   }
   const c = await servedConsole(dep);
   try {
@@ -252,6 +257,10 @@ test("a run's page takes a message, and lets one be withdrawn, exactly where the
       const took = got.status === 200 && typeof got.json.ticket === "string";
       assert.deepEqual([offered, took], [["queued", "written"].includes(state), ["queued", "written"].includes(state)], `${state}: ${got.text.slice(0, 200)}`);
     }
+    // Issue #1603: who sent each and when pi read the one it read, an operator's alone.
+    assert.match(page, /by <b>alice<\/b>/);
+    assert.deepEqual([page.split("pi read it <time").length - 1, page.includes("was not recorded")], [1, false], "one message was read, and when");
+    for (const role of ["viewer", "agent"]) assert.doesNotMatch(await c.page("s-open", role), /alice|pi read it/, role);
     for (const role of ["operator", "viewer", "agent"]) assert.ok(!(await c.page("s-open", role)).includes("WORDS-OF-ONE-MESSAGE"), `${role}: no message's words on the page`);
   } finally {
     await c.stop();

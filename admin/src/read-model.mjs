@@ -66,6 +66,7 @@ import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/p
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit, isTurnLimit, turnLimitOf } from "@edgehero/pi-dispatch/no-limit";
+import { readResidentAuditCopy, readResidentAuditHosts } from "@edgehero/pi-dispatch/resident-view";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
 import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
@@ -106,6 +107,7 @@ import { OTHER, PLAN_VERSION, envelopeEntries, scopeRef } from "@edgehero/pi-dis
 import { ALLOC_EXPECTED_KEY, ALLOC_LOG_KEY, ALLOC_PLAN_KEY, makeAllocationAudit, makeAllocationState, parseState } from "@edgehero/pi-dispatch/allocation";
 import { PORTFOLIO_EVIDENCE_KEY, parsePortfolioEvidence } from "@edgehero/pi-dispatch/portfolio-evidence";
 import { DOLLAR_KEY_PREFIX } from "@edgehero/pi-dispatch/dollar-budget";
+import { plannedJob, splitInForce, tightestOf, windowsOf, withRoles } from "./dollars-left.mjs";
 import { removeHeldJob, requestCancel, withdrawCancel } from "@edgehero/pi-dispatch/cancel-state";
 import { makeRunBudgetLedger } from "@edgehero/pi-dispatch/run-budget-ledger";
 import { RECOVERY_CAP, recoveryJobId, runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
@@ -157,6 +159,8 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, parseStepsKey, progressKeyFor, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
+import { messageAuthorOf, parseRunMessages, runMessagesKeyFor } from "@edgehero/pi-dispatch/run-messages";
+import { readRunSpent } from "@edgehero/pi-dispatch/run-spent";
 import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
 import { readFlowGate, aiTriggerAllows, SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { makeSkillReads } from "@edgehero/pi-dispatch/skill-asks";
@@ -1434,7 +1438,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, machineWaitOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, machineWaitOf, RERUN_BAD_ID, within, trackedWrite } from "./job-actions.mjs";
 import { forkFormOf, judgeFork } from "./run-fork.mjs";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { fileCaseOfError } from "./file-case.mjs";
@@ -2395,14 +2399,14 @@ async function writeClient(url, redisFn, connectTimeoutMs = CONFIRM_READ_TIMEOUT
 }
 
 /** The commands of the applied split's state that change nothing: every other one, a new one included, is a write. */
-const ALLOCATION_READS = Object.freeze(["get", "exists", "lrange"]);
+const ALLOCATION_READS = Object.freeze(["get", "exists", "lrange", "hget", "mget", "time"]);
 
 /**
  * A write client that knows what it sent (issue #987), for the worker's allocation state (`makeAllocationState`) run
  * from the console: `{ redis, wrote, unsent(err) }`. `redis` forwards every command to the client it was given.
  *
  * `wrote` turns true BEFORE any command that is not a read leaves. The state sends, by name: `get` (the plan, the
- * expected digest), `exists` (`fleetGoverned`) and `lrange` (`lastAttempt`), which read; and `eval` (the seed, the
+ * expected digest), `exists` (`fleetGoverned`) and `lrange` (`lastAttempt`), which read, as `hget`, `mget` and `time` do in a store of issue #1614; and `eval` (the seed, the
  * compare-and-set, the lock's release), `set` (the lock, and the expected digest with NX), `lpush` and `ltrim` (a row
  * of `alloc:log`), which write. A plan or a revert reads first (`reconcile`), and a read that was sent and not answered
  * carries the client's `valkeyMayStillRun` as a write's does, so a plan stopped at its first GET read as a change that
@@ -2891,6 +2895,81 @@ export async function readDollarWindows({ paths, env = {}, now = new Date(), fs 
   if (counters?.unreachable) out.countersUnreachable = counters.unreachable;
   if (!Array.isArray(records)) out.recordsUnreachable = records?.unreachable ?? "unreadable";
   return out;
+}
+
+/** The role map the triggers file holds, `{}` for no file; a file that does not read throws. */
+function modelRolesIn(triggersPath, fs) {
+  if (typeof triggersPath !== "string" || triggersPath === "") return {};
+  let text;
+  try {
+    text = fs.readFileSync(triggersPath, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return {};
+    throw error;
+  }
+  return parseTriggersDocument(text, triggersPath).modelRoles ?? {};
+}
+
+/**
+ * What the dollar limits have left now for `jobs` (issue #1603, `dollars-left.mjs`; `[{ data, reserve }]`, a job's queue data and
+ * its `estimateReserve`): the tightest limit's row with `fits`, null where no dollar limit applies, or `{ unread }` with what
+ * could not be read, since a page that guessed would say a run fits that the worker refuses. The settings, the limits, the
+ * projects and the budget split are read as the worker reads them at pickup. Two GETs and one MGET at most, and nothing is
+ * written. `redis` is a client the caller holds; without one it opens its own, which a Valkey that refuses answers at once.
+ * Never throws, and never carries a scope: a folder's is a path of this host.
+ */
+export async function readDollarsLeft({ jobs, paths, env = {}, notional = null, now = new Date(), fs = nodeFs, redis = null, redisFn = makeRedisClient, timeoutMs = 2500 } = {}) {
+  const asked = Array.isArray(jobs) ? jobs : [];
+  let held = asked.filter((j) => Number.isSafeInteger(j?.reserve?.dollarsMicros) && j.reserve.dollarsMicros > 0);
+  if (held.length === 0) return null;
+  // A run whose reserve could not be worked out, beside others: what they hold together is then not known.
+  const unknown = asked.filter((j) => !j?.reserve || j.reserve.unknown || j.reserve.invalid).length;
+  let own = null;
+  try {
+    const view = typeof paths.settingsFile === "string" && paths.settingsFile !== "" ? readSettingsView({ settingsFile: paths.settingsFile, fs }) : {};
+    const { caps: set, jobCapMicros, invalid } = deploymentDollarCaps(view?.overlay ?? {}, env);
+    if (view?.invalid || invalid.length > 0) return { unread: "settings" };
+    const caps = set.day === null && set.week === null && set.month === null ? null : set;
+    const sl = readScopedLimits({ scopedLimitsPath: paths.scopedLimitsPath, fs });
+    if (!Array.isArray(sl.limits) && !sl.missing) return { unread: "limits" };
+    const pr = readProjects({ projectsPath: paths.projectsFile, fs });
+    if (!Array.isArray(pr.projects) && !pr.missing && !pr.unset) return { unread: "projects" };
+    const ev = readEnvelope({ envelopeFile: paths.envelopeFile, projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, maxCostMicros: jobCapMicros, fs });
+    if (!ev.envelope && !ev.unset) return { unread: "envelope" };
+    const facts = { caps, limits: sl.limits ?? [], projects: pr.projects ?? [], allowedModels: allowedModelsFrom(env), notional, now };
+    try {
+      held = await withRoles(held, facts, () => ({ settings: { provider: view?.overlay?.provider ?? providerFrom(env), model: view?.overlay?.model ?? modelFrom(env) }, modelRoles: modelRolesIn(paths.triggersPath ?? null, fs) }));
+    } catch {
+      return { unread: "roles" };
+    }
+    if (ev.unset && windowsOf(held, facts).windows.length === 0) return null;
+    const client = redis ?? (own = await writeClient(paths.valkeyUrl, redisFn, timeoutMs));
+    const work = (async () => {
+      const state = parseState(await client.get(ALLOC_PLAN_KEY));
+      let split = null;
+      if (ev.unset) {
+        // A fleet with a split, seen from a console with no envelope: its worker refuses, or another host's caps apply.
+        if (state !== null) return { unread: "split" };
+      } else {
+        split = splitInForce({ envelope: ev.envelope, digest: ev.digest, state, now });
+        if (split === null) return { unread: "split" };
+      }
+      const { windows, later, partial } = windowsOf(held, { ...facts, envelope: ev.envelope ?? null, split });
+      if (windows.length === 0) return null;
+      const values = await client.mget(...windows.map((w) => w.key));
+      const left = tightestOf(windows, Object.fromEntries(windows.flatMap((w, i) => (values?.[i] === null || values?.[i] === undefined ? [] : [[w.key, Number(values[i])]]))));
+      return left.unread ? left : { ...left, ...(later ? { later } : {}), ...(partial ? { partial } : {}), ...(unknown > 0 ? { unknown } : {}) };
+    })().catch(() => ({ unread: "valkey" }));
+    return await withTimeout(work, timeoutMs, { unread: "valkey" });
+  } catch {
+    return { unread: "valkey" };
+  } finally {
+    try {
+      own?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
 }
 
 /**
@@ -6990,6 +7069,14 @@ export function createFleetReader(
   // pages and for the snapshot's read of the workflows that stopped for a person (Needs you, #1462).
   const dispatchersService = makeDispatchersService({ redis, triggersPath: paths.triggersPath, now: nowFn, dayCap: () => dispatcherDayCap(readSettingsView({ settingsFile: paths.settingsFile, fs }), dollarEnvFn()) });
 
+  // Issue #1614: the worker's words do not say whether a write left. One more round asks for a look before its ask, so its `unreachable`
+  // may be that look's answer; and its `unsure` may be of a write that was never sent.
+  const askFollowUps = async (name, ask) => {
+    const tracked = writeTracking(redis);
+    const got = await makeFollowUpAsks({ store: makeWorkStore({ redis: tracked.redis }), now: nowFn })[name](ask);
+    return got.why === "unsure" || got.why === "unreachable" ? { ...got, why: tracked.mayStand ? "unsure" : "unreachable" } : got;
+  };
+
   return {
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
@@ -7028,35 +7115,36 @@ export function createFleetReader(
         const ask = ({ queues, whole }) => lastFollowUpNow({ record, queues, whole });
         return withTimeout(lookUp(ask, (got) => (got.state === null ? null : got.state !== "gone"), { key }), 2 * FLEET_READ_TIMEOUT_MS, null).catch(() => null);
       },
-      end: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).end(ask),
-      stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),
-      resume: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).resume(ask),
+      end: (ask) => askFollowUps("end", ask),
+      stop: (ask) => askFollowUps("stop", ask),
+      resume: (ask) => askFollowUps("resume", ask),
     },
     // Issue #1568: what people settled on a task, and one answer taken off it so pi may ask again: `{ settled }` or `{ unread }`, and
-    // `{ dropped }` (null for one that is not there any more) or `{ error }`. A reader of its own, off the `work` service above, for
+    // `{ dropped }` (null for one that is not there any more) or `{ error }`, with `mayStand` where the change was sent and not answered
+    // (`trackedWrite`, issue #1614), as every write here says it. A reader of its own, off the `work` service above, for
     // `workTitles`' reason: a person's words, which only a page that asked for them may hold.
     settledAnswers: {
       async read(item) {
         const got = await withTimeout(makeWorkStore({ redis }).settledOn(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      drop: (item, id) => makeWorkStore({ redis }).dropSettled(item, id),
+      drop: (item, id) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropSettled(item, id)),
       // The answers kept for every run of a project, in the same three acts, and one more: a person keeps what they answer.
       async project(id) {
         const got = await withTimeout(makeWorkStore({ redis }).settledForProject(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      keepForProject: (id, entries, item, replaces) => makeWorkStore({ redis }).keepForProject(id, entries, { source: "answer", item, replaces }),
+      keepForProject: (id, entries, item, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, replaces })),
       // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
-      keepGoalAnswer: (id, entry, replaces) => makeWorkStore({ redis }).keepForProject(id, [entry], { source: "goal", replaces }),
-      dropForProject: (id, ids) => makeWorkStore({ redis }).dropForProject(id, ids),
+      keepGoalAnswer: (id, entry, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "goal", replaces })),
+      dropForProject: (id, ids) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropForProject(id, ids)),
     },
     // Issue #1567: where the sandbox that asked a question is while that waits, `{ pause }` (null for none) or `{ unread }`; the same of
-    // the question a run waited on; and a person's word to the worker that holds it, true where it was left.
+    // the question a run waited on; and a person's word to the worker that holds it, `{ ok: true }` where it was left, else `{ error }`.
     questionPause: {
       read: (id) => pauseRead((store) => store.read(id)),
       ofRun: (runId) => pauseRead((store) => store.ofRun(runId)),
-      command: (id, generation, what) => makeQuestionPauseStore({ redis }).command(id, generation, what),
+      command: (id, generation, what) => trackedWrite(redis, async (client) => ((await makeQuestionPauseStore({ redis: client }).command(id, generation, what)) ? { ok: true } : { error: "valkey" })),
     },
     // Issue #1568: and what it is done by: `{ finish, digest }` or `{ unread }`, `digest` naming the lines as they stand, and a person's
     // lines set over them, `{ set }` (false where others stand by now) or `{ error }`.
@@ -7067,11 +7155,11 @@ export function createFleetReader(
       },
       async set(item, { lines, was }) {
         let set = false;
-        const got = await makeWorkStore({ redis }).changeFinish(item, (current) => {
+        const got = await trackedWrite(redis, (client) => makeWorkStore({ redis: client }).changeFinish(item, (current) => {
           set = finishDigest(current) === was;
           return set ? finishWith(current, { lines, by: "person", at: Date.now() }) : current;
-        });
-        return got.error !== undefined ? { error: got.error } : { set };
+        }));
+        return got.error !== undefined ? got : { set };
       },
     },
     // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own
@@ -7598,7 +7686,7 @@ export function createFleetReader(
         // true, false, or null when unread (past the bound, or a read that failed): never guessed open.
         row.steerOpen = openGot[i] === true ? true : openGot[i] === false ? false : null;
         // null: past the per-tick bound, or unreadable this tick. Never `[]`, which would say "no message".
-        row.inbox = Array.isArray(inboxGot[i]?.entries) ? inboxGot[i].entries.map(publicInboxEntry) : null;
+        row.inbox = Array.isArray(inboxGot[i]?.entries) ? inboxGot[i].entries.map((e) => publicInboxEntry(e)) : null;
       });
 
       const waitingJobs = waitingRead === null ? null : await waitingRead;
@@ -7935,10 +8023,38 @@ export function createFleetReader(
     // Never throws.
     // By the run's id (#645): a recovery's log is its run's, written under `recoveryOf`; an attempt whose run went on as a
     // recovery (`recovery-enqueued`) answers `{ continues: true }`, since the key holds the recovery's.
+    // Issue #1382: the copy each worker keeps of what its always-on automations did (`INT-RESIDENT-AUDIT-COPY`), for an operator's
+    // audit log and its automation's page. None throws.
+    async residentAuditHosts() {
+      return readResidentAuditHosts(redis, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    async residentAuditRows(machine, { limit, before, match } = {}) {
+      return readResidentAuditCopy(redis, machine, { limit, before, match, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    async workersAtWork() {
+      const live = await readLiveHosts(redis, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      return Array.isArray(live?.hosts) ? live.hosts.map((h) => h?.name).filter((name) => typeof name === "string") : null;
+    },
+    // What a message answers and what answered it, their ids alone: the record's words go nowhere.
+    async residentMessageLinks(id) {
+      const got = await withTimeout(makeResidentMessages({ redis, now: nowFn }).read(id), FLEET_READ_TIMEOUT_MS, null);
+      return got?.ok && got.record ? { replyTo: got.record.replyTo ?? null, answerId: got.record.answerId ?? null } : null;
+    },
     async toolLog(jobId, record = null) {
       if (record?.reason === "recovery-enqueued") return { continues: true };
       const of = record && Object.hasOwn(record, "recoveryOf") ? recordedRecoveryOf(record.recoveryOf) : null;
       return readToolLog(redis, of !== null && RUN_ID_RE.test(of) ? of : jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    // Issue #1603, both an operator's: who sent the messages an ended run got and when pi read each, by its RUN id as its tool
+    // log is; and what a run at work has spent so far, said since `sinceMs`, the start of this try. Neither throws.
+    async runMessages(jobId, record = null) {
+      if (record?.reason === "recovery-enqueued") return { continues: true };
+      const of = record && Object.hasOwn(record, "recoveryOf") ? recordedRecoveryOf(record.recoveryOf) : null;
+      return readRunMessages(redis, of !== null && RUN_ID_RE.test(of) ? of : jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    async runSpent(jobId, { sinceMs = 0 } = {}) {
+      if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { absent: true };
+      return readRunSpent(redis, jobId.replace(RECOVERY_JOB_ID_RE, ""), { sinceMs, timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
     async skillsUsedFor(jobIds) {
       return readSkillsUsedMany(redis, jobIds, { timeoutMs: FLEET_READ_TIMEOUT_MS });
@@ -7959,9 +8075,9 @@ export function createFleetReader(
     },
     // The run page's inbox panel (issue #646): the job found across the fleet's queues (the registry read afresh, so a
     // run page open alone still sees a host queue), then its inbox without text. Never throws.
-    async inbox(jobId) {
+    async inbox(jobId, { operator = false } = {}) {
       const queues = await fleetQueues().catch(() => lastNames.map((n) => pool.get(n)));
-      return readJobInbox({ redis, queues, jobId, timeoutMs: FLEET_READ_TIMEOUT_MS });
+      return readJobInbox({ redis, queues, jobId, operator, timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
     // The terminal chat's mode (issue #647): the job's queue state and its active recovery, for every job
     // (`readJobStatus`), across the by-id lookup's queues (`lookUp`, issue #737: the registry's and the queues that
@@ -8510,11 +8626,15 @@ export function createFleetReader(
         const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env });
         const { model, modelSelection } = judged.runFields ?? {};
         const inputs = { overlay: settings?.overlay ?? {}, env, ...(typeof lookup.reserves === "function" ? await lookup.reserves().catch(() => ({})) : {}) };
+        const reserve = estimateReserve(judged.job, inputs);
+        // A fork holds its job cap whatever a plan would bill, as its own preview says (`reserveInputs`).
+        const forked = forkFormOf(judged, fork, { ...inputs, notional: null });
+        // Issue #1603: what today has left for each, over the client this reader holds.
+        const leftFor = (data, holds) => readDollarsLeft({ jobs: [{ data, reserve: holds }], paths, env, notional: inputs.notional ?? null, now: new Date(nowFn()), fs, redis, timeoutMs: FLEET_READ_TIMEOUT_MS });
         return {
           ok: true, kind: judged.kind, model: model ?? null, pool: modelSelection?.strategy === "random" ? modelSelection.candidates.length : null,
-          reserve: estimateReserve(judged.job, inputs),
-          // A fork holds its job cap whatever a plan would bill, as its own preview says (`reserveInputs`).
-          fork: forkFormOf(judged, fork, { ...inputs, notional: null }),
+          reserve, left: await leftFor(plannedJob(judged), reserve),
+          fork: { ...forked, ...(forked.reserve ? { left: await leftFor({ ...plannedJob(judged), provider: fork.provider, model: fork.model, models: fork.models ?? undefined }, forked.reserve) } : {}) },
         };
       } catch {
         return { unreachable: true };
@@ -10564,13 +10684,14 @@ export function parseProgress(raw) {
 /**
  * A snapshot with the steps its run's skill declares beside it (issue #1355, `INT-RUN-STEPS-KEY`), as `skillSteps`, from
  * the run's steps key, and the agent's last note on each as `stepNotes`, `[{ step, note }]` (model text, as `note` is: the
- * run page draws it for an operator, and an agent's copy of a read leaves it out). Only the same attempt's: the two keys carry one `startedAt`, so a key an earlier attempt left is
+ * run page draws it for an operator, and an agent's copy of a read leaves it out). `stepsLastTook` is how long each step took
+ * the last time this skill ran to its end (issue #1603), in ms, where that is known. Only the same attempt's: the two keys carry one `startedAt`, so a key an earlier attempt left is
  * passed over. A value that is not the contract's adds nothing, and the snapshot still draws, as phases.
  */
 export function withDeclaredSteps(snapshot, raw) {
   if (!isProgressSnapshot(snapshot)) return snapshot;
   const got = parseStepsKey(raw);
-  return got !== null && got.startedAt === snapshot.startedAt ? { ...snapshot, skillSteps: got.skillSteps, stepNotes: got.notes } : snapshot;
+  return got !== null && got.startedAt === snapshot.startedAt ? { ...snapshot, skillSteps: got.skillSteps, stepNotes: got.notes, ...(got.lastTook === undefined ? {} : { stepsLastTook: got.lastTook }) } : snapshot;
 }
 
 /** Whether `got` (a `readProgress` answer) is a snapshot rather than one of its three absences. */
@@ -10595,6 +10716,22 @@ export async function readToolLog(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_M
   } catch (err) {
     const code = typeof err?.code === "string" && TRANSCRIPT_ERROR_CODE_RE.test(err.code) ? err.code : null;
     return { unreachable: code ? `the tool log could not be read (${code})` : "the tool log could not be read" };
+  }
+}
+
+/**
+ * The messages an ended run got (issue #1603, `INT-RUN-MESSAGES-KEY`): `{ messages }` by the worker's own rule
+ * (`parseRunMessages`), `{ absent: true }`, `{ invalid }` or `{ unreachable }`. An OPERATOR's: it names who sent them. Never throws.
+ */
+export async function readRunMessages(redis, runId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
+  if (typeof runId !== "string" || !RUN_ID_RE.test(runId)) return { invalid: "a run id is letters, digits and . _ : -, at most 200 characters" };
+  if (!redis) return { unreachable: "no Valkey client" };
+  try {
+    const raw = await withTimeout(redis.get(runMessagesKeyFor(runId)), timeoutMs, Symbol.for("run-messages-timeout"));
+    if (raw === Symbol.for("run-messages-timeout")) return { unreachable: "timed out reaching the kept messages" };
+    return raw === null || raw === undefined ? { absent: true } : parseRunMessages(raw);
+  } catch {
+    return { unreachable: "the kept messages could not be read" };
   }
 }
 
@@ -12383,8 +12520,12 @@ export const STEER_INBOX_ROWS_MAX = 16;
 
 const BULL_STATE_RE = /^[a-z-]{1,24}$/;
 
-/** One public inbox entry rebuilt field by field: `{ id, mode, source, state, at, bytes }`, null for what fails. */
-export function publicInboxEntry(e) {
+/**
+ * One public inbox entry rebuilt field by field: `{ id, mode, source, state, at, bytes }`, null for what fails. With
+ * `operator` (issue #1603) also `author`, who sent it, and `readAt`, when pi read it, each null where the worker kept none:
+ * a person's name is an operator's to read, so a list any other role gets is built without.
+ */
+export function publicInboxEntry(e, { operator = false } = {}) {
   const n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
   return {
     id: typeof e?.id === "string" && STEER_ID_RE.test(e.id) ? e.id : null,
@@ -12393,6 +12534,7 @@ export function publicInboxEntry(e) {
     state: STEER_STATES.includes(e?.state) ? e.state : null,
     at: n(e?.at),
     bytes: n(e?.bytes) ?? 0,
+    ...(operator ? { author: messageAuthorOf(e?.author), readAt: e?.state === "delivered" ? n(e?.readAt) : null } : {}),
   };
 }
 
@@ -12792,9 +12934,9 @@ export async function readPendingAnswer({ queues, kind, target, runId = null, bu
  * `{ found: true, steer: true, state, open (true, false, or null when unread), entries (null when unread), closed }` or
  * `{ unreachable: true }`, plus `continuesAs` (review F4: the id of the run's ACTIVE recovery job, `activeJobOfRun`)
  * when this job is not active but its run goes on under another id. Of the Job's `.data` it reads `steer` and
- * `recoveryOf` alone. Never throws.
+ * `recoveryOf` alone. `operator` adds who sent each and when pi read it (`publicInboxEntry`). Never throws.
  */
-export async function readJobInbox({ redis, queues, jobId, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
+export async function readJobInbox({ redis, queues, jobId, operator = false, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: true };
   const read = (async () => {
     const getJob = async (id) => {
@@ -12809,7 +12951,7 @@ export async function readJobInbox({ redis, queues, jobId, timeoutMs = FLEET_REA
     if (!job) return { found: false };
     if (job.data?.steer !== true) return { found: true, steer: false };
     const runId = runIdOf(job);
-    const [state, open, list] = await Promise.all([job.getState().catch(() => "unknown"), steerIsOpen({ redis, runId }), listInboxPublic({ redis, runId })]);
+    const [state, open, list] = await Promise.all([job.getState().catch(() => "unknown"), steerIsOpen({ redis, runId }), listInboxPublic({ redis, runId, authors: operator === true })]);
     const word = typeof state === "string" && BULL_STATE_RE.test(state) ? state : "unknown";
     const next = word === "active" ? null : await activeJobOfRun(getJob, runId, jobId);
     const nextId = typeof next?.job?.id === "string" && RUN_ID_RE.test(next.job.id) ? next.job.id : null;
@@ -12818,7 +12960,7 @@ export async function readJobInbox({ redis, queues, jobId, timeoutMs = FLEET_REA
       steer: true,
       state: word,
       open: open === true ? true : open === false ? false : null,
-      entries: Array.isArray(list?.entries) ? list.entries.map(publicInboxEntry) : null,
+      entries: Array.isArray(list?.entries) ? list.entries.map((e) => publicInboxEntry(e, { operator: operator === true })) : null,
       closed: list?.closed === true,
       ...(nextId !== null ? { continuesAs: nextId } : {}),
     };

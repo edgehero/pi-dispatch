@@ -109,6 +109,7 @@ import { createToolStartLatch, installProviderFailureObserver, providerReplaySaf
 import { LAYOUT } from "./src/layout.mjs";
 import { applyBundleEnv } from "./src/bundle-env.mjs";
 import { verifySecretFiles } from "./src/secret-files.mjs";
+import { spentFloors, startSpentReporter } from "./src/spent.mjs";
 import { createTranscriptMirror, transcriptMirrorWanted } from "./src/transcript-mirror.mjs";
 // NOTE: usage-meter.mjs meters at ModelRuntime.prototype, with the class handed over from the import above,
 // and reaches pi-ai (its compat half, the brake's stream factory) only through a copy it proves at runtime,
@@ -613,6 +614,8 @@ async function main() {
 			return { ...fields, ...roleExitFields() };
 		};
 		finishMeter = () => usageMeter.uninstall();
+		// Issue #1603: what the job has spent so far, for its page. A resident's page has its own, off each call's own line.
+		if (resident === null) startSpentReporter({ read: () => ({ ...meter.snapshot(), ...(policyGuard?.cost ? childWatch.guardFields(spentFloors(policyGuard.cost.state)) : {}) }), write: (tokens) => exitWriter.writeSpent(tokens) });
 		meterStopAtExit = () => (meter.state.stopReason === null || keylessRest ? null : decideExit({ budgetAborted: false, meterStop: meter.state.stopReason }));
 	}
 	// A cost cap or a model list must be enforced BEFORE each call, so a runner that cannot do that refuses

@@ -110,8 +110,10 @@ import { btn, icon, seg } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, shellHtml } from "./shell.mjs";
 import { marksOf, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
-import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
-import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
+import { auditAbout, auditChain, auditFilter, auditMessage } from "./panels/audit.mjs";
+import { AUDIT_PARAMS, auditQueryString, parseAuditQuery } from "./audit-view.mjs";
+import { readAuditAll, readAuditMessage } from "./audit-all.mjs";
+import { auditSources } from "./audit-sources.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
 import { TRIGGER_STEPS_PLACES, skillOpened, skillsHeadline, skillsList, skillsToFix, skillsWhere } from "./panels/skills.mjs";
 import { COUNCIL_ID_RE, councilIdOfRow, councilsForAgent } from "../council-view.mjs";
@@ -221,7 +223,7 @@ import { requestOfRun } from "./panels/request.mjs";
 import { runPauseOf } from "./pause-part.mjs";
 import { PAUSES_READ_MAX, readPausedSandboxes } from "./paused-sandboxes.mjs";
 import { recoveredFrom } from "./panels/run-parts.mjs";
-import { waitsOnRecord } from "./panels/run-actions.mjs";
+import { steeredCount, waitsOnRecord } from "./panels/run-actions.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
@@ -499,7 +501,7 @@ const PAGE_PANELS = Object.freeze({
   chat: CHAT_PANELS,
   starters: STARTERS_PANELS,
   starter: STARTER_PANELS,
-  audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
+  audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit-message", auditMessage], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
 });
 
 /**
@@ -2737,13 +2739,30 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { data.activeRun = await asked(() => deps.fleet.runLiveFacts(q.id, lookup)); } catch { data.activeRun = null; }
     }
   };
+  // Issue #1603: who sent the messages a run got and when pi read each, and what a run at work has spent so far. An operator's
+  // alone, as a run's failed calls are: a person's name and money are no viewer's. Nor does a name reach the Assistant, whose
+  // reads load a page as its operator and hand it to a model.
+  const operatorsLoad = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+  const namesLoad = operatorsLoad && who?.chat !== true;
+  const runMessagesRead = async () => {
+    if (name !== "run" || !namesLoad || steeredCount(data.run?.record) === 0 || typeof deps.fleet?.runMessages !== "function") return;
+    try { data.runMessages = await asked(() => deps.fleet.runMessages(q.id, data.run.record)) ?? { unreachable: true }; } catch { data.runMessages = { unreachable: true }; }
+  };
+  const spentRead = async () => {
+    if (name !== "run" || !operatorsLoad || data.run?.record || !data.activeRun || (data.chat?.jobState !== "active" && runPauseOf(data) === null) || typeof deps.fleet?.runSpent !== "function") return;
+    const since = Date.parse(data.activeRun.startedAt ?? "");
+    try {
+      const got = await asked(() => deps.fleet.runSpent(q.id, { sinceMs: Number.isFinite(since) ? since : 0 }));
+      data.runSpent = got === null || typeof got !== "object" || got.unreadable ? { unreachable: true } : got;
+    } catch { data.runSpent = { unreachable: true }; }
+  };
   const inboxRead = async () => {
     if (reads.includes("inbox") && typeof deps.fleet?.inbox === "function") {
       // Issue #646: a steer-armed job's inbox, WITHOUT TEXT (the reader's `readJobInbox`: ids, modes, sources, states,
       // times and byte counts), and whether its run takes messages now. Both roles get the list; `runInbox` draws the
       // message form and the withdraw buttons for an operator alone.
       try {
-        data.inbox = await asked(() => deps.fleet.inbox(q.id));
+        data.inbox = await asked(() => deps.fleet.inbox(q.id, { operator: namesLoad }));
       } catch {
         data.inbox = { unreachable: true };
       }
@@ -2973,7 +2992,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const auditRead = async () => {
     if (reads.includes("audit")) {
       try {
-        data.audit = await readAuditView({ read: (a) => deps.audit({ ...a, positions: true }), verify: deps.auditVerify, query: q, perPage: AUDIT_PER_PAGE });
+        const from = auditSources(deps, now);
+        const message = q.message && from.hosts !== null ? asked(() => readAuditMessage({ ...from, id: q.message })).catch(() => null) : null;
+        data.audit = await readAuditAll({ ...from, query: q, perPage: AUDIT_PER_PAGE });
+        if (message !== null) data.auditMessage = await message;
       } catch {
         data.audit = null;
       }
@@ -3482,7 +3504,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await runRead();
     await together([
       endedRead,
-      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
+      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, runMessagesRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         await possibleCallsRead();
@@ -3490,6 +3512,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         // after them they are answered from that lookup, where beside them both missed and each scanned the hosts'
         // queues for itself.
         await together([continuationRead, liveFactsRead, waitingAgainRead, runPauseRead]);
+        await spentRead();
         // Issue #1309: a run still going has no record yet; its item comes from the live job's own kind and target.
         await liveWorkRead();
       },
@@ -3730,6 +3753,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (forChat && data.residentLocal?.block === "read") data.residentLocal = { ...data.residentLocal, entryText: null, entryForm: null, logs: null, items: null, forChat: true };
     }
   };
+  // Issue #1382: its audit where this console holds no file of its machine's, from the copy its worker keeps in Valkey. An
+  // operator's page alone, and never the fleet chat's read of it, as the file's rows are.
+  const residentAuditCopyRead = async () => {
+    const local = data.residentLocal;
+    if (!residentOperator || forChat || local?.block !== "read" || Array.isArray(local.audit?.rows)) return;
+    const from = auditSources({ ...deps, audit: () => ({ rows: [], positions: [], next: null }), auditVerify: undefined }, now);
+    if (from.hosts === null) return;
+    try {
+      const got = await drawn(() => readAuditAll({ ...from, query: { whose: "always-on", who: q.name }, perPage: 50 }));
+      data.residentAudit = { rows: got.rows.filter((r) => r.row.name === q.name), machines: got.machines };
+    } catch { data.residentAudit = { rows: null }; }
+  };
   // Issue #1167: its living page (issue #1164) and its questions' records (issue #1166) from Valkey, read beside its
   // files, each bounded by what is left of the deadline; never for an agent, whose page draws the snapshot's counts.
   let livingRead = null;
@@ -3808,7 +3843,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Valkey is slow to give, or that the deadline cuts, holds no other host's pages back (issue #1167).
     let exists = new Set();
     await together([
-      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead, residentForgeReadsRead]); },
+      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead, residentForgeReadsRead, residentAuditCopyRead]); },
       async () => { await residentLivingRead(); exists = await residentRunsRead(); },
     ]);
     if (livingRead === null) return;

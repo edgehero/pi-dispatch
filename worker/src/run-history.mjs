@@ -25,7 +25,7 @@ import { NO_LIMIT, isNoLimit, isTurnLimit } from "./no-limit.mjs";
 import { MODEL_ROLE_RE, ROLE_CHOICE_ROLES_MAX, ROLE_CLASSES } from "./model-roles.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
-import { waitArmed } from "./wait-for.mjs";
+import { afterMs, waitArmed } from "./wait-for.mjs";
 import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
@@ -1982,16 +1982,38 @@ export function queuedAtOf(job) {
 	if (Number.isInteger(job?.attemptsMade) && job.attemptsMade > 0) return null;
 	// A pickup after a STALL is the same: BullMQ raises `stalledCounter`, not `attemptsMade`, and the add's moment is kept.
 	if (Number.isInteger(job?.stalledCounter) && job.stalledCounter > 0) return null;
+	const at = addedDueMs(job);
+	return at === null ? null : new Date(at).toISOString();
+}
+
+/** The moment a job was added for, in ms, or null: its `timestamp` plus the delay it was added with, or its cron slot. */
+function addedDueMs(job) {
 	// A job scheduler's job carries its exact slot in its id. BullMQ stamps `timestamp` and computes `delay` from two
 	// separate clock reads, so their sum can land a few milliseconds past the slot (measured in CI).
 	const slot = scheduledForMillis(job?.id);
-	if (Number.isSafeInteger(slot) && slot >= 0 && slot <= 8.64e15) return new Date(slot).toISOString();
+	if (Number.isSafeInteger(slot) && slot >= 0 && slot <= 8.64e15) return slot;
 	const timestamp = job?.timestamp;
 	const delay = job?.opts?.delay ?? 0;
 	if (!Number.isSafeInteger(timestamp) || timestamp < 0 || typeof delay !== "number" || !Number.isFinite(delay)) return null;
 	const at = timestamp + Math.max(0, Math.trunc(delay));
-	// 8.64e15 is the last instant a Date can hold; past it `toISOString` throws, and this function must not.
-	return at <= 8.64e15 ? new Date(at).toISOString() : null;
+	// 8.64e15 is the last instant a Date can hold; past it `toISOString` throws, and no caller here may.
+	return at <= 8.64e15 ? at : null;
+}
+
+/**
+ * Since when a job stands in line for its room on a host (issue #1617), in ms, or null for a job that does not say: the
+ * moment it was due, read off the job alone, so neither a failed attempt nor a restart of the worker changes it. A date it
+ * was asked for counts (`run.waitFor`'s `after`, a request's own date, or the moment a person's Start now took that date's
+ * place, which its `read` says); what else held it does not, so a job behind a check, a pause window or a full scope keeps its
+ * place. As in the line for a named lock, a retry keeps it too, and a recovery has its run's.
+ */
+export function dueInLineMs(job) {
+	const from = job?.data?.recoveryOfCreatedAt;
+	const added = Number.isSafeInteger(from) && from >= 0 ? from : addedDueMs(job);
+	if (added === null) return null;
+	const { at, read } = job.data?.deferredStart ?? {};
+	const date = Number.isSafeInteger(at) && Number.isSafeInteger(read) ? Math.min(at, read) : at;
+	return Math.max(added, afterMs(job.data) ?? 0, Number.isSafeInteger(date) ? date : 0);
 }
 
 /**
@@ -2211,9 +2233,11 @@ const SIGNED_TAIL = /,"auth":"([0-9a-f]{64})"\}$/;
  * with `--disable-sigusr1`). So when a key was issued, only these lines are the runner's, and every `parseExit*`
  * scanner runs over this text instead of the raw tail: a forged line, before or after the genuine one, is not in it.
  *
- * Each candidate starts at a `{"event":"exit"` anchor, the `parseTailLine` repair's reasoning: those raw bytes cannot
- * occur inside a runner line, so a line glued to stray bytes before it is still found, and an anchor inside the stray
- * bytes simply fails the MAC. The comparison is `timingSafeEqual` on equal-length digests. Never throws.
+ * The one candidate of a line starts at its LAST `{"event":"exit"` anchor, the `parseTailLine` repair's reasoning: those raw
+ * bytes cannot occur inside a runner line, and the signature ends the line, so what stands before that anchor is stray bytes
+ * glued to it. One MAC a line, whatever a line holds: a try at every anchor let a tool's own line, packed with anchors, hold
+ * this process for a second of hashing (issue #1603, whose spent line has every job's stdout read here as it comes). The
+ * comparison is `timingSafeEqual` on equal-length digests. Never throws.
  */
 export function authenticExitLines(text, key, { event = "exit" } = {}) {
 	if (typeof text !== "string" || typeof key !== "string" || key === "") return "";
@@ -2224,19 +2248,14 @@ export function authenticExitLines(text, key, { event = "exit" } = {}) {
 		const match = SIGNED_TAIL.exec(line);
 		if (match === null) continue;
 		const signed = line.slice(0, match.index);
-		let from = signed.indexOf(anchor);
-		while (from !== -1) {
-			const body = `${signed.slice(from)}}`;
-			try {
-				const expected = createHmac("sha256", key).update(body, "utf8").digest();
-				if (timingSafeEqual(expected, Buffer.from(match[1], "hex"))) {
-					verified.push(body);
-					break;
-				}
-			} catch {
-				// a digest that will not compare is not a match
-			}
-			from = signed.indexOf(anchor, from + 1);
+		const from = signed.lastIndexOf(anchor);
+		if (from === -1) continue;
+		const body = `${signed.slice(from)}}`;
+		try {
+			const expected = createHmac("sha256", key).update(body, "utf8").digest();
+			if (timingSafeEqual(expected, Buffer.from(match[1], "hex"))) verified.push(body);
+		} catch {
+			// a digest that will not compare is not a match
 		}
 	}
 	return verified.join("\n");

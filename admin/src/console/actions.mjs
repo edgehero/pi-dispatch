@@ -146,6 +146,7 @@ import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
 import { reserveText } from "./reserve-words.mjs";
+import { leftText, plannedJob } from "../dollars-left.mjs";
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
@@ -431,16 +432,21 @@ export { reserveText };
  * cannot be read. Never 0 for unknown.
  */
 async function retryReserves(ctx, jobs) {
+  return new Map([...await retryHolds(ctx, jobs)].map(([id, h]) => [id, h.reserve]));
+}
+
+/** `retryReserves` with each job's queue data beside its reserve, which is what a dollar limit is matched by (issue #1603). It never leaves this process. */
+async function retryHolds(ctx, jobs) {
   const { rm, paths, readJobsData } = ctx.a;
   const data = typeof readJobsData === "function" ? await readJobsData({ url: paths.valkeyUrl, jobs }) : new Map();
   const opts = await reserveInputsLive(ctx);
   return new Map(jobs.map((j) => {
     const d = data.get(j.jobId);
-    if (!d || typeof rm.estimateReserve !== "function") return [j.jobId, { unknown: true }];
+    if (!d || typeof rm.estimateReserve !== "function") return [j.jobId, { data: null, reserve: { unknown: true } }];
     try {
-      return [j.jobId, rm.estimateReserve(d, opts)];
+      return [j.jobId, { data: d, reserve: rm.estimateReserve(d, opts) }];
     } catch {
-      return [j.jobId, { unknown: true }];
+      return [j.jobId, { data: null, reserve: { unknown: true } }];
     }
   }));
 }
@@ -542,6 +548,21 @@ function bulkReserve(reserves) {
     else if (Number.isSafeInteger(r.dollarsMicros)) dollarsMicros += r.dollarsMicros;
   }
   return { bulk: true, slots: reserves.length, dollarsMicros, unknown };
+}
+
+/** The job a plan would queue with what it holds, as `dollarsLeftOf` reads it. */
+const holdsOf = (p) => [{ data: plannedJob(p), reserve: p.reserve }];
+
+/**
+ * What the dollar limits have left for a preview (issue #1603), read once it is made: beside the reserve and never in it, since a
+ * confirm compares the reserve and this moves with every run. `out.holds` is its jobs; an act that queues none of its own names
+ * only what it holds, and the deployment's limits are then the only ones known to apply.
+ */
+async function dollarsLeftOf(ctx, out) {
+  const jobs = out.holds ?? (out.reserve ? [{ data: null, reserve: out.reserve }] : []);
+  if (typeof ctx.a.rm?.readDollarsLeft !== "function" || !jobs.some((j) => j.reserve?.dollarsMicros > 0)) return null;
+  const { env, notional = null } = await reserveInputsLive(ctx);
+  return ctx.a.rm.readDollarsLeft({ jobs, paths: ctx.a.paths ?? {}, env, notional, now: new Date(typeof ctx.now === "function" ? ctx.now() : Date.now()), fs: ctx.fs }).catch(() => ({ unread: "valkey" }));
 }
 
 /** One job's reserve as a summary line's tail. */
@@ -2010,12 +2031,14 @@ function failedOne({ name, kind, verb, fn }) {
       if (!got.job) return got;
       const j = got.job;
       if (verb === "Retry" && typeof j.retryRefusal === "string") return { refusal: j.retryRefusal };
-      const reserve = verb === "Retry" ? (await retryReserves(ctx, [j])).get(jobId) : null;
+      const holds = verb === "Retry" ? [...(await retryHolds(ctx, [j])).values()] : [];
+      const reserve = holds[0]?.reserve ?? null;
       return {
         target: jobId,
         expect: { attemptsMade: j.attemptsMade, finishedOn: j.finishedOn },
         payload: { jobId },
         reserve,
+        holds,
         summary: [`${verb} failed job ${failedLine(j)}`, verb === "Retry" ? "It goes back to waiting and runs again through every pre-spend gate, and the worker reserves for it again at pickup." : "The queue's copy goes; the run records its attempts wrote stay.", ...(verb === "Remove" && j.retryRefusal ? ["Its terminal local event signal is settled first; a pending successor becomes eligible."] : [])],
       };
     },
@@ -2078,7 +2101,8 @@ function failedAll({ name, kind, verb, fn }) {
       if (jobs.length === 0) return { refusal: `${noRetryLine ? `${noRetryLine} Every other` : "every"} failed job that matches${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""} ran again later and completed, so none needs a retry; Remove clears them` };
       const supersededLine = verb !== "Retry" ? null : judged === null ? SUPERSEDED_UNREAD_SENTENCE : leftOut > 0 ? supersededLeftOut(leftOut) : null;
       const more = Number(read.more ?? 0);
-      const reserves = verb === "Retry" ? await retryReserves(ctx, jobs) : null;
+      const holds = verb === "Retry" ? await retryHolds(ctx, jobs) : null;
+      const reserves = holds === null ? null : new Map([...holds].map(([id, h]) => [id, h.reserve]));
       const reserveOf = (j) => (reserves ? reserves.get(j.jobId) : null);
       const lines = jobs.map((j) => `${failedLine(j)}${reserves ? reserveTail(reserveOf(j)) : ""}`);
       const floor = read.examinedAll === false;
@@ -2090,6 +2114,7 @@ function failedAll({ name, kind, verb, fn }) {
         // The filter rides the ticket for the banner after the write (`WRITE_RULES` `done`); the apply never reads it.
         payload: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) },
         reserve: reserves ? bulkReserve(jobs.map(reserveOf)) : null,
+        ...(holds === null ? {} : { holds: [...holds.values()] }),
         ...(verb === "Retry" && judged === null ? { supersededUnread: true } : {}),
         summary: [`${verb} ${plural(jobs.length, "failed job")}${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
         barLines: [...lines, ...(past ? [past.bar] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
@@ -2249,7 +2274,8 @@ const jobActions = [
       if (result.unreachable) return { refusal: ctx.a.rm.ALLOWANCE_UNREAD ?? VALKEY_UNREACHABLE, status: 503 };
       const job = { folder, flow, task };
       const already = typeof ctx.a.rm.dispatchRunAlready === "function" && typeof ctx.a.paths?.valkeyUrl === "string" ? alreadyLine(ctx, `a run of flow ${flow} for this folder`, await ctx.a.rm.dispatchRunAlready({ url: ctx.a.paths.valkeyUrl, folder, flow, env }), true) : null;
-      return { target: folder, payload: { job }, afterDigest: sha256(JSON.stringify(job)), reserve: ctx.a.rm.estimateReserve?.(job, reserveInputs(ctx)) ?? null, summary: [`Start local flow ${flow}`, "The folder, committed flow permission, clean tree and hourly limit are checked again before enqueue.", ...(already ? [already] : [])] };
+      const reserve = ctx.a.rm.estimateReserve?.(job, reserveInputs(ctx)) ?? null;
+      return { target: folder, payload: { job }, afterDigest: sha256(JSON.stringify(job)), reserve, holds: [{ data: { kind: "local", ...job }, reserve }], summary: [`Start local flow ${flow}`, "The folder, committed flow permission, clean tree and hourly limit are checked again before enqueue.", ...(already ? [already] : [])] };
     },
     async apply(entry, ctx) {
       const env = { ...ctx.a.env, PI_DISPATCH_RUN_ROOTS: ctx.a.grantsEnv?.PI_DISPATCH_RUN_ROOTS ?? "", PI_DISPATCH_RUN_PER_HOUR: ctx.a.grantsEnv?.PI_DISPATCH_RUN_PER_HOUR ?? "3" };
@@ -2400,13 +2426,15 @@ const jobActions = [
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
       const why = waitingLine(p.waiting);
       const lines = startNowLines(p);
-      const reserve = (await retryReserves(ctx, [{ jobId, queue: p.queue }])).get(jobId) ?? null;
+      const holds = [...(await retryHolds(ctx, [{ jobId, queue: p.queue }])).values()];
+      const reserve = holds[0]?.reserve ?? null;
       return {
         target: jobId,
         payload: { jobId, queue: p.queue },
         // What the confirm holds the job to: where it was found, and the wait its record described then.
         expect: { queue: p.queue, why: p.why, recordedAt: p.recordedAt },
         reserve,
+        holds,
         summary: [`Start held job ${jobId}${p.target ? ` (${p.target})` : ""} now`, ...(why ? [why.text] : []), ...lines],
         barLines: [...(why ? [why.bar] : []), ...lines],
       };
@@ -2469,7 +2497,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, `a run of flow ${String(p.job.flow)} on this item`, read.already, false, true);
-      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null,
+      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null, holds: holdsOf(p),
         afterDigest: sha256(JSON.stringify(request)),
         summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
         // What was typed, to the person who typed it alone: the audit row holds the request's digest (`afterDigest`).
@@ -2503,7 +2531,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true);
-      return { target: p.schedulerId, payload: { plan: p }, reserve: p.reserve, beforeDigest: p.fileDigest, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
+      return { target: p.schedulerId, payload: { plan: p }, reserve: p.reserve, holds: holdsOf(p), beforeDigest: p.fileDigest, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
     },
     async apply(entry, ctx) {
       if (ctx.session?.role === "agent" || ctx.surface === "tool") {
@@ -2532,7 +2560,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, "a hand-started update of this roadmap", result.already, true);
-      return { target: p.schedulerId, payload: { plan: p, project }, reserve: p.reserve, beforeDigest: p.fileDigest, summary: [`Update ${project}'s roadmap now: its roadmap trigger runs once`, ...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
+      return { target: p.schedulerId, payload: { plan: p, project }, reserve: p.reserve, holds: holdsOf(p), beforeDigest: p.fileDigest, summary: [`Update ${project}'s roadmap now: its roadmap trigger runs once`, ...(Array.isArray(p.summary) ? p.summary : []), ...(already ? [already] : [])] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.enqueueTriggerFire(entry.payload.plan, { triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...reserveInputs(ctx), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now });
@@ -2567,6 +2595,7 @@ const jobActions = [
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p, ...(read?.goesOnUnread === true ? { goesOnUnread: true } : {}) },
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         ...(read?.already ? { already: true } : {}),
         summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
       };
@@ -2642,6 +2671,7 @@ const jobActions = [
         payload: { plan: p, says: said, keep: kept.keep, request },
         about: said.about,
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
         summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
@@ -2730,6 +2760,7 @@ const jobActions = [
         payload: { plan: p, keep: kept.keep, request },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         afterDigest: sha256(answer),
         summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
         diff: textHtml(answer),
@@ -2774,6 +2805,7 @@ const jobActions = [
         payload: { plan: p },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
+        holds: holdsOf(p),
         afterDigest: sha256(report),
         summary: [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
@@ -4599,7 +4631,7 @@ const packageActions = [
       if (p.schedule.data?.packages === false) return { refusal: "This trigger sets run.packages to false, so it has no staged copy for a candidate to replace. Choose a trigger that loads staged packages. Nothing was queued." };
       if (p.schedule.data?.excludeExtensions?.includes(canary.name)) return { refusal: `This trigger leaves ${canary.name} out in run.excludeExtensions, so a run of it would say nothing about the jobs this package goes into. Choose a trigger that loads it. Nothing was queued.` };
       if (p.schedule.data?.resume === true) return { refusal: "This trigger resumes its transcript, so its next run would continue the candidate's work, and a canary is for one job. Choose a trigger that does not resume. Nothing was queued." };
-      return { target: `${canary.name}@${canary.version}`, payload: { plan: p, canary }, reserve: p.reserve, beforeDigest: p.fileDigest,
+      return { target: `${canary.name}@${canary.version}`, payload: { plan: p, canary }, reserve: p.reserve, holds: holdsOf(p), beforeDigest: p.fileDigest,
         summary: [`Runs one paid job of ${p.name ?? `cron trigger ${p.schedulerId}`} with ${canary.name} ${canary.version} in place of ${row.version}, for that job only`, "No other job loads it, and nothing stays staged", "This is third-party code in a job that holds that trigger's credentials, and what it does to that trigger's own folder or repository stays done", "Its result reads completed or failed. A job that completed does not prove the extension is good: read the run", ...(alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true) ? [alreadyLine(ctx, "a hand-fired run of this cron trigger", result.already, true)] : [])] };
     },
     async apply(entry, ctx) {
@@ -5066,6 +5098,7 @@ export async function previewAction(ctx, action) {
   });
   const expiresAt = Number.isSafeInteger(issued?.expiresAt) ? issued.expiresAt : null;
   if (typeof out.onDiscard === "function" && actx.signal) actx.signal.addEventListener("abort", () => deps.tickets.cancel?.({ sessionId: session.id, action: action.name, ticket: issued.ticket }), { once: true });
+  const left = await dollarsLeftOf(actx, out);
   const summary = session.role === "agent" ? [meta.title, judged.policy.reason] : out.summary ?? [];
   const paid = previewPaid(action, out);
   const confirmLabel = String(action.confirmLabel(out));
@@ -5085,6 +5118,7 @@ export async function previewAction(ctx, action) {
     paid,
     summary,
     reserve: out.reserve ?? null,
+    ...(left === null ? {} : { left }),
     targets: session.role === "agent" ? agentReadProjection(out.targets ?? null) : out.targets ?? null,
     ...(Number.isSafeInteger(out.count) ? { count: out.count } : {}),
     beforeDigest: out.beforeDigest ?? null,
@@ -5094,7 +5128,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
   });
 }
 

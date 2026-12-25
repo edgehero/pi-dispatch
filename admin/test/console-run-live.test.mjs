@@ -82,7 +82,7 @@ test("a recovery shows each attempt's cost once and adds none up", async () => {
 test("what is not known is said to be not known: who started it, its machine, its limit and the same reason's count", async () => {
   const bare = cardText((await livePanels(atWork({ fleet: { runLiveFacts: async () => liveFacts({ triggerIndex: null, host: null, maxTurns: null, model: null, provider: null }) } })))["p-wrl-facts"]);
   assert.match(bare, /Started by not known until it ends.*Machine not known.*Model not known.*Limit its deployment's, not known here/s);
-  assert.match(cardText((await livePanels(LIVE_WORLDS.working()))["p-wrl-facts"]), /Spent said when it ends/, "a run at work has spent something, and nobody knows what");
+  assert.match(cardText((await livePanels(LIVE_WORLDS.working()))["p-wrl-facts"]), /Spent \$0\.42 of at most \$5\.00 so far/);
   const none = await livePanels(refused({ record: refusedRecord({ triggerIndex: null }), fleet: { snapshot: async () => { throw new Error("ECONNREFUSED"); }, runsWindow: async () => { throw new Error("ECONNREFUSED"); } } }));
   assert.match(cardText(none["p-wrl-facts"]), /Started by not recorded/);
   const why = cardText(none["p-wrl-refused"]);
