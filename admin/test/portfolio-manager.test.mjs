@@ -147,7 +147,7 @@ test("the split is removed only while no machine names an envelope, and only the
 });
 
 test("the removal in Valkey takes both keys, or neither where one moved", { skip: !process.env.VALKEY_TEST_URL }, async () => {
-  const url = process.env.VALKEY_TEST_URL.replace(/(:\d+)(\/\d+)?$/, "$1/9");
+  const url = process.env.VALKEY_TEST_URL.replace(/(:\d+)(\/\d+)?$/, "$1/0");
   const prefix = `pm-test-${process.pid}`;
   const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");
   const redis = makeRedisClient(url);

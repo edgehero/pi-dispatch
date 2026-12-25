@@ -149,12 +149,24 @@ test("what a subscription carried is its own metric, by model, and never in the 
 const base = process.env.VALKEY_TEST_URL;
 if (!base && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the metrics tests require VALKEY_TEST_URL");
 const opts = { skip: base ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
-const url = base ? Object.assign(new URL(base), { pathname: "/9" }).href : null;
+// Database 15, beside live-transcript-reader's `run:live:` streams: the machines, runs and money a deployment keeps have fixed names,
+// so no other file that writes one of them may be here. What this file wrote goes again, and the database is never emptied whole.
+const url = base ? Object.assign(new URL(base), { pathname: "/15" }).href : null;
 const redis = url ? makeRedisClient(url) : null;
-after(() => redis?.disconnect());
+async function forget() {
+	for (const own of ["budget:usd:*", "bull:pi-jobs@bob:*", "host:*", "outcome:*", "runs:*", "touch:*"]) {
+		const keys = await redis.keys(own);
+		if (keys.length > 0) await redis.del(...keys);
+	}
+}
+after(async () => {
+	if (redis === null) return;
+	await forget().catch(() => {});
+	redis.disconnect();
+});
 
 async function deployment() {
-	await redis.flushdb();
+	await forget();
 	const dir = tempDir("pi-metrics-");
 	const logs = join(dir, "logs");
 	mkdirSync(logs);
@@ -285,5 +297,4 @@ test("the command is the CLI's, from the folder's own .env", opts, async () => {
 	const err = [];
 	assert.equal(await main(["metrics", "--nope"], { PATH: process.env.PATH, HOME: dir }, { cwd: dir, write: () => {}, writeErr: (c) => err.push(c), now: () => NOW }), 1);
 	assert.match(err.join(""), /usage: pi-dispatch metrics/);
-	await redis.flushdb();
 });
