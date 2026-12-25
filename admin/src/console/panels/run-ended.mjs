@@ -930,12 +930,18 @@ export function runEndedHeadline(view) {
 /** What became of this run's work as a worker followed it: `{ facts, pending }`, or `{ says }` where there is none to show. */
 function followedOf(view, r) {
   const got = view.data?.outcome;
-  if (OUTCOME_UNFOLLOWED_PURPOSES.includes(r.purpose)) return { facts: null, says: "none of its own: a run of this kind changes no branch" };
+  // The load says it too (`unfollowed`): an agent's copy of the record holds no purpose.
+  if (OUTCOME_UNFOLLOWED_PURPOSES.includes(r.purpose) || got?.unfollowed === true) return { facts: null, says: "none of its own: a run of this kind changes no branch" };
   if (got === null) return { facts: null, says: notFollowedText(r.kind) };
-  if (got === undefined || got.unread === true) return { facts: null, says: OUTCOME_UNREAD_TEXT };
-  if (got.newer === true) return { facts: null, says: OUTCOME_NEWER_TEXT };
+  if (got === undefined) return { facts: null, says: "not known here" };
+  if (got.unread === true) return { facts: null, says: OUTCOME_UNREAD_TEXT, short: true };
+  if (got.newer === true) return { facts: null, says: OUTCOME_NEWER_TEXT, short: true };
   return { facts: got, pending: outcomePending(got, view.now) };
 }
+/** The same where the card has a line of it: not for a folder's task, a council, or a run refused before its container started. */
+const outcomeFollowed = (view, r) => (localShort(r.target) !== null || r.purpose === "council" || endedBeforeContainer(r) ? null : followedOf(view, r));
+/** Whether this page's Outcome card says that what became of the change could not be read: the pill's mark for it (`dataUnread`). */
+export const outcomeShort = (view) => { const r = recordOf(view); return runEnded(view) && !fromNewerRelease(r) && outcomeFollowed(view, r)?.short === true; };
 const OUTCOME_DELIVERY_WORDS = Object.freeze({ open: "open, not merged", closed: "closed without a merge", none: "no pull request was opened" });
 /** What followed the merge, and when: until when it is watched, when it was reverted, and what its checks said. */
 function afterText(o, pending, view) {
@@ -981,7 +987,7 @@ export function runEndedOutcome(view) {
     : item === null ? "not recorded: its record names no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
   // Refused before its container started, it can have changed nothing, and there was no pass to judge.
   const never = endedBeforeContainer(r);
-  const f = own || never || council ? null : followedOf(view, r);
+  const f = outcomeFollowed(view, r);
   const o = f?.facts ?? null;
   const marked = (c) => html`${c.mark ? html`${ui.mark(c.mark, { beside: true })} ` : null}${c.text}`;
   // Its own head's checks where a worker read them, else the pull request's own.

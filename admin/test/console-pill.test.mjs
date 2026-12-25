@@ -200,6 +200,37 @@ test("Home and Needs you are Not live where a job waits on a subscription whose 
   }
 });
 
+test("Home over a week whose merges could not be read is Not live and says so, for every role, and one nobody asked for is not known and Live (#1308)", async () => {
+  const spend = { daily: [{ date: "2026-10-08", settledMicros: 1_000_000 }] };
+  for (const role of rolesOf("overview")) {
+    for (const [what, insights, unread, says] of [
+      ["the outcomes gave no answer", async () => ({ spend, delivered: { state: "unavailable" } }), true, "What the runs delivered could not be read now."],
+      ["no worker follows a run yet", async () => ({ spend, delivered: { state: "not-started" } }), false, "A worker of this release starts it by itself"],
+      ["the spend gave no answer", async () => { throw new Error("ETIMEDOUT"); }, true, "The spend by day could not be read."],
+      ["a console with no such read", undefined, false, "What each day cost is not known here."],
+    ]) {
+      const got = await drawn("overview", "", { ...consoleOn({ redis: healthy(HOST), records: [RUN] }), insights }, role);
+      assert.ok(got.words.includes(says), `${what}: ${role}`);
+      assert.deepEqual([got.pill, got.marked, saysUnread(got.words)], [unread, unread, unread], `${what}: ${role}`);
+    }
+  }
+});
+
+test("a run's page whose outcome gave no answer is Not live where its Outcome card says so, and only there (#1308)", async () => {
+  const on = (run) => consoleOn({ redis: failingKey(healthy(HOST), /^outcome:/), records: [run] });
+  for (const role of rolesOf("run")) {
+    for (const [what, run, unread] of [
+      ["a completed run", RUN, true],
+      ["one refused before it started", REFUSED, false],
+      ["a kind of run that changes no branch", { ...RUN, purpose: "answer-draft" }, false],
+    ]) {
+      const got = await drawn("run", `id=${run.jobId}`, on(run), role);
+      assert.equal(got.words.includes("could not be read just now"), unread, `${what}: ${role}`);
+      assert.deepEqual([got.pill, got.marked], [unread, unread], `${what}: ${role}`);
+    }
+  }
+});
+
 /** Every live page, as the real loader draws it here: `[page, query]`. */
 const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["jobs", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
 
@@ -266,10 +297,11 @@ test("the words of a failed read and the sentences that are never the pill's are
     "\\b[Tt]his run's request could not be read\\b",
     "The queue was not read\\. Nothing was queued: try again\\.",
     "\\bunreadable, line \\d+\\b|\\b[\\w-]+: steps unreadable\\b",
+    "What the runs delivered could not be read on this load\\b",
     "The question groups could not be read on this load\\b",
     "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 23);
+  assert.equal(NOT_THE_PILLS.length, 24);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);

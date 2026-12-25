@@ -40,7 +40,7 @@ test("#1308 a run's page says what became of its own work, from its own record, 
 test("#1308 nobody followed it, not read, a newer record and a look still to come are four sentences on a run's page", async () => {
   const change = async (outcome, record) => rowOf((await endedPanels({ outcome, ...(record ? { record } : {}) }))["p-wr-outcome"], "Change");
   const said = [await change({ record: null }), await change({ unread: true }), await change({ newer: true }), await change({ record: FRESH })];
-  assert.deepEqual(said, ["not known: no record of what it delivered was kept", "could not be read just now", "written by a newer pi-dispatch, which this console does not read yet", "not read yet"]);
+  assert.deepEqual(said, ["not known: no record of what it delivered was kept", "could not be read just now", "not known: a newer pi-dispatch than this console wrote it", "not read yet"]);
   const early = (await endedPanels({ outcome: { record: FRESH }, work: { none: true } }))["p-wr-outcome"];
   assert.deepEqual(["Checks", "Delivery", "First pass"].map((name) => rowOf(early, name)), ["not read yet", "not read yet", "not read yet"]);
   for (const [kind, name] of [["gitlab", "GitLab"], ["azure", "Azure DevOps"]]) assert.equal(await change({ record: null }, endedRecord({ kind })), `not followed yet on ${name}`);

@@ -13,7 +13,7 @@ import { NOT_KNOWN, facts, note, say, usd, wholeTime } from "./spend-parts.mjs";
 /** Why there is no number at all, by the report's own state: four different sentences, none of them a zero. */
 export const OUTCOME_STATES = Object.freeze({
   unavailable: ["fix", "Could not be read", "What the runs delivered could not be read now. No number is drawn, nor a zero. Reload to try again."],
-  off: [null, "Not followed", "This console's own machine does not follow what its runs deliver (PI_OUTCOMES=0), and nothing is kept from any other."],
+  off: [null, "Not followed", "This console's own machine does not follow what its runs deliver, and nothing is kept from any other."],
   "not-started": [null, "Not followed yet", "A worker of this release starts it by itself, for the runs that end from then on. Nothing is read back for a run from before."],
 });
 
@@ -83,10 +83,10 @@ export function outcomeMisses(o) {
  * The body of a card that draws `which` of the numbers of `o` (`outcomesView`), for a page that is not Outcomes: `about` the one sentence
  * that says what they are of, `more` its own rows. With no number to draw it says why, in the report's own sentence.
  */
-export function outcomeCardBody(o, which, { about, more = [] } = {}) {
+export function outcomeCardBody(o, which, { about, more = [], unread = OUTCOME_STATES.unavailable } = {}) {
   const rows = (own) => (own.length + more.length === 0 ? null : facts([...own, ...more]));
   if (o === null || o === undefined || o.state !== "ready") {
-    const [kind, title, text] = OUTCOME_STATES[o?.state] ?? OUTCOME_STATES.unavailable;
+    const [kind, title, text] = o?.state === "unavailable" ? unread : OUTCOME_STATES[o?.state] ?? unread;
     return html`<article class="stt">${ui.mark(kind)}<div><b>${title}</b><p>${text}</p></div></article>${rows([])}`;
   }
   if (o.totals.runs === 0) return html`${say(o.short ? "No run that is followed ended in these days. Whether others did is not known." : "No run that is followed ended in these days.")}${rows([])}${outcomeMisses(o)}`;

@@ -69,7 +69,7 @@ test("#1308 a chip for each name the page is narrowed to takes that one off and 
 });
 
 test("#1308 not read, not started, switched off and nothing in these days are four sentences, and no number stands beside three of them", async () => {
-  const words = { "outcomes-unread.operator": /could not be read now\. No number is drawn, nor a zero/, "outcomes-not-started.operator": /A worker of this release starts it by itself/, "outcomes-off.operator": /does not follow what its runs deliver \(PI_OUTCOMES=0\), and nothing is kept from any other/, "outcomes-empty.operator": /No run that is followed ended in these days\./ };
+  const words = { "outcomes-unread.operator": /could not be read now\. No number is drawn, nor a zero/, "outcomes-not-started.operator": /A worker of this release starts it by itself/, "outcomes-off.operator": /does not follow what its runs deliver, and nothing is kept from any other/, "outcomes-empty.operator": /No run that is followed ended in these days\./ };
   for (const [name, own] of Object.entries(words)) {
     const doc = await OUTCOMES_DRAW[name](), all = said(doc, "p-wo-numbers");
     assert.match(all, own, name);

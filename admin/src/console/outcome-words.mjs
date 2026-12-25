@@ -20,7 +20,7 @@ export const CI_FILES_TEXT = "it changed CI or review files, so its checks are n
 
 /** Why a run's own page has no outcome to show, by what its read answered. */
 export const OUTCOME_UNREAD_TEXT = "could not be read just now";
-export const OUTCOME_NEWER_TEXT = "written by a newer pi-dispatch, which this console does not read yet";
+export const OUTCOME_NEWER_TEXT = "not known: a newer pi-dispatch than this console wrote it";
 /** A run with no record of what became of its work, by its forge: one nobody follows yet, or a machine that did not follow it. */
 export const notFollowedText = (kind) => (kind === "gitlab" ? "not followed yet on GitLab" : kind === "azure" ? "not followed yet on Azure DevOps" : "not known: no record of what it delivered was kept");
 /** What the run did to its own branch. */

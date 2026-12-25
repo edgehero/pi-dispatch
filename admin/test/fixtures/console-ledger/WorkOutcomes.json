@@ -1,7 +1,7 @@
 {
   "card": "WorkOutcomes",
   "pr": 1361,
-  "words": "2dfb56c52f2cc3fac126fd3f23336c6ef90558d36c168da3b7fec9e6da50e812",
+  "words": "55dc4085368554c4f92f3e03bd37a7b26f9c769a7a532d7b4f715b6aa5ad0a63",
   "elements": [
     {"el":"p-wo-numbers","kind":"panel","status":"new","source":"admin/src/console/panels/outcomes.mjs#outcomesNumbers","golden":["outcomes.operator","outcomes.viewer","panels/outcomes-populated.operator","panels/outcomes-populated.viewer"],"shows":"What the runs delivered"},
     {"el":"p-wo-states","kind":"panel","status":"new","source":"admin/src/console/panels/outcomes.mjs#outcomesMissing","golden":["outcomes.operator","outcomes.viewer","panels/outcomes-populated.operator","panels/outcomes-populated.viewer"],"shows":"What these numbers miss"},
@@ -19,8 +19,8 @@
     {"el":"A record that was lost, trimmed, newer or of a reason this release does not know","kind":"readme","status":"new","panel":"p-wo-states","source":"admin/src/console/panels/outcomes.mjs#outcomesMissing","golden":["panels/outcomes-gaps.operator"],"shows":["A part of the record was lost","The oldest records made room for new ones","written by a newer pi-dispatch","This release has no words for it"],"holds":"REASONS"},
     {"el":"No number at all: could not be read","kind":"state","status":"new","panel":"p-wo-numbers","source":"admin/src/console/panels/outcome-parts.mjs#OUTCOME_STATES","golden":["panels/outcomes-unread.operator","panels/outcomes-unread.viewer"],"shows":["No number is drawn, nor a zero"]},
     {"el":"No number at all: not followed yet","kind":"state","status":"new","panel":"p-wo-numbers","source":"admin/src/console/panels/outcome-parts.mjs#OUTCOME_STATES","golden":["panels/outcomes-not-started.operator"],"shows":["A worker of this release starts it by itself"]},
-    {"el":"No number at all: switched off, with the form that turns it on for an operator","kind":"state","status":"new","panel":"p-wo-states","source":"admin/src/console/panels/outcomes.mjs#followForm","golden":["panels/outcomes-off.operator"],"shows":["PI_OUTCOMES=0","Follow what runs deliver","data-action=\"host-env-set\""]},
-    {"el":"Switched off, for a viewer: no form","kind":"state","status":"new","panel":"p-wo-numbers","source":"admin/src/console/panels/outcome-parts.mjs#OUTCOME_STATES","golden":["panels/outcomes-off.viewer"],"shows":["PI_OUTCOMES=0"]},
+    {"el":"No number at all: switched off, with the form that turns it on for an operator","kind":"state","status":"new","panel":"p-wo-states","source":"admin/src/console/panels/outcomes.mjs#followForm","golden":["panels/outcomes-off.operator"],"shows":["does not follow what its runs deliver","Follow what runs deliver","data-action=\"host-env-set\""]},
+    {"el":"Switched off, for a viewer: no form","kind":"state","status":"new","panel":"p-wo-numbers","source":"admin/src/console/panels/outcome-parts.mjs#OUTCOME_STATES","golden":["panels/outcomes-off.viewer"],"shows":["does not follow what its runs deliver"]},
     {"el":"This console's own machine follows none of its runs, and the others' numbers stand","kind":"state","status":"new","panel":"p-wo-states","source":"admin/src/console/panels/outcomes.mjs#outcomesMissing","golden":["panels/outcomes-off-here.operator"],"shows":["own machine does not follow its runs","Merge share"]},
     {"el":"A read-only console offers no form","kind":"state","status":"new","panel":"p-wo-states","source":"admin/src/console/panels/outcomes.mjs#followForm","golden":["panels/outcomes-readonly.operator"],"shows":["own machine does not follow its runs"]},
     {"el":"Nothing in these days","kind":"state","status":"new","panel":"p-wo-numbers","source":"admin/src/console/panels/outcomes.mjs#outcomesNumbers","golden":["panels/outcomes-empty.operator","panels/outcomes-empty.viewer"],"shows":["No run that is followed ended in these days."]},

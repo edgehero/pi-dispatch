@@ -3107,6 +3107,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **An ended run** says in Outcome what it did to its branch, whether it was merged as the run left it, what followed the merge and that it changed CI or review files. An empty field is "not read yet" while a look is still to come and "not known" after. A run nobody followed says why. A completed run that left its branch as it was shall read "Completed, no
     change" on its page and in every list of runs; where its record was not read it reads "Completed".
   - **Runs** (7 days, `p-wrs-delivered`), **Home** (merges by day, `p-wh-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
+  - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;

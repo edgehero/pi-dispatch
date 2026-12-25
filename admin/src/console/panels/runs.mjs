@@ -521,6 +521,8 @@ export function runsTable(view) {
 
 export const RUNS_ASIDE_WORDS = Object.freeze({
   delivered: "Delivered, last 7 days",
+  // Read once, when the page is drawn, and never by the stream: so "on this load", and no word of the pill's.
+  deliveredUnread: "What the runs delivered could not be read on this load. No number is drawn, nor a zero. Reload to try again.",
   asks: "Questions runs keep asking",
   viewer: "The questions runs keep asking are for operators. Rates, causes, streaks and fixes are under",
   draftWaits: "Waits for #1314",
@@ -547,7 +549,7 @@ export function runsDelivered(view) {
   const wide = Object.keys(f).some((k) => k !== "project" && f[k] !== undefined);
   const about = (n, one) => `Of the ${n} pull request${one === 1 ? "" : "s"} that runs of these days worked on${wide ? ", whatever else the list is filtered by" : ""}.`;
   const end = html`<a class="link" href="${hrefOf("outcomes", project === null ? {} : { project })}">Outcomes</a>`;
-  return wfCard({ title: RUNS_ASIDE_WORDS.delivered, sub: project === null ? null : projectTag(project, view), end, body: outcomeCardBody(view.data?.delivered, ["merged", "pass", "paid", "reverted"], { about }) });
+  return wfCard({ title: RUNS_ASIDE_WORDS.delivered, sub: project === null ? null : projectTag(project, view), end, body: outcomeCardBody(view.data?.delivered, ["merged", "pass", "paid", "reverted"], { about, unread: ["fix", "Could not be read", RUNS_ASIDE_WORDS.deliveredUnread] }) });
 }
 
 /** How many groups the panel shows; Zero touch lists them all. */

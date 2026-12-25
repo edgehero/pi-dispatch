@@ -14,7 +14,7 @@ import { readProjectView } from "../../src/project-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
 import { readModelsView } from "../../src/models-view.mjs";
 import { planTriggerFire } from "../../src/trigger-fire.mjs";
-import { configLocationsOf, createFleetReader, readCapacity, readModelDelivery, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
+import { configLocationsOf, createFleetReader, readCapacity, readDelivered, readModelDelivery, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
 import { makeSandboxService } from "../../src/sandbox-data.mjs";
 import { triggerListOf } from "../../src/trigger-list.mjs";
 import { answeredWith, downQueue, downRedis, keyedRedis, quietQueue, registryKeys } from "./fleet-reader-fakes.mjs";
@@ -75,6 +75,8 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     sandboxes: makeSandboxService({ ...services, deploymentDir: dir, fleet }),
     // Issue #1360: Zero touch's groups beside the runs, as `cli.mjs` wires the service.
     zeroTouch: (query) => makeZeroTouchService({ ...services, queueFn: queue, parseConnectionFn: () => ({}) }).read(query),
+    // Issue #1308: what the runs delivered beside them, by the console's own reader (its URL is parsed and never dialled).
+    outcomes: async ({ days, filters = {}, within } = {}) => ({ report: await readDelivered({ url: "redis://127.0.0.1:1", env, now, redisFn: () => redis, windowDays: days, filters, triggersPath: paths.triggersPath, ...(within ? { timeoutMs: within(2_500) } : {}) }), names: [] }),
     hostLoads: () => readHostLoadsView(redis, { now }),
     // Issue #1358: New task's places, from this folder's projects and triggers files.
     newTask: async (query) => taskPlaces({ projects: projectsRead(readProjects({ projectsPath: paths.projectsFile })), triggers: readTaskTriggers({ path: paths.triggersPath, fs: { readFileSync } }), query }),
@@ -159,6 +161,7 @@ export const NOT_THE_PILLS = [
   [/\b[Tt]his run's request could not be read\b/g, "a run's own fact (issue #1405): its worker could not read the request it handed over, so the files it kept are an operator's"],
   [/The queue was not read\. Nothing was queued: try again\./g, "one of the reasons a question cannot be answered here (issue #1357), listed on a page whose own reason is another"],
   [/\bunreadable, line \d+\b|\b[\w-]+: steps unreadable\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault, or the skill whose card says the line: the page read what the run recorded of it, or what a machine read of the file"],
+  [/What the runs delivered could not be read on this load\b/g, "what the last 7 days delivered beside the runs (issue #1308), read once when the page is drawn and never by the stream, as its words say"],
   [/The question groups could not be read on this load\b/g, "Zero touch's groups beside the runs (issue #1360), read once when the page is drawn and never by the stream, as its words say"],
   [/Part of the history or of the groups could not be read, so each count is at least the number shown\./g, "the same groups, read once when the page is drawn: the runs list has its own sentence for the history it could not read"],
 ];
@@ -223,8 +226,9 @@ export const healthy = (keys = {}, opts = {}) => ({
   async xrange() { return []; },
   async xrevrange() { return []; },
   async zrangebyscore() { return []; },
-  // The touch index's read (`touch-state.mjs`): an index that holds nothing. Any other script answers as it did.
-  async eval(_script, _count, key) { return key === TOUCH_META ? [[], []] : [0]; },
+  // The touch index's read (`touch-state.mjs`) and the outcomes' (`outcome-store.mjs`): an index that holds nothing. Any other
+  // script answers as it did.
+  async eval(_script, _count, key) { return key === TOUCH_META ? [[], []] : key === "outcome:index" ? [[], 0, []] : [0]; },
 });
 /**
  * That Valkey on a fleet whose run mirror is on and holds `records`: the index, read by score from the newest as the

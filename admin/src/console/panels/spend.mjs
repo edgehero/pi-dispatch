@@ -48,7 +48,7 @@ export function perMergedText(d) {
   if (d.costPerMergedMicros === null) return d.merged === 0 ? "nothing merged" : "cost not known";
   return `${usd(d.costPerMergedMicros)} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
 }
-const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here (PI_OUTCOMES=0)", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
+const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
 const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
 
 /** The number, opening the runs behind what was delivered: Outcomes over the same days where it has them, else the next longer it has. */

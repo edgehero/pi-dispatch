@@ -78,6 +78,7 @@ export const HOME_WORDS = Object.freeze({
   allActivity: "All activity",
   weekTitle: "Last 7 days",
   weekUnread: "The spend by day could not be read.",
+  weekNone: "What each day cost is not known here.",
   weekPartial: "Part of the spend history could not be read, so a day may show less than it cost.",
   weekBars: "Bars: pull requests merged. ",
   weekNote: "Under each day: what pi spent that day, for the whole deployment. By project, window and machine on the ",
@@ -482,7 +483,7 @@ export const homeWeek = homePanel(HOME_WORDS.weekTitle, (s, view) => {
   const read = view.data?.weekSpend ?? null;
   const days = Array.isArray(read?.days) ? read.days.filter((d) => typeof d?.date === "string").slice(-7) : null;
   // Without the days there is no bar to stand a merge on: the one read holds both.
-  if (days === null) return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wf-sys__l">${HOME_WORDS.weekUnread}</p>` });
+  if (days === null) return wfCard({ title: HOME_WORDS.weekTitle, end, body: html`${seg}<p class="wf-sys__l">${read?.unread === true ? HOME_WORDS.weekUnread : HOME_WORDS.weekNone}</p>` });
   const known = days.filter((d) => Number.isSafeInteger(d.settledMicros));
   const total = known.reduce((a, d) => a + d.settledMicros, 0);
   const weekNotional = days.reduce((a, d) => a + (Number.isSafeInteger(d.notionalMicros) && d.notionalMicros > 0 ? d.notionalMicros : 0), 0);
