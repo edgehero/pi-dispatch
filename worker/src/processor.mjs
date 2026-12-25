@@ -3938,7 +3938,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, providerRefusal = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4122,7 +4122,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const ownExit = !aborted && detached !== true && Number.isSafeInteger(exitLineCode) && exitLineCode === code;
 		// Issue #1606: the credit is settled by the same rule, for the same exits.
 		if (!neverStarted) await creditSpend?.settle({ tokens, usage, trusted: ownExit });
-		if (ownExit && exitAuthResult === "verified") await creditSpend?.refused({ failure: code === 1 ? providerFailure : null, keyRefused: code === 2 && exitReason === "provider-auth-refused" });
+		const authRefused = code === 2 && exitReason === "provider-auth-refused";
+		const closed = creditSpend !== null && ownExit && exitAuthResult === "verified" && !neverStarted
+			? await creditSpend.refused({ failure: code === 1 ? providerFailure : null, refusal: providerRefusal, refused: authRefused, accepted: tokens?.total > 0 }) : null;
+		// The provider refused the credit before it did a thing: nothing was spent, so the job waits for it, at no attempt. A refused key (a 401)
+		// is a person's, and one that cost something or may have used its tools ends as any other.
+		if (closed !== null && closed.why !== "key-refused" && creditSpend.paidMicros === 0 && deps.creditAfterTools?.() !== true) {
+			throw new PlanCreditHold(closed, { connection: creditSpend.login, reason: "container-infra-exit", exitCode: code, turns, tokens, usage, provider: job.provider ?? null, model: job.model ?? null });
+		}
 		if (dollarHold !== null && !neverStarted) {
 			// The exit line is trusted only when the container exited ON ITS OWN (the worker did not abort, cancel, time
 			// out or detach it, so the runner had the chance to write its genuine last line) AND that line's own `code` is
@@ -4896,11 +4903,12 @@ function signedOutOrGoOn(credential, job) {
 /**
  * Issue #1606: the credit a full plan's job was to go on with does not pay for it after all, found as its limit was set aside or right
  * before its container: another run took what was left, or a person changed it. It never started, so everything it holds goes back;
- * `makeProcessor` makes it the wait for the plan it was, at no attempt.
+ * `makeProcessor` makes it the wait for the plan it was, at no attempt. One that did start and that the provider refused before it spent anything is the same wait with another
+ * `reason`: its place among the day's jobs stays used, and it stays on the credit.
  */
 export class PlanCreditHold extends InfraRetry {
 	constructor({ why, until }, { connection, ...fields }) {
-		super("the credit that comes with the plan does not pay for this run now", { budgetReserved: true, ...fields, reason: "container-never-started" });
+		super("the credit that comes with the plan does not pay for this run now", { reason: "container-never-started", budgetReserved: true, ...fields });
 		this.name = "PlanCreditHold";
 		this.creditHold = { why, until, connection };
 	}

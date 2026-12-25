@@ -7,7 +7,7 @@ import { authBindingSignature } from "../src/auth-connections.mjs";
 import { envKeyOrSlotOf, envValueProblem } from "../src/env-registry.mjs";
 import { forwardEnvList } from "../src/config.mjs";
 import { loginsRowDigest } from "../src/merge-policy.mjs";
-import { CREDIT_ENDS_WITH_CYCLE, CREDIT_WHYS, creditCycle, creditKeyNameOf, creditOf, creditVerdict, isCreditKeyName, neverOnCredit, ownCapMicros, spentMicrosOf } from "../src/plan-credit.mjs";
+import { CREDIT_ENDS_ITSELF, CREDIT_WHYS, creditCycle, creditKeyNameOf, creditOf, creditRefusalOf, creditVerdict, isCreditKeyName, neverOnCredit, ownCapMicros, spentMicrosOf } from "../src/plan-credit.mjs";
 import { makeCreditKeys } from "../src/plan-credit-keys.mjs";
 import { keyMark } from "../src/plan-credit-runtime.mjs";
 import { isReservedEnvName, parseTriggers } from "../src/triggers.mjs";
@@ -138,6 +138,16 @@ test("the mark is the live file's, on the job's own row, and every doubt is no",
 	assert.equal(marked(job), false, "a broken file gives nothing, though the last one did");
 });
 
+test("what a refusal closes: what the provider names for certain until the next cycle, its key until another one, and the rest for a while", () => {
+	const used = { kind: "quota-exhausted" };
+	for (const [said, why] of [
+		[{ failure: used, refusal: "balance-exhausted" }, "provider-closed"], [{ refusal: "balance-exhausted" }, "provider-closed"],
+		[{ refused: true, refusal: "key-refused" }, "key-refused"], [{ refused: true, refusal: "access-refused" }, "refused-for-now"],
+		[{ failure: used }, "refused-for-now"], [{ refused: true }, "refused-for-now"],
+		[{ failure: { ...used, subscriptionCode: "rate_limit_exceeded" } }, null], [{ failure: { kind: "rate-limited", resetAt: 1 } }, null], [{ failure: { kind: "overloaded" } }, null], [{}, null],
+	]) assert.equal(creditRefusalOf(said), why, JSON.stringify(said));
+});
+
 test("a job's own limit is the automation's, positive, and never the deployment's in its place", () => {
 	assert.equal(ownCapMicros({ maxCostUsd: 2, maxCostMicros: 2_000_000 }), 2_000_000);
 	assert.equal(ownCapMicros({ maxCostUsd: 5, maxCostMicros: 1_000_000 }), 1_000_000, "the lower one counts");
@@ -146,7 +156,7 @@ test("a job's own limit is the automation's, positive, and never the deployment'
 	assert.deepEqual([-1, "", "x", null, undefined, "1e2"].map(spentMicrosOf), [null, null, null, null, null, null]);
 });
 
-test("each reason a credit stays closed, in the order they are asked, and only what a cycle ends has an end", () => {
+test("each reason a credit stays closed, in the order they are asked, and only what ends by itself has an end", () => {
 	const END = 5_000;
 	const ok = { job: { maxCostUsd: 2, maxCostMicros: 2_000_000 }, provider: "openai", routes: [{ provider: "openai" }], credit: creditOf(credit({ usedBy: "every" })), marked: false, key: "ok", view: { amount: 20_000_000, left: 2_000_000, closed: null, end: END } };
 	const steps = [
@@ -160,7 +170,8 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 		["key-missing", { key: "missing" }],
 		["key-shared", { key: "shared" }],
 		["key-refused", { view: { ...ok.view, closed: "key-refused" } }],
-		["provider-closed", { view: { ...ok.view, closed: "provider-closed" } }, END],
+		["provider-closed", { view: { ...ok.view, closed: "provider-closed", opens: END } }, END],
+		["refused-for-now", { view: { ...ok.view, closed: "refused-for-now", opens: 3_000 } }, 3_000],
 		["used-up", { view: { ...ok.view, left: 0 } }, END],
 		["too-little-left", { view: { ...ok.view, left: 1_999_999 } }, END],
 	];
@@ -168,7 +179,7 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 	assert.deepEqual(steps.map(([why]) => why), CREDIT_WHYS.filter((why) => why !== "held-to-plan"));
 	for (const [why, change, until = null] of steps) {
 		assert.deepEqual(creditVerdict({ ...ok, ...change }), { ok: false, why, until }, why);
-		assert.equal(CREDIT_ENDS_WITH_CYCLE.includes(why), until !== null, why);
+		assert.equal(CREDIT_ENDS_ITSELF.includes(why), until !== null, why);
 	}
 	// The first of two reasons is the one said.
 	for (let i = 0; i + 1 < steps.length; i++) for (const [why, later] of steps.slice(i + 1)) {

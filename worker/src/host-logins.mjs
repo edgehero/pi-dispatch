@@ -92,7 +92,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 			return {
 				edit: { op: "credit", id: row.id, credit },
 				// A count that is there goes on, whatever changes. Only without one does what a person says was spent make the first.
-				...(counted && doc.host === host && doc.closed?.why !== "key-refused" ? {} : { count: () => counter.setUp(row.id, credit, { spent }) }),
+				...(counted && doc.host === host && !["key-refused", "refused-for-now"].includes(doc.closed?.why) ? {} : { count: () => counter.setUp(row.id, credit, { spent }) }),
 				plan: { ...base, before: creditFacts(row.credit), after: creditFacts(credit), counted, spent: counted ? creditView(doc, credit, Number(now())).spent : spent, keyState: keyState(credit.key) },
 			};
 		}

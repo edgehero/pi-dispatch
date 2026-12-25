@@ -15008,7 +15008,7 @@ says so in its own words.
   did not start on the plan (`held-to-plan`); the login has a credit (`none`); the credit is for this job (`not-marked`); the job has a
   positive dollar limit of its own (`no-limit`); every model it may call has a price on the login's machine (`no-price`); the count is
   known (`count-unknown`); the key is there (`key-missing`), is in no other variable (`key-shared`) and was not refused (`key-refused`); the
-  provider did not say it is used up (`provider-closed`); something is left (`used-up`); and the job's whole limit fits in it
+  provider did not say it is used up (`provider-closed`) and did not refuse it a short while ago (`refused-for-now`); something is left (`used-up`); and the job's whole limit fits in it
   (`too-little-left`). Every one of them waits for the plan and costs nothing.
 - **Asked twice more.** When the limit is set aside, and right before the container: a person who switched it off by then has the job put
   back at no attempt, and every reserve given back.
@@ -15025,8 +15025,13 @@ says so in its own words.
 - **The key.** It is in the closed `.env` of the login's machine, read when an attempt starts, and is in that one container's environment
   under its provider's own name, never beside a sign-in. No job can be forwarded it or name it as a secret. The slot's name is an operator's to see;
   the value is in no page, plan, log, record, status, Valkey key or process list.
-- **What the provider says.** A verified refusal for a used-up balance, quota or billing limit closes the credit until its next cycle, with
-  the count kept beside it. A verified refusal of the key closes it until another key is there. A throttle that passes closes nothing.
+- **What the provider says**, by a verified exit line (`creditRefusalOf`). A balance that the provider's own code or documented words call used up
+  (`providerRefusal`, `INT-RUNNER-EXIT-CODE-PROTOCOL`) closes the credit until its next cycle, with the count kept beside it. A refused key (401)
+  closes it until another key or another setting is there. Every refusal that may pass closes it for 15 minutes, twice as long at each next
+  one, six hours at most, and 15 again after a run the provider took: a 403, "used up" with no code of the provider, any refused credential of
+  an image from before `providerRefusal`, and a certain "used up" in the first 48 hours of a cycle, which may be of the cycle before. A
+  throttle with an end of its own closes nothing. A run refused before it spent anything or used a tool waits for the credit, at no attempt
+  and still held to it, but where its key was refused. A refusal that closes the credit puts no cooldown on the model for it.
 - **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). The job-count
   windows count such a job as any other.
 - **Acceptance**: `worker/test/plan-credit.test.mjs` (the setting, the cycle, the key, the mark, each reason in its order),

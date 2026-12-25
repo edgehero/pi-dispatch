@@ -9,7 +9,7 @@ import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.m
 import { captureTerminal, classifyStopReason, decideExit, loadRetryPredicate } from "../src/outcome.mjs";
 import { jobSettings } from "../src/config.mjs";
 import { createPolicyGuard, createUsageMeter, installProcessUsageMeter, resolvePiAiCompat } from "../src/usage-meter.mjs";
-import { classifyProviderFailure, createToolStartLatch, googleEvidence, googleFailureFromResponse, installProviderFailureObserver, MAX_RESET_MS, providerReplaySafe, providerSpendLimit, resetFromHeaders } from "../src/provider-failure.mjs";
+import { classifyProviderFailure, createToolStartLatch, googleEvidence, googleFailureFromResponse, installProviderFailureObserver, MAX_RESET_MS, providerRefusalOf, providerReplaySafe, providerSpendLimit, resetFromHeaders } from "../src/provider-failure.mjs";
 
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 const error = (errorMessage) => ({ role: "assistant", stopReason: "error", errorMessage });
@@ -209,6 +209,13 @@ for (const [provider, api, cases] of REFUSALS) {
 		}
 	});
 }
+
+test("issue #1606: Anthropic's sentence says it for Anthropic alone, and a call with no answer says nothing", () => {
+	const terminal = (provider) => ({ stopReason: "error", provider, errorMessage: `400 ${JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: TOO_LOW } })}` });
+	assert.equal(providerRefusalOf(terminal("anthropic")), "balance-exhausted");
+	assert.equal(providerRefusalOf(terminal("openrouter")), null);
+	assert.equal(providerRefusalOf(terminal("anthropic"), { connection: true }), null);
+});
 
 // Issue #1069: Google's documented error answers through pi's real google-generative-ai and google-vertex adapters
 // (@google/genai, pi's per-call fetch), the measurement the issue asked for, kept as a test. Before this change every

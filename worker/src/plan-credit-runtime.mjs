@@ -40,7 +40,7 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 		try { view = await counter.read(id, credit); } catch (error) { log("plan_credit_count_unread", { connection: id, code: typeof error?.code === "string" ? error.code : "error" }); }
 		const { state, value = null } = keys.read(credit.key);
 		// Another key than the one the provider refused is asked again: its slot was filled anew.
-		if (view !== null && view.closed === "key-refused" && state === "ok" && view.mark !== keyMark(id, value)) view = { ...view, closed: null };
+		if (view !== null && view.closed === "key-refused" && state === "ok" && view.mark !== keyMark(id, value)) view = { ...view, closed: null, opens: null };
 		return { credit, view, key: state, value };
 	}
 	/** The one answer over what stands. The mark is read only where it decides: for a credit that is for marked work. */
@@ -79,18 +79,23 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 		},
 		settle: (id, hold, micros, cycle) => counter.settle(id, hold, micros, cycle),
 		release: (id, hold) => counter.release(id, hold),
-		/** The provider refused `key`, or said that the credit is used up. */
+		/** The provider refused `key`, or said that the credit is used up, or refused for now. */
 		async close(id, why, { key = null } = {}) {
 			const credit = await creditOf(id);
 			return credit === null ? { ok: false } : counter.close(id, credit, why, { mark: why === "key-refused" && key !== null ? keyMark(id, key) : null });
+		},
+		/** The provider took a run on it. */
+		async accepted(id) {
+			const credit = await creditOf(id);
+			return credit === null ? { ok: false } : counter.accepted(id, credit);
 		},
 		/** What everybody who may see the logins may see of one, for this host's published status; null where it has none. */
 		async view(id) {
 			const { credit, view, key } = await standing(id);
 			if (credit === null) return null;
 			const said = { usedBy: credit.usedBy, renews: credit.renews, amount: creditMicros(credit), key };
-			return view === null ? { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", counted: null }
-				: { ...said, spent: view.spent, reserved: view.reserved, left: view.left, start: view.start, end: view.end, closed: view.closed, counted: view.counted };
+			return view === null ? { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", opens: null, counted: null }
+				: { ...said, spent: view.spent, reserved: view.reserved, left: view.left, start: view.start, end: view.end, closed: view.closed, opens: view.opens, counted: view.counted };
 		},
 	};
 }
@@ -101,7 +106,7 @@ export function publishedCredits({ viewOf, marked = async () => false }) {
 		async look({ job, provider, routes, id }) {
 			const said = viewOf(id);
 			const credit = said === null ? null : { usedBy: said.usedBy };
-			const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, closed: said.closed, end: said.end };
+			const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, closed: said.closed, opens: said.opens, end: said.end };
 			const mark = credit !== null && credit.usedBy !== "every" ? await marked(job) === true : false;
 			const got = creditVerdict({ job, provider, routes, credit, marked: mark, view, key: said?.key ?? "missing" });
 			return { ...got, set: credit !== null, spend: ownCapMicros(job), left: view?.left ?? null };

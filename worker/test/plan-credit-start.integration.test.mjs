@@ -14,9 +14,11 @@ import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
 import { boom, delivery, entry } from "./helpers/login-host.mjs";
-import { CHATGPT, HOUR, MODEL, NOW } from "./helpers/login-world.mjs";
+import { CHATGPT, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord } from "../src/run-history.mjs";
+import { readModelCooldown } from "../src/model-cooldowns.mjs";
+import { markModelCooldown } from "../src/model-failover.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -177,7 +179,7 @@ it("a run held to a credit that only a person opens ends after seven days of loo
 
 it("the provider says the credit is used up: it closes until its next cycle with our count, and the run waits for it and never goes to the plan", async () => {
 	const w = await credited({ spent: 5 });
-	const refusal = { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } };
+	const refusal = { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" }, providerRefusal: "balance-exhausted" };
 	const out = await w.start({ container: ranFor(0.5, 3, refusal), attempts: 2 });
 	assert.equal(out.end?.name, "DelayedError", JSON.stringify([out.end?.message, out.logs]));
 	assert.deepEqual([out.handed.length, out.deferred.credit, Number(out.deferred.resetAt)], [1, "provider-closed", CYCLE.end]);
@@ -193,7 +195,7 @@ it("the provider says the credit is used up: it closes until its next cycle with
 });
 
 it("a run on the credit whose tools ran is not started again after any limit, and a throttle that passes closes nothing", async () => {
-	for (const [kind, closed] of [["quota-exhausted", "provider-closed"], ["rate-limited", null]]) {
+	for (const [kind, closed] of [["quota-exhausted", "refused-for-now"], ["rate-limited", null]]) {
 		const w = await credited();
 		const out = await w.start({ container: ranFor(1, 3, { code: 1, exitLineCode: 1, toolsStarted: true, providerFailure: { kind, ...(closed ? {} : { resetAt: NOW + 60_000 }) } }) });
 		assert.deepEqual([out.end?.outcome, out.end?.reason, out.handed.length], ["failed", "subscription-limit-after-tools", 1], JSON.stringify([kind, out.end, out.logs]));
@@ -250,9 +252,107 @@ it("with `run.recover` a run on the credit that failed after its tools goes on f
 	assert.deepEqual([none.end?.reason, none.handed.length], ["plan-credit-after-tools", 0]);
 });
 
+it("a refusal that may pass: the job waits for the credit at no attempt, says when it opens, and goes on by itself; an older image's end reads so too", async () => {
+	const failed = { code: 1, exitLineCode: 1, toolsStarted: false };
+	const refused = { code: 2, exitLineCode: 2, exitReason: "provider-auth-refused", toolsStarted: false };
+	for (const [name, refusal] of [
+		["used up, with no code", { ...failed, providerFailure: { kind: "quota-exhausted" } }],
+		["a 403", { ...refused, providerRefusal: "access-refused" }],
+		["an older image's refused credential", refused],
+	]) for (const provider of ["openai", "anthropic"]) {
+		const w = await credited({ provider });
+		// A Claude plan is found full only as the job starts, and the next look is the credit's.
+		if (provider === "anthropic") await w.start();
+		const out = await w.start({ container: ranFor(0, 3, refusal) });
+		assert.deepEqual([out.end?.name, out.handed.length, out.job.attemptsMade, out.said], ["DelayedError", 1, 0, []], JSON.stringify([name, out.end?.message ?? out.end, out.logs]));
+		assert.deepEqual([out.deferred.credit, Number(out.deferred.resetAt)], ["refused-for-now", w.clock.at + 15 * 60_000], name);
+		assert.deepEqual([await w.view(), (await w.planCredits.view(w.id)).opens, (await w.pinned())?.payers, (await w.pinned())?.ran], [{ spent: 0, reserved: 0, left: 20, closed: "refused-for-now" }, w.clock.at + 15 * 60_000, { [provider]: "credit" }, undefined], name);
+		// It never ends as one that waits for a person: this opens by itself.
+		const soon = await w.start({ container: ranFor(1), data: out.job.data });
+		assert.deepEqual([soon.end?.name, soon.handed.length, soon.deferred.credit, soon.job.data.loginSignInHeldMs], ["DelayedError", 0, "refused-for-now", undefined], name);
+		w.clock.at += 15 * 60_000;
+		const again = await w.start({ container: ranFor(0, 3, refusal), data: soon.job.data });
+		assert.equal(Number(again.deferred.resetAt), w.clock.at + 30 * 60_000, name);
+		w.clock.at += 30 * 60_000;
+		const open = await w.start({ container: ranFor(1), data: again.job.data });
+		assert.deepEqual([open.end?.outcome, open.handed[0]?.planCredit], ["completed", w.id], JSON.stringify([name, open.end?.message, open.logs]));
+		if (provider === "anthropic") await w.start({ id: "gh-2" });
+		assert.equal((await w.start({ container: ranFor(0, 3, refusal), id: "gh-2" })).deferred.resetAt - w.clock.at, 15 * 60_000, "a run it took begins the count of refusals again");
+	}
+	// One that cost something fails as any other, and one that used its tools ends.
+	const paid = await credited();
+	const out = await paid.start({ container: ranFor(1, 3, { ...failed, providerFailure: { kind: "quota-exhausted" } }), attempts: 1 });
+	assert.notEqual(out.end?.name, "DelayedError");
+	assert.equal((await paid.view()).closed, "refused-for-now");
+	const tools = await credited();
+	assert.equal((await tools.start({ container: ranFor(0, 3, { ...failed, toolsStarted: true, providerFailure: { kind: "quota-exhausted" } }) })).end?.outcome, "failed");
+});
+
+it("a refusal that closes the credit cools no model down; any other cools it for the credit alone, never for the plan, and the other way round", async () => {
+	const models = [refOf("openai"), "openai/gpt-6-sol"];
+	const run = { planCredit: true, maxCostUsd: 3 };
+	const data = { models, fallbackModels: [models[1]] };
+	const failed = (kind) => ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, replaySafe: true, providerFailure: { kind } });
+	const cools = async (w, login) => (await readModelCooldown(w.redis, models[0], { now: () => w.clock.at, login })) !== null;
+	const w = await credited({ run });
+	const closed = await w.start({ data, container: failed("quota-exhausted") });
+	assert.deepEqual([closed.handed.length, closed.deferred.credit, await cools(w, `credit:${w.id}`)], [1, "refused-for-now", false], JSON.stringify([closed.end?.message, closed.logs]));
+	const busy = await credited({ run });
+	const out = await busy.start({ data, container: failed("overloaded"), attempts: 1 });
+	assert.deepEqual([out.handed.length, await cools(busy, `credit:${busy.id}`), await cools(busy, busy.id), await cools(busy, null)], [1, true, false, false], JSON.stringify([out.end?.message, out.logs]));
+	// The next one on the credit takes the list's other model; one on the plan, once it has room, the first.
+	const next = await busy.start({ data, id: "gh-2", container: ranFor(0.1) });
+	assert.deepEqual(next.handed.map((one) => [one.job.model, one.planCredit]), [["gpt-6-sol", busy.id]], JSON.stringify([next.end?.message, next.deferred, next.logs]));
+	const plan = await credited({ run, full: false });
+	await markModelCooldown(plan.redis, models[0], { kind: "overloaded" }, { now: () => plan.clock.at, login: `credit:${plan.id}` });
+	const room = await plan.start({ data, container: ranFor(0) });
+	assert.deepEqual(room.handed.map((one) => [one.job.model, one.planCredit]), [[MODEL.openai, undefined]]);
+	const full = await credited({ run });
+	await markModelCooldown(full.redis, models[0], { kind: "overloaded" }, { now: () => full.clock.at, login: full.id });
+	const onCredit = await full.start({ data, container: ranFor(0.1) });
+	assert.deepEqual(onCredit.handed.map((one) => [one.job.model, one.planCredit]), [[MODEL.openai, full.id]], JSON.stringify([onCredit.end?.message, onCredit.deferred, onCredit.logs]));
+});
+
+it("an auxiliary model is one the run may call: it needs a price and the same provider", async () => {
+	const second = "openai/gpt-6-sol";
+	const asks = (auxiliaryModels) => ({ run: { planCredit: true, maxCostUsd: 3, models: [refOf("openai"), ...auxiliaryModels], auxiliaryModels }, data: { auxiliaryModels, models: [refOf("openai"), ...auxiliaryModels] } });
+	for (const [auxiliary, overlay, why] of [
+		[second, null, undefined], ["anthropic/claude-haiku-4-5", null, "other-provider"],
+		[second, { providers: { openai: { modelOverrides: { "gpt-6-sol": { cost: { output: 0 } } } } } }, "no-price"],
+	]) {
+		const { run, data } = asks([auxiliary]);
+		const w = await credited({ run, overlay });
+		const out = await w.start({ data, container: ranFor(1) });
+		assert.deepEqual([out.handed.map((one) => one.planCredit), out.deferred.credit], why === undefined ? [[w.id], undefined] : [[], why], JSON.stringify([auxiliary, out.end?.message, out.logs]));
+	}
+});
+
+it("a price list that cannot be read prices nothing: the job waits, and nothing is set aside", async () => {
+	const w = await credited({ overlay: () => { throw new Error("models.json cannot be read"); } });
+	waitsFor(await w.start({ container: ranFor(1) }), "no-price", w.id);
+	assert.deepEqual(await w.view(), { spent: 0, reserved: 0, left: 20, closed: null });
+});
+
+it("a full plan that may go on with its paid extra usage does so, and the credit pays once that is off", async () => {
+	const w = await credited({ provider: "anthropic" });
+	w.policy.connections[0].extraUsageCreditMicros = 5_000_000;
+	let on = true;
+	const usage = w.auth.usage;
+	w.auth.usage = async (...args) => { const read = await usage(...args); return { ...read, payload: { ...read.payload, extra_usage: on ? { is_enabled: true, monthly_limit: 5_000, used_credits: 0, utilization: 0 } : { is_enabled: false } } }; };
+	const paying = await w.start({ container: ranFor(1) });
+	assert.deepEqual([paying.end?.outcome, paying.handed.map((one) => [one.planCredit, one.subscriptionAuth?.length])], ["completed", [[undefined, 1]]], JSON.stringify([paying.end?.message, paying.deferred, paying.logs]));
+	assert.deepEqual(await w.view(), { spent: 0, reserved: 0, left: 20, closed: null });
+	on = false;
+	w.clock.at += HOUR;
+	await w.runtime.usage(w.id);
+	let out = await w.start({ id: "gh-2", container: ranFor(1) });
+	if (out.handed.length === 0) { w.clock.at += 1_000; out = await w.start({ id: "gh-2", container: ranFor(1) }); }
+	assert.deepEqual([out.handed.map((one) => one.planCredit), (await w.view()).spent], [[w.id], 1], JSON.stringify([out.end?.message, out.deferred, out.logs]));
+});
+
 it("a key the provider refuses closes the credit until the key is another one", async () => {
 	const w = await credited();
-	const out = await w.start({ container: ranFor(0, 3, { code: 2, exitLineCode: 2, exitReason: "provider-auth-refused" }) });
+	const out = await w.start({ container: ranFor(0, 3, { code: 2, exitLineCode: 2, exitReason: "provider-auth-refused", toolsStarted: false, providerRefusal: "key-refused" }) });
 	assert.deepEqual([out.end?.outcome, out.end?.reason], ["policy", "provider-auth-refused"], JSON.stringify([out.end, out.logs]));
 	assert.equal((await w.view()).closed, "key-refused");
 	const other = await w.start({ data: { trigger: { deliveryId: "d2", receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } }, container: ranFor(1) });

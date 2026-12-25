@@ -59,14 +59,18 @@ export function makeCreditSpend({ credits, hold: attempt, job, login, log = () =
 			log("plan_credit_settled", { connection: id, settledMicros: paid, basis: said.basis });
 		},
 		/**
-		 * What a verified exit says of the credit itself, once its cost is counted: `failure` its `providerFailure`, `keyRefused` that the
-		 * provider refused the key. A close that fails leaves the credit open, and the next run is refused as this one was, at no cost.
+		 * What a verified exit says of the credit itself, once its cost is counted (`creditRefusalOf`): `{ why, until }` where that closed it, how it
+		 * stands now, else null. `accepted` says that the provider took the run. A close that fails leaves the credit open, and the next
+		 * run is refused as this one was, at no cost.
 		 */
-		async refused({ failure = null, keyRefused = false }) {
-			const why = keyRefused ? "key-refused" : creditRefusalOf(failure);
-			if (why === null) return;
-			try { await credits.close(id, why, { key: held }); } catch (error) { log("plan_credit_close_error", { connection: id, code: typeof error?.code === "string" ? error.code : "error" }); return; }
-			log("plan_credit_closed", { connection: id, why });
+		async refused({ accepted = false, ...said }) {
+			const why = creditRefusalOf(said);
+			if (why === null && !accepted) return null;
+			let got;
+			try { got = await (why === null ? credits.accepted(id) : credits.close(id, why, { key: held })); } catch (error) { log("plan_credit_close_error", { connection: id, code: typeof error?.code === "string" ? error.code : "error" }); return null; }
+			if (why === null || got.ok !== true) return null;
+			log("plan_credit_closed", { connection: id, why: got.why, until: got.until });
+			return { why: got.why, until: got.until };
 		},
 		/** Give it back: no container ran. One that cannot be given back stays, and is counted as spent. */
 		async release() {

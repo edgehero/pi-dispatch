@@ -46,7 +46,14 @@ const whole = (value) => Number.isSafeInteger(value) && value >= 0;
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const HOLD_RE = /^[A-Za-z0-9._:@#/-]{1,300}$/;
 const MARK_RE = /^[a-f0-9]{16}$/;
-const CLOSED = Object.freeze(["provider-closed", "key-refused"]);
+const CLOSED = Object.freeze(["provider-closed", "refused-for-now", "key-refused"]);
+/** How long a refusal that may pass closes the credit: a quarter of an hour, twice as long at each next one, six hours at most. */
+export const REFUSED_FOR_MS = Object.freeze([15, 30, 60, 120, 240, 360].map((minutes) => minutes * 60_000));
+/**
+ * How long into a cycle a certain "used up" may still be of the one before. Ours starts at midnight UTC of a day that a person may have
+ * written one too early, and the provider's at a moment it does not name: closed for the whole cycle then, a month's credit would be lost.
+ */
+export const CYCLE_EDGE_MS = 48 * 3_600_000;
 
 const settledMark = (hold) => createHash("sha256").update(hold).digest("hex").slice(0, 16);
 const lateOf = (one) => one === null || (object(one) && whole(one.at) && whole(one.micros));
@@ -58,7 +65,7 @@ export function creditDocument(value, id = null) {
 	if (!value.cycles.every((one) => object(one) && whole(one.start) && whole(one.end) && one.end > one.start && whole(one.spent) && lateOf(one.late) && object(one.holds) && Object.keys(one.holds).length <= HOLDS_MAX && Object.entries(one.holds).every(([hold, micros]) => HOLD_RE.test(hold) && whole(micros)))) return null;
 	if (!Array.isArray(value.settled) || value.settled.length > SETTLED_KEPT || !value.settled.every((mark) => MARK_RE.test(mark))) return null;
 	const { closed } = value;
-	if (closed !== null && !(object(closed) && CLOSED.includes(closed.why) && [closed.at, closed.end, closed.counted].every(whole) && (closed.mark === null || MARK_RE.test(closed.mark)))) return null;
+	if (closed !== null && !(object(closed) && CLOSED.includes(closed.why) && [closed.at, closed.end, closed.counted, closed.step].every(whole) && closed.step < REFUSED_FOR_MS.length && (closed.mark === null || MARK_RE.test(closed.mark)))) return null;
 	return value;
 }
 
@@ -85,19 +92,22 @@ const overlaps = (one, two) => one.start < two.end && two.start < one.end;
 const nowOf = (doc, at) => Math.max(at, doc.at);
 
 /**
- * What the count says of `credit` at `at`: `{ amount, start, end, spent, reserved, left, closed, counted }`, in micro-dollars. Every
+ * What the count says of `credit` at `at`: `{ amount, start, end, spent, reserved, left, closed, opens, counted }`, in micro-dollars,
+ * `opens` when a closed one opens by itself. Every
  * cycle that overlaps the one of now counts, so another billing day or a year in place of a month never gives an amount twice. So does a run
  * of an older one that was still at work when this one began, from its hold to what it cost.
  */
 export function creditView(doc, credit, at) {
-	const cycle = creditCycle(credit, nowOf(doc, at));
+	const when = nowOf(doc, at);
+	const cycle = creditCycle(credit, when);
 	const rows = doc.cycles.filter((one) => overlaps(one, cycle));
 	const late = doc.cycles.filter((one) => !rows.includes(one) && one.late !== null && one.late.at >= cycle.start);
 	const spent = sum(rows.map((one) => one.spent)) + sum(late.map((one) => one.late.micros));
 	const reserved = sum(doc.cycles.flatMap((one) => Object.values(one.holds)));
 	const amount = creditMicros(credit);
-	const closed = doc.closed === null || (doc.closed.why === "provider-closed" && doc.closed.end <= cycle.start) ? null : doc.closed;
-	return { amount, ...cycle, spent, reserved, left: amount - spent - reserved, closed: closed?.why ?? null, counted: closed?.why === "provider-closed" ? closed.counted : null };
+	const over = { "provider-closed": cycle.start, "refused-for-now": when }[doc.closed?.why];
+	const closed = doc.closed === null || (over !== undefined && doc.closed.end <= over) ? null : doc.closed;
+	return { amount, ...cycle, spent, reserved, left: amount - spent - reserved, closed: closed?.why ?? null, opens: closed?.why === "provider-closed" ? cycle.end : closed?.why === "refused-for-now" ? closed.end : null, counted: closed?.why === "provider-closed" ? closed.counted : null };
 }
 
 /**
@@ -189,12 +199,12 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 		async kept(id) { return documentOf(id); },
 		/**
 		 * The credit was set up or changed here. A count that is there goes on, also one another machine made; else the first one is made, with
-		 * what a person says was spent already. A key that was refused is asked again, since its setting changed.
+		 * what a person says was spent already. A key that was refused, for good or for now, is asked again, since its setting changed.
 		 */
 		setUp: (id, credit, { spent = 0 } = {}) => change(id, (doc, at) => {
 			if (doc !== null) {
 				const next = { ...copied(doc), host };
-				if (next.closed?.why === "key-refused") next.closed = null;
+				if (next.closed !== null && next.closed.why !== "provider-closed") next.closed = null;
 				return { next, answer: { made: false } };
 			}
 			const next = { host, epoch: 0, closed: null, settled: [], cycles: [] };
@@ -204,7 +214,7 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 		/** A person says what was spent this cycle. What runs at work set aside stays, and a credit the provider closed is open again. */
 		set: (id, credit, spent) => change(id, (doc, at) => {
 			const next = doc === null ? { host, epoch: 0, closed: null, settled: [], cycles: [] } : { ...copied(doc), host, epoch: doc.epoch + 1 };
-			if (next.closed?.why === "provider-closed") next.closed = null;
+			if (next.closed !== null && next.closed.why !== "key-refused") next.closed = null;
 			const cycle = creditCycle(credit, at);
 			for (const one of next.cycles) { one.late = null; if (overlaps(one, cycle)) one.spent = 0; }
 			cycleIn(next, credit, at).spent = spent;
@@ -219,7 +229,7 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			if (!mine(kept)) return no("count-unknown");
 			const doc = kept.closed?.why === "key-refused" && mark !== null && kept.closed.mark !== mark ? { ...kept, closed: null } : kept;
 			const view = creditView(doc, credit, at);
-			if (view.closed !== null) return no(view.closed, view.closed === "provider-closed" ? view.end : null);
+			if (view.closed !== null) return no(view.closed, view.opens);
 			if (!whole(micros) || micros === 0 || view.left < micros) return no(view.left <= 0 ? "used-up" : "too-little-left", micros > view.amount ? null : view.end);
 			const next = copied(doc);
 			if (next.cycles.some((one) => Object.hasOwn(one.holds, hold))) throw new Error("this attempt set some of the credit aside already");
@@ -253,13 +263,24 @@ export function makeCreditCounter({ redis, store, host, now = Date.now, log = ()
 			return { next, answer: { ok: true } };
 		}),
 		/**
-		 * The provider said no: `provider-closed` until the next cycle, with what was counted when it did, or `key-refused` until the setting
-		 * or the key itself changes, which `mark` tells apart (plan-credit-runtime.mjs `keyMark`).
+		 * The provider said no: `provider-closed` until the next cycle, with what was counted when it did; `key-refused` until the setting
+		 * or the key itself changes, which `mark` tells apart (plan-credit-runtime.mjs `keyMark`); or `refused-for-now` for a while
+		 * (`REFUSED_FOR_MS`), longer at each refusal after it opened. A used-up balance at a cycle's own beginning is the last one too
+		 * (`CYCLE_EDGE_MS`). A refusal that may pass changes nothing in a credit that is closed. Answers `{ ok, why, until }`, how it stands.
 		 */
-		close: (id, credit, why, { mark = null } = {}) => change(id, (doc, at) => {
+		close: (id, credit, asked, { mark = null } = {}) => change(id, (doc, at) => {
 			if (!mine(doc)) return { next: null, answer: { ok: false } };
 			const view = creditView(doc, credit, at);
-			return { next: { ...copied(doc), closed: { why, at, end: view.end, counted: view.spent, mark } }, answer: { ok: true } };
+			const why = asked === "provider-closed" && at - view.start < CYCLE_EDGE_MS ? "refused-for-now" : asked;
+			if (why === "refused-for-now" && view.closed !== null) return { next: null, answer: { ok: true, why: view.closed, until: view.opens } };
+			const step = why !== "refused-for-now" ? 0 : doc.closed?.why === why ? Math.min(doc.closed.step + 1, REFUSED_FOR_MS.length - 1) : 0;
+			const end = why === "refused-for-now" ? at + REFUSED_FOR_MS[step] : view.end;
+			return { next: { ...copied(doc), closed: { why, at, end, counted: view.spent, mark, step } }, answer: { ok: true, why, until: why === "key-refused" ? null : end } };
+		}),
+		/** The provider took a run: the next refusal that may pass is the first again. One that stands still is kept, since this run may be from before it. */
+		accepted: (id, credit) => change(id, (doc, at) => {
+			if (!mine(doc) || doc.closed?.why !== "refused-for-now" || creditView(doc, credit, at).closed !== null) return { next: null, answer: { ok: false } };
+			return { next: { ...copied(doc), closed: null }, answer: { ok: true } };
 		}),
 		/** Every hold of a worker that is gone is spent: nobody will say it cost less. Answers how many there were. */
 		takeOver: (id) => change(id, (doc, at) => {

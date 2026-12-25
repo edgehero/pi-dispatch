@@ -241,13 +241,21 @@ pi-dispatch auth credit-count claude-main --spent <amount from the provider's pa
 Do the same after you used that key for something else, after the login moved to a machine of another name, and after you restored a backup of this machine and Valkey together: such a backup
 has the count of the day it was made.
 
-**When it closes by itself.** When the provider says that the credit is used up, sooner than was counted, it stays closed until the next
-cycle. When the provider refuses the key, it stays closed until another key is in the variable. A short throttle closes nothing. Two cases
-need you:
+**When it closes by itself.** The provider can refuse a job on the credit. What happens then depends on what it said:
 
-- A provider that refuses for a short time without saying when it opens again reads as "used up". Set the count to open the credit.
-- Anthropic's credit arrives shortly after your payment. A job that starts on the billing day before that is refused, and closes the new
-  cycle. Set the count to open it.
+| What the provider said | The credit is closed | What the job does |
+|---|---|---|
+| For certain, that the credit is used up, sooner than was counted | until the next cycle | waits for it |
+| The key is wrong | until another key is in the variable, or you change the credit | ends and says so |
+| Something that may pass: "used up" without the provider's own code for that, or no access (403) | for 15 minutes, then 30, and so on up to 6 hours; 15 again after a run that the provider took | waits, and goes on by itself |
+| Too many requests, with a time to come back | not at all | as with any API key |
+
+A job that was refused before it spent anything waits and uses no attempt, but it keeps its place in the day's number of jobs. One that spent
+something fails as any other job does.
+
+In the first two days of a cycle "used up" closes the credit for a while only, whatever the words. The provider's new credit may not be there
+yet: ours starts at midnight, and Anthropic's arrives shortly after your payment. A provider that goes on refusing keeps such a job waiting,
+with one try in six hours. Stop it, or take the credit away (`auth credit-stop`). Setting the count opens a credit that the provider closed.
 
 **Where you see it.** The run's record says how much of the credit it took. It is in no dollar window, and Spend counts it neither as paid nor
 as a plan's use ([costs](costs.md#the-credit-that-comes-with-a-plan)). `pi-dispatch auth credit-stop claude-main` takes the credit away

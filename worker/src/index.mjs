@@ -4,7 +4,7 @@ import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { modelsAsked, waitForFirst } from "./login-next.mjs";
 import { heldLogin, loginsAtPickup, payerOf, pinLogins, withLogins } from "./job-logins.mjs";
-import { creditNeedsPerson } from "./plan-credit.mjs";
+import { creditNeedsPerson, creditRefusalOf } from "./plan-credit.mjs";
 import { storedBilling } from "./billing-class.mjs";
 import { nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { LOGIN_SIGNED_OUT_WAIT, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
@@ -3078,7 +3078,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 									if (allowed?.ok) randomSelection = allowed.state;
 								}
 								// Issue #1108: a model pool check informs and never takes its candidate out of a pool, so its failure cools nothing.
-								if (r.providerFailure && !effectiveJob.modelPoolCheck) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now, login: heldLogin(effectiveJob, effectiveJob.provider) }));
+								// Issue #1606: nor does a refusal that closes the plan's credit: the credit says itself when it opens, which is sooner.
+								const closesCredit = Boolean(ctx.planCredit) && creditRefusalOf({ failure: r.providerFailure, refusal: r.providerRefusal }) !== null;
+								if (r.providerFailure && !effectiveJob.modelPoolCheck && !closesCredit) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now, login: heldLogin(effectiveJob, effectiveJob.provider) }));
 								if (fault !== null && !limitAfterTools) throw fault;
 								if (fault !== null) deps.log?.("provider_failure_unrecorded", { jobId: job.id, reason: typeof fault?.code === "string" && RECORD_REASON_RE.test(fault.code) ? fault.code : "error" });
 							} catch (cause) {
@@ -3327,7 +3329,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Issue #1606: nor is anything paid for yet, so what pays is decided again: the plan first. A write that fails leaves the payer
 			// this attempt had, which can only make the run wait for it.
 			if (retryable && error.reason === "container-never-started" && (payerWritten || ranWritten)) await pinWithout({ payers: loginSource.payers ?? {} });
-			// Issue #1606: the credit a full plan's job was to go on with was gone at its start. Nothing ran, so it is the wait for that plan again.
+			// Issue #1606: the credit a full plan's job was to go on with was gone at its start. Nothing ran, or the provider refused what did at no cost, so it is the wait for that plan again.
 			const creditGone = error?.creditHold !== undefined;
 			if (creditGone) error = new SubscriptionWait({ wait: "subscription-quota", until: now() + 60_000, resetAt: error.creditHold.until, connection: error.creditHold.connection, credit: error.creditHold.why });
 			if (await operatorCancelled({ readPending: retryable || error instanceof SubscriptionWait || error instanceof LocalEventWait })) return await endCancelled({ retryable });

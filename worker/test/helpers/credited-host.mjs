@@ -42,7 +42,7 @@ export async function credited({ valkey, used = [], at = null, provider = "opena
 	let counter;
 	const makeCredits = ({ auth, now }) => {
 		counter = wrap(makeCreditCounter({ redis: valkey, store, host: "h", now }));
-		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), priced: overlayPriced(() => overlay), log: (event, fields) => logs.push([event, fields]) });
+		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), priced: overlayPriced(() => (typeof overlay === "function" ? overlay() : overlay)), log: (event, fields) => logs.push([event, fields]) });
 	};
 	const list = [entry({ provider, ...run })];
 	let marked = () => false;
@@ -52,7 +52,7 @@ export async function credited({ valkey, used = [], at = null, provider = "opena
 	if (setUp && at === null) await counter.setUp(id, creditOf(credit), { spent: spent * M });
 	const view = async () => { const seen = await counter.read(id, creditOf(w.policy.connections[0].credit)); return seen && { spent: seen.spent / M, reserved: seen.reserved / M, left: seen.left / M, closed: seen.closed }; };
 	// As a receiver writes it: which row queued the job.
-	const [written] = parseTriggers(JSON.stringify({ triggers: list }), "triggers.json");
+	const [written] = parseTriggers(JSON.stringify({ version: 24, triggers: list }), "triggers.json");
 	const loginsRow = loginsRowDigest(written);
 	const start = (options = {}) => w.pickup(provider, { ...options, data: { loginsRow, ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
 	/** Another worker process of this host, as one that starts anew: the same count, nothing in its memory. */

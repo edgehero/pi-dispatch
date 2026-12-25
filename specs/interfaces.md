@@ -22483,11 +22483,12 @@ for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in 
 { "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1, "seq": 14, "at": 1800000000000,
   "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "late": null, "holds": { "<attempt>": 3000000 } }],
   "settled": ["9f86d081884c7d65"],
-  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null } }
+  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null, "step": 0 } }
 ```
 
 - Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
-  its settlement. `closed` is null, `provider-closed` until `end`, or `key-refused` with `mark`, 16 hex of a hash of the login and
+  its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
+  which of `REFUSED_FOR_MS` it was, until a run is accepted; or `key-refused` with `mark`, 16 hex of a hash of the login and
   the key, which tells another key from the one that was refused. No name, plan, account or key.
 - **A change**: the journal's lock, both copies read, the later taken (`epoch`, which a person's count raises, then `seq`; of the same step the
   higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
@@ -23338,7 +23339,7 @@ variable of the host's `.env` that holds its key, which no other row names; whos
 that no paid credit is behind that key. No other field, and no default for the amount, the renewal or the day. Any fault, and a `credit` on
 another provider's row, refuses the file as `auth-policy-credit`; in version 1 it is `auth-policy-invalid`. No binding signature holds it. What
 it does is `REQ-PLAN-CREDIT`. The published status of the login's own host says `credit` on its row: `usedBy`, `renews`, `amount`, `key` as
-`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed` and `counted`, the amounts in micro-dollars
+`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed`, `opens` (when a closed one opens by itself, else null) and `counted`, the amounts in micro-dollars
 and null where the count is not known. Never the variable's name. A reader from before it passes over it.
 
 Competing reviewed Claude adapter packages visible in the staged manifest refuse as `auth-adapter-conflicting`

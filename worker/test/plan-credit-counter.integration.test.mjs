@@ -292,6 +292,46 @@ it("a person's count takes the place of what was counted, and runs at work keep 
 	assert.deepEqual(await w.seen(), { spent: 4, reserved: 0, left: 16, closed: null });
 });
 
+it("a refusal that may pass closes for a quarter of an hour, twice as long at each next one, six hours at most, and an accepted run begins again", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const MINUTE = 60_000;
+	const refuse = () => w.counter.close(w.id, CREDIT, "refused-for-now");
+	for (const minutes of [15, 30, 60, 120, 240, 360, 360]) {
+		const until = w.clock.at + minutes * MINUTE;
+		assert.deepEqual(await refuse(), { ok: true, why: "refused-for-now", until });
+		w.clock.at += MINUTE;
+		assert.deepEqual(await refuse(), { ok: true, why: "refused-for-now", until }, "one more run it refused meanwhile changes nothing");
+		assert.deepEqual([await w.take("a", 1), (await w.counter.read(w.id, CREDIT)).opens], [{ ok: false, why: "refused-for-now", until }, until]);
+		assert.equal((await w.counter.accepted(w.id, CREDIT)).ok, false, "a run from before it says nothing of now");
+		w.clock.at = until - 1;
+		assert.equal((await w.seen()).closed, "refused-for-now");
+		w.clock.at = until;
+		assert.equal((await w.seen()).closed, null);
+	}
+	assert.equal((await w.counter.accepted(w.id, CREDIT)).ok, true);
+	assert.equal((await refuse()).until, w.clock.at + 15 * MINUTE);
+	// A certain word takes its place, and never the other way round.
+	await w.counter.close(w.id, CREDIT, "key-refused", { mark: "0123456789abcdef" });
+	assert.deepEqual(await refuse(), { ok: true, why: "key-refused", until: null });
+	// What a person sets asks again.
+	await w.counter.setUp(w.id, CREDIT);
+	assert.equal((await refuse()).until, w.clock.at + 15 * MINUTE);
+	await w.counter.set(w.id, CREDIT, 0);
+	assert.equal((await w.seen()).closed, null);
+});
+
+it("used up for certain closes until the next cycle, but in a cycle's first two days it may be the last one that is, and closes for a while", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	w.clock.at = (await w.counter.read(w.id, CREDIT)).end;
+	const { start, end } = await w.counter.read(w.id, CREDIT);
+	w.clock.at = start + 48 * 3_600_000 - 1;
+	assert.deepEqual(await w.counter.close(w.id, CREDIT, "provider-closed"), { ok: true, why: "refused-for-now", until: w.clock.at + 15 * 60_000 });
+	w.clock.at = start + 48 * 3_600_000;
+	assert.deepEqual(await w.counter.close(w.id, CREDIT, "provider-closed"), { ok: true, why: "provider-closed", until: end });
+});
+
 it("closed by the provider until the next cycle, or for the refused key until it is another one", async () => {
 	const w = world();
 	await w.counter.setUp(w.id, CREDIT, { spent: 7 * M });

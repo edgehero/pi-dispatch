@@ -37,17 +37,18 @@ export const creditKeyNameOf = (id) => {
  *   key-missing       its slot holds no key on the login's host
  *   key-shared        another login there has the same key
  *   key-refused       the provider refused the key
- *   provider-closed   the provider said it is used up, sooner than the count
+ *   provider-closed   the provider said for certain that it is used up, sooner than the count
+ *   refused-for-now   the provider refused a run on it for something that may pass; it is asked again a while later
  *   used-up           nothing of it is left until the next cycle
  *   too-little-left   less is left than this run may spend
  */
-export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "used-up", "too-little-left"]);
+export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "refused-for-now", "used-up", "too-little-left"]);
 /** How a login's slot stands on its host. `refused` is the count's to say, and joins these where both are read. */
 export const CREDIT_KEY_STATES = Object.freeze(["ok", "missing", "shared"]);
-/** The ones the next cycle ends by itself; any other needs a person. */
-export const CREDIT_ENDS_WITH_CYCLE = Object.freeze(["provider-closed", "used-up", "too-little-left"]);
-/** Whether a run held to the credit waits for a person, and not for the cycle that `resetAt` names. */
-export const creditNeedsPerson = ({ credit, resetAt }) => typeof credit === "string" && !(CREDIT_ENDS_WITH_CYCLE.includes(credit) && Number.isSafeInteger(resetAt));
+/** The ones that end by themselves, with the next cycle or sooner; any other needs a person. */
+export const CREDIT_ENDS_ITSELF = Object.freeze(["provider-closed", "refused-for-now", "used-up", "too-little-left"]);
+/** Whether a run held to the credit waits for a person, and not for the moment that `resetAt` names. */
+export const creditNeedsPerson = ({ credit, resetAt }) => typeof credit === "string" && !(CREDIT_ENDS_ITSELF.includes(credit) && Number.isSafeInteger(resetAt));
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const lastDay = (year, month) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -109,9 +110,9 @@ export function creditSaid(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value) || !CREDIT_USED_BY.includes(value.usedBy) || !CREDIT_RENEWS.includes(value.renews) || !micros(value.amount) || value.amount <= 0 || !CREDIT_KEY_STATES.includes(value.key)) return null;
 	const said = { usedBy: value.usedBy, renews: value.renews, amount: value.amount, key: value.key };
 	const { spent, reserved, left, start, end, counted } = value;
-	if (left === null) return { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", counted: null };
-	if (![spent, reserved, left, start, end].every(micros) || !(value.closed === null || CREDIT_WHYS.includes(value.closed)) || !(counted === null || micros(counted))) return null;
-	return { ...said, spent, reserved, left, start, end, closed: value.closed, counted };
+	if (left === null) return { ...said, spent: null, reserved: null, left: null, start: null, end: null, closed: "count-unknown", opens: null, counted: null };
+	if (![spent, reserved, left, start, end].every(micros) || !(value.closed === null || CREDIT_WHYS.includes(value.closed)) || !(counted === null || micros(counted)) || !(value.opens === null || micros(value.opens))) return null;
+	return { ...said, spent, reserved, left, start, end, closed: value.closed, opens: value.opens, counted };
 }
 
 /** A job's own dollar limit in micro-dollars, or null: the deployment's does not count, since nobody chose it for this work. */
@@ -122,11 +123,23 @@ export function ownCapMicros(job) {
 }
 
 /**
- * What a verified refusal of a run on the credit says of the credit: `provider-closed` for a used-up quota, balance or billing limit, which
- * ends with the cycle, or null for a throttle that passes. The image read it from the provider's own answer. A 429 that names neither a
- * reset nor a cause reads as used up there, as it does for a plan, so it closes a credit that may have had room: too soon, never too late.
+ * What a verified end of a run on the credit says of the credit, from `failure` and `refusal`, its `providerFailure` and `providerRefusal`,
+ * and whether it ended as a refused credential (`refused`): the word that closes it, or null where nothing does.
+ *
+ *   provider-closed   the provider named the used-up balance in its own code or words, which no wait mends: until the next cycle
+ *   key-refused       a 401: until the key or the setting changes
+ *   refused-for-now   all that may pass: a 403, which may be one model or a gateway; "used up" with no code of the provider, which a 429
+ *                     that says nothing reads as; and any refused credential of an image from before `providerRefusal`, which does not
+ *                     say which. It closes for a while (plan-credit-counter.mjs `close`)
+ *
+ * A throttle that names its own end closes nothing.
  */
-export const creditRefusalOf = (failure) => (failure?.kind === "quota-exhausted" && failure.subscriptionCode !== "rate_limit_exceeded" ? "provider-closed" : null);
+export function creditRefusalOf({ failure = null, refusal = null, refused = false }) {
+	if (refusal === "balance-exhausted") return "provider-closed";
+	if (refusal === "key-refused") return "key-refused";
+	if (refused || refusal === "access-refused") return "refused-for-now";
+	return failure?.kind === "quota-exhausted" && failure.subscriptionCode !== "rate_limit_exceeded" ? "refused-for-now" : null;
+}
 
 /**
  * The fields of work that never spends a credit, whoever it is for. A draft of a task and a dispatcher's decision are bought once and marked as
@@ -153,7 +166,7 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, p
 	if (priced !== true) return no("no-price");
 	if (view === null) return no("count-unknown");
 	if (key !== "ok") return no(`key-${key === "shared" || key === "refused" ? key : "missing"}`);
-	if (view.closed !== null) return no(view.closed, view.closed === "provider-closed" ? view.end : null);
+	if (view.closed !== null) return no(view.closed, view.opens ?? null);
 	if (view.left <= 0) return no("used-up", view.end);
 	// A limit above the whole amount fits in no cycle: a person's to change, and never a wait for the next one.
 	if ((micros ?? cap) > view.left) return no("too-little-left", cap > view.amount ? null : view.end);
