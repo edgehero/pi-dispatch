@@ -139,7 +139,7 @@ function twoConsoles(names = ["a", "b"]) {
   const queue = { paused: false };
   const ask = async ({ host, op, phase, input }) => {
     if (op === "image-pull") return { state: "unchanged", reason: "ready", plan: { setting: { kind: "official" } } };
-    if (phase === "plan") return { state: "planned", digest: "d".repeat(64), plan: { undo: op === "upgrade" && input.version === "5.8.1", console: true, receiver: "restart", last: null, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } } };
+    if (phase === "plan") return { state: "planned", digest: "d".repeat(64), plan: { undo: op === "upgrade" && input.version === "5.8.1", console: fleet.noConsole !== true, receiver: "restart", last: null, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } } };
     if (op === "upgrade") m[host].version = input.version;
     if (op === "doctor") m[host].doctorAt += 1;
     return { state: "applied" };
@@ -210,6 +210,52 @@ test("a Go on from the console of the machine that is next restarts that console
   await back.kick();
   assert.equal((await kept()).rev, over.rev);
   await back.close();
+});
+
+test("a console that restarted before the upgrade stopped is not asked for again, one that never could is", { skip }, async () => {
+  await redis.del(...KEYS);
+  const fleet = twoConsoles();
+  const b = fleet.consoles.b();
+  await press(b, "fleet-upgrade-start", { version: "5.9.0" });
+  await b.close();
+  const atDoctor = await drive(fleet, "b", (r) => r.machines[1].step === "doctor");
+  assert.deepEqual([(await kept()).machines[1].name, fleet.restarts], ["b", ["b"]]);
+  await press(atDoctor, "fleet-upgrade-stop");
+  await atDoctor.close();
+  const a = fleet.consoles.a();
+  const goOnWords = async () => (await act("fleet-upgrade-go-on").preview({}, ctxOf(a))).summary.join("\n");
+  assert.doesNotMatch(await goOnWords(), /Restart the console on b/);
+  const r = await kept();
+  const as = async (over, more = {}) => { await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...r, ...more, machines: [r.machines[0], { ...r.machines[1], ...over }] })); return goOnWords(); };
+  assert.match(await as({ notes: ["console-by-hand"] }), /\nRestart the console on b yourself afterwards\./, "its note says that it did not");
+  assert.match(await as({ step: "units" }), /\nRestart the console on b yourself afterwards\./, "not there yet");
+  assert.doesNotMatch(await as({ step: "console" }, { reason: "console-by-hand" }), /afterwards/, "restart it there, then go on: not twice");
+  await a.close();
+});
+
+test("a console nobody knew of that goes on after its machine was done is a person's to restart, and never done", { skip }, async () => {
+  await redis.del(...KEYS);
+  const fleet = twoConsoles();
+  fleet.noConsole = true;
+  const b = fleet.consoles.b();
+  await press(b, "fleet-upgrade-start", { version: "5.9.0" });
+  await b.close();
+  const atB = await drive(fleet, "b", (r) => r.machines[0].state === "done");
+  assert.deepEqual(notesOf(await kept()).a, [], "its worker knew of none");
+  await press(atB, "fleet-upgrade-stop");
+  await atB.close();
+  const a = fleet.consoles.a();
+  await press(a, "fleet-upgrade-go-on");
+  assert.deepEqual(notesOf(await kept()).a, ["console-by-hand"]);
+  await a.close();
+  // The same console once it runs the new release: nothing is left of it.
+  fleet.m.a.console = "5.9.0";
+  await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...(await kept()), state: "stopped", reason: "person" }));
+  await redis.del(FLEET_UPGRADE_LEASE_KEY);
+  const again = fleet.consoles.a();
+  await press(again, "fleet-upgrade-go-on");
+  assert.deepEqual(notesOf(await kept()).a, []);
+  await again.close();
 });
 
 test("Start, Go on and Put back count the sandboxes that wait off the machines' own rows, as the registry gives them", { skip }, async () => {

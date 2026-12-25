@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, pausesAgain, putBack } from "../fleet-upgrade.mjs";
+import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, pastConsole, pausesAgain, putBack } from "../fleet-upgrade.mjs";
 import { plural } from "../words.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { machineReasonWords } from "./machine-actions.mjs";
@@ -184,7 +184,9 @@ export function onWords(record) {
 /** The consoles that `self`'s console leaves to a person when it goes on with `record`: a console restarts only itself. */
 const consolesLeft = (record, self) => {
   const left = record.machines.filter((m) => m.state !== "done");
-  return (left[0]?.back ? [] : left).filter((m) => m.name !== self && (m.console || m.own)).map((m) => m.name);
+  // One that is past its console step restarted, or has a note that says it did not; and Go on takes one that could not as restarted by hand.
+  const over = (m) => (pastConsole(m) ? !m.notes.includes("console-by-hand") : m.step === "console" && record.reason === "console-by-hand");
+  return (left[0]?.back ? [] : left).filter((m) => m.name !== self && (m.console || m.own) && !over(m)).map((m) => m.name);
 };
 /**
  * The machines whose worker this record still stops, as registry rows, null for one that was not read. A machine that runs the release

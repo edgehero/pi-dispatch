@@ -90,6 +90,8 @@ export function newFleetUpgrade({ to, by, at, pausedBefore, machines, id = rando
   };
 }
 
+/** Whether a machine's console step is behind it. */
+export const pastConsole = (m) => m.state === "done" || m.step === "doctor";
 /**
  * The record as a console takes it up: `self` is the machine that console runs on, and `version` its release. A console restarts
  * itself and never another, so `own` is always the one that drives now, whoever began it. `console` stays on every machine a console
@@ -99,7 +101,10 @@ export const takenUp = (record, { self = null, version = null } = {}) => ({
   ...record,
   machines: record.machines.map((m) => {
     const own = self !== null && m.name === self;
-    return { ...m, own, console: m.console === true || m.own === true || own, notes: own && !m.back && version === record.to ? m.notes.filter((n) => n !== "console-by-hand") : m.notes };
+    const notes = own && !m.back && version === record.to ? m.notes.filter((n) => n !== "console-by-hand") : [...m.notes];
+    // Its console step is behind it, taken while no console was known there: this one did not restart, so a person does it.
+    if (own && version !== null && version !== (m.back ? m.from : record.to) && pastConsole(m) && !notes.includes("console-by-hand")) notes.push("console-by-hand");
+    return { ...m, own, console: m.console === true || m.own === true || own, notes };
   }),
 });
 
