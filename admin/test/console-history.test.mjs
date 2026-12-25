@@ -66,6 +66,26 @@ test("an agent's expired cursor is still a failed read after privacy projection"
   assert.match(response.body.html, /Run history could not be read/);
 });
 
+test("#1308 every run of the page is said as Runs says it: one that completed and changed nothing is not plain completed", async () => {
+  const runs = [row("gh-none"), row("gh-pushed"), { ...row("gh-asked"), reason: "awaiting-input" }, { ...row("gh-failed"), outcome: "failed", reason: "runner-error" }];
+  const asked = [];
+  const read = async (role, over = null, unchanged = async (ids) => { asked.push(ids); return new Set(["gh-none", "gh-asked", "gh-failed"]); }) => {
+    const ctx = { deps: { now: () => NOW, pageDeps: { fleet: { historySources: async () => ({ hosts: [] }), historyPage: async () => ({ runs, next: null }), outcome: { unchanged } } } }, session: { name: "a", role }, searchParams: new URLSearchParams(over ?? { anchor: String(NOW) }), json: (status, body) => ({ status, body }) };
+    return (await getTimeline(ctx)).body;
+  };
+  const said = (body) => Object.fromEntries([...body.html.matchAll(/<li><a href="[^"]*">([^<]*)<\/a>([^<]*)<br>/g)].map((m) => [m[1], m[2].split(" · ").at(-1).trim()]));
+  for (const role of ["operator", "viewer"]) assert.deepEqual(said(await read(role)), { "gh-none": "completed, no change", "gh-pushed": "completed", "gh-asked": "awaiting input", "gh-failed": "failed" }, role);
+  assert.match((await read("operator")).html, /gh-none[^<]*completed, no change/, "its bar says it too");
+  assert.ok(asked.length === 3 && asked.every((ids) => ids.every((id) => id !== "gh-failed")), "one read for all of a page");
+  const { items } = await read("operator", { format: "data", start: String(NOW - 86400000), end: String(NOW) });
+  assert.deepEqual(items.map((r) => r.word), ["completed, no change", "completed", "requested input", "failed"]);
+  // Where that read fails every run keeps its word, and an agent's list asks for none of it.
+  assert.equal(said(await read("viewer", null, async () => { throw new Error("down"); }))["gh-none"], "completed");
+  const before = asked.length;
+  assert.equal(said(await read("agent"))["gh-none"], "completed");
+  assert.equal(asked.length, before, "an agent's page asks for none of it");
+});
+
 test("archive questions state the recorded request, never invent an answer or a continuing wait", () => {
   const page = { runs: [{ ...row("gh-question"), reason: "awaiting-input" }], next: null, partial: false, olderAt: null };
   const text = String(historyPageHtml({ query: q(), now: NOW, page, runHref: (id) => "/run?id=" + id }));

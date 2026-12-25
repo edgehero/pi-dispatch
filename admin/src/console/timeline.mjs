@@ -106,7 +106,7 @@
 import { todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "./html.mjs";
 import { icon, ptag, schedulerRunOf, svgNum } from "./kit.mjs";
-import { outcomeWord } from "../words.mjs";
+import { listedWord, outcomeWord } from "../words.mjs";
 
 /**
  * The zooms (`?zoom=`): how far back the window reaches, how far ahead, and the axis's tick. Now sits at
@@ -543,7 +543,8 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
     const word = endedWord(r);
     // The pill's kind by the word, as its title says it: a recovery end is a failure's pill, not a refusal's circle.
     const kind = word === TIMELINE_WORDS.completed || word === TIMELINE_WORDS.cancelled ? "ok" : word === TIMELINE_WORDS.refused ? "refused" : "failed";
-    out.push({ kind, ...base, word, ...(kind === "refused" ? { startAt: endAt } : {}) });
+    // One that changed nothing says so where its row was marked (`markUnchanged`, issue #1308).
+    out.push({ kind, ...base, word: r.noChange === true && word === TIMELINE_WORDS.completed ? listedWord(r) : word, ...(kind === "refused" ? { startAt: endAt } : {}) });
   }
 
   // A park the day's records do not reach: still waited on, so drawn, from its instant, by what its row says. Issue #917:

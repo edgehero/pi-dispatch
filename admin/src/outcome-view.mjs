@@ -19,6 +19,20 @@ export function makeOutcomeService({ redis }) {
   };
 }
 
+/** The most runs of one list that one read asks of: a list holds 100. */
+const LIST_MAX = 200;
+/**
+ * A list's rows, each that completed and left its branch as it was marked `noChange`, so every list says "Completed, no change" of the
+ * same runs. `unchanged(ids)` is one read for the whole list, a set of ids: where it fails, or nobody followed a run, the word stays.
+ */
+export async function markUnchanged(rows, unchanged) {
+  const idOf = (r) => r?.jobId ?? r?.runId;
+  const ids = rows.filter((r) => r?.outcome === "completed" && typeof idOf(r) === "string").map(idOf).slice(0, LIST_MAX);
+  if (ids.length === 0) return rows;
+  const left = await Promise.resolve().then(() => unchanged(ids)).catch(() => null);
+  return left instanceof Set && left.size > 0 ? rows.map((r) => (left.has(idOf(r)) ? { ...r, noChange: true } : r)) : rows;
+}
+
 /**
  * The `outcome` of a run's document, the same for an operator, a viewer and an agent: null for a run nobody followed,
  * `{ unread: true }` where Valkey did not answer and `{ newer: true }` for a newer pi-dispatch's record, neither of which is
