@@ -16,7 +16,7 @@ const wordsOf = (page) => String(page).replace(/<script[^]*?<\/script>/g, " ").r
 /** One panel's words, by its id. */
 const panel = (page, id) => { const at = String(page).indexOf(`id="${id}"`); assert.ok(at > 0, `the page has ${id}`); return wordsOf(String(page).slice(at, String(page).indexOf("</section>", at)).replace(/^[^>]*>/, "")); };
 const NAMES = ["Claude, work", "Claude, own", "Claude Max", "Claude Ultra", "ChatGPT Pro", "same-as", "PI_PLAN_CREDIT_KEY"];
-const spend = ({ role = "operator", change = () => {}, ...more } = {}) => { const { status, text } = loginsFixture(NOW, change); return drawSpend("insights", { role, plans: status, loginText: role === "operator" ? text : null, ...more }); };
+const spend = ({ role = "operator", change = () => {}, ...more } = {}) => { const { status, text } = loginsFixture(NOW, change); return drawSpend("insights", { role, plans: status, loginText: text, ...more }); };
 const models = async ({ role = "operator", change = () => {} } = {}) => {
   const { status, text } = loginsFixture(NOW, change), auth = subscriptionAuthView(status, { now: NOW });
   return String(await drawModels("models", { role, change: (m) => { m.subscriptionAuth = auth; m.keyReads = []; }, data: { ...(role === "agent" ? {} : { snapshot: { ...modelsSnapshot(), subscriptionAuth: status } }), ...(role === "operator" ? { loginText: text } : {}) } }));

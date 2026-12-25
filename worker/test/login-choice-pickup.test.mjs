@@ -10,6 +10,7 @@ import { loginsRowDigest } from "../src/merge-policy.mjs";
 import { LOGIN_SIGN_IN_MAX_MS, LOGIN_SIGN_IN_STEP_MS, signInHold } from "../src/subscription-wait.mjs";
 import { makeFindTriggerSize } from "../src/triggers-file.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
+import { continuationFields } from "../src/question-runtime.mjs";
 import { recordedLogins } from "../src/run-history.mjs";
 import { at, boom, delivery, done, entry, host, inProject, older, refusedBy, signedOut, waits } from "./helpers/login-host.mjs";
 import { CHATGPT, DEFAULTS, NOW, ROWS, TWO, refOf } from "./helpers/login-world.mjs";
@@ -173,6 +174,29 @@ test("a run that goes on is on the login of the run it goes on with, whatever wa
 	assert.deepEqual(long.got, { refused: "login-pin-missing" }, "so old that its note is gone by now");
 	await assert.rejects(makeSourceOf({ questions: { read: async () => { throw new Error("away"); } } })({ id: "x", data: { questionContinuation: { id: "q", generation: 1 } } }), /away/, "an unread question is tried again");
 	assert.deepEqual(await makeSourceOf({ approvals: () => ({ modelSelectionContext: async () => ({ newer: true }) }) })({ id: "x", data: { approvalRequestId: "a" } }), { newer: true });
+});
+
+// Issue #1416 with #1605: "Allow and answer" writes a host on the automation's own list and then answers, so the run that goes on finds a
+// row that is no longer the one its job was queued by. It is the same run going on: on its login, and on what paid for it.
+test("an answer after its automation's list was changed goes on, on the login and the payer of the run that asked", async () => {
+	const ran = async (after) => {
+		const asked = entry({ awaitInput: true, logins: { openai: "chatgpt-b" } });
+		const row = loginsRowDigest(parseTriggers(JSON.stringify({ version: 24, triggers: [asked] }), "t")[0]);
+		const record = { id: "0123456789abcdef", generation: 1, kind: "github", askedRunId: "gh-first", mode: "fresh", continueJob: { ...delivery(), kind: "github", repo: "org/repo", loginsAsked: { openai: "chatgpt-b" }, loginsRow: row } };
+		const w = await host({ triggers: [after], questions: { read: async () => ({ ok: true, record }) } });
+		await w.pin("gh-first", { openai: "chatgpt-b" }, { chosen: { openai: "chatgpt-b" }, payers: { openai: "credit" } });
+		const data = continuationFields(record, { entry: parseTriggers(JSON.stringify({ version: 24, triggers: [after] }), "t")[0], index: 0 });
+		const deps = makeLoginDeps({ redis: w.redis, host: "h", auth: w.auth, triggersPath: w.triggersPath, projects: () => [], now: () => w.clock.at, log: () => {}, questions: { read: async () => ({ ok: true, record }) } });
+		return deps.loginSource({ id: "next", timestamp: NOW, data }, {});
+	};
+	for (const [what, after] of [
+		["a host on its list", entry({ awaitInput: true, logins: { openai: "chatgpt-b" }, egress: { allow: ["pkg.example.com"] } })],
+		["a host on its list and another login", entry({ awaitInput: true, logins: { openai: "chatgpt-a" }, egress: { allow: ["pkg.example.com"] } })],
+		["a host on its list and no login of its own", entry({ awaitInput: true, egress: { allow: ["pkg.example.com"] } })],
+	]) {
+		const got = await ran(after);
+		assert.deepEqual([got.refused, got.logins, got.from, payerOf({ payers: got.payers }, "openai")], [undefined, { openai: "chatgpt-b" }, "gh-first", "credit"], what);
+	}
 });
 
 test("the conversation a run turns out to resume settles its logins before anything is spent", async () => {
