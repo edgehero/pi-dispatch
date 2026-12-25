@@ -1,7 +1,7 @@
 {
   "card": "WorkHost",
   "pr": 1361,
-  "words": "cce796e8f1bac732b448507450a27c276b07d2e604f55b49edae4b967b019895",
+  "words": "6ff5ed087c505c425a70302156a6b05a6fc74bc5ba89dc52be56fdefeb1b487a",
   "elements": [
     {
       "el": "p-who-now",
@@ -1125,8 +1125,8 @@
         "panels/host-stale.operator"
       ],
       "shows": [
-        "It has missed three heartbeats. Until it is back",
-        "alone wait in its line"
+        "It has missed three heartbeats",
+        "shared jobs wait"
       ]
     },
     {

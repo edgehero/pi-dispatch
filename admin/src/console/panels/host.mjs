@@ -220,12 +220,11 @@ export function silentText(s, name, h) {
   if (h !== null && (h.notRead === true || age === null || age <= ROUTE_FRESH_MS)) return null;
   const others = list(s.hostBudgets).filter((o) => o.name !== name && beatAgeOf(o) !== null && beatAgeOf(o) <= ROUTE_FRESH_MS).length;
   const own = lineOf(s, name);
-  const now = own === null || own === 0 ? "" : ` ${own} ${own === 1 ? "waits" : "wait"} there now.`;
-  const theirs = `those for ${name} alone wait in its line`;
-  const said = others > 0 ? `another machine takes the jobs that any may run, and ${theirs}`
-    : hostsUnread(s) || registryReadInPart(s) ? `whether another machine takes the jobs that any may run is not known, and ${theirs}`
-      : `no other machine is there to take the jobs that any may run, and ${theirs} too`;
-  return `${h === null ? "It is gone" : "It has missed three heartbeats"}. Until it is back, ${said}.${now}`;
+  const now = own === null || own === 0 ? "" : `, ${own} now`;
+  const lead = h === null ? "It is gone" : "It has missed three heartbeats";
+  if (others > 0) return `${lead}: another machine takes the shared jobs, and those for ${name} alone wait in its line${now}.`;
+  if (hostsUnread(s) || registryReadInPart(s)) return `${lead}: those for ${name} alone wait in its line${now}. Whether another machine takes the shared jobs is not known.`;
+  return `${lead}, and no other machine beats: the shared jobs wait, and so do those for ${name} alone${now}.`;
 }
 
 export function hostJobs(view) {

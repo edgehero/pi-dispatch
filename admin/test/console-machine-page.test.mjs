@@ -206,16 +206,15 @@ test("three missed heartbeats: who takes the shared jobs and what waits for this
   const late = (age, name = "build3") => machineRow({ name, staleMs: age, ttlAgeMs: age });
   const mini1 = late(5000, "mini1");
   // The receiver's own bound: a machine attracts routed work up to it, so the sentence starts right past it.
-  assert.doesNotMatch(await line([late(ROUTE_FRESH_MS), mini1]), /Until it is back/);
-  assert.match(await line([late(ROUTE_FRESH_MS + 1), mini1]), /Who takes its jobs ?It has missed three heartbeats\. Until it is back, another machine takes the jobs that any may run, and those for build3 alone wait in its line\. 2 wait there now\./);
-  assert.match(await line([late(3 * MIN), mini1], { waiting: 1 }), /1 waits there now\./);
-  assert.doesNotMatch(await line([late(3 * MIN), mini1], { waiting: 0 }), /there now/);
+  assert.doesNotMatch(await line([late(ROUTE_FRESH_MS), mini1]), /shared jobs/);
+  assert.match(await line([late(ROUTE_FRESH_MS + 1), mini1]), /Who takes its jobs ?It has missed three heartbeats: another machine takes the shared jobs, and those for build3 alone wait in its line, 2 now\./);
+  assert.match(await line([late(3 * MIN), mini1], { waiting: 0 }), /alone wait in its line\./);
   // One machine, and a fleet whose others are late too: nobody takes the shared jobs. A registry read in part cannot say so.
-  for (const others of [[], [late(3 * MIN, "mini1")]]) assert.match(await line([late(3 * MIN), ...others]), /no other machine is there to take the jobs that any may run, and those for build3 alone wait in its line too\./);
+  for (const others of [[], [late(3 * MIN, "mini1")]]) assert.match(await line([late(3 * MIN), ...others]), /heartbeats, and no other machine beats: the shared jobs wait, and so do those for build3 alone, 2 now\./);
   const inPart = await line([late(3 * MIN)], undefined, { queue: { counts: {}, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true } });
-  assert.match(inPart, /Until it is back, whether another machine takes the jobs that any may run is not known, and those for build3 alone wait in its line\. 2 wait there now\./);
+  assert.match(inPart, /heartbeats: those for build3 alone wait in its line, 2 now\. Whether another machine takes the shared jobs is not known\./);
   // Its row is gone: silent for good, the same sentence.
-  assert.match(await line([mini1]), /It is gone\. Until it is back, another machine takes/);
+  assert.match(await line([mini1]), /It is gone: another machine takes the shared jobs/);
 });
 
 test("a job in line for this machine offers what would start it, and no link to the page it stands on", async () => {
