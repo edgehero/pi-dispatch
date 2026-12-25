@@ -3,6 +3,7 @@
  * GitHub and Forgejo, their runs, and what became of each, counted by the worker's own reader over injected facts. One frozen clock, no
  * network, no file. Each page is loaded by the console's own loader, so its filters, its role's copy and its reads are the real ones.
  */
+import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
@@ -83,6 +84,7 @@ export const outcomesSnapshot = () => ({
 });
 /** One page, through the console's own loader. `read` replaces the report (null: the read failed). */
 export async function drawOutcomes(query = "", { role = "operator", readOnly = false, world = outcomeWorld(), options = {}, read, names = OUTCOME_NAMES, titles = true } = {}) {
+  role = readerOf("outcomes", role);
   const parsed = parsePageQuery("outcomes", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const deps = {

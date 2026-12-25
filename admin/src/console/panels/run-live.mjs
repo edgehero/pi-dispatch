@@ -204,8 +204,8 @@ function waitOf(view) {
   if (row === null) return null;
   // Issue #1340: with the subscriptions' state and the clock, so a sign-in only a person can renew is said as one.
   const ex = explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions }, operatorOf(view) ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null));
-  const why = row.pausedUnknown !== true && row.bucket !== "due" && row.known === true && Object.hasOwn(WAIT_STATES, row.why ?? "") ? WAIT_STATES[row.why] : null;
-  const bucket = row.pausedUnknown === true ? "slot-or-pause" : Object.hasOwn(BUCKET_STATES, row.bucket ?? "") ? row.bucket : "none";
+  const why = row.pausedUnknown !== true && row.goneHost === undefined && row.bucket !== "due" && row.known === true && Object.hasOwn(WAIT_STATES, row.why ?? "") ? WAIT_STATES[row.why] : null;
+  const bucket = typeof row.goneHost === "string" ? "gone-host" : row.pausedUnknown === true ? "slot-or-pause" : Object.hasOwn(BUCKET_STATES, row.bucket ?? "") ? row.bucket : "none";
   return { row, state: why ?? BUCKET_STATES[bucket], ex };
 }
 

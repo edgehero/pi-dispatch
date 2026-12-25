@@ -4512,7 +4512,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       preview's `waitingLine`, so the two say why alike, for every role: a `due` row "Due since <time>; no worker has
       taken it", an `unknown` row "Recorded reason: <token>, no explanation yet"; a placeholder the row lacks says the
       bucket's title, never a sentence with a hole), and for a job in the queue of a host no registry row names, in a
-      registry that was read, "It is in `pi-jobs@zeta`, whose host is not in the registry". The bar of reasons gives
+      registry that was read, "It is in `pi-jobs@zeta`, whose machine is not in the registry", under a reason of its own with the way to that machine's page (AMENDED 2026-12-25, #1361: on every page that says why a job waits). The bar of reasons gives
       each segment at least the room its glyph and count need and wraps onto more rows when they do not fit one; each
       row's action stands at the row's right at every width, and every name in a row's sentence (a host, a stray host
       queue, the job holding a slot, a wait check's profiles) breaks anywhere where it must, so the longest name holds a
@@ -4527,7 +4527,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       a queue, says in one line, for every role, that the counts are a floor ("Only the first 64 queues were read; 3
       more were not, so the counts are a floor."). Under them, each queue's counts and pause (the shared queue and each
       registered host's, then each queue the waiting read found jobs in that those leave out, `byQueue`, "3 in line, its
-      host not in the registry"; a queue's pill breaks its name alone, its counts going under a name too long for the
+      machine not in the registry"; a queue's pill breaks its name alone, its counts going under a name too long for the
       line), the next cron fires (Scheduled, each by its scheduler's `key` alone, the cron trigger's id; BullMQ's `name`
       is the job name, `local` for every one, and never stands in for it, so a scheduler whose key the reader refused is
       left out), and today's soft-hold refusals with "The soft hold refuses rather than holds.", since from the soft
@@ -17184,3 +17184,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1361, a machine that has missed three heartbeats) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Fleet has five views, Network among them, and a machine that is late or gone says who takes the shared jobs and what waits for it alone. |
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
+| 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |

@@ -17,7 +17,7 @@ import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, timeHtml, utcText } from "./common.mjs";
 import { acts, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
-import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, pullImage, readOf, says, settingsHref } from "./machine-parts.mjs";
+import { LEFT_OUT_TEXT, askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, notSaid, pullImage, readOf, says, settingsHref } from "./machine-parts.mjs";
 import { hostResidentsFact } from "./residents.mjs";
 
 const num = (n) => (n !== null && n !== undefined && n !== "" && Number.isFinite(Number(n)) ? Number(n) : null);
@@ -40,7 +40,7 @@ export function budgetNowText(h, key) {
   return mode === "auto" ? `auto: ${at}` : mode === "value" ? `${at}, set by hand` : at;
 }
 /** How one budget is set: `auto: 28 GiB here, less 4 GiB for the machine`, by hand, or off; what the row does not say is said as that. */
-export function budgetSetText(h, key) {
+export function budgetSetText(h, key, none = "not published") {
   const d = DIMENSIONS[key];
   const mode = h.budgetFrom?.[d.mode] ?? null;
   const budget = num(h[d.budget]);
@@ -48,18 +48,18 @@ export function budgetSetText(h, key) {
   const at = budget === null || budget <= 0 ? null : d.text(budget / d.by);
   if (mode === "auto") { const [total, reserve] = [num(h.budgetFrom[d.total]), num(h.budgetFrom[d.reserve])]; return total === null || reserve === null ? `auto${at === null ? "" : `: ${at}`}` : `auto: ${d.text(total / d.by)} here, less ${d.text(reserve / d.by)} for the machine`; }
   if (mode === "value") return `set by hand${at === null ? "" : `: ${at}`}`;
-  return at === null ? "not published" : `${at}; how it was set is not published`;
+  return at === null ? none : `${at}; how it was set is ${none}`;
 }
 const RESERVE_TEXT = Object.freeze({
   held: "held: every job runs under one slice whose quota is the CPU budget", "no-parent": "not held: its engine has no parent group to hold it in", unmanaged: "this venue holds none",
   "budget-unknown": "not checked: the CPU budget is not known yet", unreadable: "not known: the machine could not look at its quota", unset: "not held: no quota is set on the slice", differs: "not held: the slice's quota is not this budget",
 });
-function reserveText(rows) {
-  if (!Array.isArray(rows)) return "not published";
+function reserveText(rows, none) {
+  if (!Array.isArray(rows)) return none;
   if (rows.length === 0) return "no venue published one";
   return html`<span>${rows.map((r, i) => html`${i > 0 ? "; " : null}<span class="code">${r.venue}</span> ${RESERVE_TEXT[r.status] ?? "a state this console does not know"}${r.status === "differs" && num(r.wantCenti) !== null && num(r.quotaCenti) !== null ? ` (${plural(r.quotaCenti / 100, "core")}, not ${r.wantCenti / 100})` : null}`)}</span>`;
 }
-const leftoverText = (seed) => (seed === "listed" ? "looked for when its worker started, and counted" : typeof seed === "string" && seed.startsWith("unlisted:") ? `could not be looked for on ${seed.slice(9)}, so no job starts there until they can be` : "not published");
+const leftoverText = (seed, none) => (seed === "listed" ? "looked for when its worker started, and counted" : typeof seed === "string" && seed.startsWith("unlisted:") ? `could not be looked for on ${seed.slice(9)}, so no job starts there until they can be` : none);
 const TIGHT = Object.freeze({ memory: "memory", cpu: "CPU", slots: "slots" });
 
 /** What each project may take of this machine, for the projects whose jobs are on it or wait for it. */
@@ -68,7 +68,7 @@ function shareText(view, h) {
   if (!Array.isArray(s.scopedLimits?.limits)) return "not known here";
   const ids = [...new Set([...list(h.jobs).map((j) => j.p), ...list(s.waiting?.rows).filter((j) => j.host === h.name).map((j) => j.project)].filter((p) => typeof p === "string" && p !== ""))];
   const rules = ids.map((id) => ({ id, ...projectBudgetRow(s.scopedLimits.limits, id) })).filter((r) => r.hostShare !== null || Number(r.minJobs) > 0);
-  if (rules.length === 0) return "no project with a job here has a limit of its own";
+  if (rules.length === 0) return view.role === "agent" && list(h.jobs).length > 0 ? LEFT_OUT_TEXT : "no project with a job here has a limit of its own";
   return rules.map((r) => [r.hostShare === null ? null : `${r.id} at most ${r.hostShare}% of it`, Number(r.minJobs) > 0 ? `${r.hostShare === null ? `${r.id} ` : ""}keeps room for ${plural(Number(r.minJobs), "job")}` : null].filter((x) => x !== null).join(", ")).join("; ");
 }
 
@@ -92,7 +92,7 @@ export function hostRoom(view) {
     const d = DIMENSIONS[key];
     const [total, used] = [num(h[d.budget]), num(h[d.used])];
     if (h[d.budget] === "off") return stat(d.words, "Off", "nothing is counted");
-    if (total === null || total <= 0) return stat(d.words, "Not known", "its worker does not publish the budget, or not yet");
+    if (total === null || total <= 0) return stat(d.words, "Not known", view.role === "agent" ? `its budget is ${LEFT_OUT_TEXT}` : "its worker does not publish the budget, or not yet");
     return stat(d.words, used === null ? "Not known" : d.text(used / d.by), `promised of ${key === "cpu" ? round(total / d.by) : d.text(total / d.by)}`);
   };
   const parts = (key) => {
@@ -116,13 +116,13 @@ export function hostRoom(view) {
   return wfCard({
     title: "Room",
     body: html`<div class="wf-stats">${slotStat}${budgetStat("memory")}${budgetStat("cpu")}</div>${rows.length > 0 ? tableOf("What its room is promised to", [{ name: "What" }, ...["Jobs", "Paused", "Leftover", "Free"].map((words) => ({ words, num: true }))], rows) : whole || last ? null : note("What it is promised to is not known: its list of jobs was not published whole.")}${paused.length > 0 && !last ? says(null, null, html`<b>${plural(paused.length, "sandbox waits", "sandboxes wait")} for an answer</b> and ${paused.length === 1 ? "keeps" : "keep"} ${keeps > 0 ? `${round(keeps / 1024)} GiB, and no slot or CPU` : "no slot, CPU or memory: it sleeps on disk"}. A nearly full disk closes ${paused.length === 1 ? "it" : "them"}, and so does a stop of the worker. ${paused.length === 1 ? "Its question stays" : "Their questions stay"} open either way.`) : null}${paused.length > 0 && operatorOf(view) ? html`<a class="link" href="${hrefOf("sandboxes")}#p-wsb-paused">Every sandbox that waits</a>` : null}${fold("How the budget is set", how.length === 0 ? null : how.join(" and "), html`${props([
-      ["Memory", budgetSetText(h, "memory")],
-      ["CPU", budgetSetText(h, "cpu")],
-      ["Waits for room", waits === null ? "not published" : waits === 0 ? "nothing" : html`<span>${plural(waits, "job")}${oldest === null ? null : `, the oldest for ${ageText(Math.max(0, view.now - oldest))}`}${queued.length > 0 ? html` (${queued.slice(0, 5).map((r, i) => html`${i > 0 ? ", " : null}${runLink(r.jobId)}${TIGHT[r.budgetWhy] ? ` for ${TIGHT[r.budgetWhy]}` : null}`)}${queued.length > 5 ? ` and ${queued.length - 5} more` : null})` : null}.${kept ? ` ${["memory", "cpu"].map((key) => { const n = num(h[DIMENSIONS[key].held]); return n === null || n === 0 ? null : DIMENSIONS[key].text(n / DIMENSIONS[key].by); }).filter((x) => x !== null).join(" and ")} is kept free for the oldest.` : " The next room that frees is kept for the oldest."}</span>`],
+      ["Memory", budgetSetText(h, "memory", notSaid(view))],
+      ["CPU", budgetSetText(h, "cpu", notSaid(view))],
+      ["Waits for room", waits === null ? notSaid(view) : waits === 0 ? "nothing" : html`<span>${plural(waits, "job")}${oldest === null ? null : `, the oldest for ${ageText(Math.max(0, view.now - oldest))}`}${queued.length > 0 ? html` (${queued.slice(0, 5).map((r, i) => html`${i > 0 ? ", " : null}${runLink(r.jobId)}${TIGHT[r.budgetWhy] ? ` for ${TIGHT[r.budgetWhy]}` : null}`)}${queued.length > 5 ? ` and ${queued.length - 5} more` : null})` : null}.${kept ? ` ${["memory", "cpu"].map((key) => { const n = num(h[DIMENSIONS[key].held]); return n === null || n === 0 ? null : DIMENSIONS[key].text(n / DIMENSIONS[key].by); }).filter((x) => x !== null).join(" and ")} is kept free for the oldest.` : " The next room that frees is kept for the oldest."}</span>`],
       ["One project's share", shareText(view, h)],
       ...(residents === null ? [] : [["Always-on", line(residents)]]),
-      ["CPU reserve", reserveText(h.cpuReserve)],
-      ["Leftovers", leftoverText(h.budgetSeed)],
+      ["CPU reserve", reserveText(h.cpuReserve, notSaid(view))],
+      ["Leftovers", leftoverText(h.budgetSeed, notSaid(view))],
     ])}${note("Auto takes the container engine's own size. Off counts nothing: jobs then start by slots alone.")}`)}`,
   });
 }
@@ -166,6 +166,8 @@ export function hostWeek(view) {
   const leaves = [...(cap?.truncated || host?.truncated ? ["The history was cut short; the time before it is no history."] : []), ...list(cap?.coverage), ...list(host?.caveats), ...(typeof host?.notes === "string" ? [host.notes] : [])];
   const leavesOut = leaves.length === 0 ? null : fold("What these numbers rest on", null, html`<ul class="wf-next">${leaves.map((line) => html`<li>${ui.mark()}<span>${line}</span></li>`)}</ul>`);
   if (facts === null) return wfCard({ title, end, body: html`${note(host?.notShared ?? (host?.empty || none ? HOST_CAPACITY_WORDS.none : HOST_CAPACITY_WORDS.unread))}${leavesOut}${byCli()}` });
+  // An agent's copy holds the hours and not the report's own words, so what only those say is said to be left out (`notSaid`).
+  const agent = view.role === "agent", noted = agent ? LEFT_OUT_TEXT : "not recorded";
   const windowMs = Number(cap.window?.toMs) - Number(cap.window?.fromMs);
   const buckets = list(host.buckets);
   const drawn = Number.isFinite(windowMs) && windowMs > 0 && Number(cap.window.bucketMs) > 0 && buckets.length > 0;
@@ -173,11 +175,11 @@ export function hostWeek(view) {
   const share = (ms) => `${Math.round(Math.max(0, Math.min(1, ms / windowMs)) * 100)}% of the time`;
   const p = (which) => new RegExp(`${which}\\s+([^,(]+)`).exec(facts.wait ?? "")?.[1]?.trim() ?? null;
   const plain = (text, lead) => (typeof text === "string" ? text.replace(new RegExp(`^${lead}:?\\s+`), "") : null);
-  const promised = (text, lead) => { const t = plain(text, lead); return t === null ? "not recorded" : /^\d/.test(t) ? `${t} promised` : t; };
+  const promised = (text, lead) => { const t = plain(text, lead); return t === null ? noted : /^\d/.test(t) ? `${t} promised` : t; };
   const projects = list(facts.projects).map((line) => { const m = /^(.+?) (\d.*)$/.exec(line); return m ? [m[1], m[2]] : [line, ""]; });
   return wfCard({
     title, end,
-    body: html`<div class="wf-stats">${stat("In use on average", facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`, "slots, where history is known")}${stat("Most at once", `${facts.peak}`, facts.full === null || facts.full === undefined ? "how long it was full is not known" : `full for ${facts.full} of the time known`)}${stat("Wait for a slot", p("p95") ?? "Not recorded", p("p95") === null ? "no run says it" : `95 of 100 waited less${p("p50") === null ? "" : `, half less than ${p("p50")}`}`)}</div>${drawn ? weekChart(cap, host, buckets) : null}${props([
+    body: html`<div class="wf-stats">${stat("In use on average", facts.avg === undefined || facts.avg === null ? "Not known" : facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`, facts.avg === undefined || facts.avg === null ? noted : "slots, where history is known")}${stat("Most at once", facts.peak === undefined || facts.peak === null ? "Not known" : `${facts.peak}`, facts.full === null || facts.full === undefined ? `how long it was full is ${agent ? LEFT_OUT_TEXT : "not known"}` : `full for ${facts.full} of the time known`)}${stat("Wait for a slot", p("p95") ?? (agent ? "Not known" : "Not recorded"), p("p95") === null ? (agent ? LEFT_OUT_TEXT : "no run says it") : `95 of 100 waited less${p("p50") === null ? "" : `, half less than ${p("p50")}`}`)}</div>${drawn ? weekChart(cap, host, buckets) : null}${props([
       ["Busy", drawn ? share(total("busyMs")) : facts.busy ?? "not known"],
       ["Idle", drawn ? share(Math.max(0, total("coveredMs") - total("busyMs"))) : facts.idle ?? "not known"],
       ["No history", drawn ? share(Math.max(0, windowMs - total("coveredMs"))) : facts.missing ?? "none missing"],

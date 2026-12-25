@@ -444,7 +444,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 2 | **The job image**, on every machine | Questions in one set, a sandbox that waits, pi asking for a host, what a run has spent so far | Runs ask one question at a time, and a job that names an MCP server with a sign-in is refused |
 | 3 | **Every worker**. A machine that was switched off: before its worker starts | Disks kept free, what runs delivered, jobs placed by venue and label, what the proxies refused | A machine of an earlier release does none of it, and while there is one a venue chooses no machine |
 | 4 | **The receivers and pollers** | They read the new fields of the triggers file | They refuse a file that uses one, and keep the rules they had |
-| 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and Network says **Not recorded yet** |
+| 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network and Outcomes | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
 | 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress` | | An earlier release refuses such a file, triggers file version 24 or `projects.json` version 5, and holds a job with data version 28 |
@@ -464,6 +464,7 @@ pi-dispatch service restart
 pi-dispatch service restart --receiver
 pi-dispatch up                        # yes to the new rules and to replacing the proxy; it ends with doctor
 pi-dispatch service restart --console
+pi install npm:@edgehero/pi-dispatch-admin@<version>   # then start pi again, for /dispatch
 pi-dispatch resume
 ```
 

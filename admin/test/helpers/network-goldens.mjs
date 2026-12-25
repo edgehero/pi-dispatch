@@ -3,6 +3,7 @@
  * #1416): the rows as the worker's reader returns them, given to a role by the console's own `refusedFor` and `listsOf`, and each page
  * loaded by the console's own loader, so what a viewer's page holds is what it holds for real. One frozen clock, no network, no file.
  */
+import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
 import { automationMark } from "@edgehero/pi-dispatch/trigger-identity";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
@@ -61,6 +62,7 @@ export const networkReads = ({ refused = got(NETWORK_ROWS, { untied: 7 }), machi
 const triggers = NETWORK_ENTRIES.map((e, index) => ({ index, name: e.name, type: e.on.type, id: e.on.id, flow: e.run.flow }));
 /** Fleet > Network as `role` reads it. */
 export async function drawNetwork(query = "", { role = "operator", readOnly = false, network = undefined, who = null, ...world } = {}) {
+  role = readerOf("network", role);
   const parsed = parsePageQuery("network", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const snap = FLEET_CARD_SNAPSHOT();

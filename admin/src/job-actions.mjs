@@ -1395,7 +1395,7 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
     const refusal = await neverStartedRefusal(found.job, jobId, { redis, q });
     if (refusal !== null) return { refusal, status: 409 };
     const hold = await redis.hget(jobKey(jobId), "since");
-    const row = await readWaitingRow(redis, { q, jobId, state, timeoutMs, projects, triggers });
+    const row = await readWaitingRow(redis, { q, jobId, state, timeoutMs, projects, triggers, registry: { hosts: fleet.hosts, degraded: fleet.blind } });
     return {
       plan: {
         jobId,
@@ -1708,7 +1708,7 @@ export async function planStartNow({ url, jobId, queue = null, projects = null, 
     redis = boundedClient(redisFn, url);
     const state = await found.job.getState().catch(() => "unknown");
     if (state !== "delayed") return { refusal: startNowRefusal("notHeld", { jobId, state }), status: 409 };
-    const read = await readWaitingRow(redis, { q: fleet.queueOf(found.queue), jobId, state, now, timeoutMs, projects, triggers });
+    const read = await readWaitingRow(redis, { q: fleet.queueOf(found.queue), jobId, state, now, timeoutMs, projects, triggers, registry: { hosts: fleet.hosts, degraded: fleet.blind } });
     if (read?.unreachable) return { unreachable: "the job's wait could not be read" };
     const row = read?.row ?? null;
     const refused = startNowRowRefusal(jobId, row);

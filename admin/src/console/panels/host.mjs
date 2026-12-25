@@ -28,7 +28,7 @@ import {
 } from "./common.mjs";
 import { labelsOf, machineProblems, waitsFor } from "./fleet.mjs";
 import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
-import { ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
+import { ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, notSaid, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
 import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
 import { answerWords, askMark, pausedJob, questionHref } from "./paused-jobs.mjs";
 
@@ -309,10 +309,10 @@ export function hostVenues(view) {
   ]);
   for (const other of seen.others) rows.push([html`<span class="code">${other.name}</span>`, "allowed", "this console does not know it", ""]);
   const os = seen.venues.filter((v) => v.openshell !== null && v.blessedOn.length > 0).map((v) => ({ name: v.name, ...v.openshell[0] }));
-  const gateway = (o) => (o.unpublished ? "not published" : { local: "on this machine", remote: "on another machine", unknown: "not known since its worker started" }[o.gateway] ?? "not published");
+  const gateway = (o) => (o.unpublished ? "not published" : { local: "on this machine", remote: "on another machine", unknown: "not known since its worker started" }[o.gateway] ?? notSaid(view));
   return wfCard({
     title, end,
-    body: html`${tableOf(title, [VENUE_LABEL, ref(`On ${h.name}`, h.name), "What it asks of it", "Checked for real"], rows)}${note("A venue's promise is proved by pi-dispatch, or asserted by something else that it cannot check. Each promise in full stands under Fleet > Venues.")}${fold("OpenShell here", null, os.length === 0 ? note(`Not allowed on ${h.name}, so it runs no gateway.`) : props(os.flatMap((o) => [[`${o.name}: engine`, o.engine ?? "not published"], [`${o.name}: its gateway`, gateway(o)], [`${o.name}: modes`, list(o.modes).join(", ") || "not published"]])))}`,
+    body: html`${tableOf(title, [VENUE_LABEL, ref(`On ${h.name}`, h.name), "What it asks of it", "Checked for real"], rows)}${note("A venue's promise is proved by pi-dispatch, or asserted by something else that it cannot check. Each promise in full stands under Fleet > Venues.")}${fold("OpenShell here", null, os.length === 0 ? note(`Not allowed on ${h.name}, so it runs no gateway.`) : props(os.flatMap((o) => [[`${o.name}: engine`, o.engine ?? notSaid(view)], [`${o.name}: its gateway`, gateway(o)], [`${o.name}: modes`, list(o.modes).join(", ") || notSaid(view)]])))}`,
   });
 }
 
@@ -346,7 +346,7 @@ export function hostKept(view) {
     const until = Number.isFinite(x.until) ? clockHtml(x.until, view.now) : "not published";
     return [
       digest ? html`<span class="muted">its id is not published</span>` : ref(runLink(id), id), record === null ? html`<span class="muted">not known here</span>` : taskOf(view, record),
-      html`${pinned ? html`pinned, until ${until}` : over ? html`its time was over ${until}` : until}${shell ? null : html`<span class="reason">${x.v ?? x.venue ?? "its venue"} has no shell to open.</span>`}`,
+      html`${pinned ? html`pinned, until ${until}` : over ? html`its time was over ${until}` : until}${shell || (view.role === "agent" && (x.v ?? x.venue ?? null) === null) ? null : html`<span class="reason">${x.v ?? x.venue ?? "its venue"} has no shell to open.</span>`}`,
       operatorOf(view) && shell && !digest ? cellActs([over && !pinned ? null : sandboxNativeLink({ id, host: h.name, label: "Open", icon: "terminal" }), pinned ? null : ask(view, "sandbox-pin", over ? "Pin it to open it again" : "Pin", { hidden: [["id", id]], kind: "ghost", icon: "flag" })]) : "",
     ];
   });
@@ -385,22 +385,24 @@ export function hostLabels(view) {
   const profileText = (names, what) => (names.length === 0 ? "none" : line(names.map((n, i) => html`${i > 0 ? ", " : null}${code(n)}`), `: ${what}`));
   const skew = hostSkewText(h);
   const last = beatAgeOf(h);
+  // An agent's copy has no labels and no profiles, which is not that the machine has none.
+  const none = notSaid(view), capsLeft = h.capsSeen === false || (view.role === "agent" && list(h.caps).length === 0);
   return wfCard({
     title: "Labels and versions", end: operator ? html`<a class="link" href="${settingsHref(h.name)}">Change</a>` : null,
     body: html`${props([
-      ["Labels", labels.length > 0 ? html`${labels.map((l, i) => html`${i > 0 ? " " : null}<span class="lbl">${l}</span>`)}` : h.capsSeen === false ? "not published" : "none"],
-      ["pi-dispatch", html`${h.version ?? "not published"}${offer === null || asked !== null ? null : html` ${ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] })}`}`],
-      ["pi", typeof h.piVersion === "string" && h.piVersion !== "" ? `${h.piVersion} in its jobs` : "not published"],
-      ["Job image", html`${operator && h.image ? code(h.image) : null}${digest === null ? html`${operator && h.image ? html`<small>its digest is not published</small>` : "not published"}` : html`<small title="${digest}">${shortDigest(digest)}, ${beside(view, h, "imageDigest")}</small>`}`],
+      ["Labels", labels.length > 0 ? html`${labels.map((l, i) => html`${i > 0 ? " " : null}<span class="lbl">${l}</span>`)}` : capsLeft ? none : "none"],
+      ["pi-dispatch", html`${h.version ?? none}${offer === null || asked !== null ? null : html` ${ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] })}`}`],
+      ["pi", typeof h.piVersion === "string" && h.piVersion !== "" ? `${h.piVersion} in its jobs` : none],
+      ["Job image", html`${operator && h.image ? code(h.image) : null}${digest === null ? html`${operator && h.image ? html`<small>its digest is ${none}</small>` : none}` : html`<small title="${digest}">${shortDigest(digest)}, ${beside(view, h, "imageDigest")}</small>`}`],
     ])}${asked}${fold("What it published", last === null ? "its row, as last seen" : `its row, ${ageText(last)} ago`, html`${props([
-      ["Started", line(h.startedAt ? timeHtml(Number(h.startedAt), view.now) : "not published", operator && h.pid ? `, process ${h.pid}` : null)],
-      ["Jobs at once", h.concurrency ?? "not published"],
-      ["Time zone", html`${h.tz ?? "not published"}${h.tz ? `, ${beside(view, h, "tz")}` : null}`],
+      ["Started", line(h.startedAt ? timeHtml(Number(h.startedAt), view.now) : none, operator && h.pid ? `, process ${h.pid}` : null)],
+      ["Jobs at once", h.concurrency ?? none],
+      ["Time zone", html`${h.tz ?? none}${h.tz ? `, ${beside(view, h, "tz")}` : null}`],
       ["Clock", skew ?? (Number.isSafeInteger(h.skewMs) ? "in step with this console's" : "not known")],
       ["Queues", h.routes === false || h.routes === "false" ? line(code("pi-jobs"), " alone: it takes shared jobs only") : html`${code(hostQueueName(h.name))} ${code("pi-jobs")}`],
-      ["Secret profiles", h.capsSeen === false ? "not published" : profileText(profiles(h, "s:"), "a job that asks for one comes here")],
-      ["Wait profiles", h.capsSeen === false ? "not published" : profileText(profiles(h, "w:"), "a job that waits on one comes here")],
-      ...PRINTS.map(([words, key]) => [words, h[key] ? line(code(String(h[key]).slice(0, 8)), `, ${beside(view, h, key)}`) : "not published"]),
+      ["Secret profiles", capsLeft ? none : profileText(profiles(h, "s:"), "a job that asks for one comes here")],
+      ["Wait profiles", capsLeft ? none : profileText(profiles(h, "w:"), "a job that waits on one comes here")],
+      ...PRINTS.map(([words, key]) => [words, h[key] ? line(code(String(h[key]).slice(0, 8)), `, ${beside(view, h, key)}`) : none]),
       ["Last heartbeat", last === null ? "not read this time" : `${ageText(last)} ago; its row goes after 90s without one`],
     ])}${h.noExpiry === true ? note(HOST_NO_EXPIRY_TEXT) : null}`)}${offer === null || asked !== null ? null : byHand(view, upgradeFold(offer.to))}`,
   });

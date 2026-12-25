@@ -18,6 +18,7 @@ import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { hostsAsLastRead, hostsUnread, registryPartText, registryReadInPart, unreadHostsOf } from "./common.mjs";
 import { linkHost, list, note, operatorOf, tableOf, venueHref } from "./fleet-parts.mjs";
+import { LEFT_OUT_TEXT, notSaid } from "./machine-parts.mjs";
 import { REGISTRY_UNREAD_TEXT } from "./overview.mjs";
 
 /** The page's own words, for the ledger and the tests. */
@@ -118,7 +119,7 @@ export function venuesFloors(view) {
   })}`]);
   const floored = new Set([...m.floors.map((f) => f.host), ...m.unpublished]);
   const rest = list(view.data?.snapshot?.hostBudgets).map((h) => h?.name).filter((name) => typeof name === "string" && !floored.has(name));
-  const rows = [...asked, ...(rest.length > 0 ? [[linked(rest), rest.length === 1 ? "asks for nothing" : "ask for nothing"]] : []), ...(m.unpublished.length > 0 ? [[linked(m.unpublished), "not published"]] : [])];
+  const rows = [...asked, ...(rest.length > 0 ? [[linked(rest), view.role === "agent" ? LEFT_OUT_TEXT : rest.length === 1 ? "asks for nothing" : "ask for nothing"]] : []), ...(m.unpublished.length > 0 ? [[linked(m.unpublished), "not published"]] : [])];
   return wfCard({ title: VENUES_WORDS.floors, body: html`${rows.length > 0 ? props(rows) : unread(view) || lastRead(view) || registryReadInPart(view.data?.snapshot) ? null : note("No machine is registered.")}${readNote(view)}${note(VENUES_WORDS.floorsNote)}` });
 }
 
@@ -126,7 +127,7 @@ export function venuesGateway(view) {
   const m = model(view);
   // Both OpenShell venues run through the machine's one gateway, so a machine has one row, whichever of them it allows.
   const byHost = new Map(m.venues.flatMap((v) => list(v.openshell)).map((o) => [o.host, o]));
-  const rows = [...byHost.values()].map((o) => [linkHost(o.host), o.unpublished ? "not published" : o.engine ?? "not published", o.unpublished ? "not published" : list(o.modes).join(", ") || "none published", o.unpublished ? "not published" : `${GATEWAY_TEXT[o.gateway] ?? GATEWAY_TEXT.unknown}`.replaceAll("on this host", `on ${o.host} itself`)]);
+  const rows = [...byHost.values()].map((o) => [linkHost(o.host), o.unpublished ? "not published" : o.engine ?? notSaid(view), o.unpublished ? "not published" : list(o.modes).join(", ") || (view.role === "agent" ? LEFT_OUT_TEXT : "none published"), o.unpublished ? "not published" : view.role === "agent" && !Object.hasOwn(GATEWAY_TEXT, o.gateway ?? "") ? LEFT_OUT_TEXT : `${GATEWAY_TEXT[o.gateway] ?? GATEWAY_TEXT.unknown}`.replaceAll("on this host", `on ${o.host} itself`)]);
   const away = [...byHost.values()].filter((o) => o.gateway === "remote").map((o) => o.host);
   const short = unread(view) || lastRead(view) || unseen(view).length > 0 || unnamed(view);
   return wfCard({

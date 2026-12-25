@@ -577,6 +577,8 @@ export function collect({ now, start, recorded, runs, active, hostJobs, waiting,
       // A row whose bucket rests on a paused flag that was not read (issue #1036, the reader's `pausedUnknown`): it is
       // in `unknown`, and that bucket's long words are false of it (the job recorded no reason).
       pausedUnknown: w.pausedUnknown === true,
+      // Issue #1361: the machine it is for alone, where that is gone: it waits for no slot of it.
+      goneHost: str(w.goneHost),
       why: str(w.why),
       known: w.known === true,
       dueAt: ms(w.dueAt),
@@ -996,7 +998,8 @@ const WAIT_PAUSED_UNKNOWN = Object.freeze({ short: "slot or pause", long: "waits
 function waitTitle(i, now) {
   const w = TIMELINE_WAIT_WORDS[i.bucket];
   let what;
-  if (i.pausedUnknown) what = WAIT_PAUSED_UNKNOWN.long;
+  if (i.goneHost) what = `is for ${i.goneHost} alone, which is not in the registry`;
+  else if (i.pausedUnknown) what = WAIT_PAUSED_UNKNOWN.long;
   else if (i.bucket === "unknown" && i.why !== null) what = `${i.why}, no explanation yet`;
   else if (i.bucket === "due" && i.dueAt !== null) what = `due since ${whenText(i.dueAt, now)} UTC; no worker has taken it`;
   else if (i.bucket === "slot") what = i.host !== null ? `waits for a free slot on ${i.host}` : w.long;
@@ -1026,7 +1029,8 @@ function waitLabel(s, now) {
   const i = s.src;
   const w = TIMELINE_WAIT_WORDS[i.bucket];
   let sub;
-  if (s.dep === "arrow") sub = i.bucket === "slot" ? "needs this slot" : "after this run";
+  if (i.goneHost) sub = "its machine is gone";
+  else if (s.dep === "arrow") sub = i.bucket === "slot" ? "needs this slot" : "after this run";
   else if (i.scheduled !== null && i.scheduled.at !== null) sub = `${hhmm(i.scheduled.at)} run`;
   else if (i.pausedUnknown) sub = WAIT_PAUSED_UNKNOWN.short;
   else if (i.bucket === "unknown" && i.why !== null) sub = i.why;

@@ -1,7 +1,9 @@
 /** #748: exceptional Fleet, host and venue states, rendered by the production page table. */
+import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
 import { DEFER_BUCKETS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
+import { withGoneHosts } from "../../src/read-model.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { bound, fleetChanges, overRecord, retired, upgradeRead, upgradeRecord, valkeyAt } from "./fleet-change-fixture.mjs";
@@ -45,12 +47,21 @@ const snapshot = (over = {}) => ({
   triggers: { triggers: [{ type: "cron", id: "nightly-tidy", folder: "/srv/web", project: "web" }] }, parked: [], settings: { overlay: {} }, ...over,
 });
 
+/** Two jobs in the queue of mini4, which the registry no longer names, beside one of build3's, marked as the reader marks them. */
+export const GONE_SNAPSHOT = () => snapshot({
+  waiting: withGoneHosts(waiting([
+    wait(), HELD_WAIT(), wait({ jobId: "gh-left", queue: "pi-jobs@mini4", state: "waiting", why: null, known: false, host: null, budgetWhy: null, dueAt: null, untilAt: null, queuedAt: NOW - 26 * HOUR }),
+    wait({ jobId: "gh-left-held", queue: "pi-jobs@mini4", bucket: "check", why: "wait-hold", host: "mini4", budgetWhy: null, queuedAt: NOW - 27 * HOUR }),
+  ], { byQueue: [["pi-jobs", 1], ["pi-jobs@build3", 1], ["pi-jobs@mini4", 2]].map(([queue, inLine]) => ({ queue, inLine, scheduled: 0, truncated: false })) }), { hosts: snapshot().hostBudgets }),
+});
+
 /** The same for the other pages' states, without the held job in its line. */
 export const FLEET_CARD_SNAPSHOT = (over = {}) => snapshot({ waiting: waiting([wait()]), ...over });
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
 async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null } = {}) {
+  role = readerOf(page, role);
   const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks", "upgrade"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
   const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
@@ -175,6 +186,11 @@ const states = {
   "fleet-truncated.operator": () => draw("fleet", { snap: snapshot({ waiting: waiting([wait()], { truncated: true }), held: { ...snapshot().held, more: 14 }, failed: { ...snapshot().failed, more: 8 } }) }),
   "jobs-truncated.operator": () => draw("jobs", { snap: snapshot({ waiting: waiting([wait()], { truncated: true }), held: { ...snapshot().held, more: 14 }, failed: { ...snapshot().failed, more: 8 } }) }),
   "jobs-all-reasons.operator": () => draw("jobs", { snap: snapshot({ waiting: waiting(Object.entries(DEFER_WHYS).map(([why, spec], i) => wait({ jobId: `gh-wait-${i}`, why, bucket: spec.bucket, budgetWhy: "memory" }))) }) }),
+  // Issue #1361: two jobs for mini4 alone, which is gone: neither waits for a slot, and its queue stands among the others.
+  "jobs-gone-machine.operator": () => draw("jobs", { snap: GONE_SNAPSHOT() }),
+  "jobs-gone-machine.viewer": () => draw("jobs", { role: "viewer", snap: GONE_SNAPSHOT() }),
+  "fleet-gone-machine.operator": () => draw("fleet", { snap: GONE_SNAPSHOT() }),
+  "host-gone-machine.operator": () => draw("host", { name: "mini4", snap: GONE_SNAPSHOT() }),
   "jobs-no-progress.operator": () => draw("jobs", { snap: snapshot({ active: snapshot().active.map((j) => ({ ...j, progress: { absent: true } })) }) }),
   // Issue #1293: a host whose worker runs older settings than its `.env` says (names only), on Fleet and on its page; a
   // doctor run asked from the console whose result is not published yet; a restart asked that the worker has not come

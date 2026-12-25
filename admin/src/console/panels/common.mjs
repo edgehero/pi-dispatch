@@ -482,13 +482,16 @@ export function waitingPausedUnread(w, of = null) {
  */
 export const machineWords = (text) => text.replace(/(?<!\{)\b([Hh])ost(s?)\b/g, (all, h, s) => `${h === "H" ? "M" : "m"}achine${s}`);
 export const PAUSED_UNKNOWN_BUCKET = "slot-or-pause";
-export const WAIT_BUCKETS = Object.freeze(DEFER_BUCKETS.flatMap((b) => (b === "paused" ? [b, PAUSED_UNKNOWN_BUCKET] : [b])));
+/** Issue #1361: a job for one machine that is gone (the reader's `goneHost`), whatever it waited on before that. */
+export const GONE_HOST_BUCKET = "gone-host";
+export const WAIT_BUCKETS = Object.freeze([GONE_HOST_BUCKET, ...DEFER_BUCKETS.flatMap((b) => (b === "paused" ? [b, PAUSED_UNKNOWN_BUCKET] : [b]))]);
 export const WAIT_BUCKET_WORDS = Object.freeze({
   ...Object.fromEntries(Object.entries(DEFER_BUCKET_WORDS).map(([bucket, w]) => [bucket, Object.freeze({ title: machineWords(w.title), short: machineWords(w.short) })])),
   [PAUSED_UNKNOWN_BUCKET]: Object.freeze({ title: "A free slot or a pause: the queue's paused flag could not be read", short: "Slot or pause, not known" }),
+  [GONE_HOST_BUCKET]: Object.freeze({ title: "For one machine alone, which is gone", short: "For a machine that is gone" }),
 });
 /** The reason a page draws a waiting row under (`WAIT_BUCKETS`). */
-export const waitBucketOf = (row) => (row?.pausedUnknown === true ? PAUSED_UNKNOWN_BUCKET : Object.hasOwn(DEFER_BUCKET_WORDS, row?.bucket) ? row.bucket : "none");
+export const waitBucketOf = (row) => (typeof row?.goneHost === "string" ? GONE_HOST_BUCKET : row?.pausedUnknown === true ? PAUSED_UNKNOWN_BUCKET : Object.hasOwn(DEFER_BUCKET_WORDS, row?.bucket) ? row.bucket : "none");
 
 // ---- the schedules read in part (issue #986) -----------------------------------------------------------------------
 

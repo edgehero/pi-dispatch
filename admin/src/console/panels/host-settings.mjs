@@ -312,7 +312,10 @@ function subscriptionsOf(view, host) {
   const got = view.data?.snapshot?.subscriptionAuth ?? null;
   if (got === null || got.state === "unavailable" || !Array.isArray(got.connections)) return "not known";
   const owned = got.connections.filter((c) => c?.ownerHost === host).map((c) => c.id);
-  return owned.length === 0 ? (got.partial === true ? "none that was read" : "none") : `${owned.join(", ")}${got.partial === true ? ", and maybe more: not every one was read" : ""}`;
+  // Its own word alone settles this (issue #1361): another machine that says nothing, or whose word was damaged, does not.
+  const told = got.hosts ? Object.hasOwn(got.hosts, host) && got.hosts[host] !== null : got.partial !== true;
+  if (owned.length === 0) return told ? "none that it reports" : "not known: what it says of them was not read";
+  return `${owned.join(", ")}${told ? "" : ", and maybe more: what it says of them was not read whole"}`;
 }
 export function settingsImage(view) {
   const h = machineOf(view);

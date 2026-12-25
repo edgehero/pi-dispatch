@@ -1,3 +1,4 @@
+import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { foldCosts } from "../../src/costs.mjs";
@@ -68,6 +69,7 @@ export function spendFixture() {
 }
 
 export async function drawSpend(page = "insights", { role = "operator", query = "range=7d", payload = spendFixture(), whatIf = null, readOnly = false, metrics = fleetMetrics(), plans = fleetSubscriptions() } = {}) {
+  role = readerOf(page, role);
   payload = await payload;
   const parsed = parsePageQuery(page, query);
   assert.ok(parsed.query, parsed.refusal);

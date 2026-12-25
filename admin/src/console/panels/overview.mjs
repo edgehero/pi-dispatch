@@ -587,7 +587,7 @@ function runningText(s) {
 const capFirst = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** Issue #1298: each bucket's words after "N wait", for the headline. */
-const WAITING_TAIL_WORDS = Object.freeze({ slot: "for a free slot", run: "for another run", check: "on a time or a check", retry: "in retry backoff", pause: "in a pause window", ready: "for a machine to get ready", paused: "in a paused queue", due: "overdue" });
+const WAITING_TAIL_WORDS = Object.freeze({ slot: "for a free slot", run: "for another run", check: "on a time or a check", retry: "in retry backoff", pause: "in a pause window", ready: "for a machine to get ready", paused: "in a paused queue", due: "overdue", "gone-host": "for a machine that is gone" });
 
 /**
  * Issue #1298: when nothing needs the person, what still waits to start, so "All clear" never hides a long line: "; 8 wait

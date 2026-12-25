@@ -161,6 +161,10 @@ export const jobsQueues = card(JOBS_WORDS.queues, (s, v) => {
     const n = asking.get(queue) ?? 0;
     return n === 0 || !Number.isFinite(count) ? numberOf(count) : html`${Math.max(0, count - n)}<span class="reason">and ${n} asking</span>`;
   };
+  // Issue #1361: a queue the waiting read found jobs in and the counts leave out, as one whose machine is gone: its rows in line are
+  // what is known of it.
+  const counted = new Set([...list(s.queueCounts), ...queueErrorsOf(s)].map((q) => q.queue));
+  const uncounted = list(s.waiting?.byQueue).filter((q) => typeof q?.queue === "string" && !counted.has(q.queue) && Number(q.inLine) > 0);
   const cells = (counts, heldHere, queue = null) => [numberOf(counts?.waiting), running(counts?.active, queue), numberOf(counts?.delayed), counts && cutShort ? "not known" : numberOf(heldHere), numberOf(counts?.failed)];
   const rows = [
     ...list(s.queueCounts).map((q) => [
@@ -172,6 +176,12 @@ export const jobsQueues = card(JOBS_WORDS.queues, (s, v) => {
     ...queueErrorsOf(s).map((e) => [
       html`${ref(html`<span class="code">${e.queue}</span>`, e.queue)}<span class="reason">Not read: Valkey answered ${e.error}${typeof e.paused === "boolean" ? " for its counts" : ""}.</span>`,
       typeof e.paused === "boolean" ? queueState(e.paused) : ui.badge("attention", "Not known"), ...cells(null, null),
+    ]),
+    ...uncounted.map((q) => [
+      html`${ref(html`<span class="code">${q.queue}</span>`, q.queue)}<span class="reason">${plural(q.inLine, "job")} in line. ${typeof q.goneHost === "string" ? html`<a class="link" href="${hostHref(q.goneHost)}">${q.goneHost}</a> is not in the registry, so nothing takes ${q.inLine === 1 ? "it" : "them"}` : "Its counts were not read"}.</span>`,
+      typeof q.goneHost === "string" ? ui.badge("attention", "Its machine is gone") : ui.badge("attention", "Not known"),
+      // No count is asked of a queue whose machine is gone, which is no failed read.
+      ...cells(null, held === null ? null : held.get(q.queue) ?? 0).map((cell, i) => (typeof q.goneHost === "string" && i !== 3 ? "not counted" : cell)),
     ]),
   ];
   return html`${rows.length === 0 ? note("No queue was read.") : tableOf("Queues", ["Queue", "State", ...["Waiting", "Running", "Delayed", "Held", "Failed"].map((words) => ({ words, num: true }))], rows, CLOSE)}${hostsUnread(s) ? note(QUEUES_UNREAD_TEXT) : null}${note(html`Pause stops new starts on one queue; running jobs finish. ${operatorOf(v) ? html`<span class="code">${s.valkey ?? "The deployment's Valkey"}</span>` : "The deployment's Valkey"}${twoValkeys(v) === null ? ", the same the machines use" : ", which is not the one the machines use"}.`)}`;
@@ -217,8 +227,9 @@ function heldFold(v, s, r) {
   ];
   const unclear = answers.filter((a) => a.answer === "unclear" || a.answer === "fault").length;
   // The words its automation or its request gave its wait, while no condition above says them. They name its checks, so they are an operator's.
+  const gone = typeof wait?.goneHost === "string" ? wait : null;
   const waits = operator && lines.length === 0 && typeof r.label === "string" ? html`Waits for <span class="code">${r.label}</span>. ` : null;
-  return html`<details class="wf-fold" data-live-fold data-slot-here><summary>${ui.icon("chev-r", { size: "sm" })}<b>${waitSlot(v, wait)}<span class="code">${r.jobId}</span> ${typeof r.target === "string" ? r.target : r.project ?? ""}</b><span>${typeof r.from === "string" ? "dated, " : ""}held ${ageText(r.waitedMs)}${answers.length > 0 || Number(r.checks) > 0 ? `, ${r.checks ?? 0} of ${max} checks` : ""}</span></summary><div class="wf-fold__b"><ul class="wf-next">${lines}</ul>${note(html`${waits}${lines.length === 0 ? "What it waits for was not published. " : null}It starts when every condition is met; a check spends nothing.${unclear > 0 ? ` ${plural(unclear, "check")} could not tell: ${s.waitMaxFaults ?? 5} in a row end the wait.` : ""}`)}${note(html`${runLink(r.jobId)}: ${taskOf(v, { ...r, item: wait?.item })}`)}${acts([...(wait === null ? [] : waitActs(v, { ...wait, attemptsMade: null })), jobAct(v, "cancel-held", "Cancel", r, { kind: "ghost", icon: "cancel" })])}${changeForm(v, s, r, wait)}</div></details>`;
+  return html`<details class="wf-fold" data-live-fold data-slot-here><summary>${ui.icon("chev-r", { size: "sm" })}<b>${waitSlot(v, wait)}<span class="code">${r.jobId}</span> ${typeof r.target === "string" ? r.target : r.project ?? ""}</b><span>${typeof r.from === "string" ? "dated, " : ""}held ${ageText(r.waitedMs)}${answers.length > 0 || Number(r.checks) > 0 ? `, ${r.checks ?? 0} of ${max} checks` : ""}</span></summary><div class="wf-fold__b"><ul class="wf-next">${lines}</ul>${note(html`${waits}${lines.length === 0 ? "What it waits for was not published. " : null}${gone === null ? "It starts when every condition is met; a check spends nothing." : html`${waitHtml(v, gone)}.`}${unclear > 0 ? ` ${plural(unclear, "check")} could not tell: ${s.waitMaxFaults ?? 5} in a row end the wait.` : ""}`)}${note(html`${runLink(r.jobId)}: ${taskOf(v, { ...r, item: wait?.item })}`)}${acts([...(wait === null ? [] : waitActs(v, { ...wait, attemptsMade: null })), jobAct(v, "cancel-held", "Cancel", r, { kind: "ghost", icon: "cancel" })])}${changeForm(v, s, r, wait)}</div></details>`;
 }
 
 /** What can delay a job, by the worker's own table (`DEFER_WHYS`), each with its placeholders in general words. */
@@ -392,7 +403,7 @@ export const jobsSchedules = card(JOBS_WORDS.schedules, (s, v) => {
     const t = triggers.find((one) => one?.type === "cron" && one.id === x.key) ?? null;
     const name = typeof t?.name === "string" && t.name !== "" ? t.name : x.key ?? "a schedule with no name";
     const next = x.next ? html`next ${exactTimeHtml(x.next)}, ${x.next > v.now ? `in ${ageText(x.next - v.now)}` : `overdue by ${ageText(x.overdueMs || v.now - x.next)}`}` : "next start not recorded";
-    return html`<li>${ui.icon("clock", { size: "sm" })}<span><b>${Number.isSafeInteger(t?.index) ? html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">${name}</a>` : name}${x.project ? `, ${x.project}` : ""}</b><small><span class="code">${x.pattern ?? (x.every ? `every ${x.every} ms` : "pattern not recorded")}</span> · ${next}${x.overdueMs && !x.next ? ` · overdue by ${ageText(x.overdueMs)}` : ""} · stalls ${stalls}</small></span></li>`;
+    return html`<li>${ui.icon("clock", { size: "sm" })}<span><b>${Number.isSafeInteger(t?.index) ? html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">${name}</a>` : name}${x.project ? `, ${x.project}` : ""}</b><small><span class="code">${x.pattern ?? (x.every ? `every ${x.every} ms` : v.role === "agent" ? "pattern not in an agent's read" : "pattern not recorded")}</span> · ${next}${x.overdueMs && !x.next ? ` · overdue by ${ageText(x.overdueMs)}` : ""} · stalls ${stalls}</small></span></li>`;
   });
   // Over a list read in part (issue #986) no schedule read is not no schedule registered.
   return html`${rows.length === 0 ? note(schedulesShort(s) ? "No schedule was read." : "No schedule is registered.") : html`<ul class="wf-next">${rows}</ul>`}${schedulesShort(s) ? note(SCHEDULES_PART_TEXT) : null}${schedulesApart(s, v)}`;

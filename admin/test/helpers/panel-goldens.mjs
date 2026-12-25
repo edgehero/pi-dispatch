@@ -1585,10 +1585,10 @@ function longNamesSnapshot() {
     queueCounts: base.queueCounts.map((q) => (q.queue === "pi-jobs@build3" ? { ...q, queue: `pi-jobs@${host}`, paused: true } : q)),
     hostBudgets: base.hostBudgets.map((h) => (h.name === "build3" ? { ...h, name: host } : h)),
     doctor: { hosts: [doctorRow(host, HOUR, { ok: 39, checks: [{ id: "image.1", level: "fail", label }] })], more: 0 },
-    waiting: waitingOf([
+    waiting: RM.withGoneHosts(waitingOf([
       waitRow({ jobId: "gh-c9e1", queue: `pi-jobs@${host}`, bucket: "slot", why: "host-slot", known: true, project: "billing", projectFrom: "record", host, queuedAt: NOW - 3 * MIN }),
       waitRow({ jobId: "gh-z7a0", queue: `pi-jobs@${gone}`, bucket: "slot", why: "host-slot", known: true, project: "web", projectFrom: "record", host: gone, queuedAt: NOW - 9 * MIN }),
-    ]),
+    ]), { hosts: [{ name: host }] }),
     schedulers: [{ key: cron, name: cron, pattern: "0 6 * * 1", next: NOW + 2 * HOUR, overdueMs: 0 }, ...base.schedulers],
   });
 }

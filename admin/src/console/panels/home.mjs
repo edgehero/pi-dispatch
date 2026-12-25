@@ -81,7 +81,7 @@ export const HOME_WORDS = Object.freeze({
   weekNone: "What each day cost is not known here.",
   weekPartial: "Part of the spend history could not be read, so a day may show less than it cost.",
   weekBars: "Bars: pull requests merged. ",
-  weekNote: "Under each day: what pi spent that day, for the whole deployment. By project, window and machine on the ",
+  weekNote: "Under each day: what pi spent that UTC day, for the whole deployment. By project, window and machine on the ",
   nextTitle: "Coming up",
   nextSub: "from your roadmaps",
   nextNow: "Now on each roadmap",
@@ -192,7 +192,7 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
     // A lane opens on the board (#1357); Done is folded there, so its link opens it.
     const href = `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
     const youLine = lane === "you" ? [l.count > 0 || off ? plural(l.count, "task") : null, withCouncilText(l.count, withCouncil), off].filter((t) => t !== null).join(", ") : "";
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${youLine !== "" ? youLine : laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${w.name}</span><b>${count(l.count)}</b><small>${youLine !== "" ? youLine : laneLine(lane, l, view.now, untracked)}</small><span class="fl__refs">${(l.refs ?? []).filter((r) => typeof r?.item === "string").map((r) => html`<i title="${r.item}">${shortRef(r.item)}</i>`)}</span><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   const projects = Number.isSafeInteger(block.projects) && block.projects > 0 ? ` in ${plural(block.projects, "project")}` : "";
   // Over lanes read in part, no "no task" sentence: the part not read may hold some.

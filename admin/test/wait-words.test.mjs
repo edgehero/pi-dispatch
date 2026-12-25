@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { BUDGET_RECHECK_MS } from "@edgehero/pi-dispatch/host-budget";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
 import { parsePauseWindows, pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { PAGES } from "../src/console/pages.mjs";
-import { START_NOW_WHYS, WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitActionsOf, waitContextOf, waitForAgent, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
+import { BUDGET_ASKS_AGAIN, START_NOW_WHYS, WAIT_MODELS_SHOWN, WAIT_REASONS, explainWait, leversHtml, partsText, topReasons, waitActionsOf, waitContextOf, waitForAgent, waitLinksOf, waitMoreHtml, waitNeedsPerson, waitWhy } from "../src/console/wait-words.mjs";
 import { START_NOW_SKIP_OF } from "../src/job-actions.mjs";
 import { PAGE_PATHS } from "../src/console/addresses.mjs";
 import { waitingSentence } from "../src/console/panels/overview.mjs";
@@ -78,7 +79,9 @@ test("a model wait names every model it tried, what held each and until when, an
 test("a blocker the sentence already names is not said twice, and a job past its due has none", () => {
 	assert.equal(explainWait(row({ why: "host-slot", host: "mini1" }), {}).blocker, null, "the sentence names the host");
 	assert.equal(explainWait(row({ why: "chained", bucket: "run", holder: "gh-0" }), {}).blocker, null, "the sentence names the run");
-	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1", budgetWhy: "memory" }), {}).blocker), "Short of memory");
+	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1", budgetWhy: "memory" }), {}).blocker), "Short of memory. Asks again about every 9 seconds and keeps its place");
+	assert.equal(partsText(explainWait(row({ why: "host-budget", host: "mini1" }), {}).blocker), BUDGET_ASKS_AGAIN, "what it is short of was not recorded");
+	assert.ok(BUDGET_ASKS_AGAIN.includes(` ${BUDGET_RECHECK_MS / 1000} seconds `), "the worker's own interval");
 	assert.equal(explainWait(row({ why: "scope-repo", bucket: "due", scope: "0123456789abcdef" }), {}).blocker, null);
 	assert.equal(partsText(explainWait(row({ why: "wait-unclear", bucket: "check", streak: 3 }), {}).blocker), "Its wait check answered unreadably 3 times in a row");
 	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is.

@@ -42,7 +42,10 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
   "answering",
   // Issue #1461: an always-on automation's question by its record's id, which the question's view (private here) also holds:
   // the board's card names the questions that ask on its task by it, and without it an agent's copy said nothing asks there.
-  "questionId"]);
+  "questionId",
+  // Issue #1361: the machine that is gone and that a waiting job is for alone, a name as `host` is. Without it an agent's
+  // copy said that such a job waits for a free slot.
+  "goneHost"]);
 // The only `note` values a model or an agent is handed: this build's own sentences beside a run record a newer
 // pi-dispatch wrote (issue #761), the one `dispatch_runs` gives and the one the run page and `/api/run` give, and
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).

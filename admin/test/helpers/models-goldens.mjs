@@ -1,4 +1,5 @@
 /** Models and Models > Change in every state (#773, #1361), drawn by the console's own renderer over an injected clock and facts. */
+import { readerOf } from "./draw-as.mjs";
 import { renderPage } from "../../src/console/pages.mjs";
 import { compareModels } from "../../src/model-comparison.mjs";
 import { modelsForAgent } from "../../src/models-view.mjs";
@@ -95,6 +96,7 @@ export const modelsSnapshot = () => ({
 });
 /** One page as it is drawn: `change` the view, `data` the page's other reads, `checks` the file doctor reads, `query` its address. */
 export async function drawModels(name, { change = () => {}, role = "operator", readOnly = false, data = {}, query = {}, checks = MODEL_CHECKS_HELD } = {}) {
+  role = readerOf(name, role);
   const m = consoleModelsFixture(NOW); change(m);
   const agent = role === "agent";
   const all = { now: NOW, models: agent ? modelsForAgent(m) : m, snapshot: agent ? null : modelsSnapshot(), ...(name === "models-edit" ? { modelChecks: checks === null ? null : modelChecksFacts(checks, { fields: role === "operator" }) } : {}), ...data };

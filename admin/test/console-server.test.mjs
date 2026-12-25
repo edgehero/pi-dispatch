@@ -2874,6 +2874,7 @@ test("the three JSON reads take a session alone: none and a bearer header are re
 test("the three JSON reads refuse a key they do not take, one given twice and a range they do not have, and answer 503 where the numbers could not be read", async () => {
   const { get } = await dashboards({ insights: async () => { throw new Error("fold failed"); } });
   for (const path of ["/api/spend?paths=full", "/api/spend?whatif=a%2Fb", "/api/spend?range=7d&range=30d", "/api/spend?range=12h", "/api/spend?project=..%2Fx", "/api/zero-touch?days=7", "/api/zero-touch?range=7&range=30", "/api/zero-touch?range=8", "/api/outcomes?days=7", "/api/outcomes?by=repository", "/api/outcomes?repository=github%3Aacme%2Fweb", "/api/outcomes?range=7&range=30", "/api/outcomes?range=7d", "/api/outcomes?project=..%2Fx"]) assert.equal((await get(path)).status, 400, path);
+  for (const path of ["/api/zero-touch", "/api/outcomes"]) assert.match((await get(`${path}?range=7d`)).text, /range must be one of 7, 30, 90/, `${path} names the key the reader gave`);
   const down = await get("/api/spend");
   assert.equal(down.status, 503);
   assert.ok(!/"paid|\b0\b/.test(down.text), "no body of zeros");

@@ -8,9 +8,16 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import {
-  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, timeHtml, unreadHostText, upgradeOfferOf,
+  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf,
 } from "./common.mjs";
 import { act, doctorOf, fleetUnreadText, list, note, operatorOf, venueHref } from "./fleet-parts.mjs";
+
+/**
+ * What stands where a machine's row does not hold a value. An agent's copy of a row leaves out what is an operator's or a viewer's to
+ * read (issue #766, `agentReadProjection`), whether the machine published it or not, so it is never told "not published" or "none" of it.
+ */
+export const LEFT_OUT_TEXT = "not in an agent's read";
+export const notSaid = (view) => (view.role === "agent" ? LEFT_OUT_TEXT : "not published");
 
 export const nameOf = (view) => (typeof view?.query?.name === "string" ? view.query.name : "this machine");
 /** Its registry row, or null. */
@@ -107,8 +114,10 @@ export function noRow(view) {
     const left = r.steps.filter((step) => step.state === "failed").map((step) => RETIRE_STEP_WORDS[step.step] ?? step.step);
     return { kind: "retired", title: "It retired", body: html`It left the fleet ${timeHtml(r.at, view.now)}${operatorOf(view) ? `, by ${r.by}` : ""}.${left.length > 0 ? ` Its worker could not take down ${left.join(", ")}, so that is left on the machine.` : ""}${seen}` };
   }
-  const known = at !== null || doctorOf(s, name) !== null || r !== null;
+  // A queue of its own with jobs in line is a machine this deployment had, whatever else is left of it.
+  const line = list(s.waiting?.byQueue).find((q) => q.goneHost === name && Number(q.inLine) > 0) ?? null;
+  const known = at !== null || doctorOf(s, name) !== null || r !== null || line !== null;
   if (!known && s.doctorSelf === name) return { kind: "console", title: "No worker runs here", body: "This console does, and it reads the whole fleet from here." };
-  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: "No machine of that name", body: "No worker published it, and no run names it." };
-  return { kind: "gone", title: "It is gone", body: html`No row, so it stopped beating.${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
+  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: "No machine of that name", body: `No worker published it, and no run names it.${view.role === "agent" ? ` Whether one retired or was renamed is ${LEFT_OUT_TEXT}.` : ""}` };
+  return { kind: "gone", title: "It is gone", body: html`No row, so it stopped beating.${line === null ? null : ` ${plural(line.inLine, "job")} in line ${line.inLine === 1 ? "is" : "are"} for it alone; Retire moves ${line.inLine === 1 ? "it" : "them"}.`}${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
 }

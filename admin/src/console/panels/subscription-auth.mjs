@@ -114,6 +114,8 @@ function commands(view, row, quotaOnly) {
   return html`<div class="sa-commands">${note}${box}${controls}${fold}</div>`;
 }
 
+// Issue #1361: only over a status that did not arrive whole. A host that publishes nothing has no connections file, which is
+// nothing missing; where that leaves no connection at all, `empty` says what is known of it.
 const partial = data => data.connections.length && data.partial ? ui.banner({ status: "attention", sm: true, title: "Partial subscription observations", body: data.truncated ? "The display limit was reached. Additional connection records are not shown; missing observations are unknown." : "Some host observations are missing or incomplete. Published facts remain visible; missing observations are unknown." }) : null;
 
 /**
@@ -125,7 +127,7 @@ export const SUBSCRIPTION_UNREAD_TITLE = "Subscription status not known";
 export const SUBSCRIPTION_UNREAD_TEXT = "The hosts' published subscription status could not be read, so no credential or quota inference is made here. Reload to try again.";
 
 function empty(view) {
-  if (view.state === "ready" && !view.partial) return html`<p>No subscription connection is configured.</p>`;
+  if (view.state === "ready" && !view.partial) return html`<p>${view.silent ? "No machine reports a subscription connection." : "No subscription connection is configured."}</p>`;
   if (view.unread === true) return html`<p>${ui.badge("idle", SUBSCRIPTION_UNREAD_TITLE)}</p><p class="sa-note">${SUBSCRIPTION_UNREAD_TEXT}</p>`;
   return html`<p>${ui.badge("idle", "Subscription status not published")}</p><p class="sa-note">No credential or quota inference can be made from missing host observations.</p>`;
 }

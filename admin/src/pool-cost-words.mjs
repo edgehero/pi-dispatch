@@ -191,6 +191,13 @@ export function drawnRunBillingLine(record, cost, capMicros = null, subscription
 }
 
 /**
+ * What a page says of the plans it does not show (issue #1361). The first stands only where something a machine published did
+ * not arrive whole; the second where machines answered with nothing, which is what one with no connections file does.
+ */
+export const PLAN_MAY_BE_MISSING = "What a machine says of its plans was not read whole, so one may be missing here.";
+export const NO_PLAN_REPORTED = "No machine says that a plan is signed in.";
+
+/**
  * One subscription connection's window usage in its own unit (for Spend's "On plans", Home and Models):
  * - Claude: 5-hour and 7-day windows with percent used (and reserve if set)
  * - Google AI Ultra: monthly allowance (available / exhausted)

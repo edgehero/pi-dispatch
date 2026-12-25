@@ -351,7 +351,7 @@ export function followUpOf(card, view) {
 // ---- what a waiting task waits for -------------------------------------------------------------------------------------------
 
 /** Queued with nothing recorded against it, or put back for a slot: a job that waits for a machine with room and nothing else. */
-const plainSlot = (row) => (row.bucket === "slot" && row.why === null) || (row.why === "host-slot" && row.known === true);
+const plainSlot = (row) => typeof row.goneHost !== "string" && ((row.bucket === "slot" && row.why === null) || (row.why === "host-slot" && row.known === true));
 
 /**
  * The To do a task waits for until its day (issue #1470), where no job of it is in line: `{ hold, question, text }`, the text with who
@@ -406,6 +406,8 @@ export function waitLine(card, view) {
   if (row === null && card.followUp?.end?.choice === "close") return { icon: "hourglass", text: TASK_WORDS.closing, row: null, ex: null };
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
+  // Issue #1361: whatever it waited on, only a machine that is gone takes it.
+  if (typeof row.goneHost === "string") return { icon: "hourglass", text: cap(ex.short), row, ex };
   const due = at(row.untilAt) ?? at(row.dueAt);
   if (row.why === "deferred-start" && row.known === true && due !== null) return { icon: "clock", text: html`Dated: starts ${sameDay(due, view.now) ? "at " : ""}${clockHtml(due, view.now)}`, row, ex };
   if (row.why === "chained" && row.known === true && typeof row.holder === "string") {

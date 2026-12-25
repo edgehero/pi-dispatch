@@ -562,6 +562,20 @@
       ]
     },
     {
+      "el": "host-gone-machine.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-who-now",
+      "source": "admin/src/console/panels/host.mjs#hostNow",
+      "golden": [
+        "panels/host-gone-machine.operator"
+      ],
+      "shows": [
+        "Retire moves them",
+        "Retire it"
+      ]
+    },
+    {
       "el": "host-gone.operator",
       "kind": "state",
       "status": "new",

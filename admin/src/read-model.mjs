@@ -3343,6 +3343,22 @@ export async function readIntake({ url, redisFn = makeRedisClient, timeoutMs = 2
 }
 
 /**
+ * What the machines of one registry read (`fleetRead`'s view) publish of their plans (issue #1361). A read that failed is
+ * `{ state: "unavailable" }`, and so is a registry that was never read: which machines to ask was then not known. One read in
+ * part, or kept from before, may lack a machine, so a plan may be missing (`missing`) whatever the machines asked said.
+ */
+async function plansOfFleet(redis, view) {
+  const none = { state: "unavailable", partial: true, connections: [] };
+  if (view.degraded !== null && view.hosts.length === 0) return none;
+  try {
+    const got = await readSubscriptionStatus(redis, view.hosts.map((h) => h.name));
+    return view.degraded === null ? got : { ...got, state: "partial", partial: true, missing: true };
+  } catch {
+    return none;
+  }
+}
+
+/**
  * The subscription connections the live hosts publish (issue #1008, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`'s host status
  * key), the same read the snapshot makes for the Connections card, without the rest of a snapshot: a preview that only
  * needs to know which providers are bound to a subscription reads this. `{ state, partial, connections }` from
@@ -7138,8 +7154,8 @@ export function createFleetReader(
   // `queuesShort: true` beside the read (issue #963) when the queues it read may not be every queue that exists: the
   // registry was not read this call (`fleetDegraded`) or the keyspace discovery behind the set was not whole. Judged per
   // call over a copy, never on the kept read, since two calls inside one window can see the registry differently.
-  // `registryUnread` is the caller's own registry read (issue #1073 names the two): `waiting()` hands its `fleetRead`
-  // view's word and the snapshot its `registry`'s, each taken from the read that named `queues`. The default, the
+  // `view` is the caller's own registry read (issue #1073 names the two): `waiting()` hands its `fleetRead`
+  // view and the snapshot its `registry`, each taken from the read that named `queues`. The default, the
   // reader's variable, is there for a caller that passes none, and no caller does: the variable is the last registry
   // read of ANY call, so a snapshot that waited on its run history while another call read the registry would be
   // judged by that other read. The kill switch's `blind` (`poolSet`) is taken from its own discovery for the same
@@ -7199,15 +7215,15 @@ export function createFleetReader(
     waitingCache = null;
     lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
   };
-  const waitingOf = async (queues, projects, triggers, fresh = false, registryUnread = fleetDegraded !== null) => {
+  const waitingOf = async (queues, projects, triggers, fresh = false, view = fleetView()) => {
     const registry = [...new Set(queues.map((q) => q?.name).filter((n) => typeof n === "string"))];
     const discovery = await existingQueueNames();
     const found = discovery.names;
-    const short = registryUnread || discovery.whole !== true;
+    const short = view.degraded !== null || discovery.whole !== true;
     const names = [...registry, ...[...new Set(found)].filter((n) => typeof n === "string" && !registry.includes(n)).sort()];
     const at = nowFn();
     const key = names.join("\n");
-    const withShort = async (got) => (short ? { ...(await got), queuesShort: true } : got);
+    const withShort = async (read) => { const got = withGoneHosts(await read, view); return short ? { ...got, queuesShort: true } : got; };
     if (!fresh && waitingCache && waitingCache.key === key && at >= waitingCache.at && at - waitingCache.at < WAITING_TTL_MS) return withShort(waitingCache.got);
     const entry = { at, key, got: null };
     const list = names.map((name) => pool.get(name) ?? { name });
@@ -7474,13 +7490,13 @@ export function createFleetReader(
     // is `{ state: "unavailable" }`, as the snapshot's.
     async subscriptionAuth() {
       const { view } = await fleetRead();
-      return readSubscriptionStatus(redis, view.hosts.map((h) => h.name)).catch(() => ({ state: "unavailable", partial: true, connections: [] }));
+      return plansOfFleet(redis, view);
     },
     async waiting() {
       const { queues, view } = await fleetRead();
       const projects = readProjects({ projectsPath: paths.projectsFile });
       const triggers = readTriggers({ triggersPath: paths.triggersPath, fs });
-      return waitingOf(queues, Array.isArray(projects?.projects) ? projects.projects : null, Array.isArray(triggers?.triggers) ? triggers.triggers : null, false, view.degraded !== null);
+      return waitingOf(queues, Array.isArray(projects?.projects) ? projects.projects : null, Array.isArray(triggers?.triggers) ? triggers.triggers : null, false, view);
     },
     // Issue #1140: the open questions trigger `index` asked under `configDigest`, for the edit preview's count of those a
     // change withdraws (`countOpenQuestions`), bounded like every fleet read: a read that does not answer is unreachable.
@@ -7580,7 +7596,7 @@ export function createFleetReader(
       const decisionsRead = goalDecisionsOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
-      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry.degraded !== null) : null;
+      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry) : null;
       // A queue whose paused state or counts Valkey answers with an error (its meta key holding a string, say) is that
       // one queue not read, named in `queueErrors` with the reply's code, never a snapshot that fails for the whole
       // fleet. On a switch preview's read since issue #1053, where the one-queue preview had refused every queue for it;
@@ -7900,7 +7916,7 @@ export function createFleetReader(
       // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
       // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
       // and the agents' tools get the block they always did.
-      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
+      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry);
       const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       const goalDecisions = await decisionsRead;
@@ -7961,7 +7977,7 @@ export function createFleetReader(
         // Issue #712: each host's last published doctor run, `{ hosts, more }` or `{ unreachable }`, through the worker's
         // own allowlist (`readDoctorResults`). Labels are another host's redacted text: every surface escapes them.
         doctor: await doctorResults(),
-        subscriptionAuth: await readSubscriptionStatus(redis, registry.hosts.map((h) => h.name)).catch(() => ({ state: "unavailable", partial: true, connections: [] })),
+        subscriptionAuth: await plansOfFleet(redis, registry),
         // This console's or panel's own host, by the worker's name rule over the deployment's env, so a "does not load"
         // sentence quotes this host's doctor before another's (each host has its own copy of the files). Null when the
         // declared name is one the worker refuses.
@@ -10300,14 +10316,35 @@ export async function readWaiting(redis, { queues, now = () => Date.now(), perLi
 }
 
 /**
+ * The machine whose own queue `queue` is, where the registry no longer names it, or null (issue #1361): a job there is for
+ * that machine alone, so nothing takes it, whatever it last waited on. Null for the shared queue, and over a registry that
+ * was not read whole (`degraded`), which says of no machine that it is gone.
+ */
+export function goneHostOf(queue, { hosts = null, degraded = null } = {}) {
+  if (degraded || !Array.isArray(hosts) || typeof queue !== "string" || !queue.startsWith(hostQueueName(""))) return null;
+  const name = queue.slice(hostQueueName("").length);
+  return WORKER_NAME_RE.test(name) && !hosts.some((h) => h?.name === name) ? name : null;
+}
+
+/** The waiting read with `goneHost`, a name, on each row and queue whose machine is gone; the read itself where none is. */
+export function withGoneHosts(got, registry) {
+  if (!Array.isArray(got?.byQueue)) return got;
+  const gone = new Map(got.byQueue.map((q) => [q.queue, goneHostOf(q.queue, registry)]).filter(([, name]) => name !== null));
+  if (gone.size === 0) return got;
+  const mark = (row) => (gone.has(row.queue) ? { ...row, goneHost: gone.get(row.queue) } : row);
+  return { ...got, rows: got.rows.map(mark), byQueue: got.byQueue.map(mark) };
+}
+
+/**
  * ONE job's waiting row (issue #737), `readWaiting`'s row for it, for the cancel-queued planner: `{ row }`, `{ scheduled }`
  * (it is its scheduler's next run), `{ gone: true }` (its hash is gone) or `{ unreachable: true }`. `q` is the queue that
  * holds it and `state` the state the caller read; `now` the clock it is `due` against. The same reads per job as
  * `readWaiting` (its delayed score, its queue's paused flag, its short hash fields, its record and its hold), never its
  * data. Its hold is read whatever `wait:held` says, since one key costs one read here. Never throws. Unreachable too
- * when a delayed job's score was answered with an error or not at all (issue #1036).
+ * when a delayed job's score was answered with an error or not at all (issue #1036). `registry` is the caller's own read of the
+ * machines, `{ hosts, degraded }`, off which the row says that its machine is gone (`goneHostOf`).
  */
-export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.now(), timeoutMs = FLEET_READ_TIMEOUT_MS, projects = null, triggers = null } = {}) {
+export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.now(), timeoutMs = FLEET_READ_TIMEOUT_MS, projects = null, triggers = null, registry = {} } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId) || !WAITING_STATES.includes(state)) return { gone: true };
   const read = async () => {
     const ask = pausedAsk(redis, q);
@@ -10318,7 +10355,8 @@ export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.
     const entry = { q, jobId, state, score: score?.value ?? null, queuePaused: pausedFlagOf(ask[0], meta).paused };
     const { rows, scheduled } = await hydrateWaiting(redis, [entry], { heldIds: null, projectList: projectListOf(projects), triggerList: triggerListOf(triggers), nowMs: now() });
     if (scheduled.length > 0) return { scheduled: scheduled[0] };
-    return rows.length > 0 ? { row: rows[0] } : { gone: true };
+    const goneHost = goneHostOf(q?.name, registry);
+    return rows.length > 0 ? { row: goneHost === null ? rows[0] : { ...rows[0], goneHost } } : { gone: true };
   };
   try {
     return await withTimeout(read(), timeoutMs, { unreachable: true });

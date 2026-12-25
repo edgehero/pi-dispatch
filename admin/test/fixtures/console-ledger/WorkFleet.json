@@ -296,6 +296,19 @@
       ]
     },
     {
+      "el": "fleet-gone-machine.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wf-line",
+      "source": "admin/src/console/panels/fleet.mjs#fleetLine",
+      "golden": [
+        "panels/fleet-gone-machine.operator"
+      ],
+      "shows": [
+        "whose machine is not in the registry"
+      ]
+    },
+    {
       "el": "fleet-long.operator",
       "kind": "state",
       "status": "new",

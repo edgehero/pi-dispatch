@@ -2612,8 +2612,8 @@ its date came from, read from the hold the worker recorded and never from the jo
 pi:after:2026-12-01", the comment, the console or the CLI. A cron trigger's run is
 named by its trigger and its run time ("hourly-sync, <time> run"), its id (`repeat:<trigger>:<time>`) in the tooltip.
 The line adds the job that is gone and still holds one of the host's slots, where a job sits in the queue of a host
-the registry no longer names ("It is in `pi-jobs@zeta`, whose host is not in the registry": only that host's worker
-takes jobs from it), how long a held job has been held, and for an operator each wait check's last answer (met, not
+the registry no longer names ("It is in `pi-jobs@zeta`, whose machine is not in the registry": only that machine's worker
+takes jobs from it, so the row leads to its page, where Retire moves them), how long a held job has been held, and for an operator each wait check's last answer (met, not
 yet, fault, refused or unclear). A long id or name (a host, a host's queue, the job holding a slot) wraps inside its
 line rather than pushing the line out of the card: a name that fits a line moves to the next one whole, and only a
 longer one breaks. A line's action stays at its right, also when it wraps onto a line of its own.
@@ -2667,7 +2667,7 @@ names the job that has waited longest, and what holds it. Then, always:
   that could not be read, or do not load, are said so;
 - **What each queue holds**, a fold: the shared `pi-jobs` and each registered host's queue by its name (`@build3`): paused,
   how many wait, how many are delayed, and how many the pause holds; then each other queue that still holds jobs in
-  line, most often one whose host left the registry ("3 in line, its host not in the registry"); a queue a
+  line, most often one whose host left the registry ("3 in line, its machine not in the registry"); a queue a
   host left behind with nothing in it is not listed. One Valkey answered with an error says "not read".
 
 ### First run

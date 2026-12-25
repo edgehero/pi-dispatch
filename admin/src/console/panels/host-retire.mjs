@@ -63,8 +63,9 @@ export function boundOf(view) {
     if (h === null || h.sandboxes === null || h.sandboxes === undefined) unknown.push("kept sandboxes");
     else { const kept = list(h.sandboxes).map((b) => b.id); add("sandbox", kept, kept.length + Number(h.sandboxesMore ?? 0)); }
     const plans = view.data?.snapshot?.subscriptionAuth;
-    if (!plans || plans.state === "unavailable") unknown.push("signed-in plans");
-    else add("subscription", list(plans.connections).filter((c) => c.ownerHost === nameOf(view)).map((c) => c.id));
+    const told = plans && plans.state !== "unavailable" && (!plans.hosts || (Object.hasOwn(plans.hosts, nameOf(view)) && plans.hosts[nameOf(view)] !== null));
+    if (!told) unknown.push("signed-in plans");
+    if (plans && plans.state !== "unavailable") add("subscription", list(plans.connections).filter((c) => c.ownerHost === nameOf(view)).map((c) => c.id));
     if (h === null || h.mcpSignIns === null || h.mcpSignIns === undefined) unknown.push("MCP sign-ins");
     else add("mcp-sign-in", list(h.mcpSignIns).map((s) => s.server).filter((n) => typeof n === "string"));
     unknown.push("its own triggers file");

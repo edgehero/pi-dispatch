@@ -7,6 +7,7 @@ import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT,
   LAST_SEEN_WORDS, NO_DOCTOR_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM,
 } from "../src/console/panels/overview.mjs";
+import { withGoneHosts } from "../src/read-model.mjs";
 import { WAIT_BUCKET_WORDS, BEAT_FRESH_MS, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
 import { homeFlow } from "../src/console/panels/home.mjs";
 import {
@@ -379,14 +380,16 @@ test("In line for a viewer: the worker's vocabulary, no action, no check's profi
 
 test("In line: a job in the queue of a host the registry no longer names says so, and What each queue holds lists that queue", () => {
   const stray = row({ jobId: "gh-z1", bucket: "slot", why: "host-slot", known: true, host: "zeta", queue: "pi-jobs@zeta" });
-  const waiting = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
+  const read = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
+  // As the reader marks them (`withGoneHosts`), off the same registry the snapshot holds.
+  const waiting = withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: null });
   for (const role of ["operator", "viewer"]) {
     const out = said(systemLine, snapshot({ waiting }), { role });
-    assert.match(out, /\. It is in pi-jobs@zeta, whose host is not in the registry/);
-    assert.match(out, /@zeta 1 in line, its host not in the registry/);
+    assert.match(out, /\. It is in pi-jobs@zeta, whose machine is not in the registry/);
+    assert.match(out, /@zeta 1 in line, its machine not in the registry/);
     assert.ok(!out.includes("@old"), "a queue with nothing in line is not listed");
   }
-  assert.ok(!said(systemLine, snapshot({ waiting, queue: { ...snapshot().queue, fleetDegraded: "x" } })).includes("whose host is not in the registry"), "an unread registry judges none");
+  assert.equal(withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: "x" }), read, "an unread registry judges none");
   assert.match(said(systemLine, snapshot()), /What each queue holds pi-jobs 1 waiting, 8 delayed @build3 0 @mini1 0 @mini2 paused, 1 held by the pause/);
 });
 

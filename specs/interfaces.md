@@ -19554,7 +19554,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 `GET /api/zero-touch?range=&project=` and `GET /api/outcomes?range=&project=` answer the numbers their pages draw, made by the same functions
 (`spendNumbers`, `zeroTouchView`, `outcomesView`), so a body and a page cannot disagree. Auth viewer, by session alone: no bearer header (401). A session
 signed in with an agent token gets the viewer's body, byte for byte (decided 2026-12-09). `range` is the page's own word (`24h`, `7d`, `30d`, `90d`,
-`mtd`; `7`, `30`, `90` for the other two), `project` its own rule; any other key, a repeated one or a value the page refuses is a 400. Numbers
+`mtd`; `7`, `30`, `90` for the other two), `project` its own rule; any other key, a repeated one or a value the page refuses is a 400 that names the key as it was given. Numbers
 that could not be put together are a 503, never a body of zeros; Zero touch and Outcomes say it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
 whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
@@ -23289,6 +23289,11 @@ excess or malformed publication is reported partial/unavailable rather than sile
 since a host with a connections file publishes every 15 seconds; null for one whose value could not be read. Each host reads
 its own file, so the merged rows alone cannot say which provider runs on a plan where. The stored payload, its lifetime and
 its bounds are UNCHANGED, checked.
+**AMENDED 2026-12-25 (#1361)**: `partial` said two things, so the reader also answers them apart. `missing`: something published
+did not arrive whole (a value that is damaged or over its bound, a payload its host marks partial, a row that does not hold,
+more than 64 hosts, a connection its owner says nothing of). `silent`: a live host published nothing, or there is no live host,
+which a host with no connections file does and is no failure. `partial` is still either, and `state` is as it was. A reader's
+view (`subscriptionAuthView`) is `ready` for every status that was read, with its connections, and `partial` for `missing` alone.
 **AMENDED 2026-12-19 (#1397)**: on a Google AI Ultra connection the host owns, the safe row adds `googleClientKind`
 (`pi` or `own`, from the explicit choice), `acceptsGoogleUnpaidServicesTerms` (only `true`), and `estimatedGrantEndAt`
 (UTC epoch milliseconds, sign-in plus seven days for a connected grant of the configured client, else null). No
@@ -24805,3 +24810,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_EGRESS`. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `egressHosts`, its bounds and `held.hosts`. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: NEW `egress:refused:run:<job id>` and `m:<id>:<machine>`, and its readers. **The audit log AMENDED**: `egress-answer`. The question record's and the run record's `v`, job data 28 and triggers file 24 are UNCHANGED, checked. |
 | 2026-12-25 (#1312, Outcomes as JSON) | **`INT-CONSOLE-STATE-API` AMENDED**: NEW `GET /api/outcomes`, the Outcomes page's numbers under a `version` that only gains fields, one body for every role and no repository in it. `INT-RUN-OUTCOME` and `INT-METRICS-FILE` UNCHANGED, checked: its report is read as it is, and the file's metrics stay the same. |
 | 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |
+| 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |

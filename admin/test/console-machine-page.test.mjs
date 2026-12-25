@@ -219,7 +219,7 @@ test("three missed heartbeats: who takes the shared jobs and what waits for this
 
 test("a job in line for this machine offers what would start it, and no link to the page it stands on", async () => {
   const jobs = card(await drawFleetPage("host", {}), "p-who-jobs");
-  assert.match(jobs.text, /build3's budget has no room for it yet\. Short of memory\. What you can do: Change the limit\./);
+  assert.match(jobs.text, /build3's budget has no room for it yet\. Short of memory\. Asks again about every 9 seconds and keeps its place\. What you can do: Change the limit\./);
   assert.match(doc(await drawFleetPage("jobs", {})).getElementById("main").textContent, /Open build3/, "Fleet's Jobs still leads here");
 });
 

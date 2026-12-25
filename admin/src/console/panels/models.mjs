@@ -9,7 +9,7 @@
 import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-comparison.mjs";
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
-import { isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -289,8 +289,8 @@ export function modelsPlans(view) {
     const bad = k.state === "key-refused" || k.remainingMicros === 0;
     return html`<li>${bad ? ui.mark("fix") : ui.mark()}<span><b>${providerPlanOrKey(k.provider)} key</b> on ${k.host}<small>${left}. Read ${when(k.at)}, without a call${k.stale ? "; an old reading" : null}</small></span></li>`;
   });
-  const missing = data.unread || data.state !== "ready" ? note("What the plans have left could not be read.") : data.partial ? note("Not every machine answered, so a plan may be missing here.") : null;
-  return card("Plans and the key", html`${plans.length + keys.length === 0 ? (missing === null ? say("No plan is signed in, and no key has a budget to read.") : null) : html`<ul class="wf-next">${plans}${keys}</ul>`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
+  const missing = data.unread || data.state !== "ready" ? note("What the plans have left could not be read.") : data.partial ? note(PLAN_MAY_BE_MISSING) : null;
+  return card("Plans and the key", html`${plans.length + keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : html`<ul class="wf-next">${plans}${keys}</ul>`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
 }
 
 // ---- every model in use ----------------------------------------------------------------------------------------------------------

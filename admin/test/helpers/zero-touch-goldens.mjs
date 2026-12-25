@@ -1,3 +1,4 @@
+import { readerOf } from "./draw-as.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 
@@ -28,6 +29,7 @@ export function zeroTouchFixture(now = NOW) {
     ], fixes: [{ id: "b".repeat(31) + "1", at: now - 14 * DAY, kind: "instructions", groupId: "a".repeat(31) + "4", triggerIndex: 2, beforeCount: 5, afterCount: 0, spanMs: 14 * DAY, partial: false, subsequentRuns: 20, status: "improved" }, { id: "b".repeat(31) + "2", at: now - 9 * DAY, kind: "config", reason: "secret-unresolved", triggerIndex: 2, beforeCount: 4, afterCount: 0, spanMs: 9 * DAY, partial: false, subsequentRuns: 18, status: "improved" }] };
 }
 async function draw({ role = "operator", readOnly = false, change = () => {}, raw = undefined, query = "days=30" } = {}) {
+  role = readerOf("zero-touch", role);
   const parsed = parsePageQuery("zero-touch", query);
   const report = raw === undefined ? zeroTouchFixture(NOW) : raw;
   if (report) change(report);

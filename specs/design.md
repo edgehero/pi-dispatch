@@ -21881,10 +21881,14 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     Scheduled line, the Schedules table, the TUI, the status tool), so a planted 3,000-character id widened the overview
     to 23,512 px. REJECTED: a bound per surface, one rule per printer that the next printer would forget.
   - **A row says where its job is.** A job in a host's own queue (`pi-jobs@<name>`) that no registry row names, in a
-    registry that was read, adds "It is in `pi-jobs@zeta`, whose host is not in the registry" to its sentence: only
-    that host's worker takes a job from it. The Queues line lists the shared queue and each registered host's (the
+    registry that was read, adds "It is in `pi-jobs@zeta`, whose machine is not in the registry" to its sentence: only
+    that machine's worker takes a job from it. **AMENDED 2026-12-25 (#1361)**: the read marks such a row and its queue
+    (`goneHost`, `withGoneHosts`), so every page says it alike (Home, the board, a task, a run, System, Fleet, Jobs and
+    the machine's own page): "For one machine alone, which is gone" is a reason of its own, before any other the row
+    recorded, since no slot, budget or date starts it; the way on is that machine's page, where Retire moves its jobs.
+    A registry that was not read, or in part, marks none. The Queues line lists the shared queue and each registered host's (the
     snapshot's `queueCounts`), then each queue the waiting read found jobs in that those leave out (`byQueue`, "3 in
-    line, its host not in the registry"); a queue read with nothing in line is not listed, since a host gone for good
+    line, its machine not in the registry"; Fleet's Jobs gives such a queue a row of its table); a queue read with nothing in line is not listed, since a host gone for good
     leaves its keys behind. A reason past `WAITLIST_ROWS_MAX` says the rest are not listed ("And 3 more waiting for
     this, not listed: the overview lists the first 5 of each reason."). A row with no project tag is said once under
     the rows shown, and only when a shown row has none: on Waitlists `WAITING_UNKNOWN_PROJECT_TEXT` ("... in no
@@ -29176,3 +29180,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1361, what stays outside the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: raising a lost dollar counter by hand stays, where an always-on automation has a day hold. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
+| 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |

@@ -58,7 +58,12 @@ function quotaOf(value, now, provider = null) {
  * failed, a read seam that threw), the snapshot's own `{ state: "unavailable" }` for a status read that failed, or a
  * view already marked so. A page then says the status is not known, where it said "not published" of hosts nobody
  * read. An undefined value is a caller that holds no status field, and keeps the words it had.
- * @returns {{state:string,partial:boolean,now:number,connections:Array<object>,unread?:true}}
+ *
+ * `state` is `ready` for a status that was read, whole or not (issue #1361). `partial` then says that something published did
+ * not arrive, so a connection may be missing here, and `silent` that a live host published nothing, which a host with no
+ * connections file does: no failure and nothing missing, yet no word from it either. A value from before the reader told
+ * the two apart (`missing`) is taken as the first.
+ * @returns {{state:string,partial:boolean,now:number,connections:Array<object>,unread?:true,silent?:true}}
  */
 export function subscriptionAuthView(value, { now = Date.now() } = {}) {
   now = typeof now === "function" ? now() : now;
@@ -98,7 +103,8 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
     }];
   });
   const unread = value === null || value?.state === "unavailable" || value?.unread === true;
-  return { now, state: value && (Array.isArray(value) || value.state === "ready") ? "ready" : "unknown", partial: value?.partial !== false || truncated || connections.length < Math.min(rows.length, SUBSCRIPTION_VIEW_LIMITS.connections), truncated: value?.truncated === true || truncated, connections, ...(unread ? { unread: true } : {}) };
+  const missing = typeof value?.missing === "boolean" ? value.missing : value?.partial !== false;
+  return { now, state: !unread && (Array.isArray(value) || value?.state === "ready" || value?.state === "partial") ? "ready" : "unknown", partial: missing || truncated || connections.length < Math.min(rows.length, SUBSCRIPTION_VIEW_LIMITS.connections), truncated: value?.truncated === true || truncated, connections, ...(unread ? { unread: true } : {}), ...(value?.silent === true && !unread ? { silent: true } : {}) };
 }
 
 /**

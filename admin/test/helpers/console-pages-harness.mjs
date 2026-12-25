@@ -979,8 +979,20 @@ export function assertStructure(key, html) {
   }
 }
 
+/**
+ * No page shows a value it did not have (issue #1361): a missing field drawn as "undefined", a sum of nothing as "NaN", an object as
+ * "[object Object]", or "null", which only a file's own JSON and the schema's sentence about it may say. Attributes count: a title is read too (only a
+ * title, a label or an alt for "null", which a form's own field may send).
+ */
+export function assertValuesSaid(key, html) {
+  const page = html.replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/&quot;: null\b/g, " ").replaceAll("; null for none yet", " ").replace(/ (?!title|aria-label|alt)[a-z-]+="null"/g, " ");
+  const found = /[^<>]{0,60}(?:\b(?:undefined|NaN|null|Infinity)\b|\[object )[^<>]{0,40}/.exec(page);
+  assert.equal(found?.[0], undefined, `${key} shows a value it does not have`);
+}
+
 /** The properties every rendered page holds, whatever it shows. */
 export function assertClean(key, html) {
+  assertValuesSaid(key, html);
   assert.ok(!CONTROL_RE.test(html), `${key} carries no control byte`);
   const terminalPaths = /<aside data-sandbox-(?:command|target)>[\s\S]*?<\/aside>/g;
   if (/<aside data-sandbox-(?:command|target)>/.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="(?:run|host|sandboxes)"/.test(html), `${key}: absolute terminal paths belong only to declared operator command/configuration regions`);

@@ -22,7 +22,7 @@ export function timelineRecord(r) {
 }
 
 /** A waiting item's word: its reason's phrase where the row records one, else what the timeline already calls it. */
-const waitWord = (r) => (typeof r.why === "string" ? explainWait({ why: r.why, known: r.known !== false, bucket: r.bucket }).short : r.word);
+const waitWord = (r) => (r.goneHost !== null && r.goneHost !== undefined ? explainWait({ goneHost: r.goneHost, queue: r.queue }).short : typeof r.why === "string" ? explainWait({ why: r.why, known: r.known !== false, bucket: r.bucket }).short : r.word);
 
 export function timelineSeed({ now, start, runs, active, hostJobs, waiting, parked }) {
   const items = collect({ now, start, recorded: false, runs, active, hostJobs, waiting, parked });

@@ -4,7 +4,7 @@
  *
  * Every amount is `spendNumbers`' (admin/src/spend-view.mjs), which `GET /api/spend` gives too.
  */
-import { providerPlanOrKey, planWindowSummary } from "../../pool-cost-words.mjs";
+import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, providerPlanOrKey, planWindowSummary } from "../../pool-cost-words.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
@@ -16,6 +16,7 @@ import * as ui from "../kit.mjs";
 import * as capacity from "./capacity-pulse.mjs";
 import { canAct, plural, shownPath } from "./common.mjs";
 import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
 import * as split from "./spend-split.mjs";
 import {
@@ -142,12 +143,14 @@ const PLAN_WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week"
 /** Each plan's own windows, as its provider last said them. A plan is never added to what was paid. */
 export function spendPlans(v) {
   const end = html`<a class="link" href="${hrefOf("models")}">Models</a>`;
+  // An agent's page load asks for neither the plans nor the metrics file, which is no failed read.
+  if (v.role === "agent") return card("Plans", say(`What the plans have left is ${LEFT_OUT_TEXT}. Models shows each plan.`), { end });
   const read = v.data?.subscriptionAuth;
   const view = read === undefined || read === null ? null : subscriptionAuthView(read, { now: Number.isFinite(v.now) ? v.now : Date.now() });
   if (view === null || view.unread || view.state !== "ready") return card("Plans", say("What the plans have left could not be read."), { end });
   const plans = view.connections.filter((c) => c.active === true && c.provider !== null);
-  const part = view.partial ? note("Not every machine answered, so a plan may be missing here.") : null;
-  if (plans.length === 0) return card("Plans", html`${part ?? say("No plan is signed in, so every run is paid by its key.")}${v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
+  const part = view.partial ? note(PLAN_MAY_BE_MISSING) : null;
+  if (plans.length === 0) return card("Plans", html`${part ?? say(view.silent ? NO_PLAN_REPORTED : "No plan is signed in, so every run is paid by its key.")}${v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
   const lines = [];
   const rows = plans.flatMap((c) => {
     const name = providerPlanOrKey(c.provider, { subscription: true });
@@ -184,7 +187,7 @@ export function spendExport(v) {
   const m = v.data?.metricsFile ?? null;
   const operator = canAct(v);
   const every = m?.everyMin === 1 ? "every minute" : `every ${m?.everyMin} minutes`;
-  const state = m === null ? "Whether the metrics file is written here is not known."
+  const state = m === null ? `Whether the metrics file is written here is ${v.role === "agent" ? LEFT_OUT_TEXT : "not known"}.`
     : m.foreign ? `${m.host} has a timer of that name that pi-dispatch did not make, so it is left alone.`
       : m.state === "off" ? html`The metrics file for Prometheus is off on ${m.host}. While it is on it is written every minute.${m.writtenMs === null ? null : html` Last written ${when(m.writtenMs)}.`}`
         : m.state === "waiting" ? `The metrics file for Prometheus is on, on ${m.host}, and not written yet. It is written ${every}.`
