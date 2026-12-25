@@ -156,9 +156,15 @@ export function creditRefusalOf({ failure = null, refusal = null, refused = fals
 /**
  * What a run used, for its settlement. A call that failed before an answer counts as `costUnanswered`, as one whose answer was lost may be billed,
  * and that would take the job's whole limit from the credit at each refusal. Where the run made one call and the provider's own answer to it was
- * that refusal (`said`, of a verified exit; null else), nothing was lost: it was not billed. With one more call it is not certain, and stays so.
+ * that refusal (`said`, of a verified exit; null else), nothing was lost: it was not billed. pi sends some refused calls again, so an image counts
+ * the calls that were refused whole (`refusedCalls`; null from an image before it), and a run is free where that is every call it made. One call
+ * that is not known to be refused leaves the whole limit counted.
  */
-export const refusedTokens = (tokens, said) => (said !== null && creditRefusalOf(said) !== null && tokens?.calls === 1 && tokens.costUnanswered === 1 && tokens.total === 0 && tokens.cost === 0 ? { ...tokens, costUnanswered: 0 } : tokens);
+export function refusedTokens(tokens, said) {
+	if (said === null || !(tokens?.calls > 0) || tokens.costUnanswered !== tokens.calls || tokens.total !== 0 || tokens.cost !== 0) return tokens;
+	const free = said.refusedCalls === tokens.calls || (tokens.calls === 1 && creditRefusalOf(said) !== null);
+	return free ? { ...tokens, costUnanswered: 0 } : tokens;
+}
 
 /**
  * The fields of work that never spends a credit, whoever it is for. A draft of a task and a dispatcher's decision are bought once and marked as

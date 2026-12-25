@@ -243,6 +243,10 @@ Valkey and in this machine's private store. If both are lost, the credit is clos
 pi-dispatch auth credit-count claude-main --spent <amount from the provider's page>
 ```
 
+The amount is that of the new cycle. **In a cycle's first two days the provider's page may still show the old one: enter 0 as long as the credit has not
+renewed there**, and what the page shows once it has. The old amount would use up the new cycle too. What was counted until then, in the cycle
+before and in the new one, stays counted beside your amount until the 48th hour, so 0 gives nothing away.
+
 Do the same after you used that key for something else, and after the login moved to a machine of another name. Do it too after this machine's clock was
 ahead for a while: a job that ran then leaves the credit in the cycle of that later day until you set the count.
 
@@ -260,7 +264,7 @@ once more. Set the count with the command above before you start the worker.
 | Something that may pass: "used up" without the provider's own code for that, or no access (403) | for 15 minutes, then 30, and so on up to 6 hours; 15 again after a run that the provider took | waits, and goes on by itself |
 | Too many requests, with a time to come back | not at all | as with any API key |
 
-A job whose first call was refused has spent nothing. It waits, and uses neither an attempt nor a place in the day's number of jobs. One that spent
+A job whose every call was refused before the provider began an answer has spent nothing. It waits, and uses neither an attempt nor a place in the day's number of jobs. One that spent
 something fails as any other job does. When a pause is over, one job tries first. The others wait until the provider took it or refused it, or until it is
 gone, and look again every five minutes.
 

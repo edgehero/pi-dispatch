@@ -15,7 +15,7 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { HOST_LOGIN_OPERATIONS, LOGIN_USES_LISTED, creditFacts } from "./login-contract.mjs";
 import { editLogins, loginFileDigest, readLoginFile, writeLoginFile } from "./login-file.mjs";
 import { creditCycle, creditKeyNameOf, creditUsdOf, creditMicros, spentMicrosOf } from "./plan-credit.mjs";
-import { creditView } from "./plan-credit-counter.mjs";
+import { creditView, leftBefore } from "./plan-credit-counter.mjs";
 import { AUTH_STATES } from "./setup-contract.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -82,8 +82,10 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 			const spent = input.spent === undefined ? 0 : spentMicrosOf(input.spent);
 			if (op === "auth-credit-count") {
 				if (!row.credit) return refused("credit-missing");
-				const seen = doc === null || doc.closed?.why === "count-unknown" ? null : creditView(doc, row.credit, Number(now()));
-				return { edit: null, count: () => counter.set(row.id, row.credit, spent), plan: { ...base, usd: creditUsdOf(creditMicros(row.credit)), before: seen?.spent ?? null, after: spent, previous: seen?.before ?? 0, sure: seen?.sure ?? null, end: creditCycle(row.credit, Number(now())).end } };
+				const view = doc === null ? null : creditView(doc, row.credit, Number(now()));
+				const seen = doc?.closed?.why === "count-unknown" ? null : view;
+				const beside = view === null ? 0 : view.before + leftBefore(doc, row.credit, Number(now()), spent);
+				return { edit: null, count: () => counter.set(row.id, row.credit, spent), plan: { ...base, usd: creditUsdOf(creditMicros(row.credit)), before: seen?.spent ?? null, after: spent, previous: beside, sure: beside > 0 ? view.sure : null, end: creditCycle(row.credit, Number(now())).end } };
 			}
 			// The amount a person says is all that is spent, so it says that the provider adds nothing to it.
 			if (input.confirmed !== true) return refused("credit-unconfirmed");

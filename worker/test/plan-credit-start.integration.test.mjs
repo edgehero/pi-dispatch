@@ -314,7 +314,15 @@ it("a refusal that may pass: the job waits for the credit at no attempt, says wh
 	const out = await paid.start({ container: ranFor(1, 3, { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } }), attempts: 1 });
 	assert.notEqual(out.end?.name, "DelayedError");
 	assert.equal((await paid.view()).closed, "refused-for-now");
-	// Only one call that this refusal answered is known to be free. A second one, or an end that is no refusal, takes the whole limit as anywhere.
+	// pi sends some of them again, and the image counts those that were refused whole: free where that is every call, whatever the refusal was.
+	const thrice = (refusedCalls, failure) => ({ ...unanswered({ calls: 3, costUnanswered: 3 }), code: 1, exitLineCode: 1, toolsStarted: false, refusedCalls, providerFailure: failure });
+	for (const [refusedCalls, failure, spent, ended] of [[3, { kind: "quota-exhausted" }, 0, "DelayedError"], [2, { kind: "quota-exhausted" }, 3, null], [3, { kind: "rate-limited", resetAt: NOW + HOUR }, 0, null], [0, { kind: "quota-exhausted" }, 3, null]]) {
+		const w = await credited();
+		const got = await w.start({ container: ranFor(0, 3, thrice(refusedCalls, failure)), attempts: 1 });
+		assert.deepEqual([(await w.view()).spent, (await w.view()).reserved, got.handed.length], [spent, 0, 1], JSON.stringify([refusedCalls, failure]));
+		assert.equal(got.end?.name === "DelayedError", ended !== null, JSON.stringify([refusedCalls, failure, got.end?.message]));
+	}
+	// An older image says no such number: only one call that this refusal answered is known to be free. A second one, or an end that is no refusal, takes the whole limit as anywhere.
 	for (const [more, name] of [[{ ...unanswered({ calls: 2, costUnanswered: 2 }), providerFailure: { kind: "quota-exhausted" } }, "two"], [{ ...unanswered(), providerFailure: { kind: "overloaded" } }, "a lost answer"], [{ ...unanswered(), exitAuth: "missing", providerFailure: { kind: "quota-exhausted" } }, "an exit nobody verified"]]) {
 		const w = await credited();
 		await w.start({ container: ranFor(0, 3, { code: 1, exitLineCode: 1, toolsStarted: false, ...more }), attempts: 1 });

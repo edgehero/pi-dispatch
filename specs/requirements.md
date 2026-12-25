@@ -15035,8 +15035,8 @@ says so in its own words.
   one, six hours at most, and 15 again after a run the provider took: a 403, "used up" with no code of the provider, any refused credential of
   an image from before `providerRefusal`, and a certain "used up" in the first 48 hours of a cycle (`sure`), which may be of the cycle before. A
   throttle with an end of its own closes nothing. When a pause is over one run tries first, and the others wait (`refused-for-now`)
-  until it was taken or refused, or nothing of it is set aside any more. A run whose one call was answered with that refusal spent nothing
-  (`refusedTokens`; else a call with no answer counts the whole limit). Such a run, with no tool used, waits for the credit, at no attempt,
+  until it was taken or refused, or nothing of it is set aside any more. A run whose every call the provider refused whole spent nothing
+  (`refusedTokens`, `refusedCalls`; else a call with no answer counts the whole limit). Such a run, with no tool used, waits for the credit, at no attempt,
   with its place in the job-count windows given back and still held to it, but where its key was refused. A refusal that closes the credit puts no cooldown on the model for it.
 - **Its money is its own.** In no dollar window, neither paid nor a plan's use on any page or tool (`REQ-COST-ANALYTICS`). The job-count
   windows count such a job as any other.

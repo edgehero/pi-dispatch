@@ -445,6 +445,50 @@ it("a settlement that could not be written down is written at the next look or r
 	assert.deepEqual(await w.seen(), { spent: 1, reserved: 0, left: 19, closed: null });
 });
 
+it("a person's count in a cycle's first two days takes nothing back: what it takes off this cycle is the old one's until hour 48", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT, { spent: 14 * M });
+	w.clock.at = at("2027-02-10T03:00:00Z");
+	const got = await w.take("a", 3);
+	await w.cost("a", 3, got);
+	assert.deepEqual(await w.seen(), { spent: 17, reserved: 0, left: 3, closed: null });
+	// The provider's page has not renewed yet, so a person says 0.
+	await w.counter.set(w.id, CREDIT, 0);
+	assert.deepEqual([await w.seen(), (await w.counter.read(w.id, CREDIT)).before], [{ spent: 17, reserved: 0, left: 3, closed: null }, 17 * M]);
+	assert.equal((await w.take("b", 4)).why, "renewal-pending");
+	// More than was counted takes nothing off, and the same again changes nothing.
+	await w.counter.set(w.id, CREDIT, 1 * M);
+	assert.equal((await w.seen()).spent, 18);
+	await w.counter.set(w.id, CREDIT, 1 * M);
+	assert.equal((await w.seen()).spent, 18);
+	w.clock.at = at("2027-02-12");
+	assert.deepEqual(await w.seen(), { spent: 1, reserved: 0, left: 19, closed: null }, "and then the new cycle has what a person said");
+	// After that a person's count is all there is.
+	await w.counter.set(w.id, CREDIT, 0);
+	assert.equal((await w.seen()).spent, 0);
+});
+
+it("while the folder cannot be written a look takes one short try at what is owed, and says what stands", async () => {
+	const w = world();
+	await w.counter.setUp(w.id, CREDIT);
+	const [one, two] = [await w.take("one", 3), await w.take("two", 3)];
+	const { transaction } = w.store;
+	w.store.transaction = async () => { throw new Error("no space left"); };
+	await assert.rejects(w.cost("one", 1, one));
+	await assert.rejects(w.cost("two", 1, two));
+	w.store.transaction = transaction;
+	fs.chmodSync(w.dir, 0o500);
+	try {
+		let tries = 0;
+		w.store.transaction = (...args) => { tries++; return transaction(...args); };
+		const from = performance.now();
+		assert.deepEqual(await w.seen(), { spent: 0, reserved: 6, left: 14, closed: null });
+		assert.equal(tries, 1);
+		assert.ok(performance.now() - from < 5_000, `${performance.now() - from} ms`);
+	} finally { fs.chmodSync(w.dir, 0o700); w.store.transaction = transaction; }
+	assert.deepEqual(await w.seen(), { spent: 2, reserved: 0, left: 18, closed: null });
+});
+
 it("a clock that was once ahead gives no second amount by itself, and a person's count takes the clock as it is, for every cycle after it", async () => {
 	const w = world();
 	await w.counter.setUp(w.id, CREDIT, { spent: 20 * M });

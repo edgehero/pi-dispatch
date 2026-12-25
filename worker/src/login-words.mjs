@@ -58,7 +58,7 @@ export function loginPlanLines(op, plan, { host }) {
 			];
 		}
 		case "auth-credit-stop": return [`Stop using the included credit of ${about} on ${host}`, "A job on it now ends on it. New work waits until the plan has room again", "What was counted is kept, for when it is used again", ...more];
-		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, ...(plan.previous > 0 ? [`Beside it, ${usd(plan.previous)} of the cycle before counts until ${dayOf(plan.sure)}`] : []), "Take the number from the provider's own page: a number too low spends past the credit", ...more];
+		case "auth-credit-count": return [`Say that ${usd(plan.after)} of the included credit of ${about} was spent this cycle`, plan.before === null ? "What was spent of it is not known now, so nothing uses it" : `${usd(plan.before)} is counted now`, `What runs at work set aside stays set aside. The cycle ends on ${dayOf(plan.end)}`, ...(plan.previous > 0 ? [`Beside it, ${usd(plan.previous)} of the cycle before counts until ${dayOf(plan.sure)}`] : []), "Take the number from the provider's own page: a number too low spends past the credit", "It is of the cycle that has begun here. Say 0 as long as the credit has not renewed on that page: what it shows then is of the cycle before", ...more];
 		case "auth-remove": return [`Take ${about} off ${host}`, "Nothing names it. To use it again, add it and sign it in", ...more];
 		default: return [];
 	}

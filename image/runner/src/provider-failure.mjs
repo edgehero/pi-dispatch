@@ -505,6 +505,20 @@ export function providerSpendLimit(terminal, measured = null) {
 	return [ownField(body, "message"), ownField(ownField(body, "error"), "message")].some((message) => typeof message === "string" && SPEND_LIMIT_403_WORDING.some((wording) => wording.test(message)));
 }
 
+/** The answers that refuse a call before any of it is worked on: a 401, a 402, a 403 and a 429. */
+const REFUSING_STATUSES = Object.freeze([401, 402, 403, 429]);
+
+/**
+ * Whether the provider refused a whole call (issue #1606), so that nothing of it can be billed: `message` is how pi ended it, `answers` the status
+ * of every request that was sent for it, null for one that was lost, and `measured` the last one's evidence. Each has to be a refusal, or a 400 with
+ * Anthropic's sentence on a used-up balance. An event stream that ended in a refusal had begun, and a 5xx or a lost answer may hide work that was done.
+ */
+export function callRefused(message, measured, answers) {
+	if (message?.stopReason !== "error" || answers.length === 0 || (Array.isArray(message.content) && message.content.length > 0)) return false;
+	if (answers.every((status) => REFUSING_STATUSES.includes(status))) return true;
+	return answers.length === 1 && answers[0] === 400 && providerRefusalOf(message, measured) === "balance-exhausted";
+}
+
 /** The status at the start of pi's message for an error with a JSON body, in the two forms STATUS_403_WITH_BODY names. */
 const STATUS_WITH_BODY = /^\d{3}:? (?=\{)/;
 
@@ -628,6 +642,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 	let nonRootCalls = false;
 	const rootStreams = new WeakSet();
 	let rootCalls = 0;
+	let refusedCalls = 0;
 	const originals = new Map();
 	const wrappers = new Map();
 	for (const method of ["stream", "streamSimple", "streamDeferred"]) {
@@ -636,6 +651,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 		const wrapper = function (model, context, options) {
 			if (options?.sessionId !== rootSessionId || rootSessionId === null) nonRootCalls = true;
 			let measured = null;
+			const answers = [];
 			let passed = options;
 			if (FETCH_APIS.has(model?.api)) {
 				const theirs = options?.fetch ?? fetch;
@@ -646,8 +662,10 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 						response = await theirs(...args);
 					} catch (error) {
 						measured = { connection: true };
+						answers.push(null);
 						throw error;
 					}
+					answers.push(response.status);
 					const resetAt = resetFromHeaders(response.headers, now());
 					const plan = model.api === GOOGLE_PLAN_API;
 					// A route whose models share an allowance, and the plan's api, are read for quota evidence below, never for a
@@ -686,6 +704,8 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 			if (model?.api !== "pi-virtual" && stream && typeof stream === "object" && options?.sessionId === rootSessionId && rootSessionId !== null && !rootStreams.has(stream)) {
 				rootStreams.add(stream);
 				rootCalls += 1;
+				// The innermost wrapper takes a stream first, and is the one that saw its requests.
+				if (typeof stream.result === "function") stream.result().then((message) => { if (callRefused(message, measured, answers)) refusedCalls += 1; }, () => {});
 			}
 			if (typeof stream?.result === "function") stream.result().then((message) => {
 				if (message && typeof message === "object") {
@@ -706,14 +726,17 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 		// What this observer measured for one terminal message (its status, a reset, a closed code), or null: decideExit
 		// hands it to the credential rule, so a spending limit is judged on the same evidence as `failure` (issue #1106).
 		measured: (terminal) => messages.get(terminal) ?? null,
-		/** The two fields of the exit line that say what the provider refused, for the outcome a run ended with (issue #1606 added `providerRefusal`). */
+		/**
+		 * The fields of the exit line that say what the provider refused, for the outcome a run ended with. Issue #1606 added `providerRefusal` and
+		 * `refusedCalls`, how many calls of the run were refused whole (`callRefused`): 0 where any was not the session's own, a compaction's too.
+		 */
 		exitFields(outcome, terminal) {
 			if (!terminal) return {};
 			const failed = outcome.code === 1 && outcome.reason === "error";
 			const refused = outcome.code === 2 && outcome.reason === "provider-auth-refused";
 			const failure = failed ? classifyProviderFailure(terminal, messages.get(terminal)) : null;
 			const refusal = failed || refused ? providerRefusalOf(terminal, messages.get(terminal) ?? null, { refused }) : null;
-			return { ...(failure ? { providerFailure: failure } : {}), ...(refusal ? { providerRefusal: refusal } : {}) };
+			return { ...(failure ? { providerFailure: failure } : {}), ...(refusal ? { providerRefusal: refusal } : {}), ...((failed || refused) && rootCalls > 0 ? { refusedCalls: nonRootCalls ? 0 : refusedCalls } : {}) };
 		},
 		uninstall() {
 			for (const [method, original] of originals) if (ModelRuntime.prototype[method] === wrappers.get(method)) ModelRuntime.prototype[method] = original;

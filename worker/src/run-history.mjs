@@ -494,6 +494,13 @@ export function parseExitProviderRefusal(text) {
 	return (parsed?.code === 1 && parsed.reason === "error") || (parsed?.code === 2 && parsed.reason === "provider-auth-refused") ? providerRefusalOf(parsed.providerRefusal) : null;
 }
 
+/** The exit line's `refusedCalls` (issue #1606), on the same two exits: how many of the run's calls the provider refused whole, or null from an image before it. */
+export function parseExitRefusedCalls(text) {
+	const parsed = decisiveExitLine(text);
+	const said = (parsed?.code === 1 && parsed.reason === "error") || (parsed?.code === 2 && parsed.reason === "provider-auth-refused") ? parsed.refusedCalls : null;
+	return Number.isSafeInteger(said) && said >= 0 ? said : null;
+}
+
 /**
  * The most characters a record's `providerMessage` holds (issue #1106, INT-RUN-HISTORY-FILE-CONTRACT): enough for a
  * provider's own sentence and the start of its body, and a small part of the exit line's message (1700 at most, image
@@ -2301,6 +2308,7 @@ function exitFacts(exitText, keyed) {
 	const modelRoles = keyed && exitAuth === "verified" ? parseExitModelRoles(exitText) : null;
 	const providerFailure = keyed && exitAuth === "verified" ? parseExitProviderFailure(exitText) : null;
 	const providerRefusal = keyed && exitAuth === "verified" ? parseExitProviderRefusal(exitText) : null;
+	const refusedCalls = keyed && exitAuth === "verified" ? parseExitRefusedCalls(exitText) : null;
 	// Issue #1106: the provider's own words beside a provider error, off a signed line only (raw here; runContainer
 	// redacts and bounds it before it reaches the record or the log).
 	const providerMessage = keyed && exitAuth === "verified" ? parseExitProviderMessage(exitText) : null;
@@ -2330,7 +2338,7 @@ function exitFacts(exitText, keyed) {
 	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(refusedCalls !== null ? { refusedCalls } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
 /** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */
