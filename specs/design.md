@@ -15358,6 +15358,32 @@ session's unattended changes). They were a process's alone, so changing one mean
   value in its environment; now it could write the file as well. Those tools are outside this policy, as before.
 - **Tests**: `worker/test/run-roots.test.mjs`, `admin/test/agent-limits.test.mjs`, `admin/test/admin-index-grants.test.mjs`.
 
+## DES-MACHINE-MANAGED
+
+**Issue #1362**: the settings pages show and change every machine, so what a page could do only on the console's own machine became a
+request to the machine it is of (`INT-HOST-REQUESTS`): its settings read, a secret bundle tried, a look for newer packages, the global
+files read and written, and a forge connected.
+
+- **Reading is asked for and forgotten.** Opening a page asks no machine anything. A person's Read does, and the answer stays in that
+  console's memory for ten minutes and on no disk. Rejected: publishing a machine's settings in its registry row, which every reader of
+  Valkey has all day, paths and addresses included.
+- **A secret is named, never read out**, on three grounds, of which each is enough: the registry says so, the value looks like one
+  (`publishRedactor` with the deployment's own), or it is an address with a password in it. The same rule leaves a global file with a key
+  in it unread and refuses one that is written: those files are mounted into every job, so a key there is a key every job has.
+- **A write is bound to what was seen.** `global-write` carries the digest of the text the person had before them. The plan carries
+  digests alone, so nothing that is only previewed lies in Valkey; the text rides the apply, whose job goes when it ends.
+- **What would break every job is refused at the save**: models.json that pi's own schema refuses, a skill without a description or
+  with another's name. A link, a second name of the file and a folder others can write are refused, since the write would land elsewhere.
+- **A forge is asked before anything is written** (`askForge`): once, at the address given, at most 10 seconds, no redirect
+  followed, so the token goes to nobody else. A no is one of four closed reasons, never the forge's words. Then every key is judged
+  together, as the worker's next start would, and written under the setup lock; the receiver restarts at once and the worker when its
+  jobs are done. A key with no default (how the receiver checks a delivery) gets the way every version of that forge has, unless it is set.
+- **The webhook secret is made by the console at the Confirm** and shown once, as Generate secret's is (#1293). Where the machine wrote
+  and then something else failed, it is shown as well: nobody else has it.
+- **Who**: a person, each action, with no tool. Residual: `OQ-063`.
+- **Tests**: `worker/test/machine-manage.test.mjs`, `worker/test/forge-connect.test.mjs`, `worker/test/machine-requests.test.mjs`,
+  `admin/test/machine-actions.test.mjs`, `admin/test/console-actions.test.mjs`.
+
 ## DES-SCRIPT-ROOTS
 
 **Issue #1362.** A machine's failure script (`PI_ON_FAILURE`) and its wait checks (`PI_WAIT_PROFILES`) run on the host as the
@@ -28984,6 +29010,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
+| 2026-12-25 | Issue #1362, one machine managed from any console. **NEW `DES-MACHINE-MANAGED`**: reads asked for and forgotten, what is never read out, a write bound to what was seen, and a forge asked before anything is written. |
 
 | 2026-11-15 (#907) | DES-OPERATOR-CONSOLE AMENDED: locally bundled read-only vis timeline, text-only metadata rendering, bounded range cache and visual density drill-down, stable SSE/Back and per-instant offsets. Narrowly supersedes the rejected browser build step and general JSON rendering for this chart alone. DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED UNCHANGED, checked: no new persistent state. |
 | 2026-11-16 (#912) | DES-OPERATOR-CONSOLE AMENDED for the restored Pulse timeline styling, short-label layout and library-managed future background. Reject unchanged tokens as a sufficient visual-preservation claim. Bounded history loading, text-only projection, CSP, dependency pins, DES-RUN-HISTORY-FLAT-FILES-NO-DB and DES-STORE-VERSION-WHEN-NEEDED are UNCHANGED, checked. |

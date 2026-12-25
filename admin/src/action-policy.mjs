@@ -272,6 +272,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-proxy-reload": rule("person", "What jobs may reach is a person's to put in force."),
   "host-proxy-rules": rule("person", "New proxy rules cut the connections of the jobs that run; only a person asks for them."),
   "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
+  // Issue #1362: what a person manages on one machine from any console.
+  "host-settings-read": rule("person", "It reads out how a machine is set up; no agent or tool asks for it."),
+  "host-bundle-try": rule("person", "It asks a secrets manager on a machine for a project's secrets; only a person does."),
+  "host-updates-look": rule("person", "A machine asks a package registry when a person wants to know."),
+  "host-global-read": rule("person", "It reads out what every job of a machine is told; no agent or tool asks for it."),
+  "host-global-write": rule("person", "It is an instruction to every job of a machine, so only a person writes it."),
+  "host-forge-connect": rule("person", "It gives a machine's jobs a forge's token and opens its receiver to that forge; only a person does it."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
   "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),
   "plan-save": rule("person", "A plan decides which runs count as paid, so only a person says what they pay for, on Spend."),

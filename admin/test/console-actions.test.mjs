@@ -428,6 +428,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     "host-disk-clean": "host-disk-clean", "host-image-list": "host-image-list", "host-image-adopt": "host-image-adopt",
+    "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
@@ -557,6 +558,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
     "host-disk-clean": ["host"], "host-image-list": ["host"], "host-image-adopt": ["host", "ids", "was"],
+    "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
@@ -629,7 +631,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1422: a machine's disk cleaned, its images shown, and the ticks on them.
   // Issue #1361: a spend counter that was lost, and what doctor asks about models.
-  assert.equal(ACTIONS.length, 234 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 240 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -641,7 +643,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-forge-connect", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -827,6 +829,13 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-proxy-reload", { target: "mini1" }, twice("A reload changes no file, so there is nothing to put back."), null, "Reload the proxy", "The proxy on mini1 read its rules again"],
     ["host-proxy-rules", { target: "mini1" }, twice("The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time."), null, "Take the new rules", "The proxy on mini1 runs this release's rules"],
     ["host-log-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of the worker's log on mini1; its page shows it for ten minutes"],
+    ["host-settings-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read them", "Read the settings of mini1; this console shows them for ten minutes"],
+    ["host-global-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read them", "Read the global files of mini1; this console shows them for ten minutes"],
+    ["host-bundle-try", { target: "mini1", payload: { input: { bundle: "web-prod" } } }, twice("A try changes nothing, so there is nothing to put back."), null, "Try it", "mini1 tried web-prod; Secrets shows what it gave"],
+    ["host-updates-look", { target: "mini1" }, twice("A look changes nothing, so there is nothing to put back."), null, "Look now", "mini1 is looking for newer packages; Updates shows what it finds"],
+    ["host-global-write", { target: "mini1", payload: { input: { file: "persona", was: "a".repeat(64), becomes: "b".repeat(64) }, before: { text: "Be brief.\n" } } }, twice("Put the persona back as it was"), { action: "host-global-write", body: { host: "mini1", file: "persona", was: "b".repeat(64), text: "Be brief.\n" } }, "Save it", "Saved the persona on mini1; its next job gets it so"],
+    ["host-global-write", { target: "mini1", payload: { input: { file: "skill", name: "triage", was: "a".repeat(64), becomes: null }, before: null } }, twice("The text it had was not read here, so it cannot be put back from here."), null, "Remove it", "Removed the skill triage on mini1; its next job gets it so"],
+    ["host-forge-connect", { target: "mini1", payload: { host: "mini1", input: { forge: "gitlab", url: "https://gitlab.example.com" }, privateRef: "a".repeat(32) } }, twice("The token there before is not kept: connect it again with that one, or take its keys away on the machine's Settings."), null, "Check and save", "Connected GitLab to mini1; its receiver takes webhooks with the secret shown once"],
     ["host-venue-check", { target: "mini1", payload: { input: { venue: "podman" } } }, twice("A check changes nothing, so there is nothing to put back."), null, "Check it", "mini1 is checking Podman; its page says how it ended"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
@@ -10405,7 +10414,7 @@ test("every request of a machine and every button of the fleet upgrade is a pers
   const bodies = {
     "host-rename": { host: "mini1", to: "attic" }, "host-name": { host: "mini1" }, "valkey-listen": { address: "" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
     "host-disk-clean": { host: "mini1" }, "host-image-list": { host: "mini1" }, "host-image-adopt": { host: "mini1", ids: [`sha256:${"a".repeat(64)}`] },
-    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
+    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" }, "host-global-write": { host: "mini1", file: "persona", was: "", text: "x" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
   };
   const { DISK_ACTION_NAMES } = await import("../src/console/disk-actions.mjs");
   const names = [...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
@@ -11076,6 +11085,52 @@ test("a secret's seal key pin survives a console restart, and the person's confi
   assert.equal(confirmed.status, 200, confirmed.text);
   assert.equal(JSON.parse(readFileSync(path, "utf8")).pins.mini2.keyId, "fedcba9876543210");
   assert.ok(second.c.audit.rows.some((r) => r.kind === "host-secret-add" && r.reason === `the seal key pinned for mini2 changed from ${SEAL_KEY_ID} to fedcba9876543210, confirmed by this write`));
+});
+
+test("a forge is connected in one step: the token held for one preview, the webhook secret made at the confirm and shown once, and neither anywhere else (#1362)", async () => {
+  const { paths } = deployment();
+  const GITLAB = { host: "mini2", forge: "gitlab", url: "https://gitlab.example.com" };
+  const plan = (over = {}) => ({ forge: "gitlab", url: { before: null, after: GITLAB.url }, token: false, hook: false, receiver: "restart", managed: true, account: null, ...over });
+  let answer = { state: "applied", reason: "ready", effects: ["write-env", "restart-receiver", "restart-scheduled"], plan: plan({ account: "pi-bot" }) };
+  let has = {};
+  const { c, store, asked } = await secretsConsole({ paths, plan: () => plan(has), apply: () => answer });
+  const preview = await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY });
+  assert.equal(preview.status, 200, preview.text);
+  const said = preview.json().summary.join("\n");
+  assert.match(said, /^Connect GitLab to mini2\nWhen you confirm, mini2 asks https:\/\/gitlab\.example\.com once whose token this is, and writes nothing if GitLab says no\./);
+  assert.doesNotMatch(said, /undefined|null|overwritten/);
+  assert.deepEqual([asked[0].op, asked[0].phase, asked[0].input, asked[0].secret], ["forge-connect", "plan", { forge: "gitlab", url: GITLAB.url }, null], "the plan never carries the token");
+  const confirm = await c.confirm("host-forge-connect", preview.json().ticket);
+  assert.equal(confirm.status, 200, confirm.text);
+  const shown = confirm.json().secretShown;
+  assert.match(shown.value, /^[0-9a-f]{64}$/);
+  assert.deepEqual([shown.host, shown.key, shown.forge], ["mini2", "GITLAB_WEBHOOK_SECRET", "GitLab"]);
+  assert.deepEqual(JSON.parse(asked[1].secret.value), { token: SECRET_CANARY, hook: shown.value }, "what is sealed is what was typed and what is shown");
+  assert.deepEqual(asked[1].input, { forge: "gitlab", url: GITLAB.url, confirm: { at: T0, name: "mini2" } });
+  assert.deepEqual(leaksOf(c, SECRET_CANARY), { bodies: 0, audit: 0, logs: 0, flash: 0 });
+  assert.deepEqual(leaksOf(c, shown.value), { bodies: 1, audit: 0, logs: 0, flash: 0 }, "once, in the confirm's own answer");
+  assert.deepEqual([store.size(), lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], [0, "host-forge-connect", "mini2", "ok"]);
+  has = { token: true, hook: true, url: { before: "https://old.example.com", after: GITLAB.url } };
+  const again = (await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY })).json();
+  assert.match(again.summary.join("\n"), /instead of https:\/\/old\.example\.com[^]*is overwritten and is not kept for Undo[^]*until GitLab has the new one, its webhooks are refused/);
+  // A no of the forge wrote nothing, so no secret is shown; one that wrote and then stopped shows it, or nobody would have it.
+  answer = { state: "refused", reason: "forge-refused" };
+  const no = await c.confirm("host-forge-connect", again.ticket);
+  assert.match(no.text, /GitLab does not know that token, so nothing was written on mini2/);
+  assert.equal(no.json().secretShown, undefined);
+  answer = { state: "partial", reason: "process-failed", effects: ["write-env"] };
+  const partial = await c.confirm("host-forge-connect", (await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY })).json().ticket);
+  assert.match(partial.json().secretShown.value, /^[0-9a-f]{64}$/);
+  const count = asked.length;
+  for (const [body, words] of [
+    [{ url: "https://me:pw@gitlab.example.com" }, /no user name/], [{ url: "file:///etc/passwd" }, /the forge's own/], [{ forge: "bitbucket" }, /gitlab, forgejo or azure/], [{ value: "two words" }, /not a token/], [{ value: "" }, /not a token/], [{ botId: "7" }, /Forgejo's alone/],
+  ]) {
+    const got = await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY, ...body });
+    assert.equal(got.status, 400, JSON.stringify(body));
+    assert.match(got.text, words);
+  }
+  for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act("host-forge-connect", { ...GITLAB, value: SECRET_CANARY }, await c.cookieFor(token))).status, 403);
+  assert.deepEqual([asked.length, store.size()], [count, 0], "nothing was asked and nothing is held");
 });
 
 test("Generate secret for a receiver: made at the confirm, shown once in its answer where the host holds no App, never in the audit, a log or the flash; set in the App where it does (#1293 PR 5)", async () => {

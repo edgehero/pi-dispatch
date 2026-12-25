@@ -1584,7 +1584,7 @@ ${FIT_JS}
   // Issue #1293 (PR 5): the actions whose form holds a private value (a provider key, a host's secret): never kept for
   // Preview again, the field cleared as it is sent, the preview cancelled with its reply, and the field cleared on pagehide
   // and sign-out. A webhook secret generated on confirm is shown once (showSecretOnce) and forgotten the same way.
-  var PRIVATE_KEY_ACTIONS = ["setup-provider-key", "setup-provider-key-replace", "host-secret-add", "host-secret-replace"];
+  var PRIVATE_KEY_ACTIONS = ["setup-provider-key", "setup-provider-key-replace", "host-secret-add", "host-secret-replace", "host-forge-connect"];
   function isPrivateKey(action) { return PRIVATE_KEY_ACTIONS.indexOf(action) >= 0; }
   function heldPrivately(action) { return typeof action === "string" && (action.indexOf("setup-") === 0 || isPrivateKey(action)); }
   var secretShownBox = null;
@@ -2236,7 +2236,7 @@ ${FIT_JS}
           return;
         }
         // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
-        if (slotAction === "host-webhook-secret" && b.secretShown) {
+        if ((slotAction === "host-webhook-secret" || slotAction === "host-forge-connect") && b.secretShown) {
           if (!showSecretOnce(b.secretShown, null)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
           return;
         }
@@ -2278,7 +2278,7 @@ ${FIT_JS}
       if (signedOut(c)) return;
       // Issue #1293 (PR 5): a partial or unknown answer to Generate secret, whose value may be on the host: its words of what
       // is known, then the value once, since no one else will ever see it.
-      if (slotAction === "host-webhook-secret" && b.secretShown) {
+      if ((slotAction === "host-webhook-secret" || slotAction === "host-forge-connect") && b.secretShown) {
         if (!showSecretOnce(b.secretShown, typeof b.error === "string" ? b.error : null)) slotSays("The secret may have been written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
         return;
       }

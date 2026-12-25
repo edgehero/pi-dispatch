@@ -5717,6 +5717,11 @@ export async function startWorker(
 				questions: questionStore,
 				folderTasks: folderTaskStore,
 				proxyJobs: () => runningJobRows(worker.runningJobs?.list?.() ?? [], Number(now())),
+				// Issue #1362 (DES-MACHINE-MANAGED): this machine's settings, a try of a bundle, the look and a forge's connection.
+				seal: hostSeal,
+				overlay: () => readOverlay(config.settingsFile),
+				lookRuns: () => lookRuns,
+				resolveBundle: (binding) => makeBundleResolver({ envBundles: config.secretBundleProfiles ?? {}, roots: config.secretResolverRoots, timeoutMs: Math.min(config.secretResolveTimeoutMs, HOST_LIMITS.applyWaitMs - 5_000), forwardEnv: config.forwardEnv, hostEnv: env, log }).resolve({ provider: getSettings().provider ?? config.provider }, binding, { overlayBundles: getSettings().secretBundles ?? {} }),
 			});
 			extraClosers.push({ close: () => machine.close() });
 			const operations = makeHostOperations({

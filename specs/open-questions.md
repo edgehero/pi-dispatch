@@ -3327,6 +3327,12 @@ adversarial passes did.
     none of this deployment's own values and has no known shape is not recognised, on that page as in every other scrubbed text.
   - `venue-check`: a small container started and removed, one at a time.
   - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
+  - `settings-read`, `global-files` (AMENDED 2026-12-25, #1362): how a machine is set up and what its jobs are told, no secret among them. `bundle-try`: the names of a
+    project's secrets, and one call of the resolver. `updates-look`: one look at the npm registry.
+  - `global-write`: what every job of that machine is told from then on, or the address its own model providers are asked at. Such a writer can already put a job of its own on the queue, with a
+    task of its choosing; this one lasts, and the next Read shows it.
+  - `forge-connect`: a forge of its own in place of yours, whose webhooks then start what your automations start. It needs a token that forge knows, so it is no more than
+    `env-set` of the same keys, one after another, could do before.
 
   The fleet upgrade's record (`fleet:upgrade`) starts nothing by itself: a console drives only what its own file names, and drops that file once the upgrade stands
   still. A writer can stop one, make a console think a step is done, or write that a refused run was run again already, so it is left out. Each request it could ask, it could ask directly.

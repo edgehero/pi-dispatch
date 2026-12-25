@@ -15,17 +15,39 @@
  *   venue-check    `{ venue }`. Doctor's live check of one venue.
  *   metrics-timer  `{ on, everyMin }`. The timer that runs `pi-dispatch metrics --out` turned on or off.
  *
+ * Issue #1362, what a person manages on one machine (`machine-manage.mjs`, `forge-connect.mjs`):
+ *
+ *   settings-read  `{}`. Its own `.env` and settings.json; a secret is named as set. Kept apart, as a log is.
+ *   bundle-try     `{ bundle }`. One secret bundle asked of its resolver there: the names it gives, never a value. Kept apart.
+ *   updates-look   `{}`. The daily look for newer packages, now.
+ *   global-files   `{}`. The persona, the skills and the model providers every job there gets. Kept apart.
+ *   global-write   `{ file, name, was, becomes }`, the digests of the text it had (null: none) and of the one it gets (null: taken
+ *                  away); the apply its text too, which must be that one. Kept apart: it carries the file.
+ *   forge-connect  `{ forge, url, botId, sealed }`. A forge's address, and its token and webhook secret sealed, with the apply alone.
+ *
  * A PERSON'S CONFIRM. An apply of any of these carries `confirm: { at, name }`: when a person confirmed, and the machine's name as
  * they saw it. A plan may not carry it, and the worker refuses an apply without one, one for another machine or an old one
  * (`not-confirmed`). It is no signature: whoever can write to Valkey can write it too (OQ-063 says what that gains). It keeps
  * out what only passes a plan on: a replayed apply, a tool or an older console that never asked a person.
  */
-export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "metrics-timer"]);
+import { createHash } from "node:crypto";
+import { sealedShape } from "./seal-shape.mjs";
+
+export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "forge-connect"]);
+/** Those that only look: they go on beside whatever else runs there. */
+export const MACHINE_LOOKS = Object.freeze(["service-log", "settings-read", "bundle-try", "global-files"]);
+/** Those whose answer or whose apply is kept apart and out of a job (`keptApart`, host-requests.mjs). */
+export const MACHINE_KEPT_APART = Object.freeze([...MACHINE_LOOKS, "global-write"]);
+export const GLOBAL_FILES = Object.freeze(["persona", "models", "skill"]);
+export const FORGES_CONNECTED = Object.freeze(["gitlab", "forgejo", "azure"]);
+/** What a try of a secret bundle says. */
+export const BUNDLE_STATES = Object.freeze(["ok", "reserved", "resolver-unknown", "resolver-twice", "unreachable", "refused"]);
 export const RETIRE_JOBS = Object.freeze(["none", "move"]);
 export const MACHINE_LOG_SERVICES = Object.freeze(["worker"]);
 export const MACHINE_LIMITS = Object.freeze({
 	confirmMs: 120_000, boundNames: 5, deadlineMaxMin: 240, imagePullMs: 45 * 60_000, venueCheckMs: 300_000,
 	logLines: 100, logAnswerBytes: 192 * 1024, everyMin: Object.freeze([1, 5, 15, 60]), stepsListed: 16,
+	settingMax: 8192, bundleNames: 256, globalTextBytes: 48 * 1024, skillsListed: 100,
 });
 /**
  * What still belongs to a machine and holds its rename and its retirement, in the order a plan lists them. `pinned` are the jobs in
@@ -61,6 +83,26 @@ const boundName = (v) => typeof v === "string" && /^[A-Za-z0-9._:@/-]{1,128}$/.t
 const boundRow = (b) => keys(b, ["what", "count", "names"]) && MACHINE_BOUND.includes(b.what) && count(b.count) && b.count > 0 && listOf(b.names, boundName, MACHINE_LIMITS.boundNames);
 const boundRows = (v) => listOf(v, boundRow, MACHINE_BOUND.length) && new Set(v.map((b) => b.what)).size === v.length;
 
+const hex64 = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+const bundleId = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(v);
+export const skillName = (v) => typeof v === "string" && /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(v);
+const envName = (v) => typeof v === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(v);
+const userNumber = (v) => typeof v === "string" && /^[1-9][0-9]{0,15}$/.test(v);
+/** A forge's address: no user in it, no question and no fragment, so nothing but the forge's own place. */
+export const forgeUrl = (v) => {
+	if (typeof v !== "string" || v.length > 512 || !/^https?:\/\/[^\s@?#\\]+$/.test(v)) return false;
+	try { return new URL(v).hostname !== ""; } catch { return false; }
+};
+/** What binds a forge's sealed pair to its request, beside the request's id, machine and stamp (`additionalData`, host-seal.mjs). */
+export const forgeSealKey = (forge) => `forge/${forge}`;
+const sealedOf = (s) => ({ v: s.v, keyId: s.keyId, epk: s.epk, nonce: s.nonce, ct: s.ct });
+const fileName = (file, name) => GLOBAL_FILES.includes(file) && (file === "skill" ? skillName(name) : name === undefined || name === null);
+export const textDigest = (text) => createHash("sha256").update(text).digest("hex");
+function globalWriteOk({ file, name, was, becomes, text }) {
+	if (!fileName(file, name) || (was !== null && !hex64(was)) || (becomes !== null && !hex64(becomes)) || was === becomes) return false;
+	return text === undefined || (becomes !== null && typeof text === "string" && Buffer.byteLength(text, "utf8") <= MACHINE_LIMITS.globalTextBytes && textDigest(text) === becomes);
+}
+
 /** A confirm's shape, or null. */
 export const confirmOf = (v) => (keys(v, ["at", "name"]) && count(v.at) && machineName(v.name) ? { at: v.at, name: v.name } : null);
 
@@ -77,12 +119,25 @@ export function machineInputOf(op, input) {
 	if (op === "service-log") return of(["service"], MACHINE_LOG_SERVICES.includes(rest.service), { service: rest.service });
 	if (op === "venue-check") return of(["venue"], venue(rest.venue), { venue: rest.venue });
 	if (op === "metrics-timer") return of(["on", "everyMin"], bool(rest.on) && (rest.on ? MACHINE_LIMITS.everyMin.includes(rest.everyMin) : rest.everyMin === undefined), rest.on ? { on: true, everyMin: rest.everyMin } : { on: false });
+	if (op === "bundle-try") return of(["bundle"], bundleId(rest.bundle), { bundle: rest.bundle });
+	if (op === "global-write") return of(["file", "name", "was", "becomes", "text"], globalWriteOk(rest), { file: rest.file, ...(rest.file === "skill" ? { name: rest.name } : {}), was: rest.was, becomes: rest.becomes, ...(rest.text === undefined ? {} : { text: rest.text }) });
+	if (op === "forge-connect") return of(["forge", "url", "botId", "sealed"], FORGES_CONNECTED.includes(rest.forge) && forgeUrl(rest.url) && (rest.botId === undefined || (rest.forge === "forgejo" && userNumber(rest.botId))) && (rest.sealed === undefined || sealedShape(rest.sealed)), { forge: rest.forge, url: rest.url, ...(rest.botId === undefined ? {} : { botId: rest.botId }), ...(rest.sealed === undefined ? {} : { sealed: sealedOf(rest.sealed) }) });
 	return MACHINE_OPERATIONS.includes(op) ? of([], true, {}) : null;
 }
 
 const timer = (v) => keys(v, ["on", "everyMin"]) && bool(v.on) && (v.everyMin === null || count(v.everyMin, 1440));
 const last = (v, more, ok) => v === null || (keys(v, ["at", "state", "reason", ...more]) && count(v.at) && RUN_STATES.includes(v.state) && (v.reason === null || word(v.reason)) && ok(v));
 const logShown = (v) => v === null || (keys(v, ["lines", "size", "cut", "dropped"]) && listOf(v.lines, (l) => typeof l === "string" && !l.includes("\n"), MACHINE_LIMITS.logLines) && Buffer.byteLength(JSON.stringify(v.lines), "utf8") <= MACHINE_LIMITS.logAnswerBytes && (v.size === null || count(v.size)) && bool(v.cut) && count(v.dropped, MACHINE_LIMITS.logLines));
+
+const kept = (v, ok) => v === null || (object(v) && Buffer.byteLength(JSON.stringify(v), "utf8") <= MACHINE_LIMITS.logAnswerBytes && ok(v));
+const plainText = (v, max) => typeof v === "string" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
+const settingsOf = (v, name) => object(v) && Object.entries(v).every(([key, value]) => name(key) && plainText(value, MACHINE_LIMITS.settingMax));
+const settingsShown = (v) => keys(v, ["env", "set", "pending", "overlay"]) && settingsOf(v.env, envName) && [v.set, v.pending].every((list) => listOf(list, envName, 400)) && (v.overlay === null || settingsOf(v.overlay, (key) => /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(key)));
+const bundleShown = (v) => keys(v, ["state", "names", "more"]) && BUNDLE_STATES.includes(v.state) && listOf(v.names, envName, MACHINE_LIMITS.bundleNames) && count(v.more);
+/** One of the global files as it is: `why` its text is not there, `large`, `secret` or `unsafe`, or null where it is. */
+const globalFile = (v, more = []) => keys(v, ["bytes", "digest", "text", "why", ...more]) && (v.why === null ? typeof v.text === "string" : v.text === null && ["large", "secret", "unsafe"].includes(v.why)) && (v.why === "unsafe" ? v.bytes === null && v.digest === null : count(v.bytes) && hex64(v.digest));
+const globalShown = (v) => keys(v, ["persona", "models", "skills", "more"]) && [v.persona, v.models].every((f) => f === null || globalFile(f)) && listOf(v.skills, (s) => globalFile(s, ["name"]) && skillName(s.name), MACHINE_LIMITS.skillsListed) && count(v.more);
+const sized = (v) => v === null || (keys(v, ["bytes"]) && count(v.bytes));
 
 /** A line of the proxy's rules as a release shipped it: never one an operator wrote. */
 const proxyRule = (v) => typeof v === "string" && /^(?:acl|http_access|http_port|include|cache|logformat|access_log|logfile_rotate|external_acl_type) [\x20-\x7e]{1,280}$/.test(v);
@@ -98,5 +153,11 @@ export function machinePlanOk(op, p) {
 	if (op === "service-log") return keys(p, ["service", "source", "shown"]) && MACHINE_LOG_SERVICES.includes(p.service) && ["journal", "file"].includes(p.source) && logShown(p.shown);
 	if (op === "venue-check") return keys(p, ["venue", "running", "boundSec", "last"]) && venue(p.venue) && bool(p.running) && count(p.boundSec, 3600) && last(p.last, ["venue"], (l) => venue(l.venue));
 	if (op === "metrics-timer") return keys(p, ["before", "after", "manager"]) && timer(p.before) && timer(p.after) && word(p.manager);
+	if (op === "settings-read") return keys(p, ["shown"]) && kept(p.shown, settingsShown);
+	if (op === "bundle-try") return keys(p, ["bundle", "shown"]) && bundleId(p.bundle) && kept(p.shown, bundleShown);
+	if (op === "updates-look") return keys(p, ["running"]) && bool(p.running);
+	if (op === "global-files") return keys(p, ["shown"]) && kept(p.shown, globalShown);
+	if (op === "global-write") return keys(p, ["file", "name", "before", "after"]) && fileName(p.file, p.name) && sized(p.before) && ["written", "gone"].includes(p.after);
+	if (op === "forge-connect") return keys(p, ["forge", "url", "token", "hook", "receiver", "managed", "account"]) && FORGES_CONNECTED.includes(p.forge) && keys(p.url, ["before", "after"]) && (p.url.before === null || plainText(p.url.before, 512)) && forgeUrl(p.url.after) && [p.token, p.hook, p.managed].every(bool) && ["restart", "none", "not-ours"].includes(p.receiver) && (p.account === null || (typeof p.account === "string" && p.account !== "" && plainText(p.account, 128)));
 	return false;
 }

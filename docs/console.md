@@ -2857,6 +2857,17 @@ change, each with its audit row:
   and it judges each thing again right before it goes. A danger confirm.
 - **Ask for its images** and the ticks beside them (`host-image-list`, `host-image-adopt`), on the machine's Settings.
 - **Read the worker's log** (`host-log-read`) and **Check a venue for real** (`venue-check`), on the machine's Settings.
+- **Read a machine's settings** (`host-settings-read`): its `.env` and its runtime settings, on the Settings pages. A secret is only
+  named as set. The answer stays on this console for ten minutes, on no disk, and a page asks a machine nothing until you press Read.
+- **Try a secret bundle** (`host-bundle-try`): the machine asks the bundle's resolver, as a job's start does, and names the variables it
+  gives. No value is shown or sent, no job starts, and it costs nothing.
+- **Look for newer packages now** (`host-updates-look`), where `PI_UPDATES_LOOK` is on. It installs nothing.
+- **Read and change the global files** (`host-global-read`, `host-global-write`): the persona (`APPEND_SYSTEM.md`), the skills
+  and the model providers (`models.json`) in the machine's [global pi folder](global-pi-overlay.md). Every job there gets them from its next
+  start. The machine refuses a text with a key in it, one pi would not load, and a change made from an older text than it has now.
+- **Connect a forge** (`host-forge-connect`): GitLab, Forgejo or Azure DevOps with its address and a token. The machine asks the forge once
+  whose token it is and writes nothing if the forge says no. The console makes the webhook secret and shows it once: paste it
+  into the forge's webhook form. A receiver that had no way of checking set gets `token` for GitLab and `basic` for Azure DevOps.
 - **Rename a machine** (`host-rename`), on the machine's Settings ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)).
 - **Remove a leftover**, and **Remove all leftovers**, on the machine's page under Jobs: a job
   container that was not seen to stop when its job ended, or one left from before the worker started. The preview is the

@@ -1428,6 +1428,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret values, sealed to its key at the confirm, their private input
       // held in the one store above for the one session that typed it.
       privateInputs,
+      // Issue #1362: what a person writes for every job of a machine is judged here with this console's own secrets too.
+      redactSecrets: (text) => runLogRedactor(runLogSecrets({ dir: config.dir, env: { ...shellEnv, ...side.env }, fs }).values)(text),
       hostSecrets: hostRequests && privateInputs && m.hostSecrets ? m.hostSecrets.makeHostSecrets({
         hostRequests, privateInputs, now, pins: sealPins,
         readOnly: () => Boolean(config.readOnly),

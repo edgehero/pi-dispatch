@@ -4,8 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MACHINE_BOUND, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
-import { MACHINE_ACTIONS, MACHINE_ACTION_OPS, boundLines, machineReasonWords } from "../src/console/machine-actions.mjs";
+import { MACHINE_BOUND, hostInputOf, textDigest } from "@edgehero/pi-dispatch/setup-contract";
+import { MACHINE_ACTIONS, MACHINE_ACTION_OPS, MACHINE_WRITE_RULES, boundLines, machineReasonWords } from "../src/console/machine-actions.mjs";
 import { FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade } from "../src/console/fleet-upgrade-actions.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 
@@ -20,10 +20,14 @@ const PLANS = {
   "service-log": { service: "worker", source: "journal", shown: null },
   "venue-check": { venue: "podman", running: false, boundSec: 300, last: null },
   "metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
+  "settings-read": { shown: null }, "bundle-try": { bundle: "web-prod", shown: null }, "updates-look": { running: false }, "global-files": { shown: null },
+  "global-write": { file: "persona", name: null, before: { bytes: 9 }, after: "written" },
 };
 const BODIES = {
   "host-rename": { host: "mini1", to: "attic" }, "host-retire": { host: "mini1", jobs: "move", deadlineMin: "30" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
   "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "podman" }, "host-metrics-timer": { host: "mini1", on: "1", everyMin: "5" },
+  "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web-prod" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" },
+  "host-global-write": { host: "mini1", file: "persona", was: textDigest("Be brief.\n"), text: "Be kind.\r\nAlways.\r\n" },
 };
 function world({ plan = (op) => ({ state: "planned", reason: "ready", digest: D, plan: PLANS[op] }), apply = () => ({ state: "applied", reason: "ready" }) } = {}) {
   const asked = [];
@@ -326,4 +330,33 @@ test("Valkey's address is asked of the setup child alone, warns before it opens 
   assert.deepEqual(asked, [["setup-env-set", { key: "PI_VALKEY_LISTEN", value: "192.168.7.5" }], ["setup-env-unset", { key: "PI_VALKEY_LISTEN" }], ["setup-env-set"]]);
   assert.match((await act("valkey-listen").preview({ address: "10.0.0.1" }, { ...ctx, a: { ...ctx.a, setup: null } })).refusal, /Only a console on Valkey's own machine/);
   assert.equal((await act("valkey-listen").preview({ address: "0.0.0.0; x" }, ctx)).status, 400);
+});
+
+test("a global file goes out as it was typed, is judged before it leaves this console, and can be put back (#1362)", async () => {
+  const write = act("host-global-write");
+  const w = world();
+  w.ctx.a.hostRequests.answer = (op, host) => (op === "global-files" && host === "mini1" ? { shown: { persona: { digest: textDigest("Be brief.\n"), text: "Be brief.\n" }, models: null, skills: [] } } : null);
+  const out = await write.preview(BODIES["host-global-write"], w.ctx);
+  assert.equal(w.asked[0].input.text, undefined, "the plan has the digests alone");
+  assert.equal(w.asked[0].input.becomes, textDigest("Be kind.\nAlways.\n"), "a browser's line ends are not the file's");
+  assert.match(out.summary.join("\n"), /Change the persona on mini1\nEvery job on mini1 gets it from its next start/);
+  await write.apply({ payload: out.payload }, w.ctx);
+  assert.equal(w.asked[1].input.text, "Be kind.\nAlways.\n");
+  assert.ok(hostInputOf("global-write", w.asked[1].input));
+  const rule = MACHINE_WRITE_RULES["host-global-write"];
+  const back = rule.inverse({ target: "mini1", payload: out.payload });
+  assert.deepEqual(back, { action: "host-global-write", body: { host: "mini1", file: "persona", was: textDigest("Be kind.\nAlways.\n"), text: "Be brief.\n" } });
+  assert.equal((await write.preview(back.body, w.ctx)).refusal, undefined, "and that is a body it takes");
+  const blind = await write.preview(BODIES["host-global-write"], world().ctx);
+  assert.equal(rule.inverse({ target: "mini1", payload: blind.payload }), null, "a text nobody read here is not offered back");
+  assert.match(rule.undo({ target: "mini1", payload: blind.payload }), /cannot be put back from here/);
+  const fresh = await write.preview({ host: "mini1", file: "skill", name: "triage", was: "", text: "---\ndescription: Sort\n---\nDo it.\n" }, w.ctx);
+  assert.deepEqual(rule.inverse({ target: "mini1", payload: fresh.payload }).body, { host: "mini1", file: "skill", name: "triage", was: fresh.payload.input.becomes, remove: "1" });
+  const asked = w.asked.length;
+  for (const [body, said] of [
+    [{ file: "persona", was: "", text: `Use glpat-${"a1B2c3D4e5".repeat(2)}\n` }, /looks like a key or a token/], [{ file: "models", was: "", text: "{" }, /not a file pi would load/],
+    [{ file: "skill", name: "../x", was: "", text: "x" }, /a skill's name is lowercase/], [{ file: "persona", was: "not a digest", text: "x" }, /name the file/], [{ file: "persona", was: "" }, /text must be/],
+  ]) assert.match((await write.preview({ host: "mini1", ...body }, w.ctx)).refusal, said);
+  assert.match((await write.preview({ host: "mini1", file: "persona", was: textDigest("a\n"), text: "a" }, w.ctx)).unchanged, /holds already/);
+  assert.equal(w.asked.length, asked, "none of them left this console");
 });

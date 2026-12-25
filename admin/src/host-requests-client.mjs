@@ -29,7 +29,7 @@
  * ten minutes (`recent()`), so a page can say a doctor run was asked until its result is published.
  */
 import { randomBytes } from "node:crypto";
-import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
+import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, forgeSealKey, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, keptApart, listHostRequests, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
@@ -40,9 +40,9 @@ export const secretOp = (op, input) => op === "env-set" && (input?.mode === "add
 /** Whether a host operation is a sign-in's answer (issue #1293 PR 6b, an MCP server's by #1264), which travels sealed as a secret's value does. */
 export const loginAnswer = (op, input) => loginOp(op) && input?.step === "answer";
 /** Whether a host operation carries a value sealed to the host's key at its apply. */
-export const sealedOp = (op, input) => secretOp(op, input) || loginAnswer(op, input);
-/** The key name a sealed value is bound to: a secret's own name, a sign-in answer's connection, session and question. */
-const sealKeyOf = (op, input) => (secretOp(op, input) ? input.key : loginSealKey(input));
+export const sealedOp = (op, input) => secretOp(op, input) || op === "forge-connect" || loginAnswer(op, input);
+/** The key name a sealed value is bound to: a secret's own name, a forge's, a sign-in answer's connection, session and question. */
+const sealKeyOf = (op, input) => (secretOp(op, input) ? input.key : op === "forge-connect" ? forgeSealKey(input.forge) : loginSealKey(input));
 
 /** Whether a host operation names a `.env` key only the console's own host may change (`INT-ENV-REGISTRY` `local`). */
 export const localKeyOp = (op, input) => (op === "env-set" || op === "env-unset") && envKeyOf(input?.key)?.class === "local";
@@ -63,6 +63,10 @@ export const HOST_ASKS_MAX = 32;
  */
 export const ELSEWHERE_ASKS_MAX = 32;
 export const ELSEWHERE_LOGS_MAX = 4;
+/** Issue #1362: whose answers are kept to be shown, how many, and what makes a read of a machine's settings old. */
+const MACHINE_ANSWERS = Object.freeze(["settings-read", "global-files", "bundle-try"]);
+const ANSWERS_MAX = 64;
+const SETTINGS_CHANGED_BY = Object.freeze(["env-set", "env-unset", "overlay-set", "overlay-unset", "forge-connect", "image-pull", "rename"]);
 /** What an ask of work on other machines is about, on its page: the schedule, the machine, or the resident's log. */
 export function elsewhereKey(op, host, input) {
   if (op === "cron-fire") return typeof input?.id === "string" ? input.id : null;
@@ -95,7 +99,7 @@ export function hostTransport({ host, op, input = {}, row, rowUnread = false, se
   // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
   // A sign-in too (issue #1293 PR 6b), every step: what the provider asks is answered sealed, so a host that publishes no
   // seal key is refused before its session starts rather than at its first question.
-  if (secretOp(op, input) || loginOp(op)) {
+  if (secretOp(op, input) || op === "forge-connect" || loginOp(op)) {
     if (rowUnread === true) return { refused: "registry-unread" };
     if (!row) return { refused: "host-not-live" };
     if (!(Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1)) return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
@@ -159,6 +163,30 @@ export function makeHostRequestsClient({ queueFor, readRow, readDisk = async () 
   const pruneServiceLogs = () => {
     for (const [name, e] of serviceLogs) if (Number(now()) - e.at > HOST_ASKS_KEEP_MS) serviceLogs.delete(name);
     while (serviceLogs.size > ELSEWHERE_LOGS_MAX) serviceLogs.delete(serviceLogs.keys().next().value);
+  };
+
+  // Issue #1362: what a person read of a machine (its settings, its global files) and each bundle they tried there, the newest answers
+  // and none past ten minutes; never on a disk. A change this console sees done there is not left standing beside what it changed.
+  const answers = new Map();
+  const answerKey = (op, host, bundle = "") => `${op} ${host} ${bundle}`;
+  const pruneAnswers = () => {
+    for (const [name, e] of answers) if (Number(now()) - e.at > HOST_ASKS_KEEP_MS) answers.delete(name);
+    while (answers.size > ANSWERS_MAX) answers.delete(answers.keys().next().value);
+  };
+  const noteAnswer = ({ host, op, input, by, result }) => {
+    if (result.state !== "applied") return;
+    if (SETTINGS_CHANGED_BY.includes(op)) answers.delete(answerKey("settings-read", host));
+    const files = op === "global-write" ? answers.get(answerKey("global-files", host))?.shown : null;
+    if (files) {
+      const next = input.becomes === null ? null : { bytes: Buffer.byteLength(input.text, "utf8"), digest: input.becomes, text: input.text, why: null };
+      if (input.file !== "skill") files[input.file] = next;
+      else files.skills = [...files.skills.filter((s) => s.name !== input.name), ...(next ? [{ name: input.name, ...next }] : [])].sort((a, b) => (a.name < b.name ? -1 : 1));
+    }
+    if (!MACHINE_ANSWERS.includes(op) || !result.plan?.shown) return;
+    const key = answerKey(op, host, input.bundle);
+    answers.delete(key);
+    answers.set(key, { at: Number(now()), by: typeof by === "string" ? by : null, shown: result.plan.shown });
+    pruneAnswers();
   };
 
   // Issue #1422: the images a person may tick on a machine, by the machine, as its last answer named them; never on a disk.
@@ -260,6 +288,7 @@ export function makeHostRequestsClient({ queueFor, readRow, readDisk = async () 
         pruneServiceLogs();
       }
       if (op === "image-adopt") noteImages({ host, phase, input, result });
+      if (phase === "apply") noteAnswer({ host, op, input, by, result });
       if (phase === "apply" && result.state === "applied") {
         asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" || op === "upgrade" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}), ...(op === "upgrade" ? { to: input.version } : {}) });
         prune();
@@ -341,6 +370,12 @@ export function makeHostRequestsClient({ queueFor, readRow, readDisk = async () 
     serviceLog(host) {
       pruneServiceLogs();
       return serviceLogs.has(host) ? JSON.parse(JSON.stringify(serviceLogs.get(host))) : null;
+    },
+    /** Issue #1362: what `host` answered to `op` (`MACHINE_ANSWERS`) in the last ten minutes, `{ at, by, shown }`, or null; a try by its bundle. */
+    answer(op, host, bundle) {
+      pruneAnswers();
+      const got = answers.get(answerKey(op, host, bundle));
+      return got ? structuredClone(got) : null;
     },
     /** Issue #1422: the images a person may tick on `host`, as it answered in the last ten minutes, `{ at, images, more }`, or null. */
     images(host) {

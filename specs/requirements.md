@@ -6277,6 +6277,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's, its Go on and its Put it back), a rename, a retirement,
     a backup, a restore, and a setting or a secret of its `.env` whose write restarts it shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
     was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
+  - **AMENDED 2026-12-25 (#1362): what a person manages on one machine**, six more, a person's alone: `host-settings-read` (`host`), `host-global-read` (`host`), `host-bundle-try`
+    (`host`, `bundle`) and `host-updates-look` (`host`), reads; `host-global-write` (`host`, `file`, `name`, `was`, `text`, `remove`), with an Undo where this console read the text it
+    replaces; and `host-forge-connect` (`host`, `forge`, `url`, `botId`, `value`), destructive, its token a private input. No preview, answer, log or audit row shall hold a
+    secret's value, but for the webhook secret in that Confirm's own answer, once. A text with a key in it shall be refused before it leaves the console. Tests: `admin/test/machine-actions.test.mjs`.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
   - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, of jobs that were in line before it ended (told by
@@ -16359,6 +16363,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-25 | Issue #1362, one machine managed from any console. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: six actions, a person's alone, and where a secret may stand. |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `REQ-ADMIN-VIA-PI-EXTENSION`** and the settings clause of 2026-12-09: the folders, the hourly starts and headless writes are a person's settings in the machine's `.env`, from any console, never an agent's. |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `REQ-OPERATOR-FAILURE-NOTIFICATION`**: the command may be chosen from any console where the machine names the folders its scripts live in. |
 | 2026-12-25 (#1604) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, the owner's decision: a window over everything also holds councils, merge reviews, question groupings and paid model checks; the six hours after which a review or a council is given up count from its end; a model check started inside it is refused. |

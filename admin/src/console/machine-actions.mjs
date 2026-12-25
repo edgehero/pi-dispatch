@@ -16,11 +16,17 @@
  *   host-metrics-timer  the metrics timer on or off
  *   valkey-listen       the address Valkey listens on besides 127.0.0.1, on its own machine alone and by no request (a danger confirm)
  *
+ * Issue #1362, what a person manages on one machine: `host-settings-read` and `host-global-read` (its settings, its global files, kept ten
+ * minutes on this console), `host-bundle-try` (one secret bundle's names), `host-updates-look` (the look for newer packages, now) and
+ * `host-global-write` (the persona, a skill or the model providers). Connecting a forge carries a secret: `forge-connect.mjs`.
+ *
  * THE CONFIRM. Each apply carries `confirm: { at, name }`, made here, at the person's Confirm, and nowhere else. The worker
  * refuses an apply without it. It proves nothing against somebody who can write to Valkey (OQ-063).
  */
 import { createHash } from "node:crypto";
-import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, machineName } from "@edgehero/pi-dispatch/setup-contract";
+import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, hostInputOf, machineName, textDigest } from "@edgehero/pi-dispatch/setup-contract";
+import { publishRedactor } from "@edgehero/pi-dispatch/doctor-results";
+import { globalTextProblem } from "@edgehero/pi-dispatch/machine-manage";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "../words.mjs";
@@ -34,6 +40,7 @@ const nowOf = (ctx) => Number(typeof ctx.now === "function" ? ctx.now() : Date.n
 export const MACHINE_ACTION_OPS = Object.freeze({
   "host-rename": "rename", "host-retire": "retire", "host-image-pull": "image-pull", "host-proxy-reload": "proxy-reload", "host-proxy-rules": "proxy-rules",
   "host-log-read": "service-log", "host-venue-check": "venue-check", "host-metrics-timer": "metrics-timer",
+  "host-settings-read": "settings-read", "host-bundle-try": "bundle-try", "host-updates-look": "updates-look", "host-global-read": "global-files", "host-global-write": "global-write",
 });
 export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "valkey-listen", "host-retire-gone"]);
 
@@ -96,6 +103,14 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     "venue-unknown": `${host} runs no such venue. Nothing was asked.`,
     "no-metrics-command": `${host}'s release has no metrics command yet, so there is nothing for a timer to run. Nothing was changed.`,
     "logs-unreadable": `${host}'s worker could not read its own log just now. Nothing was changed.`,
+    "bundle-unknown": `${host}'s triggers file binds no such bundle. Copy the triggers file there first. Nothing was asked.`,
+    "bundles-unread": `${host}'s triggers file could not be read, so which bundles it has is not known. Nothing was asked.`,
+    "look-off": `${host} does not look for newer packages: turn PI_UPDATES_LOOK on there first, and restart its worker. Nothing was asked.`,
+    "no-overlay-dir": `${host} names no global pi folder that is there (PI_GLOBAL_PI_DIR), so no job there gets a persona, skills or providers of its own. Set it first. Nothing was changed.`,
+    "global-unsafe": `That file on ${host}, or a folder it is in, is a link, or another account can change it. So it is not written from here. Nothing was changed.`,
+    "global-secret": "That text holds what looks like a key or a token. Every job can read these files, so none belongs in them: name an environment variable instead, such as $MY_KEY, and store the key under Secrets. Nothing was changed.",
+    "global-invalid": "That is not a file pi would load. A skill starts with --- lines that give its description, and a name, if any, that is its folder's; the model providers are JSON as pi's models.json; none is empty or over 48 KB. Nothing was changed.",
+    "skill-holds-more": `The skill's folder on ${host} has other files too, which are not shown here, so it is not removed. Remove it there. Nothing was changed.`,
   };
   if (reason === "unsupported" || reason === "invalid-request") {
     if (op === "service-log" && reason === "unsupported") return `${host}'s worker keeps no log this can read, or is from before the console could ask for one.`;
@@ -111,6 +126,19 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
   if (op === "retire" && reason === "foreign-service") return `The worker's service on ${host} is not one this deployment installed, so it is not removed from here. Nothing was changed.`;
   if (op === "metrics-timer" && reason === "foreign-service") return `${host} has a timer of that name that pi-dispatch did not make, so it is left alone. Nothing was changed.`;
   return own[reason] ?? hostReasonWords(reason, { host, version, op });
+}
+
+/** A changed global file, as the form sends it: the digest of the text it was made from, and the new one with a browser's line ends undone. */
+function globalWriteOf(host, { file, name, was, text, remove }, no) {
+  const at = { file, ...(file === "skill" ? { name } : {}), was: was === "" || was === undefined ? null : was };
+  if (remove === "1" || remove === true) return hostInputOf("global-write", { ...at, becomes: null }) ? { host, input: { ...at, becomes: null } } : no("name the file and what it holds now");
+  if (typeof text !== "string") return no("text must be the file's new text");
+  const lines = text.replace(/\r\n?/g, "\n");
+  const whole = lines === "" || lines.endsWith("\n") ? lines : `${lines}\n`;
+  const input = { ...at, becomes: textDigest(whole) };
+  if (input.becomes === input.was) return { unchanged: "That is what the file holds already." };
+  if (!hostInputOf("global-write", input)) return no(file === "skill" ? "a skill's name is lowercase letters, digits and dashes, and it goes with what the file holds now" : "name the file and what it holds now");
+  return { host, input, text: whole };
 }
 
 /** The body's host and the operation's input, read by name so a preview reads exactly its fields, or a refusal. */
@@ -134,6 +162,8 @@ function requestOf(name, body) {
   if (name === "host-image-pull") return typeof release === "string" && UPGRADE_VERSION_RE.test(release) ? { host, input: { release } } : no("the release is one exact version, such as 5.9.0");
   if (name === "host-venue-check") return typeof venue === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(venue) ? { host, input: { venue } } : no("venue must name one of the machine's venues");
   if (name === "host-log-read") return { host, input: { service: "worker" } };
+  if (name === "host-bundle-try") return hostInputOf("bundle-try", { bundle: body.bundle }) ? { host, input: { bundle: body.bundle } } : no("bundle must name one of the machine's secret bundles");
+  if (name === "host-global-write") return globalWriteOf(host, { file: body.file, name: body.name, was: body.was, text: body.text, remove: body.remove }, no);
   if (name === "host-metrics-timer") {
     const wanted = on === true || on === "1" ? true : on === false || on === "0" ? false : null;
     if (wanted === null) return no("on is 1 or 0");
@@ -171,6 +201,7 @@ export const JOBS_MEANWHILE = Object.freeze({
   false: "Jobs go on meanwhile.",
   null: "Jobs that run go on. Whether the machine starts new ones now could not be read: if its disk holds them back, they start by themselves once there is room, paid ones too.",
 });
+const globalText = ({ file, name }) => ({ persona: "the persona", models: "the model providers", skill: `the skill ${name}` })[file];
 /** The preview's words for a machine's plan: the title first, then what it does, what it leaves, and what cannot be undone. */
 export function machineLines(name, host, plan, now = Date.now(), held = null, mine = undefined) {
   if (name === "host-rename") {
@@ -227,6 +258,16 @@ export function machineLines(name, host, plan, now = Date.now(), held = null, mi
       audited(name),
     ];
   }
+  if (name === "host-settings-read") return [`Read the settings of ${host}`, `Its worker reads its .env and its runtime settings. A secret is only named as set, never read out. The answer stays on this console for ten minutes, on no disk.`, audited(name)];
+  if (name === "host-bundle-try") return [`Try the secret bundle ${plan.bundle} on ${host}`, "Its worker asks the bundle's resolver there, as a job's start does, and names the variables it gives. No value is shown, kept or sent. It starts no job and costs nothing.", audited(name)];
+  if (name === "host-updates-look") return [`Look for newer packages on ${host} now`, `${plan.running ? "A look is going on there already." : "Its worker asks the npm registry about each pinned package, as it does once a day."} It installs nothing.`, audited(name)];
+  if (name === "host-global-read") return [`Read the global files of ${host}`, "Its worker reads the persona, the skills and the model providers every job there gets. One that holds what looks like a key is named and not read out. The answer stays on this console for ten minutes, on no disk.", audited(name)];
+  if (name === "host-global-write") return [
+    `${plan.after === "gone" ? "Remove" : plan.before === null ? "Add" : "Change"} ${globalText(plan)} on ${host}`,
+    `Every job on ${host} gets it from its next start, whatever its project, and paid jobs too. Jobs that run keep what they have.`,
+    ...(plan.after === "gone" ? [] : ["What it says is an instruction to every agent there. Keep keys and tokens out of it: every job can read it."]),
+    audited(name),
+  ];
   if (name === "host-log-read") return [`Read the end of the worker's log on ${host}`, `Its worker reads the last ${MACHINE_LIMITS.logLines} lines ${plan.source === "journal" ? "from the system's journal" : "of its log file"}, takes out what looks like a secret, and sends them here. This console shows them for ten minutes and keeps no copy.`, "A log may hold text of issues and names of repositories.", audited(name)];
   if (name === "host-venue-check") return [`Check ${venueText(plan.venue)} on ${host} now`, `Its worker runs doctor's live check of that venue alone${/^openshell/.test(plan.venue) ? ": it asks OpenShell and its gateway, starts no sandbox" : ": it starts a small container there"}, and stops after ${plan.boundSec} seconds at most. No model is called.`, ...(plan.running ? ["A check is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last check, of ${venueText(plan.last?.venue)}, was`), audited(name)];
   return [`Turn the metrics timer ${plan.after.on ? "on" : "off"} on ${host}`, `It is ${timerText(plan.before)} and becomes ${timerText(plan.after)}. ${plan.after.on ? "The timer writes the numbers to a file in the deployment folder, for a collector to read. It sends nothing anywhere." : "The last file it wrote stays."}`, audited(name)];
@@ -260,13 +301,29 @@ async function namesHere(ctx, host, op) {
   try { return await ctx.a.goneMachines.automations(host); } catch { return null; }
 }
 
+/** What looks like a secret, with this deployment's own values where its `.env` reads; the machine judges with its own. */
+const redactOf = (ctx) => {
+  const shapes = publishRedactor([]);
+  return (text) => { try { return ctx.a.redactSecrets ? ctx.a.redactSecrets(shapes(text)) : shapes(text); } catch { return shapes(text); } };
+};
+/** The text a global file had, for Undo, where this console read that very text: `{ text }` (null: there was none), or null where it is not known. */
+function globalBefore(ctx, host, { file, name, was }) {
+  if (was === null) return { text: null };
+  const shown = ctx.a.hostRequests.answer?.("global-files", host)?.shown;
+  const had = file === "skill" ? shown?.skills.find((s) => s.name === name) : shown?.[file];
+  return had?.digest === was && typeof had.text === "string" ? { text: had.text } : null;
+}
+
 const machineAction = (name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["hostRequests"],
   async preview(body, ctx) {
     const req = requestOf(name, body);
-    if (req.refusal) return req;
-    const { host, input } = req;
+    if (req.refusal || req.unchanged) return req;
+    const { host, input, text } = req;
     const op = MACHINE_ACTION_OPS[name];
+    // Judged here first, so a text with a key in it never leaves this console; the machine judges it again.
+    const wrong = text === undefined ? null : globalTextProblem(input, text, { redact: redactOf(ctx) });
+    if (wrong) return { refusal: machineReasonWords(wrong, { host, op }), status: 400 };
     const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: askedBy(ctx) });
     if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : leftImageWords(got.plan ?? {}) ? `${host} has that image already. ${leftImageWords(got.plan)}` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
@@ -277,7 +334,7 @@ const machineAction = (name) => ({
     if (op === "rename" || op === "retire") lines.splice(2, 0, ...(await pausedCloseOf(ctx, host)));
     return {
       target: host,
-      payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}) },
+      payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}), ...(op === "global-write" ? { ...(text === undefined ? {} : { text }), before: globalBefore(ctx, host, input) } : {}) },
       beforeDigest: got.digest, afterDigest: sha({ host, op, input }),
       summary: lines,
       danger: ["rename", "retire", "proxy-rules"].includes(op),
@@ -287,7 +344,7 @@ const machineAction = (name) => ({
     const p = entry.payload;
     const here = await namedHere(ctx, p.host, p.op);
     if (here) return { invalid: here.refusal };
-    const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: askedBy(ctx) });
+    const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, ...(p.text === undefined ? {} : { text: p.text }), confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: askedBy(ctx) });
     if (got?.state === "applied" || got?.state === "unchanged") {
       if (["rename", "retire"].includes(p.op)) moveTarget(ctx, p.host, p.op === "rename" ? p.input.to : null);
       return { ok: true, state: "applied", host: p.host, op: p.op };
@@ -435,6 +492,20 @@ export const MACHINE_WRITE_RULES = Object.freeze({
     (out) => (out.payload?.op === "setup-env-unset" ? "Close it" : "Open it"),
     (out) => (out.payload?.op === "setup-env-unset" ? "Valkey listens on 127.0.0.1 alone" : "Other machines can reach Valkey"),
     (out) => ({ action: "valkey-listen", body: { address: out.payload?.before ?? "" } })),
+  "host-settings-read": rule(["host"], false, "A read changes nothing to take back.", () => "Read them", (out) => `Read the settings of ${out.target}; this console shows them for ten minutes`),
+  "host-global-read": rule(["host"], false, "A read changes nothing to take back.", () => "Read them", (out) => `Read the global files of ${out.target}; this console shows them for ten minutes`),
+  "host-bundle-try": rule(["host", "bundle"], false, "A try changes nothing, so there is nothing to put back.", () => "Try it", (out) => `${out.target} tried ${out.payload?.input?.bundle ?? "the bundle"}; Secrets shows what it gave`),
+  "host-updates-look": rule(["host"], false, "A look changes nothing, so there is nothing to put back.", () => "Look now", (out) => `${out.target} is looking for newer packages; Updates shows what it finds`),
+  "host-global-write": rule(["host", "file", "name", "was", "text", "remove"], false,
+    (out) => (out.payload?.before ? `Put ${globalText(out.payload.input)} back as it was` : "The text it had was not read here, so it cannot be put back from here."),
+    (out) => (out.payload?.input?.becomes === null ? "Remove it" : "Save it"),
+    (out) => `${out.payload?.input?.becomes === null ? "Removed" : "Saved"} ${globalText(out.payload?.input ?? {}) ?? "the file"} on ${out.target}; its next job gets it so`,
+    (out) => {
+      const { input, before } = out.payload ?? {};
+      if (!before) return null;
+      const body = { host: out.target, file: input.file, ...(input.file === "skill" ? { name: input.name } : {}), was: input.becomes ?? "" };
+      return { action: "host-global-write", body: before.text === null ? { ...body, remove: "1" } : { ...body, text: before.text } };
+    }),
   "host-metrics-timer": rule(["host", "on", "everyMin"], false,
     (out) => (out.payload?.before ? `Turn it back ${timerText(out.payload.before)}` : "Turn it back as it was"),
     (out) => (out.payload?.input?.on ? "Turn it on" : "Turn it off"),

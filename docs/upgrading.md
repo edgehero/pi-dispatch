@@ -660,6 +660,14 @@ them only from what they were started with.
   budgets. An agent token's Fire now and re-run also need `PI_DISPATCH_RUN_PER_HOUR` set there.
 - **A pi session with nobody at it still changes nothing** until you turn `PI_DISPATCH_AGENT_WRITES` on.
 
+### Manage a machine from any console (#1362)
+
+- **Nothing changes until you ask.** A machine's settings, its secret bundles, its global pi files and a forge's connection can now be
+  read or changed [from any console](console.md#host-operations). A worker of an older release says that it has to be upgraded first.
+- **Six new operations** (`settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `forge-connect`) and six new
+  names in the audit log (`host-settings-read`, `host-bundle-try`, `host-updates-look`, `host-global-read`, `host-global-write`,
+  `host-forge-connect`). No Valkey key and no stored file is new.
+
 ### A machine's scripts, from any console (#1362)
 
 Nothing changes until you set `PI_SCRIPT_ROOTS` in a machine's `.env`. With it, the machine's failure script and wait checks can be

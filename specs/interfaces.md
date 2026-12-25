@@ -18704,6 +18704,24 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - `metrics-timer` `{ on, everyMin? }` (1, 5, 15 or 60); plan `{ before, after, manager }`. It runs `pi-dispatch metrics --out
     <deployment>/metrics/pi-dispatch.prom` by a unit of its own. Reasons `no-metrics-command`, `foreign-service`. Effects `write-timer`,
     `remove-timer`.
+  - **AMENDED 2026-12-25 (#1362), what a person manages on one machine** (`DES-MACHINE-MANAGED`; `machine-manage.mjs`, `forge-connect.mjs`), six more:
+    - `settings-read` `{}`; plan `{ shown }`, null in a plan and in the apply `{ env, set, pending, overlay }`: the registry's keys in that machine's
+      `.env` with their values, the names of those that are set and not shown (a secret, a key no browser writes, a value that looks like one or holds a password),
+      the names its worker does not run with yet, and its settings.json as JSON texts by key (null where it does not read). Reason `env-unsafe`. Effect `read-settings`.
+    - `bundle-try` `{ bundle }`; plan `{ bundle, shown }`, `shown` in the apply `{ state, names, more }`, `state` one of `ok`, `reserved`, `resolver-unknown`,
+      `resolver-twice`, `unreachable`, `refused`: the names a bundle's resolver gives there, at most 256, never a value. Reasons `bundle-unknown`, `bundles-unread`. Effect `try-bundle`.
+    - `updates-look` `{}`; plan `{ running }`. The worker's own look, one at a time, published as the daily one's is. Reason `look-off` where `PI_UPDATES_LOOK` is not on. Effect `start-look`.
+    - `global-files` `{}`; plan `{ shown }`, in the apply `{ persona, models, skills, more }`, each file `{ bytes, digest, text, why }` (a skill its `name` too), `text` null with
+      `why` `large`, `secret` or `unsafe`. Reason `no-overlay-dir`. Effect `read-global`.
+    - `global-write` `{ file: "persona" | "models" | "skill", name?, was, becomes }`, `was` and `becomes` SHA-256 digests or null for a file that is not there; the apply carries
+      `text`, at most 48 KiB, whose digest is `becomes`. Plan `{ file, name, before, after: "written" | "gone" }`. Reasons `plan-stale` (another text than `was`), `global-secret`,
+      `global-invalid`, `global-unsafe`, `skill-holds-more`, `no-overlay-dir`. Effect `write-global`.
+    - `forge-connect` `{ forge: "gitlab" | "forgejo" | "azure", url, botId? }`, `botId` Forgejo's alone; the apply carries `sealed`, one sealed JSON `{ token, hook }`, bound as a secret's
+      value is with `forge/<forge>` as its key. Plan `{ forge, url: { before, after }, token, hook, receiver, managed, account }`, `token` and `hook` whether each was set,
+      `account` the token's own name, in the answer alone. Reasons `forge-refused`, `forge-scope`, `forge-bot-id`, `forge-unreachable`, and a secret's. Effects `write-env`,
+      `restart-receiver`, `restart-scheduled`.
+    - The applies of the first two, `global-files`, `global-write` and `forge-connect` are kept apart: their jobs go when they end, and a `shown` is never in the events stream.
+      A look (`settings-read`, `bundle-try`, `global-files`, as `service-log`) goes on beside whatever else runs there.
   - **A person's Confirm**: each apply carries `confirm: { at, name }`, when it was confirmed and the machine as the person saw it. A plan with one is
     `invalid-request`; an apply without one, for another machine, older than 120 seconds or ahead of the host's clock by more than
     30 is `not-confirmed`. It is no signature (`OQ-063`).
@@ -24581,6 +24599,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
+| 2026-12-25 (#1362, what a person manages on one machine) | **`INT-HOST-REQUESTS` AMENDED**: `settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write` and `forge-connect`, their shapes, reasons and effects, and which answers are kept apart. `INT-HOST-SEAL-KEY` UNCHANGED, checked: a forge's pair is sealed as a secret's value is, under a key name of its own. No Valkey key is new. |
 
 | 2026-11-15 (#907) | INT-HISTORY-READ-TRANSPORT AMENDED: validated structured interval responses, role projection, source failures and idle-cursor eviction under pressure. Worker pub/sub shape, file/page limits, run-record format and retention UNCHANGED, checked. INT-RUN-HISTORY-FILE-CONTRACT and INT-CONSOLE-STATE-API UNCHANGED, checked. |
 | 2026-11-16 (#912) | INT-HISTORY-READ-TRANSPORT, INT-CONSOLE-STATE-API, INT-CONSOLE-EVENT-STREAM and INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: the timeline styling correction consumes the same metadata and live seed, changes no endpoint, record, cursor or retention behavior, and creates no persistent state. |
