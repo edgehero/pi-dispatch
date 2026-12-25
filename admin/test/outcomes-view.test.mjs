@@ -29,6 +29,15 @@ test("#1308 the runs a number lists are the runs that make it: each count agrees
   assert.equal(viewOf({ show: "constructor" }).list.show, null, "a name of the language is no number");
 });
 
+test("#1308 a merge whose touches are not known is behind no number of those with none", () => {
+  const report = outcomeReport(outcomeWorld(), { days: 7 }), of = () => outcomesView(report, { query: { show: "no-touch" }, role: "operator" }).list;
+  const pull = report.pulls.find((p) => p.delivery === "merged" && p.touched === false), was = of();
+  pull.touched = null;
+  const now = of();
+  assert.deepEqual([now.pulls, now.runs], [was.pulls - 1, was.runs - pull.runs.length]);
+  assert.ok(now.rows.every((r) => !pull.runs.includes(r.runId)));
+});
+
 test("#1308 the list is newest first, 25 a page, and a page past its end is its last", () => {
   const first = viewOf().list, ends = first.rows.map((r) => r.endedAt);
   assert.deepEqual(ends, [...ends].sort((a, b) => b - a));
