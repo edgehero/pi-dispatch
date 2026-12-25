@@ -9,6 +9,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.m
 import { DEFAULT_VIEW_ENTRY, VIEW_COLS_MAX, VIEW_LANES_MAX, VIEW_LANE_CARDS, madeText, projectViewBody, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewName, viewShapeHtml } from "../src/console/project-view-draw.mjs";
 import { NOT_KNOWN, PROJECT_VIEW_READERS, VIEW_KEEP_MS, VIEW_RUNS_MAX, projectViewModel, readProjectViews } from "../src/console/project-view-sources.mjs";
 import { RUNS, VIEWS_NOW, VIEW_ROADMAP, VIEW_SPECS, VIEW_STATE, entry, run, spec, viewDeps, viewOf } from "./helpers/project-view-goldens.mjs";
+import { CHAT_PROPOSAL, CHAT_VIEWS, chatViewCard } from "./helpers/chat-proposed-view-goldens.mjs";
 import { RESIDENTS_DRAW } from "./helpers/residents-goldens.mjs";
 import { FOLLOWED, tasksSnapshot } from "./helpers/task-goldens.mjs";
 
@@ -288,4 +289,10 @@ test("the timeline writes the end of a run in the done green for a completed one
   const drawn = String(projectViewBody(s, await viewOf("operator", [s], { deps: await viewDeps({ runs }) })));
   const notes = [...drawn.matchAll(/gt-note--([a-z]+)"[^>]*>([^<]*)</g)].map((m) => [m[2].replace(/ \d.*$/, ""), m[1]]);
   assert.deepEqual(notes.sort(), [["awaiting input", "parked"], ["completed", "fin"], ["failed", "failed"], ["refused", "plan"]]);
+});
+
+test("a table without its reference reads its first column in words, a time among them, never as a machine writes it", async () => {
+  const body = await chatViewCard({ views: { ...CHAT_VIEWS, proposals: [{ ...CHAT_PROPOSAL, spec: { version: 1, id: CHAT_PROPOSAL.id, layout: "table", source: "work", columns: ["since"], limit: 50 } }] } });
+  assert.match(body, /<a [^>]*>\d{4}-\d\d-\d\d \d\d:\d\d UTC<\/a>/);
+  assert.doesNotMatch(body.replace(/<[^>]*>/g, " "), /\d{4}-\d\d-\d\dT/);
 });

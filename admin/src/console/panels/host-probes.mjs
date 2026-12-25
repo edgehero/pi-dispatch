@@ -15,14 +15,15 @@ export const HOST_PROBE_WORDS = Object.freeze({
   sub: "this machine only",
   what: "A health target names a probe; this says which script answers to it here. A name no machine declares leaves its targets not known, never met.",
   none: "This machine declares no probe.",
-  unknown: "Not known: its worker publishes no list of what it can do, or its row could not be read.",
+  unknown: "Not known: its worker publishes no list of what it can do.",
+  rowUnread: "Not known: its row could not be read this time.",
   elsewhere: "Which script answers is that machine's own: set PI_HEALTH_PROBES in its settings there, then restart its worker.",
-  ownUnread: "Which script answers to each could not be read this time. Reload to try again.",
+  ownUnread: "Which script answers to each is not known this time. Reload to try again.",
   noGrant: "This console was not given the right to change its own machine, so a probe is set there: PI_HEALTH_PROBES, as name:/absolute/path, then restart its worker.",
   readOnly: "This console is read-only, so it changes no machine's settings.",
   unread: "The deployment could not be read, so this page changes no machine's settings. Reload to try again.",
   refused: "The value it holds now is refused by the worker, which does not start with it:",
-  waits: "its worker has not read this yet: restart it",
+  waits: "its worker does not know this yet: restart it",
   stays: "its worker still has it until it restarts",
 });
 
@@ -54,7 +55,7 @@ export function hostProbes(v) {
   const names = probeNamesOf(v.data.host);
   const own = v.role === "operator" && v.data.hostProbes?.host === host ? v.data.hostProbes : null;
   const card = (body) => ui.card({ title: W.title, sub: W.sub, body: html`<p class="hd-p muted">${W.what}</p>${body}` });
-  if (own === null) return card(html`${names === null ? html`<p class="hd-p">${W.unknown}</p>` : names.length === 0 ? html`<p class="hd-p">${W.none}</p>` : html`<ul class="plain hd-p">${names.map((n) => html`<li class="mono">${n}</li>`)}</ul>`}${v.role === "operator" ? html`<p class="hd-p muted">${v.data.snapshot?.doctorSelf === host ? W.ownUnread : W.elsewhere}</p>` : null}`);
+  if (own === null) return card(html`${names === null ? html`<p class="hd-p">${v.data.host.notRead === true ? W.rowUnread : W.unknown}</p>` : names.length === 0 ? html`<p class="hd-p">${W.none}</p>` : html`<ul class="plain hd-p">${names.map((n) => html`<li class="mono">${n}</li>`)}</ul>`}${v.role === "operator" ? html`<p class="hd-p muted">${v.data.snapshot?.doctorSelf === host ? W.ownUnread : W.elsewhere}</p>` : null}`);
   const why = !canAct(v) ? W.readOnly : deploymentUnread(v) ? W.unread : hostAskBlocked(v, host) !== null || v.data.setupGranted !== true ? W.noGrant : null;
   // A value the worker refuses is not taken apart here: a form that sent the rest of it back would drop what it could not read.
   if (own.state !== "read") return card(html`<p class="hd-p tinted tone-failed">${W.refused} ${own.why}. Change it whole in ${KEY}, on the machine.</p>`);

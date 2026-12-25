@@ -40,7 +40,7 @@ import { runMatches, runVenueOf, triggerFilterValueOf } from "../run-filter.mjs"
 import { FORGE_LABELS, OUTCOME_KEYS, OUTCOME_KEY_WORDS, outcomeKey, shortRef, wholeRef } from "../words.mjs";
 import { agentWorkLanes } from "../work-view.mjs";
 import * as ui from "./kit.mjs";
-import { count, costText, dayText, moneyHtml, outcomeCell, runCost, timeHtml, triggerNameAt } from "./panels/common.mjs";
+import { count, costText, dayText, exactTimeHtml, moneyHtml, outcomeCell, runCost, timeHtml, triggerNameAt, utcText } from "./panels/common.mjs";
 import { usd2 } from "../panel.mjs";
 import { HOME_LANES } from "./panels/home.mjs";
 import { hrefTo, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./panels/overview.mjs";
@@ -316,7 +316,8 @@ function automation(view, value, index) {
 }
 
 const repository = (key) => (typeof key === "string" && key !== "" ? said(key, key.slice(key.indexOf(":") + 1) || key, { matches: [key, key.slice(key.indexOf(":") + 1)], fold: true, title: `${FORGE_LABELS[key.slice(0, key.indexOf(":"))] ?? ""} ${key.slice(key.indexOf(":") + 1)}`.trim() }) : NOT_KNOWN);
-const when = (ms, now) => (Number.isFinite(ms) ? said(String(ms), new Date(ms).toISOString(), { html: timeHtml(ms, now), sort: ms }) : NOT_KNOWN);
+/** `view.wholeTimes`: in a region that is read aloud an age is not said again, so it would go stale (issue #1325). */
+const when = (ms, view) => (Number.isFinite(ms) ? said(String(ms), utcText(ms), { html: view.wholeTimes === true ? exactTimeHtml(ms) : timeHtml(ms, view.now), sort: ms }) : NOT_KNOWN);
 const CHECK_SHORT = Object.freeze({ passed: "Checks passed", pending: "Checks running", failed: "Checks failed", none: "No checks" });
 const REVIEW_SHORT = Object.freeze({ approved: "Approved", "changes-requested": "Changes requested", none: "No review yet" });
 const ASK_WORDS = Object.freeze({ question: "a question", approval: "an approval", "to-do": "a To do", look: "a look", none: "nobody" });
@@ -370,7 +371,7 @@ const work = {
     pull: (card, view) => { const pr = pullRequestOf(card, view); return pr === null ? none("none yet") : said(pr.label, pr.label, { out: pr.href }); },
     runs: (card) => (Number.isSafeInteger(card.runs) ? said(String(card.runs), count(card.runs), { num: true, sort: card.runs }) : NOT_KNOWN),
     spent: (card) => (Number.isSafeInteger(card.spentMicros) ? said(String(card.spentMicros), usd2(card.spentMicros, { spent: true }), { html: moneyHtml(card.spentMicros, { spent: true }), num: true, sort: card.spentMicros }) : { ...NOT_KNOWN, num: true }),
-    since: (card, view) => when(card.lane === "done" ? card.closedAt ?? card.since : card.since, view.now),
+    since: (card, view) => when(card.lane === "done" ? card.closedAt ?? card.since : card.since, view),
   },
   bar(card, view, day) {
     const start = card.since;
@@ -418,8 +419,8 @@ const runs = {
     backend: (r) => said(runVenueOf(r), runVenueOf(r)),
     model: (r) => (typeof r.model === "string" && r.model !== "" ? said(r.model, r.model) : NOT_KNOWN),
     spent: (r, _view, _s, c) => { const cost = runCost(r, c.subscriptions); return cost === null ? { ...NOT_KNOWN, words: "not metered", num: true } : said(String(cost.usd), costText(cost), { num: true, sort: cost.usd }); },
-    started: (r, view) => when(Date.parse(r.startedAt ?? ""), view.now),
-    ended: (r, view) => when(Date.parse(r.endedAt ?? ""), view.now),
+    started: (r, view) => when(Date.parse(r.startedAt ?? ""), view),
+    ended: (r, view) => when(Date.parse(r.endedAt ?? ""), view),
     day: (r) => (Number.isFinite(atOf(r)) ? said(new Date(atOf(r)).toISOString().slice(0, 10), `${new Date(atOf(r)).toISOString().slice(0, 10)} UTC`) : NOT_KNOWN),
   },
   bar(r, view) {
@@ -497,8 +498,8 @@ const outcomes = {
     flow: (r) => (typeof r.flow === "string" && r.flow !== "" ? said(r.flow, r.flow) : NOT_KNOWN),
     trigger: (r, view) => (r.trigger === null ? NOT_KNOWN : r.trigger.startsWith("cron:") ? automation(view, r.trigger.slice(5), null) : automation(view, null, Number(r.trigger.slice(5)))),
     model: (r) => (typeof r.model === "string" ? said(r.model, r.model, { matches: [r.model, r.model.slice(r.model.indexOf("/") + 1)] }) : NOT_KNOWN),
-    ended: (r, view) => when(r.endedAt, view.now),
-    merged: (r, view) => (r.delivery !== "merged" ? none("not merged") : when(r.mergedAt, view.now)),
+    ended: (r, view) => when(r.endedAt, view),
+    merged: (r, view) => (r.delivery !== "merged" ? none("not merged") : when(r.mergedAt, view)),
     day: (r) => (Number.isFinite(r.endedAt) ? said(new Date(r.endedAt).toISOString().slice(0, 10), `${new Date(r.endedAt).toISOString().slice(0, 10)} UTC`) : NOT_KNOWN),
   },
 };

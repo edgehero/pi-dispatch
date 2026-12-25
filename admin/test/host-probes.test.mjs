@@ -46,6 +46,9 @@ test("a viewer, and an operator on another machine's page, read the names and no
   assert.match(draw({ role: "viewer" }, { host: { name: "mini1", caps: [], capsSeen: false } }), /Not known: its worker publishes no list/);
   assert.match(draw({ role: "viewer" }, { host: { name: "mini1", caps: ["b:local"], capsSeen: true } }), /declares no probe/);
   assert.equal(probeNamesOf({ name: "x", notRead: true, caps: ["h:a"] }), null);
+  // Which of the two it is, is said: only the first is a read that failed.
+  const [row, silent] = [{ notRead: true }, { capsSeen: false }].map((over) => draw({ role: "viewer" }, { host: { name: "mini1", caps: [], ...over } }));
+  assert.ok(row.includes(HOST_PROBE_WORDS.rowUnread) && !row.includes(HOST_PROBE_WORDS.unknown) && silent.includes(HOST_PROBE_WORDS.unknown) && !silent.includes(HOST_PROBE_WORDS.rowUnread));
 });
 
 test("a console that may not change its machine has no form and says how it is done", () => {

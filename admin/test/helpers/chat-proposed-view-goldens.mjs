@@ -18,7 +18,7 @@ export const chatViewCard = async ({ views = CHAT_VIEWS, ask = {}, projects = ["
 
 const PLACE = /(<div class="as-card" data-chat-view="[^"]*"[^>]*>)[^]*?<\/div><div class="as-card__a">[^]*?<\/div><\/div>/;
 const draw = (opts = {}) => async () => {
-  const page = String(await CHAT_DRAW["chat-view-link.operator"]());
+  const page = String(await CHAT_DRAW["chat-view-link.operator"]({ readOnly: opts.readOnly === true }));
   if (!PLACE.test(page)) throw new Error("the conversation has no place for a proposed view");
   const card = await chatViewCard(opts);
   return page.replace(PLACE, (_, open) => `${open}${card}</div>`);

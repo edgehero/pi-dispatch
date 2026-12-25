@@ -139,8 +139,6 @@ const WIDENS = Object.freeze({
   // Issue #1317: what a person adopted reaches its jobs, and its jobs may say something back, which reaches nobody but you.
   knowledge: (b, a) => (a === true && b !== true ? "Reads: its jobs get what the project knows, the answers a person adopted, in a file. No run of a pull request from another repository does." : null),
   proposeNotes: (b, a) => (a === true && b !== true ? "Notes: its jobs may each propose up to 3 notes for the project. Only a person adopts one. They need a job image that has the tool; an older image refuses its jobs until it is rebuilt." : null),
-  // Issue #1328: the same for a view.
-  proposeViews: (b, a) => (a === true && b !== true ? "Views: its jobs may each propose one view of the project. Only a person adopts one. They need a job image that has the tool; an older image refuses its jobs until it is rebuilt." : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
   review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
 });

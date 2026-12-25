@@ -77,3 +77,11 @@ test("adopting stays a person's: no tool, no agent and no kept page may ask for 
   assert.equal(ACTION_AGENT_POLICIES["project-view-adopt"].mode, "person");
   assert.ok(PAGE_UNASKABLE.includes("project-view-adopt"));
 });
+
+test("every time in it is said whole: the conversation is read aloud, where an age is never said again", async () => {
+  const table = { ...CHAT_PROPOSAL, spec: { version: 1, id: CHAT_PROPOSAL.id, title: "When", source: "work", layout: "table", columns: ["item", "since"], limit: 50 } };
+  const card = await chatViewCard({ views: { ...CHAT_VIEWS, proposals: [table] } });
+  const forms = [...card.matchAll(/<time[^>]*>/g)].map(([tag]) => /data-time="(\w+)"/.exec(tag)?.[1] ?? "ago");
+  assert.ok(forms.length > 3, `${forms.length} times`);
+  assert.deepEqual([...new Set(forms)], ["exact"]);
+});

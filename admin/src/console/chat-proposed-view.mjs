@@ -16,7 +16,7 @@ import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { canAct, timeHtml } from "./panels/common.mjs";
+import { canAct, exactTimeHtml } from "./panels/common.mjs";
 import { AGENT_MARK_WORDS, LAYOUT_WORDS, VIEW_PREVIEW_LIMIT, madeText, projectViewBody, viewName } from "./project-view-draw.mjs";
 import { loadProjectViews } from "./project-view-page.mjs";
 
@@ -63,7 +63,7 @@ export function proposedViewHtml(state, view, ask) {
   if (got.state === "unread" || got.state === "gone") return card(ask.view, line(W[got.state]), link(at({}), "Open the project's views"));
   if (got.state === "adopted") return card(viewName(got.view, view), line(W.adopted), link(at({ view: got.view.id }), "Open it"));
   if (got.state !== "waits") return card(viewName(p, view), line(W[got.state]), link(at({ proposal: p.key }), "Look at it"));
-  const since = Number.isFinite(Date.parse(p.at ?? "")) ? html`, ${timeHtml(Date.parse(p.at), view.now)}` : null;
+  const since = Number.isFinite(Date.parse(p.at ?? "")) ? html`, ${exactTimeHtml(Date.parse(p.at))}` : null;
   const facts = [["Project", ask.project], ["Shape", `${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}`], ["Made", html`${madeText(p, view).replace(/^made /, "")}${since}`], ...(got.stands === null ? [] : [["Replaces", `the view ${p.id} the project has`]])];
   const act = canAct(view) ? ui.actForm({ action: "project-view-adopt", hidden: [["project", ask.project], ["proposal", p.key], ["digest", p.digest], ...(got.stands === null ? [] : [["replace", "yes"]])], label: got.stands === null ? "Adopt" : `Replace ${p.id}`, kind: ["sm", "confirm"] }) : null;
   return card(viewName(p, view), html`<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl><div class="vw-prop">${projectViewBody(p.spec, view, { id: `cpv-${p.key.slice(0, 8)}`, limit: VIEW_PREVIEW_LIMIT })}</div>`, html`${act}${link(at({ proposal: p.key }), "Look at it")}`, act === null ? W.readOnly : W.foot);
@@ -87,6 +87,7 @@ export async function drawProposedView(deps, ask, { pages, projects, readOnly = 
   const snapshot = await bounded(() => deps.fleet.snapshot({ waiting: true, work: "cards" }));
   // With no projects file read, whether there is such a project is not known, and neither is what it is asked to adopt.
   const { projectViews, viewReads } = projects === null ? { projectViews: { unread: true }, viewReads: {} } : await loadProjectViews(deps, { project: ask.project, who: { role: "operator" }, now, snapshot, wanted: (state) => { const got = proposedViewState(state, ask); return got.state === "waits" ? [got.proposal.spec] : []; }, ask: bounded });
-  const view = { role: "operator", now, query: { id: ask.project }, pages, readOnly, env: {}, data: { snapshot, projectViews, viewReads, now } };
+  // The conversation is read aloud as it grows, so each time in the card is said whole.
+  const view = { role: "operator", now, wholeTimes: true, query: { id: ask.project }, pages, readOnly, env: {}, data: { snapshot, projectViews, viewReads, now } };
   return String(proposedViewHtml(projectViews, view, ask));
 }

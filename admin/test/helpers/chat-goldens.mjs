@@ -349,7 +349,7 @@ export const CHAT_DRAW = Object.freeze({
   "chat-set.operator": () => draw(`conv=${CHAT_SET_CONV.id}`),
   "chat-only-you.operator": () => draw(`conv=${CHAT_ONLY_CONV.id}`),
   // Issue #1328: a view it proposed, before the console's script puts the drawn card in its place, and one the person confirmed.
-  "chat-view-link.operator": () => draw(`conv=${CHAT_VIEW_CONV.id}`),
+  "chat-view-link.operator": (over) => draw(`conv=${CHAT_VIEW_CONV.id}`, over),
   "chat-view-confirmed.operator": () => draw(`conv=${CHAT_VIEW_CONFIRMED_CONV.id}`),
   // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
   "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),

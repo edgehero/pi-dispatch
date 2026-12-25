@@ -83,7 +83,8 @@ test("what each form sends writes that one key, says what it lets a job do, and 
   };
   assert.match(press("knowledge", true), /Reads: its jobs get what the project knows/);
   assert.match(press("proposeNotes", true), /up to 3 notes for the project\. Only a person adopts one/);
-  assert.match(press("proposeViews", true), /one view of the project\. Only a person adopts one/);
+  // A view shows nothing until a person adopts it, so this one lets a job do no more than before (project-view-trigger-form.test.mjs).
+  assert.doesNotMatch(press("proposeViews", true), /This widens/);
   press("healthRepair", { project: "web" });
   assert.deepEqual(read().triggers[0].run, { ...entry.run, ...KNOWS_RUN });
   const loaded = parseTriggersDocument(readFileSync(triggersPath, "utf8"), triggersPath);
