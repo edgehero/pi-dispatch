@@ -4488,6 +4488,21 @@ ${FIT_JS}
     if (body === null || typeof body !== "object" || Array.isArray(body)) return;
     askAction(card, action, body, true);
   };
+  // Issue #1328: a view the Assistant proposed, drawn by the console in its place in the conversation (\`data-chat-view\`): the names go
+  // out, and the server's own card comes back, its Adopt the form every page's is. The place keeps its link where nothing came.
+  if (typeof window !== "undefined" && window) window.piDispatchProposedView = function (place) {
+    if (!place || typeof place.hasAttribute !== "function" || !place.hasAttribute("data-chat-view") || typeof fetch !== "function") return;
+    var headers = {};
+    if (pagePerson !== null) headers[PERSON_HEADER] = pagePerson;
+    var digest = place.getAttribute("data-chat-view-digest");
+    fetch("/api/chat/view?project=" + encodeURIComponent(place.getAttribute("data-chat-view-of") || "") + "&view=" + encodeURIComponent(place.getAttribute("data-chat-view") || "") + (digest ? "&digest=" + encodeURIComponent(digest) : ""), { credentials: "same-origin", headers: headers }).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (body) {
+      if (!body || typeof body.html !== "string") return;
+      place.innerHTML = body.html;
+      try { localTimes(place); } catch (e) { /* the times stay UTC */ }
+    }).catch(function () { /* the link stays */ });
+  };
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") {
     window.addEventListener("message", function (e) {
       var frame = askFrameOf(e && e.source);

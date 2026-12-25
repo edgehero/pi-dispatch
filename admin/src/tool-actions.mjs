@@ -23,6 +23,7 @@ import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { CHAT_ALWAYS_ASKS, TOOL_ACTIONS } from "./tool-names.mjs";
 import { makeProjectViewsService } from "./project-views.mjs";
+import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { SIZE_IN_LINE_WORDS } from "./trigger-edit-core.mjs";
 
 export { CHAT_ALWAYS_ASKS, TOOL_ACTIONS };
@@ -155,6 +156,8 @@ export function toolWriteResult(result, { action, out } = {}) {
   for (const key of ["done", "count"]) if (Number.isSafeInteger(result?.[key])) value[key] = result[key];
   if (out?.reserve) value.reserve = out.reserve;
   if (action === "envelope-set" && typeof out?.afterDigest === "string") value.digest = out.afterDigest;
+  // Issue #1328: which proposal it is, so the Assistant's answer can carry that one, or say what became of it.
+  if (action === "project-view-propose" && out?.payload?.spec) value.digest = projectViewDigest(out.payload.spec);
   if (Array.isArray(result?.results)) {
     value.results = result.results.map((row) => ({ jobId: typeof row?.jobId === "string" && /^[A-Za-z0-9._:@/-]{1,200}$/.test(row.jobId) ? row.jobId : null, ok: row?.ok === true, ...(row?.partial === true ? { partial: true } : {}) }));
     value.done = value.results.filter((row) => row.ok).length;

@@ -2425,9 +2425,9 @@ test("the 2 s the script waits is the stream's own retry and what the sentences 
   assert.ok(SIGN_IN_NOTICES.unreachable.body.includes(said), SIGN_IN_NOTICES.unreachable.body);
 });
 
-test("the script writes markup in exactly seven places: the slot's answer or skeleton, the panel swap, a To do's steps after a tick, Check an event's parts, the checker result, a whole file's answer, and the transcript append", () => {
+test("the script writes markup in exactly eight places: the slot's answer or skeleton, the panel swap, a To do's steps after a tick, a view the Assistant proposed, Check an event's parts, the checker result, a whole file's answer, and the transcript append", () => {
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=(?!=)|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "checkResult.innerHTML=", "fileAnswer.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual(writes.map((x) => x.replace(/\s+/g, "")), ["slot.innerHTML=", "el.innerHTML=", "part.innerHTML=", "place.innerHTML=", "partNode.innerHTML=", "checkResult.innerHTML=", "fileAnswer.innerHTML=", "tbox.insertAdjacentHTML"]);
   // Issue #1359: and a Copy the bar holds (an automation's Delete holds the lines it deletes) is shown where the browser can copy.
   assert.match(CONSOLE_SCRIPT, /function fillSlot\(markup\) \{\n\s+slot\.innerHTML = markup;\n\s+try \{ localTimes\(slot\); \} catch \(e\) \{ \/\* the times stay UTC \*\/ \}\n\s+try \{ copyButtons\(slot\); \} catch \(e\) \{ \/\* the bar's Copy stays hidden \*\/ \}\n\s+\}/, "the slot's one write, in one function, its times shown as the page's");
   assert.match(CONSOLE_SCRIPT, /var slot = document\.getElementById\(CONFIRM_SLOT_ID\);/);

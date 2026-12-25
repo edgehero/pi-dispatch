@@ -377,7 +377,7 @@ export function partView(part) {
     outside: out?.outside === true,
     proposal,
     personOnly: out?.kind === "person-only" && typeof out.action === "string" ? { action: out.action, sentence: text(out.sentence) } : null,
-    done: out?.kind === "done" && typeof out.action === "string" ? doneOf(name, out) : null,
+    done: out?.kind === "done" && typeof out.action === "string" ? doneOf(name, out, part.input) : null,
     ask,
     askRoles,
     error: state === "failed" ? text(part.errorText) || "The tool call failed." : null,
@@ -391,11 +391,28 @@ const lineOf = (v, max) => (typeof v === "string" && v.trim() !== "" && v.length
  * `{ action, body, note }`, which its Undo opens as a preview in the person's own session. One act alone, and only from the tool that
  * makes the change it undoes: what a stream names besides is no Undo, and the preview is held to the body the console kept for the call.
  */
-function doneOf(name, out) {
+function doneOf(name, out, input) {
   const said = (Array.isArray(out.said) ? out.said : []).map((line) => lineOf(line, 600)).filter(Boolean).slice(0, 8);
   const u = name === "dispatch_council_narrow" && isObject(out.undo) && out.undo.action === CHAT_UNDO_ACTION && isObject(out.undo.body) ? out.undo : null;
-  return { action: out.action, ...(said.length === 0 ? {} : { said, undo: u === null ? null : { action: u.action, body: u.body, note: lineOf(u.note, 200) } }) };
+  const view = name === "dispatch_view_propose" && out.action === CHAT_VIEW_ACTION ? viewNamed(input, out.result?.digest) : null;
+  return { action: out.action, ...(view === null ? {} : { view }), ...(said.length === 0 ? {} : { said, undo: u === null ? null : { action: u.action, body: u.body, note: lineOf(u.note, 200) } }) };
 }
+
+/** The proposed views of a conversation that are drawn at once, the newest: each is a read of its project. Every other keeps its link. */
+export const CHAT_VIEWS_DRAWN = 2;
+const CHAT_VIEW_ACTION = "project-view-propose";
+/** Which proposed view a part is about (issue #1328), `{ project, view, digest }`: names for the console to look up, never what is drawn. */
+function viewNamed(body, digest = null) {
+  const [project, view] = [body?.project, body?.spec?.id];
+  const id = /^[a-z0-9][a-z0-9-]{0,31}$/;
+  return typeof project === "string" && id.test(project) && typeof view === "string" && id.test(view) ? { project, view, digest: typeof digest === "string" && /^[0-9a-f]{16}$/.test(digest) ? digest : null } : null;
+}
+/** The proposed view an answer carries: one the Assistant made at once, or one that waited for the person's Confirm and got it. */
+export function proposedViewOf(part, settled) {
+  if (part?.done?.view) return part.done.view;
+  return part?.proposal?.action === CHAT_VIEW_ACTION && settled !== null && settled.left !== true ? viewNamed(part.proposal.body) : null;
+}
+export const chatViewHref = (v) => `/projects/${v.project}/views`;
 
 /** A proposal's own card (issue #1242): `{ title, rows: [[name, text]], foot }`, or null for a proposal that is drawn by its action and fields. */
 function cardOf(c) {

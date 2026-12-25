@@ -4831,14 +4831,18 @@ test("a one-line change in a 3000-line file previews small and shows the change;
 
 // ---- the browser script ----------------------------------------------------------------------------------------------
 
-test("the script writes markup in exactly seven places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, and the transcript append into [data-transcript]", () => {
+test("the script writes markup in exactly eight places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, a view the Assistant proposed, and the transcript append into [data-transcript]", () => {
   // Issue #737: the preview's bar goes into the page's ONE confirm slot (the answer's `html`, and the skeleton it
   // restores), never into the form or its section; a panel swap stays behind data-panel; the transcript append as before.
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "place.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
   // Issue #1470: `part` is one the server marked for the question the tick names (a hash, checked), and takes the confirm's own steps.
   assert.match(CONSOLE_SCRIPT, /return \/\^\[a-f0-9\]\{64\}\$\/\.test\(String\(t\.body\.questionId\)\) \? document\.querySelectorAll\('\[data-todo-steps="' \+ t\.body\.questionId \+ '"\]'\) : \[\];/);
   assert.equal((CONSOLE_SCRIPT.match(/\bpart\.innerHTML/g) ?? []).length, 1);
+  // Issue #1328: `place` is an element the bundle marked for a proposed view, and takes the server's card (a string, checked).
+  assert.equal((CONSOLE_SCRIPT.match(/\bplace\.innerHTML/g) ?? []).length, 1);
+  assert.match(CONSOLE_SCRIPT, /if \(!place \|\| [^\n]*!place\.hasAttribute\("data-chat-view"\)[^\n]*\) return;/);
+  assert.match(CONSOLE_SCRIPT, /if \(!body \|\| typeof body\.html !== "string"\) return;\n\s+place\.innerHTML = body\.html;/);
   // Issue #643: `tbox` is bound once, to the page's [data-transcript] element, and the append writes the entry's
   // server-rendered html (a string, checked) at its end and nowhere else.
   assert.deepEqual(CONSOLE_SCRIPT.match(/\btbox\s*=(?!=)/g), ["tbox ="]);

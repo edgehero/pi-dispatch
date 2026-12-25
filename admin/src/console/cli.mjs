@@ -153,9 +153,10 @@ export async function loadModules() {
   const goneMachines = await import("../gone-machines.mjs");
   // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
   const projectViewPages = await import("./project-view-page.mjs");
+  const chatProposedView = await import("./chat-proposed-view.mjs");
   // Issue #1363: what the Projects list and a project's Overview read of every project at once.
   const [projectOutcomes, projectOverviewReads] = await Promise.all([import("../project-outcomes.mjs"), import("../project-overview-reads.mjs")]);
-  return { fleetUpgrade, goneMachines, projectViewPages, projectOutcomes, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOutcomes, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1344,6 +1345,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
     projectViews: fleet.projectViews,
     drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
+    // The same for a view the Assistant proposed, in its answer (chat-proposed-view.mjs), with the project's own proposals read.
+    drawProposedView: (ask, { readOnly }) => m.chatProposedView.drawProposedView(pageDeps, ask, { pages: m.pages.PAGES, readOnly, projects: m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })?.projects?.map((p) => p.id) ?? null }),
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
