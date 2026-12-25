@@ -3074,6 +3074,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     item's page, every project's timeline, a central list, a project's view, the Overview and Home's Now). It shall be in no count of
     what waits for a person and have no person's mark and no Decide; it is not finished, so what it holds up shall still be said. One
     whose council did not settle it, or could not be read, is a person's again.
+    **AMENDED 2026-12-25 (#1363), one task and two numbers**: a request of a run on a task's pull request is the task's, by the board's
+    own cards where the page read them, so a person's request there shall never be hidden by a council the task's other request is
+    with. A request whose answer a run works on (`answering`) asks nobody on these pages either: the item is being worked.
   - **The list** (`p-wps-grid`, `p-wps-across`, `p-wps-new`): a card a project in the file's order: the status slot's mark, its goal with
     day, slack and the decisions it waits for, its open tasks by lane with what needs a person and the jobs in line that are no task on its board, what it merged in 30 days and what each cost, the window's money
     against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects (AMENDED 2026-12-25,
@@ -3093,7 +3096,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (`?proposal=`). A page draws ONE view, since drawing several held the event loop. Adopt, dismiss and the default are the
     `project-view-*` actions.
   - **Who reads what**: a viewer reads references, counts, days and closed words; the goal's name, titles, a note a model proposed and a
-    view's own words are an operator's. An agent's token reads its own copy, a read-only console draws no form.
+    view's own words are an operator's. An agent's token reads its own copy, a read-only console draws no form. What that copy lacks
+    shall read as not known and never as none (AMENDED 2026-12-25, #1363): it holds each roadmap's lanes and links by reference
+    (`agentRoadmap`), and how many machines are too old to say which approvals they hold, never which; a goal without its name has no
+    slack and no path that is known, so neither is whether it waits on an item; and a waiting job without its item is on its project's
+    board or not, which is not known.
   - **What is not built is said**: the sentence on what a week was for names #1572, a view pi draws itself #1329, one change in two
     repositories #1319.
   - Every address of both pages still answers, `/projects/<id>/overview` among them, and a link to an old panel by its anchor lands on
@@ -17119,3 +17126,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1363, #1610, an automation's own size on a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "a project's Settings from its card": the size given is no longer said to be every job's where an automation sets its own, and such a flow has a line in Job size. **`REQ-TRIGGER-JOB-SIZE`, `REQ-SIZE-SUGGESTIONS` UNCHANGED, checked**: the figures are the ones they name. |
 | 2026-12-25 (#1363, what needs a person across projects, and an item with its council) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, three passages, the owner's decisions of that day: Across projects counts everything Needs you counts, by the one number, and says what it is made of, whose it is and what belongs to no project; a roadmap item whose request its council looks at first is *with its council* and no longer parked, on every page that draws an item's state; and the timeline draws and lists it apart. **`REQ-PROJECT-COUNCIL` UNCHANGED, checked**: which requests a council has, and for how long, is as it was. |
 | 2026-12-25 (#1363, #1610, every automation's own size, and held money read in part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages: on a project's Settings a size set on a command's automation, on one of several of a flow, or on one that is off is said for what it is; and on the list and the Overview held money that not every machine reported is "at least" and in the bar. **`REQ-TRIGGER-JOB-SIZE` UNCHANGED, checked**: which size a job gets is as it was. |
+| 2026-12-25 (#1363, one task and two numbers, and what an agent's copy lacks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two passages of the Projects pages: a request on a task's pull request is the task's, so the council one request is with hides no other that a person must decide, and one that was answered asks nobody; and what an agent's copy lacks reads as not known, never as none. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: the copy gains references an agent reads on a project's own Roadmap tab, and a count in place of machines' names. |

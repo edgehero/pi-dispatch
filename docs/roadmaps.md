@@ -408,6 +408,8 @@ Each item on the lanes says what it is doing now:
 - **with its council**: its run asked, and the project's [council](council.md) looks at the request first. No person has to
   decide it yet, so it is in no count of what waits for you and has no mark. When the council does not settle it, or could not
   be read, it is parked and waits for you as any other;
+- a run on the item's pull request that asks counts for the item itself, as on the board. When one of its requests is with the council
+  and another waits for you, it waits for you. Once you have answered, it is being worked again;
 - **held until** a date: its request waits for its time;
 - **parked: awaiting owner decision** (or another cue's words): a resident asks about it on its living page, a
   question block whose `item` names it ([residents.md](residents.md#its-questions)), with the way to the

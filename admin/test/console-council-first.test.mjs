@@ -6,7 +6,11 @@ import { itemStatuses, statusWordOf } from "../src/console/roadmap-status.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { homeNext } from "../src/console/panels/home.mjs";
 import { needsCountOf, needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/overview.mjs";
-import { drawProjectPage, everythingOver, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { projectsForChat } from "../src/chat-reads.mjs";
+import { hex } from "./helpers/council-goldens.mjs";
+import { drawProjectPage, everythingOver, PAGES_NOW, projectDeps } from "./helpers/project-page-goldens.mjs";
 import { LISTS_NOW, drawLists, listsData } from "./helpers/list-goldens.mjs";
 import { drawNeeds, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { ROADMAP_DRAW } from "./helpers/roadmap-goldens.mjs";
@@ -22,7 +26,9 @@ const textOf = (markup) => String(markup).replace(/<svg[^]*?<\/svg>/g, " ").repl
 const panel = (page, id) => { const at = page.indexOf(`id="${id}"`); assert.ok(at >= 0, `the page has ${id}`); return page.slice(at, page.indexOf("</section>", at)); };
 const across = async (opts) => textOf(panel((await drawProjectPage("projects", opts)).html, "p-wps-across"));
 const sum = (list) => list.reduce((n, k) => n + k, 0);
-const queued = (at) => ({ id: "c1", state: "queued", at: at - 20_000 });
+/** A council's record as a parked row carries it, whole enough that the agent's copy keeps it. */
+const councilOf = (over = {}) => ({ id: hex("c1"), state: "queued", outcomes: [], at: PAGES_NOW - 20_000, startedAt: null, endedAt: null, deadlineAt: null, ...over });
+const queued = (at) => councilOf({ at: at - 20_000 });
 
 // ---- what needs a person, over every project --------------------------------------------------------------------------------------------
 
@@ -111,9 +117,15 @@ test("an item's request is its council's only while that council has it: finishe
   const row = (over) => ({ kind: "github", target: "acme/api#131", jobId: "gh-1", answered: false, question: { state: "open" }, parkedAt: PAGES_NOW - 60_000, ...over });
   const word = (rows, snapshot = {}) => statusWordOf(itemStatuses({ parked: rows, ...snapshot }, ["github:acme/api"], null, null, PAGES_NOW).get(ref));
   assert.equal(word([row({ council: queued(PAGES_NOW) })]), "council");
-  assert.equal(word([row({ council: { id: "c1", state: "voting", at: PAGES_NOW - 50_000, startedAt: PAGES_NOW - 40_000, deadlineAt: PAGES_NOW + 60_000 } })]), "council");
-  assert.equal(word([row({ council: { id: "c1", state: "voting", at: PAGES_NOW - 30 * 60_000, startedAt: PAGES_NOW - 29 * 60_000, deadlineAt: PAGES_NOW - 19 * 60_000 } })]), "parked", "past its deadline");
-  assert.equal(word([row({ council: { id: "c1", state: "done", outcome: "split", at: PAGES_NOW - 50_000 } })]), "parked", "not settled");
+  assert.equal(word([row({ council: councilOf({ state: "voting", at: PAGES_NOW - 50_000, startedAt: PAGES_NOW - 40_000, deadlineAt: PAGES_NOW + 60_000 }) })]), "council");
+  assert.equal(word([row({ council: councilOf({ state: "voting", at: PAGES_NOW - 30 * 60_000, startedAt: PAGES_NOW - 29 * 60_000, deadlineAt: PAGES_NOW - 19 * 60_000 }) })]), "parked", "past its deadline");
+  for (const outcome of ["split", "failed", "advised", "thin"]) assert.equal(word([row({ council: councilOf({ state: "finished", outcomes: [outcome], at: PAGES_NOW - 50_000, startedAt: PAGES_NOW - 40_000, endedAt: PAGES_NOW - 10_000 }) })]), "parked", `it ended ${outcome}`);
+  // A request a person answered, whose run has not gone on yet, asks nobody: that run is what is said, with or without a council.
+  for (const council of [undefined, queued(PAGES_NOW)]) {
+    const status = itemStatuses({ parked: [row({ council, answering: "gh-9" })], active: [{ kind: "github", target: "acme/api#131", jobId: "gh-9" }] }, ["github:acme/api"], null, null, PAGES_NOW).get(ref);
+    assert.deepEqual([status.parked, status.council, status.running], [[], [], [{ jobId: "gh-9" }]]);
+    assert.equal(word([row({ council, answering: "gh-9" })]), "running");
+  }
   assert.equal(word([row({})], { councilsUnreachable: true }), "parked", "the councils not read");
   // Another request on the item is a person's now, so the item is.
   assert.equal(word([row({ council: queued(PAGES_NOW) }), row({ jobId: "gh-2" })]), "parked");
@@ -191,4 +203,139 @@ test("a central list, a project's view and Home call it the same, and none says 
   };
   assert.match(await next(true), /api#131[^]{0,80}with its council/);
   assert.match(await next(false), /api#131[^]{0,80}waits for you/);
+});
+
+// ---- one task, two numbers ---------------------------------------------------------------------------------------------------------------
+
+/** api#131 with a council on its own request, and a request of a run on its pull request, api#412, which a person must decide. */
+async function twoNumbers({ council = "gh-2f6a", answering } = {}) {
+  const base = (await drawProjectPage("projects")).data.snapshot;
+  const mine = base.parked.find((p) => p.jobId === "gh-2f6a");
+  assert.equal(mine.target, "acme/api#131");
+  const parked = [...base.parked.filter((p) => p !== mine), mine, { ...mine, jobId: "gh-pr1", target: "acme/api#412", question: { ...mine.question, id: hex("q-pr") }, ...(answering ? { answering } : {}) }].map((p) => (p.jobId === council ? { ...p, council: queued(PAGES_NOW) } : p));
+  const cards = { ...base.work.cards, you: base.work.cards.you.map((c) => (c.item === "github:acme/api#131" ? { ...c, asks: ["gh-2f6a", ...(answering ? [] : ["gh-pr1"])], waits: answering ? [answering] : [] } : c)) };
+  return { ...base, parked, work: { ...base.work, cards } };
+}
+/** `name` drawn over `snapshot`, for `role`; each from the load its own token is served. */
+async function pageOver(name, snapshot, { role = "operator", query = "" } = {}) {
+  const { query: q } = parsePageQuery(name, new URLSearchParams(query));
+  const deps = await projectDeps({});
+  deps.roadmap.decisions ??= async () => ({ rows: [] });
+  deps.roadmap.nowOf ??= async (ids) => ({ rows: ids.map((project) => ({ project, now: project === "api" ? ["github:acme/api#131"] : [], next: [] })) });
+  deps.fleet = { ...deps.fleet, snapshot: async () => snapshot };
+  const data = await loadPageData(name, q, deps, { role, readOnly: false });
+  const page = await renderPage(name, { query: q, session: { name: role, role }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 });
+  assert.equal(page.status, 200);
+  return String(page.html);
+}
+
+test("a request on a task's pull request is the task's: a person's request there is never hidden by the council the issue's own request is with", async () => {
+  const s = await twoNumbers();
+  const of = (snapshot, holds = null) => itemStatuses(snapshot, ["github:acme/api"], null, null, PAGES_NOW, holds);
+  assert.deepEqual([...of(s).get("github:acme/api#131").parked].map((p) => p.jobId), ["gh-pr1"]);
+  assert.equal(statusWordOf(of(s).get("github:acme/api#131")), "parked");
+  assert.equal(of(s).has("github:acme/api#412"), false, "one task is marked once");
+  // The other way round: the council has the pull request's, and the issue's own is a person's.
+  assert.equal(statusWordOf(of(await twoNumbers({ council: "gh-pr1" })).get("github:acme/api#131")), "parked");
+  // Cards the page did not read, and a roadmap that holds the pull request and not the issue: its own number.
+  assert.equal(statusWordOf(of({ ...s, work: undefined }).get("github:acme/api#412")), "parked");
+  assert.equal(statusWordOf(of(s, (ref) => ref === "github:acme/api#412").get("github:acme/api#412")), "parked");
+  // The member's own spelling is the roadmap's.
+  assert.equal(statusWordOf(itemStatuses(s, ["github:Acme/API"], null, null, PAGES_NOW).get("github:Acme/API#131")), "parked");
+  // Answered: the run that took the answer is the task's, so the council's request alone is left.
+  assert.deepEqual(of(await twoNumbers({ answering: "gh-next" })).get("github:acme/api#131").running.map((r) => r.jobId), ["gh-next"]);
+
+  for (const role of ["operator", "viewer", "agent"]) {
+    const you = role === "operator" ? "you" : "a person";
+    const tab = await pageOver("project-roadmap", s, { role, query: "id=api" });
+    const at = tab.indexOf('title="github:acme/api#131"');
+    const item = textOf(tab.slice(at, tab.indexOf("</li>", at)));
+    assert.match(item, /Needs you|Needs a person/, `${role}: the tab's badge`);
+    assert.doesNotMatch(item, /[Ww]ith (?:the|its) council/, role);
+    const line = textOf(panel(await pageOver("projects-timeline", s, { role }), "p-wtl-parked"));
+    assert.match(line, role === "operator" ? /api#131: waits for your answer/ : /api#131: waits for a person/, `${role}: the timeline`);
+    assert.doesNotMatch(line, /with its council|No person has to decide it yet/, role);
+    const home = textOf(await pageOver("project-home", s, { role, query: "id=api" }));
+    if (role !== "agent") assert.match(home, new RegExp(`On its path: api#131 \\(waits for ${you}\\)`), `${role}: the goal's line`);
+    const next = textOf(homeNext({ data: { roadmapNow: { rows: [{ project: "api", now: ["github:acme/api#131"], next: [] }] }, snapshot: role === "agent" ? agentReadProjection({ snapshot: s }).snapshot : s }, now: PAGES_NOW, role, query: {} }));
+    assert.match(next, /api#131[^]{0,60}waits for (?:you|a person)/, `${role}: Home`);
+    assert.doesNotMatch(next, /with its council/, role);
+  }
+});
+
+test("a task another run works on is Working on the tab and on Home, whatever its council has", async () => {
+  const s = await twoNumbers({ council: "gh-2f6a" });
+  const [card] = s.work.cards.you.filter((c) => c.item === "github:acme/api#131");
+  const only = { ...s, parked: s.parked.filter((p) => p.jobId !== "gh-pr1"), work: { ...s.work, byItem: { ...s.work.byItem, "github:acme/api#131": "work" }, cards: { ...s.work.cards, you: s.work.cards.you.filter((c) => c !== card), work: [...s.work.cards.work, { ...card, lane: "work", asks: ["gh-2f6a"] }] } } };
+  const tab = await pageOver("project-roadmap", only, { query: "id=api" });
+  const at = tab.indexOf('title="github:acme/api#131"');
+  const badge = tab.slice(at, tab.indexOf("</li>", at));
+  assert.match(textOf(badge), /Working/);
+  assert.doesNotMatch(textOf(badge), /With the council/);
+  const next = textOf(homeNext({ data: { roadmapNow: { rows: [{ project: "api", now: ["github:acme/api#131"], next: [] }] }, snapshot: only }, now: PAGES_NOW, role: "operator", query: {} }));
+  assert.doesNotMatch(next, /with its council/);
+});
+
+// ---- what an agent's token reads of it ---------------------------------------------------------------------------------------------------
+
+test("an agent's token reads what is blocked and held up as a viewer does, and what its copy lacks as not known, never as none", async () => {
+  const snapshot = { ...(await drawProjectPage("projects")).data.snapshot };
+  const read = async (role, name, panelId, query = "") => textOf(panel(await pageOver(name, snapshot, { role, query }), panelId));
+  const chips = (said) => said.match(/none blocked|\d+ blocked|blocked not known/g);
+  const cards = await read("viewer", "projects", "p-wps-grid");
+  assert.ok(chips(cards).some((words) => /^\d/.test(words)), cards);
+  const agent = await read("agent", "projects", "p-wps-grid");
+  assert.deepEqual(chips(agent), chips(cards));
+  assert.equal(agent.match(/ Now /g)?.length, cards.match(/ Now /g)?.length, "and what each works on next");
+  const held = /hold up \d+ items?|holds up \d+ items?/;
+  assert.equal(held.exec(await read("agent", "projects", "p-wps-across"))[0], held.exec(await read("viewer", "projects", "p-wps-across"))[0]);
+  assert.equal(await read("agent", "projects-timeline", "p-wtl-blocked"), await read("viewer", "projects-timeline", "p-wtl-blocked"));
+  // A goal's name is a person's words, so which projects share it, its path and its slack are not worked out: said, not left out.
+  assert.match(agent, /Its goal, 25 Oct · slack not known/);
+  const overview = await read("agent", "project-home", "p-wp-goal", "id=api");
+  assert.match(overview, /Slack not known\. Which projects share this goal is not known here, so its slack and its path are not worked out\./);
+  assert.match(await read("agent", "projects-timeline", "p-wtl-parked"), /web#415: waits for a person holds up nothing; whether its goal waits on it is not known/);
+  assert.doesNotMatch(await read("viewer", "projects-timeline", "p-wtl-parked"), /not known/);
+  assert.match(await read("agent", "project-home", "p-wp-settings", "id=api"), /Its runs load not known/);
+});
+
+test("an agent's own page says the operator's number, where a job in line stands is not known there, and an older machine may hold an approval", async () => {
+  const over = await everythingOver();
+  const count = async (role) => /(\d+) requests wait for/.exec(await across({ role, over }))[1];
+  assert.equal(await count("agent"), await count("operator"));
+  const grid = async (role) => textOf(panel((await drawProjectPage("projects", { role, over })).html, "p-wps-grid"));
+  assert.match(await grid("agent"), /Not on its board: 1 roadmap to decide for a person\. Whether 1 job in line is on its board is not known here\./);
+  assert.match(await grid("viewer"), /Not on its board: 1 roadmap to decide for a person\. /);
+  assert.doesNotMatch(await grid("viewer"), /not known here/);
+
+  const tasks = { list: [], running: [], waiting: [], parked: [] };
+  const old = { tasks, over: { olderWorkers: ["mini2"] } };
+  // How many, and no name: in the copy its page is drawn from, in a bare copy, and in a copy of that.
+  const { data } = await drawProjectPage("projects", { ...old, role: "agent" });
+  assert.deepEqual(data.snapshot.olderWorkers, [null]);
+  const bare = agentReadProjection({ olderWorkers: ["mini2"] });
+  assert.deepEqual([bare, agentReadProjection(bare)], [{ olderWorkers: [null] }, { olderWorkers: [null] }]);
+  for (const live of [false, true]) {
+    const said = await across({ ...old, role: "agent", live });
+    assert.match(said, /What needs a person is not all known An approval that an older machine asked for may be missing here\./);
+    assert.doesNotMatch(said, /Nothing needs|mini2/);
+  }
+  assert.match(await across({ tasks, role: "agent", over: { olderWorkers: [] } }), /Nothing needs a person/);
+});
+
+test("what waits past the rows that were read is in the number, and said to be of no known project", async () => {
+  const said = await across({ over: await everythingOver({ parkedQuestionsMore: 40 }) });
+  assert.match(said, /50 requests wait for you/);
+  assert.match(said, /40 past the ones read, whose project is not known/);
+});
+
+test("dispatch_projects counts no run whose request was answered", async () => {
+  const parkedOf = async (snapshot) => {
+    const deps = await projectDeps({});
+    deps.fleet = { ...deps.fleet, snapshot: async () => snapshot };
+    const answer = await projectsForChat({}, { pages: { loadPageData }, pageDeps: deps, fleet: deps.fleet }, { role: "viewer" });
+    return answer.projects.find((p) => p.id === "api").parkedRuns;
+  };
+  assert.ok((await parkedOf(await twoNumbers())).includes("gh-pr1"));
+  assert.ok(!(await parkedOf(await twoNumbers({ answering: "gh-next" }))).includes("gh-pr1"));
 });

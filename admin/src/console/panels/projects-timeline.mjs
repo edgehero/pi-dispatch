@@ -437,7 +437,9 @@ export function timelineParked(view) {
   const holds = (r, held) => {
     const path = pathsOf(t, r.ref);
     const held3 = held.length === 0 ? null : refsWords(held.map(t.short));
-    return held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`;
+    // A goal without its name has no path worked out (an agent's copy), so whether this item is on it is not known.
+    const unknown = goalsShown(t).some((g) => g.got === null && g.projects.includes(r.project)) ? "; whether its goal waits on it is not known" : "";
+    return `${held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`}${unknown}`;
   };
   const later = council.length === 0 ? null : html`<ul class="wf-next">${council.sort(most).map(({ r, held }) => nextRow("fleet", `${r.label}: ${WITH_COUNCIL}`, html`${holds(r, held)}. ${NOT_YET} ${itsCouncilLink()}`))}</ul>`;
   if (parked.length === 0) return card({ title: W.parkedTitle, body: html`${note(W.parkedNone)}${later}` });

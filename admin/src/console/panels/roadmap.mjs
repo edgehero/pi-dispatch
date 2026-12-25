@@ -78,7 +78,8 @@ export function roadmapModel(view) {
   // item a resident's open question names, where this load read which (an operator's).
   // Only an operator's: the item a question names is the resident's own words, whatever data the page was handed.
   const residentItems = operator && view?.data?.residentItems && !view.data.residentItems.unreachable ? view.data.residentItems.items ?? null : null;
-  const statuses = itemStatuses(s, members, id, residentItems, view.now);
+  const held = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
+  const statuses = itemStatuses(s, members, id, residentItems, view.now, (ref) => held.has(ref));
   // What the flow says an item waits for (its update's `waitsFor`): parked as a run is, from the day it began waiting.
   const statusOf = (ref, lane) => {
     const st = statuses.get(ref) ?? null;
@@ -127,8 +128,7 @@ export function roadmapModel(view) {
   const short = (ref) => shortRefOf(ref, members);
   // Issue #1294: the open items of the last read that no lane holds (Not planned is a lane), under the repository filter,
   // which a person adds from the board; and a person's asks of the host that keeps the roadmap, as they stand at `now`.
-  const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
-  const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref) && (repo === null || i.member === repo));
+  const notOn = (facts?.items ?? []).filter((i) => typeof i?.ref === "string" && !held.has(i.ref) && (repo === null || i.member === repo));
   const asks = !unreadable && Array.isArray(read?.asks) ? read.asks.map((a) => (a && typeof a === "object" ? tidied(a, now) : null)).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : [];
   // Issue #1363: the page's query (its view, range and filter) and, for an operator alone, the titles pi-dispatch keeps of the
   // items it worked on (`roadmapTitles`): a title is a stranger's text, which no viewer's page and no fleet chat's copy holds.

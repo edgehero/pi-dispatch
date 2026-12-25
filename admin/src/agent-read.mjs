@@ -429,6 +429,12 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "goal" && value !== null && typeof value === "object" && !Array.isArray(value) && "name" in value && "date" in value) return dayNumberOf(value.date) === null ? undefined : { date: value.date };
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
+  // Issue #1363: and each project's on the Projects list and the Timeline (`roadmaps.rows[].read`). By the rules below its lanes came out
+  // null and its links empty, so an agent read that nothing is blocked.
+  if (key === "read" && value !== null && typeof value === "object" && !Array.isArray(value) && "current" in value && "facts" in value) return agentRoadmap(value);
+  // Issue #1363: the machines whose release keeps no list of the approvals asked there, as how many: with the list empty, an agent read
+  // that nothing needs a person.
+  if (key === "olderWorkers") return (Array.isArray(value) ? value : []).slice(0, 5000).map(() => null);
   // Issue #1416: a project's or an automation's egress lists, as counts: which hosts a person opened or shut is no agent's to read.
   if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
   // And what the proxies refused, numbers alone whatever the block carries.

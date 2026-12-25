@@ -73,10 +73,9 @@ export const goalDays = (g, now) => listed(g.dates.map((date) => dayText(dateMs(
 /** A goal as a sentence names it: an operator reads its name, a viewer "the goal". */
 export const goalSaid = (g, { operator }) => (operator && g.name !== null ? g.name : "the goal");
 
-/** The slack in a few words, the drawing's note and a line's bold start: a number where one is known, and never a guess. */
+/** The slack in a few words, the drawing's note and a line's bold start: a number where one is known, and never a guess. A goal without its name has none worked out, so it is not known. */
 export function slackWords({ got }) {
-  if (got === null) return null;
-  switch (got.state) {
+  switch (got?.state) {
     case "reached": return "nothing left to do";
     case "idle": return "nothing in Now or Next";
     case "slack": return got.days === 0 ? "no slack left" : `${plural(got.days, "day")} of slack`;
@@ -167,7 +166,7 @@ export function goalOnGantt(g, { now, operator }) {
   return {
     title: operator ? g.name : null,
     at: g.dates.map(dateMs),
-    note: `${goalDays(g, now)}${words === null ? "" : `: ${words}`}`,
+    note: `${goalDays(g, now)}: ${words}`,
     path: new Set(path.map((row) => row.ref)),
     links: new Set(path.flatMap((row) => row.after.map((on) => goalLink(on, row.ref)))),
     after: path.filter((row) => !waitedFor.has(row.ref)).map((row) => row.ref),

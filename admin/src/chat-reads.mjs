@@ -498,7 +498,8 @@ export async function projectsForChat(_input, d, who) {
   if (!Array.isArray(file?.projects)) return { read: false, unread: file?.unset ? "no projects file is set" : file?.missing ? "the projects file does not exist" : "the projects file could not be read", page: "/projects" };
   const parkedRead = Array.isArray(s.parked) && !s.parkedUnreachable;
   const waitingRead = Array.isArray(s.waiting?.rows) && !s.waiting.unreachable;
-  const parked = list(s.parked).filter((p) => p?.answered !== true);
+  // One whose answer a run works on now asks nobody (`needsOf`'s rule).
+  const parked = list(s.parked).filter((p) => p?.answered !== true && typeof p?.answering !== "string");
   // Issue #1363: each project's Now, from the roadmaps the page itself draws; one that was not read is not known, never empty.
   const nowRows = Array.isArray(data.roadmaps?.rows) ? data.roadmaps.rows : null;
   const nowOf = (pid) => {

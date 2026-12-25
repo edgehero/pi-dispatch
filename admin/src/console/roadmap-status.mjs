@@ -126,9 +126,13 @@ export function shortRefOf(ref, members = []) {
  *
  * A request its project's council looks at first at `now` is nobody's yet, by Needs you's own rule (`councilHas`, as `needsOf` asks
  * it): it is in `council` (`{ by, jobId, since }`) and never in `parked`. One whose council ended without settling it, or could not be
- * read, so that its row has none, is parked as any other.
+ * read, so that its row has none, is parked as any other. One whose answer a job works on (`answering`) asks nobody: that job runs.
+ *
+ * A run on a task's pull request asks on the pull request's number, while the roadmap holds the issue. So a request is of the task whose
+ * card holds its run (`snapshot.work.cards`, the board's own joining of the two), where the page read the cards, and only else of its own
+ * number; and of its own where the roadmap holds that and not the card's (`holds`, whether a reference is on it).
  */
-export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null) {
+export function itemStatuses(snapshot, members = [], project = null, residentItems = null, now = null, holds = null) {
   const out = new Map();
   const at = (ref) => {
     if (!out.has(ref)) out.set(ref, { running: [], parked: [], council: [], held: [] });
@@ -139,6 +143,17 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
     const ref = refOfTarget(a?.kind, a?.target);
     if (ref) at(ref).running.push({ jobId: typeof a.jobId === "string" ? a.jobId : null });
   }
+  const tasks = new Map();
+  for (const card of Object.values(snapshot?.work?.cards ?? {}).flatMap((lane) => (Array.isArray(lane) ? lane : []))) {
+    for (const jobId of [...(card?.jobs ?? []), ...(card?.waits ?? []), ...(card?.asks ?? []), ...(card?.holds ?? []).map((h) => h?.jobId)]) tasks.set(jobId, card.item);
+  }
+  /** The reference a parked run is of: its task's, by the run `jobId`, else its own target's. */
+  const refOf = (p, jobId) => {
+    const own = refOfTarget(p.kind, p.target);
+    const item = tasks.get(jobId);
+    const task = own === null || typeof item !== "string" || item === own.toLowerCase() ? null : refOfItem(item, labels);
+    return task === null || (holds !== null && holds(own) && !holds(task)) ? own : task;
+  };
   const asked = residentItems !== null && typeof residentItems === "object" ? residentItems : null;
   for (const p of Array.isArray(snapshot?.parked) ? snapshot.parked : []) {
     if (p?.answered === true) continue;
@@ -149,16 +164,20 @@ export function itemStatuses(snapshot, members = [], project = null, residentIte
       if (ref) at(ref).parked.push({ by: "resident", resident: p.resident, questionId: id, cue: typeof p.question.cue === "string" ? p.question.cue : null, cueWords: typeof p.question.cueWords === "string" ? p.question.cueWords : null, jobId: null, since: waitingSinceOf(p) });
       continue;
     }
-    const ref = refOfTarget(p?.kind, p?.target);
+    const answering = typeof p?.answering === "string" ? p.answering : null;
+    const ref = p ? refOf(p, answering ?? p.jobId) : null;
     if (!ref) continue;
+    if (answering !== null) {
+      if (!at(ref).running.some((r) => r.jobId === answering)) at(ref).running.push({ jobId: answering });
+      continue;
+    }
     const since = waitingSinceOf(p);
     const hold = todoHeld(p.question, now);
     if (hold !== null) {
       at(ref).held.push({ until: hold.until, jobId: typeof p.jobId === "string" ? p.jobId : null });
       continue;
     }
-    const first = typeof p.answering !== "string" && councilHas(p.council, now);
-    at(ref)[first ? "council" : "parked"].push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
+    at(ref)[councilHas(p.council, now) ? "council" : "parked"].push(p.reason === "awaiting-approval" ? { by: "approval", action: typeof p.approval?.action === "string" ? p.approval.action : null, jobId: p.jobId ?? null, since } : { by: "question", ...(isTodo(p.question) ? { todo: true } : {}), jobId: p.jobId ?? null, since });
   }
   for (const h of Array.isArray(snapshot?.held?.rows) ? snapshot.held.rows : []) {
     if (typeof project === "string" && typeof h?.project === "string" && h.project !== project) continue;

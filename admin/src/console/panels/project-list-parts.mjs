@@ -22,7 +22,7 @@ export const NEXT_TRY = "The next refresh tries again.";
 
 /**
  * Whether a roadmap item's state (`itemStatuses`) waits for a person now, by Needs you's own rule, which that state is read by: a request a
- * council looks at first is in `council` and a To do a person holds until a day in `held`, so neither is in `parked`.
+ * council looks at first is in `council`, a To do a person holds until a day in `held` and one being answered in `running`, so none is in `parked`.
  */
 export const forPersons = (status) => (status?.parked ?? []).length > 0;
 /** Whether an item is with its council and nothing else of it waits for a person (`statusWordOf`). */

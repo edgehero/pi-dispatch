@@ -76,8 +76,8 @@ export function countsOf(s, now) {
   const by = new Map();
   const cards = Object.values(s?.work?.cards ?? {}).flatMap((of) => (Array.isArray(of) ? of : []));
   const tasks = new Set(cards.flatMap(cardItems).map((item) => String(item).toLowerCase()));
-  const jobs = new Set(cards.flatMap((c) => [...(c.asks ?? []), ...(c.holds ?? []), ...(c.waits ?? [])]));
-  const none = { parked: 0, waiting: 0, council: 0 };
+  const jobs = new Set(cards.flatMap((c) => [...(c.asks ?? []), ...(c.holds ?? []).map((h) => h?.jobId), ...(c.waits ?? [])]));
+  const none = { parked: 0, waiting: 0, council: 0, unplaced: 0 };
   let unassignedWaiting = 0;
   const add = (row, key, item) => {
     const id = projectOfRow(row);
@@ -87,7 +87,7 @@ export function countsOf(s, now) {
     }
     const c = by.get(id) ?? { ...none, off: { ...none } };
     c[key] += 1;
-    if (!jobs.has(row.jobId) && !tasks.has(String(item).toLowerCase())) c.off[key] += 1;
+    if (!jobs.has(row.jobId) && !tasks.has(String(item).toLowerCase())) c.off[key === "waiting" && item === undefined ? "unplaced" : key] += 1;
     by.set(id, c);
   };
   const need = needsOf(s, { now });
@@ -142,13 +142,15 @@ function waitsLine(view, c, of, { all, items }) {
   const council = of.council === 0 ? null : `${plural(of.council, "request")} with its council`;
   if (all) return line(`${[c.parkedRead ? `${plural(items.length, "request")} ${items.length === 1 ? "waits" : "wait"} for ${youOf(view)}` : `How many requests wait for ${youOf(view)} is not known`, council, c.waitingRead ? waiting : "how many jobs are in line is not known"].filter((w) => w !== null).join(", ")}.`);
   const parts = [items.length === 0 ? null : `${andList(needParts(items))} for ${youOf(view)}`, council, of.waiting === 0 ? null : waiting].filter((w) => w !== null);
-  return parts.length === 0 ? null : line(`${W.offBoard}: ${parts.join(", ")}.`);
+  // An agent's copy of a waiting job leaves out the item it is on (`behindHtml` says so on Needs you), so one no card names may be a task or not.
+  const unplaced = of.unplaced === 0 ? null : `Whether ${plural(of.unplaced, "job")} in line ${of.unplaced === 1 ? "is" : "are"} on its board is not known here.`;
+  return parts.length === 0 && unplaced === null ? null : line([parts.length === 0 ? null : `${W.offBoard}: ${parts.join(", ")}.`, unplaced].filter((w) => w !== null).join(" "));
 }
 
 function lanesHtml(view, id, c) {
   const s = view.data.snapshot;
   const board = shortBoardOf(s, id, view.now);
-  const mine = c.by.get(id) ?? { parked: 0, waiting: 0, council: 0, off: { parked: 0, waiting: 0, council: 0 } };
+  const mine = c.by.get(id) ?? { parked: 0, waiting: 0, council: 0, off: { parked: 0, waiting: 0, council: 0, unplaced: 0 } };
   // The lanes were not read: the requests and the jobs in line are read apart, and still stand.
   if (board === null) return html`${line(W.tasksUnread)}${c.parkedRead || c.waitingRead ? waitsLine(view, c, mine, { all: true, items: needsAcross(view).by.get(id) ?? [] }) : null}`;
   const off = waitsLine(view, c, mine.off, { all: false, items: c.parkedRead ? offTask(view, needsAcross(view), id) : [] });
@@ -171,7 +173,7 @@ function goalHtml(view, p, goals) {
   const g = goals.find((x) => x.projects.includes(p.id)) ?? null;
   if (g === null) return html`<p class="pc__goal pc__goal--none">${W.noGoal}${changesOffered(view) ? html` <a class="link" href="${`${hrefOf("project-home", { id: p.id })}#p-wp-goal`}">${W.setGoal}</a>` : null}${asks}</p>`;
   const slack = slackWords(g);
-  return html`<p class="pc__goal">${ui.icon("flag", { size: "sm" })}<span><b>${operatorOf(view) && g.name !== null ? g.name : "Its goal"}, ${goalDays(g, view.data.now)}</b>${slack === null ? null : ` · ${slack}`}${asks}</span></p>`;
+  return html`<p class="pc__goal">${ui.icon("flag", { size: "sm" })}<span><b>${operatorOf(view) && g.name !== null ? g.name : "Its goal"}, ${goalDays(g, view.data.now)}</b> · ${slack}${asks}</span></p>`;
 }
 
 /** What it merged and what each cost: a report's numbers, or in words why there are none. */
@@ -306,7 +308,7 @@ function goalLi(view, g, t) {
   const waits = (g.got?.path ?? []).map((row) => row.ref).filter((ref) => parked.includes(ref));
   const slack = slackWords(g);
   const on = waits.length === 0 ? null : ` ${refsWords(waits.map(t.short))} ${waits.length === 1 ? "waits" : "wait"} for ${youOf(view)} on its path.`;
-  return nextLi("flag", `${operatorOf(view) && g.name !== null ? g.name : "A goal"}, ${goalDays(g, view.data.now)}`, `${refsWords(g.projects)}${slack === null ? "" : `: ${slack}`}.${on ?? ""}`);
+  return nextLi("flag", `${operatorOf(view) && g.name !== null ? g.name : "A goal"}, ${goalDays(g, view.data.now)}`, `${refsWords(g.projects)}: ${slack}.${on ?? ""}`);
 }
 
 /** The jobs in line over every project, and the work whose repository or folder is in none of them. */

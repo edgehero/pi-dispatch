@@ -169,7 +169,8 @@ export const overviewGoal = onOverview((view) => {
     const path = g.got?.path ?? [];
     const named = path.slice(0, 4).map((r) => `${got.short(r.ref)}${got.waits.has(r.ref) ? ` (waits for ${youOf(view)})` : got.council.has(r.ref) ? ` (${WITH_COUNCIL})` : ""}`);
     const way = path.length === 0 ? null : ` On its path: ${named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")}, then ${named.at(-1)}`}${path.length > named.length ? ` and ${path.length - named.length} more` : ""}.`;
-    if (slack !== null) parts.push(goalLine("flag", html`<b>${slack.charAt(0).toUpperCase()}${slack.slice(1)}.</b>${way}`));
+    parts.push(goalLine("flag", html`<b>${slack.charAt(0).toUpperCase()}${slack.slice(1)}.</b>${way}`));
+    if (g.got === null) parts.push(line(GOAL_DATE_WORDS.unshared));
     // A roadmap that is on and has had no update yet is said once, below, and not as one that is not kept.
     const first = on && !m.unreadable && m.roadmap === null;
     parts.push(...missingWords(first && g.got !== null ? { ...g, got: { ...g.got, projects: g.got.projects.filter((p) => p.id !== id) } } : g, got.short).map(line));
@@ -541,7 +542,7 @@ export const overviewSettings = onOverview((view) => {
   const lost = p === null && !agentOf(view) ? line(W.settingsPart) : null;
   return card({ title: W.settingsTitle, end, body: html`${props([
     ["Members", declared === null ? "not known" : membersShort(declared.members, 6)],
-    p === null || agentOf(view) ? null : ["Its runs load", p.loads ? p.loads.top : "not known"],
+    p === null ? null : ["Its runs load", p.loads?.top ?? "not known"],
     secrets === null ? null : ["Secrets", secrets],
     p !== null && Array.isArray(p.limits) ? ["Limits", p.limitsUnreadable ? "not known" : p.limits.length === 0 ? "none of its own" : `${count(p.limits.length)} of its own`] : null,
     ["Automations", starts === null ? "not known" : starts === 0 ? "none can start work here" : `${count(starts)} can start work here`],

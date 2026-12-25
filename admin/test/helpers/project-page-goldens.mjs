@@ -193,14 +193,14 @@ const NOTHING = Object.freeze({
 const asked = (jobId, project, over) => ({ jobId, project, kind: "local", target: "local:site", reason: "awaiting-input", askedAt: ago(HOUR), waitingSince: ago(HOUR), question: { id: jobId, text: "Which one?" }, ...over });
 const BESIDE = Object.freeze({
   split: { unset: true }, runs: { files: [paidRun("gh-m1", "api", 3)], fleet: { runs: [paidRun("gh-m2", "web", 12, { host: "mini2" })], incomplete: true } }, over: { hostBudgets: [{ name: "mini2" }] },
-  tasks: { running: [], waiting: [{ project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", queuedAt: ago(20 * MIN) }], parked: [asked("gh-q1", "ops"), asked("gh-q2", "ops"), asked("gh-q3", "api", { kind: "github", target: "acme/api#131", council: { id: "c1", state: "queued", at: ago(20_000) } })] },
+  tasks: { running: [], waiting: [{ project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", item: null, queuedAt: ago(20 * MIN) }], parked: [asked("gh-q1", "ops"), asked("gh-q2", "ops"), asked("gh-q3", "api", { kind: "github", target: "acme/api#131", council: { id: "c1", state: "queued", at: ago(20_000) } })] },
 });
 /** Everything Needs you's story holds (`needsSnapshot`), with a failing machine, and a request more that api's council has: what Across projects counts. */
 export async function everythingOver(over = {}) {
   const s = await needsSnapshot();
   const { projects, triggers, ...rest } = s;
   const doctor = { hosts: [{ name: "mini2", at: ago(4 * MIN), ageMs: 4 * MIN, counts: { ok: 20, warn: 1, fail: 1 }, checks: [{ id: "runtime.docker", level: "fail", label: "Docker does not answer", fix: "start Docker on mini2" }] }], more: 0 };
-  return { ...rest, doctor, parked: [...s.parked, asked("gh-c9", "api", { kind: "github", target: "acme/api#165", council: { id: "c9", state: "queued", at: ago(20_000) } })], ...over };
+  return { ...rest, doctor, parked: [...s.parked, asked("gh-c9", "api", { kind: "github", target: "acme/api#165", council: { id: "c9".padEnd(64, "0"), state: "queued", outcomes: [], at: ago(20_000), startedAt: null } })], ...over };
 }
 const everything = (opts = {}) => async () => { const got = await drawProjectPage("projects", { ...opts, over: await everythingOver(opts.over) }); assert.equal(got.status, 200); return got.html; };
 const DOWN = Object.freeze({ health: null, outcomes: null, split: null, knowledge: null, views: null, roadmaps: null, read: null, tally: null, day: null, decisions: { unreadable: "timeout" }, over: { work: { read: "unreadable", lanes: null, items: [], cards: null }, waiting: { rows: [], unreachable: "timeout" }, parked: [], parkedUnreachable: "timeout" } });

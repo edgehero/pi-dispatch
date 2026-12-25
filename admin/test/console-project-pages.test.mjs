@@ -151,7 +151,7 @@ test("the shared read asks each source once for thirty projects, and hands each 
 
 test("a card says the requests and the jobs in line that are no task on its board, beside its lanes", async () => {
   const loose = (jobId, over = {}) => ({ project: "ops", jobId, kind: "local", target: "local:site", askedAt: PAGES_NOW - 60_000, question: { id: jobId, text: "Which one?" }, ...over });
-  const inLine = { project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", queuedAt: PAGES_NOW - 60_000 };
+  const inLine = { project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", item: null, queuedAt: PAGES_NOW - 60_000 };
   const cards = async (opts, role) => textOf(panel((await drawProjectPage("projects", { role, ...opts })).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id: "ops" }))));
   const none = { tasks: { list: [], running: [], waiting: [inLine], parked: [loose("gh-q1"), loose("gh-q2")] } };
   assert.match(await cards(none), /No open task\. Not on its board: 2 questions for you, 1 job in line\./);

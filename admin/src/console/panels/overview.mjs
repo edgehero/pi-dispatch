@@ -441,11 +441,11 @@ export function waitsNeedingAPerson(s, now = null) {
 /**
  * What an agent's copy of snapshot `s` takes beside it (issue #1309), so that the one number is the same for it. Its copy names no
  * subscription on a waiting job, and by that name these waits are judged: so they are worked out here, over the snapshot as it was read,
- * and handed on without it. With them whether the subscriptions were read for every wait, and the machines that make the number a floor.
+ * and handed on without it. With them whether the subscriptions were read for every wait, and how many machines make the number a floor, without a name.
  */
 export const needsForAgent = (s, now = null) => ({
   personWaits: waitsNeedingAPerson(s, now).map(({ id, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
-  ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers } : {}),
+  ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers.map(() => null) } : {}),
 });
 
 /**

@@ -14915,7 +14915,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   that day and not parked, and one that asks now says that it waits for a person to do it): an item is parked while a run of it is parked, a resident's
   open question names it (an operator's load alone, `INT-RESIDENT-RUNTIME-CONTRACT`), or the roadmap says it waits; a run whose request
   its project's council has now (`councilHas` over the row's `council`, AMENDED 2026-12-25, #1363) leaves it with its council and not
-  parked, and a row without one, the councils not read among them, is parked;
+  parked, and a row without one, the councils not read among them, is parked; a run counts for the item whose board card holds it, so one
+  on its pull request parks the item (else for its own number, and for that where the roadmap holds it and not the card's), and one whose
+  answer a run works on (`answering`) leaves it running (both AMENDED 2026-12-25, #1363);
   with no forecast, such an item takes no Now slot and is drawn from the day it began waiting (`since`: AMENDED 2026-12-14,
   #1461, when its question opened under its key, however often it was asked again since, else when its run parked;
   at most `ROADMAP_PAST_DAYS`, 28, back) to `ROADMAP_ESTIMATE_DAYS` after today, and an item after it says
@@ -24891,3 +24893,4 @@ is said before a run draws it.
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, one clause: `scrubCredentials` reads a text once, and cuts one above 1 MiB between words first. What it takes out of what it reads is unchanged. **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: one more key, `wait:cleared:<jobId>`; `wait:done:` keeps its value and its life, and its age is read off what is left of that life. **UNCHANGED, checked**: `INT-HOST-CONSUMERS` (a consumer that is being replaced reads `reconnecting`, a word it had), `INT-QUESTION-STATE-CONTRACT` (no field, no writer). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
 | 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |
 | 2026-12-25 (#1363, an item with its council) | **`INT-ROADMAP-STATE` AMENDED**, one clause: an item whose run's request its council has now is with its council and not parked. Nothing stored changes: `council` is the field a parked row had (`INT-COUNCIL-RECORD` UNCHANGED, checked). |
+| 2026-12-25 (#1363, whose item a parked run is) | **`INT-ROADMAP-STATE` AMENDED**, one clause of what the console draws: a parked run counts for the item whose board card holds it, and one whose answer a run works on leaves its item running. Nothing stored changes. |

@@ -139,7 +139,8 @@ export function listsModel(view) {
   // What each item is doing now, from the snapshot this page reads: a run's question or approval marks it, as the card's lanes
   // do. No resident's question: the item one names is the resident's own words, which this page does not read.
   const now = Number.isFinite(view?.data?.now) ? view.data.now : 0;
-  const statuses = list === null ? new Map() : itemStatuses(s, members, null, null, Number.isFinite(view?.now) ? view.now : now);
+  const onList = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => (Array.isArray(roadmap?.lanes?.[lane]) ? roadmap.lanes[lane] : []).map((e) => (lane === "notPlanned" ? e?.ref : e))));
+  const statuses = list === null ? new Map() : itemStatuses(s, members, null, null, Number.isFinite(view?.now) ? view.now : now, (ref) => onList.has(ref));
   const lanes = {};
   for (const lane of ROADMAP_LANE_ORDER) {
     lanes[lane] = (Array.isArray(roadmap?.lanes?.[lane]) ? roadmap.lanes[lane] : []).map((e) => (lane === "notPlanned" ? e?.ref : e)).filter((ref) => typeof ref === "string").map((ref) => {
