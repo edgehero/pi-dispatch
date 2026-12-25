@@ -429,6 +429,18 @@ nothing.
 
 ## Next release: a run asks all its questions in one set
 
+**What to do, in this order.** Each line has its own part below.
+
+1. **Before you start**: look at each machine's free disk, since a nearly full one takes no new job from this release on, and run
+   `pi-dispatch triggers check`.
+2. **Pause everything**, then move [the order](#the-order): the job image, every worker, the receivers and pollers, every console. A
+   machine that was switched off is upgraded before its worker starts.
+3. **On each machine run `pi-dispatch up`** and take the new rules of the egress proxy (#1416).
+4. **Resume, and run `pi-dispatch doctor`** on each machine.
+5. **Only then use what is new in the files**: machine labels, a trigger's own job size and hosts of its own. An earlier release refuses
+   a triggers file with version 24 and a `projects.json` with version 5, and holds a job with data version 28.
+6. **Install the opener again** on a computer from which you open a sandbox with a port.
+
 An agent can ask up to five questions in one call, each with its own choices, and a person answers them together before one
 next run starts ([a set of questions](questions.md#a-set-of-questions), #1566). Every trigger that lets its agent ask gets it
 with the upgrade: there is no setting. A run that asks one question asks it as it did.
@@ -535,6 +547,25 @@ What it stores is [below](#next-release).
 - **A held job can get another time or another check** ([how](console.md#changing-a-held-job)). The audit log names it
   `held-change`.
 - **A viewer reads less of a machine's trouble on Fleet**: that a check failed, not its text. The machine's page is as it was.
+
+**What a run delivered is followed** ([outcomes](outcomes.md), #1308). Without a setting, a worker of this release looks after each of its
+GitHub and Forgejo runs for up to two weeks: was its pull request merged, did its checks pass, did it hold. It only reads, at most
+24 requests a run. `PI_OUTCOMES=0` turns it off for a worker. The numbers start at the upgrade, on Runs > Outcomes, Home, Spend, an
+automation's page and a run's page.
+
+**Spend and Models are laid out anew** ([Spend](insights.md), [Models](console.md#models), #1361). There is nothing to do, and links keep working.
+
+- **The pages open on 7 days**, where Spend and Breakdown opened on 30. A link that names its range keeps it.
+- **Models says what each model delivered** on the same work, and advises a change when the numbers are clear (#1313). Nothing changes
+  until you make the change, on **Change models**, which holds every form the page had. The first advice takes weeks: it needs at
+  least 20 merged or closed pull requests on each side.
+- **A dollar counter that Valkey lost can be put back** with a button on Spend, once every machine runs this release. With an
+  always-on automation that has a day hold it stays work by hand ([when a counter resets](costs.md#when-a-counter-resets)).
+- **Plans, model proposals and the portfolio manager have forms.** The portfolio job's snapshot says what each project delivered
+  (#1318). If you copied the example manager, copy its flow again to have the report name it.
+- **For a dashboard of your own** (#1312): `pi-dispatch metrics` writes a file for Prometheus, off until you turn its timer on
+  ([metrics](metrics.md)), and `/api/spend` and `/api/zero-touch` answer a signed-in session.
+- **`pi-dispatch backup` takes the portfolio manager's folder**, with the priorities you wrote.
 
 ### Pause windows hold dispatchers, and end on time when the clock changes
 

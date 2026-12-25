@@ -72,7 +72,7 @@ Local folders are shown by their last folder. Only an operator asking for `paths
 ## What each run records about resources
 
 Every run record carries `resources`: what the job's container used, read from its own cgroup just before the
-runner's last line (issue #596). It is in each `<logsDir>/<jobId>.json`, and Capacity's **Memory and CPU sizing** section draws the memory part of it.
+runner's last line (issue #596). It is in each `<logsDir>/<jobId>.json`, and a project's page draws the memory part of it under **Job size**.
 
 | Field | What it is |
 |---|---|

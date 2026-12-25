@@ -28,8 +28,8 @@ explains all of it.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview-dark.png?v=2026-12-24">
-    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview.png?v=2026-12-24" alt="The web console's home page: where the work is, what needs you, what pi is working on and what it did today" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview-dark.png?v=2026-12-25">
+    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-overview.png?v=2026-12-25" alt="The web console's home page: where the work is, what needs you, what pi is working on and what it did today" width="820">
   </picture>
 </p>
 
@@ -175,18 +175,17 @@ One command puts a live terminal view over the whole deployment:
   parked run shows its question and asks for your answer, then queues it after a confirm; a finished run opens in
   your own pi as a fork, on this host, with its tools off. It is a command you type, never a model callable tool
   ([`docs/chat.md`](https://github.com/edgehero/pi-dispatch/blob/main/docs/chat.md#in-pi-dispatch-chat)).
-- **Insights, the one analytics page.** It is `/spend` in the web console (below); press `i` (or type
-  `/dispatch insights`) and the panel shows its address. It shows the budget dials, plan verdicts against API rates, daily,
-  cumulative and per flow spend charts, five breakdowns (by flow, trigger, model, repo and project), the
-  budget split with each project's share, spend and floor and the split's history, how busy each host was
-  (jobs only), and the trigger and flow topology with spend on each trigger, plus a what if form that re-prices a
-  flow on another model. A plan covered run never shows as $0.00, and an estimate is
+- **Spend, the one place for money.** It is `/spend` in the web console (below); press `i` (or type
+  `/dispatch insights`) and the panel shows its address. Its views are Spend (what was paid, merged and carried by plans, each day,
+  and your caps), Budget split (each project's share, spend and floor, and the split's history), Capacity (how busy each machine
+  was, jobs only), Breakdown (by automation, skill, model, repo and project, each plan against its price, and a what if that
+  re-prices a skill on another model) and Models (what each model delivered). A plan covered run never shows as $0.00, and an estimate is
   always marked as one ([`docs/insights.md`](https://github.com/edgehero/pi-dispatch/blob/main/docs/insights.md)).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-spend-dark.png?v=2026-12-12.3">
-    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-spend.png?v=2026-12-12.3" alt="The Spend page: KPI tiles, budget dials, the budget split, a plan verdict, spend charts, the five breakdowns, how busy each host was, and the topology with spend badges" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-spend-dark.png?v=2026-12-25">
+    <img src="https://raw.githubusercontent.com/edgehero/pi-dispatch/main/docs/images/console/console-spend.png?v=2026-12-25" alt="The Spend page: what was paid today and in 7 days, how many changes were merged and what one cost, each day's dollars under the daily limit, what the plans have left, and what each project paid of its share" width="820">
   </picture>
 </p>
 
@@ -331,7 +330,7 @@ The panel reads the whole deployment, not one host. The status line names the wo
 names. The run detail names the machine that ran a job. The pause switch stops every queue, and the
 scheduler view spans hosts. On a single host none of that shows, because there is nothing to tell apart.
 The HOSTS view (`u`) shows each machine's slots, budget and running jobs now and how busy it was over the last 7
-days; `pi-dispatch capacity`, doctor, the insights page and `dispatch_capacity` read the same capacity report, from
+days; `pi-dispatch capacity`, doctor, the console's Spend > Capacity and `dispatch_capacity` read the same capacity report, from
 the run records (jobs only: a machine busy with other work reads as idle).
 See [`docs/multi-host.md`](https://github.com/edgehero/pi-dispatch/blob/main/docs/multi-host.md).
 

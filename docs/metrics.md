@@ -17,7 +17,8 @@ Run it in the deployment folder. On a fleet, one machine is enough: it reads eve
 
 ## Every minute
 
-The console's Spend page has a switch, **Write the metrics file**, for each machine set up from the console. It makes the
+The console's Spend page has a switch, **Write the metrics file**, for each machine set up from the console, and a machine's
+Settings have the same under Services. It makes the
 timer below for you, writes `metrics/pi-dispatch.prom` in the deployment folder, and turns it off again. By hand:
 
 A systemd user timer, `~/.config/systemd/user/pi-dispatch-metrics.service` and `.timer`:

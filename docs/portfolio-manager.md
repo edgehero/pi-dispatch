@@ -87,7 +87,7 @@ moves 25/31.25 of the way, to shop $25.00, platform $60.00 and ops $15.00.
 ```
 
 - The panel's trigger list and `/dispatch triggers` mark it `[portfolio]`. After a run, the run's detail shows
-  the plan's outcome and id, and the panel's `b` view and the insights page show the split it led to.
+  the plan's outcome and id, and the panel's `b` view and the console's Budget split show the split it led to.
 - It runs Monday at 06:00 UTC, at the start of the week window. The flow writes no `validUntil`, so its plan
   stays in force for `maxPlanDays` (14 in the example) unless a newer plan replaces it, which outlives a
   weekly run.

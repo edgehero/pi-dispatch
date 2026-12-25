@@ -4817,7 +4817,9 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   (`./pi-dispatch console`, `pi-dispatch-console link`, the first operator's `token add`); `PI_CONSOLE_READ_ONLY=1`, a
   safety switch a browser must not lift; a console that cannot read Valkey (the 503 page); host setup that needs root
   (Podman's `mounts.conf`, `loginctl enable-linger`, `openshell gateway add` on a venue's page), which doctor names and
-  a person does on the host; the 421 page's `ssh -L` tunnel; and (AMENDED 2026-12-10, PR 6c) enabling the sandbox
+  a person does on the host; the 421 page's `ssh -L` tunnel; raising a lost dollar counter by hand where an always-on automation
+  has a day hold (AMENDED 2026-12-25, #1361: no run record says what it holds, so no sum the console could write is whole; with
+  none, Spend's Put it back does it); and (AMENDED 2026-12-10, PR 6c) enabling the sandbox
   gateway's browser terminal on a host, which needs its own HTTPS origin and an enrollment of the console's sign-in
   origins. Once a person is signed in, devices and tokens are managed on Access.
 - **The fold** (PR 1, `kit.fallback`): a command is shown only inside a closed fold below the button for the same
@@ -29156,3 +29158,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
+| 2026-12-25 (#1361, what stays outside the browser) | **`DES-OPERATOR-CONSOLE` AMENDED**: raising a lost dollar counter by hand stays, where an always-on automation has a day hold. |

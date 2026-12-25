@@ -6,11 +6,10 @@ subscription is actually saving, and what a flow *would* cost on a different mod
 changes nothing — no auto-switching, no vendor API calls, no database (`REQ-COST-ANALYTICS`,
 `DES-COST-FOLD-BY-SCAN`).
 
-The surface is the **insights page** ([`insights.md`](insights.md)), `/spend` on the operator console
-([`console.md`](console.md)), with the plan verdicts, the daily and cumulative spend charts, the
-per-flow trend panels, and the five breakdowns (by flow, by trigger, by model, by repo, by project) beside the
-trigger/flow topology those numbers come from. This document explains the semantics behind every
-dollar that page draws.
+The surface is **Spend** ([`insights.md`](insights.md)), `/spend` on the operator console
+([`console.md`](console.md)): what was paid each day and the caps, and on its **Breakdown** view (`/spend/breakdown`) each plan
+against its price, each day by skill, and the money by automation, skill, model, repo and project. The tool `dispatch_costs`
+gives the same sums. This document explains the semantics behind every dollar they show.
 
 The **by-trigger** breakdown answers "which trigger burns the most" and "what did its failures
 cost": each row is a `triggers.json` entry (attributed by the persisted index-and-type join the
@@ -608,7 +607,7 @@ whether you only consider it. A plan you only consider changes nothing in what c
   still running. The row turns amber and says `full` when a job at the deployment's per-job cap would no longer
   fit. Beside it, from the run records: what settled and how many runs settled each way (`13 metered, 1 floor`).
   A `boundExceeded` count shows, amber, only when it is above zero. The SCOPED LIMITS section shows each row's
-  dollar windows the same way (`week $6.340917/$45.00`), and so does the insights page's budget panel. A folder
+  dollar windows the same way (`week $6.340917/$45.00`), and so does Caps on the console's Spend page. A folder
   or model row says `records n/a`: a record names a folder by its basename only, and does not say which model
   windows its job reserved in. A `project:<id>` row folds the records whose `project` is that id,
   local runs included. The records side counts only the records this host can read

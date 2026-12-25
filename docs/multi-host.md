@@ -662,7 +662,7 @@ what it cannot see: jobs running now that are not counted (or not known, while t
 history that starts later than the window (the run mirror holds nothing older), or that only this host's files were
 read. A host without `PI_WORKER_NAME` writes no run mirror, so another host's doctor says it has no history there.
 `pi-dispatch capacity` prints the same report in full, and `dispatch_capacity` returns it in pi
-([the capacity report](insights.md#pi-dispatch-capacity)). It counts this deployment's jobs only, so a machine busy
+([Spend > Capacity](insights.md) draws it). It counts this deployment's jobs only, so a machine busy
 with other work reads as idle.
 
 **The panel's HOSTS view.** Press `u` in `/dispatch` (the runs divider names it) for one block per host. The first

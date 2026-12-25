@@ -193,7 +193,7 @@ spent marks you want to keep, and put back what a reset spend window lost
 
 | Store | Default location | Moved by | What you lose without it |
 |---|---|---|---|
-| Run history | `~/.pi-dispatch/logs` | `PI_LOGS_DIR` | Every past run: the panel's history, the insights page, `dispatch_costs`, the what-if repricing, and cron's "since last run" |
+| Run history | `~/.pi-dispatch/logs` | `PI_LOGS_DIR` | Every past run: the panel's history, the console's Runs and Spend, `dispatch_costs`, the what-if repricing, and cron's "since last run" |
 | Console audit trail | `<PI_LOGS_DIR>/console-audit/` | `PI_LOGS_DIR` (kept for `PI_CONSOLE_AUDIT_RETENTION_DAYS`) | The hash-chained record of what was done in the console. Restore whole month files: one cut short reads as a broken chain |
 | Allocation audit | `<PI_LOGS_DIR>/allocations/` | `PI_LOGS_DIR` | The record of each priorities plan applied. The plan in force is in Valkey (`alloc:plan`) |
 | Council audit | `<PI_LOGS_DIR>/councils/` | `PI_LOGS_DIR` | What a project's [council](council.md#let-it-decide) settled itself, a line before each and one after it, and when one went back to shadow. Only where a council decides. Its `seen.json` is no part of a backup: it says what this host last saw of Valkey, so that an older one is found |
