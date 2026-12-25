@@ -20,6 +20,7 @@
         "panels/automation-schedule-held-read-only",
         "panels/chat-council-read-only",
         "panels/chat-read-only",
+        "panels/chat-view-read-only",
         "panels/connections-env-other-host",
         "panels/connections-mcp-sign-in-readonly",
         "panels/connections-readonly",
