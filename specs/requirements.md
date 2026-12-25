@@ -9839,8 +9839,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `maxItemUsd` is set, the next follow-up's cap and the review of the head it pushes, at the review's cap, are what is added to the
   item's spend; a review with no cap of its own or the automation's is added at the deployment's per-job cap it runs under, and
   with none there it has no bound and no follow-up starts.
-- **Scope**: Runs of a label trigger with `run.resume: true` on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to
-  `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
+- **Scope**: Runs of a label trigger with `run.resume: true`, or (AMENDED 2026-12-25, #1569) without it where `run.followUp.mode` is
+  written, on GitHub, Forgejo, GitLab or Azure DevOps, whose jobs push to `pi/issue-<n>`. **Not an issue trigger's, a departure from #1309**, which names both: an issue trigger fires when an issue
   closes and a closed issue gets no follow-up, so one there could never go out, and the field on one is refused at load
   with that sentence rather than accepted and silent. Not comment, pull_request or cron runs, commands, replicas, forks or local runs.
 - **A number of its own (AMENDED 2026-12-15, #1456)**: a follow-up starts with nobody asking, so it never takes its trigger's
@@ -9849,7 +9849,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   stop loading when a forge starts to act. Turns lifted on the trigger or the deployment are the deployment's number or 30 here.
   Rejected: capping it at the deployment's alone, which is absent on many; and an amount of our own choosing, which the file would
   never show.
-- **On by default**, read from the live files before each start: a trigger says `run.followUp.mode` `off`, `shadow` or `on`, and
+- **On by default** where the trigger resumes (without a session only where the mode is written, #1569), read from the live files before each start: a trigger says `run.followUp.mode` `off`, `shadow` or `on`, and
   a project turns them off for its repositories with `followUps: false`, which wins. A trigger in shadow records what would
   go (cause, signature, try) and starts and posts nothing.
 - **The rules**, each read again before the claim and again at pickup:
@@ -9858,6 +9858,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   - **The same session on its branch.** The job is the trigger's that made the change, on the same issue, resuming the
     session of `pi/issue-<n>`. Where the host that keeps it is not the one that takes the job, it starts cold with the issue and
     what failed, as every resuming job does.
+  - **Without a session, a new run on the same branch (NEW 2026-12-25, #1569).** A trigger that keeps no session, as one that holds a
+    secret must not, sends a follow-up as a new run (`followUp.fresh` on the job). It is told that an earlier run of the task opened the pull
+    request, that it starts without that run's conversation, and to read the pull request, its comments, the branch's commits and any notes
+    kept there first, all of it data. What failed, the finish line and the settled answers it gets as every run does. Each rule here
+    holds for it unchanged. **Off when absent**: the mode has to be written, and a file with the field and no mode is refused, so no
+    deployment pays for one after an upgrade. A job carries `resume` or `fresh`, one of the two and never both.
   - **Never after someone else's push.** The head is the commit the last run on the item left on the branch, and the forge says
     this worker's identity pushed it. **AMENDED 2026-12-23 (#1571)**: or it is the commit the worker itself put there for a person, or that took it back (`REQ-PROTECTED-CHANGE`), by its own record; the run that goes on after one uses no round.
   - **Never the same failures twice.** A signature is the sha256 of the cause and the sorted, distinct failed (name,
@@ -9938,7 +9944,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (both sentences held against the worker's own engine, the
   world moving on at random), `console-actions.test.mjs`, `worker/test/follow-up.test.mjs`, `worker/test/work-lanes.test.mjs`.
 - **Rationale**: After a job opened its pull request nothing followed it: a red check or a conflict waited until a person noticed
-  and wrote a comment (#1309).
+  and wrote a comment (#1309). An automation with a secret keeps no session, so it had none of this, and its operator built the loop outside with labels (#1569).
 - **Acceptance**: Given a red check on a job's own pull request, in mode on, one job is queued that resumes the session on
   `pi/issue-<n>` and is told which checks failed, names fenced; a second look, a second worker and a crash after the claim
   queue no other. Given the same failure after it, nothing starts and the record says `follow-up-repeat`; given three
@@ -9946,7 +9952,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   starts. Given an open question on the issue, it waits and a conflict is still said. Given a forge, a store or a file that
   does not answer, nothing starts. Given any of these between the claim and the pickup, the job ends with nothing checked,
   minted, reserved or posted, and the same failure may be sent again, 20 follow-ups an item at most. Given any of these
-  after a first attempt that died before its container, the second ends the same. Given another job of the item at the
+  after a first attempt that died before its container, the second ends the same. Given a trigger with `run.secrets`, no `run.resume` and
+  the mode on, one job is queued with the secret, without a session and marked `fresh`; given no mode, none. Given another job of the item at the
   pickup, it waits and then goes. Given its own recovery or a run still unwritten, its push is never said to be another's. Given mode shadow, or a forge not measured, the record says what would go and nothing starts.
 - **Traces to**: `DES-FOLLOW-UPS`, `INT-WORK-RECORD`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-PROJECTS-FILE-CONTRACT`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `REQ-WORK-ITEMS`, `REQ-RESUMABLE-SESSION`,
@@ -17185,3 +17192,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
+| 2026-12-25 (#1569, a follow-up beside a secret) | **`REQ-FOLLOW-UPS` AMENDED**: its scope takes a label trigger without a session where `run.followUp.mode` is written, NEW bullet "Without a session, a new run on the same branch", off when absent. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: such a run stages no transcript and leaves none. |

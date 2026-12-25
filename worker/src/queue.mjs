@@ -1020,9 +1020,10 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	if ((startedBy === NEW_TASK_STARTED_BY) !== (newTask !== undefined) || (startedBy !== undefined && startedBy !== DRIVE_STARTED_BY && startedBy !== NEW_TASK_STARTED_BY)) throw new TypeError("new-task-invalid");
 	if (newTask !== undefined && (tasked === null || target?.type !== "issue" || command !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("new-task-invalid");
 	// Issue #1309 part 3: a follow-up, rebuilt from its closed fields (`followUpOfJob`), so nothing else rides into durable job
-	// data: on an issue alone, continuing its session, never a fan-out, a fork, or a job that may land its own change.
+	// data: on an issue alone, continuing its session or marked as starting without it (issue #1569), one of the two and never both,
+	// and never a fan-out, a fork, or a job that may land its own change.
 	const followed = followUp === undefined ? null : followUpOfJob(followUp);
-	if (followUp !== undefined && (followed === null || target?.type !== "issue" || resume !== true || command !== undefined || mayMerge !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("follow-up-invalid");
+	if (followUp !== undefined && (followed === null || target?.type !== "issue" || (resume === true) === (followed.fresh === true) || command !== undefined || mayMerge !== undefined || fork !== undefined || replica !== undefined || (replicas !== undefined && replicas !== 1))) throw new TypeError("follow-up-invalid");
 	if (mayMerge !== undefined && typeof mayMerge !== "boolean") throw new TypeError("merge-policy-invalid");
 	if (mayMerge === true && (command !== undefined || typeof mayMergePolicy !== "string" || !/^[a-f0-9]{64}$/.test(mayMergePolicy))) throw new TypeError("merge-policy-invalid");
 	if (mayMerge !== true && mayMergePolicy !== undefined) throw new TypeError("merge-policy-invalid");

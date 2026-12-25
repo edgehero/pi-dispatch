@@ -43,7 +43,7 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 28", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 29", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
 	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, requires: 28, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28, councilWord: 28, byChange: 28 });
@@ -77,7 +77,7 @@ test("the shipped table names what an older worker would misread, and this build
 	// worker would record a grant's decision for a run no grant covers, or rebuild no follow-up of the cause review.
 	// Issue #1241: a run that goes on by what a project's council settled needs 28: an older worker would run it as one a person answered.
 	// Issue #1568, in the same release: a task's last round, and one of more than three rounds, need 28: an older worker would run the one as any follow-up.
-	assert.equal(JOB_DATA_VERSION, 28);
+	assert.equal(JOB_DATA_VERSION, 29);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

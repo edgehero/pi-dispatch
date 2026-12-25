@@ -1042,7 +1042,8 @@ passing, on the record — issue #80.)
   **Follow-up (#1309, accepted by the owner on 9 Dec):** a follow-up is a continuation of a run this gate already admitted,
   not a new start: only the worker's look queues it, on the pull request that run opened, when that pull request's checks
   failed or it no longer merges, and only while the reviewed triggers file and the project still send follow-ups. It is the
-  admitted run's own trigger's job on the same item, in the same session on the branch the worker named, with that
+  admitted run's own trigger's job on the same item, in the same session on the branch the worker named (AMENDED 2026-12-25, #1569: or, for a
+  trigger that keeps no session, as a new run on that branch, and only where a person wrote the mode), with that
   trigger's flow, limits, secrets and venue, no token but a job's usual one, and no merge permission. It is never on a
   fork, never on another pull request, never after anyone but the worker's identity pushed to the branch since the last run
   there, never twice for the same failure, at most three for a task (AMENDED 2026-12-23, #1568, below), and never beside another job of the item.
@@ -2363,3 +2364,4 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, a paragraph in the Why and one sentence in the Acceptance: a limit that is confirmed or cannot be ruled out, met after the tools ran, ends the job or continues it from its checkpoint, and never starts it again, a scheduled job that stalled after it included. What throws and is retried is otherwise as it was. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the end settles what the run cost, as every other end after a container does. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: a wait spends no attempt, and its end is thrown as one that is not retried. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the reading is before the first reservation, and nothing starts without it. |
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |
+| 2026-12-25 (#1569, a follow-up beside a secret) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its clause "Follow-up": where the trigger keeps no session it is a new run on the same branch, off until a person wrote the mode. Every check before a start stands. |

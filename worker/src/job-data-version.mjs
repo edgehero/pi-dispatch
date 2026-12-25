@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 28;
+export const JOB_DATA_VERSION = 29;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -124,7 +124,9 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// refuses the job at its queue; stamped, it waits for a worker that tells the job what the reviewer found.
 	// Issue #1568: a task's last round, which says how a person ended it (`end`), and a follow-up of more than three rounds, at 28. An
 	// older worker rebuilds neither: the one would run as any follow-up, told nothing of what it is for, and the other is refused.
-	followUp: (followUp) => followUp === null || typeof followUp !== "object" ? 1 : followUp.end !== undefined || followUp.of > 3 ? 28 : followUp.cause === "review" ? 27 : 1,
+	// Issue #1569: one that starts without the earlier conversation (`fresh`), at 29. An older worker drops the word and tells the run that
+	// it opened the pull request itself.
+	followUp: (followUp) => followUp === null || typeof followUp !== "object" ? 1 : followUp.fresh !== undefined ? 29 : followUp.end !== undefined || followUp.of > 3 ? 28 : followUp.cause === "review" ? 27 : 1,
 });
 
 /** The field that carries the version. */

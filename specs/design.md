@@ -9784,6 +9784,12 @@ What became of a run's work is read from the forge in a few looks that a worker 
   loader refuses such an entry until `run.followUp.maxCostUsd` says an amount, or the mode is `off` or `shadow`. Its turns are the
   deployment's number, or 30. REJECTED: refusing `"none"` on a trigger that can have follow-ups (they are on by default, so that
   is most label triggers that resume).
+- **Without a session, a new run and not none (AMENDED 2026-12-25, #1569).** `run.resume` is refused beside a secret, since a kept
+  transcript may hold its value, so an automation with a secret could have no follow-up at all. It gets a new run on the same branch, told
+  that it starts without the earlier conversation. The word for that is on the job (`followUp.fresh`), written by the worker, and the queue takes a
+  job with it or with `resume` and never with both. REJECTED: reading it off the missing `resume` in each prompt, since a run that resumes
+  may start cold too, on a machine without its session; keeping a transcript with its secrets taken out, which only a list of every form
+  a value can take would make safe; and on by default, by which an upgrade would start paid runs nobody turned on.
 - **Label triggers alone, a departure from #1309**, which names issue triggers too. An issue trigger fires when an issue closes,
   and a closed issue gets no follow-up, so one there could never be sent. REJECTED: accepting the field and doing nothing,
   the worst outcome for a file that says otherwise; the loader refuses it with that sentence.
@@ -29181,3 +29187,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why pi asks in a question, why one press writes the list first, and why the list is the resumed job's. |
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
+| 2026-12-25 (#1569, a follow-up beside a secret) | **`DES-FOLLOW-UPS` AMENDED**: why a trigger without a session gets a new run, why the job says so itself, and why it is off until the mode is written. |

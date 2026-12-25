@@ -692,7 +692,7 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`; `run.followUp` without `run.resume` ([a new run](follow-ups.md#without-a-session)) needs version 25
 ([its own job size](#its-own-job-size)), `run.egress`,
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
@@ -1084,7 +1084,7 @@ checks passed (issue #1310):
   `reviewFinishLine`: those lines and nothing else, whatever the review's skill asks beside them. What it finds beside them becomes an issue of its own and
   holds nothing back, unless it breaks something that works or affects security or safety. Without a list, or on an older image,
   the review judges the whole change by its skill, as before.
-- **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`), a rejection with findings goes back to the job
+- **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`, or [without it](follow-ups.md#without-a-session) once you turn them on), a rejection with findings goes back to the job
   as one [follow-up](follow-ups.md) of the cause `review`, counting toward the same rounds. The same findings twice (the same
   keys) are never sent again: the task asks a person [how it should end](follow-ups.md#how-a-task-ends). A rejection that names no finding sends nothing back.
 - **The same change once.** A new commit that only brought the default branch in is the change the review judged already, and

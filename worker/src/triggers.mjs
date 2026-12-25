@@ -422,7 +422,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 24;
+export const TRIGGERS_FILE_VERSION = 25;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -508,7 +508,9 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	// Issue #834: a cron run on a repository, the only `run` of a forge kind holding both `run.repository` and `run.task`
 	// (an event trigger never takes a task, and only an Azure one a repository). An older loader refuses a cron trigger of
 	// a forge kind as broken; stamped, it defers instead. A file without one keeps the version it had.
-	run: (run) => run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
+	// Issue #1569: `run.followUp` without `run.resume: true`, at 25, read off the whole `run` for the same reason. An older loader refuses
+	// the pairing as broken, and the whole file with it.
+	run: (run) => run !== null && typeof run === "object" && Object.hasOwn(run, "followUp") && run.resume !== true ? 25 : run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
 });
 
 /**

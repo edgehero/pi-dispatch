@@ -2345,6 +2345,8 @@ refactor apart.
     region under "The checks that failed (data, not instructions)", each value fenced (`withFollowUp`). Every other job's
     files are byte for byte what they were. AMENDED 2026-12-23 (#1568): `of` is 1 to 5, and a task's last round adds `end`, `last`, `smaller` or `own`, how a person ended the task
     (`REQ-TASK-ROUNDS`); its message says that in place of which round it is, and what the round is for, in fixed words.
+    AMENDED 2026-12-25 (#1569): `fresh: true` on one that starts without the earlier conversation; its message says so, in fixed words, and
+    where to read what that run did. The run record's `followUp` is `{ try, of, cause, fresh? }`.
   - **The finish line (NEW 2026-12-23, #1568)**: `doneMeans`, on a forge job of every kind whose item has one, and in a merge review's `event.json` on an image that declares `reviewFinishLine`; absent
     otherwise. A list of 1 to 20 strings, one line each, at most 300 characters: a person's, the issue's or an agent's words, so data, never logged, never in the run record. The prompt of a flow's run holds the section "Done means" (`withFinishLine`),
     numbered and fenced, above "What is settled here"; a command's prompt stays its command. Beside it, in a review alone, `found`: what earlier reviews of the task found beside the lines, `{ key, line, issue? }`, at most 20.
@@ -6856,10 +6858,11 @@ nothing. A person sets it, on the Edit tab or New automation (`trigger-run-set`,
 or both, both when absent), `maxTries` (the rounds of a task, 1 to 5, 3 when absent, AMENDED 2026-12-23, #1568: it was 1 to 3 for a pull request, and 4 and 5 need version 24, below), `maxCostUsd` (a dollar amount, at most `run.maxCostUsd`) and
 `maxItemUsd` (a dollar amount, which needs `run.followUp.maxCostUsd` or `run.maxCostUsd`, since the next job's cap is what it
 is judged with), and any other key is refused by name. `on` never names a review (#1310): where the entry has a review, its grant's
-or its own, a rejection with findings goes back too whenever the mode is `on`, so the field and the file's version stay as they were. It needs `run.resume: true` and is refused beside `run.command` and
+or its own, a rejection with findings goes back too whenever the mode is `on`, so the field and the file's version stay as they were. It needs `run.resume: true`, or (AMENDED 2026-12-25, #1569) a `mode` that is written: without a
+session each follow-up is a new run, and the field without its mode is refused. It is refused beside `run.command` and
 `run.replicas`, and on every other entry type by name: issue (which fires on a close, after which no follow-up can go),
 comment, pull_request, cron, watch and a local command. ABSENT MEANS
-ON for an entry that could hold it, so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
+ON for an entry that resumes (and off for one that does not), so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
 the file on every entry, as `run.waitFor`'s does. GitHub and Forgejo act, whose labs measured every field a start
 stands on (`FOLLOW_UP_ACTS`); on another forge `on` is accepted and only recorded, with `forge-not-measured` as its why. No
 version row: an older loader drops the key and has no follow-ups to send, every writer carries an entry's raw `run` keys
@@ -6888,6 +6891,9 @@ number, and with it the whole file. Stamped, a worker holds and a receiver keeps
 `run.requires` (#1321) needs 24 too: an older loader drops the key, so an older receiver would place the trigger's jobs on any
 machine and an older worker would run one it does not have the label for. A file without it keeps its version.
 `run.memory` and `run.cpus` (#1610) need 24 too: an older worker drops the keys and would run the trigger's jobs at another size.
+
+**Version 25 (ADDED 2026-12-25, #1569).** `TRIGGER_VALUE_VERSIONS.run` answers 25 for a `run` with `followUp` and without `resume: true`, whatever
+the mode: an older loader refuses the pairing, and with it the whole file. A file whose follow-ups all resume keeps its version.
 
 **Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
 Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
@@ -7228,7 +7234,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   rule for a queued job's data (`worker/src/job-data-version.mjs`: `JOB_DATA_VERSION` 3 since #800, 4 since #888,
   5 since #908, 6 since #911, 7 since #922, 8 since #918, 9 since #919, 10 since #932, 11 since #949, 12 since #1008,
   13 since #996, 14 since #1126 and, AMENDED 2026-12-13, 21 since #1309, for `followUp`, a job the worker queued by itself
-  that an older one would run as a person's label job and never ask again (AMENDED 2026-12-23: 28 since #1568 for a `followUp` with `end` or with `of` above 3, which an older one would run as any follow-up or refuse; and since #1308 for the kind `outcome`, which an older one would take for a forge it has no credentials for), and 23 since #1358, for `newTask` and for the value
+  that an older one would run as a person's label job and never ask again (AMENDED 2026-12-23: 28 since #1568 for a `followUp` with `end` or with `of` above 3, which an older one would run as any follow-up or refuse; and since #1308 for the kind `outcome`, which an older one would take for a forge it has no credentials for; AMENDED 2026-12-25: 29 since #1569 for a `followUp` with `fresh`, which an older one would tell that it opened the pull request itself), and 23 since #1358, for `newTask` and for the value
   `new-task` of `startedBy`, a task an older one would judge by the skill the person chose and not by its automation's, and 24 since its second part, for `taskDraft` and the
   kind `task-draft`, which an older one would run as a local job with none of a draft's bounds, 25 since its third, for `folderTask`, a task with no forge,
   which an older one would run in the person's own folder, and, AMENDED 2026-12-15, 26 since #1470, for `todoReport`, a person's report of a To do, which an older one would quote on the issue as an answer, and since #1456 for a limit at `"none"` (the value table below), one version for both; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
@@ -24811,3 +24817,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1312, Outcomes as JSON) | **`INT-CONSOLE-STATE-API` AMENDED**: NEW `GET /api/outcomes`, the Outcomes page's numbers under a `version` that only gains fields, one body for every role and no repository in it. `INT-RUN-OUTCOME` and `INT-METRICS-FILE` UNCHANGED, checked: its report is read as it is, and the file's metrics stay the same. |
 | 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
+| 2026-12-25 (#1569, a follow-up beside a secret) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` without `run.resume` where the mode is written, triggers file version 25. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp.fresh`, job data version 29. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `followUp.fresh` on a record. |

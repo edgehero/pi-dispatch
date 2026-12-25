@@ -140,7 +140,8 @@ export function validateFollowUp(run, onType) {
 	if (!FOLLOW_UP_RUN_TYPES.includes(onType)) throw new Error(`run.followUp is accepted only on a ${FOLLOW_UP_RUN_TYPES.join(" or ")} trigger: only its runs push to the branch of their own open issue`);
 	if (run.command !== undefined) throw new Error("run.followUp needs a flow, not run.command");
 	if (run.replicas !== undefined) throw new Error("run.followUp is not accepted beside run.replicas: each replica opens a pull request of its own");
-	if (run.resume !== true) throw new Error("run.followUp needs run.resume: true: a follow-up continues the session that made the change");
+	// Issue #1569: without the session a follow-up is a new run on the same branch, and only where a person wrote the mode.
+	if (run.resume !== true && raw.mode === undefined) throw new Error("run.followUp.mode is required without run.resume: true: each follow-up is then a new run without the earlier conversation, and it starts only where the file says so");
 	const mode = raw.mode ?? "on";
 	if (!FOLLOW_UP_MODES.includes(mode)) throw new Error(`run.followUp.mode must be ${FOLLOW_UP_MODES.join(", ")}`);
 	const on = raw.on ?? FOLLOW_UP_CAUSES;
@@ -163,12 +164,16 @@ export function validateFollowUp(run, onType) {
 	return { mode, on: FOLLOW_UP_CAUSES.filter((c) => on.includes(c)), maxTries, ...(raw.maxCostUsd !== undefined && { maxCostUsd: String(raw.maxCostUsd) }), ...(raw.maxItemUsd !== undefined && { maxItemUsd: String(raw.maxItemUsd) }) };
 }
 
-/** Whether a trigger of this type and `run` can have follow-ups at all: the one test the loader and the policy ask. */
-const mayFollowUp = (onType, run) => FOLLOW_UP_RUN_TYPES.includes(onType) && run?.resume === true && run.command === undefined && typeof run.flow === "string" && (run.replicas === undefined || run.replicas === 1);
+/**
+ * Whether a trigger of this type and `run` can have follow-ups at all: the one test the loader and the policy ask. With `run.resume` they
+ * are on unless it says otherwise; without it (issue #1569) only where `run.followUp.mode` is written, since such a trigger had none before.
+ */
+const mayFollowUp = (onType, run) => FOLLOW_UP_RUN_TYPES.includes(onType) && (run?.resume === true || typeof run?.followUp?.mode === "string") && run.command === undefined && typeof run.flow === "string" && (run.replicas === undefined || run.replicas === 1);
 
 /**
  * What follow-ups a loaded trigger entry gives its runs now, or null for an entry that can have none (another type, no
- * `resume`, a command, replicas, a disarmed one-shot): `{ mode, why, on, maxTries, capMicros, cap, maxItemMicros }`.
+ * `resume` and no `followUp.mode`, a command, replicas, a disarmed one-shot): `{ mode, why, on, maxTries, capMicros, cap, maxItemMicros, fresh? }`.
+ * `fresh` is true for a trigger that keeps no session (issue #1569): its follow-ups are new runs on the same branch.
  * `optedOut` whether the repository's project turned follow-ups off, which beats whatever the trigger says. `why` is set
  * where the mode is not the trigger's own word: `project`, or `forge-not-measured` for a forge that records and never
  * sends. `cap` is the follow-up job's own cap as written, absent where neither field names one.
@@ -184,7 +189,7 @@ export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACT
 	// its own or the automation's runs under the deployment's per-job cap (`deploymentCapMicros`), and with none there, has no bound.
 	const reviewed = reviewOfEntry(entry);
 	const reviewCap = reviewed === undefined ? undefined : reviewCapOf(reviewed, run);
-	const policy = { mode: said.mode, why: null, on: said.on, ...(reviewed !== undefined && { review: true, reviewCapMicros: reviewCap === undefined ? (Number.isSafeInteger(deploymentCapMicros) ? deploymentCapMicros : null) : parseUsdMicros(reviewCap, "maxCostUsd") }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
+	const policy = { mode: said.mode, why: null, on: said.on, ...(run.resume !== true && { fresh: true }), ...(reviewed !== undefined && { review: true, reviewCapMicros: reviewCap === undefined ? (Number.isSafeInteger(deploymentCapMicros) ? deploymentCapMicros : null) : parseUsdMicros(reviewCap, "maxCostUsd") }), maxTries: said.maxTries, ...(cap !== undefined && { cap: String(cap) }), capMicros: cap === undefined ? null : parseUsdMicros(cap, "maxCostUsd"), maxItemMicros: said.maxItemUsd === undefined ? null : parseUsdMicros(said.maxItemUsd, "maxItemUsd") };
 	if (optedOut) return { ...policy, mode: "off", why: "project" };
 	if (policy.mode === "on" && acts[run.kind] !== true) return { ...policy, mode: "shadow", why: "forge-not-measured" };
 	return policy;
@@ -625,15 +630,16 @@ export const conclusionWord = (value) => (typeof value === "string" && /^[a-z][a
 
 const SHA = /^[0-9a-f]{40,64}$/;
 /**
- * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks, findings?, end?, byPerson? }`, or null when
+ * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks, findings?, end?, fresh?, byPerson? }`, or null when
  * it is not one: what the queue builder refuses on and what the job's event.json and prompt are written from. `byPerson` is true
  * where a person started the run whose change this goes back to (issue #1241); it is the worker's own and no part of either file.
+ * `fresh` is true for one that starts without the earlier conversation (issue #1569).
  */
 export function followUpOfJob(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 	const { cause, head, base, checks, findings, end } = value;
 	if (end !== undefined && !TASK_END_ROUNDS.includes(end)) return null;
-	const last = end === undefined ? {} : { end };
+	const last = { ...(end !== undefined && { end }), ...(value.fresh === true && { fresh: true }) };
 	const n = (v) => Number.isSafeInteger(v) && v >= 1 && v <= 99;
 	if (!FOLLOW_UP_JOB_CAUSES.includes(cause) || !n(value.try) || !n(value.of) || value.of > FOLLOW_UP_TRIES_MAX || !Number.isSafeInteger(value.pullRequest) || value.pullRequest < 1 || typeof head !== "string" || !SHA.test(head) || !Array.isArray(checks)) return null;
 	// Issue #1310: a review's findings, the only cause that carries them, and never beside a check or a base.

@@ -338,7 +338,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			});
 			if (mine === null) return written;
 		}
-		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }), ...(mine.end !== undefined && { end: mine.end }), ...(made.byPerson === true && { byPerson: true }) };
+		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }), ...(mine.end !== undefined && { end: mine.end }), ...(policy.fresh === true && { fresh: true }), ...(made.byPerson === true && { byPerson: true }) };
 		// The entry's place among those sent for its pull request, which no entry ever leaves (`FOLLOW_UPS_KEPT`), gives the id back.
 		const deliveryId = followUpDeliveryId(item, mine.pr, sent.filter((s) => s.pr === mine.pr).findIndex((s) => s.jobId === mine.jobId) + 1);
 		await enqueue(kind, followUpJobFields({ found, made, number, item: got.item, policy, followUp, deliveryId }), mine.queue);
@@ -470,12 +470,13 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		let made = null;
 		// A task a person gave a skill, a model, turns or an image of its own (issue #1358) is not the run the trigger describes, and
 		// a follow-up is the trigger's: what comes of that one is theirs.
-		if (own && data.newTask?.options === undefined && data.resume === true && data.command === undefined && typeof data.flow === "string" && typeof data.repo === "string") {
+		if (own && data.newTask?.options === undefined && data.command === undefined && typeof data.flow === "string" && typeof data.repo === "string") {
 			// Whether a person started it (issue #1241): a follow-up's run says what the run it goes back to said, so drive's and a bot's stay theirs.
 			made = { runId, repo: data.repo, flow: data.flow, matched: Object.fromEntries(MATCHED_KEYS.filter((key) => matched[key] !== undefined).map((key) => [key, matched[key]])), ...(standsOnPerson(data) && { byPerson: true }) };
 			try {
 				const live = policyOf(ref.kind, made);
-				if (live === null || live.policy.mode === "off") made = null;
+				// A run without a session is followed up only where its trigger says so (issue #1569, `policy.fresh`).
+				if (live === null || live.policy.mode === "off" || (data.resume !== true && live.policy.fresh !== true)) made = null;
 			} catch { made = null; }
 		}
 		const { record } = await store.read(item);

@@ -1512,10 +1512,10 @@ export function recordedThinking(requested, effective, skipped = null) {
 	return null;
 }
 
-/** Issue #1309 part 3: a follow-up's `{ try, of, cause }` off its job data, or null for any other job. */
+/** Issue #1309 part 3: a follow-up's `{ try, of, cause, fresh? }` off its job data, or null for any other job. `fresh`: without the earlier conversation (issue #1569). */
 export function recordedFollowUp(value) {
 	const got = followUpOfJob(value);
-	return got === null ? null : { try: got.try, of: got.of, cause: got.cause };
+	return got === null ? null : { try: got.try, of: got.of, cause: got.cause, ...(got.fresh === true && { fresh: true }) };
 }
 
 export function buildRecord({ job, result, error, startedAt, endedAt, host = null, defaultBackend = null, project = null, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, touchTracking = false, startedNow = null }) {

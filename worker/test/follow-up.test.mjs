@@ -31,10 +31,9 @@ test("run.followUp: every field has its range and its default, and the loader ke
 	assert.throws(() => load(entry({ followUp: { maxItemUsd: "6" } })), /maxItemUsd needs run\.followUp\.maxCostUsd or run\.maxCostUsd/, "a limit nothing could ever be judged against");
 });
 
-test("run.followUp is refused where a follow-up cannot be: no resume, a command, replicas, and every trigger that is no label", () => {
+test("run.followUp is refused where a follow-up cannot be: no resume and no mode, a command, replicas, and every trigger that is no label", () => {
 	const on = (run, when = LABEL) => () => load({ on: when, run: { kind: "forgejo", flow: "fix", ...run } });
-	assert.throws(on({ followUp: {} }), /needs run\.resume: true/);
-	assert.throws(on({ resume: false, followUp: { mode: "off" } }), /needs run\.resume: true/);
+	for (const resume of [{}, { resume: false }]) assert.throws(on({ ...resume, followUp: { maxTries: 2 } }), /run\.followUp\.mode is required without run\.resume: true/, "without a session nothing is on until the file says so");
 	assert.throws(() => load({ on: LABEL, run: { kind: "forgejo", command: "deploy", followUp: {} } }), /needs a flow, not run\.command/);
 	assert.throws(on({ replicas: 2, followUp: {} }), /not accepted beside run\.replicas/);
 	assert.throws(on({ resume: true, followUp: {} }, { type: "comment", phrase: "@pi" }), /only on a label trigger/);
@@ -45,6 +44,18 @@ test("run.followUp is refused where a follow-up cannot be: no resume, a command,
 	assert.throws(() => load({ on: { type: "cron", id: "n", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/x", flow: "fix", task: "t", followUp: {} } }), /only on a label trigger/);
 	assert.throws(() => load({ on: { type: "watch", id: "w", source: "s" }, run: { kind: "local", followUp: {} } }), /only on a label trigger/, "a watch rule hears it by name");
 	assert.throws(() => load({ on: { type: "label", any: ["x"], id: "e", forge: "github" }, run: { kind: "local", folder: "/srv/x", worker: "w1", command: "c", followUp: {} } }), /needs a flow, not run\.command/, "a local command on a forge event");
+});
+
+test("without run.resume, follow-ups are new runs, only where the mode is written, and such a file moves its version (#1569)", () => {
+	const SECRET = { resume: undefined, secrets: { NPM_TOKEN: "npm" }, maxCostUsd: "2" };
+	const policy = (run) => followUpPolicyOf(load({ on: LABEL, run: { kind: "forgejo", flow: "fix", ...SECRET, ...run } }, 25), { acts: { forgejo: true } });
+	assert.equal(policy({}), null, "one that says nothing has none, as before: no deployment pays for it after an upgrade");
+	assert.deepEqual(policy({ followUp: { mode: "on" } }), { mode: "on", why: null, on: ["conflict", "checks"], fresh: true, maxTries: 3, cap: "2", capMicros: 2_000_000, maxItemMicros: null });
+	assert.deepEqual(["shadow", "off"].map((mode) => [policy({ followUp: { mode } }).mode, policy({ followUp: { mode } }).fresh]), [["shadow", true], ["off", true]]);
+	assert.equal("fresh" in policy({ secrets: undefined, resume: true }), false, "one that keeps its session is what it was");
+	assert.throws(() => policy({ maxCostUsd: "none", followUp: { mode: "on" } }), /maxCostUsd is required beside/, "a number of its own, here too");
+	const versionOf = (run) => triggersFileVersionFor({ triggers: [{ on: LABEL, run: { kind: "forgejo", flow: "fix", ...run } }] });
+	assert.deepEqual([versionOf({ followUp: { mode: "on" } }), versionOf({ resume: false, followUp: { mode: "off" } }), versionOf({ resume: true, followUp: { mode: "on" } }), versionOf({})], [25, 25, 1, 1]);
 });
 
 test("a near miss of run.followUp is refused by name on every trigger: dropped, the paid default would stay on under a file that turns it off", () => {
@@ -117,6 +128,9 @@ test("docs/follow-ups.md says where they act as the code has it, and its field t
 	assert.deepEqual([...fields.matchAll(/^\| `([A-Za-z]+)` \|/gm)].map((m) => m[1]), ["mode", "on", "maxTries", "maxCostUsd", "maxItemUsd"]);
 	const example = JSON.parse(/```json\n([^]*?)```/.exec(doc)[1]);
 	assert.deepEqual(load(example).run.followUp, { mode: "on", on: ["conflict", "checks"], maxTries: 3, maxCostUsd: "1.00", maxItemUsd: "6.00" }, "the example loads as it reads");
+	const fresh = JSON.parse(/```json\n([^]*?)```/.exec(doc.slice(doc.indexOf("### Without a session")))[1]);
+	const said = followUpPolicyOf(load(fresh, 25), { acts: FOLLOW_UP_ACTS });
+	assert.deepEqual([said.mode, said.fresh, Object.keys(fresh.run.secrets)], ["on", true, ["NPM_TOKEN"]], "and so does the one that holds a secret (#1569)");
 });
 
 test("a signature is the failed pairs and nothing else: their order, a repeat, the head, the link and the note do not move it; a name or a conclusion does", () => {
