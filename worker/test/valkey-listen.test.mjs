@@ -59,7 +59,7 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 		if (what === "exec") return { code: w.valkey?.running ? 0 : 1, stdout: "" };
 		return { code: 0, stdout: "" };
 	};
-	const deps = { fs: mortal, cwd: dir, home: dir, env: {}, platform, uid: process.getuid(), account: "operator", hostname: () => "host1", resolveEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "5.8.1" }), egressDeps: { runValkey, readyMs: 20, pollMs: 1, interfaces: () => ({ en0: [{ address: LAN }, { address: "8.8.4.4" }], lo0: [{ address: "127.0.0.1" }] }) } };
+	const deps = { fs: mortal, cwd: dir, home: dir, env: {}, platform, uid: process.getuid(), account: "operator", hostname: () => "host1", resolveEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "5.8.1" }), egressDeps: { runValkey, readyMs: 20, pollMs: 1, interfaces: () => ({ en0: [{ address: LAN }, { address: "10.0.0.7" }, { address: "8.8.4.4" }], lo0: [{ address: "127.0.0.1" }] }) } };
 	const ask = async (phase, value, expected) => {
 		const got = await runSetupHost({ version: 1, id: "a".repeat(32), phase, operation: value === null ? "setup-env-unset" : "setup-env-set", input: { key: "PI_VALKEY_LISTEN", ...(value === null ? {} : { value }) }, ...(expected ? { expected } : {}) }, deps);
 		assert.equal(validSetupResult(got), true, JSON.stringify(got));
@@ -111,8 +111,13 @@ test("a Valkey that compose or a person started, another folder's and another ma
 test("where Valkey does not come up on it, the one before is back and so is the .env", async () => {
 	const w = world({ busy: [LAN] });
 	const before = w.env();
-	assert.deepEqual([(await w.change(LAN))].map((g) => [g.state, g.reason]), [["refused", "valkey-not-back"]]);
+	assert.deepEqual([(await w.change(LAN))].map((g) => [g.state, g.reason]), [["refused", "valkey-closed"]]);
 	assert.deepEqual([w.valkey.binds, w.valkey.running, w.env()], [[["127.0.0.1", "6400"]], true, before]);
+	// From one address to another that is taken: the first is back, so other machines still reach it.
+	const moved = world({ busy: ["10.0.0.7"] });
+	assert.equal((await moved.change(LAN)).state, "applied");
+	assert.deepEqual([(await moved.change("10.0.0.7"))].map((g) => [g.state, g.reason]), [["refused", "valkey-not-back"]]);
+	assert.deepEqual(moved.valkey.binds, [["127.0.0.1", "6400"], [LAN, "6400"]]);
 	const stuck = world({ failAt: "stop" });
 	assert.equal((await stuck.change(LAN)).state, "refused");
 	assert.equal(existsSync(join(stuck.dir, VALKEY_LISTEN_JOURNAL)), false);

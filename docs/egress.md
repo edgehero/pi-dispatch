@@ -121,7 +121,8 @@ names is refused, as before, and a job with none of the new lists reaches exactl
 first. They are a person's: no agent token, tool, chat card or kept page can use one. A change of a project's or an
 automation's lists reaches its running jobs within 30 seconds, and nobody else's. Everyone's lists are asked of every live
 host, and the preview names each host that cannot take the change. pi-dispatch may propose a host, and never adds one.
-The console's page for this is not there yet: until it is, write the lists in the files.
+Fleet's [Network](console.md#network) has every list with what was refused, a project's Settings and an automation's Edit tab
+have their own, and pi may ask for a host itself ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)).
 
 **A connection that is already open stays open until it ends.** The proxy decides when a connection opens, so a block stops
 the next one. To end what is open now, end the job.
@@ -199,6 +200,10 @@ and `/api/state` get counts.
 | `proxy` | the proxy refused it for another reason, a name that is this machine say | no |
 
 A host that three runs of one automation were refused at becomes a suggestion, with the same Allow.
+
+A refusal stays with its automation when you move or delete others in `triggers.json`. Give an automation another name or another event and
+its earlier refusals say that it is no longer there. Where two automations fit a run, the row says that which automation it was is not known; you can
+still allow the host for its project or for everyone.
 
 **Not recorded:** on `openshell` and `openshell-bind`, with `PI_EGRESS=0`, and beside a proxy from before these lists. The log
 lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was not read yet. A read that was cut short is read

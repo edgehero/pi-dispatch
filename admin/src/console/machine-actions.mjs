@@ -23,11 +23,12 @@ import { createHash } from "node:crypto";
 import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, machineName } from "@edgehero/pi-dispatch/setup-contract";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
+import { pausedCloseOf } from "./paused-close.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
+export const askedBy = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
 const nowOf = (ctx) => Number(typeof ctx.now === "function" ? ctx.now() : Date.now());
 
 export const MACHINE_ACTION_OPS = Object.freeze({
@@ -42,15 +43,16 @@ const proxiesText = (list) => list.map(venueText).join(" and ");
 const jobsText = (jobs, more) => `${jobs.map((j) => `${j.id} (${ageText(j.ageSec * 1000)})`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 
 /** What is still bound to a machine, in a person's words, with what settles each. */
-const BOUND = Object.freeze({
+export const BOUND_WORDS = Object.freeze({
   running: ["job runs", "jobs run", "let it finish, or cancel it"],
   queued: ["job is in line for it", "jobs are in line for it", "move or cancel them"],
   pinned: ["job in line may run on it alone", "jobs in line may run on it alone", "cancel it, or let it run there first"],
   retrying: ["lost job waits for it to come back", "lost jobs wait for it to come back", "cancel it, or let it run again"],
   preparing: ["sandbox is being prepared", "sandboxes are being prepared", "let it finish"],
   resident: ["always-on automation runs on it", "always-on automations run on it", "give it another machine in the triggers file"],
-  automation: ["automation that is on names it", "automations that are on name it", "switch it off, or give it another machine (run.worker) in the triggers file"],
-  sandbox: ["kept sandbox is on it", "kept sandboxes are on it", "end it on Sandboxes"],
+  automation: ["automation that is on names it", "automations that are on name it", "switch it off, or change its machine (run.worker) on its page"],
+  // Nothing in the console ends one: it goes at its own time, or at the worker's start after the hours were lowered (sandbox-store.mjs).
+  sandbox: ["finished run's workspace is kept on it", "finished runs' workspaces are kept on it", "wait until its time is over, or lower the hours a finished run's workspace is kept, in the machine's Settings, and restart its worker; a pinned one stays until its pin is over"],
   recovery: ["run's checkpoint is kept on it", "runs' checkpoints are kept on it", "let it recover, or cancel it"],
   subscription: ["plan is signed in on it", "plans are signed in on it", "move the connection to another machine first"],
   "mcp-sign-in": ["MCP server is signed in from it", "MCP servers are signed in from it", "name another machine in the server's signIn in mcp.json and sign in there, or take the entry out"],
@@ -60,7 +62,7 @@ const BOUND = Object.freeze({
 });
 export function boundLines(bound) {
   return bound.map(({ what, count, names }) => {
-    const [one, many, then] = BOUND[what];
+    const [one, many, then] = BOUND_WORDS[what];
     return `${count} ${count === 1 ? one : many}: ${names.join(", ")}${count > names.length ? ` and ${count - names.length} more` : ""}. To settle it: ${then}.`;
   });
 }
@@ -100,6 +102,8 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     if (op === "image-pull" && reason === "unsupported") return older;
     return older;
   }
+  if (op === "counted-dollars" && reason === "logs-unreadable") return `${host}'s worker could not read its run records just now. Nothing was changed.`;
+  if (op === "counted-dollars" && reason === "unavailable") return `${host}'s worker could not add up what its runs spent just now. Nothing was changed; try again.`;
   if (op === "image-pull" && reason === "images-unread") return `The image is on ${host}, but it could not be put on the list of images that may be cleaned up later, so jobs still use the old one. Pull it again.`;
   if (op === "image-pull" && reason === "not-newer") return `That release is older than ${host}'s own, so its image is not pulled there: a newer worker settles a capped job on an older image at the floor. Nothing was changed.`;
   if (op === "image-pull" && reason === "not-published") return "pi-dispatch published no such release, so there is no image of it to pull. Nothing was changed.";
@@ -161,14 +165,22 @@ export const RETIRE_OFF_WORDS = Object.freeze({
 const leftImageWords = ({ setting, release }) => (setting?.kind === "custom" ? `Jobs there run ${setting.value}, an image of your own, and go on running it: PI_JOB_IMAGE is not changed. Build yours on the new image and set it yourself.`
   : setting?.kind === "default" ? `Jobs there run ${setting.value}, and nothing on that machine proves that it is the official image: it was built there, or where it came from could not be read. So they go on running it and PI_JOB_IMAGE is not changed. To use the official one, set PI_JOB_IMAGE to ghcr.io/edgehero/pi-job:${release} there and restart the worker.` : null);
 
+/** What a clean-up or a pull of the job image does to the jobs there, by whether the machine starts none now for its disk (true), does (false) or did not say (null). */
+export const JOBS_MEANWHILE = Object.freeze({
+  true: "No new job starts there now. Once there is room, the jobs that wait start by themselves, paid ones too.",
+  false: "Jobs go on meanwhile.",
+  null: "Jobs that run go on. Whether the machine starts new ones now could not be read: if its disk holds them back, they start by themselves once there is room, paid ones too.",
+});
 /** The preview's words for a machine's plan: the title first, then what it does, what it leaves, and what cannot be undone. */
-export function machineLines(name, host, plan, now = Date.now()) {
+export function machineLines(name, host, plan, now = Date.now(), held = null, mine = undefined) {
   if (name === "host-rename") {
     return [
       `Rename ${host} to ${plan.to}`,
       `Its worker writes the new name into its .env, waits for the jobs it runs, starts again as ${plan.to}, and then moves its own queue, whether that is paused, and what else in Valkey carries the name.`,
       "Nothing is bound to it now. If something is by the time it starts, the worker keeps both until that is settled: no job is lost and no queue is left unread.",
-      plan.automations > 0 ? `${plural(plan.automations, "automation")} in its triggers file ${plan.automations === 1 ? "names" : "name"} ${host}. This does not change the file: give ${plan.automations === 1 ? "it" : "them"} the new name afterwards, or ${plan.automations === 1 ? "it does" : "they do"} not run.` : "No automation in its triggers file names it. A file on another machine may.",
+      plan.automations > 0 ? `${plural(plan.automations, "automation")} in its triggers file ${plan.automations === 1 ? "names" : "name"} ${host}. This does not change the file: give ${plan.automations === 1 ? "it" : "them"} the new name afterwards, or ${plan.automations === 1 ? "it does" : "they do"} not run.` : mine?.length > 0 ? "No automation in its own triggers file names it." : "No automation in its triggers file names it. A file on another machine may.",
+      ...(mine === null ? [`The triggers file of this console's own machine could not be read, so whether it names ${host} is not known.`]
+        : mine?.length > 0 ? [`In the triggers file of this console's own machine, ${mine.slice(0, MACHINE_LIMITS.boundNames).join(", ")}${mine.length > MACHINE_LIMITS.boundNames ? ` and ${mine.length - MACHINE_LIMITS.boundNames} more` : ""} ${mine.length === 1 ? "names" : "name"} ${host}. This does not change that file either: give ${mine.length === 1 ? "it" : "them"} the new name afterwards, or ${mine.length === 1 ? "its jobs wait" : "their jobs wait"} for a machine that is not there.`] : []),
       `Runs it did before keep the name ${host}: the files they kept can then only be opened on that machine.`,
       ...(plan.receiver === "restart" ? ["Its receiver starts again too."] : plan.receiver === "not-ours" ? ["Its receiver is not this deployment's service, so start it again yourself: until then it answers under the old name."] : []),
       ...(plan.console ? ["Restart the console on that machine yourself afterwards: it knows its own name only from its start."] : []),
@@ -195,7 +207,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
     const image = `the job image of release ${plan.release}`;
     return [
       plan.present ? `Use ${image} on ${host}` : `Pull ${image} on ${host}`,
-      plan.present ? "The image is on it already." : `Its worker pulls the official image into ${proxiesText(plan.venues)}. That can take minutes and a few GB of disk; jobs go on meanwhile.`,
+      plan.present ? "The image is on it already." : `Its worker pulls the official image into ${proxiesText(plan.venues)}. That can take minutes and a few GB of disk. ${JOBS_MEANWHILE[String(held)]}`,
       plan.repoint ? "PI_JOB_IMAGE then names it. Jobs use it from the worker's next start." : leftImageWords(plan) ?? "PI_JOB_IMAGE names it already.",
       "An automation that names an image of its own keeps it.",
       ...lastText(plan.last, now, `The last pull, of ${plan.last?.release}, was`),
@@ -220,7 +232,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
   return [`Turn the metrics timer ${plan.after.on ? "on" : "off"} on ${host}`, `It is ${timerText(plan.before)} and becomes ${timerText(plan.after)}. ${plan.after.on ? "The timer writes the numbers to a file in the deployment folder, for a collector to read. It sends nothing anywhere." : "The last file it wrote stays."}`, audited(name)];
 }
 
-const LOOK_AGAIN = (host) => `${host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.`;
+export const LOOK_AGAIN = (host) => `${host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.`;
 
 /** This console's own file of terminal targets (sandbox-hosts.json) goes by a machine's name too. */
 const targetOf = (ctx, host) => { try { return ctx.a.sandboxes?.targetOf?.(host) ?? null; } catch { return null; } };
@@ -240,6 +252,14 @@ async function namedHere(ctx, host, op) {
   return { refusal: `The triggers file of this console's own machine still sends work to ${host}, so it is not retired. ${boundLines([{ what: "automation", count: names.length, names: names.slice(0, MACHINE_LIMITS.boundNames) }]).join(" ")} Nothing was changed.`, status: 409 };
 }
 
+/** For a rename: the automations of this console's own triggers file that name `host`, null where it does not read, undefined where this console has none. */
+async function namesHere(ctx, host, op) {
+  if (op !== "rename" || !ctx.a.goneMachines?.automations) return undefined;
+  // On that machine itself it is the file its worker counted.
+  try { if (ctx.a.hostRequests.self?.() === host) return undefined; } catch { /* its own name is not known: said all the same */ }
+  try { return await ctx.a.goneMachines.automations(host); } catch { return null; }
+}
+
 const machineAction = (name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["hostRequests"],
   async preview(body, ctx) {
@@ -247,16 +267,19 @@ const machineAction = (name) => ({
     if (req.refusal) return req;
     const { host, input } = req;
     const op = MACHINE_ACTION_OPS[name];
-    const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: byOf(ctx) });
+    const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: askedBy(ctx) });
     if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : leftImageWords(got.plan ?? {}) ? `${host} has that image already. ${leftImageWords(got.plan)}` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     const here = await namedHere(ctx, host, op);
     if (here) return here;
+    const lines = withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx), op === "image-pull" ? (await ctx.a.hostRequests.diskHeld?.(host)) ?? null : null, await namesHere(ctx, host, op)));
+    // Either stops the worker, which closes what waits there for an answer.
+    if (op === "rename" || op === "retire") lines.splice(2, 0, ...(await pausedCloseOf(ctx, host)));
     return {
       target: host,
       payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}) },
       beforeDigest: got.digest, afterDigest: sha({ host, op, input }),
-      summary: withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx))),
+      summary: lines,
       danger: ["rename", "retire", "proxy-rules"].includes(op),
     };
   },
@@ -264,7 +287,7 @@ const machineAction = (name) => ({
     const p = entry.payload;
     const here = await namedHere(ctx, p.host, p.op);
     if (here) return { invalid: here.refusal };
-    const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: byOf(ctx) });
+    const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: askedBy(ctx) });
     if (got?.state === "applied" || got?.state === "unchanged") {
       if (["rename", "retire"].includes(p.op)) moveTarget(ctx, p.host, p.op === "rename" ? p.input.to : null);
       return { ok: true, state: "applied", host: p.host, op: p.op };
@@ -275,12 +298,13 @@ const machineAction = (name) => ({
 });
 
 /** The preview's words for a machine that is gone: what this console does itself, and what it cannot reach. */
-export function goneLines(host, facts) {
+export function goneLines(host, facts, valkey = null) {
   const queued = facts.bound.find((b) => b.what === "queued")?.count ?? 0;
   const kept = facts.bound.find((b) => b.what === "recovery");
   return [
     `Retire ${host}, a machine that is gone`,
     `Its worker does not report any more, so this console does it without that machine: it removes its queue and what else in Valkey carries its name.`,
+    ...(valkey === null ? [] : [`Whether ${host} holds the Valkey every machine reads cannot be told from here. Valkey answers at ${valkey}: if that is ${host}, do not do this. That machine is on then, and only its worker does not report: start that instead.`]),
     ...(facts.cut.length > 0 ? [`${plural(facts.cut.length, "run")} it had begun and never ended ${facts.cut.length === 1 ? "is" : "are"} given up: ${facts.cut.slice(0, 5).join(", ")}. The next machine to take work ends ${facts.cut.length === 1 ? "it as failed and says so where it was" : "them as failed and says so where they were"} asked for; nothing runs again by itself. Look at what ${facts.cut.length === 1 ? "it" : "they"} did before you start ${facts.cut.length === 1 ? "it" : "them"} again.`] : []),
     movedText(queued),
     ...failedText(facts.failed),
@@ -305,7 +329,7 @@ const goneAction = {
     if (got.unknown) return { refusal: `Nothing in this fleet goes by ${host}. Nothing was changed.`, status: 404 };
     if (got.refused) return { refusal: goneWords(host, got.refused, got.facts), status: 409 };
     const digest = sha({ host, jobs, facts: got.facts });
-    return { target: host, payload: { host, jobs, digest }, beforeDigest: digest, afterDigest: sha({ host, retired: true }), summary: withTarget("retire", targetOf(ctx, host), goneLines(host, got.facts)).map((l) => l.replace(" Should the retirement be called off, set that again on its page.", "")), danger: true };
+    return { target: host, payload: { host, jobs, digest }, beforeDigest: digest, afterDigest: sha({ host, retired: true }), summary: withTarget("retire", targetOf(ctx, host), goneLines(host, got.facts, got.valkeyMaybe ?? null)).map((l) => l.replace(" Should the retirement be called off, set that again on its page.", "")), danger: true };
   },
   async apply(entry, ctx) {
     const { host, jobs, digest } = entry.payload;
@@ -313,7 +337,7 @@ const goneAction = {
     try {
       const fresh = await ctx.a.goneMachines.facts(host, jobs);
       if (fresh.unknown || fresh.refused || sha({ host, jobs, facts: fresh.facts }) !== digest) return { invalid: fresh.refused ? goneWords(host, fresh.refused, fresh.facts) : `What is left of ${host} changed since the preview, so nothing was done. Preview it again.` };
-      got = await ctx.a.goneMachines.retire({ host, jobs, by: byOf(ctx) });
+      got = await ctx.a.goneMachines.retire({ host, jobs, by: askedBy(ctx) });
     } catch { return { invalid: `Valkey did not answer while ${host} was being retired, so it may be done in part. Confirm it once more: it goes on where it was.`, partial: true }; }
     if (got.state === "applied") { moveTarget(ctx, host, null); return { ok: true, state: "applied", host }; }
     if (got.state === "partial" && got.reason === "machine-changing") return { invalid: `${host} reports again, so it is not gone: its retirement stopped there. Jobs that went to other machines stay there. Retire it from its own page.`, partial: true };

@@ -392,7 +392,8 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS, and issue #1470's cue, option
 	// and `todo` only under PI_REQUEST_TODO, and issue #1566's `questions` only under PI_REQUEST_QUESTIONS. That one needs no
 	// record version either: it stands in the record's private request beside a free-text question's whole text, and a reader of
-	// an earlier release takes no more of a request than the fields it knows. Issue #1568's `changed`, under PI_REQUEST_SETTLED, is the same.
+	// an earlier release takes no more of a request than the fields it knows. Issue #1568's `changed`, under PI_REQUEST_SETTLED, is the same,
+	// and issue #1416's `egressHosts`, under PI_REQUEST_EGRESS: an earlier console draws the question without them, and no answer opens one.
 	assert.equal(QUESTION_FILE_VERSION, 1);
 });
 

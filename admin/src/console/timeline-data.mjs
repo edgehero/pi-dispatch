@@ -1,5 +1,5 @@
 import { collect } from "./timeline.mjs";
-import { outcomeWord } from "../words.mjs";
+import { listedWord, outcomeWord } from "../words.mjs";
 import { scrubControls } from "../panel.mjs";
 import { explainWait } from "./wait-words.mjs";
 
@@ -17,12 +17,12 @@ export function timelineRecord(r) {
     start: r.startedAt ?? r.endedAt, end: r.endedAt ?? r.startedAt,
     startedAt: r.startedAt, endedAt: r.endedAt, href: timelineHref(r),
     kind: state.status === "ok" || state.status === "cancelled" ? "ok" : state.status === "parked" ? "parked" : state.status === "refused" ? "refused" : "failed",
-    word: ["awaiting-input", "awaiting-approval"].includes(r.reason) ? "requested " + (r.reason === "awaiting-input" ? "input" : "approval") : state.word ?? "outcome unknown",
+    word: ["awaiting-input", "awaiting-approval"].includes(r.reason) ? "requested " + (r.reason === "awaiting-input" ? "input" : "approval") : listedWord(r) ?? "outcome unknown",
   };
 }
 
 /** A waiting item's word: its reason's phrase where the row records one, else what the timeline already calls it. */
-const waitWord = (r) => (typeof r.why === "string" ? explainWait({ why: r.why, known: r.known !== false, bucket: r.bucket }).short : r.word);
+const waitWord = (r) => (r.goneHost !== null && r.goneHost !== undefined ? explainWait({ goneHost: r.goneHost, queue: r.queue }).short : typeof r.why === "string" ? explainWait({ why: r.why, known: r.known !== false, bucket: r.bucket }).short : r.word);
 
 export function timelineSeed({ now, start, runs, active, hostJobs, waiting, parked }) {
   const items = collect({ now, start, recorded: false, runs, active, hostJobs, waiting, parked });

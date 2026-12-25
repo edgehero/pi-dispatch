@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { REQUEST_IMAGE_HELD } from "@edgehero/pi-dispatch/artifacts-record";
-import { heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
+import { heldHostsText, heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { html } from "../src/console/html.mjs";
 
@@ -399,4 +399,10 @@ test("issue #1357: an item in full without its top line, its Answer the solid on
   assert.match(String(needItemHtml(item, { size: "full", now: NOW })), /<a class="btn btn--sm" href="\/parked#q">/);
   assert.match(String(needItemHtml({ kind: "setup", lead: "Refused.", detail: "Why it was.", why: "x" }, { size: "full", now: NOW })), /<p class="ny__lead">Refused\.<\/p><p class="ny__s">Why it was\.<\/p>/);
   assert.equal(String(needItemHtml(ITEM, { size: "full", top: false, now: NOW, viewer: true })), `<div class="ny ny--full"><p class="ny__s">${NEED_VIEWER_TEXT}</p></div>`);
+});
+
+test("a host left out as a possible secret is counted, and the count is all that is said (#1416)", () => {
+  assert.equal(heldHostsText({ held: { hosts: 1 } }), "1 host it asked to reach left out: a part of it may be a secret");
+  assert.equal(heldHostsText({ held: { hosts: 3 } }), "3 hosts it asked to reach left out: a part of each may be a secret");
+  for (const none of [null, {}, { held: null }, { held: { hosts: 0 } }, { held: { hosts: -1 } }, { held: { hosts: "2" } }]) assert.equal(heldHostsText(none), null);
 });

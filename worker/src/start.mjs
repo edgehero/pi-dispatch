@@ -22,7 +22,9 @@ import { makeModelPoolCheckRuntime } from "./model-pool-check-runtime.mjs";
 import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
-import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
+import { makeCountedDollars, residentSpends } from "./counted-dollars.mjs";
+import { makeTakenDollars } from "./taken-dollars.mjs";
+import { dollarWindowCaps, meteredMicros, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
@@ -109,6 +111,7 @@ import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal,
 import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
+import { readOutcomes } from "./outcomes.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
@@ -2025,6 +2028,10 @@ export async function startWorker(
 	// Never throws.
 	const reapZeroTouchOutcomes = makeZeroTouchOutcomeReaper({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, log });
 	await reapZeroTouchOutcomes();
+	// Issue #1361: what each try of a job took from the dollar windows, kept as long as a month's counter lives, whatever the run
+	// history's own retention is: it is the counters' account, not history. Never throws.
+	const takenDollars = makeTakenDollars({ logsDir: config.logsDir, host: config.workerName, now, log });
+	await takenDollars.reap();
 
 	// REQ-RESURRECTABLE-SANDBOX: sweep retained per-job directories past their window, so what `cleanup`
 	// kept for re-opening stays bounded. Third in the row and deliberately its own sweep -- a different
@@ -3126,7 +3133,9 @@ export async function startWorker(
 	// only with the run mirror, which a declared worker name arms (the `runMirror` rule below).
 	// `indexMax` (issue #761): the snapshot reads the whole index, which this host's own trim keeps at or under its cap.
 	// `retentionDays` (issue #1318): how far back this host keeps run records, which bounds the 90 days `itemCost` reads.
-	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, log });
+	// `readOutcomes` (issue #1318): what each project's runs of 30 days delivered, counted as the Outcomes page counts it.
+	const portfolioOutcomes = ({ now: at, windowDays }) => readOutcomes({ redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, now: at, windowDays, indexMax: config.runMirrorMaxRuns, enabled: config.outcomes, yielding: true });
+	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, readOutcomes: portfolioOutcomes, log });
 	// Issue #1254: the roadmap. Its readers take this host's own forge credentials, as the merge gate's reads do (a GitHub
 	// token narrowed to one repository's issues and pull requests; the other forges' job tokens), on the host and never in
 	// a job. One live-file check is shared by the pickup gate and the collector, as the portfolio flag's is.
@@ -3401,7 +3410,7 @@ export async function startWorker(
 	// boot read below asks the default venue's own preflight instead, the one its jobs will be gated on.
 	const imagePreflight = localBlessed ? makeImagePreflightFn({ image: config.jobImage }) : null;
 	// Issue #1416: this host's egress lists, whether its proxies hold them, and what they refused (egress-wiring.mjs).
-	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, log, now });
+	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, host: config.workerName ?? null, log, now });
 	// Issue #354: the podman bundle, built only while `podman` is blessed, from the SAME deployment inputs local's
 	// runContainer is handed below (one image, one overlay, one forward list, one egress posture: a venue must not quietly
 	// run a different job than the one configured), plus what only this venue reads: the cached `podman info` the boot
@@ -5147,6 +5156,7 @@ export async function startWorker(
 			defaultVenue: config.defaultBackend,
 			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
 			noteWorkTitle,
+			takenDollars,
 			// A lost-lock replay of a settled record: that record wrote the job's `ended` line, so the completed listener writes
 			// none.
 			lifecycleEnded: (job) => markEnded(job),
@@ -5770,6 +5780,8 @@ export async function startWorker(
 				disk: makeDiskOperations({ host: config.workerName, dir: deployDir, keeping: diskKeeping, cacheHours: config.buildCacheKeepHours, now }),
 				machine: machine.operations,
 				changing: machine.changing,
+				// Issue #1361: what this machine's own runs put into the dollar windows, for a counter that was lost.
+				countedDollars: makeCountedDollars({ host: config.workerName, logsDir: config.logsDir, valkey: valkeyEndpointTag(valkeyConn()), retentionDays: config.logRetentionDays, running: () => worker.runningJobs?.list?.() ?? [], spends: () => residentSpends(residentEntriesNow(), config.workerName), unsaid: takenDollars.unsaid, now }),
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
@@ -6348,6 +6360,7 @@ export async function startWorker(
 					{ name: "console_audit", reap: reapConsoleAudit },
 					{ name: "touch_outbox", reap: () => touchOutbox.repair() },
 					{ name: "zero_touch_outcomes", reap: (options) => reapZeroTouchOutcomes(options) },
+					{ name: "dollars_taken", reap: (options) => takenDollars.reap(options) },
 					// Its result goes to the follow-ups (issue #978), which run outside this sweep's in-flight guard.
 					{ name: "sandbox", reap: async (options) => sandboxFollowUps.after(await reapSandboxes(options)) },
 					// Issue #920: the artifacts store, its own retention, beside the sandbox store it is kept apart from.

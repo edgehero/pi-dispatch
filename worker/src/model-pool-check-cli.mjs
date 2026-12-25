@@ -102,9 +102,10 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 			const queue = (deps.makeQueue ?? makeQueue)(deps.connection ?? parseConnection(url, { failFast: true }), { name });
 			try {
 				for (const [n, call] of plan.calls.entries()) {
-					const jobId = `model-pool-check-${nonce}-${jobs.length}`;
-					await enqueueModelPoolCheckJob(queue, { index, candidate: call.ref, rowDigest: poolRowDigest(row), capMicros: plan.capMicros }, { jobId });
-					jobs.push({ jobId, index, ref: call.ref, provider: splitModelEntry(call.ref).provider, n });
+					// A check of the same model that waits or runs already is the one waited for: none is queued beside it.
+					const asked = `model-pool-check-${nonce}-${jobs.length}`;
+					const jobId = await enqueueModelPoolCheckJob(queue, { index, candidate: call.ref, rowDigest: poolRowDigest(row), capMicros: plan.capMicros }, { jobId: asked });
+					jobs.push({ jobId, there: jobId !== asked, index, ref: call.ref, provider: splitModelEntry(call.ref).provider, n });
 				}
 			} finally { await queue.close().catch(() => {}); }
 		}
@@ -112,7 +113,9 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 		writeErr(`pi-dispatch doctor: the checks could not all be queued (${error?.message ?? error}); ${jobs.length} were: ${jobs.map((j) => j.jobId).join(", ") || "none"}\n`);
 		return 1;
 	}
-	write(`  Queued ${jobs.length} check${jobs.length === 1 ? "" : "s"}; waiting up to ${Math.round(waitMs / 60_000)} minutes for a free job slot and the results.\n`);
+	const there = jobs.filter((j) => j.there).length;
+	const queued = jobs.length - there;
+	write(`  Queued ${queued} check${queued === 1 ? "" : "s"}${there === 0 ? "" : `; ${there} ${there === 1 ? "was" : "were"} in line or running already, with the cap ${there === 1 ? "it was" : "they were"} queued with`}; waiting up to ${Math.round(waitMs / 60_000)} minutes for a free job slot and the results.\n`);
 	const redis = deps.redis ?? makeRedisClient(url, { failFast: true, disconnectTimeoutMs: 0 });
 	const results = new Map();
 	const until = now() + waitMs;

@@ -156,6 +156,9 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch capacity [--since 24h|7d|30d] [--host <name>] [--json] [--valkey-url <url>]
                            how busy each host was: busy and idle time, slots in use, memory and CPU
                            promised and used, waits and projects, read from the run records (jobs only)
+  pi-dispatch metrics [--out <file>] [--valkey-url <url>]
+                           the deployment's numbers in the Prometheus text format, printed or written whole to
+                           a file a collector on this machine reads (docs/metrics.md); it sends nothing
   pi-dispatch cancel <jobId>  stop one job: a queued or held job is removed (the line says whether it had
                            made attempts; cancel records nothing), a running one is aborted on whichever
                            host owns it (its record says operator-cancel)
@@ -527,6 +530,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// Read-only, and on the kill switch's footing: the Valkey URL and the logs directory, never loadConfig (issue #599).
 		const { runCapacity } = await import("./capacity-cli.mjs");
 		return runCapacity(argv.slice(1), { env, write, valkeyRefusal, deploymentEnv: cliDeploymentEnv });
+	}
+
+	if (cmd === "metrics") {
+		// `capacity`'s footing (issue #1312): read-only, the Valkey URL and the logs directory, never loadConfig.
+		const { runMetrics } = await import("./metrics-cli.mjs");
+		return runMetrics(argv.slice(1), { env, cwd, write, errWrite: writeErr, now: () => Number(now()), valkeyRefusal, deploymentEnv: (e, keys) => cliDeploymentEnv(e, keys, { cwd }) });
 	}
 
 	if (cmd === "cancel") {
@@ -1169,7 +1178,7 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			const councils = await councilsRead;
 			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, ...(diskHolds?.length === 0 ? {} : { diskHolds }), pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
 			write(`${JSON.stringify(out)}\n`);
-			for (const hold of diskHolds ?? []) process.stderr.write(`warning: ${label}${hold.host} starts no new job: its disk is nearly full (${disksWords(hold.volumes)}), since ${hold.since}. It cleans up by itself and goes on when there is room (issue #1422).\n`);
+			for (const hold of diskHolds ?? []) process.stderr.write(`warning: ${label}${hold.host} starts no new job: its disk is nearly full (${disksWords(hold.volumes)}), since ${hold.since}. Jobs start again once a look at its disk finds room (issue #1422).\n`);
 			if (listMayBeShort) process.stderr.write(`warning: ${label}${statusShortNote(false, shortCause)}\n`);
 			// The line is printed with what was read, and the exit code says status could not read what it exists to say, as
 			// it does for a Valkey that refuses the connection: a queue answered with an error is a queue it found and did

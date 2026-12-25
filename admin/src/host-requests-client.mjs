@@ -127,7 +127,7 @@ async function withdraw(queue, id) {
   return false;
 }
 
-export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest, listRequests = listHostRequests } = {}) {
+export function makeHostRequestsClient({ queueFor, readRow, readDisk = async () => { throw new Error("no reader"); }, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest, listRequests = listHostRequests } = {}) {
   const asks = [];
   const prune = () => {
     const at = Number(now());
@@ -155,6 +155,23 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
   const pruneServiceLogs = () => {
     for (const [name, e] of serviceLogs) if (Number(now()) - e.at > HOST_ASKS_KEEP_MS) serviceLogs.delete(name);
     while (serviceLogs.size > ELSEWHERE_LOGS_MAX) serviceLogs.delete(serviceLogs.keys().next().value);
+  };
+
+  // Issue #1422: the images a person may tick on a machine, by the machine, as its last answer named them; never on a disk.
+  const imageLists = new Map();
+  const pruneImageLists = () => {
+    for (const [name, e] of imageLists) if (Number(now()) - e.at > HOST_ASKS_KEEP_MS) imageLists.delete(name);
+    while (imageLists.size > ELSEWHERE_LOGS_MAX) imageLists.delete(imageLists.keys().next().value);
+  };
+  const noteImages = ({ host, phase, input, result }) => {
+    if (phase === "plan" && Array.isArray(result.plan?.candidates)) {
+      imageLists.delete(host);
+      imageLists.set(host, { at: Number(now()), images: result.plan.candidates, more: result.plan.more });
+      pruneImageLists();
+    } else if (phase === "apply" && result.state === "applied" && imageLists.has(host)) {
+      const kept = imageLists.get(host);
+      kept.images = kept.images.map((r) => (input.ids.includes(r.id) ? { ...r, adopted: input.adopted } : r));
+    }
   };
 
   /** Where a request for `host` would go now, read fresh (the registry row and the grant), before anything is asked. */
@@ -238,6 +255,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
         serviceLogs.set(host, { at: Number(now()), by: typeof by === "string" ? by : null, source: result.plan.source, shown: result.plan.shown });
         pruneServiceLogs();
       }
+      if (op === "image-adopt") noteImages({ host, phase, input, result });
       if (phase === "apply" && result.state === "applied") {
         asks.push({ host, op, at: Number(now()), ...(op === "worker-restart" || op === "upgrade" ? { startedAt: typeof way.row?.startedAt === "string" || Number.isSafeInteger(way.row?.startedAt) ? Number(way.row.startedAt) : null } : {}), ...(op === "upgrade" ? { to: input.version } : {}) });
         prune();
@@ -319,6 +337,21 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     serviceLog(host) {
       pruneServiceLogs();
       return serviceLogs.has(host) ? JSON.parse(JSON.stringify(serviceLogs.get(host))) : null;
+    },
+    /** Issue #1422: the images a person may tick on `host`, as it answered in the last ten minutes, `{ at, images, more }`, or null. */
+    images(host) {
+      pruneImageLists();
+      return imageLists.has(host) ? JSON.parse(JSON.stringify(imageLists.get(host))) : null;
+    },
+    /** Issue #1361: `host`'s registry row, read now: `{ row }` (null where it has none), or `{ unread: true }`. */
+    async rowOf(host) {
+      let read = null;
+      try { read = await readRow(host); } catch { read = null; }
+      return !read || read.unreachable || read.unread === true ? { unread: true } : { row: read.row ?? null };
+    },
+    /** Issue #1422: whether `host` starts no new job for its disk, by its own record read now: true, false, or null where that is not known. */
+    async diskHeld(host) {
+      try { const record = await readDisk(host); return record === null ? null : (record.hold ?? null) !== null; } catch { return null; }
     },
     /** Issue #1361: the last requests `host` was sent, by any console (`listHostRequests`), or `{ unreachable: true }`, never an empty list for a failed read. */
     async requests(host) {

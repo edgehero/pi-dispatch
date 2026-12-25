@@ -1,0 +1,391 @@
+/**
+ * A machine's Settings (issue #1361, the WorkHostSettings card), an operator's alone: its name, labels and description (issue #1321),
+ * its room, its venues, what it keeps, how its sandboxes open, when it cleans up by itself and the images it may remove (issue #1422),
+ * the last requests to its worker, its services, its network proxy, its image and keys, and on the console's own machine Valkey's
+ * address and this console.
+ *
+ * NOW BESIDE NEW. Each setting is one field with its own preview, and a change goes to the machine's own worker, which judges it again.
+ * A `.env` change made here waits for one Restart, under Services, so that four changes are not four restarts. What a machine does not
+ * publish is said as that, with an empty field: a guess in the field would be sent as if the person had chosen it.
+ * An older worker takes no request, and a read-only console sends none: every value, no button, and one line that says why.
+ */
+import { bytesWords, markWords } from "@edgehero/pi-dispatch/disk-doctor";
+import { HOST_DESCRIPTION_MAX, HOST_PERSON_TEXT_MAX } from "@edgehero/pi-dispatch/host-labels";
+import { MACHINE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
+import { disksOf, markedDisk } from "../../machine-view.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { diskReasonWords, imageCalled } from "../disk-actions.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { machineReasonWords } from "../machine-actions.mjs";
+import { settingReasonWords } from "../host-settings.mjs";
+import { openerInstallFold } from "../sandbox-links.mjs";
+import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
+import { props, wfCard } from "./automation-page.mjs";
+import { ageText, canAct, doctorAskedLine, hostDescriptionOf, plural, restartNeededOf, timeHtml, upgradeAskedLine, upgradeFold, upgradeOfferOf } from "./common.mjs";
+import { labelsOf, machineProblems } from "./fleet.mjs";
+import { acts, doctorOf, list, note, tableOf } from "./fleet-parts.mjs";
+import { concurrencyAboveBudget, restartAsked } from "./host.mjs";
+import { budgetNowText } from "./host-room.mjs";
+import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
+import { residentsOf } from "./residents.mjs";
+
+export const RESTART_DEADLINE_DEFAULT_MIN = 30;
+/** A log's lines, each escaped and on a line of its own. */
+const linesHtml = (lines) => lines.map((line, i) => (i === 0 ? html`${line}` : html`\n${line}`));
+const code = (x) => html`<span class="code">${x}</span>`;
+const later = [["restart", "later"]];
+const hoursText = (n) => plural(Number(n), "hour");
+/** Whether a control may be drawn: a form this machine's worker would answer. */
+const open = (view) => canAct(view) && askBlocked(view) === null;
+/** A setting's value on the console's own machine: its text, null where it is not set there, or undefined where it is not known. */
+const ownOf = (view, key) => { const own = readOf(view).own; return own ? own.settings[key] : undefined; };
+/** What its field holds: the value there, the shipped one where the file names none, and nothing where it is not known. */
+const ownField = (view, key, shipped) => { const v = ownOf(view, key); return v === undefined ? "" : v ?? shipped; };
+const notKnown = "not known";
+/** Under a table that says so of a setting: whose it is known of. */
+const UNPUBLISHED = "No machine publishes that value: it is known for the console's own machine alone.";
+/** On and off, with neither chosen where it is not known what it is now. */
+const onOff = (on) => [...(on === null ? [["", "choose"]] : []), ["1", "on"], ["0", "off"]];
+const onOffValue = (on) => (on === null ? "" : on ? "1" : "0");
+
+/** A field with its label, its hint and its own preview (the card's two-column forms). */
+function setField(view, { id, action = "host-env-set", key, label, hint, value, empty = false, max = 256 }) {
+  const hidden = [["key", key], ...(action === "host-env-set" ? later : [])];
+  const control = ui.input({ id, name: "value", value: value ?? "", maxlength: max, autocomplete: "off", spellcheck: false, sendsEmpty: empty });
+  return ask(view, action, "Preview the change", { hidden, icon: "eye", fields: ui.field({ label, id, hint, control }) });
+}
+/** One row of a Now and New table: what it is, what it is now, and the field that changes it with its own preview. */
+function setRow(view, { words, now, key, value = "", action = "host-env-set", options = null }) {
+  const hidden = [["key", key], ...(action === "host-env-set" ? later : [])];
+  const name = `New: ${words}`;
+  const control = options === null
+    ? html`<input class="wf-box wf-box--sm" type="text" name="value" value="${value ?? ""}" maxlength="64" aria-label="${name}" autocomplete="off" spellcheck="false">`
+    : html`<select class="wf-box wf-box--sm" name="value" aria-label="${name}">${options.map(([v, text]) => html`<option value="${v}"${v === value ? html` selected` : null}>${text}</option>`)}</select>`;
+  return [html`<b>${words}</b>`, now, ask(view, action, "Preview", { hidden, icon: "eye", fields: control }) ?? ""];
+}
+const settingsTable = (view, label, rows) => (open(view) ? tableOf(label, [{ name: "Setting" }, "Now", "New"], rows) : tableOf(label, [{ name: "Setting" }, "Now"], rows.map((r) => r.slice(0, 2))));
+
+// ---- identity ----------------------------------------------------------------------------------------------------------------
+
+export function settingsIdentity(view) {
+  const h = machineOf(view);
+  const name = nameOf(view);
+  if (h === null) { const why = noRow(view); return wfCard({ title: "Identity", body: html`${props([["Name", name]])}${says(why.kind === "unread" ? "attention" : null, why.kind === "unread" ? ui.mark("fix") : ui.mark(), html`<b>${why.title}.</b> ${why.body}`)}` }); }
+  const labels = labelsOf(h);
+  const own = labels.filter((l) => l.startsWith("arch:")), given = labels.filter((l) => !l.startsWith("arch:"));
+  const description = hostDescriptionOf(view, name);
+  const unnamed = machineProblems(view, h).find((p) => p.kind === "name") ?? null;
+  const leave = acts([html`<a class="link" href="${hrefOf("host-retire", { name })}">Rename or retire it</a>`]);
+  const forms = open(view) ? html`<div class="wf-cols wf-cols--even"><div>${setField(view, { id: "whs-description", action: "host-setting-set", key: "hostDescription", label: "Description", hint: `One line, up to ${HOST_DESCRIPTION_MAX} characters. Empty takes it away. Only people read it.`, value: description, empty: true, max: HOST_DESCRIPTION_MAX })}</div><div>${setField(view, { id: "whs-labels", action: "host-setting-set", key: "hostLabels", label: "Labels", hint: "Up to 8, with commas. Empty takes them away. An automation asks for them.", value: given.join(", "), empty: true, max: HOST_PERSON_TEXT_MAX })}</div></div>` : props([["Description", description ?? "none"], ["Labels", h.capsSeen === false ? "not published" : given.length > 0 ? given.join(", ") : "none"]]);
+  return wfCard({
+    title: "Identity",
+    body: html`${props([["Name", name]])}${unnamed === null ? null : html`${says("attention", ui.mark("fix"), html`<b>It has no name of its own.</b> It goes by its computer's, so no job is sent to it by name or by label.`)}${acts([unnamed.act()])}`}${leave}${forms}${h.capsSeen === false && open(view) ? note("Its worker does not publish its labels, so what it has now is not known: what you send takes their place.") : null}${props([
+      ["Its own label", h.capsSeen === false ? "not published" : own.length === 0 ? "not known: its container engine did not say it" : html`${own.map((l) => html`<span class="lbl">${l}</span>`)}<span>its container engine says it</span>`],
+      ["Time zone", h.tz ?? "not published"],
+    ])}${blockedNote(view)}`,
+  });
+}
+
+// ---- room --------------------------------------------------------------------------------------------------------------------
+
+const budgetValue = (h, key) => {
+  const [mode, budget, by, unit] = key === "memory" ? [h.budgetFrom?.memMode, h.budgetMemMiB, 1024, "g"] : [h.budgetFrom?.cpuMode, h.budgetCpuCenti, 100, ""];
+  if (budget === "off" || mode === "off") return "off";
+  if (mode === "auto") return "auto";
+  const n = Number(budget);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return key === "memory" && n % by !== 0 ? `${n}m` : `${n / by}${unit}`;
+};
+export function settingsRoom(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const above = concurrencyAboveBudget(view, h.name);
+  const lower = above === null ? null : ask(view, "host-setting-set", `Lower jobs at once to ${above.budget}`, { hidden: [["key", "concurrency"], ["value", String(above.budget)]], icon: "eye" });
+  return wfCard({
+    title: "Room",
+    body: html`${above === null ? null : html`${says("attention", ui.mark("fix"), html`<b>It may start ${plural(above.concurrency, "job")} at once, and its budget has room for ${above.budget}.</b> The others then wait for room.`)}${acts([lower])}`}${settingsTable(view, `Room of ${h.name}`, [
+      setRow(view, { words: "Jobs at once", now: h.concurrency ?? "not published", key: "concurrency", action: "host-setting-set", value: h.concurrency ?? "" }),
+      setRow(view, { words: "Memory budget", now: budgetNowText(h, "memory"), key: "PI_HOST_MEMORY_BUDGET", value: budgetValue(h, "memory") }),
+      setRow(view, { words: "CPU budget", now: budgetNowText(h, "cpu"), key: "PI_HOST_CPU_BUDGET", value: budgetValue(h, "cpu") }),
+    ])}${note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job, the budgets once the worker restarts.")}${note("Change what you want, then restart once, under Services.")}${blockedNote(view)}`,
+  });
+}
+
+// ---- venues ------------------------------------------------------------------------------------------------------------------
+
+const REAL_CHECK = Object.freeze(["local", "podman", "openshell"]);
+export function settingsVenues(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const allowed = Array.isArray(h.backends?.blessed) ? h.backends.blessed : null;
+  const asks = h.backends?.floor && typeof h.backends.floor === "object" ? Object.entries(h.backends.floor).map(([k, v]) => `${k}=${v}`) : null;
+  const byDefault = allowed === null ? [] : [...allowed].sort((a, b) => (a === h.backends.default ? -1 : b === h.backends.default ? 1 : 0));
+  const checks = byDefault.filter((v) => REAL_CHECK.includes(v)).map((venue) => ask(view, "host-venue-check", `Check ${venue} for real`, { hidden: [["venue", venue]], icon: "doctor" }));
+  return wfCard({
+    title: "Venues",
+    body: html`${props([["Allowed", allowed === null ? "not published" : byDefault.map((v) => (v === h.backends.default ? `${v}, the default` : v)).join("; ")], ...(open(view) ? [] : [["Asks of each venue", asks === null ? "not published" : asks.length === 0 ? "nothing" : asks.join(", ")]])])}${open(view) ? html`<div class="wf-cols wf-cols--even"><div>${setField(view, { id: "whs-venues", key: "PI_BACKENDS", label: "Allowed venues", hint: "With commas, the default first.", value: byDefault.join(", ") })}</div><div>${setField(view, { id: "whs-floor", key: "PI_BACKEND_FLOOR", label: "Asks of each venue", hint: `A venue below it is refused before anything is spent. Empty asks nothing.${asks === null ? " What it asks now is not published." : ""}`, value: (asks ?? []).join(", "), empty: true })}</div></div>` : null}${acts(checks)}${checks.some((c) => c !== null) ? note("Check for real starts short-lived containers with no model and no key. It costs nothing.") : null}${blockedNote(view)}`,
+  });
+}
+
+// ---- what it keeps -----------------------------------------------------------------------------------------------------------
+
+const ownNow = (view, key, def, words) => { const v = ownOf(view, key); return v === undefined ? notKnown : words(v ?? def, v === null); };
+export function settingsKeeps(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const folders = readOf(view).own?.folders ?? null;
+  const hours = h.sandboxRetentionHours;
+  const shipped = (text, isDefault) => `${text}${isDefault ? ", as shipped" : ""}`;
+  const FOLDERS = [["Logs", "logs"], ["Jobs", "jobs"], ["Sandboxes", "sandboxes"], ["Settings", "settings"]];
+  // Its jobs' folder is the worker's own temporary one where the file names none: that folder is the worker's process's, not this one's.
+  const known = folders === null ? [] : FOLDERS.filter(([, key]) => folders[key] !== null || key === "jobs").map(([words, key]) => [words, folders[key] === null ? "the machine's temporary folder, as shipped" : code(folders[key])]);
+  return wfCard({
+    title: "What it keeps, and for how long",
+    body: html`${settingsTable(view, `What ${h.name} keeps`, [
+      setRow(view, { words: "Kept sandboxes", now: hours === null || hours === undefined ? "not published" : Number(hours) === 0 ? "none" : hoursText(hours), key: "PI_SANDBOX_RETENTION_HOURS", value: hours ?? "" }),
+      setRow(view, { words: "Idle shell closes after", now: ownNow(view, "PI_SANDBOX_IDLE_MINUTES", "30", (v, d) => shipped(v === "0" ? "never" : plural(Number(v), "minute"), d)), key: "PI_SANDBOX_IDLE_MINUTES", value: ownField(view, "PI_SANDBOX_IDLE_MINUTES", "30") }),
+      setRow(view, { words: "Run records", now: ownNow(view, "PI_LOG_RETENTION_DAYS", "30", (v, d) => shipped(v === "0" ? "for ever" : plural(Number(v), "day"), d)), key: "PI_LOG_RETENTION_DAYS", value: ownField(view, "PI_LOG_RETENTION_DAYS", "30") }),
+    ])}${note("Hours, minutes and days. A 0 keeps no sandbox, never closes a shell, and keeps run records for ever.")}${ownOf(view, "PI_SANDBOX_IDLE_MINUTES") === undefined || ownOf(view, "PI_LOG_RETENTION_DAYS") === undefined ? note(UNPUBLISHED.replace("that value: it is known", "the last two: they are known")) : null}<h3 class="wf-h3">Its folders</h3>${known.length > 0 ? props(known) : null}${note(`${known.length > 0 ? "Known for the console's own machine alone: no machine publishes a path." : "Not known here: no machine publishes a path."} Each folder is one machine's own. A shared sandbox folder destroys workspaces.`)}${blockedNote(view)}`,
+  });
+}
+
+// ---- the terminal ------------------------------------------------------------------------------------------------------------
+
+export function settingsTerminal(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const data = view.data ?? {};
+  const set = data.sandboxHosts?.hosts?.[h.name] ?? null;
+  const unread = Boolean(data.sandboxHostsProblem) || data.sandboxHostsUnread === true;
+  const now = unread ? "could not be read" : set === null ? "not set, so Open does not know where to go" : set.target ? html`${code(set.target)} over SSH` : "this computer";
+  const input = (name, value) => ui.input({ id: `whs-t-${name.toLowerCase()}`, name, value: value ?? "", code: true, sendsEmpty: name === "target", autocomplete: "off", spellcheck: false });
+  const row = (name, label, hint) => ui.field({ label, id: `whs-t-${name.toLowerCase()}`, hint, control: input(name, set?.[name]) });
+  const form = !canAct(view) || unread ? null : ui.actForm({
+    action: "sandbox-host-set", hidden: [["host", h.name]], label: "Preview the change", kind: ["sm"], icon: "eye",
+    fields: html`<div class="wf-cols wf-cols--even">${row("target", "SSH target", "user@host, or an SSH alias. Empty for this computer.")}${row("deployment", "Its deployment folder", "The whole path.")}</div>${fold("Where its programs are", set?.nodePath ? null : "not set", html`<div class="wf-cols wf-cols--even">${row("nodePath", "Node", "The whole path of node there.")}${row("cliPath", "pi-dispatch", "The whole path of its cli.mjs there.")}${ui.field({ label: "Its shell", id: "whs-t-shell", control: ui.select({ id: "whs-t-shell", name: "shell", value: set?.shell ?? "posix", options: [{ value: "posix", label: "POSIX" }, { value: "powershell", label: "PowerShell" }] }) })}</div>`, { open: !set?.nodePath })}`,
+  });
+  return wfCard({
+    title: "Open its sandboxes from here",
+    body: html`${props([["Now", now]])}${data.sandboxHostsProblem ? note(`The terminal targets could not be read: ${data.sandboxHostsProblem}`) : null}${form}${note("This console opens a terminal there with your own SSH key. pi-dispatch keeps the target, never a key.")}${openerInstallFold(view)}`,
+  });
+}
+
+// ---- the disk by itself ------------------------------------------------------------------------------------------------------
+
+/** One mark in the words of its two settings, or that it is off. */
+const markOf = (percent, gb) => (percent === 0 ? "off" : `${markWords(percent, gb)} free`.replace(/, whichever is less free$/, " free, whichever is less"));
+export function settingsDisk(view) {
+  const disk = readOf(view).disk;
+  const h = machineOf(view);
+  const title = "What it does by itself", sub = "to its disk";
+  if (h === null && !disk) return html``;
+  if (disk?.unread) return wfCard({ title, sub, body: note("Not known: what the machine says of its disk could not be read. The next look tries again.") });
+  if (!disk) return wfCard({ title, sub, body: html`${note("Its worker does not publish it. A release that cleans up by itself does.")}${blockedNote(view)}` });
+  const { low, critical, lowGb, criticalGb, cacheHours } = disk.settings;
+  const on = markedDisk(disk);
+  const at = (n) => bytesWords(n);
+  const lines = [
+    ["ok", on === null || low === 0 ? "Always" : `Above ${at(on.marks.clean)}`, "The daily sweep", "Sandboxes and files past their time go."],
+    ["attention", low === 0 ? "Off" : on === null ? `Below ${low}%` : `Below ${at(on.marks.clean)}`, "It cleans up at once", low === 0 ? "It is off: the mark is set to 0." : `${markOf(low, lowGb)}. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.`],
+    ["refused", critical === 0 ? "Off" : on === null ? `Below ${critical}%` : `Below ${at(on.marks.hold)}`, "No new job starts", critical === 0 ? "It is off: the mark is set to 0. A full disk then breaks running jobs." : `${markOf(critical, criticalGb)}. Running jobs finish.${on === null ? " Jobs start again by themselves above it." : ` Jobs start again by themselves at ${at(on.marks.again)}.`}`],
+  ];
+  const all = disksOf(disk);
+  const more = all.length < 2 ? null : note(`It has more than one disk, and each is looked at by itself. These bytes are those of ${on?.held ? "the one that holds its jobs back" : all.some((d) => d.marks === null) ? "the smallest that was measured" : "the smallest"}.`);
+  const table = html`${settingsTable(view, `When ${nameOf(view)} cleans up`, [
+    setRow(view, { words: "Clean up below", now: low === 0 ? "off" : `${low} % free`, key: "PI_DISK_LOW_PERCENT", value: String(low) }),
+    setRow(view, { words: "or below", now: lowGb === 0 ? "no limit in GB" : `${lowGb} GB free`, key: "PI_DISK_LOW_GB", value: String(lowGb) }),
+    setRow(view, { words: "Start no job below", now: critical === 0 ? "off" : `${critical} % free`, key: "PI_DISK_CRITICAL_PERCENT", value: String(critical) }),
+    setRow(view, { words: "or below that many", now: criticalGb === 0 ? "no limit in GB" : `${criticalGb} GB free`, key: "PI_DISK_CRITICAL_GB", value: String(criticalGb) }),
+    setRow(view, { words: "Keep build cache", now: hoursText(cacheHours), key: "PI_BUILD_CACHE_KEEP_HOURS", value: String(cacheHours) }),
+  ])}${note("The mark that leaves less free is the one that counts. Each holds once the worker restarts.")}`;
+  return wfCard({
+    title, sub,
+    body: html`<ul class="wq-lines">${lines.map(([tone, when, words, small]) => html`<li><span class="wq-pill tone-${tone}">${when}</span><span><b>${words}</b><small>${small}</small></span></li>`)}</ul>${more}${fold("Change when", null, table)}${blockedNote(view)}`,
+  });
+}
+
+// ---- requests ----------------------------------------------------------------------------------------------------------------
+
+/** What each request is, in the words of its button. One this console does not know is shown by its own name. */
+export const REQUEST_WORDS = Object.freeze({
+  doctor: "Run doctor", "worker-restart": "Restart the worker", "receiver-restart": "Restart the receiver", "egress-start": "Start the proxy", "env-set": "A setting", "env-unset": "A setting taken away",
+  "overlay-set": "A setting", "overlay-unset": "A setting taken away", "leftover-remove": "Remove a leftover container", "import-pi": "Copy settings from pi", "auth-login": "Sign in to a subscription", "auth-logout": "Sign out of a subscription",
+  "auth-usage": "Read a subscription's usage", "auth-trial": "Try a subscription", "mcp-login": "Sign in to an MCP server", "mcp-logout": "Sign out of an MCP server", upgrade: "Upgrade", "pi-update": "Update pi", canary: "Try a model",
+  backup: "Make a backup", restore: "Restore a backup", "cron-fire": "Start an automation now", "triggers-copy": "Copy the automations", "resident-log": "Read an always-on automation's log", "triggers-restore": "Put back the automations",
+  "egress-lists": "The lists of allowed addresses", "disk-clean": "Clean up its disk", "image-adopt": "Which images may go", rename: "Rename it", retire: "Take it out of the fleet", "image-pull": "Pull the job image", "proxy-reload": "Reload the proxy's rules",
+  "proxy-rules": "Take the proxy's new rules", "service-log": "Read the worker's log", "venue-check": "Check a venue for real", "metrics-timer": "The metrics file",
+  "counted-dollars": "What its runs spent",
+});
+/** Why a request was refused, in one sentence: what the person asked for did not happen, which the row's own word says already. */
+function refusedWords(view, row) {
+  if (row.reason === null) return "its worker did not say why";
+  const host = nameOf(view), version = machineOf(view)?.version ?? null;
+  const words = ["disk-clean", "image-adopt"].includes(row.op) ? diskReasonWords(row.reason, { host, version, op: row.op })
+    : ["env-set", "env-unset", "overlay-set", "overlay-unset"].includes(row.op) ? settingReasonWords(row.reason, { host, key: "That setting" })
+      : machineReasonWords(row.reason, { host, version, op: row.op });
+  return /^.*?[.!?](?=\s|$)/.exec(String(words))?.[0] ?? String(words);
+}
+const REQUESTS_FIRST = 6;
+export function settingsRequests(view) {
+  const name = nameOf(view);
+  const title = `Requests to ${name}'s worker`;
+  const got = readOf(view).requests;
+  if (!got || got.unreachable) return wfCard({ title, body: note("Not known: the last requests could not be read. Reload to try again.") });
+  // A preview that was answered is no change: what a person looks for here is what was asked for, and what got no answer.
+  const rows = list(got.rows).filter((r) => r.phase === "apply" || ["taken", "no-answer"].includes(r.state));
+  const one = (r) => {
+    // Adding up what its runs spent is a look and never a change, so there is nothing it would be a preview of.
+    const words = `${REQUEST_WORDS[r.op] ?? r.op}${r.phase === "plan" && r.op !== "counted-dollars" ? ", the preview" : ""}`;
+    const at = html`${timeHtml(r.endedAt ?? r.at, view.now)}`;
+    if (r.state === "sent") return said(ui.mark(), words, [html`sent ${timeHtml(r.at, view.now)} by ${r.by}, not taken yet`]);
+    if (r.state === "taken") return said(ui.mark(), words, [html`sent ${timeHtml(r.at, view.now)} by ${r.by}, its worker has it`]);
+    if (r.state === "no-answer") return said(ui.mark("fix"), words, [html`no answer, sent ${timeHtml(r.at, view.now)} by ${r.by}. Is the worker running?`]);
+    if (r.state === "refused") return said(ui.mark("fix"), words, [html`refused ${at}, asked by ${r.by}: ${refusedWords(view, r)}`]);
+    if (r.result === "unknown" || r.result === "partial") return said(ui.mark("fix"), words, [html`${r.result === "partial" ? "done in part" : "how it ended is not known"}, ${at}, by ${r.by}`]);
+    return said(ui.mark("ready"), words, [html`${r.result === "unchanged" ? "nothing to change" : "done"} ${at}, by ${r.by}`]);
+  };
+  return wfCard({
+    title,
+    body: html`${rows.length === 0 ? note("No change was asked of it lately.") : html`<ul class="wf-next">${rows.slice(0, REQUESTS_FIRST).map(one)}</ul>`}${rows.length > REQUESTS_FIRST ? fold("Earlier ones", plural(rows.length - REQUESTS_FIRST, "request"), html`<ul class="wf-next">${rows.slice(REQUESTS_FIRST).map(one)}</ul>`) : null}${note("The console asks; the machine's own worker does it and says how it ended. The newest 50 of each kind are kept.")}${note("A secret, a sign-in and a log leave no line here; the audit has them.")}`,
+  });
+}
+
+// ---- services ----------------------------------------------------------------------------------------------------------------
+
+export function settingsServices(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const read = readOf(view);
+  const doctor = doctorOf(view.data?.snapshot, h.name);
+  const older = restartNeededOf(h);
+  const leftovers = Array.isArray(h.jobs) && !h.jobsUnreadable ? h.jobs.filter((j) => j.o).length : null;
+  const took = read.receiver;
+  const live = h.consumerHealth?.state;
+  const restart = ask(view, "host-restart", "Restart", { hidden: [["mode", "drained"], ["deadlineMin", String(RESTART_DEADLINE_DEFAULT_MIN)]], icon: "rerun", kind: older.length > 0 ? "primary" : null });
+  const metrics = read.metrics === true
+    ? ["Metrics file", "a file for your own monitoring", html`<span class="formrow">${ask(view, "host-metrics-timer", "Turn it on", { hidden: [["on", "1"]], kind: "ghost", icon: "clock", fields: html`<select class="wf-box wf-box--sm" name="everyMin" aria-label="Write it every">${MACHINE_LIMITS.everyMin.map((n) => html`<option value="${String(n)}"${n === 5 ? html` selected` : null}>${n === 60 ? "every hour" : `every ${plural(n, "minute")}`}</option>`)}</select>` })}${ask(view, "host-metrics-timer", "Turn it off", { hidden: [["on", "0"]], kind: "ghost", icon: "cancel" })}</span>`]
+    : ["Metrics file", "not known: this console found no metrics command in its own install", ""];
+  const rows = [
+    ["Worker", `${h.notRead === true ? "its row was not read" : live === "unknown" ? "running, whether it takes jobs is not known" : "running"}${h.version ? ` ${h.version}` : ""}`, restart ?? ""],
+    ["Receiver", took === undefined || took?.unread ? "could not be read" : took === null ? "none reports from here" : `running ${took.version}`, took && !took.unread ? ask(view, "receiver-restart", "Restart", { kind: "ghost", icon: "rerun" }) ?? "" : ""],
+    ["Doctor", doctor === null ? "not known, or never run" : doctor.unreadable ? "its result cannot be read" : timeHtml(doctor.at, view.now), ask(view, "host-doctor", "Run doctor", { kind: "ghost", icon: "doctor" }) ?? ""],
+    ["Leftover containers", leftovers === null ? "not known" : leftovers === 0 ? "none" : `${leftovers}, from ${leftovers === 1 ? "a job" : "jobs"} that ended`, leftovers !== null && leftovers > 0 ? ask(view, "host-leftover-remove", leftovers === 1 ? "Remove" : "Remove all", { hidden: [["all", "1"]], kind: "ghost", icon: "cancel" }) ?? "" : ""],
+    metrics,
+  ];
+  const log = read.log;
+  const offer = upgradeOfferOf(view, h);
+  const minutes = ui.field({ label: "Wait at most, in minutes", id: "whs-restart-min", hint: `1 to 240. Past it the worker restarts anyway. Not used where it restarts now.`, control: ui.input({ id: "whs-restart-min", name: "deadlineMin", type: "number", value: String(RESTART_DEADLINE_DEFAULT_MIN) }) });
+  const when = ui.field({ label: "When", id: "whs-restart-when", control: ui.select({ id: "whs-restart-when", name: "mode", value: "drained", options: [{ value: "drained", label: "Once its jobs finish" }, { value: "now", label: "Now, interrupting its jobs" }] }) });
+  const another = ask(view, "host-restart", "Preview the restart", { icon: "eye", fields: html`<div class="wf-cols wf-cols--even">${when}${minutes}</div>` });
+  const release = ask(view, "host-upgrade", "Preview the upgrade", { icon: "eye", fields: ui.field({ label: "Release", id: "whs-release", hint: "One exact version, such as 5.9.0.", control: ui.input({ id: "whs-release", name: "version", value: offer?.to ?? "", maxlength: 32, needed: true, autocomplete: "off", spellcheck: false }) }) });
+  return wfCard({
+    title: "Services",
+    body: html`${older.length > 0 ? says("attention", ui.mark("fix"), html`<b>It runs with older settings: ${older.join(", ")}.</b> A restart takes the new ones.`) : null}${restartAsked(view, h)}${upgradeAskedLine(view, h.name, h, "wf-sys__l")}${doctorAskedLine(view, h.name, doctor && !doctor.unreadable ? doctor.at : null)}${tableOf(`Services of ${h.name}`, ["Service", "State", { name: "What you can do" }], rows)}${acts([ask(view, "host-log-read", "Read the worker's log", { kind: "ghost", icon: "runs" })])}${log === null || log === undefined ? null : fold("The worker's log", html`read ${timeHtml(log.at, view.now)}`, html`<pre class="as-pre" aria-label="The worker's log" tabindex="0">${linesHtml(list(log.shown?.lines))}</pre>${note(`Its last ${plural(list(log.shown?.lines).length, "line")}, ${log.by === null ? "read" : `asked by ${log.by}`}${log.shown?.cut === true ? "; what is before them is not read" : ""}. This console forgets them after 10 minutes.`)}`, { open: true })}${another === null ? null : fold("Restart another way", null, another)}${release === null ? null : fold("Another release of pi-dispatch", offer === null ? null : `${offer.to} is newer`, release)}${blockedNote(view)}${byHand(view, [["pi-dispatch", "service", "restart"], ["pi-dispatch", "service", "restart", "--receiver"], ["pi-dispatch", "doctor"], ...(offer === null ? [] : upgradeFold(offer.to))])}`,
+  });
+}
+
+// ---- the proxy ---------------------------------------------------------------------------------------------------------------
+
+export function settingsProxy(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const doctor = doctorOf(view.data?.snapshot, h.name);
+  const checks = doctor === null || doctor.unreadable ? null : list(doctor.checks).filter((c) => /^egress\.proxy(?:-\d+)?$/.test(String(c.id)));
+  const down = checks?.some((c) => c.level === "fail") === true;
+  const value = ownOf(view, "PI_EGRESS");
+  // The fence as a list held for it says it: a machine with no policy publishes no word at all (`egressLists`, `[]`).
+  const on = value !== undefined ? value === "1" : null;
+  const now = on === null ? notKnown : on ? "on" : "off";
+  const state = checks === null ? "not known: doctor has not said" : down ? line("does not answer, says doctor ", timeHtml(doctor.at, view.now)) : checks.length === 0 ? (on === false ? "not used: jobs do not go through it" : "doctor had nothing to check of it") : line("answers, says doctor ", timeHtml(doctor.at, view.now));
+  return wfCard({
+    title: "Network proxy",
+    body: html`${props([["State", state], ["Rules", "the shipped ones and yours"]])}${acts([
+      ask(view, "egress-start", "Start", { icon: "play", kind: down ? "primary" : null }), ask(view, "host-proxy-reload", "Reload the rules", { icon: "rerun" }), ask(view, "host-proxy-rules", "Take the new rules", { kind: "ghost", icon: "rerun" }),
+    ])}${note("Take the new rules restarts it, which cuts the tunnels of running jobs. Your own lines stay.")}${settingsTable(view, `Network policy of ${h.name}`, [setRow(view, { words: "Jobs go through it", now, key: "PI_EGRESS", value: onOffValue(on), options: onOff(on) })])}${on === null ? note(UNPUBLISHED) : null}${note("Off: a job reaches any address it likes. It holds once the worker restarts.")}${blockedNote(view)}${byHand(view, [["pi-dispatch", "up"]])}`,
+  });
+}
+
+// ---- image and keys ----------------------------------------------------------------------------------------------------------
+
+function subscriptionsOf(view, host) {
+  const got = view.data?.snapshot?.subscriptionAuth ?? null;
+  if (got === null || got.state === "unavailable" || !Array.isArray(got.connections)) return "not known";
+  const owned = got.connections.filter((c) => c?.ownerHost === host).map((c) => c.id);
+  // Its own word alone settles this (issue #1361): another machine that says nothing, or whose word was damaged, does not.
+  const told = got.hosts ? Object.hasOwn(got.hosts, host) && got.hosts[host] !== null : got.partial !== true;
+  if (owned.length === 0) return told ? "none that it reports" : "not known: what it says of them was not read";
+  return `${owned.join(", ")}${told ? "" : ", and maybe more: what it says of them was not read whole"}`;
+}
+export function settingsImage(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const release = pullRelease(view, h);
+  const pull = release === null ? null : ask(view, "host-image-pull", `Pull ${release}`, { hidden: [["release", release]], icon: "rerun" });
+  const residents = residentsOf(view);
+  const here = residents === null ? null : list(residents.rows).filter((r) => (r.elsewhere?.host ?? r.host) === h.name);
+  const ext = ownOf(view, "PI_GLOBAL_ALLOW_EXTENSIONS");
+  const on = ext === undefined ? null : ext === "1";
+  const now = on === null ? notKnown : on ? "on" : "off";
+  return wfCard({
+    title: "Image and keys",
+    body: html`${props([["Job image", h.image ? code(h.image) : "not published"]])}${acts([pull])}${release === null ? html`${note("It does not publish its release, so which image to pull is not known here.")}${h.image ? byHand(view, [[list(h.backends?.blessed)[0] === "podman" ? "podman" : "docker", "pull", h.image]]) : null}` : null}${props([
+      ["Model keys here", !Array.isArray(h.credProviders) ? "not published" : h.credProviders.length === 0 ? "none, so a job on a paid model is refused here" : `${h.credProviders.join(", ")}; a job on another provider is refused here`],
+      ["Subscriptions it owns", subscriptionsOf(view, h.name)],
+      ["Always-on here", here === null ? "not known" : here.length === 0 ? "none" : line(here.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>`))],
+    ])}${acts([html`<a class="link" href="${hrefOf("connections")}">Add a key</a>`])}${fold("Extensions of its own", now, html`${settingsTable(view, `Extensions of ${h.name}`, [setRow(view, { words: "Its overlay may load them", now, key: "PI_GLOBAL_ALLOW_EXTENSIONS", value: onOffValue(on), options: onOff(on) })])}${on === null ? note(UNPUBLISHED) : null}${note("The overlay is this machine's own folder of pi settings. An extension in it runs inside every job here.")}`)}${blockedNote(view)}`,
+  });
+}
+
+// ---- its images --------------------------------------------------------------------------------------------------------------
+
+export function settingsImages(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const got = readOf(view).images ?? null;
+  const why = note("pi-dispatch removes the images it pulled itself. One you built or pulled stays until you tick it here. It never removes one an automation names.");
+  const title = "Images it may remove";
+  const show = ask(view, "host-image-list", got === null ? "Show its images" : "Read them again", { icon: "eye", kind: got === null ? null : "ghost" });
+  if (got === null) return wfCard({ title, body: html`${note("The list is read on the machine when you ask, and kept here for 10 minutes.")}${acts([show])}${why}${blockedNote(view)}` });
+  const rows = list(got.images);
+  const ticked = rows.filter((r) => r.adopted).map((r) => r.id);
+  const boxes = rows.map((r) => html`<li><label><input type="checkbox" name="ids" data-in-list="ids" value="${r.id}"${r.adopted ? html` checked` : null}> <span>${code(imageCalled(r))}<small>${r.tags.length === 0 ? "no name any more" : r.adopted ? "yours, and it may go" : "yours"}${r.tags.length > 1 ? `; also ${r.tags.slice(1).join(", ")}` : ""}</small></span></label></li>`);
+  const form = rows.length === 0 ? null : ask(view, "host-image-adopt", "Preview the change", { icon: "eye", hidden: [["was", ticked.join(","), "list"]], fields: html`<ul class="wf-checks">${boxes}</ul>` });
+  return wfCard({
+    title, sub: html`read ${timeHtml(got.at, view.now)}`,
+    body: html`${rows.length === 0 ? note("There is no image here to choose: each one is pi-dispatch's own, or another program's.") : form ?? html`<ul class="wf-next">${rows.map((r) => said(ui.mark(), imageCalled(r), [r.adopted ? "it may go" : "it stays"]))}</ul>`}${Number(got.more) > 0 ? note(`${plural(Number(got.more), "more image")}, not listed here.`) : null}${acts([show])}${why}${blockedNote(view)}`,
+  });
+}
+
+// ---- Valkey's address and this console, on its own machine alone -------------------------------------------------------------
+
+export function settingsValkey(view) {
+  const valkey = readOf(view).own?.valkey ?? null;
+  if (valkey === null) return html``;
+  const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, valkey.finished ?? "") ? VALKEY_FINISHED_WORDS[valkey.finished] : null;
+  const form = canAct(view) ? ui.actForm({
+    action: "valkey-listen", label: "Preview the change", kind: ["sm"], icon: "eye",
+    fields: ui.field({ label: "Also listen on", id: "whs-listen", hint: "This machine's own address, for the other machines. Empty takes it away.", control: ui.input({ id: "whs-listen", name: "address", value: valkey.listen ?? "", maxlength: 64, sendsEmpty: true, autocomplete: "off", spellcheck: false }) }),
+  }) : null;
+  return wfCard({
+    title: "Valkey's address", sub: "this is its machine",
+    body: html`${closed === null ? null : says("attention", ui.mark("fix"), html`<b>Valkey listens on 127.0.0.1 alone.</b> ${closed}`)}${props([["Now", closed !== null || valkey.listen === null ? "127.0.0.1 alone" : `127.0.0.1 and ${valkey.listen}`]])}${form}${says("attention", ui.mark("fix"), html`<b>Whoever holds the address with its password can do anything in this fleet.</b>`)}`,
+  });
+}
+
+export function settingsConsole(view) {
+  const c = readOf(view).console ?? null;
+  if (c === null) return html``;
+  const h = machineOf(view);
+  const restart = canAct(view) && c.managed ? ui.actForm({ action: "console-restart", label: "Restart the console", kind: ["sm"], icon: "rerun" }) : null;
+  return wfCard({
+    title: "This console",
+    body: html`${props([
+      ["Runs here", `${c.version ?? "a version not known"}${Number.isFinite(c.startedAt) ? `, for ${ageText(Math.max(0, view.now - c.startedAt))}` : ""}, ${c.managed ? "as a service" : "in a terminal"}`],
+      ...(c.dir ? [["Its folder", code(c.dir)]] : []),
+      ["Sets this machine up", c.hostSetup ? "on: started with --host-setup" : "off: it was started without --host-setup"],
+      ["A worker here", h === null ? (noRow(view).kind === "unread" ? "not known" : "no: this console runs where no worker does") : `yes, ${h.name}`],
+    ])}${acts([restart])}${canAct(view) && !c.managed ? note("It runs in a terminal, so it is stopped and started there.") : null}`,
+  });
+}
+

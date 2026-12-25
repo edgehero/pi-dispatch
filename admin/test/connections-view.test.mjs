@@ -409,7 +409,7 @@ test("Import pi packages is a writable operator's button with the staging comman
   assert.match(operator.textContent, /pi-dispatch import-pi --with-packages/);
   const readOnly = rendered("operator", true);
   assert.equal(readOnly.querySelector("form[data-action]"), null);
-  assert.match(readOnly.textContent, /This console is read-only, so it asks no host for this\./);
+  assert.match(readOnly.textContent, /This console is read-only, so it asks no machine for this\./);
   assert.ok(readOnly.querySelector("details.fallback:not([open]) [data-copy]"), "a person on the host still has the command");
   const viewer = rendered("viewer", false);
   assert.equal(viewer.querySelector("[data-copy]"), null);

@@ -66,7 +66,8 @@ Drain queued and running jobs before changing which repositories must exclude ea
 ## Where you see it
 
 - **The console:** a waiting job says "Waits for a named lock another job holds", with the lock, the run that holds it
-  (a link), its place in line, when it gives up, and that it holds no project slot.
+  (a link), its place in line, when it gives up, and that it holds no project slot. Fleet > Locks lists every lock with its
+  holder and its line, and says of a holder that waits for an answer which question that is, since when and until when at most.
 - **`/feed`:** the job's `deferred` line has `why: "lock-busy"`, `lock` and `holder` (the holding job's id), so a
   program that reads the [lifecycle feed](lifecycle-feed.md) knows what it waits for.
 - **`pi-dispatch status`** lists it among the waiting jobs.
@@ -89,7 +90,8 @@ restarts.
 
 A run that [waits in its sandbox](questions.md#a-sandbox-that-waits) for an answer (`run.pauseHours`) keeps the locks of `run.locks`
 for at most 15 minutes, over all its questions together. Then its sandbox is closed and the lock is free: something half finished may stand behind it, so nothing goes on
-there after another job had its turn.
+there after another job had its turn. Fleet > Locks shows such a lock with its question and **Free it now**, which closes the sandbox
+at once and leaves the question open.
 
 A lock that protects nothing shared and only makes jobs take turns can be given back at once. Write the entry as an object:
 

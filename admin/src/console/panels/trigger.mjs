@@ -263,7 +263,7 @@ export function triggerRun(v) {
         ? html`<p>The deployment’s default venue is ${AGENT_UNREAD}.</p>`
         : html`<p>
         ${ui.icon("shield")}
-        <a href="${ui.pageHref(v.pages, "venue", { name: backend })}"
+        <a href="${ui.pageHref(v.pages, "venues", { name: backend })}"
           >${backend}</a
         >${t.backend ? " (trigger override)" : " (deployment default)"}.
       </p>

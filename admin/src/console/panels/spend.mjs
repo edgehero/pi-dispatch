@@ -1,1884 +1,345 @@
-/** Five independently loaded Spend views (#749). Values stay escaped and every amount keeps its provenance. */
-import { PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
+/**
+ * System, Spend (issue #1361, the WorkSpend and WorkSpendDetail cards): what was paid, what plans carried, and what it delivered. Its
+ * other views are `spend-split.mjs`, `spend-breakdown.mjs` and `capacity-pulse.mjs`, and what they share is `spend-parts.mjs`.
+ *
+ * Every amount is `spendNumbers`' (admin/src/spend-view.mjs), which `GET /api/spend` gives too.
+ */
+import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, providerPlanOrKey, planWindowSummary } from "../../pool-cost-words.mjs";
+import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { FILE_WORDS } from "../../file-case.mjs";
+import { newerSkippedSentence } from "../../newer-release.mjs";
+import { capitalised } from "../../words.mjs";
+import { BY_HAND, WINDOW_WORDS } from "../../counter-restore.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { html, trustedRenderer as raw } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { countStatus } from "./overview.mjs";
-import * as capacityPulse from "./capacity-pulse.mjs";
-import { fmtCost, escapeInterpreted } from "../../panel.mjs";
-import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
-import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import * as capacity from "./capacity-pulse.mjs";
+import { canAct, plural, shownPath } from "./common.mjs";
+import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
+import * as breakdown from "./spend-breakdown.mjs";
+import * as split from "./spend-split.mjs";
 import {
-  normFold,
-  normAllocation,
-  normCapacity,
-  normSizing,
-  normProjectNames,
-  dailyChartHtml,
-  cumulativeHtml,
-  flowLinesHtml,
-  planCardsHtml,
-  capacitySectionHtml,
-  sizingSectionHtml,
-  footerHtml,
-  insightsWindowLabel,
-  INSIGHTS_CAPACITY_JOBS_ONLY,
-  splitExpectedOtherText,
-  splitHistoryBehindText,
-} from "../../insights-html.mjs";
-import {
-  insightsFullPaths,
-  WHATIF_FLOW_RE,
-} from "./insights.mjs";
-import { capitalised } from "../../words.mjs";
-import { newerSkippedSentence } from "../../newer-release.mjs";
-import { canAct, changesOffered, noChangeText, exactTimeHtml, timeHtml, shownPath } from "./common.mjs";
-import { FILE_WORDS } from "../../file-case.mjs";
-import { hrefOf } from "../addresses.mjs";
+  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
+  rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
+} from "./spend-parts.mjs";
 
-export const SPEND_VIEWS = Object.freeze([
-  ["insights", hrefOf("insights"), "Spend"],
-  ["insights-budget-split", hrefOf("insights-budget-split"), "Budget split"],
-  ["insights-capacity", hrefOf("insights-capacity"), "Capacity"],
-  ["insights-breakdown", hrefOf("insights-breakdown"), "Breakdown"],
-]);
-const descriptions = [
-  "Money, tokens and what the same work might cost.",
-  "Weights only: it never changes a cap.",
-  "How much room the fleet has, and where jobs waited.",
-  "The records behind the money, by trigger, repository and model.",
-];
-export const spendDescription = (name) =>
-  descriptions[SPEND_VIEWS.findIndex(([n]) => n === name)] ?? descriptions[0];
-const spendWindowLabel = (range) =>
-  range === "24h" ? "last 24 hours" : insightsWindowLabel(range);
-const payload = (v) => v.data?.insights ?? {};
-const number = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
-const usd = (v) =>
-  number(v) === null
-    ? html`${ui.icon("minus")} unknown`
-    : `$${(v / 1e6).toFixed(2)}`;
-const pct = (used, cap) =>
-  number(used) !== null && number(cap) > 0
-    ? `${Math.round((100 * used) / cap)}%`
-    : "unknown";
-const msOfValue = (value) => typeof value === "string" ? Date.parse(value) : value;
-const when = (value) => timeHtml(msOfValue(value));
-/** An instant to come, whole: a split's end, a schedule's next run. */
-const wholeTime = (value) => exactTimeHtml(msOfValue(value));
-const note = (text) => html`<p class="sp-note note">${text}</p>`;
-const card = (title, body, end = null, sub = null, bodyClass = "") =>
-  ui.card({
-    title,
-    sub,
-    body: html`<div class="card__body ${bodyClass}">${body}</div>`,
-    end,
-  });
-const empty = (title, text) => card(title, note(text));
-const factsOne = (pairs) => ui.facts(pairs, { cols: 1 });
-const progress = (used, cap, label, status = "ok") =>
-  number(used) !== null && number(cap) > 0
-    ? ui.meter({ value: used, max: cap, label, status, height: 10 })
-    : null;
-const compactNumber = (n) =>
-  number(n) === null
-    ? "unknown"
-    : n >= 1_000_000
-      ? `${(n / 1_000_000).toFixed(2)}M`
-      : n >= 10_000
-        ? `${(n / 1000).toFixed(1)}k`
-        : n.toLocaleString("en-US");
-function statusBadge(status, word) {
-  return ui.badge(status, word);
+export { RANGE_WORDS, SPEND_VIEWS, spendTabs, spendTabsRow } from "./spend-parts.mjs";
+export { SPLIT_EVIDENCE_WHY_WORDS } from "./spend-split.mjs";
+
+const DESCRIPTIONS = Object.freeze({
+  insights: "What was paid, what the plans carried, and what it delivered",
+  "insights-budget-split": "How the money is split between projects",
+  "insights-capacity": "How busy the machines are",
+  "insights-breakdown": "Where the money went",
+});
+export const spendDescription = (name) => DESCRIPTIONS[name] ?? DESCRIPTIONS.insights;
+
+/** For how many running jobs money is held; "how many is not known" where the machines could not be read (#962), never 0. */
+export const heldLabel = (jobs) => (whole(jobs) === null ? "Held for running jobs, how many is not known" : `Held for ${plural(jobs, "running job")}`);
+export const HELD_PART_TEXT = "Not every machine answered, so what their jobs hold is not known and is not in this.";
+/** What a dollar limit counts (#1008): said wherever limits and plans are seen together. */
+export const BILLED_ONLY_TEXT = "Limits count what is billed. A run on a plan is billed nothing, so no dollar limit counts it, unless the plan's paid extra use is on.";
+
+// ---- the numbers at the top ---------------------------------------------------------------------------------------------------
+
+/** What one merged change cost, in words: the mean over those with a known cost, and how many have none. Never "≥" for those, nor where runs of the range are missing: what is not known may have cost less than the mean. */
+export function perMergedText(d) {
+  if (d === null || d.state !== "ready") return NOT_KNOWN;
+  if (d.costPerMergedMicros === null) return d.merged === 0 ? "nothing merged" : "cost not known";
+  return `${usd(d.costPerMergedMicros)} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
 }
-function allocationWeights(p) {
-  const weights = p?.state?.weights;
-  return weights && typeof weights === "object"
-    ? Object.entries(weights).filter(([, value]) => number(value) !== null)
-    : [];
+const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
+const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
+
+/** The number, opening the runs behind what was delivered: Outcomes over the same days where it has them, else the next longer it has. */
+const OUTCOMES_DAYS_OF = Object.freeze({ "24h": "7", "7d": "7", "30d": "30", "90d": "90", mtd: "30" });
+const outcomesLink = (v, d) => (d?.state !== "ready" ? mergedCount(d) : html`<a class="link" href="${hrefOf("outcomes", { days: OUTCOMES_DAYS_OF[rangeOf(v)], ...(typeof v.query?.project === "string" ? { project: v.query.project } : {}) })}">${mergedCount(d)}</a>`);
+
+export function spendTop(v) {
+  const n = numbersOf(v);
+  const { today, week, delivered: d, paid } = n;
+  const short = rangeShort(v);
+  const cap = today === null ? "could not be read" : today.capMicros > 0 ? `of ${usd(today.capMicros)}${today.heldMicros > 0 ? `, ${usd(today.heldMicros)} of it held` : ""}` : today.capRead ? "no daily cap" : "the counter could not be read";
+  const weekly = week?.capMicros > 0 && week.usedMicros !== null ? `${usd(week.usedMicros)} of ${usd(week.capMicros)} this week` : null;
+  return html`<div class="wf-stack">${stats([
+    ["Paid today", marked(today?.usedMicros ?? null, today ?? {}), cap],
+    [`Paid, ${short}`, paid === null ? NOT_KNOWN : paidText(paid), paid === null ? "the run records could not be read" : paid.notPriced > 0 ? `${plural(paid.notPriced, "run")} could not be priced` : weekly ?? runsWord(paid.runs)],
+    [`Merged, ${short}`, outcomesLink(v, d), d === null || d.state !== "ready" ? DELIVERED_WHY[d?.state] ?? DELIVERED_WHY.unread : perMergedText(d), d?.state === "ready" && d.merged > 0 ? "ok" : null],
+    [`On plans, ${short}`, paid === null ? NOT_KNOWN : runsWord(paid.planRuns), paid === null ? "the run records could not be read" : paid.runs === 0 ? null : paid.planRuns === 0 ? "every run was paid" : `${listText(paid)} at list price, not paid`],
+  ])}${coverageNote(v)}${d?.state === "ready" ? deliveredNote(d) : null}</div>`;
+}
+export function spendDays(v) {
+  const n = numbersOf(v);
+  const title = `Paid in ${rangeSaid(v)}, by day`;
+  if (n.days === null) return card(title, say("The run records could not be read, so no day is drawn."));
+  const own = n.project === null || n.today?.ofProject === true;
+  const none = n.days.every((d) => d.paidMicros === 0 && d.planListMicros === 0 && !(d.heldMicros > 0) && !(d.merged > 0));
+  return card(title, html`${daysChart(n.days, { capMicros: own && n.today?.capMicros > 0 ? n.today.capMicros : null, label: "Paid and merged by day" })}${key(["sp-k", "Paid"], ["sp-k sp-k--held", "Held for jobs that run now"], mergedKey(n.days))}${none ? note(`Nothing was paid in ${rangeSaid(v)}.`) : null}${fold("Each day in numbers", facts([...n.days].reverse().map((d) => [dayName(d.date), dayWords(d)])))}${note("Dollars billed, by UTC day. A run on a plan bills nothing and is not in a bar.")}${note(`≥ means at least this much, ~ means estimated.${rangeOf(v) === "mtd" ? "" : " The first day counts from the hour the range begins."}`)}`);
 }
 
-const overAllocation = (row) => number(row.spent) !== null && number(row.allocation) !== null && row.spent > row.allocation;
-const unknownCount = (row) =>
-  Number.isSafeInteger(row?.unpriced) && row.unpriced > 0 ? row.unpriced : 0;
-const moneyMarks = ({ floor = false, estimated = false } = {}) =>
-  `${estimated === true ? "~" : ""}${floor === true ? "≥" : ""}`;
-function markedMoney(amount, flags) {
-  return number(amount) === null
-    ? usd(null)
-    : html`${moneyMarks(flags)}${usd(amount)}`;
+// ---- every cap ----------------------------------------------------------------------------------------------------------------
+
+const WHEN_WORDS = Object.freeze({ day: "today", week: "this week", month: "this month" });
+/** One cap: its name, what it is of, its bar, and the amounts. Full and the tick are said in words too. */
+function capRow({ name, small, used, cap, money = true, hold = null, shut = false }) {
+  const say_ = money ? usd : compact;
+  const known = whole(used) !== null && cap > 0;
+  // A dollar window is full where the reader says the next job no longer fits, which is before its amount reaches the cap.
+  const full = known && (shut || used >= cap);
+  const held = known && !full && hold !== null && (100 * used) / cap >= hold;
+  const words = [small, full ? "full, so no new job starts" : held ? `over ${hold}%, so no new job starts` : hold !== null ? `new starts stop at ${hold}%` : null].filter(Boolean).join("; ");
+  return html`<div class="meterrow"><span class="meterrow__l">${name}<small>${words}</small></span>${ui.meter({ value: known ? used : 0, max: cap > 0 ? cap : 1, label: `${name}, ${words}: ${known ? `${say_(used)} of ${say_(cap)}` : NOT_KNOWN}`, status: !known ? "idle" : full ? "failed" : held ? "attention" : "ok", hold, height: 10 })}<span class="meterrow__v">${known ? say_(used) : NOT_KNOWN} <span>/ ${say_(cap)}</span></span></div>`;
 }
-function markedMoneyText(amount, flags) {
-  return number(amount) === null
-    ? "unknown"
-    : `${moneyMarks(flags)}$${(amount / 1e6).toFixed(2)}`;
+/** Why an amount is not known, by its cause (#988): the counters, the settings file, a cap that does not parse, or the limits file. */
+export function capsTroubleText(b, dollar) {
+  const causes = [
+    b.unreachable || dollar.countersUnreachable ? "the counters could not be read" : null,
+    b.settingsInvalid || dollar.settingsInvalid ? `the settings file ${FILE_WORDS[b.settingsCase] ?? FILE_WORDS.refused}` : null,
+    dollar.invalid?.length ? "a dollar cap in the settings does not parse" : null,
+    dollar.limits?.invalid || b.scopedInvalid ? `the limits file ${FILE_WORDS.refused}` : null,
+  ].filter(Boolean);
+  return causes.length === 0 ? null : `${capitalised(causes.join(", and "))}. An amount that is not known is not zero.`;
 }
-/** The list price of subscription calls nobody was billed for (issue #1008), as micro-dollars, or null when none. */
-const notionalOf = (row) => (Number.isSafeInteger(row?.notionalMicros) && row.notionalMicros > 0 ? row.notionalMicros : null);
-/** A settled paid amount with its marks (issue #1457: never appends notional list prices onto the paid figure). */
-function settledMoney(row) {
-  const unknown = unknownCount(row);
-  return html`${markedMoney(row?.settledMicros, { floor: row?.settledFloor, estimated: row?.settledEstimated })}${unknown ? html`; ${unknown} ${unknown === 1 ? "run has" : "runs have"} unknown cost` : null}`;
+/** What a limit is of, for a person: a project's id, a repository, a model, or a folder's last part. */
+function scopeName(v, name) {
+  const text = String(name ?? "");
+  const folder = /^(folder:|local:|(?=[/~]))/.exec(text);
+  if (folder) return insightsFullPaths(v) ? text.slice(folder[0].length) : shownPath(text.slice(folder[0].length));
+  return text.replace(/^(project|repo|repository|model):/, "");
 }
-function settledMoneyText(row) {
-  const unknown = unknownCount(row);
-  return `${markedMoneyText(row?.settledMicros, { floor: row?.settledFloor, estimated: row?.settledEstimated })}${unknown ? `; ${unknown} ${unknown === 1 ? "run has" : "runs have"} unknown cost` : ""}`;
+const restoreForm = (window, label, kind = "primary") => ui.actForm({ action: "dollar-counter-restore", hidden: [["window", window]], label, kind: [kind], icon: "rerun" });
+
+/** Why this page cannot put a lost counter back, or null: an always-on automation pays from the same counters and writes no run record. */
+export function noRestoreText(holders) {
+  if (!Array.isArray(holders) || holders.length === 0) return null;
+  const [first] = holders;
+  const more = holders.length - 1;
+  return `This page cannot put it back: ${first.name} on ${first.worker}${more > 0 ? ` and ${more} more` : ""} ${more > 0 ? "are" : "is"} always on and ${more > 0 ? "pay" : "pays"} from the same counter, and no run record says how much. ${BY_HAND}.`;
+}
+export function spendCaps(v) {
+  const b = payload(v).budget;
+  if (!b) return card("Caps", say("The settings or the counters could not be read, so nothing is said of any cap."));
+  const dollar = b.dollars ?? {};
+  const windows = Array.isArray(dollar.windows) ? dollar.windows : [];
+  const lost = numbersOf(v).lostCounters;
+  const operator = canAct(v);
+  const own = windows.filter((d) => d.ledger === "deployment").map((d) => d.window);
+  const trouble = capsTroubleText(b, dollar);
+  const rows = [
+    ...windows.map((d) => capRow(d.ledger === "deployment" ? { name: `Paid ${WHEN_WORDS[d.window]}`, small: "this deployment", used: d.counterMicros, cap: d.capMicros, shut: d.full === true } : { name: scopeName(v, d.name ?? d.ledger), small: `its own limit, ${WHEN_WORDS[d.window]}`, used: d.counterMicros, cap: d.capMicros, shut: d.full === true })),
+    ...["day", "week", "month"].flatMap((w) => (b[w]?.cap ? [capRow({ name: `Jobs ${WHEN_WORDS[w]}`, small: null, used: b[w].reserved ?? b[w].spent ?? b[w].used, cap: b[w].cap, money: false, hold: b.softHoldPct ?? null })] : [])),
+    ...(b.tokens?.cap ? [capRow({ name: "Tokens today", small: null, used: b.tokens.spent, cap: b.tokens.cap, money: false })] : []),
+    ...(b.scoped ?? []).flatMap((r) => ["day", "week", "month"].flatMap((w) => (r[w]?.cap ? [capRow({ name: scopeName(v, r.scope), small: `its own jobs, ${WHEN_WORDS[w]}`, used: r[w].used, cap: r[w].cap, money: false })] : []))),
+  ];
+  const never = noRestoreText(payload(v).restoreHeldBy);
+  const again = own.filter((w) => !lost.some((l) => l.window === w));
+  return card("Caps", html`${lost.map((l) => ui.banner({ status: "failed", icon: "attention", sm: true, title: `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, body: `Valkey holds ${usd(l.holdsMicros)}. The machines' own runs come to at least ${usd(l.atLeastMicros)}, so the ${WINDOW_WORDS[l.window].cap} cap lets too much start.${operator && never !== null ? ` ${never}` : ""}`, actions: operator && never === null ? restoreForm(l.window, "Put it back") : null }))}${trouble === null ? null : note(trouble)}${rows.length === 0 ? say(trouble === null ? "No cap is set, so nothing holds a job back." : "No cap can be drawn.") : rows}${rows.length === 0 ? null : note("Money held for running jobs counts. At full another job waits; nothing that runs is stopped.")}${windows.length > 0 && numbersOf(v).paid?.planRuns > 0 ? note(BILLED_ONLY_TEXT) : null}${operator && again.length > 0 ? fold("If Valkey lost its history", html`${never === null ? html`${say("After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine's worker adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.")}${acts(again.map((w) => restoreForm(w, `Check ${WINDOW_WORDS[w].its} counter`, "sm")))}` : say(`After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. ${never}`)}`, { id: "caps-lost" }) : null}`, { end: v.role === "operator" ? html`<a class="link" href="${hrefOf("config")}#cf-settings">Edit caps</a>` : null });
 }
 
-/**
- * Issue #1008: what every dollar window holds, said where subscription work is in view. A call on a subscription with
- * no paid extra usage bills nothing, so it leaves the job cap and every dollar window; its list price stays in the
- * records' cost and is said apart as notional. Null where nothing notional is in view, so a page without subscription
- * work is drawn as it was.
- */
-export const BILLED_ONLY_TEXT = "Dollar windows hold billed spend only. A subscription call with no paid extra usage bills nothing, so its list price (notional) stays out of every window and the job cap; a connection with paid extra usage counts its calls.";
-function billedOnlyNote(v) {
-  const p = payload(v);
-  const total = fold(v)?.provenance?.total;
-  const seen = notionalOf(p.spend?.today) !== null || (Array.isArray(p.spend?.daily) && p.spend.daily.some((d) => notionalOf(d) !== null)) || (Number.isFinite(total?.notional) && total.notional > 0);
-  return seen ? note(BILLED_ONLY_TEXT) : null;
-}
+// ---- plans, and what a dashboard reads -----------------------------------------------------------------------------------------
 
-/** Legacy chart geometry is in pixels. A viewBox preserves it when the Pulse card changes width. */
-export function responsiveInsightsSvg(markup) {
-  return String(markup).replace(/<svg\b([^>]*)>/g, (tag, attributes) => {
-    if (/\bviewBox=/.test(attributes)) return tag;
-    const width = /\bwidth="(\d+(?:\.\d+)?)"/.exec(attributes)?.[1];
-    const height = /\bheight="(\d+(?:\.\d+)?)"/.exec(attributes)?.[1];
-    return width && height
-      ? `<svg${attributes} viewBox="0 0 ${width} ${height}">`
-      : tag;
-  });
-}
-const responsiveLegacy = (markup) => raw(responsiveInsightsSvg(markup));
-
-function pathLabel(v, value) {
-  if (insightsFullPaths(v) || typeof value !== "string") return value;
-  const prefix = /^(folder:|local:)/.exec(value)?.[0] ?? "";
-  return prefix + shownPath(value.slice(prefix.length));
-}
-const fold = (v) => normFold(payload(v).fold);
-function link(v, path, over = {}) {
-  const q = {
-    range: v.query?.range ?? "30d",
-    project: v.query?.project,
-    paths: v.query?.paths,
-    ...over,
-  };
-  if (path === hrefOf("insights-capacity")) delete q.project;
-  if (q.range === "24h" && path !== hrefOf("insights-capacity")) q.range = "30d";
-  const p = new URLSearchParams();
-  for (const [k, value] of Object.entries(q))
-    if (value !== null && value !== undefined && value !== "")
-      p.set(k, String(value));
-  return `${path}?${p}`;
-}
-/**
- * Spend's tab row: its four views (the Flows map moved to Automations, Map, in issue #1359), each keeping the window and project it can take, and since issue #1259 Models (#1257
- * moved it here from the More menu), which takes neither.
- */
-export function spendTabsRow(v) {
-  const icons = ["spend", "pie", "slot", "runs"];
-  return html`<nav class="wf-views sp-tabs spend-tabs" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], index) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[index], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
-}
-export function spendTabs(v) {
-  return html`${spendTabsRow(v)}${note(`Spend window: ${spendWindowLabel(v.query?.range ?? "30d")}. Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
-}
-
-export function spendControls(v) {
-  const path = SPEND_VIEWS.find(([n]) => n === v.page)?.[1] ?? hrefOf("insights");
-  const ranges =
-    v.page === "insights-capacity"
-      ? [
-          ["24h", "24 hours"],
-          ["7d", "7 days"],
-          ["30d", "30 days"],
-        ]
-      : [
-          ["7d", "7 days"],
-          ["30d", "30 days"],
-          ["mtd", "Month to date"],
-        ];
-  const projects = Array.isArray(payload(v).projects)
-    ? payload(v).projects
-    : Object.entries(payload(v).projects ?? {}).map(([id, name]) => ({
-        id,
-        name,
-      }));
-  return html`<div class="spend-controls sp-controls">
-    ${
-      v.page === "insights-budget-split"
-        ? null
-        : ui.seg(
-            ranges.map(([range, label]) => ({
-              label,
-              href: link(v, path, { range }),
-              on: (v.query?.range ?? "30d") === range,
-            })),
-            { label: "Spend window" },
-          )
-    }${
-      v.page === "insights-capacity"
-        ? null
-        : html`<div class="spend-projects">
-          ${ui.seg(
-            [
-              {
-                label: "All projects",
-                href: link(v, path, { project: null }),
-                on: !v.query?.project,
-              },
-              ...projects
-                .filter((p) =>
-                  /^[a-z0-9][a-z0-9-]{0,31}$/.test(p.id ?? p.key ?? ""),
-                )
-                .map((p) => ({
-                  label: p.name ?? p.id ?? p.key,
-                  href: link(v, path, { project: p.id ?? p.key }),
-                  on: v.query?.project === (p.id ?? p.key),
-                })),
-            ],
-            { label: "Projects" },
-          )}
-        </div>`
+const PLAN_WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month", other: "another window" });
+/** Each plan's own windows, as its provider last said them. A plan is never added to what was paid. */
+export function spendPlans(v) {
+  const end = html`<a class="link" href="${hrefOf("models")}">Models</a>`;
+  // An agent's page load asks for neither the plans nor the metrics file, which is no failed read.
+  if (v.role === "agent") return card("Plans", say(`What the plans have left is ${LEFT_OUT_TEXT}. Models shows each plan.`), { end });
+  const read = v.data?.subscriptionAuth;
+  const view = read === undefined || read === null ? null : subscriptionAuthView(read, { now: Number.isFinite(v.now) ? v.now : Date.now() });
+  if (view === null || view.unread || view.state !== "ready") return card("Plans", say("What the plans have left could not be read."), { end });
+  const plans = view.connections.filter((c) => c.active === true && c.provider !== null);
+  const part = view.partial ? note(PLAN_MAY_BE_MISSING) : null;
+  if (plans.length === 0) return card("Plans", html`${part ?? say(view.silent ? NO_PLAN_REPORTED : "No plan is signed in, so every run is paid by its key.")}${v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
+  const lines = [];
+  const rows = plans.flatMap((c) => {
+    const name = providerPlanOrKey(c.provider, { subscription: true });
+    const windows = (c.quota?.windows ?? []).filter((w) => w.scope === "account" && Number.isFinite(w.usedPercent));
+    const state = planWindowSummary(c);
+    if (windows.length === 0 || /signing in|disconnected|unavailable|uncertain/.test(state)) {
+      lines.push(html`<b>${name}</b>: ${state}.`);
+      if (windows.length === 0) return [];
     }
-  </div>`;
+    return windows.map((w) => {
+      const small = [w.state === "exhausted" ? "used up" : null, w.resetAt === null ? null : html`resets ${wholeTime(w.resetAt)}`, c.quota.fresh ? null : html`last read ${when(c.quota.observedAt)}`].filter(Boolean);
+      const label = `${name}, ${PLAN_WINDOWS[w.window]}`;
+      // The reserve is the percent used at which the worker holds new starts (`quotaReserveBlock`), not what it keeps free.
+      const hold = Number.isInteger(c.reservePercent) ? c.reservePercent : null;
+      return html`<div class="meterrow"><span class="meterrow__l">${label}<small>${small.map((s, i) => html`${i > 0 ? "; " : null}${s}`)}</small></span>${ui.meter({ value: Math.round(w.usedPercent), max: 100, label, status: w.state === "exhausted" ? "failed" : hold !== null && w.usedPercent >= hold ? "attention" : "ok", hold, height: 10 })}<span class="meterrow__v">${Math.round(w.usedPercent)}% <span>/ 100%</span></span></div>`;
+    });
+  });
+  return card("Plans", html`${rows}${lines.map((l) => note(l))}${part}${note("Each plan in its own unit, never added to what was paid.")}`, { end });
 }
+
 /**
- * The Today card's held row's label: for how many running jobs money is held, or, where the hosts could not be read
- * (`heldJobs` null, issue #962), that the count is not known. Never "0 running jobs" for a registry nobody read.
+ * What the metrics file holds, a line of words for the metrics it stands for. The names are here for the test that holds them against
+ * what `metricsOf` prints: a line of words nobody prints, or a metric no line names, is a page that says something untrue of a file.
  */
-/** The Today card's note over a host registry read in part (issue #1062, `spend.today.hostsReadInPart`). */
-export const HELD_PART_TEXT = "Held money is not known: the host registry was read in part, so the money held for jobs on a host whose row did not answer is not counted.";
-
-/** The Budget split's envelope check over a host registry read in part (issue #1062, `hostsReadInPart`). */
-export const SPLIT_HOSTS_PART_TEXT = "The host registry was read in part, so a host whose row did not answer is not in this check.";
-
-export function heldLabel(heldJobs) {
-  if (number(heldJobs) === null)
-    return "Held for running jobs (how many is not known)";
-  return `Held for ${heldJobs} running ${heldJobs === 1 ? "job" : "jobs"}`;
-}
-function kpi(title, amount, text) {
-  return card(title, html`${ui.kpi(amount)}${note(text)}`);
-}
-function capLine(label, used, cap, money = true, soft = null) {
-  const state = /: (Full|Soft hold|Open|unknown)$/.exec(label)?.[1];
-  const status =
-    state === "Full"
-      ? "failed"
-      : state === "Soft hold"
-        ? "attention"
-        : number(used) === null
-          ? "idle"
-          : "ok";
-  return html`<div class="meterrow"><span class="meterrow__l">${label}</span>${number(used) !== null && number(cap) > 0 ? ui.meter({ value: used, max: cap, label, status, hold: soft, height: 10 }) : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}: usage unknown"><rect class="pbar__bed" width="100%" height="10" rx="5"></rect>${number(soft) !== null ? html`<line class="pbar__hold" x1="${soft}%" x2="${soft}%" y1="-3" y2="13"></line>` : null}</svg>`}<span class="meterrow__v">${money ? usd(used) : compactNumber(used)} <span>/ ${money ? usd(cap) : compactNumber(cap)}</span></span></div>`;
+export const METRICS_HELD = Object.freeze([
+  ["Runs", "how many ended, by skill, project and outcome, and by reason, and how long they took, over 24 hours and 7 days", ["runs", "runs_by_reason", "run_seconds"]],
+  ["Money", "settled today, this week and this month, by project and model; the list price of what plans carried; the caps", ["settled_usd", "notional_usd", "cap_usd"]],
+  ["Merged", "pull requests merged, closed and open, and what one merged change cost, over 7 and 30 days", ["pull_requests", "cost_per_merged_pr_usd"]],
+  ["Queues", "what waits, runs, is delayed, failed or paused, and how long a first attempt waited for a slot", ["queue_jobs", "queue_wait_seconds"]],
+  ["Machines", "how many are online, and how long ago each was last seen", ["hosts_online", "host_beat_age_seconds"]],
+  ["Zero touch", "the share a person had to touch, the runs that wait for a person and the hours they waited, over 7 and 30 days", ["touch_rate", "parked_runs", "waiting_hours"]],
+]);
+export function spendExport(v) {
+  const m = v.data?.metricsFile ?? null;
+  const operator = canAct(v);
+  const every = m?.everyMin === 1 ? "every minute" : `every ${m?.everyMin} minutes`;
+  const state = m === null ? `Whether the metrics file is written here is ${v.role === "agent" ? LEFT_OUT_TEXT : "not known"}.`
+    : m.foreign ? `${m.host} has a timer of that name that pi-dispatch did not make, so it is left alone.`
+      : m.state === "off" ? html`The metrics file for Prometheus is off on ${m.host}. While it is on it is written every minute.${m.writtenMs === null ? null : html` Last written ${when(m.writtenMs)}.`}`
+        : m.state === "waiting" ? `The metrics file for Prometheus is on, on ${m.host}, and not written yet. It is written ${every}.`
+          : m.state === "late" ? html`The metrics file could not be written: ${m.host} writes it ${every}, and it was last written ${wholeTime(m.writtenMs)}.`
+            : html`The metrics file for Prometheus is written on ${m.host} ${every}, last ${when(m.writtenMs)}.`;
+  const address = `/api/spend?range=${rangeOf(v)}${v.query?.project ? `&project=${v.query.project}` : ""}`;
+  return card("For your dashboards", html`${say("Spend, Zero touch and Outcomes as JSON, for a browser that is signed in. No route takes a token in a header.")}<div class="cmd"><code>${address}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the address</button></div>${m?.state === "late" ? ui.banner({ status: "attention", sm: true, title: "The metrics file is old", body: state }) : say(state)}${operator && m !== null && !m.foreign ? acts(ui.switchHtml({ action: "host-metrics-timer", hidden: m.on ? [["host", m.host], ["on", "0"]] : [["host", m.host], ["on", "1"], ["everyMin", "1"]], on: m.on, label: "Write the metrics file" })) : null}${fold("What they hold", html`${facts([
+    ["/api/spend", "range=24h, 7d, 30d, 90d or mtd, and project"], ["/api/zero-touch", "range=7, 30 or 90, and project"], ["/api/outcomes", "range=7, 30 or 90, and project"], ["For a viewer or an agent token's sign-in", "the same numbers, without question groups"],
+  ])}${operator ? note(html`The metrics file is <span class="code">metrics/pi-dispatch.prom</span> in the deployment's folder. These are in it.`) : note("These are in the metrics file.")}${facts(METRICS_HELD.map(([name, words]) => [name, words]))}${note(html`Where something could not be read, its numbers are left out and <span class="code">pidispatch_evidence_complete</span> is 0, never a zero in their place.`)}`)}`);
 }
 
-export function spendWeek(v) {
-  const s = payload(v).spend?.week;
-  const left =
-    number(s?.usedMicros) !== null && number(s?.capMicros) !== null
-      ? Math.max(0, s.capMicros - s.usedMicros)
-      : null;
-  return card(
-    "Spent this week",
-    html`${ui.kpi(usd(s?.usedMicros), html`of ${usd(s?.capMicros)}`)}${progress(s?.usedMicros, s?.capMicros, `This week's spend and held against its weekly cap`)}<p class="sp-kf">Mon to today. ${pct(s?.usedMicros, s?.capMicros)} of the weekly cap. ${usd(left)} left.</p>${v.query?.project ? note(s?.projectFallback ? "Deployment weekly cap: this project has no separate weekly dollar window." : `Project ${v.query.project}'s weekly dollar window.`) : null}`,
-    null,
-    null,
-    "sp-kpi",
-  );
+// ---- what each project got for it ------------------------------------------------------------------------------------------------
+
+export function spendProjects(v) {
+  const n = numbersOf(v);
+  const a = payload(v).allocation ?? {};
+  const allocations = a.state?.allocations ?? {};
+  const end = html`<a class="link" href="${link(v, hrefOf("insights-budget-split"))}">Budget split</a>`;
+  const ids = [...new Set([...(payload(v).projects ?? []).map((p) => p.id), ...(n.byProject ?? []).map((r) => r.project)])].filter((id) => n.project === null || id === n.project);
+  if (ids.length === 0) return card("By project", html`${say("No project is set up, so nothing is split by one.")}${v.role === "operator" ? acts(ui.btn({ label: "Projects", href: hrefOf("projects"), kind: "sm" })) : null}`, { end });
+  const read = n.byProject !== null;
+  const rowOf = (id) => n.byProject?.find((r) => r.project === id);
+  const rows = ids.sort((x, y) => (rowOf(y)?.paidMicros ?? -1) - (rowOf(x)?.paidMicros ?? -1)).map((id) => {
+    const got = evidenceCells(n.snapshot?.projects?.[id]);
+    const mine = rowOf(id);
+    return [ptag(v, id), !read ? NOT_KNOWN : mine === undefined ? marked(0, { atLeast: n.coverage.short }) : paidText(mine), id === null ? "" : Number.isSafeInteger(allocations[id]) ? usd(allocations[id]) : a.kind === "unreachable" || a.unreachable ? NOT_KNOWN : "no share", ...(id === null ? ["", "", "", ""] : [got.merged, got.each, got.lanes, got.cost])];
+  });
+  const window = { day: "a day", week: "a week", month: "a month" }[a.window] ?? null;
+  const from = n.snapshot === null ? "What was merged, the roadmap and an item's cost come from the portfolio job's last snapshot, and there is none this console can read." : html`What was merged, the roadmap and an item's cost are what the last snapshot gave the portfolio job, ${when(n.snapshot.at)}.`;
+  return card("By project", html`${table("Spend by project", ["Project", [`Paid, ${rangeShort(v)}`, "num"], [`Allocated${window === null ? "" : ` ${window}`}`, "num"], ["Merged, 30 days", "num"], ["Paid for each", "num"], "On the roadmap", "Its cost, measured"], rows)}${note(from)}`, { sub: "what the budget split saw", end });
 }
+
+// ---- today, sizes, skills and models ------------------------------------------------------------------------------------------------
 
 export function spendToday(v) {
-  const s = payload(v).spend?.today;
-  const capped = s?.counterConfigured === true || number(s?.capMicros) > 0;
-  const uncapped =
-    s?.counterConfigured === false || s?.usedSource === "records";
-  const chargedDiffers =
-    s?.ledgerMicros !== undefined &&
-    (s.ledgerMicros !== s.settledMicros ||
-      s.settledFloor === true ||
-      s.settledEstimated === true ||
-      unknownCount(s) > 0);
-  return card(
-    "Today",
-    html`${ui.kpi(
-      markedMoney(s?.usedMicros, {
-        floor: s?.usedFloor,
-        estimated: s?.usedEstimated,
-      }),
-      capped
-        ? html`of ${usd(s?.capMicros)}`
-        : uncapped
-          ? "No daily dollar cap is configured"
-          : "The daily dollar cap could not be read",
-    )}${progress(s?.usedMicros, s?.capMicros, "Today's spend and held against its daily dollar cap")}${factsOne(
-      [
-        ["Settled in today's records", settledMoney(s, { notional: false })],
-        ...(notionalOf(s) !== null ? [["Subscription calls at list price, not billed", usd(s.notionalMicros)]] : []),
-        [heldLabel(s?.heldJobs), usd(s?.heldMicros)],
-        ...(chargedDiffers
-          ? [["Charged to dollar windows", usd(s.ledgerMicros)]]
-          : []),
-        ...(capped
-          ? [
-              [
-                "Counter beyond recorded window charges and holds",
-                usd(s?.unattributedMicros),
-              ],
-            ]
-          : []),
-      ],
-    )}${s?.hostsReadInPart === true ? note(HELD_PART_TEXT) : null}${s?.unknownHosts?.length ? note(`Holds not published by: ${s.unknownHosts.join(", ")}. Those jobs are not counted as zero.`) : null}${notionalOf(s) !== null ? note(BILLED_ONLY_TEXT) : null}<details class="sp-provenance"><summary>Cost and counter details</summary>${chargedDiffers ? note("Readable record cost includes work outside dollar windows or cost that is not fully known. Charged to dollar windows is the recorded window charge, not the cost of all readable work.") : null}${note(
-      capped
-        ? "The counter remainder is not explained by readable window charges and published holds. It can include records this host cannot read, such as another host's on an unshared PI_LOGS_DIR. Held money is reported by running jobs, never inferred from the counter."
-        : uncapped
-          ? "The amount above is readable record cost plus published running-job holds, not a dollar-window counter. Held money is reported by running jobs, never inferred from another total."
-          : "The dollar-window configuration could not be read. Unknown amounts are not zero.",
-    )}${s?.usedSource === "unknown-counter" ? note("The configured dollar counter could not be read. Its amount stays unknown; readable records do not replace it.") : null}${unknownCount(s) || s?.settledFloor || s?.settledEstimated ? note("Unknown costs are not counted as zero. ≥ marks a known minimum; ~ marks an estimate.") : null}${
-      s?.reconciliationMismatch
-        ? note(
-            "Counter reconciliation mismatch: readable window charges and running-job holds exceed the counter. Refresh or check shared history; no held money is inferred.",
-          )
-        : null
-    }${
-      v.query?.project
-        ? note(
-            typeof s?.basis === "string" && s.basis.startsWith("project:")
-              ? "This project's own dollar windows."
-              : "Deployment dollar windows: this project has no separate dollar window.",
-          )
-        : null
-    }</details>`,
-    capped && number(s?.usedMicros) !== null
-      ? statusBadge("ok", pct(s.usedMicros, s.capMicros))
-      : null,
-    null,
-    "sp-kpi",
-  );
-}
-
-export function spendTokens(v) {
-  const s = payload(v).spend?.tokens;
-  return card(
-    "Tokens today",
-    html`${ui.kpi(compactNumber(s?.used), html`of ${compactNumber(s?.cap)}`)}${progress(s?.used, s?.cap, "Tokens today against the daily token cap")}<p class="sp-kf">${number(s?.used) === null ? "unknown" : s.used.toLocaleString("en-US")} tokens, ${pct(s?.used, s?.cap)} of the daily token cap. No soft hold.</p>`,
-    null,
-    null,
-    "sp-kpi",
-  );
-}
-
-export function spendAverage(v) {
   const s = payload(v).spend;
-  return card(
-    "Average per metered run",
-    html`${ui.kpi(usd(s?.average?.costMicros), "last 24 hours")}${progress(s?.average?.costMicros, s?.jobCapMicros, "Average cost per metered run against the job cap")}<p class="sp-kf">${payload(v).recent24h === null ? "Metered runs not known: the run records could not be read." : `${s?.average?.runs ?? 0} metered ${s?.average?.runs === 1 ? "run" : "runs"}.`} The job cap is <b>${usd(s?.jobCapMicros)}</b>; the largest run used <b>${usd(s?.average?.largestMicros)}</b>.</p>`,
-    null,
-    null,
-    "sp-kpi",
-  );
+  const t = s?.today;
+  const n = numbersOf(v);
+  if (!t) return card("Today", say("Today's numbers could not be read."));
+  const capped = t.counterConfigured === true || t.capMicros > 0;
+  const avg = s.average;
+  // What ended runs paid is the bar's own amount where both are about the same runs. What the limits were charged may be more: a
+  // provider's price for a plan's call counts there, and nobody was billed it.
+  const day = n.project === null || n.today.ofProject ? n.days?.find((d) => d.today) ?? null : null;
+  const ended = day ?? { paidMicros: n.today.endedMicros, atLeast: n.today.endedAtLeast, estimated: t.settledEstimated };
+  const charged = Number.isSafeInteger(t.ledgerMicros) ? t.ledgerMicros : t.settledMicros;
+  const over = Number.isSafeInteger(charged) && charged !== ended.paidMicros;
+  return card("Today", html`${facts([
+    ["Paid, in runs that ended", paidText(ended)],
+    [heldLabel(t.heldJobs), usd(t.heldMicros)],
+    ...(over ? [["Charged to the limits", usd(charged)]] : []),
+    ...(capped ? [["In the counter and in neither", usd(t.unattributedMicros)]] : []),
+    ...(s.week?.capMicros > 0 ? [["This week", `${usd(s.week.usedMicros)} of ${usd(s.week.capMicros)}`]] : []),
+    ["Tokens", whole(s.tokens?.cap) > 0 ? `${compact(s.tokens?.used)} of ${compact(s.tokens.cap)}` : `${compact(s.tokens?.used)}, no cap`],
+    ["A paid run, on average", avg?.runs > 0 ? `${usd(avg.costMicros)}, ${plural(avg.runs, "run")} in 24 hours` : payload(v).recent24h === null ? NOT_KNOWN : "none in 24 hours"],
+    ...(day?.planRuns > 0 ? [["On plans, at list price", listText(day)]] : []),
+  ])}${t.hostsReadInPart === true ? note(HELD_PART_TEXT) : null}${t.unknownHosts?.length ? note(`${t.unknownHosts.join(", ")} ${t.unknownHosts.length === 1 ? "does" : "do"} not say what ${t.unknownHosts.length === 1 ? "its" : "their"} jobs hold, so that is missing here.`) : null}${n.project !== null && !n.today.ofProject ? note("This project has no daily limit of its own: today, the week and held money are the whole deployment's.") : null}${t.reconciliationMismatch ? ui.banner({ status: "attention", sm: true, title: "The counter holds less than the runs and what is held", body: "A run may be ending right now. Reload; if it stays, Valkey lost some of today's counter." }) : null}${fold("How these add up", capped ? html`${note("The counter holds what ended runs were charged and what running jobs hold. What is in neither may be runs this console cannot read.")}${note("Held money comes from the jobs themselves, never from what is left over.")}` : note(t.capMicros === null && t.usedSource === "unknown-counter" ? "The counter could not be read, so today's amount is not known. The runs alone do not stand in for it." : "There is no daily limit, so nothing counts today but the runs themselves: what the ended ones paid, and what the running ones hold."))}`);
 }
-
-function tipsHtml(tips) {
-  return html`<ol id="insights-tips" class="hidden-tips" hidden>
-    ${tips.map((t) => html`<li>${t}</li>`)}
-  </ol>`;
-}
-export function spendOver(v) {
-  const p = payload(v);
-  const days = p.spend?.daily;
-  if (!Array.isArray(days))
-    return empty(
-      "Spend over time",
-      "Costs could not be read. The other Spend views still work.",
-    );
-  const cap = number(p.spend?.today?.capMicros);
-  const max = Math.max(
-    1,
-    cap ?? 0,
-    ...days.map(
-      (d) =>
-        (number(d.settledMicros) ?? 0) +
-        (d.today ? (number(d.heldMicros) ?? 0) : 0),
-    ),
-  );
-  const n = Math.max(1, days.length);
-  const plot = 170;
-  const base = 192;
-  const dense = n > 10;
-  const valueOf = (d) =>
-    number(d.settledMicros) === null ||
-    (d.today && number(d.heldMicros) === null)
-      ? null
-      : d.settledMicros + (d.today ? d.heldMicros : 0);
-  const planListTotal = days.reduce((sum, d) => sum + (notionalOf(d) ?? 0), 0);
-  const planListLine = planListTotal > 0 ? note(`On plans across these days: ${markedMoneyText(planListTotal)} at list price, not billed and never added to Paid.`) : null;
-  const chart = html`<div id="wrap" class="sp-plot"><div id="tip"></div><svg class="sp-chart" height="230" role="img" aria-label="Daily settled spend with today's running-job holds">${cap !== null ? html`<line class="sp-cap" x1="0" x2="100%" y1="${base - (cap / max) * plot}" y2="${base - (cap / max) * plot}"></line><text class="sp-ll sp-ll--cap" x="100%" y="${Math.max(12, base - (cap / max) * plot - 7)}" text-anchor="end">daily cap ${markedMoneyText(cap)}</text>` : null}<line class="sp-base" x1="0" x2="100%" y1="${base}" y2="${base}"></line>${days.map(
-    (d, i) => {
-      const settled = number(d.settledMicros);
-      const held = d.today ? number(d.heldMicros) : 0;
-      const x = ((i + 0.18) / n) * 100;
-      const width = (0.64 / n) * 100;
-      const center = ((i + 0.5) / n) * 100;
-      const bar = ((settled ?? 0) / max) * plot;
-      const top = ((held ?? 0) / max) * plot;
-      const anchor = i === 0 ? "start" : i === n - 1 ? "end" : "middle";
-      const labelX = i === 0 ? 0 : i === n - 1 ? 100 : center;
-      return html`<g data-tip="${i}"><title>${d.date}: ${settledMoneyText(d)} settled${d.today ? `; ${markedMoneyText(held)} held` : ""}</title>${settled === null ? html`<text class="sp-gap" x="${center}%" y="${base - 8}" text-anchor="middle">?</text>` : html`<rect class="${d.settledEstimated ? "sp-bar sp-bar--estimated" : "sp-bar"}" x="${x}%" y="${base - bar}" width="${width}%" height="${Math.max(0.3, bar)}" rx="7"></rect>`}${top > 0 ? html`<rect class="sp-held" x="${x}%" y="${base - bar - top}" width="${width}%" height="${top}" rx="7"></rect>` : null}${!dense ? html`<text class="sp-v" x="${labelX}%" y="${Math.max(13, base - bar - top - 8)}" text-anchor="${anchor}">${markedMoneyText(valueOf(d), { floor: d.settledFloor, estimated: d.settledEstimated })}</text>` : null}${!dense || i % Math.ceil(n / 7) === 0 || i === n - 1 ? html`<text class="${d.today ? "sp-d sp-d--now" : "sp-d"}" x="${labelX}%" y="224" text-anchor="${anchor}">${d.date.slice(5)}</text>` : null}</g>`;
-    },
-  )}</svg></div>${tipsHtml(days.map((d) => `${d.date}: ${settledMoneyText(d)} settled${d.today ? `; ${markedMoneyText(d.heldMicros)} held` : ""}`))}<p class="keyrow"><span><i class="sp-k sp-k--bar"></i>Settled</span><span><i class="sp-k sp-k--held"></i>Held for running jobs, released when they settle</span></p><details class="sp-provenance sp-daily-values"${days.some((d) => unknownCount(d) > 0 || d.settledFloor || d.settledEstimated || number(d.settledMicros) === null) ? html` open` : null}><summary>Daily values and coverage</summary>${ui.facts(
-    days.map((d) => [
-      d.date,
-      html`${settledMoney(d)}${d.today ? html` settled; ${usd(d.heldMicros)} held` : ""}`,
-    ]),
-    { cols: 3 },
-  )}</details>${planListLine}${note("Past days show record cost only. ≥ marks a known minimum; ~ marks an estimate; ? means the cost is unknown. Unknown costs are not zero.")}${newerNote(p.spend?.newerSkipped)}`;
-  return card("Spend over time", chart, null, "per day, against the daily cap");
-}
-
-/**
- * The note for run records a newer pi-dispatch wrote, which no total here reads (issue #761): "N records from a newer
- * pi-dispatch not read", or nothing when there were none, so every other page is drawn as it always was.
- */
-function newerNote(n) {
-  const said = newerSkippedSentence(n);
-  return said ? note(`${said}: the totals leave them out.`) : null;
-}
-
-function moneyCost(cost) {
-  return !cost || cost.class === "unknown"
-    ? html`${ui.icon("minus")} unknown`
-    : fmtCost(cost);
-}
-function costRows(title, rows, label, meta = () => "") {
-  if (!rows?.length) return empty(title, "No runs in this spend window.");
-  const max = Math.max(0.001, ...rows.map((r) => number(r.cost?.usd) ?? 0));
-  return card(
-    title,
-    html`<div class="sp-hbars">${rows.map((r) => html`<div class="sp-hb"><span class="sp-hb__l"><b>${label(r)}</b>${meta(r) ? html`<small>${meta(r)}</small>` : null}</span><svg class="sp-hb__bar" height="12" aria-hidden="true"><rect class="sp-hb__bed" width="100%" height="12" rx="6"></rect><rect class="sp-hb__fill" width="${Math.min(100, (100 * (number(r.cost?.usd) ?? 0)) / max)}%" height="12" rx="6"></rect></svg><b class="sp-hb__v">${moneyCost(r.cost)}</b></div>`)}</div>${note("Counts the runs in the selected spend window.")}`,
-  );
-}
-export const spendByFlow = (v) =>
-  costRows("By flow", fold(v)?.byFlow, (r) => r.flow);
-export const spendByModel = (v) =>
-  costRows(
-    "By model",
-    fold(v)?.byModel,
-    (r) => r.model,
-    (r) =>
-      `${r.provider}; ${r.runs} runs${r.cost?.class === "plan" ? ` on plan:${r.cost.planId ?? "unknown"}` : ""}`,
-  );
-export const spendByProject = (v) =>
-  costRows("By project", fold(v)?.byProject, (r) => r.label ?? r.key);
 
 export function spendSizes(v) {
   const s = payload(v).spend;
-  const cap = number(s?.jobCapMicros);
-  const bins = s?.histogram ?? [];
-  const max = Math.max(1, ...bins.map((b) => b.runs));
-  const n = Math.max(1, bins.length);
-  return card(
-    "Job sizes",
-    html`${
-      cap > 0
-        ? html`<svg class="sp-hist" height="180" role="img" aria-label="Cost per metered run, equal bins to the job cap"><line class="sp-base" x1="0" x2="100%" y1="142" y2="142"></line>${bins.map(
-            (b, i) => {
-              const h = (b.runs / max) * 105;
-              return html`<g><title>${markedMoneyText(b.fromMicros)} to ${markedMoneyText(b.toMicros)}: ${b.runs} metered ${b.runs === 1 ? "run" : "runs"}</title><rect class="sp-hbin" x="${((i + 0.12) / n) * 97}%" y="${142 - h}" width="${(0.76 / n) * 97}%" height="${h}" rx="4"></rect><text class="sp-v" x="${((i + 0.5) / n) * 97}%" y="${134 - h}" text-anchor="middle">${b.runs}</text></g>`;
-            },
-          )}<line class="sp-capline" x1="99%" x2="99%" y1="22" y2="142"></line><text class="sp-ll" x="98%" y="15" text-anchor="end">job cap</text>${[0, 1, 2, 3, 4].map((i) => html`<text class="sp-d" x="${i * 24.5}%" y="166" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${markedMoneyText((cap * i) / 4)}</text>`)}</svg>${note(`Axis: $0 to $${(cap / 1e6).toFixed(2)}, in equal bins; ${s?.meteredRangeRuns ?? 0} metered runs.`)}`
-        : note("The per-job dollar cap could not be read.")
-    }${note("While a dollar window is set, every run reserves its per-job cap before it starts; a zero-rated one reserves nothing.")}<p class="sp-note">The largest run used <b>${usd(s?.largestRangeMicros)}</b>; a lower <code>maxCostUsd</code> would hold less money while jobs run.</p>${s?.overJobCapRuns ? note(`${s.overJobCapRuns} historical ${s.overJobCapRuns === 1 ? "run" : "runs"} exceeded today's job cap and ${s.overJobCapRuns === 1 ? "is" : "are"} included in the final bin.`) : null}`,
-    v.role === "operator"
-      ? ui.btn({
-          label: "Change the job cap",
-          href: `${hrefOf("config")}#p-settings`,
-          icon: "config",
-          kind: "sm",
-        })
-      : null,
-    "cost per run",
-  );
+  const end = v.role === "operator" ? html`<a class="link" href="${hrefOf("config")}#cf-settings">Change the job cap</a>` : null;
+  const cap = whole(s?.jobCapMicros);
+  const bins = Array.isArray(s?.histogram) ? s.histogram : [];
+  if (!(cap > 0) || bins.length === 0) return card("Job sizes", say(s?.daily === null || !s ? "The run records could not be read." : "No job has a cap, so there is no scale to draw its size on."), { sub: "paid runs", end });
+  if (!(s.meteredRangeRuns > 0)) return card("Job sizes", say(`No run was paid in ${rangeSaid(v)}.`), { sub: "paid runs", end });
+  const top = Math.max(1, ...bins.map((b) => b.runs));
+  const w = 97 / bins.length;
+  const x = (n) => `${Math.round(n * 100) / 100}%`;
+  return card("Job sizes", html`<svg class="sp-chart" height="150" role="img" aria-label="Paid runs by cost, up to the job cap of ${usd(cap)}">${bins.map((b, i) => { const h = Math.round((b.runs / top) * 90); return html`<g><title>${usd(b.fromMicros)} to ${usd(b.toMicros)}: ${plural(b.runs, "run")}</title><rect class="sp-hbin" x="${x((i + 0.1) * w)}" y="${120 - h}" width="${x(0.8 * w)}" height="${h}" rx="4"></rect><text class="sp-v" x="${x((i + 0.5) * w)}" y="${113 - h}" text-anchor="middle">${b.runs}</text></g>`; })}<line class="sp-base" x1="0" x2="100%" y1="120" y2="120"></line><line class="sp-cap" x1="99%" x2="99%" y1="10" y2="120"></line><text class="sp-ll" x="98%" y="10" text-anchor="end">job cap ${usd(cap)}</text><text class="sp-d" x="0" y="140">${usd(0)}</text><text class="sp-d" x="98%" y="140" text-anchor="end">${usd(cap)}</text></svg>${note(`The largest run paid ${usd(s.largestRangeMicros)}. Each run holds its cap before it starts, so a lower one holds less.`)}${s.overJobCapRuns > 0 ? note(`${plural(s.overJobCapRuns, "run")} paid more than the cap is now, and ${s.overJobCapRuns === 1 ? "is" : "are"} in the last bar.`) : null}`, { sub: "paid runs", end });
 }
 
-function countWord(used, cap, hold = null) {
-  if (number(used) === null || number(cap) === null) return "unknown";
-  return { failed: "Full", attention: "Soft hold", ok: "Open" }[
-    countStatus(used, cap, hold)
-  ];
+const TOP_ROWS = 6;
+function topRows(v, title, rows, named) {
+  if (rows === null) return card(title, say("The run records could not be read."));
+  if (rows.length === 0) return card(title, say(`No run in ${rangeSaid(v)}.`));
+  const rest = rows.length - TOP_ROWS;
+  return card(title, html`${moneyRows(rows.slice(0, TOP_ROWS).map((r) => ({ ...r, ...named(r) })))}${rows.some((r) => r.planListMicros > 0) ? note("Dashed: what plans carried, at list price.") : null}`, { end: rest > 0 ? html`<a class="link" href="${link(v, hrefOf("insights-breakdown"))}">${rest} more</a>` : null });
 }
-export function spendCaps(v) {
-  const p = payload(v);
-  const b = p.budget;
-  if (!b)
-    return empty(
-      "Caps",
-      "The settings or counters could not be read. No cap usage can be claimed.",
-    );
-  const dollar = b.dollars ?? {};
-  const windows = Array.isArray(dollar.windows) ? dollar.windows : [];
-  return card(
-    "Caps",
-    html`<div class="sp-caps">${
-      b.unreachable ||
-      b.settingsInvalid ||
-      dollar.settingsInvalid ||
-      dollar.countersUnreachable ||
-      dollar.invalid?.length ||
-      dollar.limits?.invalid ||
-      b.scopedInvalid
-        ? note(capsTroubleText(b, dollar))
-        : null
-    }${["day", "week", "month"].map((key) =>
-      b[key]?.cap
-        ? capLine(
-            `Jobs this ${key}: ${countWord(b[key].reserved ?? b[key].spent ?? b[key].used, b[key].cap, b.softHoldPct)}`,
-            b[key].reserved ?? b[key].spent ?? b[key].used,
-            b[key].cap,
-            false,
-            b.softHoldPct,
-          )
-        : null,
-    )}${
-      b.tokens?.cap
-        ? capLine(
-            `Tokens today: ${number(b.tokens.spent) === null ? "unknown" : b.tokens.spent >= b.tokens.cap ? "Full" : "Open"}`,
-            b.tokens.spent,
-            b.tokens.cap,
-            false,
-          )
-        : null
-    }${windows.map((d) =>
-      capLine(
-        `${pathLabel(v, d.name ?? d.ledger ?? "Deployment dollars")} ${d.window} (spent and held): ${number(d.counterMicros) === null ? "unknown" : d.full ? "Full" : "Open"}`,
-        d.counterMicros,
-        d.capMicros,
-      ),
-    )}${(b.scoped ?? []).map((r) =>
-      ["day", "week", "month"].map((key) =>
-        r[key]?.cap
-          ? capLine(
-              `${pathLabel(v, r.scope)} jobs ${key}: ${countWord(r[key].used, r[key].cap)}`,
-              r[key].used,
-              r[key].cap,
-              false,
-            )
-          : null,
-      ),
-    )}</div>${windows.length > 0 ? billedOnlyNote(v) : null}<p class="keyrow sp-cap-key"><span><i class="k tone-ok"></i>Open</span><span><i class="k tone-attention"></i>From the job soft hold new starts are refused; nothing is spent.</span><span><i class="k tone-failed"></i>Full: another job at its per-job cap would not fit.</span></p>${note("The soft-hold tick applies to global job windows only. Scoped job windows, tokens and dollars have hard caps.")}`,
-    v.role === "operator"
-      ? ui.btn({
-          label: "Edit caps",
-          href: `${hrefOf("config")}#p-settings`,
-          icon: "config",
-          kind: "sm",
-        })
-      : null,
-    "job soft-hold ticks only",
-  );
+const planSmall = (r) => (r.planRuns === 0 ? "" : r.planRuns === r.runs ? ", on a plan" : `, ${r.planRuns} on a plan`);
+export const spendByFlow = (v) => topRows(v, "By skill", numbersOf(v).bySkill, (r) => ({ name: r.skill ?? "no skill", small: `${runsWord(r.runs)}${planSmall(r)}` }));
+export const spendByModel = (v) => topRows(v, "By model", numbersOf(v).byModel, (r) => { const m = modelParts(r.model); return { name: m.model, small: `${m.provider === null ? "" : `${m.provider}, `}${runsWord(r.runs)}${planSmall(r)}` }; });
+
+/** The last day's runs, a row for each model: paid by its key, on a plan, or both. */
+export function spendHow(v) {
+  const rows = payload(v).paid24h;
+  const how = (r) => (r.paidMicros === null ? NOT_KNOWN : r.planRuns === 0 ? "paid" : r.planRuns === r.runs && !(r.paidMicros > 0) ? "on a plan" : "both");
+  const by = payload(v).triggersByModel ?? {};
+  const body = !Array.isArray(rows) ? say("The runs of the last 24 hours could not be read.") : rows.length === 0 ? say("No run in the last 24 hours.")
+    : table("Paid and on plans", ["Model", "How", ["Runs", "num"], ["Paid", "num"], ["At list price", "num"]], rows.map((r) => [html`${modelParts(r.key).model}${by[r.key]?.length ? html`<span class="reason">${by[r.key].join(", ")}</span>` : null}`, how(r), r.runs, marked(r.paidMicros, { atLeast: r.paidFloor || r.paidUnpriced > 0, estimated: r.paidEstimated }), r.planListMicros > 0 ? marked(r.planListMicros, { atLeast: r.planListUnknown > 0 }) : ""]));
+  return card("Paid and on plans", body, { sub: "last 24 hours" });
 }
 
-function whatif(v, perFlow) {
+// ---- what if --------------------------------------------------------------------------------------------------------------------
+
+/** What the same runs come to on another model (REQ-COST-ANALYTICS): on Spend for a day's or a week's, on Breakdown for one skill. */
+export function whatIf(v, perSkill) {
   const d = v.data ?? {};
   const q = v.query ?? {};
   const p = payload(v);
-  const models = p.modelChoices ?? d.pricedModels ?? [];
   const result = d.whatIf;
-  const path = perFlow ? hrefOf("insights-breakdown") : hrefOf("insights");
-  const rows = p.fold?.byFlow ?? [];
+  const path = perSkill ? hrefOf("insights-breakdown") : hrefOf("insights");
+  const skills = (numbersOf(v).bySkill ?? []).map((r) => r.skill).filter((s) => WHATIF_FLOW_RE.test(s ?? ""));
+  const models = (p.modelChoices ?? d.pricedModels ?? []).map((m) => (typeof m === "string" ? { id: m, label: m } : m));
   let answer = null;
-  if (result?.unknown)
-    answer = html`${note("Unknown model. The pricing tables cannot price it.")}
-      <ul>
-        ${(result.near ?? []).map(
-          (m) =>
-            html`<li>
-              <a
-                href="${link(v, path, {
-                  whatif: m,
-                  ...(perFlow ? { flow: q.flow } : { runs: q.runs ?? "24h" }),
-                })}"
-                >${m}</a
-              >
-            </li>`,
-        )}
-      </ul>`;
-  else if (result?.unreachable)
-    answer = note(
-      "The run records could not be read, so there is nothing to estimate from.",
-    );
+  if (result?.unknown) answer = html`${say(`No price is known for ${q.whatif}.${(result.near ?? []).length > 0 ? " These are close:" : ""}`)}${(result.near ?? []).length === 0 ? null : acts(result.near.map((m) => ui.btn({ label: m, href: link(v, path, { whatif: m, ...(perSkill ? { flow: q.flow } : { runs: q.runs ?? "24h" }) }), kind: "sm" })))}`;
+  else if (result?.unreachable) answer = say("The run records could not be read, so there is nothing to work from.");
   else if (result?.runSet) {
     const r = result.runSet;
-    const target = number(r.usd) === null ? null : r.usd * 1e6;
-    const actual = number(r.originalUsd) === null ? null : r.originalUsd * 1e6;
-    const scale = Math.max(1, target ?? 0, actual ?? 0);
-    answer = html`<p class="sp-wi__s">The same ${r.runs ?? 0} runs on <b>${q.whatif}</b> would have cost about <b>${usd(target)}</b> instead of <b>${usd(actual)}</b>.</p><div class="sp-wi"><span class="sp-wi__l">Recorded cost<small>the same ledgered runs</small></span>${progress(actual, scale, "What these ledgered runs cost", "idle")}<b>${usd(actual)}</b><span class="sp-wi__l">${q.whatif}<small>estimate</small></span>${progress(target, scale, "The same runs repriced on the selected model")}<b>about ${usd(target)}</b></div>${note(`${r.excluded ?? 0} runs had no ledger and were excluded. ${r.planId ? `Plan ${r.planId}; this is the API-equivalent amount the dollar windows would be charged.` : ""}`)}${newerNote(r.newerSkipped)}`;
+    const all = (r.runs ?? 0) + (r.excluded ?? 0);
+    answer = html`<p class="wf-say">The same ${plural(r.runs ?? 0, "run")} on ${q.whatif} would have cost about <b>${usd(r.usd * 1e6)}</b> instead of <b>${usd(r.originalUsd * 1e6)}</b>.</p>${facts([["Runs it could price", `${r.runs ?? 0} of ${all}`], ["Rates of", r.ratesVersion ? `pi-ai ${r.ratesVersion}` : NOT_KNOWN], ...(r.planId ? [["On the plan", `${r.planId}; this is its list price`]] : [])])}`;
   } else if (result?.result) {
     const r = result.result;
-    answer = html`${ui.facts([
-      [
-        "Per run",
-        r.class === "seeded"
-          ? html`${usd(r.low * 1e6)} to ${usd(r.high * 1e6)} (seeded)`
-          : usd(r.perRun * 1e6),
-      ],
-      ["Runs in this window", r.windowRuns ?? 0],
-      [
-        "Window estimate",
-        r.class === "seeded"
-          ? "Seeded range, no ledgered run yet"
-          : usd(r.usd * 1e6),
-      ],
-      [
-        "Ledger coverage",
-        typeof r.coverage === "number"
-          ? `${Math.round(r.coverage * 100)}%`
-          : "unknown",
-      ],
-      ["Runs excluded", r.excluded ?? 0],
-      ["Rates version", r.ratesVersion ?? "unknown"],
-    ])}${note(
-      "Per-run estimate, multiplied by the flow's runs in this spend window. Seeded ranges narrow after a ledgered run.",
-    )}${newerNote(r.newerSkipped)}`;
+    const seeded = r.class === "seeded";
+    answer = facts([["A run", seeded ? `${usd(r.low * 1e6)} to ${usd(r.high * 1e6)}, a guess` : `about ${usd(r.perRun * 1e6)}`], [`In ${rangeSaid(v)}`, seeded ? "no priced run yet" : `about ${usd(r.usd * 1e6)} for ${plural(r.windowRuns ?? 0, "run")}`], ["Runs it could price", typeof r.coverage === "number" ? `${Math.round(r.coverage * 100)}%` : NOT_KNOWN], ["Rates of", r.ratesVersion ? `pi-ai ${r.ratesVersion}` : NOT_KNOWN]]);
   }
-  return card(
-    perFlow ? "What if, per flow" : "What if",
-    html`<form class="sp-wiform spend-whatif" method="get" action="${path}">
-        <input
-          type="hidden"
-          name="range"
-          value="${q.range ?? "30d"}"
-        />${
-          q.project
-            ? html`<input type="hidden" name="project" value="${q.project}" />`
-            : null
-        }${
-          q.paths
-            ? html`<input type="hidden" name="paths" value="${q.paths}" />`
-            : null
-        }<label
-          >Model<input
-            name="whatif"
-            list="spend-models"
-            required
-            maxlength="193"
-            value="${q.whatif ?? ""}"
-            placeholder="provider/model" /></label
-        >${
-          perFlow
-            ? html`<label
-                >Flow<input
-                  name="flow"
-                  list="spend-flows"
-                  required
-                  maxlength="64"
-                  value="${q.flow ?? ""}" /></label
-              ><datalist id="spend-flows">
-                ${rows
-                  .filter((r) => WHATIF_FLOW_RE.test(r.flow ?? ""))
-                  .map((r) => html`<option value="${r.flow}"></option>`)}
-              </datalist>`
-            : html`<label
-              >Which runs<select name="runs">
-                <option
-                  value="24h"
-                  ${q.runs !== "week" ? html` selected` : null}
-                >
-                  Last 24 hours
-                </option>
-                <option
-                  value="week"
-                  ${q.runs === "week" ? html` selected` : null}
-                >
-                  This week
-                </option>
-              </select></label
-            >`
-        }<datalist id="spend-models">
-          ${models.map(
-            (m) =>
-              html`<option value="${typeof m === "string" ? m : m.id}">
-                ${typeof m === "string" ? m : m.label}
-              </option>`,
-          )}</datalist
-        ><button class="btn btn--primary" type="submit">Estimate</button>
-      </form>
-      ${answer}${note(
-        "An estimate from token counts and list prices. Outcomes may differ: a cheaper model can take more turns or fail more often.",
-      )}`,
-  );
+  const newer = newerSkippedSentence((result?.runSet ?? result?.result)?.newerSkipped);
+  const lists = perSkill ? "spend-models-skill" : "spend-models";
+  return card(perSkill ? "What if, for one skill" : "What if", html`<form class="sp-form" method="get" action="${path}"><input type="hidden" name="range" value="${rangeOf(v)}">${q.project ? html`<input type="hidden" name="project" value="${q.project}">` : null}${q.paths ? html`<input type="hidden" name="paths" value="${q.paths}">` : null}${field("Model", box("whatif", q.whatif ?? "", { list: lists, required: true, maxlength: 193, placeholder: "provider/model" }))}${perSkill ? field("Skill", box("flow", q.flow ?? "", { list: "spend-skills", required: true, maxlength: 64 })) : field("Which runs", pick("runs", [["24h", "Last 24 hours"], ["week", "This week"]], q.runs ?? "24h"))}<datalist id="${lists}">${models.map((m) => html`<option value="${m.id}">${m.label}</option>`)}</datalist>${perSkill ? html`<datalist id="spend-skills">${skills.map((s) => html`<option value="${s}"></option>`)}</datalist>` : null}${send("Estimate", { scripted: false })}</form>${answer}${newer === null ? null : note(`${newer}: the totals leave them out.`)}${result?.result?.class === "seeded" ? note("The guess narrows once a run of it has every call on record.") : null}${note("From the token counts and list prices of this machine's own runs. A cheaper model can take more turns or fail more often.")}`);
 }
-export const spendWhatif = (v) => whatif(v, false);
-export const breakdownWhatif = (v) => whatif(v, true);
-export function spendPlans(v) {
-  const f = normFold(payload(v).recent24h);
-  const subRaw = v?.data?.snapshot?.subscriptionAuth;
-  const subView = subRaw ? subscriptionAuthView(subRaw, { now: typeof v?.now === "number" ? v.now : Date.now() }) : null;
-  const activePlans = subView ? subView.connections.filter((c) => c.active === true && c.provider !== null) : [];
-  const planListByProvider = new Map();
-  if (f && Array.isArray(f.byModel)) {
-    for (const r of f.byModel) {
-      if (r.cost?.class === "subscription" && Number.isFinite(r.cost.notional) && r.cost.notional > 0) {
-        planListByProvider.set(r.provider, (planListByProvider.get(r.provider) ?? 0) + r.cost.notional);
-      }
-    }
-  }
-  const onPlans = activePlans.length > 0
-    ? html`<div class="sp-onplans"><h4>On plans</h4><ul class="sp-mp">${activePlans.map((c) => {
-        const name = providerPlanOrKey(c.provider, { subscription: true });
-        const listUsd = planListByProvider.get(c.provider);
-        return html`<li><span class="sp-mp__k">plan</span><span class="sp-mp__t"><b>${name}</b><small>${planWindowSummary(c)}${Number.isFinite(listUsd) ? ` · $${listUsd.toFixed(2)} at list price, not billed` : ""}</small></span></li>`;
-      })}</ul></div>`
-    : null;
-  return card(
-    "Metered and plan",
-    html`${onPlans}${f ? html`<ul class="sp-mp">${f.byModel.map((r) => html`<li><span class="sp-mp__k">${r.cost?.class === "plan" ? "plan" : r.cost?.class === "subscription" ? "subscription" : "metered"}</span><span class="sp-mp__t"><b>${r.model}</b><small>${r.provider}; ${r.runs} runs in 24 hours, ${r.tokens.toLocaleString("en-US")} tokens${payload(v).triggersByModel?.[`${r.provider}/${r.model}`]?.length ? ` (${payload(v).triggersByModel[`${r.provider}/${r.model}`].join(", ")})` : ""}. ${r.cost?.class === "plan" ? `Billed by plan:${r.cost.planId ?? "unknown"}, not per run.` : r.cost?.class === "subscription" ? "On a subscription with no paid extra usage: not billed, so no cap or dollar window counts it." : ""}</small></span><b class="sp-mp__v">${moneyCost(r.cost)}</b></li>`)}</ul>` : note("No runs could be read for the last 24 hours.")}${note("Plan runs are billed by plan:<id>, not per run. Subscription plan use is never added to Paid dollars.")}`,
-    null,
-    "last 24 hours",
-  );
-}
+export const spendWhatif = (v) => whatIf(v, false);
 
-function envelopeForm(p) {
-  const source = p?.envelope;
-  if (!source) return null;
-  return {
-    ...source,
-    ...source.delegation,
-    totalUsd: source.totalUsd ?? source.totalMicros / 1e6,
-    floorsUsd:
-      source.floorsUsd ??
-      Object.fromEntries(
-        Object.entries(source.floors ?? {}).map(([id, n]) => [id, n / 1e6]),
-      ),
-  };
-}
-/**
- * The Spend view's split card where the split's read did not answer (`kind: "unreachable"`, issue #962): a split may
- * well be in force, so "No budget split is available." is not said.
- */
-/**
- * Why the caps card marks an amount unknown, by its cause (issue #988). One sentence, "The settings file or counters
- * could not be read", was said of a counter read that failed, of a settings overlay that does not load, of a dollar
- * cap that does not parse and of a scoped-limits file that does not load alike.
- */
-function capsTroubleText(b, dollar) {
-  const causes = [
-    b.unreachable || dollar.countersUnreachable ? "the counters could not be read" : null,
-    b.settingsInvalid || dollar.settingsInvalid ? `the settings overlay ${FILE_WORDS[b.settingsCase] ?? FILE_WORDS.refused}` : null,
-    dollar.invalid?.length ? "a dollar cap of the settings does not parse" : null,
-    dollar.limits?.invalid || b.scopedInvalid ? `the scoped-limits file ${FILE_WORDS.refused}` : null,
-  ].filter(Boolean);
-  return `${capitalised(causes.join(", and "))}; amounts marked unknown are not zero.`;
-}
-
-/**
- * Whether the budget split's forms are drawn (issue #988): `changesOffered`, and a split that was read. This page
- * reads no snapshot, so its own read says whether the deployment answered: with the queue not answering it drew the
- * envelope and priorities forms under "The budget split could not be read".
- */
-const splitChanges = (v) => changesOffered(v) && allocation(v)?.kind !== "unreachable";
-
-/** The envelope file's trouble, one word per case (issue #988, `normAllocation`'s `fileCase`). */
-const ENVELOPE_WORDS = Object.freeze({
-  absent: Object.freeze({ title: "The envelope file does not exist", body: "The envelope file does not exist. Check PI_ENVELOPE_FILE." }),
-  unreadable: Object.freeze({ title: "The envelope file could not be read", body: "The envelope file could not be read. Check PI_ENVELOPE_FILE and who may read it." }),
-  refused: Object.freeze({ title: "The envelope does not load", body: "The envelope does not load. Check its fields in Settings." }),
-});
-export const SPLIT_UNREAD_TEXT =
-  "The budget split could not be read: the queue is not answering. Whether a split is in force is not known.";
-/** Where no envelope is configured (`kind: "unset"`): no split can be in force, and no amount is allocated. */
-export const SPLIT_UNSET_TEXT = "No envelope is configured: PI_ENVELOPE_FILE is unset. Delegation is off and no split is in force.";
-/**
- * Why the budget split's cards draw no amount, by the split's kind (issue #1073), or null where they draw one. An
- * envelope that does not exist, could not be read or does not load (`problem`) has no total, no floors and no split
- * this page can know of: its cards said "Floors total $0.00", "0 projects over allocation", "Delegation off" and "No
- * split yet" of it, each a reading of an envelope nobody read. Each card now says the envelope's own sentence in
- * place of an amount. An envelope that is not configured (`unset`) says that, and its zeros are true.
- */
-function splitNoAmountText(a, { short = false } = {}) {
-  if (a?.kind === "problem") return short ? `${ENVELOPE_WORDS[a.fileCase].title}.` : ENVELOPE_WORDS[a.fileCase].body;
-  if (a?.kind === "unset") return short ? "No envelope is configured." : SPLIT_UNSET_TEXT;
-  return null;
-}
-function allocation(v) {
-  return normAllocation(payload(v).allocation);
-}
-export function spendSplit(v) {
-  const p = payload(v).allocation;
-  const a = allocation(v);
-  const weights = allocationWeights(p);
-  const total = weights.reduce((n, [, weight]) => n + weight, 0);
-  let x = 0;
-  const shares = new Map(
-    weights.map(([id, weight]) => [
-      id,
-      total > 0 ? (weight / total) * 100 : null,
-    ]),
-  );
-  return card(
-    "Budget split",
-    html`${
-      a?.kind === "live"
-        ? html`${
-            total > 0
-              ? html`<svg class="sp-split" height="34" role="img" aria-label="Allocation weight shares">${weights.map(
-                  ([id, weight], i) => {
-                    const width = (weight / total) * 100;
-                    const at = x;
-                    x += width;
-                    return html`<g><title>${id}: ${Math.round(width)}% share</title><rect class="${i % 2 ? "sp-seg sp-seg--1" : "sp-seg sp-seg--0"}" x="${at}%" y="0" width="${width}%" height="34" rx="10"></rect>${width >= 15 ? html`<text class="sp-seg__t" x="${at}%" dx="10" y="22">${id} ${Math.round(width)}%</text>` : null}</g>`;
-                  },
-                )}</svg>`
-              : note(
-                  weights.length
-                    ? "All published weights are zero; there are no proportional shares."
-                    : "The split's weights were not published; shares are unknown.",
-                )
-          }${note(`Weights only: it never changes a cap. Written by ${p?.state?.triggerId ?? a.state?.writer ?? "not known"}, writer ${a.state?.writer ?? "unknown"}, on ${p?.state?.model ?? "a model not recorded"}.`)}${when(a.state?.appliedAt)}<div class="sp-rows">${a.rows.filter((r) => !v.query?.project || v.query.project === r.id).map((r) => capLine(`${r.id}, ${shares.get(r.id) === null || shares.get(r.id) === undefined ? weights.length && total === 0 ? "no proportional" : "unknown" : Math.round(shares.get(r.id)) + "%"} share`, r.spent, r.allocation))}</div>`
-        : note(
-            a?.kind === "unreachable"
-              ? SPLIT_UNREAD_TEXT
-              : a?.kind === "problem"
-                ? ENVELOPE_WORDS[a.fileCase].body
-                : "No budget split is available.",
-          )
-    }<a class="btn btn--sm" href="${link(v, hrefOf("insights-budget-split"))}">Open Budget split</a>`,
-    null,
-    a?.window ?? null,
-  );
-}
-
-/**
- * What the envelope FILE says where the split's read did not answer (`kind: "unreachable"`, issue #962): the assembly
- * still carries the file's window, total, floors and delegation beside `unreachable`, and `normAllocation` keeps none
- * of them for that kind. The KPI cards draw these from the file and say "not known" only of what Valkey holds, the
- * published split. Null for every other kind.
- */
-export function envelopeFileFacts(v) {
-  const p = payload(v).allocation;
-  if (allocation(v)?.kind !== "unreachable" || p === null || typeof p !== "object") return null;
-  const floors = Object.values(p.floors !== null && typeof p.floors === "object" ? p.floors : {}).filter((n) => number(n) !== null);
-  return { totalMicros: number(p.totalMicros), delegation: p.delegation === true, projects: floors.length, floorsMicros: floors.reduce((sum, n) => sum + n, 0) };
-}
-export function splitEnvelopeKpi(v) {
-  const none = splitNoAmountText(allocation(v), { short: true });
-  if (none !== null) return kpi("Envelope", allocation(v).kind === "unset" ? "none" : "not known", none);
-  const file = envelopeFileFacts(v);
-  const a = file ? { ...allocation(v), ...file } : allocation(v);
-  return kpi(
-    "Envelope",
-    usd(a?.totalMicros),
-    `${a?.window ?? "unknown window"}. Delegation ${a?.delegation ? "on" : "off"}. Writers: ${(payload(v).allocation?.envelope?.delegation?.writers ?? []).join(", ") || "none"}.`,
-  );
-}
-export function splitAllocatedKpi(v) {
-  const a = allocation(v);
-  const none = splitNoAmountText(a, { short: true });
-  if (none !== null) return kpi("Allocated", a.kind === "unset" ? "none" : "not known", none);
-  const file = envelopeFileFacts(v);
-  if (file)
-    return kpi(
-      "Allocated",
-      usd(null),
-      `${file.projects} projects in the envelope file; what the split allocates is not known. Floors total $${(file.floorsMicros / 1e6).toFixed(2)}; floors come first.`,
-    );
-  return kpi(
-    "Allocated",
-    usd(a?.rows?.reduce((sum, r) => sum + (r.allocation ?? 0), 0)),
-    `${a?.rows?.length ?? 0} projects; unallocated ${a?.state?.unallocated === undefined ? "unknown" : `$${(a.state.unallocated / 1e6).toFixed(2)}`}. Floors total $${((a?.rows ?? []).reduce((sum, row) => sum + (row.floor ?? 0), 0) / 1e6).toFixed(2)}; floors come first.`,
-  );
-}
-export function splitSpentKpi(v) {
-  const a = allocation(v);
-  const none = splitNoAmountText(a, { short: true });
-  if (none !== null) return kpi("Spent this envelope window", a.kind === "unset" ? "none" : "not known", none);
-  const file = envelopeFileFacts(v);
-  if (file)
-    return card(
-      "Spent this envelope window",
-      html`${ui.kpi(usd(null), html`of ${usd(file.totalMicros)}`)}<p class="sx-k">Which projects are over allocation is not known: the split could not be read.</p>`,
-    );
-  return card(
-    "Spent this envelope window",
-    html`${ui.kpi(usd(a?.deploymentSpent), html`of ${usd(a?.totalMicros)}`)}${progress(a?.deploymentSpent, a?.totalMicros, "Spent and held against the allocation envelope")}<p class="sx-k">${a?.rows?.filter(overAllocation).length ?? 0} projects over allocation. Includes held money.</p>`,
-  );
-}
-export function splitPlanKpi(v) {
-  const a = allocation(v);
-  const none = splitNoAmountText(a, { short: true });
-  if (none !== null) return kpi("Plan in force", a.kind === "unset" ? "No split" : "not known", none);
-  if (a?.kind === "unreachable")
-    return card(
-      "Plan in force",
-      html`${ui.kpi("not known")}${note(SPLIT_UNREAD_TEXT)}`,
-    );
-  const until = Date.parse(payload(v).allocation?.state?.validUntil ?? "");
-  const hours =
-    Number.isFinite(until) && Number.isFinite(v.now)
-      ? Math.max(0, Math.ceil((until - v.now) / 3_600_000))
-      : null;
-  const duration =
-    hours === null
-      ? "unknown"
-      : hours >= 48
-        ? `${Math.ceil(hours / 24)} days`
-        : `${hours} hours`;
-  return card(
-    "Plan in force",
-    html`${ui.kpi(a?.state ? duration : "No split yet", a?.state ? "left" : null)}<p class="sx-k">Applied ${when(a?.state?.appliedAt)} by <span class="code">${payload(v).allocation?.state?.triggerId ?? a?.state?.writer ?? "unknown"}</span>, until ${wholeTime(a?.state?.validUntil)}.</p>${hours === null ? note("No plan expiry recorded.") : null}`,
-    a?.state
-      ? statusBadge(
-          hours === 0 ? "attention" : "ok",
-          hours === 0 ? "Expired" : "Applied",
-        )
-      : null,
-  );
-}
-
-/**
- * Why the last portfolio snapshot gave a project no roadmap or no item cost (issue #1318, portfolio-evidence.mjs
- * `ROADMAP_NULL_WHYS` and `ITEM_COST_NULL_WHYS`), in words; a word this console does not know reads "not known" alone.
- */
-export const SPLIT_EVIDENCE_WHY_WORDS = Object.freeze({ off: "no roadmap", none: "no update yet", unread: "not read", "too-few-items": "under 5 items closed", oversize: "left out of a full snapshot" });
-const evidenceWhy = (why) => (typeof why === "string" && Object.hasOwn(SPLIT_EVIDENCE_WHY_WORDS, why) ? ` (${SPLIT_EVIDENCE_WHY_WORDS[why]})` : "");
-const whole = (n) => (Number.isSafeInteger(n) && n >= 0 ? String(n) : "not known");
-
-/**
- * One project's line of what the last portfolio snapshot gave it (issue #1318): its Now and Next, and what a finished item
- * cost and took, the median; "not known" with why where the snapshot had null. Null for `_other`, which is no project.
- */
-export function splitEvidenceLine(evidence, id) {
-  if (id === "_other") return null;
-  const row = evidence?.projects?.[id] ?? null;
-  const r = row?.roadmap ?? null;
-  const c = row?.itemCost ?? null;
-  const lanes = r ? `Now ${whole(r.now)}, Next ${whole(r.next)}` : `Now and Next not known${evidenceWhy(row?.roadmapWhy)}`;
-  const cost = c ? `an item ${usd(c.medianMicros)} in ${whole(c.medianDays)} days (median of ${whole(c.items)}${c.complete === true ? "" : ", in part"})` : `an item's cost not known${evidenceWhy(row?.itemCostWhy)}`;
-  return `${lanes}; ${cost}`;
-}
-
-/** The sentence under the rows: when the numbers were given, what an item's cost is, and what waits for #1308. */
-export const SPLIT_EVIDENCE_TEXT = "Now, Next and an item's cost are what the last portfolio snapshot gave: an item's cost and days are the median of the items closed as done in 90 days that runs worked on, at least 5. In part means some of those 90 days or of their runs were not read.";
-export const SPLIT_EVIDENCE_NONE_TEXT = "No portfolio snapshot has kept a project's Now, Next or item cost. A portfolio job keeps them when it starts on a worker of this release or later; with no portfolio trigger, or only earlier workers, there are none.";
-export const SPLIT_EVIDENCE_NEWER_TEXT = "The last portfolio snapshot's Now, Next and item cost were kept by a newer pi-dispatch. Upgrade this console to read them.";
-export const SPLIT_EVIDENCE_UNREAD_TEXT = "The last portfolio snapshot's Now, Next and item cost could not be read.";
-export const SPLIT_OUTCOMES_TEXT = "Merged pull requests in 30 days and the cost of each come with #1308.";
-
-function splitEvidenceNote(evidence) {
-  if (evidence === null || evidence === undefined) return note(SPLIT_EVIDENCE_NONE_TEXT);
-  if (evidence.newer) return note(SPLIT_EVIDENCE_NEWER_TEXT);
-  if (evidence.corrupt) return note(SPLIT_EVIDENCE_UNREAD_TEXT);
-  return html`<p class="sp-note note">${SPLIT_EVIDENCE_TEXT} Given ${when(evidence.at)}${evidence.triggerId ? html` for <span class="code">${evidence.triggerId}</span>` : null}.</p>`;
-}
-
-export function splitRows(v) {
-  const a = allocation(v);
-  const p = payload(v).allocation;
-  const evidence = p?.snapshot ?? null;
-  const evidenceShown = evidence !== null && !evidence.newer && !evidence.corrupt;
-  if (a?.kind !== "live")
-    return empty(
-      "Budget split",
-      splitNoAmountText(a) ?? (a?.kind === "unreachable" ? SPLIT_UNREAD_TEXT : "No split can be drawn until the envelope and queue can be read."),
-    );
-  const hosts = p.hosts ?? payload(v).hosts ?? [];
-  // Issue #1062: over a registry read in part the hosts listed are only those whose rows answered, so no agreement is
-  // claimed for the fleet.
-  const hostsPart = payload(v).hostsReadInPart === true;
-  return card(
-    "Budget split",
-    html`<p class="al-env">${ui.icon("pie")}<span><b>${usd(a.totalMicros)} per ${a.window ?? "unknown window"}</b>, delegation ${a.delegation ? "on" : "off"}</span><span class="al-env__h">Unallocated <b>${usd(a.state?.unallocated)}</b>; deployment spent <b>${usd(a.deploymentSpent)}</b></span></p>${ui.facts(
-      [
-        ["Plan", html`<span class="code">${a.state?.planId ?? "none"}</span>`],
-        [
-          "Written by",
-          html`<span class="code">${a.state?.writer ?? "unknown"}</span>${p.state?.triggerId ? html`, the ${p.state.triggerId} run` : null}`,
-        ],
-        ["Applied", when(a.state?.appliedAt)],
-        ["Valid until", wholeTime(a.state?.validUntil)],
-        [
-          "Step",
-          a.state?.clamped
-            ? "Clamped by the envelope's step"
-            : "No step clamp recorded",
-        ],
-        [
-          "Envelope",
-          !hostsPart &&
-          hosts.length &&
-          p.digest &&
-          hosts.every((h) => h.fpEnvelope === p.digest)
-            ? statusBadge("ok", "All hosts agree")
-            : statusBadge("attention", "Not confirmed"),
-        ],
-      ],
-    )}${hostsPart ? note(SPLIT_HOSTS_PART_TEXT) : null}${hosts.some((h) => h.fpEnvelope !== p.digest || !h.fpEnvelope) ? note(hosts.map((h) => `${h.name}: ${!h.fpEnvelope ? "Envelope digest not published" : h.fpEnvelope !== p.digest ? "Different envelope" : "Same envelope"}`).join("; ")) : null}
-      <ul class="al-rows">
-        ${a.rows
-          .filter((r) => !v.query?.project || r.id === v.query.project)
-          .map((r) => {
-            const max = Math.max(
-              1,
-              ...a.rows.map((x) =>
-                Math.max(x.allocation ?? 0, x.spent ?? 0, x.floor ?? 0),
-              ),
-            );
-            const scale = (x) => (100 * (number(x) ?? 0)) / max;
-            return html`<li class="al-row">
-              <span class="al-row__l"
-                >${r.id}<small
-                  >weight ${p.state?.weights?.[r.id] ?? "unknown"}</small
-                ></span
-              ><svg
-                class="al-bar"
-                height="22"
-                role="img"
-                aria-label="${r.id}: spent ${
-                  r.spent === null ? "unknown" : r.spent / 1e6
-                } USD; allocation ${
-                  r.allocation === null ? "unknown" : r.allocation / 1e6
-                } USD; floor ${(r.floor ?? 0) / 1e6} USD"
-              >
-                <rect
-                  class="al-bar__track"
-                  x="0"
-                  y="3"
-                  width="100%"
-                  height="16"
-                  rx="8"
-                ></rect>
-                <rect
-                  class="al-bar__alloc"
-                  x="0"
-                  y="3"
-                  width="${scale(r.allocation)}%"
-                  height="16"
-                  rx="8"
-                ></rect>
-                <rect
-                  class="${
-                    overAllocation(r)
-                      ? "al-bar__spent al-bar__spent--over"
-                      : "al-bar__spent"
-                  }"
-                  x="0"
-                  y="3"
-                  width="${scale(r.spent)}%"
-                  height="16"
-                  rx="8"
-                ></rect>
-                <line
-                  class="al-bar__floor"
-                  x1="${scale(r.floor)}%"
-                  x2="${scale(r.floor)}%"
-                  y1="0"
-                  y2="22"
-                ></line></svg
-              ><span class="al-row__v"
-                ><span>${usd(r.spent)} spent of ${usd(r.allocation)}</span
-                ><small
-                  >Floor ${usd(r.floor)}
-                  ${
-                    overAllocation(r)
-                      ? html`${ui.icon("failed")} over`
-                      : null
-                  }</small
-                ></span
-              >${evidenceShown && splitEvidenceLine(evidence, r.id) !== null ? html`<p class="al-row__e">${splitEvidenceLine(evidence, r.id)}</p>` : null}
-            </li>`;
-          })}
-      </ul>
-      <p class="keyrow"><span><i class="al-k al-k--alloc"></i>Allocation</span><span><i class="al-k al-k--spent"></i>Spend, held included</span><span><i class="al-k al-k--floor"></i>Floor</span><span><i class="al-k al-k--over"></i>Over the allocation</span></p>
-      ${note(
-        "A project may spend up to the smaller of its allocation and its own scoped limit. allocation-cap means the split refused it; dollar-cap means the operator's own limit refused it.",
-      )}${splitEvidenceNote(evidence)}${note(SPLIT_OUTCOMES_TEXT)}`,
-    splitChanges(v)
-      ? ui.btn({
-          label: "Set priorities",
-          href: "#p-priorities",
-          icon: "edit",
-          kind: "primary",
-        })
-      : null,
-    "this envelope window, every host",
-  );
-}
-export function splitHistory(v) {
-  const p = payload(v).allocation;
-  const rows = p?.log ?? [];
-  return card(
-    "History",
-    rows.length
-      ? html`<div class="tbl-wrap">
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th>Row</th>
-                <th>When (UTC)</th>
-                <th>Writer</th>
-                <th>Outcome</th><th>Reason</th>
-                <th>Plan</th>
-                ${
-                  new Set(rows.map((r) => r.host).filter(Boolean)).size > 1
-                    ? html`<th>Host</th>`
-                    : null
-                }${splitChanges(v) ? html`<th>Action</th>` : null}
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.slice(0, 20).map((r, i) => {
-                const applied = rows.findIndex(
-                  (other) =>
-                    other.planId &&
-                    other.planId === r.planId &&
-                    ["applied", "reverted", "rebased"].includes(other.outcome),
-                );
-                const neutralCurrent =
-                  p.state &&
-                  p.state.planId == null &&
-                  p.state.appliedAt != null &&
-                  r.at === p.state.appliedAt &&
-                  r.writer === p.state.writer &&
-                  r.weights &&
-                  !["duplicate", "refused"].includes(r.outcome);
-                const currentPlanRow = p.state?.planId
-                  ? rows.findIndex(
-                      (other) =>
-                        other.planId === p.state.planId &&
-                        ["applied", "reverted", "rebased"].includes(
-                          other.outcome,
-                        ) &&
-                        (p.state.appliedAt == null ||
-                          (other.at === p.state.appliedAt &&
-                            other.writer === p.state.writer)),
-                    )
-                  : -1;
-                const current = neutralCurrent || currentPlanRow === i;
-                // Expiry keeps the old plan id but writes neutral weights; equal ids alone cannot identify a duplicate.
-                const historyFact = current
-                  ? "In force"
-                  : r.outcome === "duplicate"
-                    ? applied >= 0
-                      ? `Same as row ${applied + 1}`
-                      : "Duplicate plan; its applied row is outside the newest 20 rows"
-                    : !r.weights
-                      ? "No split to go back to"
-                      : null;
-                return html`<tr>
-                  <td>${i + 1}</td>
-                  <td>${when(r.at)}</td>
-                  <td>${r.writer}</td>
-                  <td>
-                    ${statusBadge(r.outcome === "applied" ? "ok" : r.outcome === "refused" ? "refused" : "idle", r.outcome ?? "unknown")}
-                  </td><td>${r.reason ?? "none"}${
-                    r.reason
-                      ? html`:
-                        ${
-                          PLAN_REASON_TEXT[r.reason]?.sentence ??
-                          "A newer worker recorded this reason; check its version and plan rules."
-                        }`
-                      : null
-                  }
-                  </td>
-                  <td>
-                    ${neutralCurrent ? "Today's neutral split" : (r.planId ?? (r.weights ? "Today's neutral split" : null))}
-                    ${historyFact === "In force" ? statusBadge("ok", historyFact) : historyFact ? note(historyFact) : null}
-                  </td>
-                  ${
-                    new Set(rows.map((x) => x.host).filter(Boolean)).size > 1
-                      ? html`<td>${r.host ?? "unknown"}</td>`
-                      : null
-                  }${
-                    splitChanges(v)
-                      ? html`<td>
-                        ${
-                          historyFact
-                            ? null
-                            : html`<form data-action="allocation-revert">
-                                  <input
-                                    type="hidden"
-                                    name="index"
-                                    data-type="int"
-                                    value="${i}"
-                                  /><button class="btn btn--sm" type="submit">
-                                    Revert row ${i + 1}
-                                  </button>
-                                </form>`
-                        }
-                      </td>`
-                      : null
-                  }
-                </tr>`;
-              })}
-            </tbody>
-          </table>
-        </div>`
-      : note(
-          "No allocation history has been read. The newest 20 rows from every host are shown when available (the log keeps 500).",
-        ),
-  );
-}
-export function splitPriorities(v) {
-  if (!splitChanges(v)) return html``;
-  const p = payload(v).allocation;
-  const env = envelopeForm(p);
-  if (!env)
-    return empty(
-      "Set priorities",
-      "Read a valid envelope before setting priorities.",
-    );
-  const ids = Object.keys(env.floorsUsd ?? {});
-  const weights = p.state?.weights ?? env.defaultWeights ?? {};
-  const total = Math.max(
-    1,
-    Object.values(weights).reduce((sum, value) => sum + value, 0),
-  );
-  return card(
-    "Set priorities",
-    html`<form data-action="priorities-set" data-structured="priorities"><div class="pr-grid">${ids.map((id) => html`<label class="pr-row"><span class="ptag">${id}</span><span class="sr">Weight for ${id}</span><input class="input pr-in" type="number" name="weight:${id}" min="0" max="1000" step="1" required value="${weights[id] ?? 0}"><output class="pr-share" data-weight-share="${id}">about ${Math.round(((weights[id] ?? 0) / total) * 100)}%</output></label>`)}</div><div class="formrow pr-foot"><label class="field">Days this plan holds<input class="input pr-in" type="number" name="validDays" data-type="int" min="1" max="${env.maxPlanDays ?? 7}" value="${env.maxPlanDays ?? 7}" required><small class="field__hint">At most ${env.maxPlanDays ?? 7}, the envelope's limit.</small></label><button class="btn btn--primary" type="submit">Preview the plan</button></div></form>${note("Writer operator-session. Weights are whole numbers from 0 to 1000. Floors come first, the rest is split by weight, and a change moves each share by at most the envelope's step.")}`,
-    null,
-    "a plan of weights, previewed first",
-  );
-}
-
-export function splitEnvelope(v) {
-  const p = payload(v).allocation;
-  const e = envelopeForm(p);
-  if (!e) {
-    // The envelope file in the word of its case (issue #988). One sentence said "missing or could not be read" of every
-    // case, beside a banner that said "does not load" of every case. A split whose read did not answer is the queue's,
-    // not the file's (issue #1073): the file was read, and the sentence says what was not.
-    const a = allocation(v);
-    return empty("Envelope", splitNoAmountText(a) ?? (a?.kind === "unreachable" ? SPLIT_UNREAD_TEXT : "The envelope could not be read. Check PI_ENVELOPE_FILE."));
-  }
-  return card(
-    "Envelope",
-    html`${ui.facts(
-      [
-        ["Window", e.window],
-        ["Total", `$${e.totalUsd ?? "unknown"}`],
-        ["Delegation", e.enabled ? "On" : "Off"],
-        ["Writers", (e.writers ?? []).join(", ")],
-        ["Step", `${e.maxStepPct}%`],
-        ["Minimum interval", `${e.minIntervalHours} hours`],
-        ["Longest plan", `${e.maxPlanDays} days`],
-        [
-          "Floors",
-          Object.entries(e.floorsUsd ?? {})
-            .map(([id, n]) => `${id}: $${n}`)
-            .join(", "),
-        ],
-        [
-          "Default weights",
-          Object.entries(e.defaultWeights ?? {})
-            .map(([id, n]) => `${id}: ${n}`)
-            .join(", "),
-        ],
-        ["File", pathLabel(v, p.file ?? p.path ?? "PI_ENVELOPE_FILE")],
-        ...(p.hosts ?? payload(v).hosts ?? []).map((h) => [
-          `Envelope digest, ${h.name}`,
-          h.fpEnvelope ?? "not published",
-        ]),
-      ],
-      { cols: 1 },
-    )}${
-      splitChanges(v)
-        ? html`<details>
-          <summary>Edit envelope</summary>
-          <form
-            id="envelope-form" data-action="envelope-set"
-            data-structured="envelope"
-            class="spend-fields"
-          >
-            <label
-              >Window<select name="window">
-                ${["day", "week", "month"].map(
-                  (w) =>
-                    html`<option
-                      value="${w}"
-                      ${e.window === w ? html` selected` : null}
-                    >
-                      ${w}
-                    </option>`,
-                )}
-              </select></label
-            ><label
-              >Total USD<input
-                type="number"
-                name="totalUsd"
-                min="0"
-                step="0.000001"
-                required
-                value="${e.totalUsd}" /></label
-            >${Object.entries(e.floorsUsd ?? {}).map(
-              ([id, amount]) =>
-                html`<label
-                    >${id} floor USD<input
-                      type="number"
-                      name="floor:${id}"
-                      min="0"
-                      step="0.000001"
-                      value="${amount}"
-                      required /></label
-                  ><label
-                    >${id} default weight<input
-                      type="number"
-                      name="weight:${id}"
-                      min="0"
-                      max="1000"
-                      step="1"
-                      value="${e.defaultWeights?.[id] ?? 0}"
-                      required
-                  /></label>`,
-            )}<label
-              ><input
-                type="checkbox"
-                name="enabled"
-                ${e.enabled ? html` checked` : null}
-              />Delegation enabled</label
-            ><label
-              >Writers<input
-                name="writers"
-                data-type="list"
-                value="${(e.writers ?? []).join(", ")}" /></label
-            >${[
-              ["maxStepPct", "Maximum step percent"],
-              ["minIntervalHours", "Minimum interval hours"],
-              ["maxPlanDays", "Longest plan days"],
-            ].map(
-              ([key, label]) =>
-                html`<label
-                  >${label}<input
-                    type="number"
-                    name="${key}"
-                    data-type="int"
-                    min="0"
-                    value="${e[key]}"
-                    required
-                /></label>`,
-            )}<button class="btn btn--primary" type="submit">
-              Preview envelope
-            </button>
-          </form>
-        </details>`
-        : canAct(v) ? html`<p class="muted">${noChangeText(v, "envelope file")}</p>` : null
-    }`,
-    splitChanges(v)
-      ? ui.btn({
-          label: "Edit envelope",
-          href: "#envelope-form",
-          icon: "config",
-          kind: "sm",
-        })
-      : null,
-  );
-}
-export function splitReasons(v) {
-  if (v.role !== "operator") return html``;
-  const reasons = payload(v).allocation?.state?.reasons;
-  return card(
-    "Why the plan says so",
-    reasons && Object.keys(reasons).length
-      ? html`${note("Written by the portfolio job.")}<ul class="rs-l">${Object.entries(reasons).map(([id, text]) => html`<li><span class="ptag">${id}</span><q>${escapeInterpreted(String(text))}</q></li>`)}</ul>`
-      : note("No project reasons were recorded for this plan."),
-    null,
-    "operators only",
-  );
-}
-export function splitCounts(v) {
-  const a = allocation(v);
-  const refusals = [
-    "allocation-cap",
-    "envelope-mismatch",
-    "portfolio-no-envelope",
-    "portfolio-snapshot-oversize",
+/** Only what is true of this page now: why a number is missing. Where nothing is, no card. */
+export function spendStates(v) {
+  const n = numbersOf(v);
+  const tiles = [
+    // Said at the top as well as in Caps, which stands further down: a cap that lets too much start costs money while nobody looks.
+    ...n.lostCounters.map((l) => ["fix", `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, html`The ${WINDOW_WORDS[l.window].cap} cap lets too much start until it is put back, in <a class="link" href="#p-caps">Caps</a>.`]),
+    ...(n.paid === null ? [["fix", "The run records were not read", "Every number that needs them is not known, never $0.00. Reload to try again."]] : []),
+    ...(payload(v).hostsUnreadable ? [["fix", "The machines were not read", "What running jobs hold is not known. Reload to try again."]] : []),
+    ...(payload(v).projectsUnreadable ? [["fix", "The projects file does not load", "Its projects cannot be named or picked. Correct it on Projects."]] : []),
   ];
-  const rows = (items) =>
-    html`<ul class="cn-l">${items.map(([name, value]) => html`<li><span class="code">${name}</span><b>${value}</b></li>`)}</ul>`;
-  return card(
-    "Refusals and plans",
-    html`${note("Counted in this host's run records over the envelope's window.")}${a?.refusals === null || a?.refusals === undefined ? note("Refusals and plans were not counted: the run records could not be read.") : html`<p class="cn-h">${ui.icon("refused", { size: "sm" })}Refusals in runs on this host</p>${rows(refusals.map((name) => [name, a.refusals[name] ?? 0]))}<p class="cn-h">${ui.icon("done", { size: "sm" })}Plans collected in runs on this host</p>${rows(["applied", "duplicate", "refused"].map((name) => [name, a.plans?.[name] ?? 0]))}${!a.plans || Object.keys(a.plans).length === 0 ? note("No plans collected in this envelope window.") : null}`}`,
-    null,
-    "from run records",
-  );
-}
-export function splitStates(v) {
-  const a = allocation(v);
-  const state =
-    a?.kind === "unset"
-      ? [
-          "idle",
-          "No envelope",
-          "No envelope: set an envelope before splitting a budget. PI_ENVELOPE_FILE is unset, so delegation is off.",
-        ]
-      : a?.kind === "problem"
-        ? ["failed", ENVELOPE_WORDS[a.fileCase].title, ENVELOPE_WORDS[a.fileCase].body]
-        : a?.kind === "unreachable"
-          ? [
-              "failed",
-              "The split could not be read",
-              "The queue is not answering. The last split cannot be read. Nothing was changed.",
-            ]
-          : a?.stateProblem
-            ? [
-                "attention",
-                "Written by a newer pi-dispatch",
-                `Split not usable: ${a.stateProblem}. Upgrade this console if the split is newer.`,
-              ]
-            : a?.mismatch
-              ? [
-                  "failed",
-                  "The split was made for another envelope",
-                  "Another envelope is in force: hosts need the same envelope. Governed jobs refuse as envelope-mismatch.",
-                ]
-              : a?.expectedOther
-                ? [
-                    // Issue #987: what an envelope write whose record was sent and not answered leaves, said for
-                    // as long as it stays, where it was said once in the failed confirm.
-                    "attention",
-                    "The expected envelope is not this host's",
-                    splitExpectedOtherText(a.expectedOther),
-                  ]
-                : a?.historyBehind
-                  ? [
-                      // Issue #987: a plan or a revert whose answer was lost and that landed has no row in the history.
-                      "attention",
-                      "The applied split has no row in the history",
-                      capitalised(splitHistoryBehindText(a.historyBehind)),
-                    ]
-                  : a?.outsideEdit
-                    ? [
-                        "attention",
-                        "The envelope changed outside the console",
-                        "The split was edited outside the plan writer. A host with another envelope refuses governed jobs as envelope-mismatch.",
-                      ]
-                    : !a?.state
-                      ? [
-                          "idle",
-                          "No split applied yet",
-                          "No split yet: the next pickup can write the neutral split.",
-                        ]
-                      : null;
-  // Issue #1293 (PR 7): the stray key's notice offers Re-base, a person's, behind its own Confirm (`envelope-rebase`).
-  const rebase = a?.expectedOther && splitChanges(v) && !a?.stateProblem && !a?.mismatch ? ui.actForm({ action: "envelope-rebase", hidden: [], label: "Re-base", kind: ["sm"] }) : null;
-  return card(
-    "Other states",
-    state
-      ? ui.banner({
-          status: state[0],
-          title: state[1],
-          body: state[2],
-          sm: true,
-          ...(rebase && state[2] === splitExpectedOtherText(a.expectedOther) ? { actions: rebase } : {}),
-        })
-      : ui.collapsed({
-          icon: "done",
-          title: "Envelope and split read",
-          body: "No exceptional split state was reported.",
-        }),
-    null,
-    "what this view says instead",
-  );
+  return tiles.length === 0 ? html`` : card("What is missing here", stateTiles(tiles));
 }
 
-export const capacityBusy = capacityPulse.capacityBusy;
-export const capacityPeak = capacityPulse.capacityPeak;
-export const capacityWait = capacityPulse.capacityWait;
-export const capacityMemory = capacityPulse.capacityMemory;
-export const capacityWindow = capacityPulse.capacityWindow;
-export const capacityKey = capacityPulse.capacityKey;
-export const capacityCoverage = capacityPulse.capacityCoverage;
-export const capacityStates = capacityPulse.capacityStates;
-export function capacityHosts(v) {
-  const tips = [];
-  const charts = capacityPulse.capacityHosts(v, tips);
-  return html`<div class="stack">${charts}<p class="muted">Job sizes and their suggestions are on each <a class="link" href="${hrefOf("config")}#cf-projects">project page</a>.</p>${tipsHtml(tips)}</div>`;
-}
-export function breakdownSpend(v) {
-  const f = fold(v);
-  return kpi(
-    "Window spend",
-    moneyCost(f?.provenance?.total),
-    "Settled run records only. A floor (≥) means a run could not be fully priced.",
-  );
-}
-export function breakdownRuns(v) {
-  const p = fold(v)?.provenance;
-  return kpi(
-    "Runs",
-    p?.runsTotal ?? "unknown",
-    `${Math.max(0, (p?.runsTotal ?? 0) - (p?.runsUnledgered ?? 0) - (p?.runsUnmetered ?? 0))} fully ledgered: their cost can be re-priced.`,
-  );
-}
-export function breakdownPlans(v) {
-  const plans = fold(v)?.plans ?? [];
-  return kpi(
-    "Plans declared",
-    plans.length,
-    `${plans.filter((p) => p.hypothetical).length} hypothetical. Compare each with its API baseline.`,
-  );
-}
-export function breakdownTop(v) {
-  const f = fold(v);
-  const top = f?.byFlow?.[0];
-  return kpi(
-    "Top flow",
-    top?.flow ?? "No flow",
-    `${top ? fmtCost(top.cost) : "No cost"}; ${pct(top?.cost?.usd, f?.provenance?.total?.usd)} of the window; next ${f?.byFlow?.[1]?.flow ?? "none"}.`,
-  );
-}
-export function breakdownDaily(v) {
-  const f = fold(v);
-  const tips = [];
-  return card(
-    "Daily spend",
-    f
-      ? html`<div id="wrap">
-            <div id="tip"></div>
-            ${responsiveLegacy(dailyChartHtml(f.daily, tips))}${responsiveLegacy(
-              cumulativeHtml(f.daily, tips),
-            )}
-          </div>
-          ${tipsHtml(tips)}`
-      : note("Costs could not be read."),
-  );
-}
-export function breakdownFlow(v) {
-  const f = fold(v);
-  const series = f?.dailyByFlow;
-  if (!series?.length)
-    return empty("Daily spend by flow", "No runs in this spend window.");
-  const top = series.slice(0, 4);
-  const max = Math.max(
-    0.001,
-    ...top.flatMap((r) => r.days.map((d) => number(d.cost?.usd) ?? 0)),
-  );
-  const rest = series
-    .slice(4)
-    .reduce(
-      (total, r) =>
-        total + r.days.reduce((n, d) => n + (number(d.cost?.usd) ?? 0), 0),
-      0,
-    );
-  return card(
-    "Daily spend by flow",
-    html`<div class="sp-hbars">
-        ${top.map((r) => {
-          const width = 100 / Math.max(1, r.days.length);
-          return html`<div class="sx-flow">
-            <div class="row">
-              <b class="mono">${r.flow}</b
-              ><span
-                >${usd(
-                  r.days.reduce(
-                    (n, d) => n + (number(d.cost?.usd) ?? 0) * 1e6,
-                    0,
-                  ),
-                )}</span
-              >
-            </div>
-            <svg
-              class="sp-chart spend-chart"
-              viewBox="0 0 100 28"
-              role="img"
-              aria-label="${r.flow}, daily spend on the shared scale"
-            >
-              ${r.days.map((d, i) => {
-                const h = ((number(d.cost?.usd) ?? 0) / max) * 24;
-                return html`<g
-                  ><title>${d.day}: ${moneyCost(d.cost)}</title
-                  ><rect
-                    class="sp-hbin"
-                    x="${i * width + width * 0.15}"
-                    y="${26 - h}"
-                    width="${width * 0.7}"
-                    height="${Math.max(0.12, h)}"
-                  ></rect
-                ></g>`;
-              })}
-            </svg>
-          </div>`;
-        })}
-      </div>
-      ${note(
-        `Top four flows share a $0 to $${max.toFixed(2)} daily scale. The rest add up to $${rest.toFixed(2)}.`,
-      )}`,
-  );
-}
-
-export function breakdownRows(v) {
-  const f = fold(v);
-  if (!f) return empty("Breakdown", "Costs could not be read.");
-  return card(
-    "Breakdown",
-    html`${note("By flow and by project are on the Spend view.")}
-      <h3>By trigger</h3>
-      ${f.byTrigger === null
-        // Not computed, which a triggers file that could not be read or does not load leaves it (`assembleCosts`, the fold's
-        // `triggersFile`): an empty table would read as no trigger having spent. One word per case (issue #988).
-        ? note(`The triggers file ${FILE_WORDS[f.triggersFile] ?? FILE_WORDS.unreadable}, so this spend is not split by trigger.`)
-        : html`<div class="table-scroll">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Trigger</th>
-              <th>Runs</th>
-              <th>Failed</th>
-              <th>Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${f.byTrigger.map(
-              (r) =>
-                html`<tr>
-                  <td>
-                    ${
-                      r.index !== null
-                        ? html`<a
-                          href="${hrefOf("automation-map", {
-                            select: r.index,
-                            paths: v.query?.paths,
-                          })}"
-                          >${r.index + 1}. ${r.type} ${r.label}</a
-                        >`
-                        : r.label
-                    }
-                  </td>
-                  <td>${r.runs}</td>
-                  <td>${r.outcomes.failed}</td>
-                  <td>${moneyCost(r.cost)}</td>
-                </tr>`,
-            )}
-          </tbody>
-        </table>
-      </div>`}
-      <h3>By repository</h3>
-      ${ui.facts(
-        f.byRepo.map((r) => [
-          pathLabel(v, r.label),
-          html`${r.kind ?? "no forge"},
-          ${
-            (payload(v).repoProjects?.[r.key ?? "(no target)"] ?? [])
-              .map((id) => id ?? "no project")
-              .join(", ") || "no project"
-          },
-          ${moneyCost(r.cost)}`,
-        ]),
-      )}
-      <h3>By model</h3>
-      ${ui.facts(
-        f.byModel.map((r) => [`${r.provider}/${r.model}`, moneyCost(r.cost)]),
-      )}${
-        v.role === "operator"
-          ? html`<a
-            class="btn"
-            href="${link(v, hrefOf("insights-breakdown"), {
-              paths: v.query?.paths === "full" ? null : "full",
-            })}"
-            >${v.query?.paths === "full" ? "Last folder" : "Full paths"}</a
-          >`
-          : null
-      }`,
-  );
-}
-export function breakdownSubscriptions(v) {
-  const f = fold(v);
-  return card(
-    "Plans",
-    f?.plans?.length
-      ? raw(planCardsHtml(f.plans))
-      : note(
-          "Plans not scored: subscriptions.json is missing, invalid, or declares no plans.",
-        ),
-  );
-}
-export const breakdownLegend = () =>
-  card(
-    "How money is shown",
-    note(
-      "Metered: pi-ai list prices. Estimated (~): partial evidence. Plan: plan:<id>, with API equivalent shown separately. Zero-rated: no charge. Unknown: not priceable. Floor (≥): at least this much. Seeded: a wide range until a ledgered run exists.",
-    ),
-  );
-/**
- * What the Breakdown view reads (issue #962): this host's own run records, where Runs reads the fleet's. A note of
- * scope, the same whether Valkey answers or not.
- */
-export const BREAKDOWN_SCOPE_TEXT =
-  "This view reads this host's run records only. Runs lists every host's.";
-export function breakdownProvenance(v) {
-  const f = fold(v);
-  return card(
-    "Where these numbers come from",
-    html`${note(BREAKDOWN_SCOPE_TEXT)}${note(
-      "Metered means pi-ai prices, not invoices. Money held for running jobs is not in run records yet; the Spend view shows it.",
-    )}${
-      f
-        ? raw(footerHtml(f, spendWindowLabel(v.query?.range)))
-        : note("No record provenance could be read.")
-    }`,
-  );
-}
-export function breakdownStates(v) {
-  const f = fold(v);
-  return card(
-    "Other states",
-    html`${note(
-      !f
-        ? "Costs could not be read."
-        : !f.provenance.runsTotal
-          ? "No runs in the spend window."
-          : "The records in the selected spend window are shown.",
-    )}${newerNote(f?.newerSkipped)}${
-      !f?.provenance.runsTotal
-        ? html`<a href="${link(v, hrefOf("insights-breakdown"), { range: "30d" })}"
-          >Try 30 days</a
-        >`
-        : null
-    }`,
-  );
-}
-/**
- * A Spend view whose payload could not be assembled (`data.insightsError`, issue #962): one card that says so, in the
- * view's first panel, and no other panel. Every card reads the payload, so drawn over none each would state a zero,
- * "No budget split is available." or "0 hosts" as if it had been read.
- */
+/** A view whose payload could not be put together (#962): one card that says so, and no other, so nothing reads as a zero. */
 export function spendUnread(v) {
-  return card(
-    "Not read",
-    ui.banner({
-      status: "failed",
-      title: "This view could not be read",
-      body: `${v.data.insightsError} Nothing is drawn, so nothing here reads as a zero. Reload to try again.`,
-    }),
-    null,
-    null,
-    "sp-unread",
-  );
+  return card("Not read", ui.banner({ status: "failed", title: "This view could not be read", body: `${v.data.insightsError} Nothing is drawn, so nothing here reads as a zero. Reload to try again.` }));
 }
-// Empty optional fragments must not leave indentation-only lines in the checked-in page fixtures.
-const panels = (entries) =>
-  entries.map(([id, fn], index) => [
-    `p-${id}`,
-    (view) =>
-      typeof view?.data?.insightsError === "string"
-        ? index === 0
-          ? spendUnread(view)
-          : html``
-        : raw(String(fn(view)).replace(/[ \t]+\n/g, "\n")),
-  ]);
+const panels = (entries) => entries.map(([id, fn], i) => [`p-${id}`, (view) => (typeof view?.data?.insightsError === "string" ? (i === 0 ? spendUnread(view) : html``) : raw(String(fn(view)).replace(/[ \t]+\n/g, "\n")))]);
 export const SPEND_PANELS = Object.freeze({
-  insights: panels([
-    ["week", spendWeek],
-    ["today", spendToday],
-    ["tokens", spendTokens],
-    ["avg", spendAverage],
-    ["over", spendOver],
-    ["byflow", spendByFlow],
-    ["bymodel", spendByModel],
-    ["byproject", spendByProject],
-    ["sizes", spendSizes],
-    ["caps", spendCaps],
-    ["whatif", spendWhatif],
-    ["plan", spendPlans],
-    ["split", spendSplit],
-  ]),
-  "insights-budget-split": panels([
-    ["env-kpi", splitEnvelopeKpi],
-    ["alloc-kpi", splitAllocatedKpi],
-    ["spent-kpi", splitSpentKpi],
-    ["plan-kpi", splitPlanKpi],
-    ["split", splitRows],
-    ["split-history", splitHistory],
-    ["priorities", splitPriorities],
-    ["envelope", splitEnvelope],
-    ["plan-reasons", splitReasons],
-    ["split-counts", splitCounts],
-    ["split-states", splitStates],
-  ]),
-  "insights-capacity": panels([
-    ["cap-busy", capacityBusy],
-    ["cap-peak", capacityPeak],
-    ["cap-wait", capacityWait],
-    ["cap-mem", capacityMemory],
-    ["cap-window", capacityWindow],
-    ["cap-hosts", capacityHosts],
-    ["cap-key", capacityKey],
-    ["cap-coverage", capacityCoverage],
-    ["cap-states", capacityStates],
-  ]),
-  "insights-breakdown": panels([
-    ["bk-spend", breakdownSpend],
-    ["bk-runs", breakdownRuns],
-    ["bk-plans", breakdownPlans],
-    ["bk-top", breakdownTop],
-    ["daily", breakdownDaily],
-    ["daily-flow", breakdownFlow],
-    ["breakdown", breakdownRows],
-    ["whatif-flow", breakdownWhatif],
-    ["plans", breakdownSubscriptions],
-    ["money-legend", breakdownLegend],
-    ["provenance", breakdownProvenance],
-    ["bk-states", breakdownStates],
-  ]),
+  insights: panels([["wsp-top", spendTop], ["wsp-days", spendDays], ["caps", spendCaps], ["wsp-plans", spendPlans], ["wsp-export", spendExport], ["wsp-projects", spendProjects], ["wsp-today", spendToday], ["sizes", spendSizes], ["byflow", spendByFlow], ["bymodel", spendByModel], ["plan", spendHow], ["whatif", spendWhatif], ["wsp-missing", spendStates]]),
+  "insights-budget-split": panels([["wsv-split", split.splitTop], ["split-states", split.splitStates], ["wsv-manager", split.splitManager], ["split-history", split.splitHistory], ["plan-reasons", split.splitReasons], ["priorities", split.splitPriorities], ["envelope", split.splitEnvelope], ["split-counts", split.splitCounts]]),
+  "insights-capacity": panels([["wsv-capacity", capacity.capacityTop], ["cap-states", capacity.capacityStates], ["cap-hosts", capacity.capacityHosts], ["cap-key", capacity.capacityKey], ["cap-coverage", capacity.capacityCoverage]]),
+  "insights-breakdown": panels([["wsv-breakdown", breakdown.breakdownTop], ["bk-states", breakdown.breakdownStates], ["daily", breakdown.breakdownDaily], ["daily-flow", breakdown.breakdownBySkill], ["breakdown", breakdown.breakdownRows], ["plans", breakdown.breakdownPlans], ["whatif-flow", (v) => whatIf(v, true)], ["money-legend", breakdown.breakdownLegend], ["provenance", breakdown.breakdownProvenance]]),
 });
-const layout = (kpis, main, side) => [
-  { cls: "cards-4", items: kpis.map((x) => `p-${x}`) },
-  {
-    cls: "cols",
-    items: [
-      { cls: "stack", items: main.map((x) => `p-${x}`) },
-      { cls: "stack", items: side.map((x) => `p-${x}`) },
-    ],
-  },
-];
+const stack = (...items) => ({ cls: "wf-stack", items: items.map((id) => `p-${id}`) });
+const cols = (...stacks) => ({ cls: "wf-cols", items: stacks });
 export const SPEND_LAYOUTS = Object.freeze({
-  insights: [
-    { cls: "cards-4", items: ["p-week", "p-today", "p-tokens", "p-avg"] },
-    {
-      cls: "cols spend-grid",
-      items: [
-        {
-          cls: "stack spend-main",
-          items: [
-            "p-over",
-            {
-              cls: "cards-3 spend-costs",
-              items: ["p-byflow", "p-bymodel", "p-byproject"],
-            },
-            "p-sizes",
-            "p-split",
-          ],
-        },
-        { cls: "stack spend-side", items: ["p-caps", "p-whatif", "p-plan"] },
-      ],
-    },
-  ],
-  "insights-budget-split": layout(
-    ["env-kpi", "alloc-kpi", "spent-kpi", "plan-kpi"],
-    ["split", "split-history", "priorities"],
-    ["envelope", "plan-reasons", "split-counts", "split-states"],
-  ),
-  "insights-capacity": [
-    {
-      cls: "cards-4",
-      items: ["p-cap-busy", "p-cap-peak", "p-cap-wait", "p-cap-mem"],
-    },
-    { cls: "stack", items: ["p-cap-window"] },
-    {
-      cls: "cols",
-      items: [
-        { cls: "stack", items: ["p-cap-hosts"] },
-        {
-          cls: "stack",
-          items: ["p-cap-key", "p-cap-coverage", "p-cap-states"],
-        },
-      ],
-    },
-  ],
-  "insights-breakdown": layout(
-    ["bk-spend", "bk-runs", "bk-plans", "bk-top"],
-    ["daily", "daily-flow", "breakdown", "whatif-flow"],
-    ["plans", "money-legend", "provenance", "bk-states"],
-  ),
+  // What each project got for it stands right under the first chart (WorkSpend), and all WorkSpendDetail adds below that.
+  insights: ["p-wsp-top", "p-wsp-missing", cols(stack("wsp-days"), stack("wsp-plans")), "p-wsp-projects", cols(stack("wsp-today", "byflow", "sizes", "bymodel", "plan"), stack("caps", "wsp-export", "whatif"))],
+  "insights-budget-split": ["p-wsv-split", "p-split-states", cols(stack("wsv-manager", "split-history", "plan-reasons"), stack("priorities", "envelope", "split-counts"))],
+  "insights-capacity": ["p-wsv-capacity", "p-cap-states", cols(stack("cap-hosts"), stack("cap-key", "cap-coverage"))],
+  "insights-breakdown": ["p-wsv-breakdown", "p-bk-states", cols(stack("daily"), stack("daily-flow")), "p-breakdown", cols(stack("plans"), stack("whatif-flow", "money-legend", "provenance"))],
 });

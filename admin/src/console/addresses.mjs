@@ -27,6 +27,8 @@ export const PAGE_PATHS = Object.freeze({
   timeline: "/timeline",
   runs: "/runs",
   sandboxes: "/runs/sandboxes",
+  // Issue #1308: what the runs delivered.
+  outcomes: "/runs/outcomes",
   "zero-touch": "/runs/zero-touch",
   run: "/run",
   // Issue #1271: every kept file, whichever host keeps it; `/runs/kept` is one of them.
@@ -45,10 +47,19 @@ export const PAGE_PATHS = Object.freeze({
   "insights-capacity": "/spend/capacity",
   "insights-breakdown": "/spend/breakdown",
   models: "/spend/models",
+  // Issue #1361: Models > Change, a role, a pool's weights, a canary and what doctor asks about models.
+  "models-edit": "/spend/models/edit",
   fleet: "/fleet",
   host: "/fleet/host",
-  venue: "/fleet/venue",
+  "host-settings": "/fleet/host/settings",
+  "host-retire": "/fleet/host/retire",
+  "host-add": "/fleet/add",
+  upgrade: "/fleet/upgrade",
+  // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
+  jobs: "/fleet/jobs",
   locks: "/fleet/locks",
+  network: "/fleet/network",
+  venues: "/fleet/venues",
   trigger: "/automation/triggers/:index",
   // Issue #1359: one automation's other tabs (the WorkAutomation card), each under its row.
   "trigger-tasks": "/automation/triggers/:index/tasks",
@@ -262,6 +273,8 @@ export const OLD_ADDRESSES = Object.freeze({
   // Issue #1359: the Flows map moved from Spend to Automations, Map.
   "/insights/flows": "automation-map",
   "/spend/flows": "automation-map",
+  // Issue #1361: a venue's own page is Venues now, with that venue in full (`?name=`, kept).
+  "/fleet/venue": "venues",
   "/fleet/residents": "residents",
   "/fleet/resident": "resident",
   // Issue #1359: the Triggers list is the Automations list now, a rule's page still under it.
@@ -381,6 +394,89 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-resources": ["p-wr-props", "p-wrl-facts"],
   "p-session": ["p-wr-props", "p-wrl-facts"],
   "p-chain": ["p-wr-props", "p-wrl-facts"],
+});
+
+/**
+ * Issue #1361: the panels that stood on Fleet's one page, on a venue's own and on others drawn anew since, by the address a link to one opens now: where that
+ * address draws no panel of the old id, the page's script goes to what took its part (`script.mjs`). A value of its own page is
+ * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
+ */
+export const OLD_PAGE_ANCHORS = Object.freeze({
+  [PAGE_PATHS.fleet]: Object.freeze({
+    "p-fleetbar": `${PAGE_PATHS.jobs}#p-wj-pause`,
+    "p-queues": `${PAGE_PATHS.jobs}#p-wj-queues`,
+    "p-active": `${PAGE_PATHS.jobs}#p-wj-active`,
+    "p-held": `${PAGE_PATHS.jobs}#p-wj-held`,
+    "p-delayed": `${PAGE_PATHS.jobs}#p-wj-held`,
+    "p-failed": `${PAGE_PATHS.jobs}#p-wj-failed`,
+    "p-schedules": `${PAGE_PATHS.jobs}#p-wj-sched`,
+    "p-hosts": "#p-wf-machines",
+    "p-doctor": "#p-wf-machines",
+    "p-venues": `${PAGE_PATHS.venues}#p-wvn-list`,
+  }),
+  // Its Settings keep the machine's name: `?#` carries this page's own query there.
+  [PAGE_PATHS.host]: Object.freeze({
+    "p-hoststate": "#p-who-now",
+    "p-hostjobs": "#p-who-jobs",
+    "p-hostsandboxes": "#p-who-kept",
+    "p-hostbudget": "#p-who-room",
+    "p-hostcap": "#p-who-week",
+    "p-hostrow": "#p-who-labels",
+    "p-hostdoctor": "#p-who-doctor",
+    "p-hostops": `${PAGE_PATHS["host-settings"]}?#p-whs-services`,
+  }),
+  [PAGE_PATHS.venues]: Object.freeze({
+    "p-venue": "#p-wvn-list",
+    "p-venue-serves": "#p-wvn-serves",
+    "p-venue-hosts": "#p-wvn-gateway",
+    "p-venue-props": "#p-wvn-one",
+    "p-venue-fix": "#p-wvn-one",
+    "p-venue-compare": "#p-wvn-compare",
+  }),
+  // Models before it was drawn from its card: what changes something stands on Models > Change.
+  [PAGE_PATHS.models]: Object.freeze({
+    "p-model-problems": "#p-wm2-states",
+    "p-roles": "#p-wm2-roles",
+    "p-model-pools": "#p-wm2-pools",
+    "p-cooldowns": "#p-wm2-cool",
+    "p-models": "#p-wm2-use",
+    "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
+    "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
+  }),
+  // The Assistant's page before #1364 drew it from its card. A run's page has a `p-chat` of its own, so these stand here.
+  [PAGE_PATHS.chat]: Object.freeze({
+    "p-chat": "#p-wap-chat",
+    "p-chat-list": "#p-wap-list",
+    "p-chat-about": "#p-wap-about",
+    "p-chat-resident": "#p-wap-about",
+  }),
+});
+
+/**
+ * Issue #1361: the panels of Spend's four pages before they were drawn from their cards, the same way. Two pages had a panel
+ * `p-split`: the first of its two the page draws is where it lands.
+ */
+export const OLD_SPEND_ANCHORS = Object.freeze({
+  "p-week": "p-wsp-today",
+  "p-today": "p-wsp-today",
+  "p-tokens": "p-wsp-today",
+  "p-avg": "p-wsp-today",
+  "p-over": "p-wsp-days",
+  "p-byproject": "p-wsp-projects",
+  "p-split": "p-wsv-split p-wsp-projects",
+  "p-env-kpi": "p-wsv-split",
+  "p-alloc-kpi": "p-wsv-split",
+  "p-spent-kpi": "p-wsv-split",
+  "p-plan-kpi": "p-wsv-split",
+  "p-cap-busy": "p-wsv-capacity",
+  "p-cap-peak": "p-wsv-capacity",
+  "p-cap-wait": "p-wsv-capacity",
+  "p-cap-mem": "p-wsv-capacity",
+  "p-cap-window": "p-wsv-capacity",
+  "p-bk-spend": "p-wsv-breakdown",
+  "p-bk-runs": "p-wsv-breakdown",
+  "p-bk-plans": "p-wsv-breakdown",
+  "p-bk-top": "p-wsv-breakdown",
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

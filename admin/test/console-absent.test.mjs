@@ -62,7 +62,7 @@ test("a refused run's card says could not be read of a read that failed, and of 
 
   // The hosts were not read at all: that, of the host, its floor and its queue.
   const hostsUnread = await cards({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] });
-  assert.match(hostsUnread.why, /Its machine build3, not known: the hosts could not be read Its queue not known: the hosts could not be read Its doctor could not be read Its venue's floor not known: the hosts could not be read/);
+  assert.match(hostsUnread.why, /Its machine build3, not known: the machines could not be read Its queue not known: the machines could not be read Its doctor could not be read Its venue's floor not known: the machines could not be read/);
   // Some hosts' rows did not answer in time: the registry's own words for it.
   const inPart = await cards({ redis: failing(healthy(HOST), ["hgetall"]), records: [REFUSED] });
   assert.match(inPart.why, /Its machine build3, not read this time: the host registry was read in part Its queue not read this time: the host registry was read in part/);
@@ -71,7 +71,7 @@ test("a refused run's card says could not be read of a read that failed, and of 
   assert.match(doctorUnread.why, /last beat \d+s ago Its queue no queue of this host is listed Its doctor could not be read Its venue's floor this host has published none/);
   // No snapshot: nothing was read of the host.
   const noSnapshot = await cards({ redis: healthy(HOST), queue: failingQueue(["getJobCounts"]), records: [REFUSED] });
-  assert.match(noSnapshot.why, /Its machine build3, could not be read Its queue could not be read Its doctor could not be read Its venue's floor not known: the hosts could not be read/);
+  assert.match(noSnapshot.why, /Its machine build3, could not be read Its queue could not be read Its doctor could not be read Its venue's floor not known: the machines could not be read/);
   for (const [what, got] of [["hosts unread", hostsUnread], ["read in part", inPart], ["doctor unread", doctorUnread], ["no snapshot", noSnapshot]]) {
     assert.deepEqual([got.pill, got.marked], [true, true], `${what}: Not live`);
     for (const absent of ["no live registry row", "no doctor result published"]) assert.ok(what === "read in part" || !got.why.includes(absent), `${what}: never "${absent}" of what was not read`);
@@ -84,7 +84,7 @@ test("a refused run's card says could not be read of a read that failed, and of 
   assert.ok(!/at least/.test(`${whole.why} ${noRow.why} ${old.why}`), "a count over a window read whole is itself");
   // A viewer reads the same facts, as on Fleet, and neither the button to run it again nor the command.
   const viewer = await cards({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }, "viewer");
-  assert.match(viewer.why, /Its machine build3, not known: the hosts could not be read/);
+  assert.match(viewer.why, /Its machine build3, not known: the machines could not be read/);
   assert.deepEqual([viewer.pill, viewer.marked], [true, true], "so the pill is Not live for a viewer too");
   assert.ok(!viewer.words.includes("Run again") && !viewer.words.includes("pi-dispatch doctor"));
 });
@@ -460,7 +460,7 @@ test("an agent's session over a healthy mirror: /runs and the page of a host no 
     assert.ok(!runs.words.includes("Other hosts' runs could not be read") && !saysUnread(runs.words), role);
     assert.deepEqual([runs.pill, runs.marked], [false, false], role);
     const ghost = await drawn("host", "name=ghost", fleet(), role);
-    assert.ok(ghost.words.includes("No retained run record names this host.") && !saysUnread(ghost.words), role);
+    assert.ok(ghost.words.includes("No worker published it, and no run names it.") && !saysUnread(ghost.words), role);
     assert.deepEqual([ghost.pill, ghost.marked], [false, false], role);
   }
   // A mirror that did not answer is unread in an agent's copy too, where its word is "unreachable".
@@ -480,7 +480,7 @@ test("one word per case wherever a page words a file: Models, a project's page, 
     for (const state of ["invalid", "unreadable"]) {
       const got = await drawn("models", "", on({ [file]: state }), "operator");
       assert.deepEqual([got.data.models.state, got.data.models.configProblem], ["unreadable", { file: named, word: WORD[state] }], `${file} ${state}`);
-      assert.ok(got.words.includes(`The ${named} ${WORD[state]}, so the models are not known.`) && got.words.includes(`The ${named} ${WORD[state]}, so the model policy is not known.`), `${file} ${state}`);
+      assert.ok(got.words.includes(`The ${named} ${WORD[state]}, so the models are not known.`), `${file} ${state}`);
       assert.ok(!got.words.includes(`The ${named} ${OTHER[state]}`) && !got.words.includes("Models could not be read") && !got.words.includes("could not be read and validated"), `${file} ${state}: no other word`);
     }
     // A file that does not exist is an empty document: the page is drawn, and says nothing of it.
@@ -559,7 +559,7 @@ test("a key an agent's copy does not hold is not a read that failed: an unknown 
   // #1073 the copy holds it, so an agent's healthy host is drawn as an operator's is.
   const row = (over) => registryKeys({ build3: { version: "5.4.2", image: "pi-job:latest", concurrency: "2", pid: "1", beatAt: String(Date.now() - 2_000), startedAt: String(NOW - 3_600_000), jobs: "[]", jobsMore: "0", ...over } });
   const slots = async (keys, role) => (await drawn("host", "name=build3", consoleOn({ redis: healthy(keys), records: [RUN] }), role)).words;
-  const WHY = { count: "Free slots are not known: its slot count is not known here.", late: "Free slots are not known: this host is late.", list: "Free slots are not known: its running-job list was not published whole." };
+  const WHY = { count: "Slots Not known it does not publish how many it has", late: "how many are free is not known: it is late", list: "how many are free is not known: its list of jobs was not published whole" };
   const said = (words) => Object.entries(WHY).filter(([, sentence]) => words.includes(sentence)).map(([why]) => why);
   assert.deepEqual(said(await slots(HOST, "operator")), [], "an operator's healthy host: its slots are drawn");
   assert.deepEqual(said(await slots(HOST, "viewer")), []);
@@ -571,7 +571,7 @@ test("a key an agent's copy does not hold is not a read that failed: an unknown 
     for (const over of [{ jobsMore: "3" }, { jobs: "{ not json" }]) {
       const words = await slots(row(over), role);
       assert.deepEqual(said(words), ["list"], `${role} ${JSON.stringify(over)}`);
-      assert.ok(words.includes("The occupied slot count is not known: the host's job list was not published whole."), role);
+      assert.ok(words.includes("What it is promised to is not known: its list of jobs was not published whole."), role);
     }
   }
   for (const role of ["operator", "viewer", "agent"]) assert.ok(!/was not read whole|this host is late or/.test(await slots(HOST, role)), role);

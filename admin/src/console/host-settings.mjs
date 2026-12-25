@@ -23,7 +23,8 @@ import { HOST_SET_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
-import { plural } from "./confirm-view.mjs";
+import { envPausedCloseOf } from "./paused-close.mjs";
+import { plural } from "../words.mjs";
 
 export const HOST_SETTING_ACTION_NAMES = Object.freeze(["host-env-set", "host-env-unset", "host-setting-set", "host-setting-unset"]);
 export const CONSOLE_RESTART_ACTION = "console-restart";
@@ -32,7 +33,10 @@ const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const RESTARTS = Object.freeze(["drained", "now", "later"]);
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const isEnv = (name) => name === "host-env-set" || name === "host-env-unset";
-const sets = (name) => name === "host-env-set" || name === "host-setting-set";
+/** The settings a person takes away by emptying their field (issue #1361): the form's empty value is then the unset. Every other needs one. */
+const EMPTY_UNSETS = Object.freeze([...HOST_PERSON_KEYS, "PI_BACKEND_FLOOR"]);
+/** Whether it puts a value in: not one whose field was emptied. */
+const sets = (name, op = null) => (name === "host-env-set" || name === "host-setting-set") && !String(op).endsWith("-unset");
 
 /** The words for a settings refusal, the host's own reasons first (`hostReasonWords`). */
 export function settingReasonWords(reason, { host = "the host", key = "this key" } = {}) {
@@ -80,9 +84,9 @@ const PERSON_KEY_LINES = Object.freeze({
 });
 
 /** The preview's words for a host's settings plan: the title, what the key does, now and after, the restart, the widening. */
-export function settingPlanLines(name, host, plan, { entry = null, widens = null } = {}) {
+export function settingPlanLines(name, host, plan, { entry = null, widens = null, op = null } = {}) {
   const key = plan.key;
-  const title = `${sets(name) ? "Set" : "Unset"} ${key} on ${host}`;
+  const title = `${sets(name, op) ? "Set" : "Unset"} ${key} on ${host}`;
   const what = entry ? [entry.sentence] : [];
   const change = `Now: ${sideText(plan.before)}. After this: ${sideText(plan.after, { def: plan.after.set ? null : isEnv(name) ? "its default" : key in PERSON_KEY_LINES ? null : "the .env value" })}.`;
   const how = isEnv(name) ? restartLines(plan, host, entry) : PERSON_KEY_LINES[key]?.(host) ?? [`${host}'s worker applies it at the next job's start; nothing restarts.`];
@@ -109,6 +113,7 @@ function requestOf(name, body) {
     if (!RESTARTS.includes(restartRaw)) return { refusal: "restart must be drained, now or later; nothing was changed", status: 400 };
     if (name === "host-env-set") {
       const value = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : raw;
+      if (value === "" && EMPTY_UNSETS.includes(key)) return { host, key, entry, op: "env-unset", input: { key, restart: restartRaw } };
       if (envValueProblem(key, value) !== null) return { refusal: settingReasonWords("invalid-value", { host, key }), status: 400 };
       return { host, key, entry, input: { key, value, restart: restartRaw } };
     }
@@ -117,6 +122,7 @@ function requestOf(name, body) {
   if (!HOST_SET_KEYS.includes(key)) return { refusal: settingReasonWords("key-unknown", { host, key: typeof key === "string" && /^[a-zA-Z]{1,32}$/.test(key) ? key : "That setting" }), status: 400 };
   if (name === "host-setting-set") {
     const value = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : null;
+    if (value === "" && EMPTY_UNSETS.includes(key)) return { host, key, entry: null, op: "overlay-unset", input: { key } };
     if (value === null || value === "" || value.length > (HOST_PERSON_KEYS.includes(key) ? HOST_PERSON_TEXT_MAX : 128) || /[\u0000-\u001f\u007f]/.test(value)) return { refusal: settingReasonWords("invalid-value", { host, key }), status: 400 };
     // Issue #1321: a machine's labels and its description say which rule a value broke; the host judges it again.
     const problem = key === "hostLabels" ? hostLabelsProblem(labelsFromText(value)) : key === "hostDescription" ? hostDescriptionProblem(value) : null;
@@ -150,7 +156,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
   async preview(body, ctx) {
     const req = requestOf(name, body);
     if (req.refusal) return req;
-    const op = OP_OF[name];
+    const op = req.op ?? OP_OF[name];
     const got = await ctx.a.hostRequests.askHost({ host: req.host, op, phase: "plan", input: req.input, by: byOf(ctx) });
     const consoleKey = req.entry?.component.includes("console") === true;
     if (got?.transport === "child") {
@@ -158,9 +164,9 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       if (!ctx.a.setup) return { refusal: settingReasonWords("key-local", { host: req.host, key: req.key }), status: 409 };
       // A console key is judged with this console's other settings as its next start reads them: one that would keep it
       // from starting is refused here, since the restart that follows would leave no console to undo it from.
-      const bad = consoleKey && typeof ctx.a.consoleEnvCheck === "function" ? ctx.a.consoleEnvCheck(req.key, name === "host-env-set" ? req.input.value : null) : null;
+      const bad = consoleKey && typeof ctx.a.consoleEnvCheck === "function" ? ctx.a.consoleEnvCheck(req.key, sets(name, op) ? req.input.value : null) : null;
       if (bad) return { refusal: `${req.key} cannot take that here: ${bad}. The value is not shown back, and nothing was asked.`, status: 400 };
-      const out = await ctx.a.setup.preview(got.operation, { key: req.key, ...(name === "host-env-set" ? { value: req.input.value } : {}) }, { session: ctx.session, signal: ctx.signal });
+      const out = await ctx.a.setup.preview(got.operation, { key: req.key, ...(sets(name, op) ? { value: req.input.value } : {}) }, { session: ctx.session, signal: ctx.signal });
       if (out?.refusal) return out;
       if (out?.unchanged) return { unchanged: `${req.key} on ${req.host} already reads that way, so nothing would change.` };
       const p = out.envPlan;
@@ -171,7 +177,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       const restartLine = consoleKey
         ? req.input.restart === "later" ? "The console reads it only when it starts; nothing restarts now, and its banner says a restart is due." : managed ? "The console restarts itself once this is written, so open pages reconnect after a few seconds." : "The console reads it only when it starts, and no service manager runs it here, so restart it on its host to use it."
         : `This console's setup child writes it and restarts nothing: ${req.entry.restart === "live" ? "it is read at its next use." : "the services that read it use it from their next start, which the host's page offers."}`;
-      const summary = [`${name === "host-env-set" ? "Set" : "Unset"} ${req.key} on ${req.host}`, req.entry.sentence, `Now: ${sideText(p.before)}. After this: ${sideText(p.after, { def: p.after.set ? null : "its default" })}.`, restartLine, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
+      const summary = [`${sets(name, op) ? "Set" : "Unset"} ${req.key} on ${req.host}`, req.entry.sentence, `Now: ${sideText(p.before)}. After this: ${sideText(p.after, { def: p.after.set ? null : "its default" })}.`, restartLine, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
       const applies = consoleKey && req.input.restart !== "later" && managed ? "the console restarts" : req.entry.restart === "live" ? "it is read at its next use" : "it applies at the next restart";
       return { ...out, payload: { ...out.payload, transport: "child", operation: got.operation, host: req.host, op, key: req.key, restart: req.input.restart, consoleKey, before: p.before, applies }, target: req.host, beforeDigest: sha({ host: req.host, op, key: req.key, before: p.before }), afterDigest: sha({ host: req.host, op, key: req.key, after: p.after }), summary, danger: widens !== null };
     }
@@ -186,7 +192,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       payload: { transport: "queue", host: req.host, op, input: req.input, digest: got.digest, key: req.key, ...(isEnv(name) ? { restart: req.input.restart, applies: appliesOf(got.plan) } : {}), before: got.plan.before },
       beforeDigest: got.digest,
       afterDigest: sha({ host: req.host, op, input: req.input }),
-      summary: settingPlanLines(name, req.host, got.plan, { entry: req.entry, widens }),
+      summary: [...settingPlanLines(name, req.host, got.plan, { entry: req.entry, widens, op }), ...(isEnv(name) ? await envPausedCloseOf(ctx, req.host, got.plan.restart) : [])],
       danger: widens !== null || interrupts,
     };
   },
@@ -235,7 +241,7 @@ const undoOf = (name) => (out) => {
 };
 // Decided at the preview (the banner's words are), from what the plan said would follow the write.
 const doneOf = (name) => (out) => {
-  const what = `${sets(name) ? "Set" : "Unset"} ${out.payload.key} on ${out.target}`;
+  const what = `${sets(name, out.payload.op) ? "Set" : "Unset"} ${out.payload.key} on ${out.target}`;
   if (!isEnv(name)) return out.payload.key in PERSON_KEY_LINES ? `${what}; its worker says it within a quarter of a minute` : `${what}; its worker applies it at the next job's start`;
   return `${what}; ${typeof out.payload.applies === "string" ? out.payload.applies : "it applies at the next restart"}`;
 };
@@ -253,7 +259,7 @@ export const HOST_SETTING_WRITE_RULES = Object.freeze({
     danger: false,
     undo: undoOf(name),
     inverse: (out) => inverseOf(name, out.payload),
-    confirmLabel: (out) => (out.danger ? "Confirm the wider setting" : sets(name) ? "Set it" : "Unset it"),
+    confirmLabel: (out) => (out.danger ? "Confirm the wider setting" : sets(name, out.payload?.op) ? "Set it" : "Unset it"),
     done: doneOf(name),
   }])),
   [CONSOLE_RESTART_ACTION]: { fields: [], danger: false, undo: () => "A restart cannot be taken back; the console comes back on its own.", inverse: () => null, confirmLabel: () => "Restart the console", done: () => "Restarting this console; this page reconnects when it is back" },

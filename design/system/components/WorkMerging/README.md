@@ -9,7 +9,7 @@ An automation's Merging tab: its risk classes from the changed paths, the floor,
 - **Decisions**: each with its class, what the gate did, what you did, and whether it counts.
 - **The grant** as the form writes it; Change classes.
 - **Who may**: Turn shadow off a person; Back to shadow an agent token too, unless the project opts out; Stop all merging.
-- **Around a grant**: merging from before the bar, shadow-only forges, stopped, record started again, and later a merge that went wrong (#1308).
+- **Around a grant**: merging from before the bar, shadow-only forges, stopped, record started again, and later a merge that went wrong (#1315).
 
 **Panels.** `p-wmg-classes`, `p-wmg-decisions`, `p-wmg-grant`, `p-wmg-floor`, `p-wmg-review`, `p-wmg-who`, `p-wmg-states`.
 

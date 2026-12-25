@@ -4,11 +4,12 @@ import { dirname, extname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as retention from "../src/retention.mjs";
-import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, MODEL_ATTEMPT_FINISHED_TTL_MS, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, WATCH_JOB_KEPT_S, finishedJobKept, finishedJobRule, runMirrorMaxRunsOf } from "../src/retention.mjs";
+import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, MODEL_ATTEMPT_FINISHED_TTL_MS, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, WATCH_JOB_KEPT_S, finishedJobKept, finishedJobRule, logRetentionDaysOf, runMirrorMaxRunsOf } from "../src/retention.mjs";
 import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "../src/approval-state.mjs";
 import { CONSOLE_TRAIL_CLAIM_MS } from "../src/processor.mjs";
 import { RUNS_INDEX_MAX } from "../src/run-mirror.mjs";
 import { enqueueAnswerDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJob, enqueueQuestionGroupJob } from "../src/queue.mjs";
+import { loadConfig } from "../src/config.mjs";
 import { loadSchedules } from "../src/schedules.mjs";
 import { approvalExpiryJobOpts } from "../src/start.mjs";
 
@@ -29,6 +30,16 @@ test("the values: a forge job is kept 31 days, a local job a day after it comple
 	assert.equal(LOCAL_JOB_KEPT_FAILED_S, 604_800);
 	assert.deepEqual([RUN_MIRROR_MAX_RUNS_MIN, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX], [1_000, 5_000, 20_000]);
 	assert.equal(RUNS_INDEX_MAX, RUN_MIRROR_MAX_RUNS_DEFAULT, "the run mirror's built-in cap is the setting's default");
+});
+
+test("a reader takes PI_LOG_RETENTION_DAYS exactly as the worker's own configuration does (issue #1361)", () => {
+	assert.equal(logRetentionDaysOf(undefined), 30);
+	for (const raw of [undefined, "", "0", "7", " 7 ", "30", "90", "1234567", "007", "-1", "7d", "1.5", "1e2", "x", " "]) {
+		const env = { PI_MODEL: "claude-sonnet-5", PI_PROVIDER: "anthropic", ...(raw === undefined ? {} : { PI_LOG_RETENTION_DAYS: raw }) };
+		let own = null;
+		try { own = loadConfig(env, { fileExists: () => true }).logRetentionDays; } catch (error) { assert.match(error.message, /PI_LOG_RETENTION_DAYS/, String(raw)); }
+		assert.equal(logRetentionDaysOf(raw), own, String(raw));
+	}
 });
 
 test("retention.mjs is a leaf, exported as @edgehero/pi-dispatch/retention, and that subpath resolves to it", async () => {

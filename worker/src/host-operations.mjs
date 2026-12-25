@@ -179,6 +179,8 @@ export function makeHostOperations({
 	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log", "triggers-restore" }`, each `{ plan(input),
 	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
 	elsewhere = null,
+	// Issue #1361: `{ plan() }`, what this machine's runs counted in the dollar windows (`counted-dollars.mjs`).
+	countedDollars = null,
 	// Issue #1416: everyone's egress lists on this host, `{ plan(input), apply(input, expected) }` (`egress-everyone.mjs`), which
 	// takes the setup lock itself. Null where this worker changes none (`unsupported`).
 	everyoneLists = null,
@@ -489,7 +491,7 @@ export function makeHostOperations({
 	}
 
 	// Issue #1361: what goes on whatever else runs here, since it changes nothing.
-	const LOOKS = ["doctor", "resident-log", "service-log"];
+	const LOOKS = ["doctor", "resident-log", "service-log", "counted-dollars"];
 	/** A person's confirm as an apply carries it: for this machine, and no older than a request may be. */
 	const confirmed = (confirm) => {
 		const at = Number(now());
@@ -511,6 +513,8 @@ export function makeHostOperations({
 			if (op === "backup" || op === "restore") return backuper ? backuper.plan(op, input) : refused("unsupported");
 			// A log is read whatever runs here, as doctor is: it changes nothing.
 			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
+			// Issue #1361: what this machine's runs counted in the dollar windows, a read whatever runs here.
+			if (op === "counted-dollars") return countedDollars ? countedDollars.plan() : refused("unsupported");
 			if (!LOOKS.includes(op) && backingUp()) return refused("backup-running");
 			if (!LOOKS.includes(op) && changing()) return refused("machine-changing");
 			if (MACHINE_OPERATIONS.includes(op)) {
@@ -537,6 +541,7 @@ export function makeHostOperations({
 			if ((op === "backup" || op === "restore") && changing()) return refused("machine-changing");
 			if (op === "backup" || op === "restore") return backuper ? backuper.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
+			if (op === "counted-dollars") return refused("unsupported");
 			if (!LOOKS.includes(op) && backingUp()) return refused("backup-running");
 			if (!LOOKS.includes(op) && changing()) return refused("machine-changing");
 			if (MACHINE_OPERATIONS.includes(op)) {

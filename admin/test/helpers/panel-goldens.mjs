@@ -1,6 +1,9 @@
 import { SETUP_DRAW } from "./setup-goldens.mjs";
+import { NETWORK_DRAW, networkReads } from "./network-goldens.mjs";
+import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
+import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
-import { MODELS_DRAW } from "./models-goldens.mjs";
+import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
 import { ANSWERER_DRAW, AGENT_OVERVIEW_DRAW } from "./answerer-goldens.mjs";
 import { SANDBOX_DRAW } from "./sandbox-goldens.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_DRAW, updatesFacts } from "./updates-goldens.mjs";
@@ -528,7 +531,8 @@ async function screen(name, { session = OPERATOR, readOnly = false, flash = null
 }
 
 /** The fleet page as an operator sees it with the stream open. */
-const fleetLive = async (opts) => markLive(await screen("fleet", opts), "on");
+/** The Jobs page, where the queues' lists and Pause everything stand (issue #1361). */
+const jobsLive = async (opts) => markLive(await screen("jobs", opts), "on");
 
 /** A slot answer's `html`, from a `{ status, body }` the pipeline answered with the status expected. */
 /**
@@ -679,7 +683,7 @@ const RUNS_WINDOW = Object.freeze({
 });
 
 /** The runs page with the stream open, over a fleet whose runs reads answer `page` and `window`. */
-async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false } = {}) {
+async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false, outcomes = cannedOutcomes, unchanged = [] } = {}) {
   const parsed = parsePageQuery("runs", query);
   assert.ok(parsed.query, parsed.refusal);
   const fleet = {
@@ -690,6 +694,7 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
     runsWindow: async () => window,
     runTriggerNames: () => triggers,
     parkedCount: async () => 1,
+    outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) },
   };
   // Issue #1360: Zero touch's groups beside the runs, `asks` changing the report's fixture, or null where it threw.
   const zeroTouch = async () => {
@@ -698,7 +703,7 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
     asks(report);
     return { ...report, windowDays: 7 };
   };
-  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
+  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, outcomes, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("runs", ctx);
   assert.equal(out.status, 200);
@@ -1019,10 +1024,10 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
+  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet ? { role: session.role } : {});
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
@@ -1553,7 +1558,7 @@ const MODEL_ROLE_CONFIRM = Object.freeze({
   // each by the worker's reason.
   "models-role-preview-jobs.operator": async () => {
     const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
-    return openSlotAfter(String(await MODELS_DRAW["models-populated.operator"]()), "p-roles", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
+    return openSlotAfter(String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]()), "p-wme-role", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
   },
 });
 export const MODEL_ROLE_CONFIRM_STATES = Object.freeze(Object.keys(MODEL_ROLE_CONFIRM));
@@ -1580,10 +1585,10 @@ function longNamesSnapshot() {
     queueCounts: base.queueCounts.map((q) => (q.queue === "pi-jobs@build3" ? { ...q, queue: `pi-jobs@${host}`, paused: true } : q)),
     hostBudgets: base.hostBudgets.map((h) => (h.name === "build3" ? { ...h, name: host } : h)),
     doctor: { hosts: [doctorRow(host, HOUR, { ok: 39, checks: [{ id: "image.1", level: "fail", label }] })], more: 0 },
-    waiting: waitingOf([
+    waiting: RM.withGoneHosts(waitingOf([
       waitRow({ jobId: "gh-c9e1", queue: `pi-jobs@${host}`, bucket: "slot", why: "host-slot", known: true, project: "billing", projectFrom: "record", host, queuedAt: NOW - 3 * MIN }),
       waitRow({ jobId: "gh-z7a0", queue: `pi-jobs@${gone}`, bucket: "slot", why: "host-slot", known: true, project: "web", projectFrom: "record", host: gone, queuedAt: NOW - 9 * MIN }),
-    ]),
+    ]), { hosts: [{ name: host }] }),
     schedulers: [{ key: cron, name: cron, pattern: "0 6 * * 1", next: NOW + 2 * HOUR, overdueMs: 0 }, ...base.schedulers],
   });
 }
@@ -1621,9 +1626,9 @@ function longQueuesSnapshot(paused) {
 const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
 const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
 const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO, runCouncilReplies: "all" });
-async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, ...extra } = {}) {
+async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, readOnly = false, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
-  const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data });
+  const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data, readOnly });
   return String(result.html);
 }
 /**
@@ -1721,6 +1726,11 @@ const RUN_ASKS = Object.freeze({
   work: { record: { v: 1, item: "github:acme/api#131", type: "issue", project: "api", spentMicros: 120_000, spentEarlierMicros: 0, runs: [{ runId: ASK.jobId, flow: "triage", triggerIndex: 1, outcome: "completed", reason: "awaiting-input", cause: "start", endedAt: NOW - 26 * MIN, settledMicros: 120_000, attempts: ["1"], final: true }], pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 37 * MIN, updatedAt: NOW - 6 * MIN, lookedAt: NOW - 6 * MIN, closedAt: null } },
   transcript: { exists: true, ended: true, outcome: "completed" },
 });
+/** The same run, asking in words to reach two hosts it was refused (issue #1416). */
+const RUN_ASKS_HOSTS = Object.freeze({
+  ...RUN_ASKS, questionChoices: undefined, question: { question: { ...ASK.question, options: "free-text" } },
+  requestTexts: { texts: { [ASK.question.id]: { text: "The tests need the package registry and its files. May I reach them?", request: { egressHosts: ["registry.yarnpkg.com", ".files.example.com"], held: { hosts: 1 } } } } },
+});
 /** A To do on the page of the run that asked it (issue #1470), due and as a viewer reads it. */
 const RUN_TODO = (record = todoRecord({ ticks: TODO_TICKED })) => ({
   rec: globalRecord(record), chat: { state: "finished", mode: "none", jobState: "completed" }, todoCheck: { ok: true, limitMicros: 1_000_000 },
@@ -1791,6 +1801,13 @@ const RUN_CARD_STATES = {
   "run-todo-reported.operator": () => runCard({ ...RUN_TODO(), todoCheck: undefined, questionAnswering: { jobId: REPORT_PLAN.jobId, by: "ops" }, requestAnswers: { [todoRecord().askedRunId]: { plan: REPORT_PLAN, auditSeq: 45 } } }),
   "run-todo.viewer": () => runCard({ ...RUN_TODO(), role: "viewer", requestTexts: undefined, waiting: undefined, todoCheck: undefined }),
   // Issue #1240: the same with its project's council, for each role, and the page of the run that was that council.
+  // Issue #1416: a question that asks to reach two hosts, and what a run was refused.
+  "run-asks-hosts.operator": () => runCard(RUN_ASKS_HOSTS),
+  "run-asks-hosts-read-only.operator": () => runCard({ ...RUN_ASKS_HOSTS, readOnly: true }),
+  "run-asks-hosts.viewer": () => runCard({ ...RUN_ASKS_HOSTS, role: "viewer", requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
+  "run-refused-hosts.operator": async () => runCard({ refusals: await networkReads().runRefusals("gh-77b1", "operator") }),
+  "run-refused-hosts.viewer": async () => runCard({ role: "viewer", refusals: await networkReads().runRefusals("gh-77b1", "viewer") }),
+  "run-refused-hosts-unread.operator": () => runCard({ refusals: null }),
   "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
   "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
   "run-council.operator": () => runCard({ rec: record({ jobId: SPLIT.jobId, target: "acme/api#131", project: "api", flow: null, purpose: "council", council: { id: SPLIT.id }, turns: null, maxTurns: null, triggerIndex: 0, triggerType: "label" }), chat: { state: "finished", mode: "none", jobState: "completed" } }),
@@ -1912,6 +1929,9 @@ const DRAW = {
   ...TRIGGER_GETS_DRAW,
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
+  ...MODELS_EDIT_DRAW,
+  ...OUTCOMES_DRAW,
+  ...NETWORK_DRAW,
   ...MODEL_ROLE_CONFIRM,
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,
@@ -2203,14 +2223,14 @@ const DRAW = {
   ...ELSEWHERE_CONFIRM,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
-  "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),
+  "confirm-previewing.operator": async () => openSlotAfter(await jobsLive(), "p-wj-state", { label: "Pause everything" }),
   "confirm-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "40" });
     return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 200, "setting-set") });
   },
   "confirm-preview-paid.operator": async () => {
     const answer = await actionWorld().preview("retry-failed", { jobId: "gh-5d10", queue: "pi-jobs" });
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-failed") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-failed") });
   },
   // Issue #1293 (PR 4): a host's .env change that widens what jobs may do: its own line, and a danger confirm.
   "confirm-preview-widening.operator": async () => {
@@ -2222,7 +2242,7 @@ const DRAW = {
   },
   "confirm-preview-danger.operator": async () => {
     const answer = await actionWorld().preview("fleet-pause");
-    return openSlotAfter(await fleetLive(), "p-fleetbar", { inner: answerHtml(answer, 200, "fleet-pause") });
+    return openSlotAfter(await jobsLive(), "p-wj-state", { inner: answerHtml(answer, 200, "fleet-pause") });
   },
   "confirm-unchanged.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "30" });
@@ -2231,12 +2251,12 @@ const DRAW = {
   },
   "confirm-bulk-preview.operator": async () => {
     const answer = await actionWorld().preview("retry-all-failed", { queue: "pi-jobs" });
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-all-failed") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-all-failed") });
   },
   "confirm-bulk-results.operator": async () => {
     const answer = await actionWorld().both("retry-all-failed", { queue: "pi-jobs" });
     assert.ok(answer.body.results.some((r) => !r.ok), "one job refused: the results stay in the slot");
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-all-failed confirm") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-all-failed confirm") });
   },
   "confirm-refused-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "lots" });
@@ -2248,7 +2268,7 @@ const DRAW = {
     // The ticket's five minutes, and a second, pass before Confirm is pressed.
     world.advance(5 * MIN + 1000);
     const answer = await world.confirm("retry-failed", preview.body.ticket);
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 409, "retry-failed, expired") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 409, "retry-failed, expired") });
   },
   // A line with no space in it (the new window as JSON), which the bar must wrap at 375 px.
   "confirm-preview-long-line.operator": async () => {
@@ -2274,18 +2294,18 @@ const DRAW = {
   "confirm-refused-partial.operator": async () => {
     const world = actionWorld({ fleet: { pause: async () => ({ results: [{ shown: "redis://valkey:6379", res: { ok: true, queues: ["pi-jobs"] } }, { shown: "redis://valkey-b:6379", res: null }] }) } });
     const answer = await world.both("fleet-pause");
-    return openSlotAfter(await fleetLive(), "p-fleetbar", { inner: answerHtml(answer, 409, "fleet-pause, partial") });
+    return openSlotAfter(await jobsLive(), "p-wj-state", { inner: answerHtml(answer, 409, "fleet-pause, partial") });
   },
   // A page drawn for one person after another signed this browser in: the bar the server answers such a preview with
   // (`server.mjs`, the person check, which answers before any action runs).
   "confirm-refused-person.operator": async () => {
     const bar = String(refusalHtml({ where: "preview", sentence: PERSON_CHANGED, status: 409, state: "changed" }));
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: bar });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: bar });
   },
   // A job that never started, held behind a busy host slot: its cancel, with the worker's own reason for the wait.
   "confirm-preview-cancel-queued.operator": async () => {
     const answer = await actionWorld({ rm: { planCancelQueued: async ({ jobId }) => ({ plan: QUEUED_PLAN(jobId) }) } }).preview("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: answerHtml(answer, 200, "cancel-queued") });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: answerHtml(answer, 200, "cancel-queued") });
   },
   // Issue #1336: a job held on its wait check, started now: what is skipped and what still applies, paid.
   "confirm-preview-start-now.operator": async () => {
@@ -2307,7 +2327,7 @@ const DRAW = {
       },
     });
     const answer = await world.both("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: answerHtml(answer, 409, "cancel-queued, started") });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: answerHtml(answer, 409, "cancel-queued, started") });
   },
   // Issue #1293 (PR 5): Generate secret's answer where the host holds no App to set it in: the value shown once in the
   // slot, with Copy, as the console's own script draws it (run here over the page, the confirm answered as the server
@@ -2330,7 +2350,7 @@ const DRAW = {
     const answer = await actionWorld().both("fleet-pause");
     assert.equal(answer.status, 200);
     assert.equal(answer.body.change.inverse?.action, "fleet-resume", "a pause's way back is a resume");
-    return fleetLive({ flash: answer.body.change });
+    return jobsLive({ flash: answer.body.change });
   },
   // A re-run's Undo is decided at the confirm: the banner offers the cancel of the job it queued.
   "confirm-done-rerun.operator": async () => {
@@ -2343,30 +2363,30 @@ const DRAW = {
     const answer = await world.both("rerun", { jobId: "cron:nightly:1760000000000" });
     assert.equal(answer.status, 200);
     assert.deepEqual(answer.body.change.inverse, { action: "cancel-queued", body: { jobId: "cron:nightly:1760010000000", queue: "pi-jobs" } }, "the way back is the cancel of the queued run");
-    return fleetLive({ flash: answer.body.change });
+    return jobsLive({ flash: answer.body.change });
   },
   "confirm-done-no-undo.operator": async () => {
     const answer = await actionWorld().both("cancel-held", { jobId: "gh-h41c" });
     assert.equal(answer.status, 200);
     assert.equal(answer.body.change.inverse, null, "a cancelled hold has no way back");
-    return fleetLive({ flash: answer.body.change });
+    return jobsLive({ flash: answer.body.change });
   },
   // LiveStates: the pill and the one note each state shows.
   "live-reconnecting.operator": async () => showNote(markLive(await screen("fleet"), "retry"), "retry"),
   "live-not-live.operator": async () => showNote(markLive(await screen("fleet"), "off"), "limit"),
   "live-signed-out.operator": async () => showNote(markLive(await screen("fleet"), "out"), "out"),
-  "live-stale.operator": async () => showStale(await fleetLive(), NOW - 2 * MIN),
-  "live-kept-still.operator": async () => holdPanel(await fleetLive(), "p-failed"),
+  "live-stale.operator": async () => showStale(await jobsLive(), NOW - 2 * MIN),
+  "live-kept-still.operator": async () => holdPanel(await jobsLive(), "p-wj-failed"),
   // AccessStates: a console started read-only, for each role.
-  "read-only.operator": async () => fleetLive({ readOnly: true }),
-  "read-only.viewer": async () => fleetLive({ session: VIEWER, readOnly: true }),
+  "read-only.operator": async () => jobsLive({ readOnly: true }),
+  "read-only.viewer": async () => jobsLive({ session: VIEWER, readOnly: true }),
   // AccessStates (issue #845): a console whose .env has a new VALKEY_URL since it started, and whose held clients were
   // refused the database the old one named, for each role. The notice is the restart watch's own, from canned readings.
-  "restart-needed.operator": async () => fleetLive({ restart: RESTART_NOTICE }),
-  "restart-needed.viewer": async () => fleetLive({ session: VIEWER, restart: RESTART_NOTICE }),
+  "restart-needed.operator": async () => jobsLive({ restart: RESTART_NOTICE }),
+  "restart-needed.viewer": async () => jobsLive({ session: VIEWER, restart: RESTART_NOTICE }),
   // Issue #1293 (PR 4): where a service manager runs the console, the banner's Restart the console button; the state
   // above is a console none runs, whose banner says so and folds the command.
-  "restart-needed-managed.operator": async () => fleetLive({ restart: { ...RESTART_NOTICE, managed: true } }),
+  "restart-needed-managed.operator": async () => jobsLive({ restart: { ...RESTART_NOTICE, managed: true } }),
   // AuditScreen: the newest row's link to the one before does not hold; then a damaged row with two written after it;
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
@@ -2397,6 +2417,13 @@ const DRAW = {
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
+  // Issue #1308: what was merged on each of those days, over what each cost: known whole, since a run nobody followed, and not at all.
+  "overview-week-merged.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend") }),
+  "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
+  "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),
+  "overview-week-not-started.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: { state: "not-started" } }) }),
+  "overview-week-not-followed.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: { state: "off", followedHere: false } }) }),
+  "overview-week-unread.operator": async () => overviewLive(overviewSnapshot(), { insights: new Error("ECONNREFUSED") }),
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
   // Issue #1360: the System page with something wrong, for both roles and on a read-only console; paused; and with the reads
@@ -2456,6 +2483,14 @@ const DRAW = {
   // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
   "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),
   "runs-full.viewer": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: null }, session: VIEWER }),
+  // Issue #1308: the card Delivered in part, not followed yet, switched off, not read and with nothing to count, and runs that changed nothing.
+  "runs-delivered-part.operator": async () => runsLive({ outcomes: outcomesOver(missedWorld(), { followedHere: false }), query: "project=web&outcome=completed" }),
+  "runs-delivered-not-started.viewer": async () => runsLive({ session: VIEWER, outcomes: outcomesOver(undefined, { state: "not-started" }) }),
+  "runs-delivered-off.operator": async () => runsLive({ outcomes: outcomesOver(undefined, { state: "off", followedHere: false }) }),
+  "runs-delivered-unread.viewer": async () => runsLive({ session: VIEWER, outcomes: async () => { throw new Error("ECONNREFUSED"); } }),
+  "runs-delivered-none.operator": async () => runsLive({ outcomes: outcomesOver(outcomeWorld({ rows: [] })) }),
+  "runs-no-change.operator": async () => runsLive({ unchanged: RUNS_PAGE_RUNS.map((r) => r.jobId) }),
+  "runs-no-change.viewer": async () => runsLive({ session: VIEWER, unchanged: RUNS_PAGE_RUNS.map((r) => r.jobId) }),
   "runs-readonly.operator": async () => runsLive({ readOnly: true }),
   "runs-asks-none.operator": async () => runsLive({ page: { runs: [], mirror: "ok", next: null }, asks: (r) => { for (const g of r.groups) g.asked = { runs: 0, questions: 0, runIds: [] }; } }),
   "runs-asks-not-started.operator": async () => runsLive({ asks: (r) => { r.state = "not-started"; } }),
@@ -2481,7 +2516,7 @@ const DRAW = {
   // finish; and over more paused queues than a sentence names.
   "confirm-refused-timeout.operator": async () => {
     const bar = String(refusalHtml({ where: "preview", status: 503, sentence: SNAPSHOT_TIMEOUT_SENTENCE, state: "timeout" }));
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: bar });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: bar });
   },
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };

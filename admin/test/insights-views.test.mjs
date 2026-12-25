@@ -30,7 +30,8 @@ for (const [view, expected] of [
   ["capacity", ["capacity", "hosts"]],
   // Its Valkey reads first, together, then the files (issue #1073).
   ["budget-split", ["allocation", "hosts", "projects", "scan"]],
-  ["breakdown", ["projects", "costs"]],
+  // The settings file for the daily cap its days are drawn against (issue #1361): a file, and no counter.
+  ["breakdown", ["projects", "costs", "subscriptions", "settings"]],
 ]) test(`${view} reads only its own slices`, async () => {
   const { reads, calls } = readsFixture();
   await assembleInsightsView({}, "7d", { view, pricing, nowMs: NOW, envFn: () => ({}), reads });

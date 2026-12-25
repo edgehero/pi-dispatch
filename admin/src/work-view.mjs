@@ -243,13 +243,16 @@ export function workLookState(record) {
 /** A run that ended by asking a person, said as that ("completed" would read as work that is done), or null. */
 export const workAskedWord = (run) => (run?.outcome !== "completed" ? null : run.reason === "awaiting-approval" ? "asked for an approval" : run.reason === "awaiting-input" ? "asked a person" : null);
 
+/** How a run on a task ended, in its words: it asked, it left its branch as it was (`noChange`, #1308), or its outcome's own. */
+export const workEndedWord = (run) => workAskedWord(run) ?? (run?.outcome === "completed" && run.noChange === true ? "completed, no change" : WORK_OUTCOME_WORDS[run?.outcome]) ?? "ended";
+
 /** Whether a run that was simply started is not the first of `runs`, a record's in whatever order: its label put on again, or Run it again. */
 export const startedAgain = (run, runs) => run.cause === "start" && [...runs].sort((a, b) => (a.endedAt ?? Infinity) - (b.endedAt ?? Infinity)).find((r) => r.cause === "start")?.runId !== run.runId;
 
 /** One run's line: its cause and how it ended, and whether it is the attempt the page is about. `runs` the ones of its record. */
 export function workRunText(run, runId, runs = [run]) {
   const cause = startedAgain(run, runs) ? "another run" : WORK_CAUSE_WORDS[run.cause] ?? "a run";
-  const ended = run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : WORK_OUTCOME_WORDS.open;
+  const ended = run.final === true ? workEndedWord(run) : WORK_OUTCOME_WORDS.open;
   return `${cause}: ${ended}${run.runId === runId ? ` ${WORK_THIS_ATTEMPT}` : ""}`;
 }
 

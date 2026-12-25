@@ -21,6 +21,8 @@ import { freeOwnSetupLock, isSetupLockText, removeDeadSetupLock } from "./setup-
 export const MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json";
 export const RETIRED_TTL_S = 30 * 86_400;
 export const hostRetiredKey = (host) => `host:retired:${host}`;
+/** Where the machines that had this name went, for the page of the name and for the names before it. */
+export const hostRenamedKey = (host) => `host:renamed:${host}`;
 
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const time = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -94,3 +96,42 @@ export function parseRetired(raw) {
 }
 export const writeRetired = (redis, record) => redis.set(hostRetiredKey(record.host), JSON.stringify(record), "EX", RETIRED_TTL_S);
 export const readRetired = async (redis, host) => parseRetired(await redis.get(hostRetiredKey(host)));
+const RENAMED_MAX = 8;
+/** `{ v, went: [{ to, at }], taken }`, the oldest first; `taken` where a machine goes by the name again. */
+export function parseRenamed(raw) {
+	let v;
+	try { v = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
+	if (!object(v) || v.v !== 1 || !Array.isArray(v.went) || v.went.length === 0 || v.went.length > RENAMED_MAX || !v.went.every((w) => machineName(w?.to) && time(w.at))) return null;
+	return { v: 1, went: v.went.map(({ to, at }) => ({ to, at })), taken: v.taken === true };
+}
+const renamedOf = async (redis, host) => parseRenamed(await redis.get(hostRenamedKey(host)));
+/** A rename that is done. Said again after a cut it is the same one. */
+export async function writeRenamed(redis, { from, to, at }) {
+	const was = await renamedOf(redis, from);
+	const went = was !== null && !was.taken && was.went.at(-1).to === to ? was.went : [...(was?.went ?? []), { to, at }].slice(-RENAMED_MAX);
+	await redis.set(hostRenamedKey(from), JSON.stringify({ v: 1, went }), "EX", RETIRED_TTL_S);
+}
+/**
+ * A machine goes by `host` now, so its page no longer says that it went. Marked and not deleted: the names that led here before still
+ * need where their machine went, and would else name this one.
+ */
+export async function nameInUseAgain(redis, host) {
+	const was = await renamedOf(redis, host);
+	if (was !== null && !was.taken) await redis.set(hostRenamedKey(host), JSON.stringify({ v: 1, went: was.went, taken: true }), "KEEPTTL");
+}
+/**
+ * The name the machine that had `host` goes by now, `{ to, at }` with when it left `host`, or null. From one name to the next only by a
+ * rename that came later, so what another machine did with a name before counts for nothing and it never goes round.
+ */
+export async function readRenamed(redis, host) {
+	const own = await renamedOf(redis, host);
+	if (own === null || own.taken) return null;
+	const { to: first, at } = own.went.at(-1);
+	let to = first;
+	for (let since = at, hop = 0; hop < 16; hop++) {
+		const next = (await renamedOf(redis, to))?.went.find((w) => w.at > since);
+		if (!next) break;
+		({ to, at: since } = next);
+	}
+	return to === host ? null : { to, at };
+}

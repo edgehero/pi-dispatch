@@ -3,8 +3,10 @@ import { test } from "node:test";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { OPUS, POOL_A, POOL_B, comparisonWorld } from "./helpers/comparison-fixture.mjs";
 import { collectModelPolicies, modelsViewOf, readModelsView, modelsForAgent, readModelsHistory, canaryComparisonLines, MODELS_LIMITS } from "../src/models-view.mjs";
 import { modelsPools } from "../src/console/panels/models.mjs";
+import { modelsEditPools } from "../src/console/panels/models-edit.mjs";
 import { dayKey } from "@edgehero/pi-dispatch/budget";
 import { modelDollarKeyPrefix } from "@edgehero/pi-dispatch/scoped-limits";
 
@@ -280,15 +282,23 @@ test("random pools show observed blockers without a default primary or predicted
   const now = Date.parse("2026-11-16T12:00:00Z");
   const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
   const view = modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: pool } }], deployment: { provider: "fake", model: "default" }, status: () => ({ known: true, priced: true }), cooldowns: [{ ref: pool.candidates[0], kind: "quota-exhausted", until: now + 1000 }], records: [{ jobId: "random-922", endedAt: new Date(now).toISOString(), provider: "openai", model: "gpt-5", modelWhy: "random" }] });
-  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, drawsToday, ...candidate }) => candidate) }));
+  const strip = (pools) => pools.map(({ candidates, capMicros, planCapUsd, weights, pageDigest, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, stoppedUntil, drawsToday, ...candidate }) => candidate) }));
   assert.deepEqual(strip(view.randomPools), [{ index: 0, number: 1, flow: "fix", candidates: [{ ref: pool.candidates[0], state: "cooling-down" }, { ref: pool.candidates[1], state: "available" }] }]);
   assert.deepEqual(view.randomPools[0].candidates.map(c => c.check.state), ["not-checked", "not-checked"], "neither provider has a free read, and no paid check ran");
-  assert.ok(!view.models.some(row => row.ref === "fake/default"));
+  assert.deepEqual(view.models.map(row => row.ref), pool.candidates, "a pool's jobs have no one model, so neither the deployment's nor a nameless one is in use");
   assert.ok(!Object.hasOwn(view.randomPools[0], "next"));
   assert.equal(view.recentRandom[0].model, "gpt-5");
   const agent = modelsForAgent(view);
   assert.equal(agent.randomPools[0].candidates.length, 2);
   assert.equal(agent.recentRandom[0].modelWhy, "random");
+});
+
+test("a run that a recovery went on with is one draw of today, not two (issue #1361)", () => {
+  const now = Date.parse("2026-11-16T12:00:00Z");
+  const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
+  const run = { jobId: "gh-1", triggerIndex: 0, endedAt: new Date(now - 60_000).toISOString(), provider: "openai", model: "gpt-5", modelWhy: "random", reason: "recovery-enqueued" };
+  const draws = (records) => modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: pool, models: pool.candidates } }], deployment, status: () => ({ known: true, priced: true }), records }).randomPools[0].candidates[1].drawsToday;
+  assert.deepEqual([draws([run]), draws([run, { ...run, jobId: "gh-1.r1", recoveryOf: "gh-1", reason: null }])], [1, 1]);
 });
 
 test("a weighted random pool's candidates carry their share of the whole pool, and the panel says equal probability only without weights (issue #996)", () => {
@@ -297,7 +307,7 @@ test("a weighted random pool's candidates carry their share of the whole pool, a
   const weighted = { strategy: "random", candidates, weights: { [candidates[0]]: 6, [candidates[2]]: 3 } };
   const plain = { strategy: "random", candidates: candidates.slice(0, 2) };
   const view = modelsViewOf({ now, entries: [{ run: { kind: "github", flow: "fix", modelSelection: weighted } }, { run: { kind: "github", flow: "fix", modelSelection: plain } }], deployment: { provider: "fake", model: "default" }, status: () => ({ known: true, priced: true }), cooldowns: [] });
-  const strip = (pools) => pools.map(({ candidates, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, drawsToday, ...candidate }) => candidate) }));
+  const strip = (pools) => pools.map(({ candidates, capMicros, planCapUsd, weights, pageDigest, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, stoppedUntil, drawsToday, ...candidate }) => candidate) }));
   assert.deepEqual(strip(view.randomPools), [
     { index: 0, number: 1, flow: "fix", weighted: true, candidates: [{ ref: candidates[0], state: "available", share: 60 }, { ref: candidates[1], state: "available", share: 10 }, { ref: candidates[2], state: "available", share: 30 }] },
     { index: 1, number: 2, flow: "fix", candidates: [{ ref: candidates[0], state: "available" }, { ref: candidates[1], state: "available" }] },
@@ -308,12 +318,9 @@ test("a weighted random pool's candidates carry their share of the whole pool, a
   assert.deepEqual(modelsForAgent({ randomPools: [{ index: 0, candidates: [{ ref: candidates[0], share: 60 }] }, { index: 1, weighted: true, candidates: [{ ref: candidates[0], share: 101 }, { ref: candidates[1], share: 1.5 }, { ref: candidates[2], share: "PRIVATE" }] }] }).randomPools.map(pool => pool.candidates.map(candidate => candidate.share)), [[null], [null, null, null]]);
   const words = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const text = words(modelsPools({ data: { models: { ...view, state: "ready" } } }));
-  assert.match(text, /A new run chooses one eligible candidate: by the share shown beside each candidate of a weighted pool, and with equal probability in a pool without weights\. A share is of the whole pool; a candidate that cannot run at pickup leaves that draw, and the others keep their relative shares\./);
-  assert.ok(text.includes("anthropic/claude-haiku-4-5 60% share · No observed price or model-window blocker"), text);
-  assert.ok(text.includes("openai/gpt-5 No observed price or model-window blocker"), "a pool without weights shows no share beside the weighted one");
-  const unweightedOnly = words(modelsPools({ data: { models: { ...view, randomPools: [view.randomPools[1]], state: "ready" } } }));
-  assert.match(unweightedOnly, /A new run chooses one eligible candidate with equal probability\./);
-  assert.ok(!unweightedOnly.includes("% share"));
+  assert.match(text, /A run draws its model once, when it starts, by these shares among the models that can run then\./);
+  assert.match(text, /Row 1 No model is left out now[^]*claude-haiku-4-5 Anthropic API 60% 60% [^]*gpt-5 OpenAI API 10% 10% [^]*gpt-5-mini OpenAI API 30% 30% [^]*Row 2/);
+  assert.match(text, /Row 2 No model is left out now[^]*claude-haiku-4-5 Anthropic API 50% 50% [^]*gpt-5 OpenAI API 50% 50% /, "without weights each has the same share");
 });
 
 test("model policy facts preserve an auxiliary grant without turning it into root candidates", () => {
@@ -360,8 +367,11 @@ test("a pool candidate's check line joins its key's free read from the doctor re
   // The panel and the banner draw the same words.
   const words = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const panel = words(modelsPools({ data: { models: { ...view, state: "ready" } } }));
-  assert.ok(panel.includes("Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC"), panel);
-  assert.ok(panel.includes("Free key read by doctor on mini1, 4 Dec, 15:27 UTC."), panel);
+  assert.ok(panel.includes("deepseek/deepseek-chat OpenRouter 50% left out Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC Free key read by doctor on mini1, 4 Dec, 15:27 UTC."), panel);
+  assert.ok(panel.includes("Not checked: anthropic has no free read A paid check makes one call."), "and nothing is said twice");
+  // An agent's copy holds no words of a stop, so the page says what its state and share do, and never that nothing is left out.
+  const agentPanel = words(modelsPools({ role: "agent", data: { models: agent } }));
+  assert.match(agentPanel, /1 of 2 is left out now[^]*deepseek\/deepseek-chat not known 50% left out Its key&#39;s budget is spent/);
 });
 
 // Issue #1108: a paid check's result, from its run record, for the row as it is now; and Check row N for an operator.
@@ -387,8 +397,57 @@ test("a paid check's newest result for the row as it is now speaks for its candi
   assert.ok(view.banners.some(b => b.kind === "pool-cannot-run" && b.ref === candidates[1]));
   const old = modelsViewOf({ now: now + 3 * 86_400_000, entries: [entry], deployment: { provider: "anthropic", model: "claude-opus-5-5" }, status: () => ({ known: true, priced: true }), cooldowns: [], records });
   assert.equal(old.randomPools[0].candidates[0].check.state, "old-result", "past two days");
-  const html = (role, readOnly = false) => String(modelsPools({ role, readOnly, data: { models: { ...view, state: "ready" }, snapshot: { readAt: now } }, query: {} }));
-  assert.match(html("operator"), /data-action="model-pool-check"[^]*name="index" value="0"[^]*name="capUsd"[^]*Check row 1/);
+  const html = (role, readOnly = false) => String(modelsEditPools({ role, readOnly, data: { models: { ...view, state: "ready" }, snapshot: { readAt: now } }, query: {} }));
+  assert.match(html("operator"), /data-action="model-pool-check"[^]*name="index" value="0"[^]*name="capUsd"[^]*Preview the check/);
   assert.doesNotMatch(html("viewer"), /data-action="model-pool-check"/, "a viewer reads the lines and starts nothing");
   assert.doesNotMatch(html("operator", true), /data-action="model-pool-check"/, "nor a read-only console");
+});
+
+test("a comparison is read only for a caller that asks for it, joins each run to its automation, and an unread half takes nothing from the other (issue #1313)", async () => {
+  const at = Date.parse("2026-12-24T10:00:00.000Z");
+  const world = comparisonWorld(at);
+  const triggers = JSON.stringify({ version: 17, triggers: [{ on: { type: "label", any: ["a"] }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["b"] }, run: { kind: "github", flow: "fix" } }, { on: { type: "label", any: ["c"] }, run: { kind: "github", flow: "triage", modelSelection: { strategy: "random", candidates: world.pools[0].selection.candidates, weights: { [POOL_B]: 5 } } } }], modelRoles: { default: { editor: { model: OPUS } } } });
+  const dir = tempDir("pd-models-comparison-");
+  const triggersPath = join(dir, "triggers.json");
+  fs.writeFileSync(triggersPath, triggers);
+  let asked = 0;
+  const read = (delivery, over = {}) => readModelsView({ paths: { triggersPath }, env: {}, deploymentDir: null, now: at, snapshot: { hostBudgets: [], queue: { fleetDegraded: false }, settings: { overlay: {} } }, reads: { records: async () => [], cooldowns: async () => ({}), counters: async () => [], delivery: async () => { asked++; if (delivery instanceof Error) throw delivery; return delivery; } }, ...over });
+  assert.ok(!("comparison" in await read({})), "no caller pays for what it does not draw");
+  assert.equal(asked, 0);
+  const whole = (fromMs) => () => ({ fromMs, partial: false, others: false });
+  const view = await read({ records: world.records, unread: false, report: world.report, wholeWith: whole(0) }, { comparisonDays: 30 });
+  assert.deepEqual([view.comparison.state, view.comparison.historyShort, view.comparison.groups.map((g) => g.group)], ["ready", false, ["pool:2", "role:editor:fix:default"]]);
+  assert.equal(view.comparison.groups[0].rows.find((r) => r.ref === POOL_A).runs, 34, "joined by the triggers file's own rows");
+  assert.deepEqual(view.randomPools[0].weights, { [POOL_B]: 5 });
+  assert.match(view.randomPools[0].pageDigest, /^[a-f0-9]{64}$/);
+  assert.equal(modelsForAgent(view).comparison.groups[0].rows.length, 2);
+  assert.ok(!JSON.stringify(modelsForAgent(view)).includes("pageDigest"), "an agent gets no identity to write with");
+  const short = await read({ records: world.records, unread: false, report: world.report, wholeWith: whole(at - 3 * 86_400_000) }, { comparisonDays: 30 });
+  assert.equal(short.comparison.historyShort, true);
+  const failed = await read(Error("PRIVATE"), { comparisonDays: 90 });
+  assert.deepEqual([failed.comparison.unreadRuns, failed.comparison.days, failed.roles.length], [true, 90, 1], "the rest of the page stands");
+  assert.equal((await read({ records: world.records, unread: false, report: null, wholeWith: whole(0) }, { comparisonDays: 30 })).comparison.groups[0].rows[0].pulls, null);
+});
+
+test("a pool's candidate is out by the worker's own reserve rule, only where every machine's plan is, and says when the first is free (issue #1361)", () => {
+  const H = 3_600_000;
+  const plan = (host, usedPercent, { reservePercent = 80, resetAt = NOW + H, state = "available", exhausted = null } = {}) => ({
+    id: `claude-${host}`, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: host, active: true, state: "connected", compatibility: "verified", reservePercent,
+    quota: { observedAt: NOW - 60_000, fresh: true, state, ...(exhausted === null ? {} : { exhaustedUntil: exhausted }), windows: [{ id: "5h", window: "five-hour", scope: "account", usedPercent, resetAt, state }] },
+  });
+  const claude = (connections, run = {}) => {
+    const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
+    return view({ entries: [{ run: { kind: "github", flow: "fix", modelSelection: pool, ...run } }], status: () => ({ known: true, priced: true }), snapshot: { ...snapshot, subscriptionAuth: { state: "ready", partial: false, connections } } }).randomPools[0].candidates[0];
+  };
+  // Held at the reserve, not at what is left of it: 80 means 80% used.
+  assert.equal(claude([plan("a", 79)]).stoppedCode ?? null, null);
+  const held = claude([plan("a", 80)]);
+  assert.deepEqual([held.stoppedCode, held.stoppedUntil, held.shareNow], ["plan-reserve", NOW + H, 0]);
+  assert.equal(claude([plan("a", 80, { resetAt: NOW - 1 })]).stoppedCode ?? null, null, "a window that has reset holds nothing");
+  assert.equal(claude([plan("a", 95)], { quotaReserve: true }).stoppedCode ?? null, null, "a trigger that may use the reserve is not held by it");
+  // Another machine's plan that has room can take the job.
+  assert.equal(claude([plan("a", 95), plan("b", 10)]).stoppedCode ?? null, null);
+  assert.equal(claude([plan("a", 95, { resetAt: NOW + 3 * H }), plan("b", 90, { resetAt: NOW + 2 * H })]).stoppedUntil, NOW + 2 * H, "free when the first machine's is");
+  const unknown = claude([plan("a", 95), plan("b", 90, { resetAt: null })]);
+  assert.deepEqual([unknown.stoppedCode, "stoppedUntil" in unknown], ["plan-reserve", false], "one that says no time leaves the time not known");
 });

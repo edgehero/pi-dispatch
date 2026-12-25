@@ -116,3 +116,16 @@ export function runMirrorMaxRunsOf(raw) {
 	}
 	return { value: n };
 }
+
+/** How long a host keeps its run records where `PI_LOG_RETENTION_DAYS` is not set, in days. */
+export const LOG_RETENTION_DAYS_DEFAULT = 30;
+/**
+ * `PI_LOG_RETENTION_DAYS` as the worker reads it (config.mjs `boundedInt`, which refuses to start on what is null here), for a
+ * reader that says how far back the records go: unset or empty the default, a whole number of days from 0 (kept for ever), and null
+ * for anything else (issue #1361). A test holds the two together.
+ */
+export function logRetentionDaysOf(raw) {
+	if (raw === undefined || raw === "") return LOG_RETENTION_DAYS_DEFAULT;
+	const n = Number.parseInt(raw, 10);
+	return Number.isInteger(n) && n >= 0 && String(n) === String(raw).trim() ? n : null;
+}

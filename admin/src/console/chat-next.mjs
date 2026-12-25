@@ -26,12 +26,14 @@ const ITS_PROJECT = Object.freeze(["How is this project doing?", "What waits on 
 const ITS_ROADMAP = Object.freeze(["What comes next on this roadmap?", "What is stuck, and on what?", "What changed this week?"]);
 const MONEY = Object.freeze(["What did today cost?", "Which automation costs the most?", "Will we stay under this month's limit?"]);
 const MACHINES = Object.freeze(["Is every machine well?", "What waits for a free slot?", "Is anything paused?"]);
+const ITS_MACHINE = Object.freeze(["What keeps this machine from work?", "What runs here now?", "What waits for room here?"]);
 const AUTOMATIONS = Object.freeze(["Which automations are off?", "What starts tonight?", "Which one fails most?"]);
 export const CHAT_TRY = Object.freeze({
   parked: Object.freeze(["What should I answer first?", "What does each of these block?", "What waits longest?"]),
   tasks: Object.freeze(["What is pi working on now?", "Which tasks are stuck, and why?", "What can be merged?"]),
   task: Object.freeze(["Where does this task stand?", "What does it wait for?", "What did it cost so far?"]),
   runs: Object.freeze(["Which runs failed today, and why?", "What runs now?", "Which run cost the most?"]),
+  outcomes: Object.freeze(["What was merged this week?", "What did a merged change cost?", "What waits for a merge?"]),
   run: ITS_RUN,
   artifact: ITS_RUN,
   automation: AUTOMATIONS,
@@ -59,11 +61,19 @@ export const CHAT_TRY = Object.freeze({
   "insights-budget-split": MONEY,
   "insights-capacity": MONEY,
   "insights-breakdown": MONEY,
-  models: Object.freeze(["Which model costs the most?", "Which models can be used here?", "What did today cost?"]),
+  models: Object.freeze(["Which model delivers best?", "Which model costs the most?", "Which models can be used here?"]),
+  "models-edit": Object.freeze(["Which models can be used here?", "Which model delivers best?", "What waits on a model?"]),
   system: MACHINES,
   fleet: MACHINES,
-  host: MACHINES,
-  venue: MACHINES,
+  host: ITS_MACHINE,
+  "host-settings": ITS_MACHINE,
+  "host-retire": Object.freeze(["What is still bound to this machine?", "What happens to its jobs?", "What runs here now?"]),
+  "host-add": MACHINES,
+  upgrade: Object.freeze(["Is an upgrade going on?", "Which release does each machine run?", "What runs now?"]),
+  jobs: Object.freeze(["What is running now?", "What waits, and for what?", "Why did a job fail?"]),
+  // Issue #1416: counts, which are all the Assistant is given here. No host is an agent's to read.
+  network: Object.freeze(["How many requests were refused this week?", "How many hosts are worth a look?", "Is every machine well?"]),
+  venues: MACHINES,
 });
 
 /** The name of the page an address of this console opens, or null: a path the console has, with no other host in it. */

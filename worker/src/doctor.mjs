@@ -5615,7 +5615,7 @@ export async function collectChecks(shellVars, seams) {
 				// the file (`secretBundles` included, which it predates), so the fix says to upgrade those first. NAMES only,
 				// sorted and capped, never a value.
 				const description = overlay.carry?.unknownKeys?.includes("hostDescription") ? hostDescriptionProblem(overlay.carry.doc.hostDescription) : null;
-				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "correct it in that file" });
+				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "write it again on the machine's Settings in the console, or correct it in that file" });
 				const unknown = [...(overlay.carry?.unknownKeys ?? [])].filter((key) => key !== "hostDescription").map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
 				if (unknown.length > 0) {
 					const shown = unknown.slice(0, UNKNOWN_KEYS_SHOWN);
@@ -11812,7 +11812,7 @@ export function dollarWindowResetChecks(found) {
 			ok: false,
 			warn: true,
 			label: `${one ? "A dollar window counter is" : "Dollar window counters are"} below what this host's own runs settled into ${one ? "it" : "them"}, so ${one ? "its" : "their"} history was lost (a flushed, replaced or restored Valkey, an evicted key, or a hand edit) and the cap can let at least that much more be spent: ${parts.join("; ")}. Other hosts' runs are not counted here`,
-			fix: `put back at least this host's share for the rest of the window: ${put.join("; ")} (on a fleet, run doctor on every host first, then \`INCRBY\` the sum, in micro-dollars, of what each says its records settled, less what the counter holds now), or lower the cap by what was already spent, or run \`pi-dispatch pause\` and resume once the window ends (${ends.join("; ")}). A counter lowered on purpose is named here until its window ends (docs/costs.md, "When a counter resets")`,
+			fix: `press Put it back on the console's Spend page, which adds up every host's runs, or put back at least this host's share for the rest of the window: ${put.join("; ")} (on a fleet, run doctor on every host first, then \`INCRBY\` the sum, in micro-dollars, of what each says its records settled, less what the counter holds now), or lower the cap by what was already spent, or run \`pi-dispatch pause\` and resume once the window ends (${ends.join("; ")}). A counter lowered on purpose is named here until its window ends (docs/costs.md, "When a counter resets")`,
 		},
 	];
 }

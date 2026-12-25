@@ -8,7 +8,7 @@ import { HOST_SET, hostKey } from "../src/host-registry.mjs";
 import { onlyThere } from "../src/job-placement.mjs";
 import { CLAIM_KEYS, claimOn, moveClaims } from "../src/machine-claims.mjs";
 import { hostRetiredKey, writeJournal } from "../src/machine-journal.mjs";
-import { automationsOn, boundInValkey, clearNameKeys, giveJobsAway, jobsOn, removeQueues } from "../src/machine-names.mjs";
+import { automationsOn, boundInValkey, clearNameKeys, giveJobsAway, jobsOn, moveJobs, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce } from "../src/machine-rename.mjs";
 import { finishRetire, goneFacts, retireGone } from "../src/machine-retire.mjs";
 import { makeEnqueueContinuation } from "../src/question-enqueue.mjs";
@@ -111,6 +111,61 @@ test("a job that waited paused when its machine died takes that word along, and 
 	assert.equal(await pauses.marked(line.name, taken), null, "the one in line there never waited");
 	for (const id of [goes, taken]) await redis.del(pausedRunKey(line.name, id), pausedRunKey(own.name, id));
 	await Promise.all([own.close(), line.close()]);
+});
+
+/** A queue of a machine that is gone, the queue its jobs go to, and what says that `id` waited paused on the first. */
+function pausedOn(host) {
+	const own = open(hostQueueName(host)), line = open(QUEUE), pauses = makeQuestionPauseStore({ redis });
+	return {
+		own, line,
+		word: (queue, id) => pauses.marked(queue.name, id).then((mark) => mark?.startedAt ?? null),
+		waited: (id) => pauses.mark(own.name, id, { question: { id: "b".repeat(64), generation: 1 }, startedAt: "then" }),
+		/** Its worker is gone, and nothing found it yet. */
+		cutShort: async (id) => { await redis.lrem(`bull:${own.name}:wait`, 1, id); await redis.lpush(`bull:${own.name}:active`, id); },
+		done: async (...ids) => { for (const id of ids) await redis.del(pausedRunKey(own.name, id), pausedRunKey(line.name, id)); await Promise.all([own.close(), line.close()]); },
+	};
+}
+
+test("a job that waited paused and that the stall check had put back in line takes that word along", opts, async () => {
+	const host = nameOf(), id = `${host}-stalled`;
+	const { own, line, word, waited, done } = pausedOn(host);
+	await own.pause();
+	await own.add("job", { kind: "github" }, { jobId: id });
+	await redis.hset(`bull:${own.name}:${id}`, "defa", STALLED_FAILED_REASON);
+	await waited(id);
+	assert.deepEqual((await jobsOn(own)).active, [], "no active one any more");
+	assert.deepEqual((await moveJobs(redis, own, () => line)).moved, [id]);
+	assert.deepEqual([await word(line, id), await word(own, id)], ["then", null]);
+	assert.ok(await redis.pttl(pausedRunKey(line.name, id)) > 0, "it still ends by itself");
+	await done(id);
+});
+
+test("a move cut short before its step leaves the word that a job waited paused on no other job that comes in line there", opts, async () => {
+	const host = nameOf(), id = `${host}-again`;
+	const { own, line, word, waited, cutShort, done } = pausedOn(host);
+	await own.add("job", { kind: "github" }, { jobId: id });
+	await cutShort(id);
+	await waited(id);
+	const dies = new Proxy(redis, { get: (t, k) => (k === "eval" ? async (script, ...a) => { if (/machine-move/.test(script)) throw new Error("killed"); return t.eval(script, ...a); } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+	await assert.rejects(moveJobs(dies, own, () => line), /killed/);
+	await line.add("job", { kind: "github" }, { jobId: id, timestamp: Date.now() + 1 });
+	assert.deepEqual((await moveJobs(redis, own, () => line)).taken, [id]);
+	assert.deepEqual([await word(line, id), await word(own, id)], [null, "then"], "it stays with the job it is about");
+	await done(id);
+});
+
+test("a schedule's run that is on the other queue already does not get the word of the one that is dropped", opts, async () => {
+	const host = nameOf(), id = `repeat:${host}:1700000000000`;
+	const { own, line, word, waited, cutShort, done } = pausedOn(host);
+	// As BullMQ's schedule makes one: `add` takes no id of this shape.
+	for (const [queue, at] of [[own, "2"], [line, "1"]]) await redis.hset(`bull:${queue.name}:${id}`, "name", "job", "data", "{}", "opts", "{}", "timestamp", at);
+	await redis.lpush(`bull:${line.name}:wait`, id);
+	await cutShort(id);
+	await waited(id);
+	assert.deepEqual((await moveJobs(redis, own, () => line)).moved, [id]);
+	assert.equal(await redis.exists(`bull:${own.name}:${id}`), 0, "the same run is one run");
+	assert.deepEqual([await word(line, id), await word(own, id)], [null, null], "the one there never waited, and nothing is left of the other");
+	await done(id);
 });
 
 test("a move cut short, its job run and past its retention by then, runs it once, and its claims still follow", opts, async () => {

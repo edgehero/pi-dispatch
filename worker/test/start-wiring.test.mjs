@@ -783,6 +783,17 @@ test("issue #1309: a worker that starts lists the open requests an earlier relea
 	assert.ok(said.length === 1 && said[0].listed >= 1 && said[0].whole === true, JSON.stringify(said));
 });
 
+test("issue #1361: what each try takes from the dollar windows is written into this worker's logs folder", { skip }, async () => {
+	const logs = tempDir("taken-logs-");
+	await runStart({
+		env: { PI_LOGS_DIR: logs },
+		whileRunning: async ({ deps }) => {
+			assert.equal(deps.takenDollars.say({ id: "a", at: 1, counted: { moving: false, parts: [] } }), true);
+			assert.equal(readdirSync(join(logs, "dollars")).length, 1);
+		},
+	});
+});
+
 test("issue #1357: the title note is wired to the worker's own store, with this host's secrets taken out of what it keeps", { skip }, async () => {
 	const { workTitleKey } = await import("../src/work-record.mjs");
 	const repo = `acme/title-${process.pid}-${Math.random().toString(36).slice(2, 12)}`;
@@ -3544,7 +3555,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1075: the held index's sweep after it, on the timer alone (boot runs no such pass).
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
-	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
+	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
 	assert.equal(captured.extraClosers.length, 20 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
@@ -7824,12 +7835,14 @@ test("issue #1416: a job is refused where the proxy does not hold a host everyon
 		return child;
 	};
 	let holds = false;
-	const lists = (o) => ({ ...makeEgressWiring({ ...o, dir, log: () => {}, held: async () => (holds ? { held: true } : { held: false, why: "blocklist" }) }), start: () => ({ close: async () => {} }) });
+	const names = [];
+	const lists = (o) => (names.push(o.host), { ...makeEgressWiring({ ...o, dir, log: () => {}, held: async () => (holds ? { held: true } : { held: false, why: "blocklist" }) }), start: () => ({ close: async () => {} }) });
 	const { deps } = await runStart({
-		env: { PI_BACKENDS: "local,podman" }, makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
+		env: { PI_BACKENDS: "local,podman", PI_WORKER_NAME: "mini1" }, makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
 		makePodmanBackend: (o) => realPodmanBackend({ ...o, makeImagePreflight: () => async () => ({ ok: true }), spawnFn }),
 		durable: { makeEgressWiring: lists, makeEgressPreflight: (o) => makeEgressPreflight({ ...o, spawnFn }) },
 	});
+	assert.deepEqual(names, ["mini1"], "what is refused here is counted under this machine's name");
 	for (const backend of ["local", "podman"]) {
 		const ask = () => deps.egressPreflight({ kind: "github", repo: "acme/web", backend });
 		writeFileSync(join(dir, "egress-blocklist.conf"), "");
@@ -9943,11 +9956,12 @@ test("issue #1358: a booted worker takes a folder's task by its own roots and pr
 			const { redis } = captured;
 			const tasks = makeFolderTasks({ redis });
 			writeFileSync(join(site.folder, "index.html"), "<h1>Mine, not committed</h1>\n");
-			// The worker answers on its channel a moment after it is up.
+			// The worker answers on its channel a moment after it is up. A look runs git a few times: one given up on too soon goes on in the worker,
+			// and a few of those make it answer that it is busy.
 			let work;
 			for (let i = 0; i < 100 && work === undefined; i += 1) {
 				if (i > 0) await new Promise((r) => setTimeout(r, 100));
-				({ work } = await readFolderLook({ redis, hosts: [host], folder: site.folder, exact: true, timeoutMs: 1_000 }));
+				({ work } = await readFolderLook({ redis, hosts: [host], folder: site.folder, exact: true, timeoutMs: 5_000 }));
 			}
 			const { item } = await tasks.add({ project, folder: site.folder, by: "ops", title: "Shrink it", flow: "tidy", uncommitted: true, work: work.digest });
 			const queue = makeQueue(parseConnection(process.env.VALKEY_TEST_URL), { name: `pi-jobs@${host}` });

@@ -159,7 +159,7 @@ test("no reservedIn where nothing is held in a deployment window: a refusal, an 
 	assert.equal(Object.hasOwn(refused.dollars, "reservedIn"), false);
 	// Refused with a give-back that failed: the record says floor, but no hold stands to say which windows keep it.
 	const stuck = keyedRedis({ [WEEK]: 49 * USD });
-	stuck.decrby = async () => {
+	stuck.eval = async () => {
 		throw Object.assign(new Error("down"), { code: "ECONNRESET" });
 	};
 	const stranded = await runJob(job, deps({ redis: stuck }).deps);
@@ -207,4 +207,16 @@ test("makeProcessor hands its tag to every job: the record's reservedIn names th
 	assert.deepEqual(records[0].result.dollars.reservedIn, { day: "2026-11-03", valkey: TAG });
 	await make(undefined)(bullJob, undefined, new AbortController().signal);
 	assert.equal(Object.hasOwn(records[1].result.dollars, "reservedIn"), false, "no tag given, none written");
+});
+
+test("issue #1361: what a running job has in the counters, as it goes: held, then settled, each in the windows it was taken in", async () => {
+	const said = [];
+	const follow = async (overrides = {}) => { said.length = 0; await runJob(job, deps({ onDollarCounted: (c) => said.push(c), ...overrides }).deps).catch(() => {}); return said.map((c) => [c.moving, ...c.parts.map((p) => [p.micros, p.in])]); };
+	const held = [2 * USD, BOTH];
+	assert.deepEqual(await follow(), [[true], [false, held], [true, held], [false, [300_000, BOTH]]]);
+	assert.deepEqual((await follow({ dollarCaps: { day: null, week: null, month: 100 * USD } })).at(-1), [false, [300_000, { month: BOTH.day.slice(0, 7), valkey: TAG }]], "a cap that was not set when it started is not among them");
+	assert.deepEqual((await follow({ dollarCaps: { day: 1, week: null, month: null } })), [[true], [false]], "a refused reserve is in none");
+	assert.deepEqual((await follow({ runContainer: async () => ({ code: 125, aborted: false }) })).at(-1), [false, [0, BOTH]], "given back");
+	assert.deepEqual((await follow({ redis: Object.assign(keyedRedis(), { incrby: async () => { throw new Error("down"); } }) })), [[true], [false]], "what may be left of it was never spent");
+	assert.deepEqual(await follow({ onDollarCounted: () => { throw new Error("no"); } }), [], "and an observer that throws changes nothing");
 });

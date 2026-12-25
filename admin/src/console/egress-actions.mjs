@@ -5,6 +5,7 @@
  *   egress-allow    open hosts for one automation, one project or everyone
  *   egress-block    shut hosts for one project or everyone, whatever any list allows
  *   egress-remove   take hosts off one of those lists
+ *   egress-answer   open the hosts a question asks to reach, for the automation that asked, and answer it, in one press
  *
  * An automation's and a project's lists are triggers.json and projects.json, written through their one funnel. Everyone's are two
  * files on each machine, so they are asked of each machine's worker (`egress-lists`, INT-HOST-REQUESTS), planned there and applied
@@ -14,7 +15,8 @@
  * change of everyone's lists may fail a few new connections for a moment while the proxy reads its rules.
  */
 import { createHash } from "node:crypto";
-import { egressNamesOf, listed, planProjectEgress, planTriggerEgress } from "../egress-plans.mjs";
+import { egressNamesOf, listed, planProjectEgress, planTriggerEgress, wideWords } from "../egress-plans.mjs";
+import { allowedAnswer, asksStill, hostsAsked } from "../egress-answer.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { plural } from "./confirm-view.mjs";
 
@@ -132,7 +134,7 @@ async function previewEveryone(ask, ctx, snapshotOf) {
     afterDigest: sha(input),
     danger: (ask.change === "add") === (ask.list === "allow"),
     summary: [
-      verb, does,
+      verb, does, ...(ask.change === "add" ? wideWords(names) : []),
       `On ${listed(planned.map((p) => p.host))}, asked of ${planned.length === 1 ? "its worker" : "each one's worker"}, which writes its own list and nothing else`,
       ...planLines(ask, planned),
       ...(same.length > 0 ? [`${listed(same)} ${same.length === 1 ? "has" : "have"} it so already`] : []),
@@ -176,6 +178,117 @@ export function makeEgressActions({ fileAction, writeProjects, writeTriggers, sn
       apply: (entry, ctx) => (Array.isArray(entry.payload?.asks) ? applyEveryone(entry, ctx) : files[entry.payload.level].apply(entry, ctx)),
     };
   });
+}
+
+/**
+ * `egress-answer` (issue #1416): the hosts a question asks to reach go on its automation's list, and pi is answered that they are open.
+ * Both are the actions that were there, `allow` (`egress-allow`) and the answer's own (`question-answer` for a question asked without a
+ * saved conversation, `parked-answer` for one that has it), so each keeps its own checks at the preview and at the Confirm.
+ *
+ * THE CONFIRM LOOKS AGAIN at everything the preview stood on, right before the list is written (`look`): the question open, unanswered and
+ * the same, the automation as it was, and no block on any level. A press that finds one of them changed opens no host and sends no answer.
+ *
+ * THE LIST FIRST, THEN THE ANSWER: an answer that says Allowed before the list holds it would be untrue. Where the answer is then refused for
+ * certain (the question withdrawn or answered in the moment between), what this press put on the list goes off it again, as `egress-remove`
+ * takes it off: bound to the entry as this press left it, so a change by another hand is never undone. Where whether the answer went is not
+ * known, or the list changed again, the host stays open, and the bar says so and where to shut it.
+ */
+export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
+  const look = async (body, ctx) => {
+    const { paths, rm } = ctx.a;
+    const read = rm.readProjects({ projectsPath: paths.projectsFile, fs: ctx.fs });
+    const projects = Array.isArray(read?.projects) ? read.projects : read?.missing || read?.unset ? [] : null;
+    // An answer to a saved conversation is a reply on its item, which `parked-answer`'s own plan looks for.
+    const inLine = async (record) => (record.mode === "resume" ? { jobId: null } : rm.questionAnswerInLine(record, { url: paths.valkeyUrl }));
+    const asked = await hostsAsked({ url: paths.valkeyUrl, id: body.questionId, generation: Number(body.generation), triggersPath: paths.triggersPath, projects, dir: ctx.config?.dir ?? null, inLine, fs: ctx.fs, now: ctx.now, ...(ctx.a.redisFn ? { redisFn: ctx.a.redisFn } : {}) });
+    if (asked.refusal) return asked;
+    const { record, hosts, index, digestOf } = asked;
+    const text = allowedAnswer(hosts);
+    const says = await (record.mode === "fresh" ? fresh.preview({ questionId: record.id, generation: record.generation, text }, ctx) : resumed.preview({ jobId: record.askedRunId, text }, ctx));
+    if (!says.payload) return says;
+    // THE LIST OF THE RUN THAT GOES ON, and not always the asker's: a saved conversation goes on under the automation its reply goes
+    // through, the one with the comment's phrase, and the worker reads that one's list for it (`makeTriggerEgress`).
+    const goesOn = record.mode === "fresh" ? index : says.payload.plan?.job?.trigger?.matched?.index;
+    const pageDigest = Number.isSafeInteger(goesOn) ? digestOf(goesOn) : null;
+    if (pageDigest === null) return { refusal: `Which automation goes on with this is not known, so there is no list to put ${hosts.length === 1 ? "the host" : "the hosts"} on. ${NOTHING}`, status: 409 };
+    const opens = await allow.preview({ level: "automation", index: goesOn, pageDigest, names: hosts }, ctx);
+    if (opens.refusal) return opens;
+    if (opens.plan && !asksStill({ record, index, after: opens.policyEvidence.after, triggersPath: paths.triggersPath })) {
+      return { refusal: `Another automation asks the same way as the one that asked this, or it stands elsewhere in the file by now, so a change of its list would withdraw the question. Allow ${hosts.length === 1 ? "the host" : "the hosts"} for its project on Fleet > Network, then answer in your own words. ${NOTHING}`, status: 409 };
+    }
+    return { ...asked, says, opens, goesOn, pageDigest };
+  };
+  /** Whether what a press put on the list is off it again. */
+  const takeOff = async (body, entry, ctx) => {
+    try {
+      const out = await remove.preview(body, ctx);
+      return Boolean(out?.payload) && (await remove.apply({ ...entry, ...out }, ctx))?.ok === true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    name: "egress-answer",
+    kind: "egress-answer",
+    paid: true,
+    // The opening weighs what `egress-allow`'s does on Network, whatever the answer's run may cost.
+    redOverPaid: true,
+    bulk: false,
+    forgetsQuestions: true,
+    answers: true,
+    needs: [...new Set([...allow.needs, ...(fresh.needs ?? []), ...(resumed.needs ?? [])])],
+    async preview(body, ctx) {
+      const got = await look(body, ctx);
+      if (!got.says) return got;
+      const { record, hosts, inside, index, says, opens, goesOn, pageDigest } = got;
+      const it = hosts.length === 1 ? "it" : "them";
+      return {
+        ...says,
+        // The same opening as `egress-allow`'s, so it weighs the same: an answer that opens nothing new does not.
+        danger: opens.plan ? opens.danger === true : false,
+        payload: { mode: record.mode, questionId: record.id, generation: record.generation, goesOn, pageDigest, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: back(opens)?.body ?? null } : null, says: says.payload, hosts },
+        summary: [
+          ...(opens.plan ? opens.summary : [`${listed(hosts)} ${hosts.length === 1 ? "is" : "are"} on this automation's list already`]),
+          ...inside.map(({ whose, names }) => `${listed(names)} ${names.length === 1 ? "stays" : "stay"} blocked: ${whose} has ${names.length === 1 ? "it" : "them"}, and a block wins over every allow`),
+          ...(goesOn === index ? [] : ["That is the automation the answer goes on under, and not the one that asked: its own list stays as it is"]),
+          `${hosts.length === 1 ? "The host stays" : "The hosts stay"} on that automation's list, for every job of it, until a person takes ${it} off on Fleet > Network: not only for this answer`,
+          // The answer's own line of its audit row is left out: this press has one row, under its own name, which the table's line says.
+          ...says.summary.filter((line) => !/^Audited as /.test(line)),
+        ],
+      };
+    },
+    async apply(entry, ctx) {
+      const { mode, opens, says, hosts } = entry.payload;
+      const one = hosts.length === 1;
+      const stopped = (why) => ({ invalid: `${why.replace(/\s*Nothing was changed\.$/, "").replace(/([^.!?])$/, "$1.")} This press opened no host and sent no answer.` });
+      const now = await look(entry.payload, ctx);
+      if (!now.says) return stopped(now.trail ?? now.refusal ?? "The question could not be looked at again.");
+      if (JSON.stringify(now.hosts) !== JSON.stringify(hosts)) return stopped("This question asks for other hosts than the preview showed. Look at it again.");
+      if (now.goesOn !== entry.payload.goesOn || now.pageDigest !== entry.payload.pageDigest) return stopped("The automation this goes on under changed since the preview, its list or another setting of it. Look at the question again.");
+      if (opens !== null) {
+        const opened = await allow.apply({ ...entry, ...opens }, ctx);
+        // Allowed is said only of a list that was written.
+        if (opened?.ok !== true) return typeof opened?.invalid === "string" && opened.partial !== true ? stopped(opened.invalid) : opened;
+      }
+      let answered;
+      try {
+        answered = await (mode === "fresh" ? fresh : resumed).apply({ ...entry, payload: says }, ctx);
+      } catch (error) {
+        if (opens === null) throw error;
+        answered = { invalid: "sending it ended in an error", partial: true };
+      }
+      if (answered?.ok === true || opens === null) return answered;
+      // `unreachable` is only ever an answer that was not sent, and `partial` one that may have been.
+      const refused = answered?.partial !== true && (typeof answered?.invalid === "string" || answered?.unreachable === true);
+      if (refused && opens.back !== null) {
+        const off = await takeOff({ ...opens.back, list: "allow" }, entry, ctx);
+        const reason = typeof answered.invalid === "string" ? answered.invalid.replace(/\s*Nothing was changed\.$/, "").replace(/([^.!?])$/, "$1.") : "Valkey did not answer.";
+        if (off) return { invalid: `The answer was not sent: ${reason} ${one ? "The host was on the automation's list for a moment and is" : "The hosts were on the automation's list for a moment and are"} off it again.` };
+      }
+      const why = typeof answered?.invalid === "string" ? answered.invalid.replace(/[.\s]+$/, "") : "Valkey did not answer";
+      return { invalid: `${one ? "The host is" : "The hosts are"} open: ${one ? "it is" : "they are"} on the automation's list now. ${refused ? "The answer did not go with it, and the question may still be open" : "Whether the answer went with it is not known"}: ${why}. Look at the question again, or take ${one ? "it" : "them"} off on Fleet > Network.`, partial: true };
+    },
+  };
 }
 
 const FIELDS = Object.freeze(["level", "project", "index", "pageDigest", "names", "host"]);

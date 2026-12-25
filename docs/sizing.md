@@ -70,7 +70,7 @@ disks every five minutes, and at Docker's own disk too, and cleans up by itself.
 4. Docker's build cache that was not used in the last 72 hours.
 
 **It removes only its own images**: the ones `pi-dispatch up` or `doctor --fix` pulled on this machine, and the ones a person
-ticked. The console's page to tick one on is not there yet, so until it is only the first kind goes. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
+ticked. You tick one on the machine's [Settings](console.md#a-machines-settings), under Images it may remove. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
 stays as long as an automation (also one that is switched off), a resident, a kept sandbox, a job in line, an open question or `PI_JOB_IMAGE` names it, or
 a container uses it, also a stopped one. If Docker, the triggers file, the kept sandboxes or the queue could not be read, or a file of
 them is missing, no image goes. If you have no triggers file at all, no image goes either: write one with an empty list, `{ "version": 1, "triggers": [] }`.
@@ -100,7 +100,7 @@ Each disk has its own numbers:
 The limit is always under the clean-up mark. If your settings ask for more, it starts at four fifths of that mark, and doctor says so.
 
 After `docker system prune -a` Docker may have no image left to measure its disk with. A machine that held its jobs then keeps
-holding them, and doctor asks you to pull the job image. If Docker or Podman does not answer for a whole day, its disk holds no job any more.
+holding them until you pull the job image: its page in the console has the button, and doctor names the command. If Docker or Podman does not answer for a whole day, its disk holds no job any more.
 
 On a disk under 20 GB, 2 GB above the limit would be more than the clean-up asks for. There jobs start again at the clean-up mark, 15%.
 
@@ -198,15 +198,15 @@ Change nothing yet. Every run already records what it was given and what it used
 Where to see them:
 
 - **The run record** itself, `<PI_LOGS_DIR>/<jobId>.json`.
-- **The insights page** (the console's `/spend`): its job sizes section draws each project's memory peaks over the last
-  30 days against its size line, with every `oom-killed` run in red ([insights](insights.md#the-job-sizes-section)).
+- **The project's page** in the console (a project's Settings, [One project](console.md#one-project)): **Job size** draws the memory peaks
+  of its runs over the last 30 days against the size each was given.
 - **The panel's PROJECTS view** (`j` in `/dispatch`): each project's size and the p95 of its runs' memory peaks and
   cores used (the p95 is the value 95 of every 100 runs stay at or below, so one odd run does not move it).
 - **`pi-dispatch doctor`**: one line per project with its size and what its runs suggest.
 
 A run record written by a newer pi-dispatch (issue #761) counts toward no suggestion, since its numbers may mean
 something else in that release. Doctor and the panel's PROJECTS view say how many they left out ("2 records from a newer
-pi-dispatch not read"); the insights page's job sizes section does not say so yet.
+pi-dispatch not read"); the project's page does not say so yet.
 
 Only runs that carry both `size` and `resources` count, which means runs of an upgraded worker with an upgraded job
 image: the count starts when you upgrade, not before. Only runs at the current size or larger decide, so after a
@@ -430,7 +430,7 @@ unless the machines share that directory. The same runs and the same rules show 
 
 - **`pi-dispatch doctor`**: one line per project, with the exact call that applies it.
 - **The panel's PROJECTS view** (`j`): the size, the p95 peaks, the suggestion and the call.
-- **The insights page**: the suggestion above each project's chart of peaks against its size.
+- **The project's page** in the console: the suggestion under its chart of peaks against the size.
 - **`dispatch_limit_edit`**: when you change a project row's `memory` or `cpus`, its confirm shows the project's
   peaks and what they suggest.
 
@@ -481,7 +481,7 @@ Doctor also reads a project's runs per flow, for the flows its triggers run:
   read the other project's line too before you lower it. A watch rule can set no size, so where one runs the flow its jobs keep the
   project's, and the line says that too.
 
-The project's page, the insights page and the panel say the same per flow.
+The project's page and the panel say the same per flow.
 
 A project whose triggers run one flow, with no size on any trigger, reads exactly as it did.
 
@@ -495,11 +495,11 @@ time, jobs at once, the memory and CPU promised against the budget and the CPU u
 - **`pi-dispatch doctor`**: one line per host for the last 7 days, never a warning.
 - **`dispatch_capacity`**: the same report to a model in pi.
 - **The panel's HOSTS view** (`u`): each host's slots, budget and running jobs now, with its last 7 days.
-- **The insights page**: a chart per host of the jobs at once over the page's window, with the same numbers
-  ([the capacity section](insights.md#the-capacity-section)).
+- **Spend > Capacity** in the console: a chart per host of the jobs at once over the page's window, with the same numbers
+  ([Spend](insights.md)).
 
 It counts this deployment's jobs only, so a machine busy with other work reads as idle; see
-[the capacity report](insights.md#pi-dispatch-capacity).
+[Spend](insights.md).
 
 ## A worked example
 

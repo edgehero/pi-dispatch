@@ -219,8 +219,8 @@ back. You are out of the loop for that work, and still in charge of what ships.
 <sub>Sample data. Nothing moves a project for you: the number tells you, and you decide.</sub>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-zero-touch.png?v=2026-12-24" alt="The Zero touch page: how often runs needed a person, how long they waited for one, the questions they keep asking, and whether each fix helps">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-zero-touch.png?v=2026-12-25" alt="The Zero touch page: how often runs needed a person, how long they waited for one, the questions they keep asking, and whether each fix helps">
 </picture>
 
 Out of the loop does not mean out of control. The spending limits hold with nobody watching and every job stays in its
@@ -247,8 +247,8 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-overview.png?v=2026-12-24" alt="The console's home page: where the work is, in six steps from waiting to done, one question, one roadmap to decide and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-overview.png?v=2026-12-25" alt="The console's home page: where the work is, in six steps from waiting to done, one question, one roadmap to decide and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
 </picture>
 
 <sub>Home: where the work is, what needs you and what pi is doing. What is waiting and why is one click away.</sub>
@@ -331,16 +331,16 @@ fails with a reason you can read, and nothing is spent on it in the meantime.
 ([insights](docs/insights.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-spend-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-spend.png?v=2026-12-12.3" alt="The Spend page: spend against the daily, weekly and monthly limits, a chart of daily spend, and what each flow, model and project cost">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-spend-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-spend.png?v=2026-12-25" alt="The Spend page: what was paid today and in 7 days, how many changes were merged and what one cost, each day's dollars under the daily limit, what the plans have left, and what each project paid of its share">
 </picture>
 
 **Fleet:** every machine and what it is doing, with one switch that stops new work everywhere
 ([several machines](docs/multi-host.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-fleet.png?v=2026-12-12.3" alt="The Fleet page: the switch that pauses everything, residents included, each running job with its progress and one that still holds a slot it should have freed, then the queues and the machines">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-fleet.png?v=2026-12-25" alt="The Fleet page: three machines, each with its slots, memory and release, the one problem that needs a look and its button, then the jobs in line with what would start each, and the switch that pauses everything">
 </picture>
 
 **Residents:** an agent that keeps running instead of starting for each job, such as one that sorts new issues all day.
@@ -359,16 +359,16 @@ order. The page shows which model is resting and why, and suggests a cheaper mod
 ([model roles](docs/model-roles.md), [fallback models](docs/model-failover.md), [canaries](docs/canary.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-models-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-models.png?v=2026-12-12.3" alt="The Models page: each role with its model and its fallbacks in order, a model cooling down after a rate limit, which models are in use, and proposals with their comparisons">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-models-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-models.png?v=2026-12-24" alt="The Models page: pi's advice with how many pull requests each model merged and what each cost, every role with its model and its fallbacks in order, two models cooling down with the jobs that wait for them, and what the plan and the key have left">
 </picture>
 
 **Your subscription's limits:** how much of its five hour and seven day windows is used, and when each resets
 ([subscriptions](docs/subscription-auth.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-subscription-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-subscription.png?v=2026-12-11" alt="A subscription on the Models page: the account windows, how much of each is used and when it resets, and that jobs wait rather than spend beyond it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-subscription-dark.png?v=2026-12-24">
+  <img src="docs/images/console/console-subscription.png?v=2026-12-24" alt="A subscription on the Change models page: the account windows, how much of each is used and when it resets, and that jobs wait or draw again among the other plans, never onto a key">
 </picture>
 
 **Approvals:** a job can ask permission before a named action, such as spending more. It stops and costs nothing until you decide
@@ -400,16 +400,16 @@ own terminal or your browser. The page says what pi can load there, which is onl
 ([sandboxes](docs/sandbox.md), [browser terminal](docs/sandbox-gateway.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-sandboxes-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-sandboxes.png?v=2026-12-24" alt="The Sandboxes page: one kept workspace opened up, with its image, its network and how long it is kept, a button to attach in your terminal, a port to publish, and the other workspaces each host still keeps">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-sandboxes-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-sandboxes.png?v=2026-12-25" alt="The Sandboxes page: one kept workspace opened up, with its image, its network and how long it is kept, a button to attach in your terminal, a port to publish, and the other workspaces each host still keeps">
 </picture>
 
 **Updates:** which version of pi and which extensions your jobs run, what is newer, a capped trial on a real job, and Adopt. Nothing
 updates by itself ([updates](docs/console.md#updates)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-updates-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-updates.png?v=2026-12-12.3" alt="The Updates page: what jobs run now, what is newer, a button to run a canary, and which version each host holds">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-updates-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-updates.png?v=2026-12-25" alt="The Updates page: what jobs run now, what is newer, a button to run a canary, and which version each host holds">
 </picture>
 
 **Projects:** group your repositories into a project, with its own limits, share of the budget and history, and see
@@ -861,7 +861,7 @@ Every trigger takes this path: spend is checked before the container starts, and
 
 **Costs.** A turn limit per job, job and token caps for the whole deployment, dollar caps per day, week and month, and a dollar
 cap per job. Caps can apply per repo, folder, model or project. Every job writes a durable record of ids and the names you configured,
-never issue or comment text, with a usage ledger per model that the insights page prices ([`docs/costs.md`](docs/costs.md),
+never issue or comment text, with a usage ledger per model that Spend prices ([`docs/costs.md`](docs/costs.md),
 [`docs/insights.md`](docs/insights.md)). What the job loaded is on that record: the names and versions of what you staged and configured,
 the tools those brought, and counts for what the repo holds. A repo's own extension runs in the process that reports this, so the
 worker checks each name against what it knows and holds a tool's name to one narrow shape
@@ -872,8 +872,8 @@ flow can move money between projects inside it, never above the total or below a
 ([`docs/projects.md`](docs/projects.md), [`docs/allocation.md`](docs/allocation.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-budget-split-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-budget-split.png?v=2026-12-12.3" alt="The budget split page: the weekly total, each project's floor, weight, share and spend, and the history of moves">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-budget-split-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-budget-split.png?v=2026-12-25" alt="The Budget split page: the weekly total, and for each project its floor, weight, share and spend, what it merged in 30 days, what one merged change cost, and what is on its roadmap">
 </picture>
 
 **Capacity.** Each machine keeps its own memory and CPU budget, and room is kept for a waiting big job so small ones cannot starve it.
@@ -881,8 +881,8 @@ The console, `pi-dispatch capacity` and `doctor` report how busy each host was. 
 reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/insights.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-capacity-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-capacity.png?v=2026-12-12.3" alt="The Capacity page: each host's busy share, jobs at once against its slots, what its residents reserve, and its waits">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-capacity-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-capacity.png?v=2026-12-25" alt="The Capacity page: how busy the machines are, the most jobs at once against the slots, the wait for a slot, and a chart of each machine's day">
 </picture>
 
 **Map.** Which rule starts which skill, what chained to what, and what each paid in 30 days ([`docs/graph.md`](docs/graph.md)).
@@ -906,8 +906,8 @@ of every write, and Settings. Each write is a preview and a confirm, and paid an
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-audit-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-audit.png?v=2026-12-12.3" alt="The audit log: every write, who made it and how far its hash chain is verified">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-audit-dark.png?v=2026-12-25">
+  <img src="docs/images/console/console-audit.png?v=2026-12-25" alt="The audit log: every write, who made it and how far its hash chain is verified">
 </picture>
 
 <picture>
@@ -1006,6 +1006,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 [durable runs](docs/durable-runs.md), [questions](docs/questions.md), [approval gates](docs/approval-gates.md), [answer rules](docs/answer-rules.md),
 [councils](docs/council.md), [Zero touch](docs/zero-touch.md), [outcomes](docs/outcomes.md), [watch](docs/watch.md), [watch decisions](docs/watch-decisions.md), [dispatchers](docs/dispatchers.md),
 [reasons](docs/reasons.md), [job limits](docs/job-limits.md), [artifacts](docs/artifacts.md), [lifecycle feed](docs/lifecycle-feed.md),
+[metrics file](docs/metrics.md),
 [residents](docs/residents.md), [Assistant](docs/fleet-chat.md), [starters](docs/starters.md).
 
 **Triggers and flows:** [triggers](docs/triggers.md), [workflows](docs/workflows.md), [wait for](docs/wait-for.md), [named locks](docs/locks.md),

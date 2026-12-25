@@ -71,7 +71,8 @@ import { HOST_FAULT_CAUSES, cancelLost, lostJobsOf, lostWaitOf } from "@edgehero
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
-import { afterMs, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
+import { afterMs, waitLabel, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
+import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } from "./held-change.mjs";
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
@@ -1394,7 +1395,7 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
     const refusal = await neverStartedRefusal(found.job, jobId, { redis, q });
     if (refusal !== null) return { refusal, status: 409 };
     const hold = await redis.hget(jobKey(jobId), "since");
-    const row = await readWaitingRow(redis, { q, jobId, state, timeoutMs, projects, triggers });
+    const row = await readWaitingRow(redis, { q, jobId, state, timeoutMs, projects, triggers, registry: { hosts: fleet.hosts, degraded: fleet.blind } });
     return {
       plan: {
         jobId,
@@ -1707,7 +1708,7 @@ export async function planStartNow({ url, jobId, queue = null, projects = null, 
     redis = boundedClient(redisFn, url);
     const state = await found.job.getState().catch(() => "unknown");
     if (state !== "delayed") return { refusal: startNowRefusal("notHeld", { jobId, state }), status: 409 };
-    const read = await readWaitingRow(redis, { q: fleet.queueOf(found.queue), jobId, state, now, timeoutMs, projects, triggers });
+    const read = await readWaitingRow(redis, { q: fleet.queueOf(found.queue), jobId, state, now, timeoutMs, projects, triggers, registry: { hosts: fleet.hosts, degraded: fleet.blind } });
     if (read?.unreachable) return { unreachable: "the job's wait could not be read" };
     const row = read?.row ?? null;
     const refused = startNowRowRefusal(jobId, row);
@@ -1826,6 +1827,146 @@ export async function startNowJob({ url, jobId, expect, by, redisFn = makeRedisC
 
 /** Delete a key only while it still holds the value this writer wrote (Start now's mark, a cooldown read at preview). */
 const START_NOW_CAD_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return -1 end";
+
+// ── Change when a held job starts (issue #1361) ──────────────────────────────────────────────────────────────────────
+
+/** The checks the machines on a job's queue can ask (`limits.checksOf`, `waitChecksOf`), or null where that is not known. */
+const declaredFor = (limits, queue) => (typeof limits.checksOf === "function" ? limits.checksOf(queue) : limits.declared ?? null);
+const heldDigest = (raw) => createHash("sha256").update(raw).digest("hex");
+
+/** One held job for a change: where it is, its waiting row, its data as stored and its hold's own hash; or why not. */
+async function readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, projects = null, triggers = null }) {
+  const found = await fleet.find(jobId, queue);
+  if (!found) return { refusal: `${notInFleet(jobId, fleet)}; nothing was changed`, status: 404 };
+  const state = await found.job.getState().catch(() => "unknown");
+  if (state !== "delayed") return { refusal: heldChangeRefusal("notHeld", { jobId, state }), status: 409 };
+  const q = fleet.queueOf(found.queue);
+  const read = await readWaitingRow(redis, { q, jobId, state, now, timeoutMs, projects, triggers });
+  if (read?.unreachable || !read?.row) return { refusal: heldChangeRefusal("unread", { jobId }), status: 503 };
+  const row = read.row;
+  if (row.known !== true || !HELD_CHANGE_WHYS.includes(row.why) || !Number.isSafeInteger(row.recordedAt)) return { refusal: heldChangeRefusal("reason", { jobId }), status: 409 };
+  const raw = await redis.hget(queueKeyOf(q, jobId), "data");
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    data = null;
+  }
+  if (typeof raw !== "string" || data === null || typeof data !== "object" || Array.isArray(data)) return { refusal: heldChangeRefusal("unread", { jobId }), status: 503 };
+  const hold = (await redis.hgetall(jobKey(jobId))) ?? {};
+  return { found, q, row, raw, data, hold };
+}
+
+/**
+ * Plan another time or check for a held job (issue #1361): free and writes nothing. Refuses a job that is not held on one, a
+ * change the worker would end the job for (`heldChangeOf`), and one that changes nothing. Returns `{ plan: { jobId, queue, why,
+ * recordedAt, digest, target, was, will, dated, labelled, ownAfter, checked, sinceAt, waiting } }`, `{ refusal, status }` or
+ * `{ unreachable }`. `checked` is how many checks it has used, null where its hold said nothing.
+ */
+export async function planHeldChange({ url, jobId, queue = null, after = null, check = HELD_CHECK_KEEP, limits = {}, projects = null, triggers = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a job id is letters, digits and . _ : -, at most 200 characters", status: 400 };
+  if (queue !== null && (typeof queue !== "string" || queue === "")) return { refusal: "queue must be a queue name", status: 400 };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const work = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, readOnly: true });
+    redis = boundedClient(redisFn, url);
+    const held = await readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, projects, triggers });
+    if (held.refusal) return held;
+    const change = heldChangeOf(held.data, { after, check }, { ...limits, declared: declaredFor(limits, held.found.queue), now: now() });
+    if (change.refusal) return { refusal: heldChangeRefusal(change.refusal, { jobId, name: change.name }), status: 400 };
+    const checks = Number(held.hold.checks);
+    const since = Number(held.hold.since);
+    return {
+      plan: {
+        jobId, queue: held.found.queue, why: held.row.why, recordedAt: held.row.recordedAt, digest: heldDigest(held.raw), target: targetOf(held.data),
+        was: change.was, will: change.will, dated: change.dated, labelled: change.labelled, ownAfter: change.ownAfter, waiting: held.row,
+        checked: held.hold.since ? (Number.isSafeInteger(checks) ? checks : 0) : null, sinceAt: Number.isSafeInteger(since) && since > 0 ? since : null,
+      },
+    };
+  })();
+  try {
+    return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
+
+/**
+ * Put a held job's new wait in place, in one step: only while it is still delayed and its data is the bytes the preview read.
+ * A Start now asked before it goes, since it would skip the new wait. The hold's own hash is brought along where there is one:
+ * the time and the words a page draws, no answer of a check it no longer waits for, and the wake that lets a dated job read its
+ * new date at its next pickup (`takeWake`). The rest, its lease and its next look, the worker's gate writes when it picks it up.
+ * KEYS: the delayed set, the job, its hold, its Start now mark. ARGV: id, data as read, data now, the time or "", the label, the
+ * instant, "1" where a check is new, then each answer field to drop. A new check starts with no fault of the one before it; how
+ * often the job was checked stays, since that is the job's own bound.
+ */
+const HELD_CHANGE_LUA = `if redis.call('ZSCORE', KEYS[1], ARGV[1]) == false then return -1 end
+if redis.call('HGET', KEYS[2], 'data') ~= ARGV[2] then return -2 end
+redis.call('HSET', KEYS[2], 'data', ARGV[3])
+redis.call('DEL', KEYS[4])
+if redis.call('HGET', KEYS[3], 'since') then
+  if ARGV[4] == '' then redis.call('HDEL', KEYS[3], 'after') else redis.call('HSET', KEYS[3], 'after', ARGV[4]) end
+  redis.call('HSET', KEYS[3], 'label', ARGV[5], 'wakeAt', ARGV[6])
+  if ARGV[7] == '1' then redis.call('HDEL', KEYS[3], 'faults') end
+  for i = 8, #ARGV do redis.call('HDEL', KEYS[3], ARGV[i]) end
+end
+return 1`;
+
+/**
+ * Change when a held job starts (issue #1361), after `planHeldChange`. `expect` is the plan's `{ queue, why, recordedAt, digest }`.
+ * Reads the job again and refuses one that moved or changed since, writes the new wait (`HELD_CHANGE_LUA`), then wakes it
+ * (`Job.promote`) so a worker holds it to the new wait now, and not at the old time. The gate judges it as any wait: nothing
+ * here starts a job. A wake that did not take leaves the change standing, and says when it is looked at.
+ *
+ * Returns `{ ok: true, jobId, queue, woken }`, `{ invalid }`, `{ invalid, partial: true }` or `{ unreachable }`.
+ */
+export async function changeHeldJob({ url, jobId, after = null, check = HELD_CHECK_KEEP, limits = {}, expect, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
+  if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { invalid: "a job id is letters, digits and . _ : -, at most 200 characters" };
+  if (expect === null || typeof expect !== "object" || typeof expect.queue !== "string" || expect.queue === "" || !HELD_CHANGE_WHYS.includes(expect.why) || !Number.isSafeInteger(expect.recordedAt) || !/^[0-9a-f]{64}$/.test(expect.digest ?? "")) return { invalid: "the preview's queue, reason, record instant and digest are required" };
+  let fleet = null;
+  let redis = null;
+  const release = releaseOf(() => fleet, () => redis);
+  const work = (async () => {
+    fleet = await openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs });
+    redis = boundedClient(redisFn, url);
+    const held = await readHeldForChange({ fleet, redis, jobId, queue: expect.queue, now, timeoutMs });
+    if (held.refusal) return { invalid: held.status === 503 ? held.refusal : heldChangeRefusal("moved", { jobId }) };
+    if (held.found.queue !== expect.queue) return { invalid: heldChangeRefusal("moved", { jobId }) };
+    if (held.row.why !== expect.why || held.row.recordedAt !== expect.recordedAt || heldDigest(held.raw) !== expect.digest) return { invalid: heldChangeRefusal("changed", { jobId }) };
+    const at = now();
+    const change = heldChangeOf(held.data, { after, check }, { ...limits, declared: declaredFor(limits, held.found.queue), now: at });
+    if (change.refusal) return { invalid: heldChangeRefusal(change.refusal, { jobId, name: change.name }) };
+    return { held, change, at };
+  })();
+  try {
+    const ready = await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+    if (!ready.held) return ready;
+    const { held, change, at } = ready;
+    const fresh = change.will.checks.some((name) => !change.was.checks.includes(name));
+    const holds = Math.max(change.will.at ?? 0, change.ownAfter ?? 0);
+    const dropped = change.was.checks.filter((name) => !change.will.checks.includes(name)).map((name) => `a:${name}`);
+    let wrote;
+    try {
+      wrote = await within(Promise.resolve().then(() => redis.eval(HELD_CHANGE_LUA, 4, queueKeyOf(held.q, QUEUE_KEY.delayed), queueKeyOf(held.q, jobId), jobKey(jobId), startNowKey(jobId), jobId, held.raw, JSON.stringify(change.data), holds > 0 ? String(holds) : "", waitLabel(change.data) ?? "", String(at), fresh ? "1" : "", ...dropped)), timeoutMs, () => Promise.reject(new Error("timed out")));
+    } catch {
+      return { invalid: jobLast("the change may or may not have been written (Valkey did not answer in time); look at the job", jobId), partial: true };
+    }
+    if (Number(wrote) === -2) return { invalid: heldChangeRefusal("changed", { jobId }) };
+    if (Number(wrote) !== 1) return { invalid: heldChangeRefusal("moved", { jobId }) };
+    const woken = await within(Promise.resolve().then(() => held.found.job.promote()).then(() => true), timeoutMs, () => false).catch(() => false);
+    return { ok: true, jobId, queue: held.found.queue, woken };
+  } catch (err) {
+    return { unreachable: err?.message ?? String(err) };
+  } finally {
+    release();
+    work.then(release, release);
+  }
+}
 
 // ── Clear a model's cooldown (issue #1337) ───────────────────────────────────────────────────────────────────────────
 
@@ -3035,11 +3176,18 @@ async function readTodoAtConfirm({ url, id, generation, redisFn, now, timeoutMs 
  * everybody reads, so two people, two tabs or a card that stood open are stopped here, before one is queued. A queue that could not be
  * read whole stops nobody: the preview says it, and that rule of the worker still holds.
  */
-async function reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs, target = targetFor(record.kind, record) }) {
+async function reportInLine(record, { target = targetFor(record.kind, record), ...where }) {
+  return reportOf(await questionAnswerInLine(record, where), target);
+}
+/**
+ * The job that carries an answer to question `record`, as it asks now, asked of the queue at this moment and kept nowhere:
+ * `readPendingQuestionAnswer`'s `{ jobId, by }`, `jobId` null where none waits, or neither where nobody could say.
+ */
+export async function questionAnswerInLine(record, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   const connected = await connectedQueue({ url, options: { name: QUEUE }, queueFn, parseConnectionFn, connectTimeoutMs: timeoutMs });
-  if (!connected.queue) return { unread: true };
+  if (!connected.queue) return { unreachable: true };
   try {
-    return reportOf(await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs }), target);
+    return await readPendingQuestionAnswer({ queues: [connected.queue], question: record, timeoutMs });
   } finally {
     void closeWithin(connected.queue, QUEUE_CLOSE_TIMEOUT_MS);
   }

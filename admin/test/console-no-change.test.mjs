@@ -36,20 +36,20 @@ const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
  * The pages that offer a change to the files, each with the file its sentence names. An automation's switch is on each of its
  * tabs, its Overview here, and the forms that change its fields are on its Edit tab (issue #1359).
  */
-const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
+const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["network", "list=automation-0", "triggers file"], ["network", "list=project-web", "projects file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"], ["models-edit", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
 /**
  * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
  * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head. Issue #1310: on
  * a row that opens pull requests, its review on Its chain, a form of its own too; a schedule in a folder has no review to set.
  */
-const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
+const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
 const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": [], "models-edit?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
+const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, network: 1, "trigger-add": 1, automation: 1, project: 2, models: 1, "models-edit": 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -114,9 +114,9 @@ test("on a healthy deployment, on a healthy empty one, with the run mirror alone
   }
 });
 
-test("the kill switch is not under the rule: neither Fleet nor System asks whether a change is offered", () => {
+test("the kill switch is not under the rule: neither Fleet, its Jobs nor System asks whether a change is offered", () => {
   const panels = new URL("../src/console/panels/", import.meta.url);
-  for (const file of ["fleet.mjs", "system.mjs"]) {
+  for (const file of ["jobs.mjs", "system.mjs"]) {
     const source = readFileSync(new URL(file, panels), "utf8");
     assert.ok(/"fleet-pause"/.test(source) && /"fleet-resume"/.test(source), `${file} draws the kill switch`);
     assert.ok(!/changesOffered|deploymentUnread|noChangeText/.test(source), `${file}: Pause and Resume are offered whatever the page could read`);
@@ -230,8 +230,10 @@ test("Fire now is offered only where its check read what it rests on: the schedu
  */
 const KILL_SWITCH = "the kill switch: stopping and starting the fleet or one queue is what an operator needs most when the page cannot read it";
 const TASKS_SEARCH = '<form class="wf-tools__f" action="/tasks" method="get" role="search" aria-label="Search tasks">';
+const ADD_NAME = '<form method="get" action="/fleet/add">';
 const DRAWN_UNREAD = new Map([
   [TASKS_SEARCH, "the search on Tasks (issue #1449): a GET that filters the board and changes nothing"],
+  [ADD_NAME, "the name on Add a machine (issue #1361): a GET that puts it in the address and prints the step to type there; it changes nothing"],
   ["data-trigger-check", "the event check on /triggers: it reads the triggers file and changes nothing"],
   ["data-triggers-file-check", "Check a whole triggers file on Check an event (issue #1359): it judges a pasted file in memory and writes nothing"],
   ["data-new-task-from", "Home's composer: it takes a sentence to New task's page, which offers its form only over a deployment it read"],
@@ -239,7 +241,7 @@ const DRAWN_UNREAD = new Map([
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
 const formsOf = (whole) => [...new Set([...[...whole.matchAll(/<form\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1] ?? tag.match(/\b(data-[a-z-]+)\b/)?.[1] ?? tag), ...[...whole.matchAll(/data-action="([a-z-]+)"/g)].map(([, action]) => action)])];
-const QUERIES = { run: "id=gh-1", host: "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
+const QUERIES = { run: "id=gh-1", host: "name=build3", "host-settings": "name=build3", "host-retire": "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
 
 test("no page of the console draws a form that changes something over a deployment it could not read: every page of the page table, in every state", { timeout: 240_000 }, async () => {
   const found = new Map(), offered = new Set();
@@ -260,7 +262,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
   for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], [TASKS_SEARCH, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], [TASKS_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 
@@ -284,16 +286,16 @@ test("the two pages the rule had missed: the answer rules' standing answer form,
   assert.deepEqual(SPLIT_FORMS.filter((form) => formsOf(read).includes(form)).length >= 2 && !wordsOf(read).includes("offers no change"), true, "a split that was read: its forms");
   const unread = await drawSpend("insights-budget-split", { payload: allocationUnread() });
   assert.deepEqual(SPLIT_FORMS.filter((form) => formsOf(unread).includes(form)), [], "no form under a split that could not be read");
-  assert.ok(wordsOf(unread).includes("The budget split could not be read") && wordsOf(unread).includes("Valkey could not be read, so this page offers no change. What a change to the envelope file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again."));
+  assert.ok(wordsOf(unread).includes("The split could not be read") && wordsOf(unread).includes("Valkey could not be read, so this page offers no change. What a change to the envelope file would meet is not known: the machines that read it, what runs and what waits. Reload to try again."));
   const viewer = await drawSpend("insights-budget-split", { role: "viewer", payload: allocationUnread() });
   assert.ok(!wordsOf(viewer).includes("offers no change") && SPLIT_FORMS.every((form) => !formsOf(viewer).includes(form)));
 });
 
 test("the sentence is true of its cause: a Valkey that did not answer, one that answered with an error, and a page whose deadline cut the read", async () => {
   assert.deepEqual(DEPLOYMENT_UNREAD_WORDS, { silent: "Valkey could not be read", error: "Valkey answered this page's read with an error", late: "This page could not read the deployment in time", fault: "This console failed while it read the deployment" });
-  const says = (why, file = "triggers file") => `${DEPLOYMENT_UNREAD_WORDS[why]}, so ${why === "late" ? "it" : "this page"} offers no change. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.`;
+  const says = (why, file = "triggers file") => `${DEPLOYMENT_UNREAD_WORDS[why]}, so ${why === "late" ? "it" : "this page"} offers no change. What a change to the ${file} would meet is not known: the machines that read it, what runs and what waits. Reload to try again.`;
   // Issue #1073: an error names its code and its class, and a code whose cause waiting does not end asks for no reload.
-  const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`;
+  const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the machines that read it, what runs and what waits.`;
   // Nothing answered.
   const silent = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
   // Issue #1359 row 4: the Edit tab says it twice, where its fields' form and what its jobs get's form would be.
@@ -307,7 +309,7 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   // (The snapshot answers a quarter of a second on, whole; the page's deadline here is 40 ms.)
   const slow = on({ redis: healthy(HOST) });
   const late = (...args) => new Promise((resolve, reject) => { setTimeout(() => slow.fleet.snapshot(...args).then(resolve, reject), 250); });
-  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]]) {
+  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"], ["models-edit", "", "triggers file"]]) {
     const query = parsePageQuery(page, new URLSearchParams(qs)).query;
     const data = await loadPageData(page, query, { ...slow, fleet: { ...slow.fleet, snapshot: late, fileViews: slow.fleet.fileViews }, deadline: { ms: 40 } }, { role: "operator" });
     assert.deepEqual([data.snapshot, data.readFailed, data.snapshotFailure, deploymentUnreadWhy({ data })], [null, true, { kind: "late" }, "late"], page);

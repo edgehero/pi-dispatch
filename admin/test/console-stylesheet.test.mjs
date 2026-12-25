@@ -1,6 +1,5 @@
 import { SUBSCRIPTION_AUTH_CSS } from "../src/console/subscription-auth-css.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
-import { MODELS_CSS } from "../src/console/models-css.mjs";
 import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
@@ -44,21 +43,21 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "585d17819d4be8658dc9ad76d03e78a52af7c92e4e420ac31e09b8ac22fa0909", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "7e191e3923d41000555671998badcb62442da7016d26407fc77b7105893f46ce", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {
-  assert.deepEqual(PAGE_STYLESHEETS, [AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
+  assert.deepEqual(PAGE_STYLESHEETS, [AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
   assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n"));
   // The dock's phone rules are the window's (it is fixed to the window), so they stand last and as written.
   assert.match(CHAT_DOCK_PHONE_CSS, /^\n@media \(max-width: 760px\) \{/);
   assert.equal(shellMedia(CHAT_DOCK_PHONE_CSS) === CHAT_DOCK_PHONE_CSS, false, "a page stylesheet's would have moved");
   assert.ok(CONSOLE_CSS.startsWith(tokenCss()), "the tokens come first, so every later rule reads them");
   assert.ok(CONSOLE_CSS.indexOf(PULSE_CSS) > tokenCss().length - 1, "bundle.css after the tokens");
-  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
+  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
   // Plain rules: no element a page could be broken out by, nothing loaded, no remote font or image.
   for (const needle of ["<", "@import", "url(", "expression(", "@font-face", "javascript:"]) assert.ok(!CONSOLE_CSS.includes(needle), `no ${needle}`);
@@ -96,9 +95,11 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "answer-rules", "fleet", "resident", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "answer-rules", "resident"]);
+  for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
+  for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) assert.equal(Object.hasOwn(PAGE_CSS, page), false, `${page} (issue #1361) is drawn with the bundle's rules alone`);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "project-roadmap"), false, "a project's Roadmap tab (issue #1363) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
@@ -111,7 +112,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|insights(?:-budget-split|-capacity|-breakdown)?|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });
@@ -237,8 +238,8 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test("the one shell's breakpoints are bundle.css's: a phone, and the sidebar's narrow width; the shell's own rules key on nothing else", () => {
-  assert.deepEqual(SHELL_LAYOUT, { phoneMax: 760, narrowMax: 1180 });
+test("the one shell's breakpoints are bundle.css's: a phone, the sidebar's narrow width and Network's rows; the shell's own rules key on the first two alone", () => {
+  assert.deepEqual(SHELL_LAYOUT, { phoneMax: 760, narrowMax: 1180, rowsMax: 1279 });
   assert.deepEqual(SHELL_SIZES, { side: 248, sideNarrow: 220, sides: 56 });
   assert.ok(Object.isFrozen(SHELL_LAYOUT) && Object.isFrozen(SHELL_SIZES));
   // Each number is bundle.css's own: the sidebar's two widths, `.wf-main`'s sides, and the two blocks that change them.
@@ -716,10 +717,8 @@ test("the overview's spacing: notes 6 px apart, and a banner a row gap above wha
   // A banner in a card stands one row gap above what follows it, as a card's rows stand above its sentences.
   assert.ok(!Object.keys(bundleRule(".banner")).some((k) => k.startsWith("margin")));
   assert.deepEqual(O.top[".card>.banner+*"], { "margin-top": "var(--space-3)" });
-  // A card's sentence under its rows, its dots or its big numbers, one row gap below them (Needs you with no row drew its
-  // notes on its big numbers' words).
-  assert.ok(!Object.keys(bundleRule(".bigpair")).some((k) => k.startsWith("margin")));
-  assert.deepEqual(O.top[".card>.rows+.card__sub,.card>.axis+.card__sub,.card>.bigpair+.card__sub"], { "margin-top": "var(--space-3)" });
+  // A card's sentence under its rows or its dots, one row gap below them.
+  assert.deepEqual(O.top[".card>.rows+.card__sub,.card>.axis+.card__sub"], { "margin-top": "var(--space-3)" });
 });
 
 test("the overview's long names: a sentence's and a step's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
@@ -765,14 +764,13 @@ test("the overview's kit marks in the shell's rules: a stack column, slot dots t
   assert.deepEqual(SHELL.top[".stack"], { "grid-template-columns": "minmax(0,1fr)" });
   assert.equal(SHELL.top.main["grid-template-columns"], "minmax(0,1fr)");
   assert.deepEqual(bundleRule(".tl-wrap .tl", { phone: true }), { "min-width": "720px" });
-  // Slot dots wrap; a host row's eight to a line (the width of eight of bundle.css's dots and their gaps); a KPI row's
-  // with room above and below once they wrap, which a one-line row's 32 px still holds.
+  // Slot dots wrap; a KPI row's eight to a line (the width of eight of bundle.css's dots and their gaps), with room above
+  // and below once they wrap, which a one-line row's 32 px still holds.
   assert.deepEqual(SHELL.top[".sls"], { "flex-wrap": "wrap" });
   const dot = Number(/^(\d+)px$/.exec(bundleRule(".sl").width)[1]);
   const gap = Number(/^(\d+)px$/.exec(bundleRule(".sls").gap)[1]);
-  assert.deepEqual(SHELL.top[".hostrow>.sls,.rowpill>.sls"], { "max-width": `${8 * dot + 7 * gap}px` });
-  assert.equal(SHELL.top[".hostrow>.sls,.rowpill>.sls"]["max-width"], "132px");
-  assert.deepEqual(SHELL.top[".rowpill>.sls"], { padding: "6px 0" });
+  assert.deepEqual(SHELL.top[".rowpill>.sls"], { padding: "6px 0", "max-width": `${8 * dot + 7 * gap}px` });
+  assert.equal(SHELL.top[".rowpill>.sls"]["max-width"], "132px");
   assert.ok(dot + 2 * 6 <= Number(/^(\d+)px$/.exec(bundleRule(".rowpill")["min-height"])[1]), "a row of one line keeps the card's height");
   // The spend dots: as many columns as hours, each the others' width; a column's 7 dots fit bundle.css's fixed height.
   assert.equal(bundleRule(".sd")["grid-template-columns"], "repeat(16, 1fr)");

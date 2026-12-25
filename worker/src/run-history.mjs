@@ -1402,6 +1402,33 @@ export function recordReadable(record, { supported = RUN_RECORD_VERSION } = {}) 
 }
 
 /**
+ * Whether `record` is a run record this build may read only as its stable core: an object whose `v` is above the version
+ * this build knows, or is not a version at all (`0`, `"2"`, `1.5`, `null`: no release writes one, so nothing says what
+ * the record's other fields mean). Such a record is "from a newer release" for every fold and page here, which is the
+ * safe reading: it is cut to its core and left out of every sum, never read whole. A record whose `v` is missing
+ * (version 1) or one this build knows is not (`recordReadable`). Anything that is not an object is not one either; each
+ * fold keeps its own rule for such a value. Named apart from the worker's `newerRecord(a, b)`, the later of two records.
+ */
+export function fromNewerRelease(record) {
+	return record !== null && typeof record === "object" && !Array.isArray(record) && !recordReadable(record);
+}
+
+/**
+ * The records a fold may read: `{ records, newerSkipped }`, every value of `records` that is not a newer record, in
+ * order, and how many newer ones were left out. Values that are not records pass through untouched, so a fold that
+ * already skips them keeps doing so in its own way.
+ */
+export function readableRecords(records) {
+	const out = [];
+	let newerSkipped = 0;
+	for (const record of Array.isArray(records) ? records : []) {
+		if (fromNewerRelease(record)) newerSkipped++;
+		else out.push(record);
+	}
+	return { records: out, newerSkipped };
+}
+
+/**
  * Build the durable run record from the full BullMQ job wrapper and the run's outcome.
  *
  * The record is id-only by construction: an EXPLICIT object literal that reads exactly the stable,

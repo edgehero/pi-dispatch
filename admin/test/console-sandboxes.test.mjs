@@ -287,7 +287,7 @@ test("Open now says who opened a shell and when, who drives and watches it; How 
   assert.match(open, /gh-9575 on mini1 Opened by ops on local\. Open since 2026-10-08 15:20 UTC, 19m\. sam is driving in the browser, and lets operators watch\. Watching now: alex\./);
   assert.match(panelOf(page, "p-wsb-open"), /kind=watch/);
   for (const words of ["Let operators watch for up to 3 others", "wider than 760 pixels", "1 host is enrolled: mini1", "pi-dispatch opener install --config sandbox-hosts.json", "mini1: ops@mini1", "build3: pdjob@build3", "your current operator token again"]) assert.ok(how.includes(words), words);
-  assert.match(page, /href="\/api\/sandbox-hosts" download="sandbox-hosts\.json"/); assert.match(page, /href="\/fleet\/host\?name=build3"/);
+  assert.match(page, /href="\/api\/sandbox-hosts" download="sandbox-hosts\.json"/); assert.match(page, /href="\/fleet\/host\/settings\?name=build3#p-whs-terminal"/);
   assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-targets-unread.operator"](), "p-wsb-how")), /The terminal targets could not be read: the sandbox hosts file could not be used \(EACCES\)/);
   // The gateway's own page: the shells of its host alone, first, with nothing to prepare, pin or end.
   const choose = await SANDBOX_DRAW["sandboxes-choose.operator"]();
@@ -341,19 +341,19 @@ test("terminal targets that could not be read are never drawn as none being set,
     assert.doesNotMatch(said, /no terminal target yet|Set its terminal target|Set it\b/, what);
     assert.equal(dataUnread(data, "sandboxes"), true, what); assert.match(page, /class="live live--off"[^>]* data-unread>/, what);
   }
-  // A host's own page folds the same command under each workspace it keeps.
-  const hostPage = async (hosts) => {
+  // A machine's own page says it once, under the sandboxes it keeps.
+  const kept = async (hosts) => {
     const now = Date.UTC(2026, 9, 8, 15, 39, 0), q = parsePageQuery("host", "name=build3").query;
     const data = await loadPageData("host", q, { now: () => now, fleet: { snapshot: async () => FLEET_CARD_SNAPSHOT(), runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0 }, sandboxes: { hosts } }, { role: "operator", readOnly: false });
-    return String((await renderPage("host", { data, query: q, session: { role: "operator", name: "ops" }, readOnly: false })).html);
+    return panelOf(String((await renderPage("host", { data, query: q, session: { role: "operator", name: "ops" }, readOnly: false })).html), "p-who-kept");
   };
-  const folds = (page) => [...page.matchAll(/<aside data-sandbox-command>[^]*?<\/aside>/g)].map(([fold]) => textOf(fold));
-  const unread = folds(await hostPage(read));
-  assert.ok(unread.length > 0, "the host keeps a workspace");
-  for (const fold of unread) { assert.match(fold, /The terminal targets could not be read, so the remote command is not known/); assert.doesNotMatch(fold, /Set its terminal target/); }
+  const unread = textOf(await kept(read));
+  assert.match(unread, /gh-9575/, "the machine keeps a sandbox");
+  assert.match(unread, /The terminal targets could not be read, so where Open goes is not known\./); assert.doesNotMatch(unread, /was not told how to reach|Set it/);
   // The control: a file that is not there was read, and holds no target.
   rmSync(path);
-  for (const fold of folds(await hostPage(read))) assert.match(fold, /Set its terminal target in Fleet for the remote command/);
+  const read0 = await kept(read);
+  assert.match(textOf(read0), /This console was not told how to reach build3 for Open\./); assert.match(read0, /href="\/fleet\/host\/settings\?name=build3#p-whs-terminal"/);
   const none = await pageOn(read);
   assert.match(textOf(none.page), /build3 has no terminal target yet/); assert.equal(dataUnread(none.data, "sandboxes"), false); assert.doesNotMatch(textOf(none.page), /targets could not be read/);
 });

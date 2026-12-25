@@ -1,0 +1,393 @@
+{
+  "card": "WorkHostRetire",
+  "pr": 1361,
+  "words": "20b35de599ec883a38efccb7729bf109bb2f7a373b997b8b1cbd79ca085070ba",
+  "elements": [
+    {
+      "el": "p-whr-bound",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-retire.mjs#retireBound",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "What settles it",
+        "1 job in line may run on it alone"
+      ]
+    },
+    {
+      "el": "p-whr-gone",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "It is live."
+      ]
+    },
+    {
+      "el": "p-whr-steps",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "It takes no new job",
+        "Its jobs in line"
+      ]
+    },
+    {
+      "el": "p-whr-rename",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-retire.mjs#retireRename",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "Keeps the old name",
+        "Preview the rename"
+      ]
+    },
+    {
+      "el": "p-whr-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
+    },
+    {
+      "el": "**Still bound**: the jobs, always-on automations, automations that name it, finished runs' workspaces with when each goes, checkpoints, sign-ins and questions, each named and with the page that settles it. What was not read is said as not known.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whr-bound",
+      "source": "admin/src/console/panels/host-retire.mjs#retireBound",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "3 finished runs' workspaces are kept on it",
+        "When its workspaces go",
+        "The last of them:",
+        "7 runs' checkpoints are kept on it",
+        "claude-one",
+        "Not known here"
+      ]
+    },
+    {
+      "el": "**How it is now**: live, late, changing, gone with what it left, retired and when, or renamed and to what.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-gone.operator"
+      ],
+      "shows": [
+        "It is gone.",
+        "What is left"
+      ]
+    },
+    {
+      "el": "**Retire**: its four steps, the jobs in line, the deadline, and the button. It is called off past the deadline; no job is ended for it.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "past your deadline it is called off, and it works on",
+        "A job is never ended for it."
+      ]
+    },
+    {
+      "el": "**Rename**: what moves and what keeps the old name.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-whr-rename",
+      "source": "admin/src/console/panels/host-retire.mjs#retireRename",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "its own queue, and whether that is paused"
+      ]
+    },
+    {
+      "el": "Valkey and this console's own triggers file, the machine's registry row, residents, sign-ins, the record of the retirement, run records; the machine's own files through its worker, in the preview.",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-whr-bound",
+      "source": "admin/src/console/panels/host-retire.mjs#retireBound",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "3 failed jobs on its own queue go with it"
+      ]
+    },
+    {
+      "el": "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "The card's sample deployment, never a value of the console's."
+    },
+    {
+      "el": "host-retire.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire.operator"
+      ],
+      "shows": [
+        "Retire build3"
+      ]
+    },
+    {
+      "el": "host-retire-free.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-bound",
+      "source": "admin/src/console/panels/host-retire.mjs#retireBound",
+      "golden": [
+        "panels/host-retire-free.operator"
+      ],
+      "shows": [
+        "Nothing that this page can see."
+      ]
+    },
+    {
+      "el": "host-retire-valkey.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-valkey.operator"
+      ],
+      "shows": [
+        "mini1 holds the Valkey that every machine reads."
+      ]
+    },
+    {
+      "el": "host-retire-changing.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-changing.operator"
+      ],
+      "shows": [
+        "build3 is leaving the fleet now."
+      ]
+    },
+    {
+      "el": "host-retire-renaming.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-renaming.operator"
+      ],
+      "shows": [
+        "build3 is being renamed now."
+      ]
+    },
+    {
+      "el": "host-retire-upgrading.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-upgrading.operator"
+      ],
+      "shows": [
+        "An upgrade of the fleet is open,"
+      ]
+    },
+    {
+      "el": "host-retire-called-off.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-called-off.operator"
+      ],
+      "shows": [
+        "a job still ran at the deadline"
+      ]
+    },
+    {
+      "el": "host-retire-gone.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-gone.operator"
+      ],
+      "shows": [
+        "Begun there and never ended",
+        "npx pi-dispatch machine finish"
+      ]
+    },
+    {
+      "el": "host-retire-restarting.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-restarting.operator"
+      ],
+      "shows": [
+        "Its worker starts again under its new name."
+      ]
+    },
+    {
+      "el": "host-retire-half-way.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-half-way.operator"
+      ],
+      "shows": [
+        "did not finish",
+        "start its worker: it goes on where it was"
+      ]
+    },
+    {
+      "el": "host-retire-renamed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-renamed.operator"
+      ],
+      "shows": [
+        "It has another name now",
+        "attic"
+      ]
+    },
+    {
+      "el": "host-retire-retired.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-retired.operator"
+      ],
+      "shows": [
+        "It retired",
+        "not done"
+      ]
+    },
+    {
+      "el": "host-retire-late.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-late.operator"
+      ],
+      "shows": [
+        "Its beat is late."
+      ]
+    },
+    {
+      "el": "host-retire-no-name.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-no-name.operator"
+      ],
+      "shows": [
+        "It has no name of its own yet"
+      ]
+    },
+    {
+      "el": "host-retire-older.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-older.operator"
+      ],
+      "shows": [
+        "takes no requests from the console"
+      ]
+    },
+    {
+      "el": "host-retire-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-bound",
+      "source": "admin/src/console/panels/host-retire.mjs#retireBound",
+      "golden": [
+        "panels/host-retire-unread.operator"
+      ],
+      "shows": [
+        "nothing here says that it is free to go"
+      ]
+    },
+    {
+      "el": "host-retire-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-steps",
+      "source": "admin/src/console/panels/host-retire.mjs#retireSteps",
+      "golden": [
+        "panels/host-retire-read-only.operator"
+      ],
+      "shows": [
+        "This console is read-only, so it changes nothing here."
+      ]
+    },
+    {
+      "el": "host-retire-no-snapshot.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-gone",
+      "source": "admin/src/console/panels/host-retire.mjs#retireGone",
+      "golden": [
+        "panels/host-retire-no-snapshot.operator"
+      ],
+      "shows": [
+        "It was not read."
+      ]
+    },
+    {
+      "el": "host-retire-long.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whr-bound",
+      "source": "admin/src/console/panels/host-retire.mjs#retireBound",
+      "golden": [
+        "panels/host-retire-long.operator"
+      ],
+      "shows": [
+        "and 55 more"
+      ]
+    }
+  ]
+}

@@ -831,7 +831,7 @@ export function textarea({ id, name = null, value = "", placeholder = null, rows
 
 /**
  * A command in a copy box, with the line under it that says where it must run (`host`). `argv` is the command as an
- * argument list (`["pi-dispatch", "chat", id]`), written as a POSIX shell and zsh read it back (`shellWord`): a plain
+ * argument list (`["pi-dispatch", "chat", id]`), or a list of such lists for commands that run one after another, written as a POSIX shell and zsh read it back (`shellWord`): a plain
  * argument as it is, any other in single quotes, so a run id or a target holding `;`, `|`, `$(...)`, a backtick, a
  * quote, a space, a leading `=` or a `~` is pasted as the one argument it is (the kit test runs each line through a
  * real sh, bash and zsh). A whole command line as one string is refused: the kit cannot tell its words from its data.
@@ -847,7 +847,10 @@ export function textarea({ id, name = null, value = "", placeholder = null, rows
  */
 export function cmd(argv, { host = null } = {}) {
   if (!Array.isArray(argv) || argv.length === 0) throw new TypeError("kit.cmd: a command is a non-empty argument list");
-  const words = argv.map((a, i) => shellWord(a, i === 0, "cmd"));
+  // Several commands in one box, each run only where the one before it ended well.
+  const all = Array.isArray(argv[0]) ? argv : [argv];
+  if (!all.every((one) => Array.isArray(one) && one.length > 0)) throw new TypeError("kit.cmd: each command is a non-empty argument list");
+  const words = all.flatMap((one, n) => [...(n === 0 ? [] : ["&&"]), ...one.map((a, i) => shellWord(a, i === 0, "cmd"))]);
   const line = words.map((w, i) => html`${i === 0 ? null : " "}<span>${w}</span>`);
   const box = html`<div class="cmd"><code>${line}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>`;
   return given(host) ? html`${box}<p class="card__sub">${host}</p>` : box;
@@ -876,7 +879,7 @@ export function fallback(commands, { host = null } = {}) {
 
 /**
  * A page's views (the WorkShell card's `wf-views`, issue #1356): links in a named `nav` under the page's head, the
- * current one `aria-current="page"`, each with an optional icon and count. The old pages' tab rows (SpendScreen's, the
+ * current one `aria-current="page"`, each with an optional icon and count. The old pages' tab rows (Spend's, the
  * Configuration sections') are drawn this way until each page's own issue redraws it.
  */
 export function tabs(items, { label }) {
@@ -940,9 +943,11 @@ export function fchip({ label, value, href }) {
  * (confirm, confirm-paid, confirm-danger), ghost is quiet, sm and lg size it, round makes it an icon alone whose
  * `label` is its accessible name. A disabled link has no `href` and says `aria-disabled`. `scripted` is a submit that works
  * only once the script has armed it (`data-answerer-control`): without one a form that holds a person's words sends nothing.
+ * `action` on a submit is the act that button asks for where a form's fields serve two (Retry all beside Remove all): the form's own
+ * `data-action` is its first button's.
  * `say` on a link to the fleet chat opens the chat beside this page instead, with those words in its box and nothing sent.
  */
-export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null, say = null }) {
+export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null, say = null, action = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.btn: unknown kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = classes("btn", ...kinds.map((k) => `btn--${k}`));
@@ -954,7 +959,8 @@ export function btn({ kind = null, label, href = null, icon: glyph = null, type 
     return disabled ? html`<a class="${cls}"${named} aria-disabled="true">${content}</a>` : html`<a class="${cls}" href="${hrefOf(href, "btn")}"${named}${say === null ? null : html` data-chat-say="${say}"`}>${content}</a>`;
   }
   if (!BUTTON_TYPES.has(type)) throw new RangeError(`kit.btn: unknown type ${JSON.stringify(type)}`);
-  return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;
+  if (action !== null && (type !== "submit" || !ACTION_RE.test(action))) throw new RangeError(`kit.btn: an action is a name a submit posts, not ${JSON.stringify(action)}`);
+  return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${action === null ? null : html` data-action-is="${action}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;
 }
 
 /**

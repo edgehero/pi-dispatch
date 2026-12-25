@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { connectionsEnvironment } from "../src/console/panels/connections.mjs";
-import { hostOperations, concurrencyAboveBudget } from "../src/console/panels/host.mjs";
 import { hostSecretForm, hostSettingForm, settingHosts, webhookSecretForm } from "../src/console/panels/common.mjs";
 import { restartBannerHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE } from "../src/console/restart-notice.mjs";
@@ -54,21 +53,6 @@ test("the environment card on another host: values read there in the preview, a 
   assert.ok(!viewer.includes("data-action"), "a viewer gets no form");
 });
 
-test("a host's own switches on its page, and doctor's concurrency fix as a button", () => {
-  const checks = [{ id: "docker.40", level: "warn", label: "Concurrency 6 is above this host's slot budget of 4" }];
-  const v = { role: "operator", readOnly: false, query: { name: "mini1" }, data: { snapshot: { ...snapshot, doctor: { hosts: [{ name: "mini1", checks }] } } } };
-  const page = String(hostOperations(v));
-  const words = text(page);
-  for (const key of ["PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES"]) assert.match(page, new RegExp(`data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="${key}">`), key);
-  assert.match(page, /data-action="host-setting-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="concurrency">/);
-  assert.match(words, /Workspace retention How many hours a finished run's workspace is kept to open again: 24 now; 0 keeps none\./);
-  assert.deepEqual(concurrencyAboveBudget(v, "mini1"), { concurrency: 6, budget: 4 });
-  assert.match(page, /<input type="hidden" name="key" value="concurrency"><input type="hidden" name="value" value="4">/);
-  assert.match(words, /Doctor says 6 jobs at once is above this host's slot budget of 4\. Lower it to 4/);
-  assert.equal(concurrencyAboveBudget({ data: { snapshot } }, "mini1"), null, "no such check, no button");
-  assert.equal(hostOperations({ ...v, role: "viewer" }) === null || !String(hostOperations({ ...v, role: "viewer" })).includes("data-action"), true, "a viewer gets no form");
-});
-
 test("a secret's form says why where it cannot be offered: a host with no seal key, one that takes no requests, read-only (#1293 PR 5)", () => {
   const rows = { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, sealKeyId: "0123456789abcdef" }, { name: "keyless", hostRequests: 1, sealKeyId: null }, { name: "old1", hostRequests: null, version: "5.6.1", sealKeyId: null }, { name: "before", hostRequests: 1 }] };
   const v = (over = {}) => ({ role: "operator", readOnly: false, query: {}, data: { snapshot: rows }, ...over });
@@ -76,15 +60,15 @@ test("a secret's form says why where it cannot be offered: a host with no seal k
   assert.match(text(hostSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "old1" })), /old1's worker \(version 5\.6\.1\) takes no requests from the console, so no secret is sent to it from here\./);
   assert.match(String(hostSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "before" })), /data-action="host-secret-add"/, "a row read before the field is asked: the preview says");
   assert.match(String(hostSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" })), /data-action="host-secret-add"/);
-  assert.match(text(hostSecretForm(v({ readOnly: true }), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" })), /This console is read-only, so it sets no host's secrets\./);
+  assert.match(text(hostSecretForm(v({ readOnly: true }), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" })), /This console is read-only, so it sets no machine's secrets\./);
   assert.equal(hostSecretForm(v({ role: "viewer" }), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" }), null);
   assert.equal(webhookSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "keyless" }), null, "no Generate where nothing can be sealed");
 });
 
 test("a settings form says why where it cannot be offered: read-only, a page that could not read the deployment, a host that takes no requests", () => {
   assert.equal(hostSettingForm({ role: "viewer" }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" }), null);
-  assert.match(text(hostSettingForm({ role: "operator", readOnly: true }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /This console is read-only, so it changes no host's settings\./);
-  assert.match(text(hostSettingForm({ role: "operator", data: { readFailed: true, snapshot: null } }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /could not be read, so this page changes no host's settings/);
+  assert.match(text(hostSettingForm({ role: "operator", readOnly: true }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /This console is read-only, so it changes no machine's settings\./);
+  assert.match(text(hostSettingForm({ role: "operator", data: { readFailed: true, snapshot: null } }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /could not be read, so this page changes no machine's settings/);
 });
 
 test("the restart banner: Restart the console where a manager runs it, the command folded where none does, nothing for a viewer or a read-only console", () => {

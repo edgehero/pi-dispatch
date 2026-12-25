@@ -1,135 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import {
-  parsePageQuery,
-  pageQueryString,
-  PAGES,
-  loadPageData,
-  renderPage,
-} from "../src/console/pages.mjs";
-import {
-  responsiveInsightsSvg,
-  SPEND_PANELS,
-  SPEND_VIEWS,
-  splitHistory,
-  splitEnvelope,
-  splitStates,
-  splitPriorities,
-  spendToday,
-  spendOver,
-  spendTabs,
-  spendCaps,
-  spendPlans,
-  BILLED_ONLY_TEXT,
-} from "../src/console/panels/spend.mjs";
-import {
-  SPEND_CARD_CSS_HASHES,
-  SPEND_DESIGN_CSS,
-  SPEND_CSS,
-  SPEND_PAINT_TOKENS,
-  SPEND_EXTRA_PAINTS,
-} from "../src/console/spend-css.mjs";
-import {
-  assembleInsightsView,
-  spendSummaryOf,
-  spendChartsOf,
-} from "../src/insights-assembly.mjs";
-import { PAGE_CSS, pageCss } from "../src/console/page-css.mjs";
-import { valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
-import { SPEND_DRAW, spendFixture } from "./helpers/spend-goldens.mjs";
-import { assertClean } from "./helpers/console-pages-harness.mjs";
+import { pageOfPath, parsePageQuery, pageQueryString, PAGES, loadPageData, renderPage } from "../src/console/pages.mjs";
+import { assembleInsightsView, spendSummaryOf, spendChartsOf } from "../src/insights-assembly.mjs";
+import { BILLED_ONLY_TEXT, HELD_PART_TEXT, METRICS_HELD, RANGE_WORDS, SPEND_LAYOUTS, SPEND_PANELS, SPEND_VIEWS, SPLIT_EVIDENCE_WHY_WORDS, perMergedText, spendTabs } from "../src/console/panels/spend.mjs";
+import { ENVELOPE_WORDS, HISTORY_ROWS, SPLIT_KEPT_TEXT, SPLIT_KEPT_UNREAD_TEXT, SPLIT_OUTCOME_WORDS, SPLIT_UNSET_TEXT, SPLIT_WRITER_WORDS, planLeft, planTotals } from "../src/console/panels/spend-split.mjs";
+import { capacityCoverage, capacityHosts, capacityKey } from "../src/console/panels/capacity-pulse.mjs";
+import { verdictText } from "../src/console/panels/spend-breakdown.mjs";
+import { AUDIT_OUTCOMES, STATE_WRITERS } from "@edgehero/pi-dispatch/allocation";
+import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { NOW } from "../../launch/fixture-deployment.mjs";
+import { SPEND_DRAW, drawSpend, spendFixture } from "./helpers/spend-goldens.mjs";
+import { cardDocument, cardText } from "./helpers/card-structure.mjs";
+import { evidenceCells } from "../src/console/panels/spend-parts.mjs";
+import { metricsOf } from "../../worker/src/metrics.mjs";
+import { fleetBudget, fleetDelivered, fleetPayload, fleetRecords, fleetSubscriptions } from "./helpers/spend-fleet.mjs";
 
-const NOW = Date.parse("2026-10-29T12:00:00Z");
-const graph = {
-  caps: { windowDays: 30 },
-  meta: {},
-  folders: [
-    {
-      key: "folder:/private/repo",
-      path: "/private/repo",
-      label: "repo",
-      kind: "local",
-      head: "a".repeat(40),
-      triggerIds: ["trigger:3"],
-      skillIds: ["skill:fix"],
-    },
-  ],
-  nodes: [
-    {
-      id: "trigger:3",
-      kind: "trigger",
-      index: 3,
-      onType: "cron",
-      cronId: "weekly",
-      pattern: "0 0 * * *",
-      label: "Weekly",
-      folderKey: "folder:/private/repo",
-      flow: "fix",
-      runs: 2,
-      lastOutcome: "completed",
-      disarmed: { at: "2026-10-29T10:00:00Z", jobId: "run-one" },
-    },
-    {
-      id: "skill:fix",
-      kind: "skill",
-      name: "fix",
-      label: "fix",
-      folderKey: "folder:/private/repo",
-      aiTrigger: true,
-    },
-  ],
-  edges: [{ from: "trigger:3", to: "skill:fix", kind: "config" }],
-  flags: [],
-};
-const allocation = {
-  window: "week",
-  totalMicros: 100_000_000,
-  floors: { web: 10_000_000, _other: 0 },
-  delegation: true,
-  spend: { deployment: 20_000_000, projects: { web: 20_000_000 } },
-  envelope: {
-    window: "week",
-    totalMicros: 100_000_000,
-    floors: { web: 10_000_000, _other: 0 },
-    defaultWeights: { web: 100, _other: 0 },
-    delegation: {
-      enabled: true,
-      writers: ["operator-session"],
-      maxStepPct: 25,
-      minIntervalHours: 2,
-      maxPlanDays: 7,
-    },
-  },
-  state: {
-    planId: "a".repeat(64),
-    allocations: { web: 80_000_000, _other: 20_000_000 },
-    weights: { web: 100, _other: 0 },
-    reasons: { web: "Hostile <script>\u202e" },
-    writer: "operator-session",
-  },
-  log: [
-    {
-      at: new Date(NOW).toISOString(),
-      writer: "default",
-      outcome: "applied",
-      planId: null,
-      weights: { web: 100 },
-    },
-  ],
-};
-const view = (over = {}) => ({
-  page: "insights-breakdown",
-  role: "operator",
-  now: NOW,
-  query: { range: "7d", project: "web" },
-  data: { insights: { graph, allocation } },
-  ...over,
-});
+/** A panel's markup, and its words, out of a whole drawn page. */
+const markup = (page, id) => { const doc = cardDocument(page); assert.ok(doc.byId.get(id), id); return doc.within(doc.byId.get(id)); };
+const words = (page, id) => cardText(markup(page, id));
+const saysAll = (text, pieces) => { for (const piece of pieces) assert.ok(text.includes(piece), `${piece}\nin ${text}`); };
+const view = (over = {}) => ({ page: "insights-breakdown", role: "operator", now: NOW, query: { range: "7d", project: "web" }, data: { insights: {} }, ...over });
 
-// Issue #1359: four, since the Flows map moved to Automations, Map (`automation-map.test.mjs`).
-test("four Spend pages are viewer reads, non-live and outside the legacy layer", () => {
+
+test("four Spend pages are viewer reads that are not live", () => {
   assert.equal(SPEND_VIEWS.length, 4);
   for (const [name, path] of SPEND_VIEWS) {
     assert.equal(PAGES[name].path, path);
@@ -144,6 +38,9 @@ test("queries validate by view, bound select, accept old what-if and canonicaliz
     ["insights", "range=7d&project=web&whatif=p%2Fm&runs=week"],
     ["insights", "whatif=p%2Fm&flow=fix"],
     ["insights-capacity", "range=24h"],
+    ["insights", "range=90d"],
+    ["insights", "range=24h"],
+    ["insights-breakdown", "range=90d"],
     ["insights-budget-split", "range=mtd&project=web"],
     ["insights-breakdown", "whatif=p%2Fm&flow=fix"],
   ];
@@ -159,7 +56,7 @@ test("queries validate by view, bound select, accept old what-if and canonicaliz
     );
   }
   for (const [name, search] of [
-    ["insights", "range=24h"],
+    ["insights", "range=12h"],
     ["insights-capacity", "project=web"],
     ["insights-breakdown", "select=3"],
     ["insights-breakdown", "view=list"],
@@ -212,7 +109,7 @@ test("loads pass role/project/view boundaries and windowed run-set what-if witho
   ]);
 });
 
-test("tab links retain only destination-supported filters and keep 24h off spend routes", () => {
+test("tab links retain only destination-supported filters, the window among them", () => {
   const text = String(
     spendTabs(
       view({
@@ -223,250 +120,12 @@ test("tab links retain only destination-supported filters and keep 24h off spend
   );
   assert.match(
     text,
-    /href="\/spend\?range=30d&amp;project=web&amp;paths=full"/,
+    /href="\/spend\?range=24h&amp;project=web&amp;paths=full"/,
   );
   assert.match(text, /href="\/spend\/capacity\?range=24h&amp;paths=full"/);
 });
 
-test("the budget split says the envelope file's state in the word of its case, on its card and in its banner", () => {
-  // Issue #988: the card said "The envelope is missing or could not be read." of every case, beside a banner that said
-  // "The envelope does not load" of every case.
-  const WORDS = {
-    absent: ["The envelope file does not exist", "The envelope file does not exist. Check PI_ENVELOPE_FILE."],
-    unreadable: ["The envelope file could not be read", "The envelope file could not be read. Check PI_ENVELOPE_FILE and who may read it."],
-    refused: ["The envelope does not load", "The envelope does not load. Check its fields in Settings."],
-  };
-  for (const [envelopeCase, [title, body]] of Object.entries(WORDS)) {
-    const v = view({ data: { insights: { graph, allocation: { problem: "the envelope file: a reader's own words", envelopeCase } } } });
-    const card = String(splitEnvelope(v)), banner = String(splitStates(v));
-    assert.ok(card.includes(body), `${envelopeCase}: ${card}`);
-    assert.ok(banner.includes(title) && banner.includes(body), `${envelopeCase}: the banner`);
-    for (const [other, [, otherBody]] of Object.entries(WORDS)) if (other !== envelopeCase) assert.ok(!card.includes(otherBody) && !banner.includes(otherBody), `${envelopeCase}: not ${other}'s words`);
-    assert.ok(!card.includes("missing or could not be read") && !card.includes("a reader's own words"), envelopeCase);
-  }
-  // No envelope configured is said as that; a payload that names no case was refused by its reader.
-  assert.ok(String(splitEnvelope(view({ data: { insights: { graph, allocation: { unset: true } } } }))).includes("No envelope is configured: PI_ENVELOPE_FILE is unset."));
-  assert.ok(String(splitEnvelope(view({ data: { insights: { graph, allocation: { problem: "x" } } } }))).includes(WORDS.refused[1]));
-});
-
-test("structured allocation forms use normalized envelope dollars, delegation bounds and human row numbers", () => {
-  const v = view();
-  const envelope = String(splitEnvelope(v));
-  const priorities = String(splitPriorities(v));
-  const history = String(splitHistory(v));
-  assert.match(envelope, /name="totalUsd"[^>]*value="100"/);
-  assert.match(envelope, /name="floor:web"[^>]*value="10"/);
-  assert.match(envelope, /data-structured="envelope"/);
-  assert.match(priorities, /name="validDays"[^>]*max="7"/);
-  assert.match(priorities, /name="weight:web"/);
-  assert.match(history, /Revert row 1/);
-  assert.match(history, /name="index"[^>]*value="0"/);
-  assert.doesNotMatch(
-    String(splitHistory({ ...v, role: "viewer" })),
-    /data-action|<th>Action/,
-  );
-  assert.equal(String(splitPriorities({ ...v, role: "viewer" })), "");
-});
-
-test("money reconciliation names unknown hosts, leaves missing holds unknown and draws no non-job soft tick", () => {
-  const text = String(
-    spendToday(
-      view({
-        data: {
-          insights: {
-            spend: {
-              today: {
-                usedMicros: 10_000_000,
-                settledMicros: 2_000_000,
-                heldMicros: null,
-                heldJobs: 2,
-                unknownHosts: ["old-host"],
-                reconciliationMismatch: true,
-              },
-            },
-          },
-        },
-      }),
-    ),
-  );
-  assert.match(text, /old-host/);
-  assert.match(text, /unknown/);
-  assert.match(text, /reconciliation mismatch/);
-  const caps = String(
-    spendCaps(
-      view({
-        data: {
-          insights: {
-            budget: {
-              softHoldPct: 80,
-              tokens: { spent: 85, cap: 100 },
-              dollars: {
-                windows: [
-                  {
-                    name: "deployment",
-                    window: "day",
-                    counterMicros: 90_000_000,
-                    capMicros: 100_000_000,
-                  },
-                ],
-              },
-            },
-          },
-        },
-      }),
-    ),
-  );
-  assert.doesNotMatch(caps, /<line/);
-  assert.match(caps, /\$90\.00/);
-});
-
-for (const [cardName, hash] of Object.entries(SPEND_CARD_CSS_HASHES))
-  test(`${cardName} local rules are copied exactly and served under Spend scope`, () => {
-    const source = readFileSync(
-      new URL(
-        `../../design/legacy/components/${cardName}/preview.html`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const css = /<style>([\s\S]*?)<\/style>/.exec(source)[1];
-    assert.equal(createHash("sha256").update(css).digest("hex"), hash);
-    assert.ok(SPEND_DESIGN_CSS.includes(css));
-    assert.ok(PAGE_CSS.insights.includes(SPEND_CSS));
-    assert.match(
-      pageCss({ insights: SPEND_CSS }),
-      /body\[data-page="insights"\]/,
-    );
-  });
-
-test("all four pages render clean HTML from the real slice assembler, across roles", async () => {
-  const pricing = {
-    listPricedModels: () => [],
-    piAiVersion: () => "test",
-    getPricedModel: () => null,
-    isZeroRated: () => false,
-    reprice: () => ({ usd: 0 }),
-  };
-  const reads = {
-    projects: () => ({ projects: [{ id: "web", name: "Web" }] }),
-    costs: () => ({ fold: { provenance: { runsTotal: 0 } }, records: [] }),
-    graph: () => graph,
-    budget: () => ({ dollars: { windows: [] } }),
-    allocation: () => allocation,
-    capacity: () => ({ noTime: true }),
-    sizing: () => null,
-    hosts: () => ({ hosts: [] }),
-    scan: () => [],
-    subscriptions: () => ({ subscriptions: [] }),
-    settings: () => ({ overlay: {} }),
-  };
-  for (const [name] of SPEND_VIEWS)
-    for (const role of ["operator", "viewer"]) {
-      const insights = await assembleInsightsView({}, "7d", {
-        view: name === "insights" ? "spend" : name.slice(9),
-        role,
-        nowMs: NOW,
-        pricing,
-        reads,
-        envFn: () => ({}),
-      });
-      const result = await renderPage(name, {
-        session: { role },
-        query: { range: "7d" },
-        data: { now: NOW, insights },
-      });
-      const text = String(result.html);
-      assertClean(`${name}.${role}`, text);
-      assert.doesNotMatch(text, /class="legacy"/);
-      if (role === "viewer")
-        assert.doesNotMatch(text, /Hostile|private\/repo|data-structured/);
-    }
-});
-
-// Semantic paint roles survive removal of the compatibility adapter. Rendered colors are checked in the browser.
-const EXPECTED_PAINT_ROLES = {
-  canvas: "canvas",
-  panel: "surface",
-  border: "line",
-  fg: "ink",
-  dim: "ink-muted",
-  accent: "focus",
-  amber: "attention-ink",
-  danger: "failed-ink",
-  green: "ok-ink",
-  chipStroke: "line-strong",
-  bannerBg: "failed-tint",
-  control: "surface-3",
-};
-
-// Semantic paint roles survive removal of the compatibility adapter. Rendered colors are checked in the browser.
-const EXPECTED_EXTRA_ROLES = {
-  "#333": ["ink", "ink"],
-  "#d9d9d9": ["surface", "line-strong"],
-  "#a6bbcf": ["surface-3", "ink-faint"],
-  "#d8bfd8": ["surface-3", "line-strong"],
-  "#e7e7ae": ["surface-3", "line-strong"],
-  "#c0deed": ["surface-3", "line-strong"],
-  "#c7e9c0": ["surface-3", "line-strong"],
-  "#fdd0a2": ["surface-3", "line-strong"],
-  "#E6E0F8": ["ink-faint", "ink-faint"],
-  "#ff5f57": ["failed", "failed"],
-  "#6e7681": ["idle", "ink-muted"],
-  "#db6d28": ["attention", "attention"],
-};
-
-test("Spend paint mapping is pinned to the renderer palette's existing semantic roles", () => {
-  assert.deepEqual(SPEND_PAINT_TOKENS, EXPECTED_PAINT_ROLES);
-  assert.deepEqual(SPEND_EXTRA_PAINTS, EXPECTED_EXTRA_ROLES);
-});
-test("viewer full-path requests redact folder caps and local repository labels on every view", async () => {
-  const p = {
-    graph,
-    allocation,
-    budget: {
-      scoped: [
-        { scope: "folder:/private/secret/repo", day: { used: 1, cap: 3 } },
-      ],
-      dollars: {
-        windows: [
-          {
-            name: "folder:/private/secret/repo",
-            ledger: "folder:/private/secret/repo",
-            window: "day",
-            counterMicros: 1,
-            capMicros: 10,
-          },
-        ],
-      },
-    },
-    fold: {
-      byRepo: [
-        {
-          label: "/private/secret/repo",
-          kind: "local",
-          cost: { usd: 1, class: "metered" },
-        },
-      ],
-    },
-  };
-  for (const [name] of SPEND_VIEWS) {
-    const result = await renderPage(name, {
-      session: { role: "viewer" },
-      query: { range: "7d", paths: "full" },
-      data: { now: NOW, insights: p },
-    });
-    assert.doesNotMatch(
-      String(result.html),
-      /private\/secret|private\/repo|Hostile/,
-      name,
-    );
-  }
-});
-
 test("every link from every Spend fixture reaches a page whose query parser accepts it", async () => {
-  const paths = new Map(
-    Object.entries(PAGES).map(([name, page]) => [page.path, name]),
-  );
   let checked = 0;
   for (const [shot, draw] of Object.entries(SPEND_DRAW)) {
     const output = await draw();
@@ -475,583 +134,414 @@ test("every link from every Spend fixture reaches a page whose query parser acce
       const href = match[1].replaceAll("&amp;", "&");
       if (!href.startsWith("/")) continue;
       const url = new URL(href, "http://console.invalid");
-      const name = paths.get(url.pathname);
+      const at = pageOfPath(url.pathname, url.searchParams);
+      const name = at?.name ?? at;
       assert.ok(name, `${shot}: ${href} is a console page`);
-      const got = parsePageQuery(name, url.searchParams);
+      const got = parsePageQuery(name, at?.searchParams ?? url.searchParams);
       checked++;
       assert.equal(got.refusal, undefined, `${shot}: ${href}: ${got.refusal}`);
     }
   }
   assert.ok(checked > 100, `${checked} links were actually inspected`);
 });
-test("Caps says Full from the reader's next-reservation decision before the dollar counter reaches its cap", () => {
-  const view = {
-    role: "viewer",
-    query: {},
-    data: {
-      insights: {
-        budget: {
-          dollars: {
-            windows: [
-              {
-                name: "deployment",
-                window: "day",
-                counterMicros: 9_000_000,
-                capMicros: 10_000_000,
-                full: true,
-              },
-            ],
-          },
-        },
-      },
-    },
-  };
-  const text = String(spendCaps(view));
-  assert.match(text, /spent and held\): Full/);
-  assert.match(text, /\$9.00/);
-  assert.match(text, /\$10.00/);
-  assert.doesNotMatch(text, /<line/);
-});
 
-test("legacy chart viewBoxes preserve complete geometry when a card shrinks", () => {
-  assert.equal(
-    responsiveInsightsSvg(
-      '<svg width="960" height="180" role="img"><g></g></svg>',
-    ),
-    '<svg width="960" height="180" role="img" viewBox="0 0 960 180"><g></g></svg>',
-  );
-  const ready = '<svg width="960" height="180" viewBox="0 0 100 40"></svg>';
-  assert.equal(responsiveInsightsSvg(ready), ready);
-});
-
-test("count cap observer thresholds match the next start and scoped counters have no soft-hold tick", () => {
-  for (const [reserved, word] of [
-    [10, "Full"],
-    [8, "Soft hold"],
-    [7, "Open"],
-    [null, "unknown"],
-  ]) {
-    const text = String(
-      spendCaps({
-        role: "viewer",
-        query: {},
-        data: {
-          insights: {
-            budget: {
-              day: { reserved, cap: 10, state: "ok" },
-              softHoldPct: 80,
-              scoped: [
-                {
-                  scope: "project:web",
-                  day: { used: 8, cap: 10, state: "ok" },
-                },
-              ],
-            },
-          },
-        },
-      }),
-    );
-    assert.ok(
-      text.includes(`Jobs this day: ${word}`),
-      `${reserved} is ${word}`,
-    );
-    assert.ok(
-      text.includes("project:web jobs day: Open"),
-      "the same count is open under a scoped hard cap",
-    );
-    assert.equal(
-      (text.match(/<line\b/g) ?? []).length,
-      1,
-      "only the global count has a soft-hold tick",
-    );
+test("a link from Spend to a part of a page, its own or another's, names one that page draws", async () => {
+  const golden = (name) => readFileSync(new URL(`./fixtures/console/${name}.operator.html`, import.meta.url), "utf8");
+  let checked = 0;
+  for (const name of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) {
+    const page = golden(name);
+    for (const [, path, id] of page.matchAll(/<a\b[^>]*href="([^"#]*)#([a-z][^"]*)"/g)) {
+      const at = path === "" ? name : pageOfPath(path.split("?")[0], new URLSearchParams()).name;
+      assert.ok((at === name ? page : golden(at)).includes(` id="${id}"`), `${name}: ${path}#${id}`);
+      checked++;
+    }
   }
+  assert.ok(checked >= 4, `${checked} links`);
 });
 
-test("Caps names failed dollar/scoped reads instead of silently omitting their rows", () => {
-  // Each by its cause (issue #988): one sentence, "The settings file or counters could not be read", said all of them.
+test("the views and Models are links with one current, and each view offers the scopes it has: Capacity no project, Budget split no range", () => {
+  const paths = ["/spend", "/spend/budget-split", "/spend/capacity", "/spend/breakdown", "/spend/models"];
+  const projects = [{ id: "web", name: "Web" }, { id: "ops", name: "Operations" }];
+  const at = (page) => String(spendTabs(view({ page, query: { range: "7d", project: "web" }, data: { insights: { projects } } })));
+  ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"].forEach((page, i) => {
+    const links = [...at(page).matchAll(/<a href="([^"]+)"([^>]*)>/g)].filter((m) => paths.includes(m[1].split("?")[0]) && !/range=(24h|30d|90d|mtd)/.test(m[1]) && !m[1].includes("project=ops"));
+    assert.deepEqual([...new Set(links.map((m) => m[1].split("?")[0]))], paths, page);
+    assert.ok(links.some((m) => m[1].split("?")[0] === paths[i] && m[2].includes('aria-current="page"')), page);
+  });
+  const spend = at("insights");
+  for (const range of ["24h", "30d", "90d", "mtd"]) assert.ok(spend.includes(`href="/spend?range=${range}&amp;project=web"`), range);
+  assert.deepEqual(Object.keys(RANGE_WORDS), ["24h", "7d", "30d", "90d", "mtd"]);
+  assert.ok(spend.includes('href="/spend?range=7d&amp;project=ops"') && spend.includes('href="/spend?range=7d"'), "one project, and all of them");
+  assert.doesNotMatch(at("insights-capacity"), /project=ops/);
+  assert.match(at("insights-budget-split"), /project=ops/);
+  assert.doesNotMatch(at("insights-budget-split"), /budget-split\?range=30d/);
+});
+
+test("the envelope file's trouble is said in the word of its case, on its card and in its banner, never in the reader's own", async () => {
+  // Issue #988: one sentence was said of every case.
+  const draw = async (allocation) => { const page = await drawSpend("insights-budget-split", { payload: { ...spendFixture(), allocation } }); return [words(page, "p-wsv-split"), words(page, "p-split-states")]; };
+  for (const [envelopeCase, { title, body }] of Object.entries(ENVELOPE_WORDS)) {
+    const [card, banner] = await draw({ problem: "the envelope file: a reader's own words", envelopeCase });
+    for (const text of [card, banner]) {
+      saysAll(text, [title, body]);
+      for (const [other, w] of Object.entries(ENVELOPE_WORDS)) if (other !== envelopeCase) assert.ok(!text.includes(w.body), `${envelopeCase}: not ${other}'s words`);
+      assert.ok(!text.includes("a reader's own words"));
+    }
+  }
+  assert.ok((await draw({ unset: true, stored: false }))[0].includes(SPLIT_UNSET_TEXT));
+  assert.ok((await draw({ problem: "x" }))[0].includes(ENVELOPE_WORDS.refused.title), "a payload that names no case was refused by its reader");
+});
+
+test("the envelope and priorities forms hold dollars, the envelope's own bounds and the log's own index; a viewer gets none of them", async () => {
+  const page = await drawSpend("insights-budget-split");
+  const inputs = (id) => cardDocument(markup(page, id)).nodes.filter((n) => n.tag === "input").map((n) => n.attrs);
+  const of = (id, name) => inputs(id).find((a) => a.name === name);
+  assert.equal(of("p-envelope", "totalUsd").value, "50");
+  assert.equal(of("p-envelope", "floor:web").value, "5");
+  assert.equal(of("p-priorities", "validDays").max, "7");
+  assert.deepEqual([of("p-priorities", "weight:web").value, of("p-priorities", "weight:web").min, of("p-priorities", "weight:web").max], ["3", "0", "1000"]);
+  assert.deepEqual(inputs("p-split-history").filter((a) => a.name === "index").map((a) => a.value), ["1"], "row 2, by the log's own index; not the split in force, a repeat or a plan that was refused");
+  const viewer = await drawSpend("insights-budget-split", { role: "viewer" });
+  assert.doesNotMatch(viewer, /data-action="(?!theme)/);
+});
+
+test("who wrote a split and what became of it have words for everything the worker records", () => {
+  assert.deepEqual(Object.keys(SPLIT_WRITER_WORDS).sort(), [...STATE_WRITERS].sort());
+  assert.deepEqual(Object.keys(SPLIT_OUTCOME_WORDS).sort(), [...AUDIT_OUTCOMES].sort());
+  assert.deepEqual(planTotals({ applied: 2, duplicate: 1, "plan-duplicate": 1, "plan-step": 3, refused: 1 }), { applied: 2, same: 2, refused: 4 });
+  assert.deepEqual([planLeft(new Date(NOW + 30 * 3_600_000).toISOString(), NOW), planLeft(new Date(NOW + 80 * 3_600_000).toISOString(), NOW), planLeft(new Date(NOW - 1).toISOString(), NOW), planLeft(null, NOW)], ["30 hours", "4 days", "ended", null]);
+});
+
+// The log as the history draws it, newest first, for one split in force.
+const history = async (state, log, role = "operator") => {
+  const p = spendFixture();
+  const page = await drawSpend("insights-budget-split", { role, payload: { ...p, allocation: { ...p.allocation, state: { ...p.allocation.state, ...state }, log } } });
+  return cardDocument(markup(page, "p-split-history")).nodes.filter((n) => n.tag === "tr").slice(1).map((n) => { const m = cardDocument(markup(page, "p-split-history")).within(n); return { text: cardText(m), back: /data-action="allocation-revert"/.test(m) }; });
+};
+test("one row is in force: the applied row of the split's own plan, never a repeat of it, and only an older applied split can be gone back to", async () => {
+  const at = (ms) => new Date(NOW - ms).toISOString();
+  const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(16));
+  const state = { planId: a, writer: "operator-session", appliedAt: at(2000), weights: { web: 10 } };
+  const log = [
+    { at: at(1000), planId: a, outcome: "duplicate", writer: "operator-session", weights: { web: 10 } },
+    { at: at(2000), planId: a, outcome: "applied", writer: "operator-session", weights: { web: 10 } },
+    { at: at(3000), planId: b, outcome: "refused", writer: "operator-session", weights: null },
+    { at: at(4000), planId: c, outcome: "applied", writer: "operator-session", weights: { web: 1 } },
+  ];
+  const rows = await history(state, log);
+  assert.deepEqual(rows.map((r) => [r.text.includes("In force"), r.back]), [[false, false], [true, false], [false, false], [false, true]]);
+  assert.ok(rows[0].text.includes("The same plan") && rows[2].text.includes("Refused"));
+  assert.deepEqual((await history({ ...state, appliedAt: null }, log)).map((r) => r.text.includes("In force")), [false, true, false, false], "a split that does not say when it was applied is its newest applied row, not the repeat above it");
+  const viewer = await history(state, log, "viewer");
+  assert.deepEqual(viewer.map((r) => r.back), [false, false, false, false]);
+  assert.deepEqual(viewer.map((r) => r.text.includes("In force")), [false, true, false, false], "a viewer reads the same history");
+});
+
+test("the default weights in force after a plan ended are their own row, whatever plan id the row keeps", async () => {
+  const at = "2026-10-08T12:00:00Z", old = "2026-10-07T12:00:00Z";
+  const id = "d".repeat(16);
+  const rows = await history({ planId: null, appliedAt: at, writer: "expiry", weights: { web: 1 } }, [
+    { planId: id, at, writer: "expiry", outcome: "expired", weights: { web: 1 } },
+    { planId: id, at: old, writer: "portfolio-job", outcome: "applied", weights: { web: 9 } },
+    { planId: id, at: old, writer: "portfolio-job", outcome: "duplicate", weights: { web: 9 } },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.text.includes("In force"), r.back]), [[true, false], [false, true], [false, false]]);
+  const neutral = await history({ planId: null, appliedAt: at, writer: "default", weights: { web: 1 } }, [{ planId: null, at, writer: "default", outcome: "neutral", weights: { web: 1 } }]);
+  assert.deepEqual([neutral[0].text.includes("In force"), neutral[0].text.includes("the default weights"), neutral[0].back], [true, true, false]);
+});
+
+test("a refusal count that leaves out records of a newer worker says how many", async () => {
+  const p = spendFixture();
+  const draw = async (counts) => words(await drawSpend("insights-budget-split", { payload: { ...p, allocation: { ...p.allocation, counts: { ...p.allocation.counts, ...counts } } } }), "p-split-counts");
+  assert.ok((await draw({ newerSkipped: 2 })).includes("2 records from a newer pi-dispatch not read: the counts leave them out."));
+  assert.ok(!(await draw({})).includes("newer pi-dispatch"));
+});
+
+test("a long history shows its newest rows and says how many the log keeps; a machine is named only where two wrote", async () => {
+  const log = Array.from({ length: HISTORY_ROWS + 5 }, (_, i) => ({ at: new Date(NOW - i * 3_600_000).toISOString(), planId: i.toString(16).padStart(16, "0"), outcome: "applied", writer: "operator-session", weights: { web: i }, host: "one" }));
+  const p = spendFixture();
+  const page = await drawSpend("insights-budget-split", { payload: { ...p, allocation: { ...p.allocation, log } } });
+  const text = words(page, "p-split-history");
+  assert.equal(cardDocument(markup(page, "p-split-history")).nodes.filter((n) => n.tag === "tr").length, HISTORY_ROWS + 1);
+  saysAll(text, [`The newest ${HISTORY_ROWS} are here`]);
+  assert.ok(!text.includes("Machine"));
+});
+
+const caps = async (budget, over = {}) => words(await drawSpend("insights", { role: "viewer", payload: { ...spendFixture(), budget, ...over } }), "p-caps");
+const day = (over = {}) => ({ ledger: "deployment", name: "deployment", window: "day", counterMicros: 9_000_000, capMicros: 10_000_000, ...over });
+test("a dollar cap is full from the moment the reader says the next job no longer fits, and only the whole deployment's jobs have a soft tick", async () => {
+  assert.ok((await caps({ dollars: { windows: [day({ full: true })] } })).includes("full, so no new job starts"));
+  const open = await caps({ dollars: { windows: [day()] } });
+  assert.ok(open.includes("$9.00 / $10.00") && !open.includes("full, so"));
+  for (const [reserved, said] of [[10, "full, so no new job starts"], [8, "over 80%, so no new job starts"], [7, "new starts stop at 80%"]]) {
+    const html = await drawSpend("insights", { role: "viewer", payload: { ...spendFixture(), budget: { day: { reserved, cap: 10 }, softHoldPct: 80, scoped: [{ scope: "project:web", day: { used: 8, cap: 10 } }], dollars: { windows: [day()] } } } });
+    const text = words(html, "p-caps");
+    assert.ok(text.includes(said), `${reserved}: ${text}`);
+    assert.ok(text.includes("web its own jobs, today 8 / 10"), "the same count under a project's own limit is open");
+    assert.equal((markup(html, "p-caps").match(/class="meter__hold"|<line\b/g) ?? []).length, 1, "one tick, on the whole deployment's jobs");
+  }
+  assert.ok((await caps({ day: { reserved: null, cap: 10 }, softHoldPct: 80 })).includes("not known / 10"), "a count nobody read is not 0");
+});
+
+test("a cap that could not be read says why, by its cause, in this console's words", async () => {
   for (const [budget, says] of [
-    [{ dollars: { invalid: ["private-error-marker"] } }, "A dollar cap of the settings does not parse; amounts marked unknown are not zero."],
-    [{ dollars: { countersUnreachable: "private-error-marker" } }, "The counters could not be read; amounts marked unknown are not zero."],
-    [{ scopedInvalid: "private-error-marker" }, "The scoped-limits file does not load; amounts marked unknown are not zero."],
-    [{ settingsInvalid: true, settingsCase: "refused" }, "The settings overlay does not load; amounts marked unknown are not zero."],
-    [{ settingsInvalid: true, settingsCase: "unreadable" }, "The settings overlay could not be read; amounts marked unknown are not zero."],
-    [{ unreachable: "private-error-marker", scopedInvalid: "x" }, "The counters could not be read, and the scoped-limits file does not load; amounts marked unknown are not zero."],
+    [{ dollars: { invalid: ["private-error-marker"] } }, "A dollar cap in the settings does not parse. An amount that is not known is not zero."],
+    [{ dollars: { countersUnreachable: "private-error-marker" } }, "The counters could not be read. An amount that is not known is not zero."],
+    [{ scopedInvalid: "private-error-marker" }, "The limits file does not load. An amount that is not known is not zero."],
+    [{ settingsInvalid: true, settingsCase: "refused" }, "The settings file does not load. An amount that is not known is not zero."],
+    [{ settingsInvalid: true, settingsCase: "unreadable" }, "The settings file could not be read. An amount that is not known is not zero."],
+    [{ unreachable: "private-error-marker", scopedInvalid: "x" }, "The counters could not be read, and the limits file does not load. An amount that is not known is not zero."],
   ]) {
-    const text = String(
-      spendCaps({ role: "viewer", query: {}, data: { insights: { budget } } }),
-    );
-    assert.ok(text.includes(says), `${JSON.stringify(budget)}: ${text.match(/<p class="sp-note note"[^>]*>([^<]*)/)?.[1]}`);
-    assert.doesNotMatch(text, /private-error-marker|settings file or counters/);
+    const text = await caps(budget);
+    assert.ok(text.includes(says), `${JSON.stringify(budget)}: ${text}`);
+    assert.ok(!text.includes("private-error-marker") && text.includes("No cap can be drawn.") && !text.includes("nothing holds a job back"));
   }
-  assert.ok(!String(spendCaps({ role: "viewer", query: {}, data: { insights: { budget: {} } } })).includes("amounts marked unknown"), "nothing unread, nothing said");
+  assert.ok((await caps({})).includes("No cap is set, so nothing holds a job back."));
+  assert.ok((await caps(null)).includes("so nothing is said of any cap"));
 });
 
-test("sidebar and KPI facts keep one label/value pair per row at desktop widths", async () => {
-  const fixture = spendFixture();
-  fixture.allocation.state.reasons = {
-    web: "A longer operator reason must have room to wrap as prose.",
-  };
-  for (const [name, ids] of [
-    ["insights", ["week", "today", "avg", "plan"]],
-    ["insights-budget-split", ["envelope", "plan-reasons", "split-counts"]],
-  ]) {
-    const out = await renderPage(name, {
-      session: { role: "operator" },
-      query: { range: "7d", select: "0" },
-      data: { now: NOW, insights: fixture },
-    });
-    for (const id of ids) {
-      const section = new RegExp(
-        `<section id="p-${id}" data-panel>([\\s\\S]*?)</section>`,
-      ).exec(String(out.html))?.[1];
-      assert.ok(section, `${name}: ${id} exists`);
-      for (const match of section.matchAll(/<dl class="([^"]*)"/g))
-        assert.ok(
-          match[1].split(" ").includes("facts--1"),
-          `${id}: a desktop facts grid has only one label/value pair per row`,
-        );
-    }
-  }
-});
-test("allocation history facts stay visible to viewers while only operators get Revert", () => {
-  const id = "a".repeat(64);
-  const p = {
-    ...allocation,
-    state: { ...allocation.state, planId: id },
-    log: [
-      {
-        at: NOW,
-        planId: id,
-        outcome: "applied",
-        writer: "operator-session",
-        weights: { web: 10 },
-      },
-      {
-        at: NOW - 1000,
-        planId: id,
-        outcome: "duplicate",
-        writer: "operator-session",
-        weights: { web: 10 },
-      },
-      {
-        at: NOW - 2000,
-        planId: "b".repeat(64),
-        outcome: "refused",
-        writer: "operator-session",
-        weights: null,
-      },
-      {
-        at: NOW - 3000,
-        planId: "c".repeat(64),
-        outcome: "applied",
-        writer: "operator-session",
-        weights: { web: 1 },
-      },
-    ],
-  };
-  for (const role of ["operator", "viewer"]) {
-    const out = String(
-      splitHistory(view({ role, data: { insights: { allocation: p } } })),
-    );
-    assert.match(out, /In force/);
-    assert.match(out, /Same as row 1/);
-    assert.match(out, /No split to go back to/);
-    assert.equal((out.match(/In force/g) ?? []).length, 1);
-    if (role === "viewer")
-      assert.doesNotMatch(out, /<th>Action|data-action|Revert row/);
-    else assert.match(out, /Revert row 4/);
-  }
+test("a limit counts what is billed: said beside the caps where a plan carried a run, and not where none did", async () => {
+  // Issue #1008.
+  const fleet = await fleetPayload("spend", { role: "viewer" });
+  assert.ok(words(await drawSpend("insights", { role: "viewer", payload: fleet }), "p-caps").includes(BILLED_ONLY_TEXT));
+  assert.ok(!(await caps({ dollars: { windows: [day()] } })).includes(BILLED_ONLY_TEXT));
+  const models = words(await drawSpend("insights", { role: "viewer", payload: fleet }), "p-plan");
+  assert.match(models, /claude-sonnet-5-5 row 1 on a plan \d+ \$0\.00 \$\d/, "a plan's run was paid nothing, and has its list price in a column of its own");
+  assert.match(models, /qwen3-coder row 2, row 3 paid \d+ \$\d/);
 });
 
-const recordMoneyFixture = (records, budget = {}) => ({
-  spend: {
-    ...spendSummaryOf({ records, hosts: [], budget, nowMs: NOW }),
-    ...spendChartsOf({
-      records,
-      sinceMs: NOW - 86_400_000,
-      nowMs: NOW,
-      jobCapMicros: 10_000_000,
-      heldMicros: 0,
-    }),
-  },
+// ---- one day's money, through the real summary ------------------------------------------------------------------------------------------------
+
+const moneyRecord = (id, over = {}) => ({ jobId: id, host: "build3", endedAt: new Date(NOW - 1000).toISOString(), outcome: "completed", dollars: { basis: "unreserved", settledMicros: 0 }, ...over });
+const paid7 = () => moneyRecord("paid", { tokens: { cost: 7, metered: true }, usage: { models: [{ provider: "paid", model: "model", cost: 7, input: 1, output: 1 }] } });
+const today = (records, budget = {}, hosts = []) => {
+  const summary = spendSummaryOf({ records, hosts, budget, nowMs: NOW });
+  return { ...spendFixture(), projects: [], spend: { ...summary, ...spendChartsOf({ records, sinceMs: NOW - 7 * 86_400_000, nowMs: NOW, jobCapMicros: 10_000_000, heldMicros: summary.today.heldMicros }) }, paid: undefined, paidDays: undefined };
+};
+const todayWords = async (p) => words(await drawSpend("insights", { role: "viewer", payload: p }), "p-wsp-today");
+const window = (counterMicros) => ({ dollars: { windows: [day({ counterMicros, capMicros: 20_000_000 })] } });
+
+test("today says what runs really paid where no dollar window counts them, a floor where one is not known, and not known where none is", async () => {
+  assert.match(await todayWords(today([paid7()])), /Paid, in runs that ended \$7\.00 .*Charged to the limits \$0\.00/);
+  assert.match(await todayWords(today([paid7(), moneyRecord("unknown")])), /Paid, in runs that ended ~?≥\$7\.00/);
+  assert.match(await todayWords(today([moneyRecord("unknown")])), /Paid, in runs that ended not known/);
+  assert.match(await todayWords(today([moneyRecord("part", { tokens: { cost: 7, metered: false }, usage: null })], window(2_000_000))), /Paid, in runs that ended ~≥\$7\.00 .*Charged to the limits \$0\.00 In the counter and in neither \$2\.00/);
 });
-const moneyRecord = (id, over = {}) => ({
-  jobId: id,
-  endedAt: new Date(NOW - 1000).toISOString(),
-  outcome: "completed",
-  dollars: { basis: "unreserved", settledMicros: 0 },
-  ...over,
+
+test("what running jobs hold: named machines that do not say it, a part where not every machine answered, and never $0.00 where nothing is known", async () => {
+  const base = today([paid7()], window(20_000_000));
+  const with_ = (over) => ({ ...base, spend: { ...base.spend, today: { ...base.spend.today, ...over } } });
+  const unknown = await todayWords(with_({ heldMicros: null, heldJobs: null, unknownHosts: ["old-host"], reconciliationMismatch: true }));
+  saysAll(unknown, ["Held for running jobs, how many is not known not known", "old-host does not say what its jobs hold", "The counter holds less than the runs and what is held"]);
+  assert.ok((await todayWords(with_({ hostsReadInPart: true }))).includes(HELD_PART_TEXT));
+  assert.doesNotMatch(await todayWords(base), /does not say|holds less|Not every machine/);
 });
-const paidMoneyRecord = () =>
-  moneyRecord("paid", {
-    tokens: { cost: 7, metered: true },
-    usage: {
-      models: [
-        { provider: "paid", model: "model", cost: 7, input: 1, output: 1 },
-      ],
-    },
+
+// Issue #807: a run that reserved at 23:50 UTC and ended at 00:10 has its money in yesterday's counter, so by its end alone it pushed today's remainder below zero all day.
+test("a run that reserved before midnight UTC is no mismatch on today's page", async () => {
+  const valkeyUrl = "redis://fixture.invalid/0";
+  const midnight = Date.parse(`${new Date(NOW).toISOString().slice(0, 10)}T00:00:00Z`);
+  const ran = (jobId, from, to, settledMicros) => { const w = deploymentWindowsAt(from); return { jobId, host: "build3", startedAt: new Date(from).toISOString(), endedAt: new Date(to).toISOString(), outcome: "completed", tokens: { cost: settledMicros / 1e6, metered: true }, dollars: { reservedMicros: 5_000_000, settledMicros, basis: "metered", reservedIn: { day: w.day.bucket, week: w.week.bucket, month: w.month.bucket, valkey: valkeyEndpointTag(valkeyUrl) } } }; };
+  const records = [ran("crossing", midnight - 600_000, midnight + 600_000, 3_000_000), ran("morning", midnight + 9 * 3_600_000, midnight + 10 * 3_600_000, 1_000_000)];
+  const p = await assembleInsightsView({ valkeyUrl }, "7d", {
+    nowMs: NOW, pricing: { listPricedModels: () => [], piAiVersion: () => "test", getPricedModel: () => null, isZeroRated: () => false }, envFn: () => ({}),
+    reads: { projects: () => ({ projects: [] }), costs: () => ({ fold: null, records }), budget: async () => window(1_000_000), hosts: async () => ({ hosts: [] }), scan: () => records, subscriptions: () => ({ subscriptions: [] }), settings: () => ({ overlay: {} }) },
   });
-const unknownMoneyRecord = () => moneyRecord("unknown");
-const moneyView = (p) =>
-  view({ page: "insights", query: { range: "7d" }, data: { insights: p } });
-const settledCell = (out) =>
-  /<dt>Settled in today(?:'|&#39;)s records<\/dt>\s*<dd>([\s\S]*?)<\/dd>/.exec(
-    out,
-  )?.[1];
-const dateCell = (out) =>
-  /<dt>2026-10-29<\/dt>\s*<dd>([\s\S]*?)<\/dd>/.exec(out)?.[1];
-
-test("paid work without dollar windows shows its real record cost, not its unreserved zero charge", () => {
-  const p = recordMoneyFixture([paidMoneyRecord()]);
-  assert.equal(p.spend.today.usedMicros, 7_000_000);
-  assert.equal(p.spend.today.ledgerMicros, 0);
-  const today = String(spendToday(moneyView(p)));
-  assert.match(today, /No daily dollar cap is configured/);
-  assert.match(settledCell(today), /\$7\.00/);
-  assert.match(today, /Charged to dollar windows/);
-  assert.match(today, /not the cost of all readable work/);
-  const chart = String(spendOver(moneyView(p)));
-  assert.match(dateCell(chart), /\$7\.00/);
-  assert.match(chart, /2026-10-29: \$7\.00 settled/);
+  const text = await todayWords(p);
+  saysAll(text, ["Charged to the limits $1.00", "In the counter and in neither $0.00"]);
+  assert.ok(!text.includes("holds less"));
 });
 
-test("partly unknown record costs show a visible floor and unknown count in Today, daily values and escaped tips", () => {
-  const p = recordMoneyFixture([paidMoneyRecord(), unknownMoneyRecord()]);
-  assert.equal(p.spend.today.settledFloor, true);
-  assert.equal(p.spend.today.unpriced, 1);
-  const today = String(spendToday(moneyView(p)));
-  assert.match(settledCell(today), /≥\$7\.00/);
-  assert.match(settledCell(today), /1 run has unknown cost/);
-  const chart = String(spendOver(moneyView(p)));
-  assert.match(dateCell(chart), /≥\$7\.00; 1 run has unknown cost/);
-  assert.match(
-    chart,
-    /<li>2026-10-29: ~≥\$7\.00; 1 run has unknown cost settled/,
-  );
-});
+// ---- what a snapshot gave, and plans ---------------------------------------------------------------------------------------------------------------
 
-test("all-unknown record cost stays unknown instead of an exact zero or a zero-value settled bar", () => {
-  const p = recordMoneyFixture([unknownMoneyRecord()]);
-  assert.equal(p.spend.today.settledMicros, null);
-  const today = String(spendToday(moneyView(p)));
-  assert.match(settledCell(today), /unknown; 1 run has unknown cost/);
-  assert.doesNotMatch(settledCell(today), /\$0/);
-  const chart = String(spendOver(moneyView(p)));
-  assert.match(dateCell(chart), /unknown; 1 run has unknown cost/);
-  assert.doesNotMatch(dateCell(chart), /\$0\.00 settled/);
-  assert.match(
-    chart,
-    /<li>2026-10-29: unknown; 1 run has unknown cost settled/,
-  );
-  assert.match(chart, /class="sp-gap"[^>]*>\?<\/text>/);
-});
-
-test("estimated floors and real window charges retain separate labels and actual counter reconciliation", () => {
-  const partial = moneyRecord("partial", {
-    tokens: { cost: 7, metered: false },
-    usage: null,
-  });
-  const budget = {
-    dollars: {
-      windows: [
-        {
-          ledger: "deployment",
-          name: "Deployment",
-          window: "day",
-          counterMicros: 2_000_000,
-          capMicros: 20_000_000,
-        },
-      ],
-    },
-  };
-  const p = recordMoneyFixture([partial], budget);
-  const today = String(spendToday(moneyView(p)));
-  assert.match(settledCell(today), /~≥\$7\.00/);
-  assert.match(today, /Counter beyond recorded window charges and holds/);
-  assert.equal(p.spend.today.unattributedMicros, 2_000_000);
-  const chart = String(spendOver(moneyView(p)));
-  assert.match(dateCell(chart), /~≥\$7\.00/);
-  assert.match(chart, /sp-bar--estimated/);
-  assert.match(chart, /<li>2026-10-29: ~≥\$7\.00 settled/);
-});
-
-// Issue #807: a run that reserved at 23:50 UTC and ended at 00:10 has its money in yesterday's day counter for the
-// whole of today, so by its end time alone it pushed today's remainder below zero all day.
-test("a run that reserved before midnight UTC draws no counter reconciliation mismatch on today's Spend page", async () => {
-  const valkeyUrl = "redis://127.0.0.1:6379";
-  const reservedIn = (day) => ({
-    day,
-    week: "2026-10-26",
-    month: "2026-10",
-    valkey: valkeyEndpointTag(valkeyUrl),
-  });
-  const ran = (jobId, startedAt, endedAt, settledMicros, day) => ({
-    jobId,
-    startedAt,
-    endedAt,
-    outcome: "completed",
-    tokens: { cost: settledMicros / 1_000_000, metered: true },
-    dollars: {
-      reservedMicros: 5_000_000,
-      settledMicros,
-      basis: "metered",
-      reservedIn: reservedIn(day),
-    },
-  });
-  const records = [
-    ran(
-      "crossing",
-      "2026-10-28T23:50:00.000Z",
-      "2026-10-29T00:10:00.000Z",
-      3_000_000,
-      "2026-10-28",
-    ),
-    ran(
-      "morning",
-      "2026-10-29T09:00:00.000Z",
-      "2026-10-29T09:20:00.000Z",
-      1_000_000,
-      "2026-10-29",
-    ),
-  ];
-  const insights = await assembleInsightsView({ valkeyUrl }, "7d", {
-    nowMs: NOW,
-    pricing: {
-      listPricedModels: () => [],
-      piAiVersion: () => "test",
-      getPricedModel: () => null,
-      isZeroRated: () => false,
-    },
-    envFn: () => ({}),
-    reads: {
-      projects: () => ({ projects: [] }),
-      costs: () => ({ fold: null, records }),
-      budget: async () => ({
-        dollars: {
-          windows: [
-            {
-              ledger: "deployment",
-              name: "Deployment",
-              window: "day",
-              counterMicros: 1_000_000,
-              capMicros: 20_000_000,
-            },
-          ],
-        },
-      }),
-      hosts: async () => ({ hosts: [] }),
-      scan: () => records,
-      subscriptions: () => ({ subscriptions: [] }),
-      settings: () => ({ overlay: {} }),
-    },
-  });
-  const today = String(spendToday(moneyView(insights)));
-  assert.match(settledCell(today), /\$1\.00/);
-  assert.match(
-    today,
-    /<dt>Counter beyond recorded window charges and holds<\/dt>\s*<dd>\$0\.00<\/dd>/,
-  );
-  assert.doesNotMatch(today, /reconciliation mismatch/i);
-});
-
-test("a newer duplicate references the applied row and never claims that its duplicate event put the plan in force", () => {
-  const id = "a".repeat(64);
-  const p = {
-    ...allocation,
-    log: [
-      { planId: id, outcome: "duplicate", weights: { web: 10 } },
-      { planId: id, outcome: "applied", weights: { web: 10 } },
-    ],
-  };
-  const out = String(
-    splitHistory(
-      view({ role: "viewer", data: { insights: { allocation: p } } }),
-    ),
-  );
-  const rows = out.match(/<tr>[\s\S]*?<\/tr>/g).slice(1);
-  assert.match(rows[0], /Same as row 2/);
-  assert.doesNotMatch(rows[0], /In force/);
-  assert.match(rows[1], /In force/);
-});
-
-test("a plan's API-equivalent settlement floor and live hold stay distinct in Today and the daily bar", () => {
-  const plan = moneyRecord("plan-floor", {
-    provider: "plan",
-    model: "paid",
-    dollars: {
-      basis: "floor",
-      reservedMicros: 9_000_000,
-      settledMicros: 9_000_000,
-    },
-    tokens: { cost: 0, metered: true },
-    usage: {
-      models: [{ provider: "plan", model: "paid", cost: 0, input: 10 }],
-    },
-  });
-  const budget = {
-    dollars: {
-      windows: [
-        {
-          ledger: "deployment",
-          name: "Deployment",
-          window: "day",
-          counterMicros: 11_000_000,
-          capMicros: 20_000_000,
-        },
-      ],
-    },
-  };
-  const hosts = [
-    {
-      name: "host",
-      jobsMore: "0",
-      jobs: [{ id: "live", at: NOW - 1000, h: 2_000_000, ha: NOW - 1000 }],
-    },
-  ];
-  const subscriptions = [{ id: "work", provider: "plan", models: ["paid"] }];
-  const summary = spendSummaryOf({
-    records: [plan],
-    hosts,
-    budget,
-    subscriptions,
-    nowMs: NOW,
-  });
-  const p = {
-    spend: {
-      ...summary,
-      ...spendChartsOf({
-        records: [plan],
-        subscriptions,
-        sinceMs: NOW - 86_400_000,
-        nowMs: NOW,
-        jobCapMicros: 10_000_000,
-        heldMicros: summary.today.heldMicros,
-      }),
-    },
-  };
-  assert.equal(summary.today.heldMicros, 2_000_000);
-  assert.equal(summary.today.settledMicros, 9_000_000);
-  const today = String(spendToday(moneyView(p)));
-  assert.match(settledCell(today), /≥\$9\.00/);
-  assert.match(today, /Held for 1 running job<\/dt><dd>\$2\.00/);
-  const chart = String(spendOver(moneyView(p)));
-  assert.match(dateCell(chart), /≥\$9\.00 settled; \$2\.00 held/);
-  assert.match(chart, /class="sp-held"/);
-});
-
-test("the current neutral split is in force for both roles and offers no redundant Revert", () => {
-  const at = "2026-10-29T12:00:00Z";
-  for (const writer of ["default", "expiry"]) {
-    const state = { planId: null, appliedAt: at, writer, weights: { web: 1 } };
-    const log = [
-      {
-        planId: writer === "expiry" ? "old-plan" : null,
-        at,
-        writer,
-        outcome: writer === "expiry" ? "expired" : "neutral",
-        weights: { web: 1 },
-      },
-    ];
-    for (const role of ["operator", "viewer"]) {
-      const text = String(
-        splitHistory({
-          role,
-          query: {},
-          data: { insights: { allocation: { state, log } } },
-        }),
-      );
-      assert.match(text, /In force/);
-      assert.match(text, /Today&#39;s neutral split/);
-      assert.doesNotMatch(text, /data-action="allocation-revert"/);
-    }
-  }
-});
-
-test("expiry's retained plan id never makes its neutral weights a duplicate of the old applied split", () => {
-  const at = "2026-10-29T12:00:00Z";
-  const old = "2026-10-28T12:00:00Z";
-  const p = {
-    state: {
-      planId: null,
-      appliedAt: at,
-      writer: "expiry",
-      weights: { web: 1 },
-    },
-    log: [
-      {
-        planId: "same-id",
-        at,
-        writer: "expiry",
-        outcome: "expired",
-        weights: { web: 1 },
-      },
-      {
-        planId: "same-id",
-        at: old,
-        writer: "portfolio-job",
-        outcome: "applied",
-        weights: { web: 9 },
-      },
-      {
-        planId: "same-id",
-        at: old,
-        writer: "portfolio-job",
-        outcome: "duplicate",
-        weights: { web: 9 },
-      },
-    ],
-  };
-  for (const role of ["operator", "viewer"]) {
-    const text = String(
-      splitHistory({ role, data: { insights: { allocation: p } } }),
-    );
-    assert.equal((text.match(/In force/g) ?? []).length, 1);
-    assert.match(text, /Same as row 2/);
-    assert.doesNotMatch(text, /Same as row 1/);
-    assert.equal(text.includes("Revert row 2"), role === "operator");
-  }
-});
-
-test("issue #1008: Spend says subscription list prices apart from billed spend, and that dollar windows hold billed spend only, where any is in view", () => {
-  const windows = [{ name: "deployment", window: "day", counterMicros: 330_000, capMicros: 10_000_000, full: false }];
-  const draw = (today, fold = null) => ({ role: "viewer", query: {}, data: { insights: { spend: { today, daily: [] }, budget: { dollars: { windows } }, ...(fold ? { fold } : {}) } } });
-  const withNotional = draw({ usedMicros: 330_000, settledMicros: 330_000, notionalMicros: 59_750_000, heldMicros: 0, heldJobs: 0, counterConfigured: true, capMicros: 10_000_000 });
-  const today = String(spendToday(withNotional));
-  assert.match(today, /<dt>Settled in today&#39;s records<\/dt><dd>\$0\.33<\/dd>/, "the list price is said once, on its own row");
-  assert.match(today, /<dt>Subscription calls at list price, not billed<\/dt><dd>\$59\.75<\/dd>/);
-  assert.ok(today.includes("Dollar windows hold billed spend only."));
-  assert.ok(String(spendCaps(withNotional)).includes("Dollar windows hold billed spend only."));
-  // The fold's window total alone is enough for Caps to say it.
-  const byFold = draw({ usedMicros: 0, settledMicros: 0, heldMicros: 0, heldJobs: 0 }, { provenance: { total: { usd: 0, class: "subscription", floor: false, notional: 12 } } });
-  assert.ok(String(spendCaps(byFold)).includes("Dollar windows hold billed spend only."));
-  // No subscription work in view: both cards are drawn as they were.
-  const plain = draw({ usedMicros: 330_000, settledMicros: 330_000, heldMicros: 0, heldJobs: 0, counterConfigured: true, capMicros: 10_000_000 });
-  assert.doesNotMatch(String(spendToday(plain)), /notional|billed spend only/);
-  assert.doesNotMatch(String(spendCaps(plain)), /billed spend only/);
-  assert.match(BILLED_ONLY_TEXT, /^Dollar windows hold billed spend only\./);
-});
-
-test("issue #1008: Metered and plan names a model run on a subscription as one, with its list price as notional, never as metered", () => {
-  const byModel = [{ provider: "anthropic", model: "claude-opus-5-5", runs: 1, tokens: 4_500_000, cost: { usd: 0, class: "subscription", floor: false, notional: 59.75 } }, { provider: "openrouter", model: "qwen-max", runs: 1, tokens: 1000, cost: { usd: 0.33, class: "metered", floor: false } }];
-  const text = String(spendPlans({ role: "viewer", query: {}, data: { insights: { recent24h: { byModel } } } }));
-  assert.match(text, /<span class="sp-mp__k">subscription<\/span><span class="sp-mp__t"><b>claude-opus-5-5<\/b>/);
-  assert.match(text, /On a subscription with no paid extra usage: not billed, so no cap or dollar window counts it\./);
-  assert.match(text, /\$59\.75 notional/);
-  assert.match(text, /<span class="sp-mp__k">metered<\/span><span class="sp-mp__t"><b>qwen-max<\/b>/);
-});
-
-test("issue #1318: a project row's line says Now, Next and an item's median cost as the snapshot gave them, and not known with why where it gave none", async () => {
-  const { SPLIT_EVIDENCE_WHY_WORDS, splitEvidenceLine } = await import("../src/console/panels/spend.mjs");
-  const { ITEM_COST_NULL_WHYS, ROADMAP_NULL_WHYS } = await import("@edgehero/pi-dispatch/portfolio-evidence");
+test("issue #1318: a project's row says its lanes, an item's cost and what one merged change cost as the snapshot gave them, and not known with why where it gave none", async () => {
+  const { ITEM_COST_NULL_WHYS, ROADMAP_NULL_WHYS, OUTCOMES_30D_NULL_WHYS } = await import("@edgehero/pi-dispatch/portfolio-evidence");
   const roadmap = { mode: "keep", now: 3, next: 5, later: 11, notPlanned: 2, waiting: 1, blocked: 2, openPullRequests: 2, done14d: 6 };
   const itemCost = { items: 17, medianMicros: 610000, p80Micros: 1400000, medianDays: 2, p80Days: 6, complete: true };
-  const at = (row) => splitEvidenceLine({ projects: { shop: row } }, "shop");
-  assert.equal(at({ roadmap, itemCost }), "Now 3, Next 5; an item $0.61 in 2 days (median of 17)");
-  assert.equal(at({ roadmap, itemCost: { ...itemCost, complete: false } }), "Now 3, Next 5; an item $0.61 in 2 days (median of 17, in part)");
-  assert.equal(at({ roadmap: null, roadmapWhy: "none", itemCost: null, itemCostWhy: "unread" }), "Now and Next not known (no update yet); an item's cost not known (not read)");
-  assert.equal(at({ roadmap: null, roadmapWhy: "constructor", itemCost: null, itemCostWhy: "a word from a newer worker" }), "Now and Next not known; an item's cost not known", "a word this console does not know is not drawn");
-  assert.equal(splitEvidenceLine({ projects: {} }, "shop"), "Now and Next not known; an item's cost not known", "a project the snapshot did not have");
-  assert.equal(splitEvidenceLine({ projects: { _other: { roadmap: null, roadmapWhy: "not-a-project" } } }, "_other"), null, "_other is no project");
-  // Every why the worker gives, but `_other`'s, has its words here.
-  for (const why of [...new Set([...ROADMAP_NULL_WHYS, ...ITEM_COST_NULL_WHYS])].filter((w) => w !== "not-a-project")) assert.ok(Object.hasOwn(SPLIT_EVIDENCE_WHY_WORDS, why), why);
+  const row = async (project) => { const p = spendFixture(); const page = await drawSpend("insights-budget-split", { role: "viewer", query: "project=web", payload: { ...p, allocation: { ...p.allocation, snapshot: { at: p.allocation.snapshot.at, projects: { web: project } } } } }); return cardText(cardDocument(markup(page, "p-wsv-split")).within(cardDocument(markup(page, "p-wsv-split")).nodes.filter((n) => n.tag === "tr")[1])); };
+  saysAll(await row({ roadmap, itemCost }), ["3 now, 5 next", "$0.61 median, $1.40 p80"]);
+  assert.ok((await row({ roadmap, itemCost: { ...itemCost, complete: false } })).includes("in part"));
+  const none = await row({ roadmap: null, roadmapWhy: "none", itemCost: null, itemCostWhy: "unread", outcomes30d: null, outcomes30dWhy: "not-started" });
+  saysAll(none, ["not known no update yet", "not known not read", "not known no run's work followed yet"]);
+  const newer = await row({ roadmap: null, roadmapWhy: "constructor", itemCost: null, itemCostWhy: "a word from a newer worker" });
+  assert.ok(!newer.includes("constructor") && !newer.includes("newer worker"), "a word this console does not know is not drawn");
+  for (const why of [...new Set([...ROADMAP_NULL_WHYS, ...ITEM_COST_NULL_WHYS, ...OUTCOMES_30D_NULL_WHYS])].filter((w) => w !== "not-a-project")) assert.ok(Object.hasOwn(SPLIT_EVIDENCE_WHY_WORDS, why), why);
+});
+
+test("what one merged change cost says how many had no known cost, and is no floor of theirs", () => {
+  const d = { state: "ready", merged: 5, priced: 4, costUnknown: 1, costPerMergedMicros: 1_300_000, costInPart: false };
+  assert.equal(perMergedText(d), "$1.30 each, 1 of 5 with no known cost");
+  assert.equal(perMergedText({ ...d, priced: 5, costUnknown: 0 }), "$1.30 each");
+  assert.equal(perMergedText({ ...d, costInPart: true }), "$1.30 each, in part, 1 of 5 with no known cost", "runs of the range are missing");
+  assert.equal(perMergedText({ ...d, priced: 0, costUnknown: 5, costPerMergedMicros: null }), "cost not known");
+  const block = { merged: 5, costPerMergedMicros: 1_300_000, complete: true };
+  assert.equal(evidenceCells({ outcomes30d: block }).each, "$1.30");
+  assert.deepEqual([evidenceCells({ outcomes30d: { ...block, complete: false } }).merged, evidenceCells({ outcomes30d: { ...block, complete: false } }).each], ["≥5", "$1.30, in part"]);
+});
+
+test("a day before the outcomes begin reads as not known, in the chart and in the list, on Spend and on Breakdown", async () => {
+  const records = fleetRecords();
+  const d = fleetDelivered(records);
+  const delivered = { ...d, coverage: { ...d.coverage, fromMs: NOW - 3 * 86_400_000 } };
+  for (const [page, name, id] of [["insights", "spend", "p-wsp-days"], ["insights-breakdown", "breakdown", "p-daily"]]) {
+    const text = words(await drawSpend(page, { payload: await fleetPayload(name, { records, delivered }) }), id);
+    saysAll(text, ["2 Oct not known", "merges not known", "2 merged"]);
+    assert.ok(!/(1|2|3|4) Oct 0 merged/.test(text), text);
+    assert.ok(!words(await drawSpend(page, { payload: await fleetPayload(name, { records }) }), id).includes("merges not known"));
+  }
+  saysAll(words(await drawSpend("insights", { payload: await fleetPayload("spend", { records, delivered }) }), "p-wsp-top"), ["What runs delivered is followed since 5 Oct"]);
+  saysAll(words(await drawSpend("insights-breakdown", { payload: await fleetPayload("breakdown", { records, delivered }) }), "p-daily"), ["What runs delivered is followed since 5 Oct"]);
+});
+
+test("Breakdown's days have the deployment's daily cap over them, a project's days none, and a cap nobody could read is said", async () => {
+  const drawn = async (o) => words(await drawSpend("insights-breakdown", { payload: await fleetPayload("breakdown", o) }), "p-daily");
+  assert.ok((await drawn({})).includes("day cap $25.00"));
+  assert.ok(!(await drawn({ project: "web" })).includes("day cap"));
+  assert.ok((await drawn({ over: { settings: () => ({ overlay: { dailyCostUsd: "7.5" } }) } })).includes("day cap $7.50"), "the settings file is over the environment");
+  for (const settings of [() => ({ invalid: "torn" }), () => ({ overlay: { dailyCostUsd: "much" } })]) saysAll(await drawn({ over: { settings } }), ["The daily cap could not be read, so it is not drawn."]);
+});
+
+test("what the page says the metrics file holds is what the file holds: every metric it can print, and none it cannot", () => {
+  const printed = metricsOf({ nowMs: NOW, hosts: [], read: { records: [], mirrorState: "off", mirror: null, localAbsent: null, coverage: { local: { fromMs: 0 }, mirror: null, localHosts: [], skipped: 0, newerSkipped: 0 } } }).metrics.map((m) => m.name.replace(/^pidispatch_/, ""));
+  assert.ok(printed.length > 10);
+  // The page says the last one in a sentence of its own.
+  assert.deepEqual([...METRICS_HELD.flatMap(([, , names]) => names), "evidence_complete"].sort(), [...printed].sort());
+});
+
+test("what each project got for its money stands right under the first chart", () => {
+  const [top, missing, first, next] = SPEND_LAYOUTS.insights;
+  assert.deepEqual([top, missing, first.items[0].items, next], ["p-wsp-top", "p-wsp-missing", ["p-wsp-days"], "p-wsp-projects"]);
+});
+
+test("the capacity chart writes its slots and its now above the line, and its hours can be said in the reader's own zone", () => {
+  const text = String(capacityHosts(seen(spendFixture())));
+  for (const chart of text.split("<svg").slice(1)) {
+    const line = Number(/class="cp-slots"[^>]*y1="([\d.]+)"/.exec(chart)[1]);
+    for (const cls of ["cp-ll", "cp-ll cp-ll--now"]) assert.ok(Number(new RegExp(`class="${cls}"[^>]* y="(-?[\\d.]+)"`).exec(chart)[1]) <= line - 4, cls);
+  }
+  const ticks = [...text.matchAll(/<tspan[^>]* data-axis-at="(\d+)" data-axis="(hour|day)">([^<]*)</g)];
+  assert.ok(ticks.length > 0 && ticks.every(([, at, form, said]) => form === "day" || new Date(Number(at)).toISOString().slice(11, 16) === said));
+  assert.match(String(capacityKey()), /data-axis-zone>The hours under a chart are UTC\./, "what the page says without the script names its zone");
+});
+
+test("whether a plan is worth its price: a saving that may be larger, a loss that may be smaller, and no verdict where nothing compares", () => {
+  const plan = (kind, usd, floor = false, attributedRuns = 3) => ({ attributedRuns, verdict: { kind, usd: usd === null ? null : { usd, floor } } });
+  assert.equal(verdictText(plan("SAVING", 7.5)), "saves $7.50");
+  assert.equal(verdictText(plan("SAVING", 7.5, true)), "saves ≥$7.50");
+  assert.equal(verdictText(plan("LOSING", 7.5), { short: true }), "costs up to $7.50 more");
+  assert.equal(verdictText(plan("WOULD_SAVE", 1)), "would save $1.00");
+  assert.equal(verdictText(plan("NO_BASELINE", null)), "nothing to compare with");
+  assert.equal(verdictText(plan("SAVING", 1, false, 0)), "no run on it in this range");
+  assert.equal(verdictText(plan("SAVING", 1), { currency: "EUR" }), "priced in EUR, so not compared");
+});
+
+test("the button that puts a lost counter back is an operator's, names its window, and is behind a fold where nothing was lost", async () => {
+  const lost = await fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ...day(), window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }] } }) });
+  const drawn = markup(await drawSpend("insights", { payload: lost }), "p-caps");
+  saysAll(cardText(drawn), ["This week's spend counter was lost", "Valkey holds $4.10", "so the weekly cap lets too much start", "Put it back"]);
+  assert.match(drawn, /data-action="dollar-counter-restore"[\s\S]*?name="window" value="week"/);
+  assert.ok(!cardText(drawn).includes("If Valkey lost its history"));
+  const viewer = markup(await drawSpend("insights", { role: "viewer", payload: lost }), "p-caps");
+  assert.ok(cardText(viewer).includes("spend counter was lost") && !viewer.includes("data-action"));
+  const readOnly = markup(await drawSpend("insights", { readOnly: true, payload: lost }), "p-caps");
+  assert.ok(!readOnly.includes("dollar-counter-restore"));
+  const whole = markup(await drawSpend("insights", { payload: fleetPayload() }), "p-caps");
+  assert.ok(cardText(whole).includes("If Valkey lost its history") && !cardText(whole).includes("counter was lost"));
+});
+
+test("no button that could only refuse: with an always-on automation's day hold the page says why and names the way by hand", async () => {
+  const lost = (holders) => fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ...day(), window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }, day()] } }), over: { holders: () => holders } });
+  const caps = async (holders, over = {}) => markup(await drawSpend("insights", { ...over, payload: lost(holders) }), "p-caps");
+  const one = await caps([{ name: "vera", worker: "mini1" }]);
+  assert.ok(!one.includes("dollar-counter-restore"), "neither beside the lost counter nor under the fold");
+  const why = "This page cannot put it back: vera on mini1 is always on and pays from the same counter, and no run record says how much. Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.";
+  assert.equal(cardText(one).split(why).length - 1, 2, "beside the lost counter and under the fold");
+  assert.ok(cardText(await caps([{ name: "vera", worker: "mini1" }, { name: "otto", worker: "build3" }])).includes("vera on mini1 and 1 more are always on and pay from the same counter"));
+  // None, and a triggers file that did not read: the button is there, and its own preview judges.
+  for (const holders of [[], null]) assert.match(await caps(holders), /data-action="dollar-counter-restore"/);
+  assert.ok(!cardText(await caps([{ name: "vera", worker: "mini1" }], { role: "viewer" })).includes("vera"), "a viewer has no button and no automation's name");
+  assert.equal((await fleetPayload("spend", { role: "viewer", over: { holders: () => [{ name: "vera", worker: "mini1" }] } })).restoreHeldBy, undefined, "nor does its data hold one");
+});
+
+test("a split that is stored can be removed whatever else is true, and is never said not to be there", async () => {
+  const live = spendFixture().allocation;
+  const draw = async (allocation, { state = "off", ...over } = {}) => {
+    const page = await drawSpend("insights-budget-split", { ...over, payload: { ...spendFixture(), allocation, manager: { ...(state === "on" ? { index: 2, id: "portfolio-manager", pattern: "0 6 * * 1", tz: "UTC" } : {}), state } } });
+    return { said: words(page, "p-wsv-split"), remove: markup(page, "p-wsv-manager").includes('data-action="split-remove"') };
+  };
+  for (const state of ["on", "off", "unread"]) for (const allocation of [live, { unset: true, stored: true }, { problem: "x", envelopeCase: "absent", stored: true }, { ...live, state: null, stateProblem: "newer" }, { ...live, state: null, stored: true }]) {
+    const got = await draw(allocation, { state });
+    assert.equal(got.remove, true, `manager ${state}: ${JSON.stringify(allocation).slice(0, 60)}`);
+    assert.ok(!got.said.includes("there is no split"), got.said);
+  }
+  assert.ok((await draw({ unset: true, stored: true })).said.includes(SPLIT_KEPT_TEXT));
+  const history = async (allocation) => words(await drawSpend("insights-budget-split", { payload: { ...spendFixture(), allocation } }), "p-split-history");
+  assert.ok((await history({ ...live, log: [] })).includes("No plan was written yet."));
+  assert.ok(!(await history({ unset: true, stored: true })).includes("No plan was written"), "a log nobody read is not an empty one");
+  // None stored: nothing to remove. Not read: not known, and no button.
+  assert.deepEqual([(await draw({ unset: true, stored: false })).remove, (await draw({ ...live, state: null, stored: false }, { state: "on" })).remove], [false, false]);
+  const unread = await draw({ unset: true, stored: null });
+  assert.ok(unread.said.includes(SPLIT_KEPT_UNREAD_TEXT) && !unread.remove);
+  assert.equal((await draw(live, { role: "viewer" })).remove, false);
+});
+
+const seen = (payload, over = {}) => ({ role: "viewer", query: {}, now: payload.nowMs, data: { insights: payload }, ...over });
+test("each machine's chart draws its average, its most at once, its slots and the time nobody knows, and names no venue that is not one", () => {
+  const p = spendFixture();
+  p.capacity.hosts[0].venues = ["docker", "podman", "<script>bad-venue</script>"];
+  const text = String(capacityHosts(seen(p)));
+  saysAll(text.toLowerCase(), ["docker", "podman"]);
+  assert.doesNotMatch(text, /bad-venue/);
+  const bars = [...text.matchAll(/<rect class="cp-bar"[^>]*height="([0-9.]+)"/g)];
+  assert.ok(bars.length > 0 && bars.every((bar) => Number(bar[1]) > 0));
+  for (const mark of ["cp-peak", "cp-slots", "cp-base"]) assert.ok(text.includes(`class="${mark}"`), mark);
+  p.capacity.hosts[0].buckets[0].coveredMs = 0;
+  p.capacity.hosts[0].truncated = true;
+  const cut = String(capacityHosts(seen(p)));
+  assert.match(cut, /no data, neither busy nor idle<\/title><rect class="cp-nd-bg"[^>]*><\/rect><line class="cp-hatch"/);
+  assert.match(cut, /Its history is cut/);
+  assert.match(cut, /<title>[^<]*: average [^<]*, at most \d+ jobs?/);
+  assert.doesNotMatch(cut, /<title>[^<]*<(?!\/title>)/, "a title holds words alone");
+  const key = String(capacityKey());
+  for (const mark of ["cp-bar", "cp-peak", "cp-slots", "cp-hatch", "cp-base"]) assert.ok(key.includes(`class="${mark}"`), `the key says ${mark}`);
+});
+
+test("a capacity chart is drawn against the instant its report was put together at, never the page's later one (#1073)", () => {
+  const p = spendFixture();
+  assert.ok(p.capacity.window.toMs <= p.nowMs);
+  const at = String(capacityHosts(seen(p)));
+  assert.equal(String(capacityHosts(seen(p, { now: p.nowMs + 25_000 }))), at, "a kept report drawn 25 s later is the same chart");
+  const { nowMs, ...older } = p;
+  assert.notEqual(String(capacityHosts(seen(p, { now: nowMs + 25_000, data: { insights: older } }))), at, "one with no instant of its own takes the page's");
+});
+
+test("what the capacity report counts is each its own number, and one it does not say is not known", () => {
+  const p = spendFixture();
+  p.capacity.coverageCounts = { used: 37, refusedBeforeSlot: 11, retried: 5, withoutSize: 3, running: 2, liveNotCounted: null };
+  const text = String(capacityCoverage(seen(p)));
+  for (const [label, value] of [["Runs counted", "37"], ["Refused before a slot", "11"], ["Retried", "5"], ["Without a size", "3"], ["Running now", "2"], ["Live runs not counted", "not known"]]) assert.match(text, new RegExp(`<dt>${label}</dt><dd>${value}</dd>`), label);
+});
+
+test("a project whose share is not known is not over it, and one over its share is", async () => {
+  const drawn = async (web) => {
+    const p = spendFixture();
+    p.allocation.state.allocations = { ...p.allocation.state.allocations, web };
+    p.allocation.spend.projects = { web: 1_000_000 };
+    return words(await drawSpend("insights-budget-split", { role: "viewer", payload: p }), "p-wsv-split");
+  };
+  const unknown = await drawn(null);
+  assert.doesNotMatch(unknown, /projects? over its share|\bover\b(?! its share)/i);
+  assert.match(unknown, /\$1\.00 of not known/);
+  assert.match(await drawn(500_000), /1 project over its share/);
+});
+
+test("a plan's mark stands at the percent used from which new starts wait, which is what its reserve says", async () => {
+  // `quotaReserveBlock` holds a start from `reservePercent` used on, so a reserve of 70 is marked at 70, and 60 used is not at it.
+  const drawn = async (reservePercent, usedPercent) => {
+    const plans = fleetSubscriptions();
+    plans.connections = [{ ...plans.connections[0], reservePercent, quota: { ...plans.connections[0].quota, windows: [{ ...plans.connections[0].quota.windows[0], usedPercent }] } }];
+    const bar = /<svg class="pbar tone-([a-z]+)"[^]*?<\/svg>/.exec(markup(await drawSpend("insights", { plans }), "p-wsp-plans"));
+    return [bar[1], Number(/class="pbar__hold" x1="([\d.]+)%"/.exec(bar[0])?.[1] ?? NaN)];
+  };
+  assert.deepEqual([await drawn(70, 60), await drawn(70, 70), await drawn(null, 99)], [["ok", 70], ["attention", 70], ["ok", NaN]]);
 });

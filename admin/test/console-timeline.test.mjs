@@ -566,7 +566,7 @@ const MONO_DRAWN = 7.23;
  */
 const DRAWN = {
   "needs a free slot": 96.2, "after another run": 98, "held on a check": 90.5, "retry backoff": 74.9, "pause window": 82.1,
-  "host getting ready": 105.9, "queue paused": 81.4, "due, not taken": 82.9, "unknown reason": 94.5, "no reason recorded": 112.4,
+  "machine getting ready": 129.3, "queue paused": 81.4, "due, not taken": 82.9, "unknown reason": 94.5, "no reason recorded": 112.4,
   slot: 21.4, "after run": 50, check: 34.6, retry: 27.8, window: 44, "not ready": 54.8, paused: 42.4, due: 21.7, unknown: 52, "no reason": 56.9,
   "slot 00:00": 59.4, "after run 00:00": 87.9, "check 00:00": 72.6, "retry 00:00": 65.7, "window 00:00": 81.9, "not ready 00:00": 92.8,
   "paused 00:00": 80.3, "due 00:00": 59.6, "unknown 00:00": 90, "no reason 00:00": 94.8,
@@ -1017,7 +1017,7 @@ test("by host: the record's, the registry's, the waiting row's or its queue's ho
   // A job the registry did not place, beside shared-queue work, is "host not known".
   const mixed = timelineModel({ now: NOW, rows: "host", active: [{ jobId: "lost", queue: "pi-jobs", startedAt: t(-5), host: null }], waiting: [wait("shared2", { host: null })] });
   assert.equal(mixed.rows.at(-1).label, HOST_NOT_KNOWN_TEXT);
-  assert.equal(itemOf(mixed, "lost").title, "lost: running since 15:34 UTC, host not known");
+  assert.equal(itemOf(mixed, "lost").title, "lost: running since 15:34 UTC, machine not known");
   const markup = draw(m, "Runs by host");
   assert.ok(markup.includes(`<span class="tl__h tl__h--first"><span class="code" title="build3">build3</span></span>`));
   assert.ok(markup.includes(`<span class="tl__h tl__h--first"><span class="muted">${ANY_HOST_TEXT}</span></span>`));

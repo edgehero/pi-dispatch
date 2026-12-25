@@ -25,7 +25,6 @@ import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
 import { carryIds, endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
-import { carryPausedRun } from "./question-pause-store.mjs";
 import { RECOVER_PENDING_KEY, pointedJobDirs } from "./recovery-queue.mjs";
 import { SANDBOX_INVENTORY_HOSTS, sandboxInventoryKey } from "./sandbox-inventory.mjs";
 import { hostSkillsKey } from "./skill-asks.mjs";
@@ -84,7 +83,7 @@ export const NAME_KEYS = Object.freeze([
 	place("host:login", "expires"), place("host:req:pending", "expires"), place("host:req:result", "expires"),
 	place("sandbox:prepare:pending", "expires"), place("sandbox:shell", "expires"), place("sandbox:notice", "expires"),
 	place("trigger-fire", "expires"),
-	place("host:name", "expires"), place("host:retired", "kept"),
+	place("host:name", "expires"), place("host:retired", "kept"), place("host:renamed", "kept"),
 	// Issue #1382: what its always-on automations did, for the days a copy lives. `clearNameKeys` says in `resident:audit-hosts` that it is gone.
 	place("resident:audit", "kept"),
 	place("receiver:h", "shared"), place("poller:h", "shared"),
@@ -98,13 +97,15 @@ export const NAME_QUEUES = Object.freeze([
 /** Values that hold a machine's name inside them, in no key of its own: what a rename or a retirement does about each. */
 export const NAME_VALUES = Object.freeze({
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
-	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "scope, endpoint, lock and resident leases": "expires",
+	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept", "resident:segments": "kept", "resident:audit-hosts": "kept", "run records and the run mirror": "kept", "egress:refused days, which machine's proxy refused a host": "kept", "scope, endpoint, lock and resident leases": "expires",
 });
 /** The files that hold it. `holds`: the machine's owner changes them first. */
 export const NAME_FILES = Object.freeze({
 	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
 	// The first is another machine's to a restore that asks (its seal key and image list stay out), the second is made at the first look under a new name.
 	"backup manifests": "kept", "console-seal-pins.json": "kept",
+	// What each try took from the dollar caps: under its old name it is another machine's to the sum, which then refuses and names it.
+	"dollars/*.json host": "kept",
 });
 
 const HELD_STATES = Object.freeze(["waiting", "paused", "prioritized", "delayed"]);
@@ -129,7 +130,7 @@ export async function jobsOn(queue, { now = Date.now(), gone = false } = {}) {
  * A RUN THAT WAS CUT SHORT IS ENDED, NEVER RUN AGAIN: one that is active with nobody's lock on it goes along with the mark a stall
  * check gives, so the next pickup fails it as every stalled job is, with its comment and its record, and starts nothing.
  * `{ moved, stayed, taken }`, each a list of ids; `stayed` has those of `taken` too. One that
- * waited paused for an answer when it was cut short still ends on its question there (`carryPausedRun`).
+ * waited paused for an answer when it was cut short still ends on its question there: the word of it goes in that one step too.
  */
 export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data } = {}) {
 	const { waiting, active } = await jobsOn(from);
@@ -139,9 +140,7 @@ export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.dat
 		const to = await placeOf(job, over);
 		if (to === null) { stayed.push(job.id); continue; }
 		const data = dataOf(job, over);
-		const back = active.includes(job) ? await carryPausedRun(redis, from.name, to.name, job.id) : null;
 		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id) });
-		if (got !== "moved") await back?.();
 		if (got === "taken") taken.push(job.id);
 		if (got === "taken" || got === "locked") stayed.push(job.id);
 		if (got === "moved") moved.push(job.id);

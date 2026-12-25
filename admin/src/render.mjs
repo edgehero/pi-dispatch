@@ -518,35 +518,6 @@ function schedulerLine(s) {
   return `${id}  next ${next}${drift}`;
 }
 
-/**
- * Render one `whatIfFlow` estimate (costs.mjs) as a compact block. The measured path shows the estimate
- * through `fmtCost` with its coverage/excluded honesty and the rates version; the zero-knowledge path
- * shows the seeded band verbatim -- both bounds through `fmtCost`'s seeded shape, plus the fold's own
- * note -- so an unmeasured flow can never read like a measurement.
- */
-export function renderWhatIf(result, { flow, target } = {}) {
-  const head = `What-if ${flow} @ ${target}:`;
-  if (!result || typeof result !== "object") return `${head}\n  no estimate`;
-  // Issue #761: one more line only when records from a newer pi-dispatch were left out, so every other answer reads as before.
-  const newer = newerSkippedSentence(result.newerSkipped);
-  const tail = newer ? [`  ${newer}`] : [];
-  if (result.class === "seeded") {
-    return [
-      head,
-      `  no ledgered run to measure from — seeded band ${fmtCost({ usd: result.low, class: "seeded" })} to ${fmtCost({ usd: result.high, class: "seeded" })} · ${result.note}`,
-      ...tail,
-    ].join("\n");
-  }
-  const pct = Math.round((result.coverage ?? 0) * 100);
-  return [
-    head,
-    `  estimate ${fmtCost({ usd: result.usd, class: "estimated" })} total · ${fmtCost({ usd: result.perRun, class: "estimated" })} per run`,
-    `  coverage ${pct}% of observed runs ledgered · excluded ${result.excluded} (no ledger)`,
-    `  rates pi-ai ${result.ratesVersion ?? "unknown"}`,
-    ...tail,
-  ].join("\n");
-}
-
 /** Render the settings overlay view: every overlay key, unset ones marked, or the fail-closed invalid reason. */
 export function renderSettingsView(settings) {
   const path = settings?.path ?? "(unknown path)";
