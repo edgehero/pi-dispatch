@@ -393,7 +393,7 @@ No report found a gap on WorkNewTask.
 - [x] **Timeline and matrix.** WorkViews: a timeline and a matrix view drawn with the kit, and the status slot on view rows. Source: #1328. Built: a project's Views (#1328).
 - [x] **Default and authorship.** WorkViews: an agent-made mark on the author line, choosing another default, and "the default cannot be deleted". Source: #1328. Built: a project's Views, Shape and All its views (#1328).
 - [x] **Proposed views list.** WorkViews: one proposal is drawn. Draw the list, from `view_propose`, an agent token, a resident or a fleet-chat card. Source: #1328. Built: a project's Views, two drawn and the others alone, and the Assistant's answer (#1328).
-- [ ] **Views from a repository.** WorkViews: views kept in a repository (.pi/views/) with the commit they came from; a resident's blocks drawn inside a frame saying they are its own words. Source: #1328, #1329.
+- [x] **Views from a repository.** WorkViews: views kept in a repository (.pi/views/) with the commit they came from; a resident's blocks drawn inside a frame saying they are its own words. Source: #1328, #1329. Built: a project's Views, Views from the repository, with the commit they were read at (#1328). Left: a resident's blocks inside a frame (#1329).
 
 ### #1329: custom views
 
