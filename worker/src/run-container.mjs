@@ -295,7 +295,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, planCredit = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -702,6 +702,7 @@ export function makeRunContainer({
 			// spent. Off the call bag rather than off `job` or the closure: it is neither a per-job fact the
 			// record may carry nor a deployment setting, it is a live credential, and `token` is its precedent.
 			secrets,
+			...(planCredit !== null ? { planCredit: true } : {}),
 			mainCredential, // issue #967: the declared main credential's name, off the call bag like `secrets`
 			secondaryCredential, // issue #997: the declared role credential's name, the same way
 			secretFilePaths,

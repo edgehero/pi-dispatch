@@ -2623,7 +2623,7 @@ export async function startWorker(
 				// a council's (issue #1240): the run that asked already ended parked, which is the event. A draft of a task (issue
 				// #1358) is a person's text being written, and nothing happened to the project.
 				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && !isTaskDraft(job?.data) && job?.data?.council === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
-				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
+				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.planCredit ? 0 : record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
 				markEnded(job);
 			}
 			// The commenters are registered by the RUN id (the opener is handed it), so a `.rN` record settles its run's.
@@ -5189,6 +5189,7 @@ export async function startWorker(
 			// was, inside buildContainerEnv, so no live key is ever in scope in the processor.
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
+			planCredits: subscriptions?.credits ?? null, // issue #1606: what an attempt takes of the credit that comes with a plan
 			// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
 			// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
 			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),

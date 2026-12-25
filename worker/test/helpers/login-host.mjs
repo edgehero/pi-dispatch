@@ -18,7 +18,7 @@ export const boom = async () => { throw new InfraRetry("the machine", { reason: 
 export const done = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false });
 
 /** A host with a triggers file, projects and the pickup's own login parts. `file` null for none. */
-export async function host({ triggers = [entry()], file = undefined, projects = [], fleet = [], approvals = {}, questions = null, parked = null, auth, ...rest } = {}) {
+export async function host({ triggers = [entry()], file = undefined, projects = [], fleet = [], approvals = {}, questions = null, parked = null, auth, creditMarked, ...rest } = {}) {
 	const w = await world(rest);
 	w.redis.pexpire = async (key, ms) => (w.redis.store.has(key) ? (w.redis.ttls.set(key, ms), 1) : 0);
 	const set = w.redis.set;
@@ -31,7 +31,7 @@ export async function host({ triggers = [entry()], file = undefined, projects = 
 	w.projects = projects;
 	w.fleet = fleet;
 	const deps = makeLoginDeps({
-		redis: w.redis, host: rest.host ?? "h", auth: auth ?? w.auth, runtime: w.runtime, triggersPath: w.triggersPath, projects: () => w.projects, now: () => w.clock.at, log: () => {},
+		redis: w.redis, host: rest.host ?? "h", auth: auth ?? w.auth, runtime: w.runtime, ...(creditMarked ? { creditMarked } : {}), triggersPath: w.triggersPath, projects: () => w.projects, now: () => w.clock.at, log: () => {},
 		approvals: () => approvals, questions, readParkedInfo: () => parked, readFleet: async () => (w.fleet === null ? { unreachable: true } : { hosts: w.fleet }),
 	});
 	w.pickup = async (provider, { data, deps: more, ...options } = {}) => { w.redis.deferred = {}; const out = await run(w, provider, { data: delivery(data), deps: { ...deps, ...more }, ...options, options: { projects: () => w.projects, ...options.options } }); return { ...out, deferred: w.redis.deferred }; };

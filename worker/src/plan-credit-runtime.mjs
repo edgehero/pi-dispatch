@@ -54,6 +54,15 @@ export function makeCreditKeys({ dir, fs = nodeFs, uid = process.geteuid?.(), pl
  */
 export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = async () => false, log = () => {} }) {
 	// A connections file that cannot be read has its own refusal, on the login itself: here it is no credit.
+	// What a worker before this one had set aside when it went is spent, once for a login, before this one sets anything aside of it.
+	const over = new Map();
+	const takenOver = (id) => {
+		if (!over.has(id)) over.set(id, counter.takeOver(id).then(
+			(left) => { if (left.holds > 0) log("plan_credit_taken_over", { connection: id, runs: left.holds, spentMicros: left.micros }); },
+			(error) => { over.delete(id); throw error; },
+		));
+		return over.get(id);
+	};
 	const creditOf = async (id) => { try { return await settingOf(id) ?? null; } catch { return null; } };
 	/** The count and the key of a login as they stand. A count nobody can read is null, and closes the credit. */
 	async function standing(id) {
@@ -85,9 +94,16 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 			const stands = await standing(asked.id);
 			const seen = await judged(asked, stands);
 			if (!seen.ok) return seen;
+			await takenOver(asked.id);
 			const micros = asked.micros ?? ownCapMicros(asked.job);
 			const got = await counter.reserve(asked.id, stands.credit, { hold, micros, mark: keyMark(asked.id, stands.value) });
 			return got.ok ? { ok: true, key: stands.value, micros, cycle: { start: got.start, end: got.end } } : got;
+		},
+		/** Whether what an attempt took still stands right before its container, `micros` of it set aside and `key` in hand: a person may have changed any of it since. */
+		async stands({ micros, held, ...asked }) {
+			const now = await standing(asked.id);
+			const seen = await judged({ ...asked, micros }, { ...now, view: now.view === null ? null : { ...now.view, left: now.view.left + micros } });
+			return seen.ok && now.value !== held ? { ok: false, why: "key-missing", until: null } : seen;
 		},
 		settle: (id, hold, micros, cycle) => counter.settle(id, hold, micros, cycle),
 		release: (id, hold) => counter.release(id, hold),

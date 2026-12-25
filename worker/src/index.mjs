@@ -2881,6 +2881,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false });
 						}
 					},
+					...(deps.planCredits ? { planCredits: deps.planCredits } : {}),
 					validateSubscriptionAuth: (snapshots) => deps.subscriptionRuntime.validate(snapshots),
 					...(typeof deps.subscriptionRuntime.signedOut === "function" ? { subscriptionSignedOut: (snapshots) => deps.subscriptionRuntime.signedOut(snapshots) } : {}),
 					// Issue #888, part 3: a running job's snapshot renewed to a later deadline (subscription-runtime.mjs `extend`),
@@ -3026,7 +3027,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								if (chosenModel && !randomSelection) await step(() => writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy, safe: r.toolsStarted === false && r.replaySafe === true && !!r.providerFailure, failure: r.providerFailure }));
 								// A reading that throws is one of a connection the attempt ran on, so its limit is not ruled out.
 								const observed = deps?.subscriptionRuntime ? await step(() => deps.subscriptionRuntime.observe(effectiveJob, r, ctx.subscriptionAuth ?? []), () => ({ limitStands: true })) : null;
-								limitAfterTools = mayRepeat && (observed?.quotaExhausted === true || observed?.limitStands === true);
+								// Issue #1606: there is no reading of a plan's credit that could rule a limit out, so a run on it whose tools ran is not
+								// started again after any.
+								limitAfterTools = mayRepeat && (Boolean(ctx.planCredit) || observed?.quotaExhausted === true || observed?.limitStands === true);
 								if (randomSelection && observed?.quotaExhausted === true) {
 									const allowed = await step(() => allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { result: r, quotaConfirmed: true, now }));
 									if (allowed?.ok) randomSelection = allowed.state;
@@ -3283,6 +3286,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), payers: loginSource.payers ?? {} }); }
 				catch (cause) { deps?.log?.("login_payer_kept", { jobId: job.id, reason: typeof cause?.code === "string" ? cause.code : "error" }); }
 			}
+			// Issue #1606: the credit a full plan's job was to go on with was gone at its start. Nothing ran, so it is the wait for that plan again.
+			const creditGone = error?.creditHold !== undefined;
+			if (creditGone) error = new SubscriptionWait({ wait: "subscription-quota", until: now() + 60_000, resetAt: error.creditHold.until, connection: error.creditHold.connection, credit: error.creditHold.why });
 			if (await operatorCancelled({ readPending: retryable || error instanceof SubscriptionWait || error instanceof LocalEventWait })) return await endCancelled({ retryable });
 			if (error instanceof LocalEventWait) {
 				await releaseAllHolds();
@@ -3319,7 +3325,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
 				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection, ...named });
-				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider || (loginSource !== null && ((await deps?.nextLogins?.stands(job, loginSource, error.connection)) || (await creditOpens(error)))) ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: error.credit, ...named });
+				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider || (loginSource !== null && !creditGone && ((await deps?.nextLogins?.stands(job, loginSource, error.connection)) || (await creditOpens(error)))) ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: error.credit, ...named });
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1605: a retest this attempt claimed goes back, since the plan was never asked: kept, it held the job for hours
 				// after the sign-in it waited for.

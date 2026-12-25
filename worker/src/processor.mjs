@@ -1,7 +1,10 @@
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
-import { loginOf } from "./job-logins.mjs";
+import { loginOf, payerOf } from "./job-logins.mjs";
 import { SIGN_IN_NEEDED, SubscriptionWait } from "./subscription-wait.mjs";
+import { storedBilling } from "./billing-class.mjs";
+import { makeCreditSpend } from "./plan-credit-start.mjs";
+import { apiKeyVariable } from "./provider-key.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
 import { COUNCIL_LATE_COMMENT, MERGE_POLICY_COMMENTS, EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
@@ -12,6 +15,7 @@ import { effectiveCostCapMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS } from "./fork-job.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
@@ -682,9 +686,11 @@ async function runJobInner(job, deps) {
 	const credentialFacts = { value: null };
 	// Issue #1355: the steps the attempt's skill declares and what it reported of them, for the record (`skillSteps`).
 	const stepFacts = { value: null };
+	// Issue #1606: what this attempt took of the credit that comes with its login's plan, for the record (`planCredit`).
+	const creditFacts = { spend: null };
 	let result;
 	try {
-		result = (await uncappedByCouncil(job, deps)) ?? await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts);
+		result = (await uncappedByCouncil(job, deps)) ?? await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts, creditFacts);
 		if (approval?.audit && !result?.approval) result = { ...result, approval: approval.audit };
 		// Issue #917: a continuation names the question it continued, unless it asked one of its own, which is the newer fact.
 		if (deps.questionFact && result && typeof result === "object" && !result.question) result = { ...result, question: deps.questionFact };
@@ -708,6 +714,7 @@ async function runJobInner(job, deps) {
 		tagNotional(e, notionalFacts);
 		tagMainCredential(e, credentialFacts);
 		tagSkillSteps(e, stepFacts);
+		tagPlanCredit(e, creditFacts);
 		// A RECOVERY job has one attempt (recovery-queue.mjs), so a never-started retry would fail it for good over a
 		// blip (a pointer read, a ledger write, a restore that met a lock). Every such throw becomes a wait hold instead:
 		// `makeProcessor` delays it without spending the attempt, and the run's recovery deadline (`recoverBy`, the
@@ -720,6 +727,7 @@ async function runJobInner(job, deps) {
 			tagNotional(hold, notionalFacts);
 			tagMainCredential(hold, credentialFacts);
 			tagSkillSteps(hold, stepFacts);
+			tagPlanCredit(hold, creditFacts);
 			deps?.log?.("recovery_retry_held", { delayMs: RECOVERY_RETRY_WAIT_MS });
 			throw hold;
 		}
@@ -729,7 +737,7 @@ async function runJobInner(job, deps) {
 	// and not `recovery-superseded`: that one is decided on a pointer read that came back empty, and an empty read must
 	// never be the reason another run's store is deleted; the run that settled cleaned up after itself.
 	if (durable.armed && result?.reason !== RECOVERY_ENQUEUED && result?.reason !== RECOVERY_SUPERSEDED) await endDurableRun(durable, deps);
-	return withSkillSteps(withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts), stepFacts);
+	return withPlanCredit(withSkillSteps(withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts), stepFacts), creditFacts);
 }
 
 /**
@@ -785,6 +793,23 @@ function tagSkillSteps(e, s) {
 	try {
 		if (e.skillSteps === undefined) e.skillSteps = s.value;
 	} catch {
+		// a frozen error keeps its own fields
+	}
+}
+
+/**
+ * What the attempt took of the credit that comes with a plan (issue #1606, plan-credit-start.mjs `record`), added to a result or tagged on
+ * a throw only where it took any. Its money is in no `dollars`: the credit is no window's and no bill's.
+ */
+function withPlanCredit(result, c) {
+	const said = c.spend?.record() ?? null;
+	return result === null || typeof result !== "object" || said === null ? result : { ...result, planCredit: said };
+}
+
+function tagPlanCredit(e, c) {
+	const said = c.spend?.record() ?? null;
+	if (e === null || typeof e !== "object" || said === null) return;
+	try { if (e.planCredit === undefined) e.planCredit = said; } catch {
 		// a frozen error keeps its own fields
 	}
 }
@@ -865,7 +890,7 @@ function tagBundle(e, b) {
 	}
 }
 
-async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bundleSkipped: null }, archiveFacts = { value: null }, privateFacts = { value: null }, notionalFacts = { value: null }, credentialFacts = { value: null }, stepFacts = { value: null }) {
+async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bundleSkipped: null }, archiveFacts = { value: null }, privateFacts = { value: null }, notionalFacts = { value: null }, credentialFacts = { value: null }, stepFacts = { value: null }, creditFacts = { spend: null }) {
 	const {
 		redis,
 		caps, // { day, week, month }; week/month null when that window is disabled (REQ-SPEND-CAPS-MULTI-WINDOW)
@@ -923,6 +948,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// would put it in scope for every log line and record between here and the container.
 		checkProviderCredential = () => ({ ok: true }),
 		prepareSubscriptionAuth = null,
+		// Issue #1606: this host's included credits (plan-credit-runtime.mjs), for a job whose `prepareSubscriptionAuth` says one pays.
+		planCredits = null,
 		validateSubscriptionAuth = null,
 		// Issue #1605: of those logins, the one a person must sign in to again by now, or null.
 		subscriptionSignedOut = async () => null,
@@ -1322,6 +1349,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	// A reporting failure must never change admission, settlement or the result of a paid run.
 	const publishDollarHold = (hold) => { try { onDollarHold(hold); } catch {} };
 	let dollars = null;
+	// Issue #1606: what this attempt takes of a plan's credit, in place of the dollar windows; null for every job a credit does not pay for.
+	let creditSpend = null;
 	// Issue #596: what the container used (`resources` off its exit line), null until a container ran and reported it.
 	let resources = null;
 	// Issue #644: the run's progress summary (run-progress.mjs `summary`), null until a container ran with the reducer on.
@@ -2063,6 +2092,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				return { outcome: "policy", reason: preparedAuth.reason ?? "subscription-quota", exitCode: null, budgetReserved: false };
 			}
 			subscriptionAuth = preparedAuth.snapshots;
+			if (preparedAuth.credit) {
+				if (planCredits === null || subscriptionAuth.length > 0) throw new Error("a run on the credit that comes with a plan has nothing to count it with, or a second payer");
+				creditSpend = makeCreditSpend({ credits: planCredits, hold: randomUUID(), job, login: preparedAuth.credit, log });
+			}
 		}
 
 		// REQ-EGRESS-ALLOWLIST. The egress policy this deployment claims must be able to serve this job
@@ -3393,7 +3426,20 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// rather than derived as "not a model", so a ledger kind added later settles nowhere until it is put on a list.
 		// `_other`'s ledger (issue #504 part B) settles to the job's cost too: its counter is what the unassigned work spent.
 		const jobCostPrefixes = new Set([DOLLAR_KEY_PREFIX, scopedDollars?.keyPrefix, projectDollars?.keyPrefix, otherDollars?.keyPrefix].filter((p) => typeof p === "string"));
-		if (ledgers.length > 0) {
+		// Issue #1606: a credit's money is in none of those windows. The job's own limit is set aside in the credit's count instead, and only
+		// then is the key read, which joins the job's secret values here, so that every path that keeps those out of a log, a page or a
+		// checkpoint keeps it out too. Refused: everything this job holds goes back, and it waits.
+		const creditKeyName = creditSpend === null ? null : apiKeyVariable(providerKeyCandidates(job.provider));
+		const takeCredit = async (micros = null) => {
+			const got = await creditSpend.take(micros);
+			if (got.ok) secrets = { ...secrets, [creditKeyName]: got.key };
+			return got;
+		};
+		if (creditSpend !== null) {
+			creditFacts.spend = creditSpend;
+			const got = await takeCredit();
+			if (!got.ok) throw new PlanCreditHold(got, { connection: creditSpend.login, provider: job.provider ?? null, model: job.model ?? null });
+		} else if (ledgers.length > 0) {
 			// A window needs a per-job cap (the settings invariant, `checkDollarInvariant`; for a scoped or model row, the
 			// same rule), so a job with none here is a defect, a hand-built queue entry, or a dollar row in
 			// scoped-limits.json on a deployment with no `maxCostUsd`: refused as configuration, before anything is
@@ -3700,13 +3746,17 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// container number: unique across retries and recoveries, which a BullMQ attempt count is not. `meta` is what the
 			// manifest records and a recovery judges above: never a string the job chose.
 			const secretValues = [token, ...Object.values(secrets ?? {}), ...Object.values(secretFiles ?? {})].filter((v) => typeof v === "string" && v !== "");
-			checkpointArgs = { runId, attempt: durable.seq, baseSha, branch: null, secretValues, meta: { piVersion, imageDigest: img.imageDigest ?? null, venue: resolveBackendName(job, blessedBackends[0]), provider: job.provider ?? null, model: job.model ?? null, ...(job.modelSelection ? { modelSelection: { ref: `${job.provider}/${job.model}`, billing: job.modelSelectionBilling ?? null, binding: job.modelSelectionBinding ?? null } } : {}) } };
+			checkpointArgs = { runId, attempt: durable.seq, baseSha, branch: null, secretValues, meta: { piVersion, imageDigest: img.imageDigest ?? null, venue: resolveBackendName(job, blessedBackends[0]), provider: job.provider ?? null, model: job.model ?? null, ...(job.modelSelection ? { modelSelection: { ref: `${job.provider}/${job.model}`, billing: storedBilling(job.modelSelectionBilling ?? null, payerOf(job, job.provider)), binding: job.modelSelectionBinding ?? null } } : {}) } };
 		}
 		if (job.watch?.stage === "decision") await deps.watchRuntime?.started(job);
 		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) {
 			const signedOut = await subscriptionSignedOut(subscriptionAuth);
 			if (signedOut !== null) throw new LoginSignedOutHold("its subscription login was signed out before the container start", { connection: signedOut, provider: job.provider ?? null, model: job.model ?? null });
 			throw new InfraRetry("subscription binding changed before container start", { reason: "container-never-started", budgetReserved: true });
+		}
+		if (creditSpend !== null) {
+			const stands = await creditSpend.stands();
+			if (!stands.ok) throw new PlanCreditHold(stands, { connection: creditSpend.login, provider: job.provider ?? null, model: job.model ?? null });
 		}
 		// Issue #800: the commit the repository's part of this run came from, beside the image's facts. Noted here, the last
 		// thing before the container, and not at the prepare above: a refusal between the two loaded nothing, so it has nothing
@@ -3736,7 +3786,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			}
 		}
-		const containerArgs = () => ({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
+		const containerArgs = () => ({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(creditSpend !== null ? { mainCredential: creditKeyName, planCredit: creditSpend.login } : mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
 		// Issue #1567 (DES-QUESTION-PAUSE): whether a question of this run may wait paused in its sandbox (`run.pauseHours`, read live at
 		// pickup by index.mjs), and where it may not, why, for the page. A To do and an approval never wait: they are a person's for days.
 		const pausePlan = job.awaitInput === true && deps.questionRuntime && sourceRunId !== null ? deps.questionPause ?? null : null;
@@ -3764,7 +3814,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
 			}
-			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
+			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: creditSpend?.paidMicros ?? paid.micros }) }), pausing: { ...pausing, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
 		};
 		const pauseAsk = pausePlan === null || pauseWhy !== null ? null : makePauseAsk({
 			job, runId: sourceRunId, runtime: deps.questionRuntime, council: deps.councilRuntime ?? null,
@@ -3806,6 +3856,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (tokenCap !== null && tokenCap !== undefined && spent > tokensRecorded) await recordSpend(redis, spent - tokensRecorded, { now: new Date() }).catch((err) => log("token_spend_error", { reason: err?.message }));
 				tokensRecorded = Math.max(tokensRecorded, spent);
 				if (dollarHold !== null) await settleDollarHold({ tokens, usage, trusted: true });
+				await creditSpend?.settle({ tokens, usage, trusted: true });
 				return { budgetReserved: true, exitCode: 0, ...(dollars !== null ? { dollars } : {}) };
 			},
 			async reserve() {
@@ -3813,6 +3864,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					const day = await checkTokenCap(redis, { cap: tokenCap, now: new Date() }).catch(() => null);
 					if (day === null) return { wait: true };
 					if (day.allowed === false) return { why: "budget" };
+				}
+				if (creditSpend !== null) {
+					const left = job.maxCostMicros - creditSpend.paidMicros;
+					if (left <= 0) return { why: "budget" };
+					const got = await takeCredit(left);
+					return got.ok ? { ok: true } : got.why === "count-unknown" ? { wait: true } : { why: "budget" };
 				}
 				// A job that reserved nothing at its start has nothing to reserve now either.
 				if (paid.holds === 0) return { ok: true };
@@ -3843,6 +3900,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				return { ok: true };
 			},
 			async unreserve({ ran = false } = {}) {
+				if (ran) await creditSpend?.settle({ tokens: null, usage: null, trusted: false });
+				else await creditSpend?.release();
 				if (dollarHold === null) return;
 				const hold = dollarHold;
 				dollarHold = null;
@@ -3874,7 +3933,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, providerFailure = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4054,11 +4113,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// never-started exit is not settled: the catch refunds it whole, and `isNeverStartedExit` is the one answer both
 		// ask. Before any classification below, so every return and every throw carries the same `dollars`.
 		const neverStarted = neverStartedExit;
+		const ownExit = !aborted && detached !== true && Number.isSafeInteger(exitLineCode) && exitLineCode === code;
+		// Issue #1606: the credit is settled by the same rule, for the same exits.
+		if (!neverStarted) await creditSpend?.settle({ tokens, usage, trusted: ownExit });
+		if (ownExit && exitAuthResult === "verified") await creditSpend?.refused({ failure: code === 1 ? providerFailure : null, keyRefused: code === 2 && exitReason === "provider-auth-refused" });
 		if (dollarHold !== null && !neverStarted) {
 			// The exit line is trusted only when the container exited ON ITS OWN (the worker did not abort, cancel, time
 			// out or detach it, so the runner had the chance to write its genuine last line) AND that line's own `code` is
 			// the container's real exit code (PR #542's review, round 3: a job's tool can forge a $0 line before a stop).
-			await settleDollarHold({ tokens, usage, trusted: !aborted && detached !== true && Number.isSafeInteger(exitLineCode) && exitLineCode === code });
+			await settleDollarHold({ tokens, usage, trusted: ownExit });
 		} else if (dollars?.basis === "unreserved") {
 			// Nothing was held, so nothing is written. A BILLED cost above 0 here would mean the runner's cap of 0 let a
 			// priced call through, which it cannot by construction, or (issue #1008) that a job whose every route the worker
@@ -4485,6 +4548,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// throw may have followed a container that ran (runContainer itself throwing, a defect), so the hold STAYS, the
 		// floor, which errs toward overcounting, and `dollar_hold_unsettled` says so. Released FIRST and never throwing
 		// (releaseDollars), so a Valkey fault cannot replace either arm's classification.
+		// Issue #1606: what is set aside of a credit goes back on the same proof, and is spent without it.
+		if (creditSpend?.standing) {
+			if ((e?.piDispatchConfig === true && !containerRan) || isNeverStartedRetry(e)) await creditSpend.release();
+			else await creditSpend.settle({ tokens: null, usage: null, trusted: false });
+		}
 		if (dollarHold !== null) {
 			const hold = dollarHold;
 			dollarHold = null;
@@ -4816,6 +4884,19 @@ export class LoginSignedOutHold extends InfraRetry {
 function signedOutOrGoOn(credential, job) {
 	if (credential.ok === true || credential.managed !== true || !SIGN_IN_NEEDED.includes(credential.reason)) return;
 	throw new LoginSignedOutHold("its subscription login was signed out before its start", { connection: loginOf(job, job.provider) ?? null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+}
+
+/**
+ * Issue #1606: the credit a full plan's job was to go on with does not pay for it after all, found as its limit was set aside or right
+ * before its container: another run took what was left, or a person changed it. It never started, so everything it holds goes back;
+ * `makeProcessor` makes it the wait for the plan it was, at no attempt.
+ */
+export class PlanCreditHold extends InfraRetry {
+	constructor({ why, until }, { connection, ...fields }) {
+		super("the credit that comes with the plan does not pay for this run now", { budgetReserved: true, ...fields, reason: "container-never-started" });
+		this.name = "PlanCreditHold";
+		this.creditHold = { why, until, connection };
+	}
 }
 
 /** Issue #1605: a run that resumes a conversation starts on that conversation's login, written down for its next pickup. */

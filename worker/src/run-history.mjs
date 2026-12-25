@@ -436,6 +436,20 @@ export function recordedLogins(value) {
 	return out;
 }
 
+/** How a run's part of a plan's credit was settled: by its meter, whole because the cost was not known, or given back whole. */
+export const PLAN_CREDIT_BASES = Object.freeze(["metered", "floor", "refunded"]);
+/**
+ * What a run took of the credit that comes with its login's plan (issue #1606, `REQ-PLAN-CREDIT`), rebuilt: the login, the credit's cycle by
+ * its first and its last instant, what was set aside and what it was settled at, in micro-dollars. This money is in no other field: `dollars`
+ * is absent of such a run, since the credit is no window's, and its `tokens.cost` is what the meter counted. Null for anything else.
+ */
+export function recordedPlanCredit(value) {
+	if (value === null || typeof value !== "object" || typeof value.login !== "string" || !LOGIN_ID_RE.test(value.login) || !PLAN_CREDIT_BASES.includes(value.basis)) return null;
+	const { login, start, end, reservedMicros, settledMicros, basis } = value;
+	if (![start, end, reservedMicros, settledMicros].every((n) => Number.isSafeInteger(n) && n >= 0) || end <= start) return null;
+	return { login, start, end, reservedMicros, settledMicros, basis };
+}
+
 /**
  * Issue #1233: which candidate each model role took on the host that ran the job (`resolveRoleCandidates`, issue #1193),
  * REBUILT, never copied: `main` the job's own model (`provider/model`, the requested role's pick or the model it named,
@@ -1453,10 +1467,10 @@ function recordedNotionalProviders(value) {
 /**
  * Where a record's `mainCredential` may say its main model's credential came from (issue #998): the host's environment,
  * the host's pi login (`auth.json`), a subscription connection's access snapshot, a key the trigger declared in its
- * `run.secrets` (or an answer rule's or the zeroTouch block's `secrets`, issue #1013), or no key at all, a declared
- * keyless endpoint. The words `buildContainerEnvAndSource` (env-allowlist.mjs) answers, held to it by a test.
+ * `run.secrets` (or an answer rule's or the zeroTouch block's `secrets`, issue #1013), no key at all, a declared
+ * keyless endpoint, or the key of the credit that comes with a login's plan (issue #1606). The words `buildContainerEnvAndSource` (env-allowlist.mjs) answers, held to it by a test.
  */
-export const MAIN_CREDENTIAL_SOURCES = Object.freeze(["host-env", "pi-login", "subscription", "run-secret", "keyless"]);
+export const MAIN_CREDENTIAL_SOURCES = Object.freeze(["host-env", "pi-login", "subscription", "run-secret", "keyless", "plan-credit"]);
 
 /** Every variable pi reads for a provider, the only names a `run-secret` source's `variable` may be. */
 const PROVIDER_KEY_VARIABLES = new Set(Object.values(PROVIDER_KEY_NAMES).flat());
@@ -1932,6 +1946,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
 		// without another run, and replaced with the record by that run. Additive, so `v` stays.
 		...(HOST_FAULT_CAUSES.includes(source.hostWait?.cause) ? { hostWait: source.hostWait.cause } : {}),
+		// What the run took of the credit that comes with its login's plan (issue #1606, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT
+		// (`recordedPlanCredit`): a login's id, two instants, two amounts and a closed word. CONDITIONAL, after `hostWait`: present only
+		// for a run a credit paid for, so every other record is byte-identical. Additive, so `v` stays.
+		...(recordedPlanCredit(source.planCredit) !== null ? { planCredit: recordedPlanCredit(source.planCredit) } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

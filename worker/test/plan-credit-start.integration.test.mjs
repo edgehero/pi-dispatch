@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import * as fs from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { Redis } from "ioredis";
+import { createAuthStore } from "../src/auth-store.mjs";
+import { creditOf } from "../src/plan-credit.mjs";
+import { makeCreditSpend } from "../src/plan-credit-start.mjs";
+import { checkCreditRow, makeCreditCounter, planCreditKey } from "../src/plan-credit-counter.mjs";
+import { makeCreditKeys, makePlanCredits } from "../src/plan-credit-runtime.mjs";
+import { boom, done, entry, host } from "./helpers/login-host.mjs";
+import { CHATGPT, CLAUDE, HOUR, NOW } from "./helpers/login-world.mjs";
+import { buildRecord } from "../src/run-history.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #1606: a job whose plan is full, through the worker's own processor and login parts, with the count on a real Valkey and in a real
+// private folder. The provider's answers and the container are stand-ins on this machine; the keys are made up here.
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("plan-credit-start.integration REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
+const it = (name, fn) => test(name, { skip: url ? false : "needs VALKEY_TEST_URL" }, fn);
+const valkey = url ? new Redis(url) : null;
+const used = [];
+after(async () => { if (valkey) { if (used.length > 0) await valkey.del(used.map(planCreditKey)); valkey.disconnect(); } });
+
+const M = 1_000_000;
+const SLOT = "PI_PLAN_CREDIT_KEY_A";
+const VARIABLE = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
+const CYCLE = { start: Date.parse("2027-01-10"), end: Date.parse("2027-02-10") };
+/** What an image says of a run that cost `usd` under `cap` dollars. */
+const ranFor = (usd, cap = 3, more = {}) => async () => ({ ...(await done()), turns: 2, tokens: { input: 10, output: 5, total: 15, cost: usd, metered: true, calls: 1, sessions: 1, unresolved: 0, unpriced: 0, unmeteredChildren: 0, costUnreported: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costCapMicros: cap * M }, usage: { models: [{ provider: "openai", model: "gpt-6.1-sol", calls: 1, input: 10, output: 5, cost: usd }] }, ...more });
+
+/** A host with one login whose plan is full, a credit on it and its key in the host's `.env`. */
+async function credited({ provider = "openai", usd = 20, spent = 0, usedBy = "marked", run = { planCredit: true, maxCostUsd: 3 }, env = null, full = true, setUp = true, more = [], counter: wrap = (counter) => counter, ...rest } = {}) {
+	const id = `${provider === "openai" ? "chatgpt" : "claude"}-${randomUUID().slice(0, 8)}`;
+	used.push(id);
+	const key = `made-up-key-${randomUUID()}`;
+	const dir = fs.realpathSync(tempDir("credit-host-"));
+	fs.chmodSync(dir, 0o700);
+	fs.writeFileSync(join(dir, ".env"), env ?? `${SLOT}=${key}\n`, { mode: 0o600 });
+	const credit = { usd, renews: "monthly", nextBilling: "2027-02-10", key: SLOT, usedBy, confirmsNoPaidCredits: true };
+	const row = provider === "openai" ? { id, ...CHATGPT, credit } : { id, ...CLAUDE, root: "/opt/claude-a", digest: "a".repeat(64), credit };
+	const logs = [];
+	const store = createAuthStore({ dir: join(dir, "plan-credit"), checkRow: checkCreditRow });
+	let counter;
+	const makeCredits = ({ auth, now }) => {
+		counter = wrap(makeCreditCounter({ redis: valkey, store, host: "h", now }));
+		return makePlanCredits({ creditOf: (login) => auth.creditOf(login), counter, keys: makeCreditKeys({ dir }), marked: async (job) => (await marked(job)), log: (event, fields) => logs.push([event, fields]) });
+	};
+	const list = [entry({ provider, ...run })];
+	let marked = async () => list[0].run.planCredit === true;
+	const w = await host({ rows: [row, ...more], bindings: { [provider]: id }, triggers: list, credits: makeCredits, creditMarked: (job) => marked(job), ...rest });
+	if (full) { if (provider === "openai") await w.quota.record(await w.identity(provider, id), { ...(await import("../src/subscription-quota.mjs")).normalizeSubscriptionQuotaError({ provider, code: "subscription_sharing_usage_limit_exceeded", status: 429, resetAt: NOW + 5 * HOUR }, { observedAt: NOW }) }); else w.used[id] = 100; }
+	if (setUp) await counter.setUp(id, creditOf(credit), { spent: spent * M });
+	const view = async () => { const seen = await counter.read(id, creditOf(w.policy.connections[0].credit)); return seen && { spent: seen.spent / M, reserved: seen.reserved / M, left: seen.left / M, closed: seen.closed }; };
+	const start = (options = {}) => w.pickup(provider, { ...options, data: { ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
+	/** Another worker process of this host, as one that starts anew: the same count, nothing in its memory. */
+	const restarted = () => makeCredits({ auth: w.auth, now: () => w.clock.at });
+	return Object.assign(w, { id, key, restarted, dir, logs, counter: () => counter, view, start, credit, unmark: () => { marked = async () => false; } });
+}
+
+for (const provider of ["openai", "anthropic"]) it(`a full ${provider} plan: the job runs on the credit's key, with no sign-in of the plan beside it, and is counted once`, async () => {
+	const w = await credited({ provider });
+	// A Claude plan's reading is taken as the job starts: the one that finds it full sends the job round once, and at once.
+	if (provider === "anthropic") { const first = await w.start(); assert.deepEqual([first.end?.name, Number(first.deferred.until) - NOW, first.handed.length], ["DelayedError", 1_000, 0]); }
+	const out = await w.start({ container: async (args) => { assert.deepEqual(await w.view(), { spent: 0, reserved: 3, left: 17, closed: null }, "set aside before the container"); return ranFor(1.25)(args); } });
+	assert.equal(out.end?.outcome, "completed", JSON.stringify([out.end, out.end?.message, out.deferred, out.logs, w.logs]));
+	const [args] = out.handed;
+	assert.deepEqual([args.mainCredential, args.planCredit, args.secrets, args.subscriptionAuth], [VARIABLE[provider], w.id, { [VARIABLE[provider]]: w.key }, undefined]);
+	assert.deepEqual(await w.view(), { spent: 1.25, reserved: 0, left: 18.75, closed: null });
+	const record = buildRecord(out.records.at(-1));
+	assert.deepEqual([record.planCredit, record.dollars], [{ login: w.id, ...CYCLE, reservedMicros: 3 * M, settledMicros: 1.25 * M, basis: "metered" }, null]);
+	assert.equal(JSON.stringify([out.records, out.logs, w.logs, out.said, [...w.redis.store]]).includes(w.key), false, "the key is in no record, log, comment or Valkey value");
+});
+
+/** The wait of a job the credit does not pay for: no attempt, no container, nothing set aside, no slot of the day kept. */
+const waitsFor = (out, why, id) => { assert.equal(out.end?.name, "DelayedError", JSON.stringify([out.end?.message, out.end, out.logs])); assert.deepEqual([out.deferred.why, out.deferred.credit, out.deferred.connection, out.job.attemptsMade, out.handed.length], ["subscription-quota", why, id, 0, 0]); };
+const slotsHeld = (w) => [...w.redis.store].filter(([key]) => /^budget:/.test(key)).map(([, value]) => Number(value)).filter((n) => n !== 0);
+
+it("each reason a full plan's job waits for the plan and does not take the credit is said, and takes nothing", async () => {
+	const rows = [
+		["none", { usd: null }], ["not-marked", { run: { maxCostUsd: 3 } }], ["no-limit", { usedBy: "every", run: {} }], ["count-unknown", { setUp: false }], ["key-missing", { env: "OTHER=1\n" }],
+		["key-shared", { env: `${SLOT}=one-key\nOPENAI_API_KEY=one-key\n` }], ["used-up", { spent: 20 }], ["too-little-left", { spent: 17.5 }],
+	];
+	for (const [why, made] of rows) {
+		const w = await credited(made.usd === null ? {} : made);
+		if (why === "none") delete w.policy.connections[0].credit;
+		const out = await w.start({ options: { getSettings: () => ({ provider: "openai", model: "gpt-6.1-sol", maxTurns: 5, dailyCap: 10, concurrency: 3, softHoldPct: null, maxCostUsd: 50 }) } });
+		assert.equal(out.end?.name, "DelayedError", why);
+		waitsFor(out, why, w.id);
+		assert.deepEqual([out.minted, slotsHeld(w)], [0, []], why);
+	}
+});
+
+it("a plan with room pays, and so does a full plan whose paid extra usage is on: the credit is not touched", async () => {
+	const w = await credited({ full: false });
+	const out = await w.start({ container: ranFor(1) });
+	assert.deepEqual([out.end?.outcome, out.logins, out.handed[0].planCredit], ["completed", [[w.id]], undefined], JSON.stringify(out.end));
+	assert.deepEqual(await w.view(), { spent: 0, reserved: 0, left: 20, closed: null });
+	assert.equal(buildRecord(out.records.at(-1)).planCredit, undefined);
+});
+
+it("another run took what was left between the look and the start: this one gives everything back and waits, at no attempt", async () => {
+	let taken = false;
+	const w = await credited({ spent: 15, counter: (counter) => ({ ...counter, reserve: async (id, credit, asked) => { if (!taken) { taken = true; await counter.reserve(id, credit, { ...asked, hold: "the-other", micros: 3 * M }); } return counter.reserve(id, credit, asked); } }) });
+	const out = await w.start({ container: ranFor(1) });
+	waitsFor(out, "too-little-left", w.id);
+	assert.deepEqual([await w.view(), slotsHeld(w)], [{ spent: 15, reserved: 3, left: 2, closed: null }, []], "only the other's is set aside");
+	assert.deepEqual((await w.pinned())?.payers ?? {}, {}, "it is held to nothing: the plan is asked first again");
+});
+
+it("a person takes the credit away, changes its key or lowers it after the money was set aside: no container starts, and it goes back", async () => {
+	for (const [change, why] of [
+		[(w) => { delete w.policy.connections[0].credit; }, undefined], [(w) => w.unmark(), "not-marked"], [(w) => { w.policy.connections[0].credit.usd = 2; }, "too-little-left"],
+		[(w) => fs.writeFileSync(join(w.dir, ".env"), `${SLOT}=another-key\n`, { mode: 0o600 }), "key-missing"], [(w) => fs.writeFileSync(join(w.dir, ".env"), "", { mode: 0o600 }), "key-missing"],
+	]) {
+		let w;
+		w = await credited({ counter: (counter) => ({ ...counter, reserve: async (...args) => { const got = await counter.reserve(...args); if (got.ok) change(w); return got; } }) });
+		const credit = creditOf(w.credit);
+		const out = await w.start({ container: ranFor(1) });
+		assert.deepEqual([out.end?.name, out.handed.length, out.job.attemptsMade], ["DelayedError", 0, 0], `${why}: ${JSON.stringify([out.end?.message, out.logs])}`);
+		if (why !== undefined) assert.equal(out.deferred.credit, why);
+		assert.equal((await w.counter().read(w.id, credit)).reserved, 0, "all of it back");
+		assert.deepEqual(slotsHeld(w), []);
+	}
+});
+
+it("a container that never started costs the credit nothing; one whose cost nobody can say keeps the whole limit", async () => {
+	const w = await credited();
+	const never = await w.start({ container: boom, attempts: 1 });
+	assert.equal(never.end?.reason, "container-never-started");
+	assert.deepEqual(await w.view(), { spent: 0, reserved: 0, left: 20, closed: null });
+	assert.deepEqual((await w.pinned())?.payers ?? {}, {}, "and what pays is open again");
+	const lost = await credited();
+	const out = await lost.start({ container: async () => { throw new Error("the runtime went away"); }, attempts: 1 });
+	assert.ok(out.end instanceof Error);
+	assert.deepEqual(await lost.view(), { spent: 3, reserved: 0, left: 17, closed: null });
+	assert.deepEqual(buildRecord(out.records.at(-1)).planCredit, { login: lost.id, ...CYCLE, reservedMicros: 3 * M, settledMicros: 3 * M, basis: "floor" });
+	const forged = await credited();
+	await forged.start({ container: ranFor(0, 3, { code: 137, aborted: true }), attempts: 1 });
+	assert.equal((await forged.view()).spent, 3, "a stopped run's own word is not believed");
+	assert.deepEqual((await forged.pinned())?.payers, { openai: "credit" }, "it stays what it started on");
+});
+
+it("a worker that went away with a run going: the next one counts what was set aside as spent, once, before it takes any itself", async () => {
+	const w = await credited();
+	const hold = await w.planCredits.take({ job: { maxCostUsd: 3, maxCostMicros: 3 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold: randomUUID() });
+	assert.equal(hold.ok, true);
+	const next = w.restarted();
+	const ask = (hold) => next.take({ job: { maxCostUsd: 2, maxCostMicros: 2 * M }, provider: "openai", routes: [{ provider: "openai", id: "gpt-6.1-sol" }], id: w.id, hold });
+	const both = await Promise.all([ask(randomUUID()), ask(randomUUID())]);
+	assert.deepEqual(both.map((one) => one.ok), [true, true]);
+	assert.deepEqual(await w.view(), { spent: 3, reserved: 4, left: 13, closed: null }, "its own two runs are not taken for the lost one's");
+});
+
+it("the provider says the credit is used up: it closes until its next cycle with our count, and the run waits for it and never goes to the plan", async () => {
+	const w = await credited({ spent: 5 });
+	const refusal = { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "quota-exhausted" } };
+	const out = await w.start({ container: ranFor(0.5, 3, refusal), attempts: 2 });
+	assert.equal(out.end?.name, "DelayedError", JSON.stringify([out.end?.message, out.logs]));
+	assert.deepEqual([out.handed.length, out.deferred.credit, Number(out.deferred.resetAt)], [1, "provider-closed", CYCLE.end]);
+	const seen = await w.planCredits.view(w.id);
+	assert.deepEqual([seen.closed, seen.counted], ["provider-closed", 5.5 * M]);
+	w.clock.at += 6 * HOUR;
+	const again = await w.start({ container: ranFor(1), attemptsMade: 1 });
+	assert.deepEqual([again.end?.name, again.handed.length, again.deferred.credit], ["DelayedError", 0, "provider-closed"], "the plan has room again, and the run is held to the credit");
+	w.clock.at = CYCLE.end + HOUR;
+	const later = await w.start({ container: ranFor(1), attemptsMade: 1 });
+	assert.deepEqual([later.end?.outcome, later.handed[0]?.planCredit], ["completed", w.id], JSON.stringify([later.end?.message, later.logs]));
+	assert.equal((await w.view()).spent, 1, "of the new cycle");
+});
+
+it("a run on the credit whose tools ran is not started again after any limit, and a throttle that passes closes nothing", async () => {
+	for (const [kind, closed] of [["quota-exhausted", "provider-closed"], ["rate-limited", null]]) {
+		const w = await credited();
+		const out = await w.start({ container: ranFor(1, 3, { code: 1, exitLineCode: 1, toolsStarted: true, providerFailure: { kind, ...(closed ? {} : { resetAt: NOW + 60_000 }) } }) });
+		assert.deepEqual([out.end?.outcome, out.end?.reason, out.handed.length], ["failed", "subscription-limit-after-tools", 1], JSON.stringify([kind, out.end, out.logs]));
+		assert.deepEqual(await w.view(), { spent: 1, reserved: 0, left: 19, closed });
+	}
+	const w = await credited();
+	const passing = await w.start({ container: ranFor(1, 3, { code: 1, exitLineCode: 1, toolsStarted: false, providerFailure: { kind: "rate-limited", resetAt: NOW + 60_000 } }), attempts: 1 });
+	assert.ok(passing.end instanceof Error);
+	assert.equal((await w.view()).closed, null);
+});
+
+it("a key the provider refuses closes the credit until the key is another one", async () => {
+	const w = await credited();
+	const out = await w.start({ container: ranFor(0, 3, { code: 2, exitLineCode: 2, exitReason: "provider-auth-refused" }) });
+	assert.deepEqual([out.end?.outcome, out.end?.reason], ["policy", "provider-auth-refused"], JSON.stringify([out.end, out.logs]));
+	assert.equal((await w.view()).closed, "key-refused");
+	const other = await w.start({ data: { trigger: { deliveryId: "d2", receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } } }, container: ranFor(1) });
+	assert.deepEqual([other.end?.name, other.deferred.credit], ["DelayedError", "key-refused"]);
+	fs.writeFileSync(join(w.dir, ".env"), `${SLOT}=made-up-key-new\n`, { mode: 0o600 });
+	const fresh = await w.start({ container: ranFor(1) });
+	assert.deepEqual([fresh.end?.outcome, fresh.handed[0].secrets], ["completed", { OPENAI_API_KEY: "made-up-key-new" }], JSON.stringify([fresh.end?.message, fresh.logs]));
+});
+
+it("a sign-in in the credit's slot is no key: the job is refused as a wrong setting and nothing stays set aside", async () => {
+	const w = await credited({ provider: "anthropic", env: `${SLOT}=sk-ant-oat01-made-up\n` });
+	const { buildContainerEnvAndSource } = await import("../src/env-allowlist.mjs");
+	const out = await w.start({ container: async (args) => { buildContainerEnvAndSource({ ...args, provider: args.job.provider, model: args.job.model, maxTurns: 5, jobId: "x", hostEnv: { HOME: "/root" }, planCredit: true, agentDir: "/agent" }); return ranFor(1)(); }, attempts: 1 });
+	assert.notEqual(out.end?.outcome, "completed");
+	assert.equal(JSON.stringify([out.end?.message, out.said, out.logs]).includes("sk-ant-oat01-made-up"), false);
+});
+
+it("a run that waits in its sandbox settles what it cost and takes only the rest of its limit when it goes on", async () => {
+	const w = await credited();
+	const spend = makeCreditSpend({ credits: w.planCredits, hold: randomUUID(), job: { provider: "openai", model: "gpt-6.1-sol", maxCostUsd: 3, maxCostMicros: 3 * M }, login: { provider: "openai", connectionId: w.id } });
+	const tokens = async (usd) => { const { tokens, usage } = await ranFor(usd)(); return { tokens, usage, trusted: true }; };
+	assert.equal((await spend.take()).ok, true);
+	await spend.settle(await tokens(1));
+	assert.deepEqual([spend.standing, spend.paidMicros, await w.view()], [false, M, { spent: 1, reserved: 0, left: 19, closed: null }]);
+	assert.equal((await spend.take(2 * M)).key, w.key);
+	assert.deepEqual(await w.view(), { spent: 1, reserved: 2, left: 17, closed: null });
+	await spend.settle(await tokens(2.5));
+	assert.deepEqual([await w.view(), spend.record().settledMicros], [{ spent: 2.5, reserved: 0, left: 17.5, closed: null }, 2.5 * M]);
+	assert.equal((await spend.take(0.5 * M)).ok, true);
+	await spend.release();
+	assert.deepEqual([(await w.view()).left, spend.record()], [17.5, { login: w.id, ...CYCLE, reservedMicros: 3 * M, settledMicros: 2.5 * M, basis: "metered" }]);
+});

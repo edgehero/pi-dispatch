@@ -27,10 +27,10 @@ export const plan = (used) => ({ five_hour: { utilization: used, resets_at: new 
 export const jobOf = (provider, logins) => withLogins({ provider, model: MODEL[provider], models: [refOf(provider)] }, logins);
 export const refused = (provider) => ({ code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, turns: 1, tokens: { input: 1, output: 0, cost: 0, metered: true, calls: 1, sessions: 1 }, providerFailure: { kind: "quota-exhausted", subscriptionProvider: provider, ...(provider === "openai" ? { subscriptionCode: "usage_limit_reached", resetAt: NOW + 5 * HOUR } : {}) } });
 
-export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", signIn = rows.filter((row) => row.ownerHost === host).map((row) => row.id), reserve = null, redis = modelSelectionRedis() } = {}) {
+export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", signIn = rows.filter((row) => row.ownerHost === host).map((row) => row.id), reserve = null, redis = modelSelectionRedis(), credits = null } = {}) {
 	/** What the world is made of; `afterRead`, when set, runs after each read of the connections file. */
 	const made = {};
-	const policy = { version: 1, connections: rows, bindings: { ...bindings } };
+	const policy = { version: rows.some((row) => row.credit) ? 2 : 1, connections: rows, bindings: { ...bindings } };
 	const kept = createAuthStore({ dir: join(tempDir("job-logins-"), "private") });
 	const seen = new Set();
 	const note = (id, value) => (seen.add(id), value);
@@ -51,14 +51,16 @@ export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", sign
 	for (const id of signIn) await auth.login(id);
 	const quota = makeSubscriptionQuotaStore({ redis, now });
 	const watched = Object.fromEntries(Object.entries(quota).map(([name, fn]) => [name, (identity, ...rest) => note(identity.connectionId, fn(identity, ...rest))]));
-	const runtime = makeSubscriptionRuntime({ auth, quota: watched, now, quotaReservePercent: reserve, lookup: (provider) => API[provider], packageRootFor: (_adapter, login) => note(login, policy.connections.filter((row) => row.id === login).map(({ root, digest }) => ({ root, digest }))[0] ?? null) });
+	// Issue #1606: the credits of these logins, made over this world's sign-in service (plan-credit-runtime.mjs), or none.
+	const planCredits = credits === null ? null : credits({ auth, now });
+	const runtime = makeSubscriptionRuntime({ auth, quota: watched, ...(planCredits ? { credits: planCredits } : {}), now, quotaReservePercent: reserve, lookup: (provider) => API[provider], packageRootFor: (_adapter, login) => note(login, policy.connections.filter((row) => row.id === login).map(({ root, digest }) => ({ root, digest }))[0] ?? null) });
 	/** The logins `step` read or wrote anything of. */
 	const touched = async (step) => { seen.clear(); const answer = await step(); return { answer, ids: [...seen].sort() }; };
 	const identity = async (provider, id) => subscriptionIdentity(await auth.check(provider, { login: id }));
 	/** A refusal with no reset, six hours old: the next job on that login claims its one retest. */
 	const blocked = async (id) => quota.record(await identity("openai", id), normalizeSubscriptionQuotaError({ provider: "openai", code: "subscription_sharing_usage_limit_exceeded", status: 429 }, { observedAt: clock.at - 6 * HOUR }));
 	const trialOf = async (id) => JSON.parse([...redis.store].find(([, value]) => value.includes(`"${id}"`))?.[1] ?? "null")?.trial ?? null;
-	return Object.assign(made, { policy, auth, store: kept, quota, runtime, redis, clock, used, touched, identity, blocked, trialOf });
+	return Object.assign(made, { policy, auth, store: kept, quota, runtime, planCredits, redis, clock, used, touched, identity, blocked, trialOf });
 }
 
 /** One job through the worker's own processor, run as the queue does: again while its attempts throw. */
@@ -76,7 +78,7 @@ export async function run(w, provider, { logins, data = {}, deps = {}, container
 			subscriptionAuthRequired: async (job) => (await boundSubscriptionProviders(job, w.auth.check)).length > 0,
 			subscriptionProviders: async (job) => boundSubscriptionProviders(job, w.auth.check),
 			runContainer: async (args) => { out.handed.push(args); return container(args, out.handed.length); },
-			subscriptionRuntime: w.runtime,
+			subscriptionRuntime: w.runtime, ...(w.planCredits ? { planCredits: w.planCredits } : {}),
 			...(logins === undefined ? {} : { loginSource: async () => ({ logins: loginsAtPickup(logins, await w.runtime.defaults()), why: {}, chosen: {}, pinned: false, from: null }) }),
 			...deps,
 		},

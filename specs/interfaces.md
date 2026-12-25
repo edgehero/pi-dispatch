@@ -21412,7 +21412,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     owner       optional, on `subscription-owner` (issue #1605): the machine that keeps the login the job was given, where it is
                 known (`DEFER_HOST_RE`)
     credit      optional, on `subscription-quota` (issue #1606): why the credit that comes with that plan does not pay for the
-                job now, a word of `DEFER_CREDIT_WHYS`; absent where no credit is set up, or the job may not spend one
+                job now, a word of `DEFER_CREDIT_WHYS`; `none` where the login has none
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 

@@ -1956,8 +1956,11 @@ test("issue #998: each credential branch says which it was, from the resolver to
 	assert.equal(declared.env.ANTHROPIC_API_KEY, "sk-ant-api03-declared-private");
 	const subscribed = built({ ...host, subscriptionAuth: [{ provider: "anthropic", env: { ANTHROPIC_OAUTH_TOKEN: "subscription-private" } }] });
 	assert.deepEqual(subscribed.mainCredentialSource, { source: "subscription" });
+	// Issue #1606: the key of a plan's credit is handed over as a declared one is, alone, and said by its own word.
+	const credit = built({ ...host, hostEnv: { ...host.hostEnv, ANTHROPIC_AUTH_TOKEN: "host-token" }, forwardEnv: ["ANTHROPIC_AUTH_TOKEN"], mainCredential: "ANTHROPIC_API_KEY", planCredit: true, secrets: { ANTHROPIC_API_KEY: "sk-ant-api03-credit-private" } });
+	assert.deepEqual([credit.mainCredentialSource, credit.env.ANTHROPIC_API_KEY, credit.env.ANTHROPIC_AUTH_TOKEN], [{ source: "plan-credit" }, "sk-ant-api03-credit-private", undefined]);
 	for (const args of [host, login, keyless]) assert.deepEqual(buildContainerEnv(args), built(args).env, "buildContainerEnv's callers get the env it always built");
-	const words = [host, login, keyless].map((args) => built(args).mainCredentialSource.source).concat([declared, subscribed].map((b) => b.mainCredentialSource.source));
-	assert.deepEqual([...words].sort(), [...MAIN_CREDENTIAL_SOURCES].sort(), "the five words the record keeps, each reached once");
+	const words = [host, login, keyless].map((args) => built(args).mainCredentialSource.source).concat([declared, subscribed, credit].map((b) => b.mainCredentialSource.source));
+	assert.deepEqual([...words].sort(), [...MAIN_CREDENTIAL_SOURCES].sort(), "the six words the record keeps, each reached once");
 	assert.equal(JSON.stringify([declared.mainCredentialSource, subscribed.mainCredentialSource]).includes("private"), false, "a name and a word, never a value");
 });
