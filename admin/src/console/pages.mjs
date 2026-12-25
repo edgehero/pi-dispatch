@@ -68,7 +68,7 @@ import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
-import { projectTitle, projectDescription, projectSpend, projectRecent } from "./panels/project.mjs";
+import { projectTitle, projectDescription } from "./panels/project.mjs";
 import { projectAllocation, projectBundle, projectDefaults, projectDelete, projectKinds, projectLimits, projectLoads, projectMembers, projectNetwork, projectRunsHere, projectSettingsHeadline, projectSettled, projectState } from "./panels/project-settings.mjs";
 import { projectHealth } from "./panels/project-health.mjs";
 import { projectSizing } from "./panels/project-size.mjs";
