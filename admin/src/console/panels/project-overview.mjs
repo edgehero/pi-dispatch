@@ -313,7 +313,10 @@ export const overviewViews = (view) => {
   const kept = Array.isArray(state?.views) ? state.views : [];
   const readable = state !== null && !state.unread && !state.wrong;
   const built = html`<li>${ui.icon("layers", { size: "sm" })}<span><b>${link(viewHref(view, PROJECT_VIEW_DEFAULT_ID), "Board")}</b><small>${chosen === PROJECT_VIEW_DEFAULT_ID ? "the default: tasks by lane" : "tasks by lane"}</small></span>${act && readable && chosen !== PROJECT_VIEW_DEFAULT_ID ? openWith(view, { id: PROJECT_VIEW_DEFAULT_ID }) : null}</li>`;
-  const each = kept.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.icon("eye", { size: "sm" })}<span><b>${link(viewHref(view, v.id), viewName(v, view))}</b><small>${chosen === v.id ? "the default: " : null}${shapeOf(v.spec)}, ${madeText(v, view)}</small></span>${act && v.spec !== null && chosen !== v.id ? openWith(view, v) : null}</li>`);
+  // The one it opens with is listed also where it stands past the last one named.
+  const at = kept.findIndex((v) => v.id === chosen);
+  const listedViews = at < VIEWS_SHOWN ? kept.slice(0, VIEWS_SHOWN) : [...kept.slice(0, VIEWS_SHOWN - 1), kept[at]];
+  const each = listedViews.map((v) => html`<li>${ui.icon("eye", { size: "sm" })}<span><b>${link(viewHref(view, v.id), viewName(v, view))}</b><small>${chosen === v.id ? "the default: " : null}${shapeOf(v.spec)}, ${madeText(v, view)}</small></span>${act && v.spec !== null && chosen !== v.id ? openWith(view, v) : null}</li>`);
   const proposals = Array.isArray(state?.proposals) ? state.proposals : [];
   const asked = proposals.slice(0, VIEWS_SHOWN).map((v) => html`<li>${ui.mark("decide", { you: operatorOf(view) })}<span><b>${viewName(v, view)}</b><small>${shapeOf(v.spec)}, ${madeText(v, view)}${Number.isFinite(Date.parse(v.at ?? "")) ? html`, ${timeHtml(Date.parse(v.at), view.now)}` : null}</small></span>${ui.btn({ href: hrefOf("project-views", { id: idOf(view), proposal: v.key }), kind: ["sm"], label: "Look at it" })}</li>`);
   const more = [kept.length > VIEWS_SHOWN ? plural(kept.length - VIEWS_SHOWN, "more view") : null, proposals.length > VIEWS_SHOWN ? plural(proposals.length - VIEWS_SHOWN, "more proposal") : null].filter((w) => w !== null);

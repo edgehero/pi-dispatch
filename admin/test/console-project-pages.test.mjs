@@ -300,6 +300,13 @@ test("more views than have a tab are counted after them, and more than are liste
   assert.equal(tabs.match(/A view whose title goes on past…/g)?.length ?? tabs.match(/…/g).length, VIEW_TABS_MAX, tabs);
   assert.match(tabs, new RegExp(`${views.views.length - VIEW_TABS_MAX} more`));
   assert.match(textOf(panel(html, "p-wp-views")), /And 2 more views\./);
+  // The last one is the default: it is among those named, and the count stays.
+  const last = `v-${VIEWS_SHOWN + 1}`;
+  const { html: chosen } = await drawProjectPage("project-home", { query: "id=api", views: { ...views, default: last } });
+  const said = panel(chosen, "p-wp-views");
+  assert.ok(said.includes(`view=${last}"`), "the view the project opens with is listed");
+  assert.equal(textOf(said).match(/the default: /g)?.length, 1);
+  assert.match(textOf(said), /And 2 more views\./);
 });
 
 test("the address takes one view or one proposal, and refuses what is neither", () => {
