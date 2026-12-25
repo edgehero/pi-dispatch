@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "8d6fa0e36cff69bdbc531f0b5845369c6a031ba426ce910f31f59bfe7d73f2e4";
+export const PULSE_CSS_SHA256 = "7e119f12efa60a4b62853fd8d979535cef16e596226efac5d80adf8e96c5883c";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2120,12 +2120,6 @@ input.cst-n { width: 76px; }
 :is(.lgn-new, .lgn .wl-open, .crd-more .wl-open) > .act > :is(p, .lgn-c) { margin: 0; }
 .crd-more .cn-env-form .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; margin-top: 10px; }
 .crd-more .cn-env-form .field { width: 100%; }
-.lgn .sa-login:has([data-host-login-live]:not([hidden])) { flex: 1 1 100%; }  /* an open sign-in has the card's width */
-.lgn [data-host-login-live]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; margin-top: 12px; overflow-wrap: anywhere; }
-.lgn [data-host-login-live] p { margin: 0; }
-.lgn .sa-login__live .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; text-align: left; }
-.lgn .sa-login__ask { display: grid; gap: 8px; justify-items: start; width: 100%; }
-.lgn .sa-login__ask .input { width: 100%; }
 .crd-more .tk__acts { align-items: flex-start; }
 .crd-more .tk__acts > .wl-open[open] { flex-basis: 100%; }
 .lgn-new .field, .lgn-f .field { min-width: 0; }
