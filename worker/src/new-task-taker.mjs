@@ -291,7 +291,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 				// host ended by then is added to by nobody.
 				row = await claim(row, ask.queue === undefined ? { queue: await queueFor(kind, fields) } : {});
 				if (row === null) return null;
-				const queued = await enqueue(kind, fields, row.ask.queue);
+				const queued = await enqueue(kind, fields, row.ask.queue, { first: ask.first === true });
 				// An add that took minutes may come back to an ask another host has ended by then: nothing more is done for it here,
 				// and no label goes on an issue whose page says to put it there.
 				row = await claim(row, {});

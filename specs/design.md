@@ -12009,6 +12009,22 @@ A task's rounds are one count, and past it a person ends the task with one answe
   `--merge-base` there, and every head is reviewed.
 - **Traces to**: `REQ-TASK-ROUNDS`, `DES-FOLLOW-UPS`, `DES-FINISH-LINE`, `DES-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-MERGE-NEVER-AUTOMATIC`
 
+## DES-MAIN-AFTER-MERGE
+
+The worker looks at the default branch itself, keeps one small state an automation, and lets the merge gate ask it (issue #1581, 2026-12-25, `REQ-MAIN-AFTER-MERGE`).
+
+- **Decision**: a look once a minute under a lock, a state changed by compare and set, a test that is an ordinary job with a tool for its word, and a fix that is an ordinary task.
+- **Why a look and not a webhook.** A merge event is not delivered to every deployment, says nothing of a push, and arrives once. The branch says what is on it at any time, and several merges at once are one test.
+- **Why the word comes through a tool.** What a run prints is not a fact. `main_verdict` takes one word, and its file counts only by the digest on the signed exit line of a completed run, as a finish line's does.
+- **Why no word is no pass, and no failure either.** A test that crashed says nothing of the product. Calling it a failure would hold merges and pay for a fix of nothing.
+- **Why the hold is asked last, and again inside the merge.** Every other reason is about the change itself and should be the one a person reads. The branch can break between the gate's look and the merge.
+- **Why the merges that waited go one at a time.** Let go at once they would land together, which is how the branch broke. One that lost its look for 20 minutes holds nobody.
+- **Why the fix goes through New task.** That machinery already opens an issue once and queues its job once, whatever stops in between. `first` puts that job before the others of its queue.
+- **Why a person takes a merge out.** What was merged may be in use, and a change that depends on it may have followed. The worker can make the change ready; whether to lose the work is not its choice.
+- **Why the status is off by default.** It needs one more right on GitHub, and made a required check it stops people too.
+- **REJECTED**: testing each merge by itself, which pays for commits nobody runs; reverting by itself; holding merges while a test runs, which stops all work after each merge; a task per failure.
+- **Traces to**: `REQ-MAIN-AFTER-MERGE`, `INT-MAIN-CHECK-STATE`, `DES-DELEGATED-MERGE`, `REQ-NEW-TASK`, `INT-RUNNER-EXIT-CODE-PROTOCOL`
+
 ## DES-FINISH-LINE
 
 The lines a task is done by are one value beside its work record; the reviewer says what each finding holds back, and the worker decides from that (issue
@@ -29193,3 +29209,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`DES-FOLLOW-UPS` AMENDED**: why a trigger without a session gets a new run, why the job says so itself, and why it is off until the mode is written. |
 | 2026-12-25 (#1315, merge classes, a floor and a bar) | **`DES-DELEGATED-MERGE` AMENDED**: why the class is judged before the mode, why a record stands under the grant's digest and not its row, what never counts, and why the floor is one list. |
+| 2026-12-25 (#1581, main after a merge) | **`DES-MAIN-AFTER-MERGE` NEW**: why the worker looks itself, why no word is no pass, why the hold is asked last, and why only a person takes a merge out. |

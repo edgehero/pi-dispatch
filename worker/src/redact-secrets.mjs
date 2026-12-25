@@ -307,6 +307,7 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REPORT_PROGRESS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env as PI_REPORT_PROGRESS does.
 	"PI_DONE_MEANS",
+	"PI_MAIN_CHECK",
 	"PI_ROADMAP_EDIT",
 	"PI_ROADMAP_BOARD",
 	"PI_ROADMAP_LISTS",

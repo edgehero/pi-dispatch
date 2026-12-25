@@ -49,7 +49,7 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 | `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable` |
 | `secrets` | the source of a secret, on a machine | `secret-unresolved`, `secret-resolver-unreachable` |
 | `forge` | a forge | none of its own, only where the worker knows it |
-| `setup` | the setup of a machine, for what an automation asks for | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
+| `setup` | the setup of a machine, for what an automation asks for | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
 | `unknown` | something the worker has no word for | `worker-error` |
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
@@ -271,6 +271,20 @@ container and spent nothing. The job that carries a person's report of a [To do]
 this way as well: nobody replied, and the comment on the issue says who reported it.
 
 What to do: nothing to fix. Open the question on the run page to follow the new run. See [questions.md](questions.md).
+
+### main-answered
+
+A person answered the [question about main](merge-grant.md#when-main-stops-working) (issue #1581), and the worker did what they chose: it opened a pull request that takes
+a merge out, or it let the merges go on. No run was needed and nothing was spent.
+
+What to do: nothing to fix. The task names what was done.
+
+### main-check-not-needed
+
+A [test of main](triggers.md#after-a-merge) (issue #1581) was no longer asked for when its turn came: a newer test took its place, or its automation
+changed or is off. No container started and nothing was spent.
+
+What to do: nothing to fix.
 
 ### question-already-answered
 
@@ -963,6 +977,13 @@ The image does not declare councils (issue #1240), or not all of what this one n
 spent, and the request waits for a person, as every request does.
 
 What to do: rebuild or replace the image with one declaring `council`, `councilLooks`, `councilSets` and `exitAuth`. See [councils](council.md).
+
+### job-image-main-check-unsupported
+
+The image does not declare [a test of main](triggers.md#after-a-merge) (issue #1581), so its runner could not say whether the test passed. Nothing was
+spent, and main keeps the word it had.
+
+What to do: rebuild or replace the image with one declaring `mainVerdict`. See [job images](job-image.md).
 
 ### job-image-task-draft-unsupported
 

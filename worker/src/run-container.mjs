@@ -403,8 +403,9 @@ export function makeRunContainer({
 		// host tail can read the file while the job runs, and nothing tails this one; it is read after the run. A folder that
 		// cannot be staged leaves the job unarmed, said in the log, rather than armed into the runner's refusal.
 		const freshAsk = job.awaitInput === true && job.resume !== true && !job.answerDraft;
-		// Issue #1568: the finish line a job is asked to write down comes back in the same folder, on the same terms.
-		if ((freshAsk || prepared.doneMeansAsked === true) && transcriptDir === null) {
+		// Issue #1568: the finish line a job is asked to write down comes back in the same folder, on the same terms, and so does what a
+		// test of main says of its commit (issue #1581).
+		if ((freshAsk || prepared.doneMeansAsked === true || typeof prepared.mainCheck === "string") && transcriptDir === null) {
 			try {
 				transcriptDir = stageLiveFile(prepared.jobDir)?.hostDir ?? null;
 			} catch {
@@ -680,6 +681,8 @@ export function makeRunContainer({
 			// Issue #1568: whether the runner offers `done_means`: the preparer's answer, which read whether the task has a finish line.
 			// Only beside the session folder its file goes in, and where the line that names the file is signed.
 			doneMeans: prepared.doneMeansAsked === true && transcriptDir && exitKey !== null ? true : undefined,
+			// Issue #1581: the commit a test of main is on, for which the runner offers `main_verdict`, on the same terms.
+			mainCheck: typeof prepared.mainCheck === "string" && transcriptDir && exitKey !== null ? prepared.mainCheck : undefined,
 			// Issue #1254: whether the runner offers the roadmap tools, the processor's decision on `job` (`roadmapEdit`), and
 			// their `list` argument where a central list names the job's project (`roadmapLists`), only beside them.
 			roadmapEdit: roadmapEditOn ? true : undefined,
@@ -1613,6 +1616,7 @@ export function makeRunContainer({
 				let askDigest = null;
 				let approvalDigest = null;
 				let doneMeansDigest = null;
+				let mainVerdictDigest = null;
 				// Issue #789: a workflow step's wait file digest, off a verified line only, as the question's is.
 				let waitDigest = null;
 				// Issue #501 (PR #542's review, round 3): the decisive exit line's own `code` (decisiveExitLine), which the
@@ -1651,7 +1655,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1663,6 +1667,7 @@ export function makeRunContainer({
 					askDigest = null;
 					approvalDigest = null;
 					doneMeansDigest = null;
+					mainVerdictDigest = null;
 					councilDigest = null;
 					waitDigest = null;
 					exitLineCode = null;
@@ -1696,6 +1701,7 @@ export function makeRunContainer({
 					askDigest = null;
 					approvalDigest = null;
 					doneMeansDigest = null;
+					mainVerdictDigest = null;
 					waitDigest = null;
 					exitLineCode = null;
 					exitWhy = null;
@@ -1733,6 +1739,7 @@ export function makeRunContainer({
 				const approved = Array.isArray(job.gates) && job.gates.length > 0 && code === 0 && exitReason === "awaiting-approval" && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(approvalDigest ?? "") ? { approvalDigest } : {};
 				// Issue #1568: and the finish line's, of a job that was offered the tool.
 				const lined = prepared.doneMeansAsked === true && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(doneMeansDigest ?? "") ? { doneMeansDigest } : {};
+				const said = typeof prepared.mainCheck === "string" && code === 0 && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(mainVerdictDigest ?? "") ? { mainVerdictDigest } : {};
 				const waited = job.workflowStep && exitKey !== null && exitAuthResult === "verified" && /^[a-f0-9]{64}$/.test(waitDigest ?? "") ? { waitDigest } : {};
 				// `exitWhy` only when the line named one, so every other run resolves the object it always did, and its numbers
 				// (`exitCostRefusal`, issue #985) the same.
@@ -1771,7 +1778,7 @@ export function makeRunContainer({
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}), ...(pauseSkipped !== null ? { pauseSkipped } : {}), ...(closing !== null ? { asleep: closing.asleep === true } : {}) };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...said, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
 			});
 		});
 

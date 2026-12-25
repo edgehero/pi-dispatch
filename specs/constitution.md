@@ -1039,6 +1039,9 @@ passing, on the record — issue #80.)
   writes nothing: the worker opens it, with the identity that opens a new task's issue, once for each finding and at most 20 a task, from the
   finding's one line, scrubbed and fenced as data. It adds no label and records no person as its opener, so it starts nothing and passes no
   gate as anyone's: a person's label starts it, under every gate as ever. A finding about security is never opened this way.
+  **After a merge (#1581, ADDED 2026-12-25):** a merge into the default branch, or a push to it, that only someone with write access can make starts the test an operator wrote in the reviewed triggers file (`after_merge`), on that repository, with that
+  file's task and limits; nothing a merge's author wrote chooses or reaches it. Where the entry names an automation that fixes the branch, a failed test opens one task by the worker's own identity and starts that label automation on it, as an operator's new task does (AN
+  OPERATOR START below): the operator who wrote `run.main.fix` stands for the person who would have confirmed it. What failed reaches it as data (`CONST-ISSUE-TEXT-IS-DATA`). It starts at most 3 rounds for one failure, and then only a person's answer starts another. It gives no right to merge.
   **Follow-up (#1309, accepted by the owner on 9 Dec):** a follow-up is a continuation of a run this gate already admitted,
   not a new start: only the worker's look queues it, on the pull request that run opened, when that pull request's checks
   failed or it no longer merges, and only while the reviewed triggers file and the project still send follow-ups. It is the
@@ -2365,3 +2368,4 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: a wait spends no attempt, and its end is thrown as one that is not retried. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the reading is before the first reservation, and nothing starts without it. |
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its clause "Follow-up": where the trigger keeps no session it is a new run on the same branch, off until a person wrote the mode. Every check before a start stands. |
+| 2026-12-25 (#1581, main after a merge) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, one clause, "After a merge": what a merge may start, and the task that fixes the branch. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (it only holds merges back), `CONST-BUDGET-BEFORE-TOKENS` (each job reserves at its pickup), `CONST-TOKEN-SCOPED-PER-JOB` (the test's token reads; the worker's writes never enter a container). |

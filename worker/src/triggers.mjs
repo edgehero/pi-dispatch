@@ -12,7 +12,7 @@ import { validateZeroTouchConfig } from "./question-groups.mjs";
 import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
 // Issue #1097: the dispatchers block, its shape in its own module.
 import { dispatchersBlockVersion, isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
-import { isMergeFloorNearMiss, validateMergeFloor, validateMergeGrant } from "./merge-grant.mjs";
+import { globProblem, isMergeFloorNearMiss, validateMergeFloor, validateMergeGrant } from "./merge-grant.mjs";
 import { validateFollowUp } from "./follow-up.mjs";
 import { validateReview } from "./review-stage.mjs";
 // Issue #1359: an automation's own name, its rule in a module the console's pages import without this one.
@@ -91,7 +91,20 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export { validateModelRef, isModelRolesField };
 
 // EXPORTED for the same reason as PR_ACTIONS: the admin re-states this vocabulary to a MODEL.
-export const ON_TYPES = new Set(["cron", "label", "comment", "pull_request", "issue", "watch"]);
+export const ON_TYPES = new Set(["cron", "label", "comment", "pull_request", "issue", "watch", "after_merge"]);
+
+/**
+ * The starts the worker makes by itself on a repository or a folder, with no event of a forge: a schedule, and a test of main after a
+ * merge (issue #1581). Their ids share one namespace, and a job of either is known again by its id (`trigger-identity.mjs`).
+ */
+export const OWN_START_TYPES = Object.freeze(["cron", "after_merge"]);
+export const AFTER_MERGE_TYPE = "after_merge";
+/** The forges a test of main is offered on: those whose reads the merge gate has measured, and where a grant can merge. */
+export const AFTER_MERGE_FORGES = Object.freeze(["github", "forgejo"]);
+/** What proves that main works: a skill's run, or the repository's own checks on that commit. */
+export const MAIN_PROOFS = Object.freeze(["skill", "checks"]);
+export const MAIN_PATHS_MAX = 32;
+export const MAIN_FIX_LABEL_MAX = 100;
 
 /**
  * The `on.type` a DISARMED one-shot normalizes to (issue #231). Producible only by this validator:
@@ -504,7 +517,8 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	// automation a person switched off. Only `true` needs it: `off: false` is what every older build does anyway. `name` has no
 	// rule here, since a build that does not know it shows the skill and the row, which is what it showed before.
 	off: (off) => (off === true ? 21 : 1),
-	on: (on) => on && Object.hasOwn(on, "closeActors") ? 10 : on && ["forge", "debounceSeconds", "reviewAuthors"].some((key) => Object.hasOwn(on, key)) ? 5 : 1,
+	// Issue #1581, at 25: a test of main after a merge. An older loader refuses the type, and the whole file with it.
+	on: (on) => on && on.type === AFTER_MERGE_TYPE ? 25 : on && Object.hasOwn(on, "closeActors") ? 10 : on && ["forge", "debounceSeconds", "reviewAuthors"].some((key) => Object.hasOwn(on, key)) ? 5 : 1,
 	// Issue #917: `run.awaitInput: true` without `run.resume: true` (fresh mode). Read off the whole `run`, since the
 	// value alone cannot say which mode it is. An older loader refuses that pairing as broken; stamped, it defers instead.
 	// A file with no fresh-mode trigger keeps the version it had.
@@ -868,12 +882,13 @@ function normalizeKind(entry, index, path, state) {
 	validateCouncilSwitch(run, on.type, at, path);
 	validatePauseHours(run, on.type, at, path);
 	validateTriggerSize(on, run, at, path);
-	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
+	if (run.main !== undefined && on.type !== AFTER_MERGE_TYPE) throw configError(`${at}: run.main is only available on an after_merge trigger, which says whether main still works: ${path}`);
+	const localEvent = run.kind === "local" && !["cron", "watch", AFTER_MERGE_TYPE].includes(on.type);
 	if (!localEvent) {
 		for (const key of ["forge", "debounceSeconds", "reviewAuthors", "closeActors"]) {
 			if (on[key] !== undefined) throw configError(`${at}: on.${key} is only available on a forge event starting a local command: ${path}`);
 		}
-		if (run.worker !== undefined && on.type !== "cron") throw configError(`${at}: run.worker is only available on local command events and cron triggers: ${path}`);
+		if (run.worker !== undefined && !OWN_START_TYPES.includes(on.type)) throw configError(`${at}: run.worker is only available on local command events, cron and after_merge triggers: ${path}`);
 	}
 	if (localEvent) return normalizeLocalEvent(on, run, index, path, state);
 
@@ -882,6 +897,7 @@ function normalizeKind(entry, index, path, state) {
 	// in to it; every other type refuses the field, whatever its value.
 	if (run?.roadmapDrive !== undefined && on.type !== "label") throw configError(`${at}: run.roadmapDrive is only available on a label trigger: a roadmap's drive starts an issue's job as its label would: ${path}`);
 	if (on.type === "watch") return normalizeWatch(entry, index, path, state);
+	if (on.type === AFTER_MERGE_TYPE) return normalizeAfterMerge(on, run, index, path, state);
 	if (on.type === "cron") {
 		// Issue #834: a cron trigger may name a repository on any forge instead of a folder. It still carries no webhook
 		// delivery, number, title or body: its task is the file's, and its job opens one pull or merge request on
@@ -1047,31 +1063,36 @@ function normalizeWatchDecisionConfig(value, issue, at, path) {
 	return { ...checked.config, shadow };
 }
 
+/** The id of a start the worker makes by itself, a schedule's or a test's of main, unique among both. */
+function ownStartId(on, index, path, state, word = "cron") {
+	const at = triggerAt(index);
+
+	const id = on.id;
+	if (!isNonEmptyString(id)) {
+		throw configError(`${at}: ${word} on.id must be a non-empty string: ${path}`);
+	}
+	if (id.includes(":")) {
+		throw configError(`${word} trigger "${id}": on.id must not contain ":" -- it corrupts the repeat:<id>:<millis> jobId parsing in the stall guard: ${path}`);
+	}
+	if (!ID_CHARSET.test(id)) {
+		throw configError(`${word} trigger "${id}": on.id must match [A-Za-z0-9._-]+: ${path}`);
+	}
+	if (id.length > CRON_ID_MAX) {
+		throw configError(`${at}: ${word} on.id is ${id.length} characters, more than ${CRON_ID_MAX}: each run's job id is repeat:<id>:<up to ${SLOT_DIGITS_MAX} digits> and must stay within the ${RUN_ID_READ_MAX} characters the readers take, so a longer id would run with no surface naming it: ${path}`);
+	}
+	if (state.seenCronIds.has(id)) {
+		throw configError(`${word} trigger "${id}": duplicate on.id (cron ids must be unique): ${path}`);
+	}
+	state.seenCronIds.add(id);
+	return id;
+}
+
 /**
  * A cron trigger's `on.id` and `on.pattern`, the checks every cron entry makes, local or on a repository. Records the id
  * as seen, so a duplicate is refused whichever kind either entry is.
  */
 function cronIdentity(on, index, path, state) {
-	const at = triggerAt(index);
-
-	const id = on.id;
-	if (!isNonEmptyString(id)) {
-		throw configError(`${at}: cron on.id must be a non-empty string: ${path}`);
-	}
-	if (id.includes(":")) {
-		throw configError(`cron trigger "${id}": on.id must not contain ":" -- it corrupts the repeat:<id>:<millis> jobId parsing in the stall guard: ${path}`);
-	}
-	if (!ID_CHARSET.test(id)) {
-		throw configError(`cron trigger "${id}": on.id must match [A-Za-z0-9._-]+: ${path}`);
-	}
-	if (id.length > CRON_ID_MAX) {
-		throw configError(`${at}: cron on.id is ${id.length} characters, more than ${CRON_ID_MAX}: each run's job id is repeat:<id>:<up to ${SLOT_DIGITS_MAX} digits> and must stay within the ${RUN_ID_READ_MAX} characters the readers take, so a longer id would run with no surface naming it: ${path}`);
-	}
-	if (state.seenCronIds.has(id)) {
-		throw configError(`cron trigger "${id}": duplicate on.id (cron ids must be unique): ${path}`);
-	}
-	state.seenCronIds.add(id);
-
+	const id = ownStartId(on, index, path, state);
 	const pattern = on.pattern;
 	if (!isNonEmptyString(pattern)) {
 		throw configError(`cron trigger "${id}": on.pattern must be a non-empty string: ${path}`);
@@ -1128,17 +1149,27 @@ const CRON_FORGE_REFUSED = Object.freeze(["folder", "github", "command", "portfo
  */
 function normalizeCronForge(on, run, index, path, state) {
 	const { id, pattern } = cronIdentity(on, index, path, state);
-	const at = `cron trigger "${id}"`;
 	if (!CRON_FORGE_ID_RE.test(id)) {
+		const at = `cron trigger "${id}"`;
 		throw configError(`${at}: a cron run on a repository works on the branch pi/issue-cron-<on.id>, so on.id must be 1 to 64 letters, digits, dash or underscore, starting and ending with a letter or digit: ${path}`);
 	}
+	const { mergeGrant, review } = { mergeGrant: validateMergeGrant(run, "cron"), review: validateReview(run, "cron") };
+	return { on: { type: "cron", id, pattern }, run: repositoryRun(on, run, id, path, { mergeGrant, review }) };
+}
+
+/**
+ * The `run` of a start the worker makes by itself on a repository, a schedule's or a test's of main (`word`, `what`): its forge, its
+ * repository, its skill and its task from this reviewed file, and what every forge run may set beside them.
+ */
+function repositoryRun(on, run, id, path, { mergeGrant, review, word = "cron", what = "a cron run on a repository" } = {}) {
+	const at = `${word} trigger "${id}"`;
 	for (const key of CRON_FORGE_REFUSED) {
-		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a cron run on a repository: ${path}`);
+		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on ${what}: ${path}`);
 	}
 	const raw = run.repository;
 	const repositoryRule = CRON_REPOSITORY[run.kind];
 	if (typeof raw !== "string" || !repositoryRule.ok(raw)) {
-		throw configError(`${at}: a cron run on a repository must set run.repository to the repository's ${repositoryRule.shape} (got ${JSON.stringify(raw)}): ${path}`);
+		throw configError(`${at}: ${what} must set run.repository to the repository's ${repositoryRule.shape} (got ${JSON.stringify(raw)}): ${path}`);
 	}
 	if (!isNonEmptyString(run.flow)) throw configError(`${at}: run.flow must be a non-empty string: ${path}`);
 	validateFlowName(run, at, path);
@@ -1167,12 +1198,45 @@ function normalizeCronForge(on, run, index, path, state) {
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
-	const mergeGrant = validateMergeGrant(run, "cron");
-	const review = validateReview(run, "cron");
-	return {
-		on: { type: "cron", id, pattern },
-		run: { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(steer !== undefined && { steer }) },
-	};
+	return { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(steer !== undefined && { steer }) };
+}
+
+/** The `run` keys an after_merge trigger that reads the repository's own checks holds: it starts no run, so nothing of a run is set. */
+const MAIN_CHECKS_KEYS = Object.freeze(["kind", "repository", "main"]);
+const MAIN_KEYS = Object.freeze(["proof", "hold", "fix", "status"]);
+
+/**
+ * A test of main after a merge (issue #1581, `REQ-MAIN-AFTER-MERGE`): `on.paths` the files whose change asks for one, `run.main` what
+ * proves that main works and what follows where it does not. With `proof: "skill"`, the default, `run` is a run on that repository as a
+ * schedule's is; with `"checks"` it starts none and reads the forge's own result.
+ */
+function normalizeAfterMerge(on, run, index, path, state) {
+	const id = ownStartId(on, index, path, state, AFTER_MERGE_TYPE);
+	const at = `${AFTER_MERGE_TYPE} trigger "${id}"`;
+	const fail = (message) => configError(`${at}: ${message}: ${path}`);
+	if (!CRON_FORGE_ID_RE.test(id)) throw fail("on.id must be 1 to 64 letters, digits, dash or underscore, starting and ending with a letter or digit");
+	for (const key of Object.keys(on)) if (!["type", "id", "paths"].includes(key)) throw fail(`on.${key} is not a field of an after_merge trigger (it takes id and paths)`);
+	if (!Array.isArray(on.paths) || on.paths.length === 0 || on.paths.length > MAIN_PATHS_MAX) throw fail(`on.paths must list 1 to ${MAIN_PATHS_MAX} paths: a merge that changes one of them asks for a test ("**" for every merge)`);
+	for (const glob of on.paths) {
+		const problem = globProblem(glob);
+		if (problem !== null) throw fail(`on.paths: ${problem}`);
+	}
+	if (!AFTER_MERGE_FORGES.includes(run.kind)) throw fail(`run.kind must be one of ${AFTER_MERGE_FORGES.join("|")}: main is not tested on another forge yet (got ${JSON.stringify(run.kind)})`);
+	const raw = run.main ?? {};
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw fail("run.main must be an object");
+	for (const key of Object.keys(raw)) if (!MAIN_KEYS.includes(key)) throw fail(`run.main.${key} is not a field (it takes ${MAIN_KEYS.join(", ")})`);
+	const proof = raw.proof ?? "skill";
+	if (!MAIN_PROOFS.includes(proof)) throw fail(`run.main.proof must be one of ${MAIN_PROOFS.join("|")} (got ${JSON.stringify(proof)})`);
+	for (const key of ["hold", "status"]) if (raw[key] !== undefined && typeof raw[key] !== "boolean") throw fail(`run.main.${key} must be true or false`);
+	if (raw.fix !== undefined && (!isNonEmptyString(raw.fix) || raw.fix.length > MAIN_FIX_LABEL_MAX || /[\u0000-\u001f\u007f]/.test(raw.fix))) throw fail(`run.main.fix must be the label that starts the automation that fixes main, 1 to ${MAIN_FIX_LABEL_MAX} characters`);
+	const main = { proof, hold: raw.hold !== false, ...(raw.fix !== undefined && { fix: raw.fix }), status: raw.status === true };
+	const own = { type: AFTER_MERGE_TYPE, id, paths: [...on.paths] };
+	if (proof === "checks") {
+		for (const key of Object.keys(run)) if (!MAIN_CHECKS_KEYS.includes(key)) throw fail(`run.${key} is not available where the checks on main are the proof: nothing runs`);
+		if (typeof run.repository !== "string" || !CRON_REPOSITORY[run.kind].ok(run.repository)) throw fail(`run.repository must be the repository's ${CRON_REPOSITORY[run.kind].shape} (got ${JSON.stringify(run.repository)})`);
+		return { on: own, run: { kind: run.kind, repository: run.repository, main } };
+	}
+	return { on: own, run: { ...repositoryRun(on, run, id, path, { word: AFTER_MERGE_TYPE, what: "a test of main after a merge" }), main } };
 }
 
 /** Whether a normalized or raw trigger entry is a cron run on a repository (issue #834). */

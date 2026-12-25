@@ -39,7 +39,7 @@ import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
-import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
+import { AFTER_MERGE_FORGES, entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, approvalChangeJobId, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
 import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf, changeApprovalFields, councilApprovalFields } from "./approval-runtime.mjs";
@@ -228,7 +228,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -236,6 +236,10 @@ import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
+import * as mainForge from "./main-check-forges.mjs";
+import { makeMainAsk, makeMainFixes } from "./main-check-fix.mjs";
+import { makeMainChecks, takeOutWords } from "./main-check-start.mjs";
+import { makeMainStore } from "./main-check-store.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
 import { makeTaskOpen } from "./merge-open.mjs";
@@ -2803,6 +2807,9 @@ export async function startWorker(
 	// Issue #1568: a review that judged by the task's finish line notes what it made of each line, and what it found beside them
 	// becomes issues, opened with the identity that opens a person's new tasks (`makeItemNow`, asked for when one is there).
 	let askReviewTodo = async () => false;
+	// Issue #1581: whether main works after a merge, built below with what opens its fix. Until then a look of the merge gate is tried again.
+	let mainChecks = null;
+	const mainReady = () => { if (mainChecks === null) throw new InfraRetry("the look at main is not ready"); return mainChecks; };
 	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	// Issue #1573: the tests of a task that only a person can do, which the review writes, their report closes and the merge gate waits for.
@@ -3006,6 +3013,7 @@ export async function startWorker(
 		// Issue #1571: what a person approved for a protected file, and whose the head is.
 		seenChanges: (at) => protectedChanges.seen(at),
 		ownCommit: (at) => protectedChanges.ownCommit(at),
+		mainCheck: { holds: (change) => mainReady().holds(change), hold: (...args) => mainReady().hold(...args), released: async (runId) => mainChecks?.released(runId) },
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
@@ -4110,7 +4118,7 @@ export async function startWorker(
 	// label last. Beside the processor and never in it: the job it queues passes every gate there.
 	const newTaskQueue = {
 		queueFor: taskQueueOf({ readHosts: async () => (await readLiveHosts(redis, { now, prune: false })).hosts, now }),
-		enqueue: (kind, fields, queue) => enqueueForgeJob(queueNamed(queue), kind, fields, { now }),
+		enqueue: (kind, fields, queue, { first = false } = {}) => enqueueForgeJob(queueNamed(queue), kind, fields, { now, first }),
 	};
 	const labelJob = makeLabelJob({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }), ...newTaskQueue });
 	extraClosers.push(makeNewTaskTaker({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
@@ -4125,6 +4133,39 @@ export async function startWorker(
 		work: workStore,
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
 	}).start());
+	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
+	const mainFixes = makeMainFixes({
+		tasks: makeNewTasks({ redis }), projects: () => projects.current, readItem: (job) => readItemNow(job), ...newTaskQueue,
+		// As loaded, never as written: only there does an automation say that it is off.
+		entriesNow: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers,
+	});
+	mainChecks = makeMainChecks({
+		store: makeMainStore({ redis }), now, log, forge: mainForge, fixes: mainFixes, write: forgeWriteRequest,
+		entriesNow: () => (onceTriggersFile ? parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers : []),
+		forges: Object.fromEntries(AFTER_MERGE_FORGES.filter((kind) => gateForges[kind] !== undefined).map((kind) => [kind, { reads: gateForges[kind].reads, read: { ...WORK_READS[kind], ...gateForges[kind].read } }])),
+		queue: {
+			add: (data, jobId) => enqueueMainCheckJob(data.worker === undefined ? runtimeQueue : queueNamed(hostQueueName(data.worker)), data, jobId),
+			stateOf: async (jobId) => {
+				for (const queue of await everyJobQueue()) {
+					const job = await queue.getJob(jobId);
+					if (job) return ["completed", "failed"].includes(await job.getState()) ? "ended" : "live";
+				}
+				return "missing";
+			},
+			wake: async (jobId) => { try { await (await runtimeQueue.getJob(jobId))?.promote(); } catch { /* it looks already */ } },
+		},
+		askPerson: makeMainAsk({ fixes: mainFixes, log, publish: async (options) => { const stands = await questionRuntime.askForReview(options); if (stands) startQuestionSweep(); return stands; } }),
+		takeOut: async ({ kind, repo, state, merge, permissions }) => {
+			const auth = await ensureAuth(kind);
+			if (!auth) throw new InfraRetry(`${kind} auth is unavailable`);
+			const token = await auth.mintToken({ kind, repo, ...(kind === "github" && { permissions }) });
+			const pushed = await mainForge.pushTakeOut({ remoteUrl: cloneUrlFor(repo, kind), token, tip: state.seen.sha, merge, at: state.tested.at });
+			if (pushed.refused) return pushed;
+			const pullRequest = await mainForge.openTakeOut({ kind, request: await forgeWriteRequest(kind, repo, permissions), repo, head: pushed.branch, base: state.branch, ...takeOutWords(state, merge) });
+			return { branch: pushed.branch, pullRequest };
+		},
+	});
+	extraClosers.push(mainChecks.start());
 	// Issue #1358: the tasks of a project with no forge, which the host that has the folder takes (folder-task-taker.mjs), held to
 	// what `run-enqueue` is held to. Its run goes on this host's own queue where it has one: the folder is here.
 	extraClosers.push(makeFolderTaskTaker({
@@ -5145,6 +5186,7 @@ export async function startWorker(
 			dispatcherRuntime,
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
+			mainChecks,
 			mergeReview,
 			// Issue #1308: a look at what became of a run's work, answered before any slot too, and the mark of a run's start.
 			outcomes,

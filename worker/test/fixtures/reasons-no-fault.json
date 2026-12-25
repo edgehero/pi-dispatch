@@ -136,6 +136,8 @@
 	"local-folder-unreadable-repo",
 	"lock-invalid",
 	"lock-wait-expired",
+	"main-answered",
+	"main-check-not-needed",
 	"max-minutes",
 	"mcp-config-mismatch",
 	"mcp-egress-unreachable",

@@ -207,6 +207,12 @@ export function parseExitDoneMeansDigest(text) {
 	const line = decisiveExitLine(text);
 	return line?.code === 0 && /^[a-f0-9]{64}$/.test(line?.doneMeansDigest ?? "") ? line.doneMeansDigest : null;
 }
+
+/** Issue #1581: the digest of the file a completed test of main said its result in (`main-verdict.json`), or null, on the same terms. */
+export function parseExitMainVerdictDigest(text) {
+	const line = decisiveExitLine(text);
+	return line?.code === 0 && /^[a-f0-9]{64}$/.test(line?.mainVerdictDigest ?? "") ? line.mainVerdictDigest : null;
+}
 /**
  * Issue #789: a workflow step's wait file digest, off the decisive exit line: a hex sha256 the runner wrote beside the
  * file its dispatcher_wait tool kept, or null. The caller reads it only off a verified signed line.
@@ -2279,6 +2285,7 @@ function exitFacts(exitText, keyed) {
 	const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
 	const approvalDigest = keyed && exitAuth === "verified" ? parseExitApprovalDigest(exitText) : null;
 	const doneMeansDigest = keyed && exitAuth === "verified" ? parseExitDoneMeansDigest(exitText) : null;
+	const mainVerdictDigest = keyed && exitAuth === "verified" ? parseExitMainVerdictDigest(exitText) : null;
 	const waitDigest = keyed && exitAuth === "verified" ? parseExitWaitDigest(exitText) : null;
 	const exitLineCode = parseExitCode(exitText);
 	const exitWhy = parseExitWhy(exitText);
@@ -2314,7 +2321,7 @@ function exitFacts(exitText, keyed) {
 	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
 /** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */

@@ -47,10 +47,15 @@ export const MERGE_GATE_REASONS = Object.freeze([
 	"grant-changed", "author-not-writer", "job-not-clean", "run-waits", "task-options", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
 	"no-change", "take-back", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "class-person", "too-many-files",
 	"too-many-lines", "merge-identity-missing", "branch-not-ready", "checks-pending", "checks-failed", "checks-none",
-	"review-rejected", "review-person", "review-missing", "test-open", ...TASK_OPEN_REASONS.filter((word) => word !== "take-back"), "stop-switch", "merge-refused", "unknown",
+	"review-rejected", "review-person", "review-missing", "test-open", "main-fails", ...TASK_OPEN_REASONS.filter((word) => word !== "take-back"), "stop-switch", "merge-refused", "unknown",
 ]);
 /** How long after a run the gate looks again for checks still running, at most, between looks. */
 export const MERGE_GATE_RECHECK_MS = 5 * 60_000;
+/** How often a merge that waits for main looks again by itself (issue #1581), and how long it waits at most: the worker's look at main wakes it sooner. */
+export const MERGE_MAIN_LOOK_MS = 15 * 60_000;
+export const MERGE_MAIN_WAIT_MS = 7 * 24 * 3_600_000;
+/** The last step a look may be (`enqueueMergeGateJob` takes three digits). */
+const LAST_STEP = 990;
 /** When a person's verdict is read back: a day after the decision, and a week after. */
 export const MERGE_GATE_AGREEMENT_DELAYS_MS = Object.freeze([24 * 3_600_000, 7 * 24 * 3_600_000]);
 
@@ -59,7 +64,7 @@ export const MERGE_GATE_AGREEMENT_DELAYS_MS = Object.freeze([24 * 3_600_000, 7 *
  * for a job that ran nothing: it only carried an answer, or its finding was let go. Every reason a completed record can carry is decided
  * here (merge-waits.test.mjs reads them off the runner's and the worker's own source), and one that is not here is no finished run.
  */
-export const COMPLETED_ENDS = Object.freeze({ "awaiting-input": "waits", "awaiting-approval": "waits", "question-answered": "none", "watch-ignored": "none" });
+export const COMPLETED_ENDS = Object.freeze({ "awaiting-input": "waits", "awaiting-approval": "waits", "question-answered": "none", "main-answered": "none", "watch-ignored": "none" });
 
 /**
  * Whether a completed run waits for somebody: by its reason, or by the question it asked where it ended with none. A question a new job
@@ -102,7 +107,7 @@ export const MERGE_GATE_FORGES = Object.freeze(["github", "forgejo", "gitlab", "
 export function gateSubjectOf(job, record) {
 	const data = job?.data;
 	// A fork (issue #1228's check) pushes to a branch of its own and is a person's experiment: no grant covers it.
-	if (!MERGE_GATE_FORGES.includes(data?.kind) || typeof data.repo !== "string" || data.command !== undefined || data.fork !== undefined) return null;
+	if (!MERGE_GATE_FORGES.includes(data?.kind) || typeof data.repo !== "string" || data.command !== undefined || data.fork !== undefined || data.mainCheck !== undefined) return null;
 	// Issue #1358: a task a person gave an option of its own (another skill, model, image or number of turns) is not the run
 	// the file's grant was reviewed for, so no grant covers it: its pull request is a person's to merge.
 	if (hasOwnOptions(data)) return null;
@@ -182,7 +187,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, barOf = makeMergeBar, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, testOpen = async () => false, taskOpen = async () => null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, barOf = makeMergeBar, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, testOpen = async () => false, taskOpen = async () => null, mainCheck = null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
 	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
 	const fileNow = () => {
 		const { triggers, mergeFloor = [] } = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath);
@@ -488,6 +493,27 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			}
 			if (word !== null) reasons.push(word);
 		}
+		// Issue #1581: while main fails a merge of the same files waits, and afterwards the ones that waited go in their old order. Asked last of
+		// all, where the change would merge: what holds it for another reason is said instead, and nothing is asked of main for it.
+		const mainHolds = async () => mainCheck.holds({ kind: subject.kind ?? "github", repo: subject.repo, runId: subject.runId, number: pr.number, branch, files: async () => {
+			// Forgejo says only on the pull request itself how many files it changes, which is what tells a whole list from a page of one.
+			const seen = await f.read.lookPullRequestOf({ request, repo: subject.repo, number: pr.number });
+			const got = await f.read.pullRequestPathsOf({ request, repo: subject.repo, number: pr.number, changedFiles: seen?.changedFiles ?? null });
+			return got?.whole === true ? got.paths : null;
+		} });
+		const waitForMain = async (held) => {
+			const nextStep = step + 1;
+			const since = await mainCheck.hold(held.id, subject.runId, { at, jobId: mergeGateJobId(subject.runId, `check-${nextStep}`) });
+			facts.main = held.why === "main-turn" ? "turn" : "fails";
+			if (nextStep > LAST_STEP || at - since > MERGE_MAIN_WAIT_MS) return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason: "main-fails" });
+			await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
+			await enqueue(`check-${nextStep}`, next, { delayMs: MERGE_MAIN_LOOK_MS });
+			return { outcome: "waiting", step, main: facts.main };
+		};
+		if (pr !== null && reasons.length === 0 && stop === "clear" && mode === "merge" && mainCheck !== null) {
+			const held = await mainHolds();
+			if (held !== null) return waitForMain(held);
+		}
 		facts.stop = stop;
 		if (stop === "set") reasons.push("stop-switch");
 		else if (stop === "unknown") unknown();
@@ -500,12 +526,15 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			// The stop is read once more inside, right before the approval: any answer but "not stopped" stops it there. So does what a person
 			// or another run opened since, which is then the reason and not the switch.
 			let late = null;
-			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null;
+			let lateMain = null;
+			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && (lateMain = await mainHolds()) !== null);
 			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: holds });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
 				return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });
 			}
+			// Main broke in between: this one waits as the others do, and nothing of it was approved.
+			if (lateMain !== null && merged?.approval === undefined) return waitForMain(lateMain);
 			reason = late ?? (MERGE_GATE_REASONS.includes(merged?.reason) ? merged.reason : "unknown");
 			if (late === null) facts.merge = reason;
 			else facts.open = late;
@@ -520,6 +549,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// The store keeps a merged decision over any later one (a second look that raced the merge): this run is merged.
 		if (kept === false) return { outcome: "merged", reason: null };
 		log("merge_gate_decided", { runId: subject.runId, outcome, reason });
+		await mainCheck?.released(subject.runId);
 		// A merged pull request has no person's verdict to read back: there is nothing left for a person to merge or close.
 		if (pullRequest !== null && outcome !== "merged") {
 			for (const [i, delayMs] of MERGE_GATE_AGREEMENT_DELAYS_MS.entries()) await enqueue(`agreement-${i}`, { ...subject, pullRequest, ...(head !== null && { head }) }, { delayMs });

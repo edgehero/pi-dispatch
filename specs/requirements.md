@@ -11949,6 +11949,36 @@ A task goes back to pi a few times at most, then asks a person once how it shoul
 - **Traces to**: `REQ-FOLLOW-UPS`, `REQ-FINISH-LINE`, `REQ-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `DES-TASK-ENDS`, `CONST-TRIGGER-AUTHOR-GATE`,
   `CONST-MERGE-NEVER-AUTOMATIC`
 
+## REQ-MAIN-AFTER-MERGE
+
+The default branch is tested after a merge, and while it fails nothing the test covers is merged on top of it (issue #1581, 2026-12-25).
+
+- **Statement**: For each automation with the start `after_merge` (`INT-TRIGGERS-FILE-CONTRACT`), the worker shall find out whether the default branch of its repository works at the newest
+  commit after a change to a file the automation names; keep the answer (`INT-MAIN-CHECK-STATE`); hold back every merge a grant would make of those files while it fails; and, where a
+  person named the automation for it, have one task fix it.
+- **What it sees**: the branch, looked at once a minute by one worker at a time. So a merge by a person and a push count too, and no webhook is needed. The first look only remembers where the branch stands.
+- **One test at a time**, of the newest commit when the job begins, and at most one more after it however many merges came meanwhile.
+- **The proof** is a run's own word, once, `passed` or `failed` with 1 to 10 lines (`main_verdict`, `INT-CONTAINER-JOB-INPUTS`), or the repository's own checks on that commit. **No word is never a
+  pass**: the branch keeps the word it had, a commit is tried 3 times, 30 minutes apart, and checks that say nothing for 2 hours are none. A pass by checks needs two looks in a row.
+- **The run** holds a token that reads contents and nothing else where the forge can narrow one, works on no branch, opens nothing, and is covered by no merge grant.
+- **The hold** (`REQ-DELEGATED-MERGE`): in merge mode alone, the last question before the merge and asked again inside it. It names its reason, waits 15 minutes a look and 7 days in all, then is left as
+  `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
+  state that cannot be read is an error of the step and never "works".
+- **The fix**: one task for one stretch of failure, opened as New task opens one (`REQ-NEW-TASK`), its job first in its queue, on the label automation `run.main.fix` names, with that automation's limits and grant. A later failure is
+  said on the same task. A failure after its pull request was merged is its next round, at most 3. The task closes when a test passes.
+- **The question** after the last round stands on that task, once, for a person: take one of up to 3 merges out, one more round, or let merges go on until the next pass. No council settles it. **Nothing is taken out without a person**: the choice makes a
+  branch with one commit that puts the files of that merge back, and a pull request that a person merges. It is refused where a file changed since, or where the merge is not one commit.
+- **The status** `pi-dispatch/main` on open pull requests is written only where `run.main.status` is true, only when it changes, and is never one of the checks a grant or a review waits for. A missing right stops nothing else.
+- **Without such an automation nothing changes**: no call, no key, and every decision of the gate is what it was.
+- **Not here**: GitLab and Azure DevOps; deploying; a person's own merge, which only the status can hold back; a test of a pull request before it merges.
+- **Rationale**: checks judge each pull request against the branch as it was. Two changes that are each fine can break it together, and every merge on top makes the cause harder to find.
+- **Acceptance**: Given three merges during a test, one more test runs, of the newest commit, and a merge of other files starts none. Given a failure, a grant's merge of those files waits and one of other files does not, one task is opened, and a second
+  failure is a comment on it. Given a pass, the task closes and the merges that waited go on in the order they came. Given three merged rounds that did not help, one question is asked, and the branch is changed by nobody but a person. Given a test with no word, nothing is held and
+  nothing is opened. Given two workers, one test starts (`worker/test/main-check.test.mjs`, `worker/test/main-check.integration.test.mjs`, `worker/test/main-check-forges.test.mjs`, `worker/test/main-question.test.mjs`, `worker/test/main-check-doctor.test.mjs`,
+  `worker/test/merge-gate.test.mjs`, `image/runner/test/main-verdict.test.mjs`, `image/runner/test/main-verdict.integration.test.mjs`).
+- **Traces to**: `INT-MAIN-CHECK-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `INT-MERGE-GATE-STATE`, `DES-MAIN-AFTER-MERGE`, `REQ-DELEGATED-MERGE`, `CONST-TRIGGER-AUTHOR-GATE`,
+  `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`
+
 ## REQ-FINISH-LINE
 
 A task has one finish line, its runs work to it, and its reviews judge by it alone (issue #1568, 2026-12-23).
@@ -17204,3 +17234,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`REQ-FOLLOW-UPS` AMENDED**: its scope takes a label trigger without a session where `run.followUp.mode` is written, NEW bullet "Without a session, a new run on the same branch", off when absent. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: such a run stages no transcript and leaves none. |
 | 2026-12-25 (#1315, merge classes, a floor and a bar) | **`REQ-DELEGATED-MERGE` AMENDED**: classes, the deployment's floor, a reviewer who asks for a person, and a bar each class meets before it merges. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: each of these only leaves more to a person. |
+| 2026-12-25 (#1581, main after a merge) | **`REQ-MAIN-AFTER-MERGE` NEW**: what is tested, what counts as proof, what waits, the one task, its rounds and the question. **`REQ-DELEGATED-MERGE` AMENDED by it**: one more thing the gate waits for, last, in merge mode alone. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: this only delays a merge or leaves it to a person, and what takes a merge out is a pull request a person merges. |

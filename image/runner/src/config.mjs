@@ -125,6 +125,8 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		reportProgress: parseReportProgress(env, "PI_REPORT_PROGRESS"),
 		// Issue #1568: whether this job is offered `done_means`, on an issue whose finish line nobody wrote yet.
 		doneMeans: parseDoneMeans(env, "PI_DONE_MEANS"),
+		// Issue #1581: the commit of the default branch this job tests after a merge, or null for every other job.
+		mainCheck: parseMainCheck(env, "PI_MAIN_CHECK"),
 		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
 		roadmapBoard: parseRoadmapEdit(env, "PI_ROADMAP_BOARD"),
 		roadmapLists: parseRoadmapLists(env),
@@ -422,6 +424,14 @@ function parseDoneMeans(env, name) {
 	if (raw === undefined || raw === "") return false;
 	if (raw === "1") return true;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer done_means, or leave it unset)`);
+}
+
+// env-internal PI_MAIN_CHECK: the worker's own per-job input (issue #1581), the commit it tests or absent. Strict for the same reason.
+function parseMainCheck(env, name) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return null;
+	if (/^[0-9a-f]{40}$/.test(raw)) return raw;
+	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want the 40 characters of the commit this job tests, or leave it unset)`);
 }
 
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for

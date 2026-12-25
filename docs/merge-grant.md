@@ -229,7 +229,7 @@ If a step keeps failing (GitHub answering errors, a fetch timing out), its last 
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
 The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `run-waits`, `task-options`, `take-back`, `floor`, `file-off-paths`, `class-person`,
-`review-rejected`, `review-person`, `test-open`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+`review-rejected`, `review-person`, `test-open`, `main-fails`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review
@@ -331,6 +331,18 @@ again, and has no person's verdict to read back. The stop is read again right be
 - **Only a head pinned at the run's own push is merged.** The pin is read from GitHub when the run's record is written;
   a run whose pin could not be read is left `unknown` in merge mode, so a later run's push is never merged under this
   run's verdict on who started it and how it finished.
+
+### When main stops working
+
+With an [After a merge](triggers.md#after-a-merge) automation on the repository, a merge that changes the files it tests waits while the default branch fails that test. This is the last thing the worker
+looks at before it merges, so a pull request with another problem is left with that problem's reason.
+
+- **It waits and is not left to you.** The run says that it waits for main, and the worker looks again every 15 minutes. After 7 days it is left as `main-fails`.
+- **When main works again** the merges that waited go on by themselves, one at a time, the one that waited longest first. Each is judged again right before it merges.
+- **What never waits**: a merge that changes other files, the fix of main itself, and your own merges. A test that is still running holds nothing.
+- **You can end the wait**: choose *Let merges go on* on the question, or set `run.main.hold` to `false`.
+
+In shadow mode nothing waits.
 
 ### Setting up the merge identity
 

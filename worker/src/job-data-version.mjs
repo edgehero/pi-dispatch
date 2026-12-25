@@ -59,6 +59,9 @@ export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recover
  * would read it as a managed fork's level: checked strictly against the primary model alone and handed to a runner that
  * refuses a fallback without it, after the container started. A fork's own chosen level is stamped too, so in a mixed
  * fleet such a fork waits for an upgraded worker rather than run on one that cannot tell the two apart.
+ * `mainCheck` (issue #1581), at 29: a test of the default branch at one commit. An older worker would run it as a schedule's run, told to push a
+ * branch and open a pull request, and hear nothing of what it says.
+ *
  * `followUp` (issue #1309 part 3), at 21: a job the worker sent back to its own red pull request. An older worker would run
  * it as a person's label job, with no word of what failed and without asking again whether it is still wanted: whether the
  * pull request closed, someone else pushed, or follow-ups were turned off since.
@@ -85,7 +88,7 @@ export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recover
  * `byChange` (issue #1571), at 28 too: the run that goes on once a change a person approved stands on the branch, or that gets its patch back.
  * A worker of an earlier release would take its fixed words for a reply on the item, and refuse the run nobody then starts again.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, requires: 28, byCouncil: 28, councilWord: 28, byChange: 28 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, requires: 28, byCouncil: 28, councilWord: 28, byChange: 28, mainCheck: 29 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,

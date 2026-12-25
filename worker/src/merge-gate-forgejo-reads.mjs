@@ -25,7 +25,7 @@
  * (an error body can echo the request). Each read answers a value, or null for "could not be read", and never throws
  * for a 403 or 404: the gate turns a null into a reason word. Anything else throws, and the gate's job retries.
  */
-import { MERGE_GATE_READ_MS, commitsOf, pathsOf, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
+import { MAIN_STATUS_CONTEXT, MERGE_GATE_READ_MS, commitsOf, pathsOf, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks, withoutMain } from "./merge-gate-reads.mjs";
 import { workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -224,10 +224,11 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
 		throw error;
 	}
 	if (!complete) return { state: "unreadable", names: [] };
+	required = withoutMain(required);
 	const seen = new Map();
 	const worse = (a, b) => (a === "failed" || b === "failed" ? "failed" : a === "pending" || b === "pending" ? "pending" : "passed");
 	for (const status of list) {
-		if (typeof status?.context !== "string") continue;
+		if (typeof status?.context !== "string" || status.context === MAIN_STATUS_CONTEXT) continue;
 		const state = status.status === "success" ? "passed" : status.status === "pending" ? "pending" : "failed";
 		seen.set(status.context, seen.has(status.context) ? worse(seen.get(status.context), state) : state);
 	}

@@ -98,6 +98,7 @@ import { machineChangeChecks } from "./machine-doctor.mjs";
 import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
+import { mainCheckChecks, mainCheckNetworkChecks, mainChecksOf } from "./main-check-doctor.mjs";
 import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
@@ -2240,7 +2241,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, mergeFloor, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2685,6 +2686,12 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...(await (seams.changeGate ?? changeGateChecks)({ env, gates: parseError ? [] : changeGates, fileExists })));
 	// Issue #1231: a Forgejo grant's lines, read with FORGEJO_MERGE_TOKEN. `seams.forgejoMergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.forgejoMergeNetwork ?? forgejoMergeNetworkChecks)({ env, grants: parseError ? [] : mergeGrants })));
+	// Issue #1581: whether what fixes main can start, and whether the jobs' App may write its word on open pull requests. `seams.mainNetwork` replaces the read in the tests.
+	if (!parseError && mainAutomations.length > 0) {
+		const facts = readProjectFacts(bootEnv, fileExists);
+		checks.push(...mainCheckChecks({ checks: mainAutomations, entries: mainEntries, projects: facts.parseError === null ? facts.projects : null }));
+		checks.push(...(await (seams.mainNetwork ?? mainCheckNetworkChecks)({ env, checks: mainAutomations, fileExists })));
+	}
 	// Issue #918, part 3: the private endpoints as the service would load them, the triggers that name them, and what that
 	// means on this host (private-endpoints-doctor.mjs), for every venue: which device each trigger reaches, an id this
 	// host lacks, a venue that refuses a grant, the device's blast radius, the policy off, and a model endpoint that is the
@@ -8112,7 +8119,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], mergeFloor: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8153,7 +8160,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		const fleet = Boolean(declaredWorkerName);
 		const cronScheduledHere = (t) => env.PI_TRIGGERS_FILE !== undefined && cronPlacement(t.run, { existsSync: fileExists, fleet, workerName: declaredWorkerName }) !== "elsewhere";
 		/** Whether this host's worker runs a trigger's jobs: a cron's placement, a local command's `run.worker`, every forge rule. */
-		const servedHere = (t) => (t.run.kind === "local" && t.run.worker !== undefined ? t.run.worker === declaredWorkerName : t.on.type !== "cron" || cronScheduledHere(t));
+		const servedHere = (t) => ((t.run.kind === "local" || t.on.type === "after_merge") && t.run.worker !== undefined ? t.run.worker === declaredWorkerName : t.on.type !== "cron" || cronScheduledHere(t));
 		return {
 			// Issue #761: the version this file needs (the higher of what it declares and what its keys need), and the version
 			// the jobs its triggers queue need (`triggerJobDataVersion`): for the fleet line that names a peer that cannot read
@@ -8303,6 +8310,9 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			mergeGrants: mergeGrantsOf(triggers, automationLabel),
 			mergeFloor,
 			changeGates: changeGatesOf(triggers, automationLabel),
+			// Issue #1581: the After a merge automations, and the entries their fixing automation is looked for in (main-check-doctor.mjs).
+			mainAutomations: mainChecksOf(triggers, automationLabel),
+			mainEntries: triggers,
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
 			councilUncapped: uncappedTriggers(triggers, { capUsd: null }),
 			lockedTriggers: entriesAsWritten(triggers).flatMap((t, index) => declaredRunLocks(t.run).map((name) => ({ name, label: automationLabel(t, index) }))),

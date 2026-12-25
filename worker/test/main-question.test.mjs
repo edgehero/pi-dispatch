@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+import { councilRequestOf } from "../src/council-request.mjs";
+import { makeMainAsk, makeMainFixes } from "../src/main-check-fix.mjs";
+import { runJob } from "../src/processor.mjs";
+import { makeQuestionStore, publicQuestion, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
+import { makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { questionTextValid } from "../src/question-contract.mjs";
+import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+
+// Issue #1581: after three rounds a person is asked on the task that fixes main, and what they choose is done without a run where none is needed.
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the question about main REQUIRES VALKEY_TEST_URL");
+const PREFIX = `run:question-test-${randomBytes(6).toString("hex")}:`;
+let redis;
+test.after(async () => {
+	if (!redis) return;
+	const keys = await redis.keys(`${PREFIX}*`);
+	if (keys.length > 0) await redis.del(...keys);
+	await redis.quit();
+});
+
+test("the question stands on the task, its words are said there, and its answer reaches the look at main before any run", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	redis = makeRedisClient(url);
+	redis.on("error", () => {});
+	const repo = `org/main-${randomBytes(6).toString("hex")}`;
+	const FIXER = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", provider: "openai", model: "gpt-x" } };
+	const MAIN = { on: { type: "after_merge", id: "works", paths: ["src/**"] }, run: { kind: "github", repository: repo, flow: "smoke", task: "Test it.", main: { fix: "pi:fix" } } };
+	const file = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [FIXER, MAIN] });
+	let at = Date.parse("2026-12-23T10:00:00Z");
+	const store = makeQuestionStore({ redis, now: () => at, prefix: PREFIX });
+	const [comments, queued] = [[], []];
+	const runtime = makeQuestionRuntime({
+		store, now: () => at, host: "host-1", readItem: async () => ({ state: "open" }), comment: async (job, text) => void comments.push([job.target.number, text]),
+		checkPolicy: makeCheckQuestionPolicy({ triggersPath: "/triggers.json", parseTriggers, fs: { readFileSync: () => file } }),
+		enqueueContinuation: async (record, fields) => { queued.push({ fields, jobId: questionContinuationJobId(record) }); return { jobId: questionContinuationJobId(record) }; },
+	});
+	const entries = parseTriggers(file, "/triggers.json");
+	const fixes = makeMainFixes({ entriesNow: () => entries, projects: () => [{ id: "shop", members: [`github:${repo}`] }], readItem: async () => ({ title: "main does not work", body: "b" }) });
+	const state = { id: "works", kind: "github", repo, branch: "main", merges: [{ number: 4, touches: true, test: "failed", sha: "4".repeat(40) }], tested: { sha: "9".repeat(40), runId: "main-works-1", failed: Array.from({ length: 10 }, (_, i) => `${i}${"é".repeat(199)}`) }, fix: { number: 77, round: 3 } };
+	assert.equal(await makeMainAsk({ fixes, publish: (options) => runtime.askForReview(options) })(state, entries[1]), true);
+	const [record] = (await store.openOnItem({ kind: "github", repo, target: { type: "issue", number: 77 } })).records;
+	assert.equal(questionTextValid(record.text), true, "ten of the longest lines still make a question");
+	assert.deepEqual([record.options, record.mode, record.asker.main, record.choices.map((c) => c.key)], ["choice", "fresh", "works", ["take-4", "one-more", "let-go"]]);
+	assert.equal(councilRequestOf("question", record).settles, false, "never a council's to settle");
+	const shown = publicQuestion(record);
+	assert.deepEqual([shown.main, shown.review], ["works", undefined]);
+	assert.equal(comments.length, 1);
+	assert.match(comments[0][1], /still does not work after 3 tries[\s\S]*Take #4 out: `\/choose take-4`/);
+	at += QUESTION_CHECK_INTERVAL_MS + 1;
+	assert.equal((await runtime.sweep()).withdrawn, 0, "the automation asks no questions itself, and this one stands all the same");
+	const answer = { kind: "github", repo, target: { type: "issue", number: 77 }, flow: "fix", id: "gh-console-1", questionAnswer: { id: record.id, generation: record.generation }, console: { by: "panel" }, trigger: { event: "issue_comment", action: "created", deliveryId: "console-1", sender: {}, comment: { body: "/choose take-4" }, matched: { index: 0, type: "label", label: "pi:fix" } } };
+	const bound = await runtime.before(answer, {});
+	assert.equal(bound.answered?.record.state, "answered", JSON.stringify(bound));
+	const { fields, jobId } = queued[0];
+	const asked = [];
+	const ran = [];
+	const pickUp = (done) => runJob({ ...fields, kind: "github" }, {
+		queueJobId: jobId, questionRuntime: runtime, mainChecks: { answered: async (a) => (asked.push(a), done) }, comment: async () => {}, log: () => {},
+		mintToken: async () => { ran.push("mint"); throw Object.assign(new Error("a run"), { piDispatchConfig: true }); },
+	});
+	const result = await pickUp(true);
+	assert.deepEqual([result.outcome, result.reason, result.budgetReserved, asked, ran], ["completed", "main-answered", false, [{ id: "works", choice: "take-4" }], []]);
+	await pickUp(false).catch(() => {});
+	assert.equal(asked.length, 2, "one more round is a run like any other, which goes on past here");
+});

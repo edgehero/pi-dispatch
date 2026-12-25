@@ -321,6 +321,8 @@ export function askOf(text) {
 		...(typeof a.queue === "string" && QUEUE_NAME_RE.test(a.queue) && { queue: a.queue }),
 		...(typeof a.jobId === "string" && JOB_ID_RE.test(a.jobId) && { jobId: a.jobId }),
 		...(a.theirs === true && { theirs: true }),
+		// Issue #1581: its job goes before the ones that wait. Only the worker asks for that, for the task that fixes main.
+		...(a.first === true && { first: true }),
 		...(NEW_TASK_WHY.includes(a.why) && { why: a.why }),
 		...(Number.isSafeInteger(a.status) && { status: a.status }),
 	};

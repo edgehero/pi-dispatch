@@ -164,6 +164,14 @@ export function strictestRequirements(a, b) {
 const PASSED = new Set(["success", "neutral", "skipped"]);
 
 /**
+ * The status an After a merge automation puts on an open pull request (issue #1581), which says whether the default branch works. It is a
+ * word about another commit and no check of this one, so no reader counts it: counted, it would send the job back to a pull request
+ * nothing is wrong with, and leave a change the gate only holds for a while. A rule of the branch that asks for it is the forge's to hold.
+ */
+export const MAIN_STATUS_CONTEXT = "pi-dispatch/main";
+export const withoutMain = (required) => (Array.isArray(required) ? required.filter((name) => name !== MAIN_STATUS_CONTEXT) : required);
+
+/**
  * The head commit's checks: `{ state, names }`, `state` one of `passed`, `pending`, `failed`, `none` (nothing reported)
  * or `unreadable`, and `names` the checks it counted. With `required` (the contexts a ruleset names) only those count,
  * and one not reported yet is pending. Without, every check run and status reported on the commit counts, each by its
@@ -191,6 +199,7 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
  * the gate reads only the state and the names, as it always has.
  */
 export function tallyChecks(runs, statuses, required = null) {
+	required = withoutMain(required);
 	const list = Array.isArray(runs?.check_runs) ? runs.check_runs : [];
 	const said = Array.isArray(statuses?.statuses) ? statuses.statuses : [];
 	// A page that does not hold every check run, or every commit status (issue #1431), is not every check: the rest are
@@ -213,7 +222,7 @@ export function tallyChecks(runs, statuses, required = null) {
 		note(run.name, run.status !== "completed" ? "pending" : PASSED.has(run.conclusion) ? "passed" : "failed", { conclusion: typeof run.conclusion === "string" ? run.conclusion : "unknown", url: run.details_url ?? run.html_url ?? null, summary: [run.output?.title, run.output?.summary].filter((t) => typeof t === "string" && t.trim() !== "").join("\n") || null });
 	}
 	for (const status of said) {
-		if (typeof status?.context !== "string") continue;
+		if (typeof status?.context !== "string" || status.context === MAIN_STATUS_CONTEXT) continue;
 		note(status.context, status.state === "success" ? "passed" : status.state === "pending" ? "pending" : "failed", { conclusion: typeof status.state === "string" ? status.state : "unknown", url: status.target_url ?? null, summary: status.description ?? null });
 	}
 	const names = Array.isArray(required) ? [...required] : [...seen.keys()].sort();

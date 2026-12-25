@@ -33,7 +33,7 @@
 import { fingerprint } from "./fingerprint.mjs";
 import { targetSeparator } from "./forges.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
-import { DISARMED_TYPE } from "./triggers.mjs";
+import { DISARMED_TYPE, OWN_START_TYPES } from "./triggers.mjs";
 
 const list = (value) => Array.isArray(value) ? value : [];
 
@@ -57,7 +57,7 @@ export function routableFlows(entries) {
 	const flows = new Set();
 	for (const entry of list(entries)) {
 		const type = entry?.on?.type;
-		if (type === "cron" || type === "watch" || type === DISARMED_TYPE || entry?.on?.disarmed !== undefined) continue;
+		if (OWN_START_TYPES.includes(type) || type === "watch" || type === DISARMED_TYPE || entry?.on?.disarmed !== undefined) continue;
 		if (entry?.run?.kind === "local") continue;
 		// A command entry has no flow, and `undefined` in the set would read as a flow a comment could name.
 		if (typeof entry?.run?.flow === "string") flows.add(entry.run.flow);
@@ -147,13 +147,13 @@ export function cronJobId(job) {
 }
 
 /**
- * Whether `entry` is the cron entry that queued `job`: its `on.id`, and the fields the job was built from, so a job
+ * Whether `entry` is the cron entry, or the after_merge one (issue #1581, whose id is of the same set), that queued `job`: its `on.id`, and the fields the job was built from, so a job
  * queued from an old entry never borrows a field of a different entry that took its id later. A local job's folder,
  * flow, command and task; a cron run on a repository's (issue #834) forge, repository, flow and task.
  */
 export function isCronTriggerOf(entry, job) {
 	const id = cronJobId(job);
-	if (id === null || entry?.on?.type !== "cron" || entry.on.id !== id) return false;
+	if (id === null || !OWN_START_TYPES.includes(entry?.on?.type) || entry.on.id !== id) return false;
 	const run = entry.run ?? {};
 	if (job.kind === "local") return ["folder", "flow", "command", "task"].every((key) => run[key] === job[key]);
 	return run.kind === job.kind && run.repository === job.repo && run.command === undefined && run.flow === job.flow && run.task === job.task;

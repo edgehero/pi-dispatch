@@ -53,6 +53,7 @@ import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
 import { replyFirstText } from "./approval-first.mjs";
 import { readDoneMeans } from "./finish-line.mjs";
+import { readMainVerdict, tokenAskOf } from "./main-check.mjs";
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
@@ -609,6 +610,9 @@ async function runJobInner(job, deps) {
 			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
 			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
+			// Issue #1581: the answer about main that needs no run is done here: merges go on, or a pull request takes one out.
+			const { main } = asked.continuation.record.asker ?? {};
+			if (main !== undefined && (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null })) === true) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 			const council = settledBy(asked.continuation.record);
 			if (council !== null) {
 				job.byCouncil = true;
@@ -2902,7 +2906,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 
 		if (wantsForgeToken) {
-			token = await mintToken(job);
+			token = await mintToken(tokenAskOf(job));
 
 			// Defense-in-depth at the DI seam: mintToken is injected, so we cannot assume it routed
 			// through get-token's own empty-token guard. An empty credential here would reach
@@ -3886,7 +3890,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4212,6 +4216,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					const wrote = readDoneMeans({ dir: requestHandoffDir(prepared), digest: doneMeansDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
 					if (wrote.refused) log("done_means_file_refused", { reason: wrote.refused });
 					else await deps.finishLines.drafted({ item: workItemOf(job.kind, job.repo, job.target), lines: wrote.lines, runId: sourceRunId ?? null });
+				}
+				// Issue #1581: what a completed test of main said of its commit, kept before its job ends. No word is no result, never a pass.
+				if (job.mainCheck !== undefined && typeof prepared.mainCheck === "string" && typeof mainVerdictDigest === "string") {
+					const said = readMainVerdict({ dir: requestHandoffDir(prepared), digest: mainVerdictDigest, head: prepared.mainCheck, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
+					if (said.refused) log("main_verdict_file_refused", { reason: said.refused });
+					else await deps.mainChecks?.said({ id: job.trigger.id, jobId: deps.queueJobId ?? null, runId: sourceRunId ?? null, said });
 				}
 				// Issue #1470: a To do waits for a person's report in the console, and for nothing on the forge: no label routes a
 				// plain reply to it, no held reply is taken as its answer, no draft and no council is asked about it.

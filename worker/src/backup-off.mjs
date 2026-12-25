@@ -25,7 +25,7 @@ function marksOf(entry) {
 	const { on: { disarmed: _disarmed, ...on }, run } = entry;
 	const forge = typeof run.kind === "string" && isForgeKind(run.kind);
 	return {
-		key: typeof on.id === "string" ? JSON.stringify([on.type === "cron" || on.type === "watch" ? on.type : "event", on.id]) : on.type === "comment" && forge ? JSON.stringify(["comment", run.kind]) : null,
+		key: typeof on.id === "string" ? JSON.stringify([["cron", "watch", "after_merge"].includes(on.type) ? on.type : "event", on.id]) : on.type === "comment" && forge ? JSON.stringify(["comment", run.kind]) : null,
 		name: nameOf(entry),
 		type: JSON.stringify([on.type, run.kind]),
 		whole: JSON.stringify(ordered({ on, run })),

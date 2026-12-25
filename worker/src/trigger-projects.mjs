@@ -21,7 +21,7 @@ export function projectsOfTrigger(entry, projects) {
 	const one = (job) => { const id = projectOf(job, projects); return id === null ? [] : [id]; };
 	if (run.kind === "local") return typeof run.folder === "string" ? one({ kind: "local", folder: run.folder }) : [];
 	if (typeof run.kind !== "string") return [];
-	if (entry?.on?.type === "cron") return typeof run.repository === "string" ? one({ kind: run.kind, repo: run.repository }) : [];
+	if (entry?.on?.type === "cron" || entry?.on?.type === "after_merge") return typeof run.repository === "string" ? one({ kind: run.kind, repo: run.repository }) : [];
 	const prefix = `${run.kind}:`;
 	// An Azure label or comment trigger names its repository without the Azure project around it, which no other forge's may.
 	const reaches = (member) => typeof member === "string" && member.startsWith(prefix) && (typeof run.repository !== "string" || member.split("/").at(-1) === run.repository);
