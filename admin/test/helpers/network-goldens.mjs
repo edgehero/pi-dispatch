@@ -4,6 +4,7 @@
  * loaded by the console's own loader, so what a viewer's page holds is what it holds for real. One frozen clock, no network, no file.
  */
 import assert from "node:assert/strict";
+import { automationMark } from "@edgehero/pi-dispatch/trigger-identity";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { listsOf, refusedFloorOf, refusedFor } from "../../src/egress-view.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -21,21 +22,21 @@ export const NETWORK_PROJECTS = Object.freeze([
   { id: "api", members: ["github:acme/api"] }, { id: "docs", members: ["folder:/srv/docs"] }, { id: "infra", members: ["github:acme/infra"] },
 ]);
 export const NETWORK_EVERYONE = Object.freeze({ allow: ["api.anthropic.com", ".github.com", "registry.npmjs.org", "openrouter.ai", "objects.githubusercontent.com"], block: ["gist.github.com"] });
-const LABEL = (index) => ({ index, type: "label", flow: NETWORK_ENTRIES[index].run.flow });
+const ENTRY = (index) => ({ mark: automationMark(NETWORK_ENTRIES[index]), type: NETWORK_ENTRIES[index].on.type, flow: NETWORK_ENTRIES[index].run.flow });
 let made = 0;
-const row = (host, over = {}) => ({ id: (made += 1).toString(16).padStart(16, "0"), host, hidden: false, reason: "unlisted", project: "web", automation: LABEL(0), count: 14, runs: 6, first: NOW - 40 * HOUR, last: NOW - 3 * MIN, lastRun: "gh-77b1", machines: ["mini1"], ...over });
+const row = (host, over = {}) => ({ id: (made += 1).toString(16).padStart(16, "0"), host, hidden: false, reason: "unlisted", project: "web", automation: ENTRY(0), count: 14, runs: 6, first: NOW - 40 * HOUR, last: NOW - 3 * MIN, lastRun: "gh-77b1", machines: ["mini1"], ...over });
 export const NETWORK_ROWS = Object.freeze([
   row("registry.yarnpkg.com"),
   row("fonts.googleapis.com", { automation: { id: "pages", flow: "check-pages" }, count: 31, runs: 12, last: NOW - 9 * MIN, machines: ["mini1", "mini2"], lastRun: "local-pages-1a" }),
-  row("hooks.slack.com", { reason: "blocked-project", project: "billing", automation: LABEL(2), count: 9, runs: 3, last: NOW - 26 * MIN, machines: ["build3"], lastRun: "gh-ba11" }),
-  row("gist.github.com", { reason: "blocked-everyone", automation: { index: 3, type: "comment", flow: "fix" }, count: 2, runs: 1, last: NOW - 41 * MIN, lastRun: "gh-ce11" }),
+  row("hooks.slack.com", { reason: "blocked-project", project: "billing", automation: ENTRY(2), count: 9, runs: 3, last: NOW - 26 * MIN, machines: ["build3"], lastRun: "gh-ba11" }),
+  row("gist.github.com", { reason: "blocked-everyone", automation: ENTRY(3), count: 2, runs: 1, last: NOW - 41 * MIN, lastRun: "gh-ce11" }),
   row("pypi.org", { project: "docs", automation: null, count: 4, runs: 2, last: NOW - HOUR, machines: ["mini2"], lastRun: "local-py-22" }),
-  row("[redacted].webhook.site", { hidden: true, project: "api", automation: LABEL(4), count: 1, runs: 1, last: NOW - 2 * HOUR, lastRun: "gh-dada" }),
+  row("[redacted].webhook.site", { hidden: true, project: "api", automation: ENTRY(4), count: 1, runs: 1, last: NOW - 2 * HOUR, lastRun: "gh-dada" }),
   // A list has it by now, one on another port, one that a list has and the proxy still refused, and one whose automation is gone.
   row("cdn.jsdelivr.net", { count: 3, runs: 2, last: NOW - 30 * HOUR, lastRun: "gh-0ld1" }),
   row("db.example.com", { reason: "port", count: 1, runs: 1, last: NOW - 31 * HOUR, lastRun: "gh-0ld2", machines: [] }),
   row("unpkg.com", { reason: "proxy", count: 1, runs: 1, last: NOW - 32 * HOUR, lastRun: "gh-0ld3" }),
-  row("files.example.com", { automation: { index: 1, type: "label", flow: "gone" }, project: null, count: 5, runs: 4, last: NOW - 50 * HOUR, lastRun: "gh-0ld4" }),
+  row("files.example.com", { automation: { mark: "90ae".padEnd(16, "0"), type: "label", flow: "gone" }, project: null, count: 5, runs: 4, last: NOW - 50 * HOUR, lastRun: "gh-0ld4" }),
 ]);
 const got = (rows, over = {}) => ({ rows, more: 0, untied: 0, total: rows.reduce((sum, r) => sum + r.count, 0) + (over.more ?? 0), ...over });
 const held = (runtime = "docker", word = "held") => ({ egressLists: [{ runtime, word }] });
@@ -72,9 +73,10 @@ export async function drawNetwork(query = "", { role = "operator", readOnly = fa
 }
 const LONG = `${"a-very-long-label-of-a-host-name-that-a-job-typed".padEnd(63, "x")}.${"another-very-long-label".padEnd(63, "y")}.example.com`;
 const LONG_ID = "p".repeat(32);
+const LONG_ENTRY = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "x".repeat(64), egress: { allow: [LONG] } } };
 const longWorld = {
-  refused: got([row(LONG, { project: LONG_ID, automation: { index: 0, type: "label", flow: "x".repeat(64) }, machines: ["m".repeat(64), "n".repeat(64)] }), row(`.${LONG}`.slice(1).replace("example", "other"), { project: LONG_ID, reason: "blocked-project" })]),
-  entries: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "x".repeat(64), egress: { allow: [LONG] } } }],
+  refused: got([row(LONG, { project: LONG_ID, automation: { mark: automationMark(LONG_ENTRY), type: "label", flow: "x".repeat(64) }, machines: ["m".repeat(64), "n".repeat(64)] }), row(`.${LONG}`.slice(1).replace("example", "other"), { project: LONG_ID, reason: "blocked-project" })]),
+  entries: [LONG_ENTRY],
   projects: [{ id: LONG_ID, members: ["github:acme/web"], egress: { allow: [LONG, `b${LONG}`.slice(1)], block: [`.${LONG.slice(64)}`] } }],
   everyone: { allow: [LONG], block: [] },
 };
@@ -108,6 +110,8 @@ export const NETWORK_DRAW = Object.freeze({
   "network-lists-unread.operator": () => drawNetwork("list=project-web", { projects: null, entries: null, everyone: { allow: null, block: null } }),
   "network-list-gone.operator": () => drawNetwork("list=project-nowhere"),
   "network-many.operator": () => drawNetwork("", { refused: many(120) }),
+  // Written down before a refusal kept its automation's own mark: its place in the file no longer says which it was.
+  "network-unsure.operator": () => drawNetwork("", { refused: got([row("registry.yarnpkg.com", { automation: { index: 0, type: "label", flow: "frontend-fix" } })]) }),
   "network-long-names.operator": () => drawNetwork(`list=project-${LONG_ID}`, longWorld),
 });
 export const NETWORK_PANEL_STATES = Object.freeze(Object.keys(NETWORK_DRAW));

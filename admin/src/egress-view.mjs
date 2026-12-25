@@ -10,7 +10,8 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { parseAllowlist } from "@edgehero/pi-dispatch/egress-allowlist";
 import { EGRESS_LIST_MAX, egressListed, egressNameProblem } from "@edgehero/pi-dispatch/egress-names";
-import { readRefusals, refusalSuggestions } from "@edgehero/pi-dispatch/egress-refusals";
+import { automationCertain, readRefusals, refusalSuggestions } from "@edgehero/pi-dispatch/egress-refusals";
+import { automationMark } from "@edgehero/pi-dispatch/trigger-identity";
 import { fileFormValueDigest } from "./file-form-fields.mjs";
 
 export const REFUSED_KEEP_MS = 10_000;
@@ -52,13 +53,16 @@ export function refusedCountsOf(got, hosts = null) {
 /** Which of the two counts is only a floor: past a day's 500 hosts requests are counted without their names, and the ones of no single run have none. */
 export const refusedFloorOf = (got) => ({ requests: count(got?.more) > 0, hosts: count(got?.more) > 0 || count(got?.untied) > 0 });
 
-/** The trigger an automation of a row is now: its place and its entry's digest, or null where the file no longer has it there. */
+/**
+ * The automation of a row as the file has it now: `{ is: "here", index, pageDigest }` wherever its entry stands by now, found by its own
+ * mark (`automationMark`) or its schedule's id; `{ is: "gone" }` where no entry has it; and `{ is: "unsure" }` where the row does not say
+ * for certain which it was (its place alone, which the rows above it move) or two entries have one mark. Only `here` is given an Allow.
+ */
 function automationNow(automation, entries) {
-  const index = Number.isSafeInteger(automation?.index) ? automation.index : typeof automation?.id === "string" ? entries.findIndex((entry) => entry?.on?.type === "cron" && entry.on.id === automation.id) : -1;
-  const entry = entries[index];
-  // A row keeps a place, a kind and a skill: another automation at that place now is not the one that was refused.
-  if (!entry || (automation.type && entry.on?.type !== automation.type) || (automation.flow && entry.run?.flow !== automation.flow)) return null;
-  return { index, pageDigest: fileFormValueDigest(entry) };
+  if (automation === null || typeof automation !== "object") return { is: "none" };
+  if (!automationCertain(automation)) return { is: "unsure" };
+  const at = entries.flatMap((entry, index) => ((typeof automation.mark === "string" ? automationMark(entry) === automation.mark : entry?.on?.type === "cron" && entry.on.id === automation.id && (!automation.flow || entry.run?.flow === automation.flow)) ? [index] : []));
+  return at.length === 0 ? { is: "gone" } : at.length > 1 ? { is: "unsure" } : { is: "here", index: at[0], pageDigest: fileFormValueDigest(entries[at[0]]) };
 }
 
 /**
@@ -66,7 +70,7 @@ function automationNow(automation, entries) {
  * (`untied`), each row's Allow (`allow`, the body `egress-allow` takes for its automation, or null where a list cannot open it: a port,
  * a block, a host part of which is hidden) and what pi-dispatch proposes, without the hosts a list has by now.
  *
- * Of each row also `index`, the automation's place now or null; `since`, `"allowed"` or `"blocked"` where a list that counts for it has
+ * Of each row also `index`, the automation's place now or null; `of`, what is known of it (`automationNow`); `since`, `"allowed"` or `"blocked"` where a list that counts for it has
  * the host by now; and whom an Allow and a Block may be for (`allowFor`, `blockFor`: `automation`, `project`, `everyone`), empty where
  * the name is not one to write on a list. `everyone` is `everyoneListsOf`'s. `entries`, `projects` or a list of `everyone` that is null was not
  * read: whether a list has a host is then not known, so `suggestions` is null and no row says that a list has its host by that file.
@@ -76,7 +80,8 @@ export function refusedFor(role, got, { entries = [], projects = [], machines = 
   if (role !== "operator" || counts.read !== "whole") return { counts };
   const projectOf = (row) => projects?.find((p) => p?.id === row.project) ?? null;
   const rows = got.rows.map((row) => {
-    const now = automationNow(row.automation, entries ?? []);
+    const found = automationNow(row.automation, entries ?? []);
+    const now = found.is === "here" ? found : null;
     const project = projectOf(row);
     const holds = (list) => egressListed(list ?? [], row.host) !== null;
     // A block wins over every allow, so it is asked first.
@@ -84,7 +89,7 @@ export function refusedFor(role, got, { entries = [], projects = [], machines = 
     const opens = !row.hidden && row.reason === "unlisted" && egressNameProblem(row.host) === null;
     const shuts = !row.hidden && since !== "blocked" && !["blocked-everyone", "blocked-project"].includes(row.reason) && egressNameProblem(row.host, { list: "block" }) === null;
     return {
-      ...row, index: now?.index ?? null, since, listedSince: since !== null,
+      ...row, index: now?.index ?? null, of: found.is, since, listedSince: since !== null,
       allow: now !== null && opens ? { level: "automation", index: now.index, pageDigest: now.pageDigest, names: [row.host] } : null,
       allowFor: opens && since === null ? [...(now === null ? [] : ["automation"]), ...(project === null ? [] : ["project"]), "everyone"] : [],
       blockFor: shuts ? [...(project === null ? [] : ["project"]), "everyone"] : [],

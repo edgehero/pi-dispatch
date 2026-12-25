@@ -6,14 +6,13 @@ import { readFileSync as fsReadFileSync, statSync as fsStatSync } from "node:fs"
 import { join } from "node:path";
 import { makeEveryoneLists } from "./egress-everyone.mjs";
 import { proxyHoldsLists } from "./egress-held.mjs";
-import { hasLists } from "./egress-lists.mjs";
+import { hasLists, listProjectIdOf } from "./egress-lists.mjs";
 import { egressListed } from "./egress-names.mjs";
 import { BLOCKLIST_NAME, GRANT_HELPER_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
 import { makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore } from "./egress-refusals.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { heldField } from "./host-registry.mjs";
 import { parseAllowlist } from "./egress-allowlist.mjs";
-import { projectOf } from "./projects.mjs";
 import { makeTriggerEgress } from "./triggers-file.mjs";
 
 /** How often the proof is asked for the machine's own line when no job asked. */
@@ -83,7 +82,7 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 			return false;
 		}
 	};
-	const jobEgress = makeJobEgress({ projects, triggerEgress: makeTriggerEgress({ triggersPath }), heldBy, book, projectOf: (job) => projectOf(job, projects()), helperOld });
+	const jobEgress = makeJobEgress({ projects, triggerEgress: makeTriggerEgress({ triggersPath }), heldBy, book, projectOf: (job) => listProjectIdOf(job, projects()), helperOld });
 	return {
 		jobEgress,
 		book,

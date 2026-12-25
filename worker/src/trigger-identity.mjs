@@ -30,11 +30,22 @@
  * queued before: a caller that holds the loader's entries passes them as the file has them (`entriesAsWritten`), and a raw
  * entry already says so itself.
  */
+import { fingerprint } from "./fingerprint.mjs";
 import { targetSeparator } from "./forges.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { DISARMED_TYPE } from "./triggers.mjs";
 
 const list = (value) => Array.isArray(value) ? value : [];
+
+/**
+ * What a record keeps to know an automation again when the rows of triggers.json have moved (issue #1416): 16 hex over what makes it
+ * that automation, its raw entry's `on`, name, kind and what it runs. Not its place, and not its settings, so a list or a cap that
+ * changes does not make it another one; a new name or another event does. Two entries with one mark cannot be told apart by it.
+ */
+export function automationMark(entry) {
+	const { kind = null, flow = null, command = null } = entry?.run ?? {};
+	return fingerprint({ on: entry?.on ?? null, name: entry?.name ?? null, kind, flow, command });
+}
 
 /**
  * The flows a comment's `<phrase> <flow>` may summon: every `run.flow` of a forge entry, that is not a cron or watch

@@ -8,13 +8,15 @@ import { everyoneListsOf, listsOf, refusedFloorOf, RECORDED_WORDS, REFUSED_KEEP_
 import { hostReasonWords } from "../src/console/host-actions.mjs";
 import { egressNamesOf } from "../src/egress-plans.mjs";
 import { wideningFieldRefusal } from "../src/write-plans.mjs";
+import { automationMark } from "@edgehero/pi-dispatch/trigger-identity";
 import { SETUP_REASONS } from "@edgehero/pi-dispatch/setup-contract";
 
 // Issue #1416 (REQ-EGRESS-ALLOWLIST): who reads what the egress proxies refused, and what a tool may never set.
 
-const AUTO = { index: 0, type: "label", flow: "triage" };
+const TRIAGE = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } };
+const AUTO = { mark: automationMark(TRIAGE), type: "label", flow: "triage" };
 const row = (host, over = {}) => ({ id: "a".repeat(16), host, hidden: false, reason: "unlisted", project: "web", automation: AUTO, count: 9, runs: 3, first: 1, last: 2, lastRun: "local-1", ...over });
-const ENTRIES = [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage" } }];
+const ENTRIES = [TRIAGE];
 const GOT = { rows: [row("pkg.example.com"), row("bad.example.com", { reason: "blocked-project" }), row("pkg.example.com", { automation: { id: "nightly", flow: "tidy" }, runs: 1 })], more: 4, untied: 2, total: 31 };
 
 test("an operator reads hosts with an Allow each; every other role reads four numbers and no host", () => {
@@ -47,6 +49,24 @@ test("a row offers no Allow for a hidden host, another port, or another automati
   const now = { entries: [{ ...ENTRIES[0], run: { ...ENTRIES[0].run, egress: { allow: [".example.com"] } } }] };
   assert.deepEqual([of(row("pkg.example.com"), now).rows[0].listedSince, of(row("pkg.example.com"), now).suggestions.length], [true, 0]);
   for (const egress of [{ allow: ["pkg.example.com"] }, { block: [".example.com"] }]) assert.equal(of(row("pkg.example.com"), { entries: ENTRIES, projects: [{ id: "web", egress }] }).suggestions.length, 0);
+});
+
+test("a refusal stays with its own automation when the rows move, and one that does not say for certain which it was is offered for nobody's list (#1416)", () => {
+  const first = { name: "First", on: { type: "label", any: ["one"] }, run: { kind: "github", flow: "triage" } }, second = { ...first, name: "Second", on: { type: "label", any: ["two"] } };
+  const of = (automation, entries) => { const got = refusedFor("operator", { rows: [row("pkg.example.com", { automation })], more: 0, untied: 0, total: 9 }, { entries, projects: [{ id: "web" }] }); return [got.rows[0].of, got.rows[0].index, got.rows[0].allowFor, got.suggestions.length]; };
+  const mine = { mark: automationMark(first), type: "label", flow: "triage" };
+  const all = ["automation", "project", "everyone"], rest = ["project", "everyone"];
+  assert.deepEqual(of(mine, [first, second]), ["here", 0, all, 1]);
+  assert.deepEqual(of(mine, [second, first]), ["here", 1, all, 1], "it goes where its row goes");
+  assert.deepEqual(of(mine, [second]), ["gone", null, rest, 0], "the one in its place is not it");
+  assert.deepEqual(of(mine, [{ ...first, run: { ...first.run, maxCostUsd: 3, egress: { allow: ["else.example.com"] } } }]), ["here", 0, all, 1], "a cap or a list is not another automation");
+  assert.deepEqual(of(mine, [first, { ...first }]), ["unsure", null, rest, 0], "two that nothing tells apart");
+  // A row from before the mark, and one whose job two rows fitted: its place says nothing once rows can have moved.
+  assert.deepEqual(of({ index: 0, type: "label", flow: "triage" }, [first, second]), ["unsure", null, rest, 0]);
+  const nightly = { on: { type: "cron", id: "nightly", cron: "0 3 * * *" }, run: { kind: "local", flow: "tidy" } };
+  assert.deepEqual(of({ id: "nightly", flow: "tidy" }, [first, nightly]), ["here", 1, all, 1]);
+  assert.deepEqual(of({ id: "nightly", flow: "tidy" }, [first]), ["gone", null, rest, 0]);
+  assert.deepEqual(of(null, [first]), ["none", null, rest, 0]);
 });
 
 test("a row says since when a list has its host, a block before an allow, and for whom an Allow or a Block could still do something (#1416)", () => {

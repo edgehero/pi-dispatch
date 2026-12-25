@@ -1729,7 +1729,7 @@ const RUN_ASKS = Object.freeze({
 /** The same run, asking in words to reach two hosts it was refused (issue #1416). */
 const RUN_ASKS_HOSTS = Object.freeze({
   ...RUN_ASKS, questionChoices: undefined, question: { question: { ...ASK.question, options: "free-text" } },
-  requestTexts: { texts: { [ASK.question.id]: { text: "The tests need the package registry and its files. May I reach them?", request: { egressHosts: ["registry.yarnpkg.com", ".files.example.com"] } } } },
+  requestTexts: { texts: { [ASK.question.id]: { text: "The tests need the package registry and its files. May I reach them?", request: { egressHosts: ["registry.yarnpkg.com", ".files.example.com"], held: { hosts: 1 } } } } },
 });
 /** A To do on the page of the run that asked it (issue #1470), due and as a viewer reads it. */
 const RUN_TODO = (record = todoRecord({ ticks: TODO_TICKED })) => ({

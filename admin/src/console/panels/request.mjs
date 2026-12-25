@@ -35,7 +35,7 @@ import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
+import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, heldHostsText, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
 import { councilBeside, councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
@@ -74,7 +74,7 @@ export const REQUEST_WORDS = Object.freeze({
   // Issue #1416: hosts pi asks to reach. Nothing but this press opens one, and the page says so beside it.
   hosts: "Hosts it asks to reach",
   hostsSend: "Allow and answer",
-  hostsDoes: ["One press, after a preview: they go on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.", "An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."],
+  hostsDoes: ["One press, after a preview: they go on the list of the automation that goes on with this, and pi is told so. Nothing is open before that.", "They stay on that list until a person takes them off, on Fleet > Network.", "An answer in your own words opens nothing, and neither does a comment, an answer rule or a council."],
   noUndo: "No undo: pi has your answer and goes on with it.",
   noUndoReport: "No undo: pi has your report and goes on with it.",
   withdraw: "Withdraw",
@@ -272,13 +272,16 @@ function freshForm(p, item, view, id, drew) {
 /**
  * The hosts a question asks to reach (issue #1416), an operator's to read, and the one press that opens them for its automation and
  * answers (`egress-answer`); null where it asks for none. The form names the question alone: the server reads the hosts from its record.
+ * One the worker left out, since a part of it may be a secret, is counted and never named, also where none is left.
  */
 function hostsHtml(p, item, view) {
   const hosts = item.asked.text?.request?.egressHosts;
-  if (!Array.isArray(hosts) || hosts.length === 0) return null;
+  const left = heldHostsText(item.asked.text?.request);
+  const leftHtml = left === null ? null : html`<p class="wf-sys__l">${left}.</p>`;
+  if (!Array.isArray(hosts) || hosts.length === 0) return left === null ? null : html`<div class="wnet-add"><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3>${leftHtml}</div>`;
   const q = p.question;
   if (!changesOffered(view) || q?.state !== "open" || !ID_RE.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return null;
-  return html`<div class="wnet-add" data-slot-here><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3><ul class="wnet-list">${hosts.map((host) => html`<li><span class="code wnet-host">${host}</span></li>`)}</ul>${ui.actForm({ action: "egress-answer", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.hostsSend, kind: ["sm"], icon: "plus" })}${REQUEST_WORDS.hostsDoes.map((words) => html`<p class="wf-sys__l">${words}</p>`)}</div>`;
+  return html`<div class="wnet-add" data-slot-here><h3 class="wf-h4">${REQUEST_WORDS.hosts}</h3><ul class="wnet-list">${hosts.map((host) => html`<li><span class="code wnet-host">${host}</span>${host.startsWith(".") ? html` <small>and every name under it</small>` : null}</li>`)}</ul>${leftHtml}${ui.actForm({ action: "egress-answer", hidden: [["questionId", q.id], ["generation", q.generation, "int"]], label: REQUEST_WORDS.hostsSend, kind: ["sm"], icon: "plus" })}${REQUEST_WORDS.hostsDoes.map((words) => html`<p class="wf-sys__l">${words}</p>`)}</div>`;
 }
 
 /** Withdraw a question (#917, `question-withdraw`): a person says its item needs it no more. For any with an open record. */

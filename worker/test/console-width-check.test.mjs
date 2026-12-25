@@ -950,7 +950,9 @@ test("the sweep's widths and the one-row width are the one shell's own breakpoin
 test("the bar's numbers are the bundle's: its phone breakpoint and its focus ring", async () => {
 	const { PULSE_CSS } = await at("admin/src/console/pulse-css.mjs");
 	const { SHELL_LAYOUT } = await at("admin/src/console/page-css.mjs");
-	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${PHONE_MAX}px)`].sort(), "the phone breakpoint, PHONE_MAX, and the one shell's narrow sidebar");
+	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, and where Network's rows become blocks");
+	const { NETWORK_WIDTHS } = await at(".github/scripts/console-network-browser.mjs");
+	for (const delta of [0, 1]) assert.ok(NETWORK_WIDTHS.includes(SHELL_LAYOUT.rowsMax + delta), `Network is measured on both sides of it: ${SHELL_LAYOUT.rowsMax + delta}`);
 	const ring = /(?:^|\})\s*:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/.exec(PULSE_CSS);
 	assert.ok(ring, "bundle.css draws the focus ring on :focus-visible");
 	assert.equal(Number(ring[1]) + Number(ring[2]), FOCUS_RING, "FOCUS_RING is the outline and its offset");

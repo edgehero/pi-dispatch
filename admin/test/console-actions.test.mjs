@@ -810,8 +810,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
-    ["egress-answer", { reserve: r(2_000_000), payload: { hosts: ["pkg.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The list keeps the host: take it off on Fleet > Network"), null, "Allow and answer for up to $2.00", "Allowed 1 host and answered"],
-    ["egress-answer", { reserve: zero, payload: { hosts: ["a.example.com", "b.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The list keeps the hosts: take them off on Fleet > Network"), null, "Allow and answer (zero-rated)", "Allowed 2 hosts and answered"],
+    ["egress-answer", { reserve: r(2_000_000), payload: { hosts: ["pkg.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The host stays on the automation's list until a person takes it off on Fleet > Network"), null, "Allow and answer for up to $2.00", "Allowed 1 host and answered"],
+    ["egress-answer", { reserve: zero, payload: { hosts: ["a.example.com", "b.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The hosts stay on the automation's list until a person takes them off on Fleet > Network"), null, "Allow and answer (zero-rated)", "Allowed 2 hosts and answered"],
     ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the machine: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the machine budget gives its room back within seconds"],
@@ -9691,7 +9691,7 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   const qid = "c".repeat(64), matched = { index: 0, type: "label", label: "pi" };
   const fix = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", awaitInput: true } };
   const asking = (over = {}) => ({ version: 1, id: qid, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "triage", key: "registry", cue: "input", options: "free-text", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "May I?", triggerIndex: 0, asker: { flow: "triage", matched, askedRunId: "gh-ask" }, request: { egressHosts: ["pkg.example.com", ".files.example.com"], askedRunId: "gh-ask" }, continueJobJson: JSON.stringify({ kind: "github", repo: "acme/web", flow: "triage", target: { type: "issue", number: 7 }, awaitInput: true, trigger: { deliveryId: "d-1", matched } }), ...over });
-  const world = async ({ record = asking(), triggers = [fix], project = {}, block = "", enqueue = async () => ({ ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }), rm = {} } = {}) => {
+  const world = async ({ record = asking(), triggers = [fix], project = {}, block = "", enqueue = async () => ({ ok: true, jobIds: ["gh-console-0123456789abcdef"], queue: "pi-jobs" }), inLine = async () => ({ jobId: null }), rm = {} } = {}) => {
     const { paths, dir } = deployment();
     writeFileSync(paths.triggersPath, JSON.stringify({ version: 13, triggers }));
     writeFileSync(paths.projectsFile, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], ...project }] }));
@@ -9701,8 +9701,8 @@ test("the hosts a question asks for: one press puts them on its automation's lis
     const raw = record === null ? null : JSON.stringify(record);
     const redisFn = () => ({ on() {}, disconnect() {}, async get(key) { calls.push(["read", String(key)]); return raw; } });
     const plan = (kind) => async (opts) => (calls.push([kind, opts.id ?? opts.jobId, opts.generation ?? null, opts.text]), { plan: { kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "input", options: "free-text", target: "acme/web#7", askedRunId: "gh-ask", job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: opts.text } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false } } });
-    const c = await start({ paths, dir, a: { redisFn, fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({}), rm: { ...RM, planQuestionAnswer: plan("answer"), enqueueQuestionAnswer: async () => (calls.push(["queue"]), enqueue()), ...rm(calls) } } });
-    return { c, calls, paths, list: () => JSON.parse(read(paths.triggersPath)).triggers.map((t) => t.run.egress) };
+    const c = await start({ paths, dir, a: { redisFn, fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({}), rm: { ...RM, planQuestionAnswer: plan("answer"), questionAnswerInLine: async (asked) => (calls.push(["in line?", asked.id, asked.generation]), inLine()), enqueueQuestionAnswer: async () => (calls.push(["queue"]), enqueue()), ...rm(calls) } } });
+    return { c, calls, paths, dir, list: () => JSON.parse(read(paths.triggersPath)).triggers.map((t) => t.run.egress) };
   };
   const none = () => ({});
   const body = { questionId: qid, generation: 2 };
@@ -9711,11 +9711,18 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   const preview = await w.c.act("egress-answer", body);
   assert.equal(preview.status, 200, preview.text);
   assert.equal(preview.json().agent.mode, "person");
+  // The same opening as Allow's on Network, so the same weight; and how long it lasts, what a leading dot takes in, are said before it is made.
+  assert.equal(preview.json().danger, true);
+  assert.match(preview.json().html, /<div class="confirm confirm--danger">/);
+  assert.ok(preview.json().summary.includes("The hosts stay on that automation's list, for every job of it, until a person takes them off on Fleet > Network: not only for this answer"), preview.json().summary.join("\n"));
+  assert.ok(preview.json().summary.includes(".files.example.com is files.example.com and every name under it"), preview.text);
   assert.ok(preview.json().html.includes("$1.50") && preview.json().summary.some((l) => /pkg\.example\.com/.test(l)), preview.text);
   assert.deepEqual(preview.text.match(/Audited as [a-z-]+/g).filter((words) => words !== "Audited as egress-answer"), [], "it names the one row it writes");
   assert.deepEqual(w.list(), [undefined], "a preview opens nothing");
   assert.deepEqual(w.calls.filter(([k]) => k === "queue"), []);
-  assert.equal((await w.c.confirm("egress-answer", preview.json().ticket)).status, 200);
+  const pressedOnce = await w.c.confirm("egress-answer", preview.json().ticket);
+  assert.equal(pressedOnce.status, 200);
+  assert.match(pressedOnce.json().change.undo, /The hosts stay on the automation's list until a person takes them off on Fleet > Network/, "and the page after it says so");
   assert.deepEqual(w.list(), [{ allow: ["pkg.example.com", ".files.example.com"] }]);
   const said = "Allowed. A person opened the 2 hosts this question asks to reach. It can take 30 seconds to reach this job.";
   assert.doesNotMatch(answerTrailComment("alice", said), /example/, "what the worker quotes on the issue names no host");
@@ -9736,10 +9743,21 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   const pressed = await half.c.act("egress-answer", body);
   const ended = await half.c.confirm("egress-answer", pressed.json().ticket);
   assert.notEqual(ended.status, 200);
-  assert.match(ended.text, /on the automation's list now, and the question may still be open: the queue is paused for a test/);
+  assert.match(ended.json().error, /^The hosts are open: they are on the automation's list now\. The answer did not go with it, and the question may still be open: the queue is paused for a test\. .* take them off on Fleet > Network\.$/);
   assert.deepEqual(half.list(), [{ allow: ["pkg.example.com", ".files.example.com"] }]);
   // Pressed again, the list has them and the answer alone is sent.
-  assert.match((await half.c.act("egress-answer", body)).text, /are on this automation's list already/);
+  const second = await half.c.act("egress-answer", body);
+  assert.match(second.text, /are on this automation's list already/);
+  assert.equal(second.json().danger, false, "nothing more is opened by it");
+  // The file writer refuses after every look was good: pi is told Allowed of a list that was written, and of no other.
+  let looks = 0;
+  const held = await world({ rm: () => ({ writeTriggers: (o) => ((looks += 1) <= 2 ? RM.writeTriggers(o) : { invalid: "another write held the file" }) }) });
+  const waiting = await held.c.act("egress-answer", body);
+  assert.equal(waiting.status, 200, waiting.text);
+  const locked = await held.c.confirm("egress-answer", waiting.json().ticket);
+  assert.equal(locked.status, 409, locked.text);
+  assert.match(locked.json().error, /another write held the file\. This press opened no host and sent no answer\.$/);
+  assert.deepEqual([looks, held.list(), held.calls.filter(([k]) => k === "queue")], [3, [undefined], []], "the preview's look, the Confirm's, and the write");
 
   // A saved conversation goes on under the automation its reply goes through: that one's list is the one the worker reads for it.
   const talk = { ...fix, run: { ...fix.run, resume: true } }, reply = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true } };
@@ -9776,7 +9794,21 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   await says({ triggers: [{ ...fix, on: { type: "label", any: ["other"] } }] }, 409, /changed or is gone/);
   // A block wins, whoever set it, also over a part of a name.
   await says({ block: ".example.com\n" }, 409, /Everyone's block list has pkg\.example\.com and \.files\.example\.com, and a block wins/);
+  await says({ project: { egress: { block: ["pkg.example.com"] }, members: ["github:Acme/Web"] } }, 409, /web's block list has pkg\.example\.com, and a block wins/);
+  // An answer in line may be a No, and so may one nobody can tell of.
+  await says({ inLine: async () => ({ jobId: "gh-console-1", by: "rosa" }) }, 409, /rosa answered this question already: gh-console-1 is in line/);
+  for (const inLine of [async () => ({ unknown: true }), async () => ({ unreachable: true }), async () => { throw new Error("down"); }]) await says({ inLine }, 503, /could not be read, and it may be a No/);
   await says({ project: { egress: { block: ["pkg.example.com"] } } }, 409, /web's block list has pkg\.example\.com, and a block wins/);
+  // A block list that is there and cannot be read blocks nobody knows what.
+  const shut = await world({ rm: none });
+  rmSync(join(shut.dir, "egress-blocklist.conf"), { force: true });
+  mkdirSync(join(shut.dir, "egress-blocklist.conf"));
+  const unread = await shut.c.act("egress-answer", body);
+  assert.deepEqual([unread.status, unread.json().error], [503, "Everyone's block list could not be read, so whether it blocks a host is not known. Nothing was changed."]);
+  // Blocked under a wider name it asks for: that one stays shut, and the preview says which.
+  const under = await (await world({ rm: none, block: "a.files.example.com\n", project: { egress: { block: ["b.files.example.com"] } } })).c.act("egress-answer", body);
+  assert.equal(under.status, 200, under.text);
+  for (const line of ["a.files.example.com stays blocked: Everyone's block list has it, and a block wins over every allow", "b.files.example.com stays blocked: web's block list has it, and a block wins over every allow"]) assert.ok(under.json().summary.includes(line), under.text);
   // Two automations that look the same: a list on one would take its question away.
   const twin = { ...asking().asker, run: askerRunDigest({ run: parseTriggers(JSON.stringify({ version: 13, triggers: [fix] }), "t")[0].run }) };
   await says({ record: asking({ asker: twin }), triggers: [fix, { ...fix, name: "Its twin" }] }, 409, /Another automation asks the same way/);

@@ -5352,7 +5352,13 @@ contract governs the argv of one container, this governs the estate that argv jo
   - `r:<id>` is a row as JSON, `{ host, hidden?, reason, project, automation }`, `<id>` the first 16 hex of the SHA-256 of
     its four facts. `host` has every label that held part of a secret written `[redacted]`, and `hidden` is true where one was.
     `reason` is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port`, `proxy`. `automation` is
-    `{ index, type, flow }`, or `{ id, flow }` for a schedule, or null: no title, author or text of an event.
+    `{ mark, type, flow }`, or `{ id, flow }` for a schedule, or null: no title, author or text of an event. `project` is the one whose
+    lists count for the job (`listProjectsOf`: a repository in any case).
+  - **AMENDED 2026-12-25 (#1416, after its review): `mark`**, 16 hex over the entry's `on`, name, kind, skill and command (`automationMark`), read
+    from the live file as the job starts. A row follows its entry wherever that stands in the file. Where the file could not be read, no entry is
+    the job's, or two could be, the row keeps `{ index, type, flow }` instead, as every row from before this did. The console says of such a row, and
+    of a mark two entries have, that which automation it was is not known, and offers no Allow for an automation and no proposal on it. A mark no
+    entry has is an automation that is no longer there, or was given another name or event.
   - `n:<id>` is its count, `j:<id>` how many runs, `f:<id>` and `l:<id>` its first and last instant, `i:<id>` the last run, and
     `m:<id>:<machine>` when that machine's proxy refused it last, one field a machine.
   - `egress:refused:run:<job id>`, one hash a run on the same seven days: `<id>` and when it was refused last, for each listed row the
@@ -24798,3 +24804,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1361, a backup takes the portfolio manager's folder) | **`INT-BACKUP-MANIFEST` AMENDED**: one more store, `portfolio-manager`, a `dir` beside the triggers file, copied and restored as `starters` is. `format` stays 1. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_EGRESS`. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `egressHosts`, its bounds and `held.hosts`. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: NEW `egress:refused:run:<job id>` and `m:<id>:<machine>`, and its readers. **The audit log AMENDED**: `egress-answer`. The question record's and the run record's `v`, job data 28 and triggers file 24 are UNCHANGED, checked. |
 | 2026-12-25 (#1312, Outcomes as JSON) | **`INT-CONSOLE-STATE-API` AMENDED**: NEW `GET /api/outcomes`, the Outcomes page's numbers under a `version` that only gains fields, one body for every role and no repository in it. `INT-RUN-OUTCOME` and `INT-METRICS-FILE` UNCHANGED, checked: its report is read as it is, and the file's metrics stay the same. |
+| 2026-12-25 (#1416, the Network page after its review) | **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `automation.mark` in place of `automation.index`, what a row without one becomes, and which project a row is of. The key names and the seven days are UNCHANGED. |

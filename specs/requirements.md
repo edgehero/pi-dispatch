@@ -3168,6 +3168,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - `p-wnet-suggest`, `p-wnet-lists`, `p-wnet-edit` (`?list=everyone`, `project-<id>` or `automation-<place in the file, from 0>`), `p-wnet-reach` and `p-wnet-inbound`: that
     nothing connects to a job from outside.
   - To a viewer every number and no host; to a read-only console no button. No address of the page holds a host.
+  - A refusal stays with its automation when rows of the file move (`INT-EGRESS-REFUSALS-KEY`, `mark`). Where which automation it was is not certain the
+    row says that it is not known, and neither an Allow for an automation nor a proposal is drawn.
+  - How many hosts a question lost because a part of one may be a secret (`held.hosts`) is said beside the hosts it asks for, on its request and in Needs
+    you, and never which.
   - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings (`p-wps-network`), a run's refused hosts on its page
     (`p-wr-hosts`) and the hosts a question asks for above its answer.
   - Where Valkey does not answer, or the page's deadline cuts the read (`REFUSED_READ_MS`), the refused hosts are said as not read and the lists, which are files,
@@ -6301,6 +6305,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   question asks to reach and answers it. No body names a host: the names are the record's, bound to the generation the page drew. The preview is
   the answer's own, then the list's. The Confirm writes the list first and then answers; where the answer is then refused or not known, it says that
   the hosts are on the list and where to take them off. It is refused where the write would take the question from its automation. Its audit row holds no host.
+  - **After its review: the Confirm looks again**, right before the list is written, at all the preview stood on: the question is open, is the same one with
+    the same hosts, and has no answer in line; the automation is as it was; and no block on any level names a host. Where one of them changed, or could not
+    be read, it opens no host, sends no answer and says both with the reason. Of two presses at once one opens, and the other is told so.
+  - It draws as a danger, as `egress-allow` does, although its answer is paid (`redOverPaid`): the button still names the money. An answer that opens
+    nothing new draws as paid.
+  - The preview, the request and the banner after it say that the host stays on that automation's list, for every job of it, until a person takes it off on
+    Fleet > Network. The preview also says what a leading dot takes in, and which blocked names under it stay blocked.
+  - Acceptance: `admin/test/network-wired.test.mjs` (two real consoles: each change between the preview and the Confirm, and both pressed at once) and
+    `console-actions.test.mjs`.
 - **AMENDED 2026-12-23 (#1567), a sandbox that waits.** Two person-only actions on a question whose run waits (`action-policy.mjs`: no agent token, tool, fleet chat card or kept page): `question-keep`, a day longer up to 7 in all, and
   `question-free`, closed at once. Each is free, previewed with what it does to the machine, audited with the question's id, and refused where the sandbox no longer waits. `trigger-run-set` writes `run.pauseHours` and `locks` with `giveBack`; New automation writes both.
 
@@ -10856,6 +10869,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     resumed, since that is the list its worker reads. The preview says which.
   - "Allowed" is said only where it will be true: a host on everyone's or the project's blocklist refuses the press, and so does a file that could not be
     read. The answer names no host, because it is quoted on the forge.
+  - What a press opened stays on the list after that job, for every job of that automation, until a person takes it off, and it says so.
   - A job that waits in its sandbox gets the hosts by the 30-second check any running job gets, and no sooner.
 - **AMENDED 2026-11-30 (#1152): a resident whose grant does not hold is taken off through the detach gate, and said.**
   A resident's 30-second check (`DES-RESIDENT-SUPERVISOR`, "Egress") that cannot write its grant again shall remove it
@@ -17168,3 +17182,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a job may ask, a person alone opens, and whose list it is. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_EGRESS`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Network from its card, and its parts on four other pages. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a host a question names. |
 | 2026-12-25 (#1361, a machine that has missed three heartbeats) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Fleet has five views, Network among them, and a machine that is late or gone says who takes the shared jobs and what waits for it alone. |
 | 2026-12-25 (#1312, Outcomes as JSON) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: For your dashboards names `/api/outcomes` too. `REQ-RUN-OUTCOMES` and `REQ-CONSOLE-SECURITY` UNCHANGED, checked: the numbers are the page's, an agent's session still reads no repository, and the route takes a session alone. |
+| 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |

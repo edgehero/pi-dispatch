@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "22d3434ed90d5ba4481f966f0a2e583a1ac6abc6f8b8322d4575ac3a3977b975";
+export const PULSE_CSS_SHA256 = "7e191e3923d41000555671998badcb62442da7016d26407fc77b7105893f46ce";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2292,7 +2292,7 @@ input.cst-n { width: 76px; }
 
 /* Fleet, Network (#1416): what the proxies refused, and the lists. Whom an Allow is for opens under its button, never over a scrolling table. */
 .wnet-flag { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
-.wnet-acts { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; min-width: 200px; }
+.wnet-acts { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; min-width: clamp(200px, calc(66vw - 644px), 306px); }  /* one line of buttons from 1440 px, two at 1280 */
 .wnet-pick > summary { list-style: none; cursor: pointer; }
 .wnet-pick > summary::-webkit-details-marker { display: none; }
 .wnet-pick[open] { flex: 1 1 100%; }
@@ -2304,6 +2304,7 @@ input.cst-n { width: 76px; }
 .wnet-sug, .wnet-steps, .wnet-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .wnet-sug li, .wnet-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
 .wnet-sug li > span:first-child { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; font-size: 14px; line-height: 20px; }
+.wnet-list small { color: var(--ink-muted); font-size: 14px; line-height: 20px; margin-right: auto; }
 .wnet-sug small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wnet-steps li { display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
 .wnet-steps span:not(.code) { color: var(--ink-muted); }

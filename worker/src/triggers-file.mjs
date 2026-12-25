@@ -50,7 +50,7 @@ import { triggerSizeOf } from "./trigger-size.mjs";
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
 import { declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
-import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
+import { automationMark, cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
 import { heldDocument } from "./held-document.mjs";
@@ -1195,18 +1195,21 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
 }
 
 /**
- * `(job) => { ok, allow }`: the hosts the job's automation allows in the LIVE triggers file (`run.egress.allow`, issue #1416), for
+ * `(job) => { ok, allow, mark }`: the hosts the job's automation allows in the LIVE triggers file (`run.egress.allow`, issue #1416), for
  * as long as the job runs. `ok: false` where the file could not be read as one (none, broken mid-edit, a newer pi-dispatch's): the
  * caller then keeps what the job has rather than cut its hosts, and a job that starts has none. An entry that is gone or no longer
- * the job's allows nothing. Never throws.
+ * the job's allows nothing. `mark` is what a refusal keeps of that entry (`automationMark`), null where it is not certain that the
+ * entry is the job's: none is, or another one of the file matches the job as well, so a row that moved could be either. Never throws.
  */
 export function makeTriggerEgress({ triggersPath, fs = nodeFs } = {}) {
 	const entriesOf = makeLiveEntries({ triggersPath, fs });
 	return function triggerEgress(job) {
 		const entries = entriesOf();
-		if (entries === null) return { ok: false, allow: [] };
-		const allow = job?.trigger === null || typeof job?.trigger !== "object" ? undefined : rawEntryOfJob(entries, job)?.run?.egress?.allow;
-		return { ok: true, allow: (Array.isArray(allow) ? allow : []).map((host) => String(host).toLowerCase()) };
+		if (entries === null) return { ok: false, allow: [], mark: null };
+		const entry = job?.trigger === null || typeof job?.trigger !== "object" ? null : rawEntryOfJob(entries, job);
+		const allow = entry?.run?.egress?.allow;
+		const alone = entry !== null && (triggerIdentityOf(job) !== "forge" || entries.filter((other) => isForgeTriggerOf(entries, other, job)).length === 1);
+		return { ok: true, allow: (Array.isArray(allow) ? allow : []).map((host) => String(host).toLowerCase()), mark: alone ? automationMark(entry) : null };
 	};
 }
 

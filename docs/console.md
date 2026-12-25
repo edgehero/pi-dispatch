@@ -1207,13 +1207,17 @@ and why. A machine whose proxy is from before this release records nothing: it i
 **Not recorded yet**, never that nothing was refused. A machine that does not answer, one with no egress policy and one whose jobs run on
 OpenShell, whose refusals this release does not read, each have their own sentence.
 
+A refusal stays with its automation when others in the triggers file are moved or deleted. Where **which automation is not known**, because two fit
+the run or the row is from before this was kept, there is no Allow for the automation, only for its project or everyone.
+
 **Worth a look** proposes a host no list has that three runs of one automation were refused at. It opens nothing by itself.
 
 **The lists** are everyone's, each project's and each automation's. **Change** opens one: take a host off, or add one or more. A project's list is on
 its Settings too (**Network**), and an automation's on its Edit tab (**May reach**). Everyone's is drawn as this console's folder has it.
 
 A run that was refused a host lists them on its page under **Hosts it was refused**, and a question that asks for hosts has
-**Allow and answer** ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)).
+**Allow and answer** ([hosts it asks to reach](questions.md#hosts-it-asks-to-reach)). The Confirm looks again at the question and every block list
+first. A host it opens stays on the automation's list until you take it off here.
 
 Host names are an operator's to read. A viewer, `/api/state` and an agent's token get counts. The page is read when it opens; Reload reads
 it again. Nothing connects to a job from outside, so there is nothing inbound to allow or block.

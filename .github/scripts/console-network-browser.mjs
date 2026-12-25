@@ -4,6 +4,10 @@
  * a request's Allow and answer sends the question alone. The actions' own HTTP answers are canned here: `network-wired.test.mjs` posts the
  * same forms to a real console.
  */
+import { SHELL_LAYOUT } from "../../admin/src/console/page-css.mjs";
+
+/** The widths its tables are measured at: a phone, both sides of the width where a row becomes a block, and what people use. */
+export const NETWORK_WIDTHS = Object.freeze([390, 1024, SHELL_LAYOUT.rowsMax, SHELL_LAYOUT.rowsMax + 1, 1440]);
 const ensure = (ok, why) => { if (!ok) throw new Error(why); };
 const REFUSED = "document.getElementById('p-wnet-refused')";
 /** Presses the form `find` gives and answers what the page then sent. */
@@ -26,10 +30,11 @@ export async function checkNetworkBrowser({ browser, docs, origin, openPage, clo
 			ensure(errors.errors.length === 0, `${name}: page error ${JSON.stringify(errors.errors)}`);
 		} catch (e) { result.failures.push(`${name}: ${e.message}`); } finally { if (target) await target.close().catch(() => {}); }
 	};
-	for (const state of ["refused", "long-names", "many", "by-project"]) for (const width of [390, 1024, 1280, 1440]) for (const theme of state === "refused" ? ["light", "dark"] : ["light"]) {
+	for (const state of ["refused", "long-names", "many", "by-project"]) for (const width of NETWORK_WIDTHS) for (const theme of state === "refused" ? ["light", "dark"] : ["light"]) {
 		await run(`fits-${state}-${width}-${theme}`, `panels.network-${state}.operator`, async ({ evaluate }) => {
-			const got = await evaluate(`(() => ({page:document.scrollingElement.scrollWidth,wraps:[...document.querySelectorAll('.wnet-rows .wt-wrap')].map(w=>w.scrollWidth-w.clientWidth),cut:[...document.querySelectorAll('.wnet-rows :is(a,button,summary)')].filter(e=>e.getClientRects().length>0).filter(e=>{const r=e.getBoundingClientRect();return r.left<0||r.right>innerWidth;}).length,buttons:document.querySelectorAll('.wnet-acts > *').length}))()`);
+			const got = await evaluate(`(() => ({page:document.scrollingElement.scrollWidth,blocks:getComputedStyle(document.querySelector('.wnet-rows tr')).display==='block',wraps:[...document.querySelectorAll('.wnet-rows .wt-wrap')].map(w=>w.scrollWidth-w.clientWidth),cut:[...document.querySelectorAll('.wnet-rows :is(a,button,summary)')].filter(e=>e.getClientRects().length>0).filter(e=>{const r=e.getBoundingClientRect();return r.left<0||r.right>innerWidth;}).length,buttons:document.querySelectorAll('.wnet-acts > *').length}))()`);
 			ensure(got.page <= width, `the page is ${got.page}px wide`);
+			ensure(got.blocks === (width <= SHELL_LAYOUT.rowsMax), `at ${width}px a row is ${got.blocks ? "a block" : "a table's"}`);
 			ensure(got.wraps.length === 2, `${got.wraps.length} tables`);
 			ensure(got.wraps.every((over) => over <= 0), `a table is wider than its card: ${JSON.stringify(got.wraps)}`);
 			ensure(got.buttons > 0 && got.cut === 0, `${got.cut} of a row's controls are out of view`);

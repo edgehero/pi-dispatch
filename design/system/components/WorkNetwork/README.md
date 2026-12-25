@@ -9,8 +9,8 @@ System > Fleet > Network: what the egress proxies refused, from which automation
 - **A list open**: take a host off, add one or more, and the preview.
 - **What a job reaches**: everyone's list, its project's and its automation's, but nothing on a blocklist that applies, and the endpoints it is granted.
 - **From outside**: nothing connects to a job, so there is nothing inbound to block.
-- **On a run's page**: the hosts that run was refused. **On a request**: hosts pi asks to reach (`egressHosts`), opened by one press after a preview, by a person alone.
-- **Every state**: not recorded on a machine, not known, no egress policy, OpenShell, not read, on a list by now, many hosts, as a viewer, nothing refused.
+- **On a run's page**: the hosts that run was refused. **On a request**: hosts pi asks to reach (`egressHosts`), opened by one press after a preview, by a person alone; how many were left out as a possible secret, never which.
+- **Every state**: not recorded on a machine, not known, no egress policy, OpenShell, not read, on a list by now, which automation is not known, many hosts, as a viewer, nothing refused.
 
 **Panels.** `p-wnet-refused`, `p-wnet-suggest`, `p-wnet-lists`, `p-wnet-edit`, `p-wnet-reach`, `p-wnet-inbound`, `p-wnet-states`, `p-wnet-run`, `p-wnet-ask`.
 

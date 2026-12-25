@@ -55,9 +55,9 @@ function pick(view, row, change, levels) {
   return html`<details class="wnet-pick"><summary class="btn btn--sm">${ui.icon(change === "allow" ? "plus" : "refused", { size: "sm" })}${change === "allow" ? "Allow" : "Block"}<span class="sr"> ${row.host}</span></summary><div class="wnet-menu">${forms}</div></details>`;
 }
 
-/** That a row's automation is gone is said only where the triggers file was read. */
-const goneWords = (view, words) => (networkOf(view)?.lists?.automations ? words : "");
-const fromHtml = (view, row) => html`<div class="wnet-from">${row.automation === null ? "a run no automation started" : row.index === null ? html`${row.automation.id ?? row.automation.flow ?? "an automation"}${goneWords(view, ", which is no longer there")}` : html`<a class="link" href="${networkHref({ list: `automation-${row.index}` }, "#p-wnet-edit")}">${automationNamed(view, { index: row.index, ...row.automation })}</a>`} ${row.project ? projectTag(row.project, view) : html`<span class="muted">no project</span>`}<small class="wnet-flag">${list(row.machines).length === 0 ? "machine not recorded" : `on ${listed(row.machines)}`}</small></div>`;
+/** What a row says of an automation it cannot link: that it is gone only where the triggers file was read. */
+const lostWords = (view, row) => `${row.automation.id ?? row.automation.flow ?? "an automation"}${row.of === "unsure" ? ", but which automation is not known" : networkOf(view)?.lists?.automations ? ", which is no longer there" : ""}`;
+const fromHtml = (view, row) => html`<div class="wnet-from">${row.automation === null ? "a run no automation started" : row.index === null ? lostWords(view, row) : html`<a class="link" href="${networkHref({ list: `automation-${row.index}` }, "#p-wnet-edit")}">${automationNamed(view, { index: row.index, ...row.automation })}</a>`}${row.project ? html` ${projectTag(row.project, view)}` : html`<span class="muted">, no project</span>`}<small class="wnet-flag">${list(row.machines).length === 0 ? "machine not recorded" : `on ${listed(row.machines)}`}</small></div>`;
 
 /** A cell under its own heading, which is seen where the rows stack: on a phone a row's buttons are not behind a sideways scroll. */
 const under = (words, value) => html`<span class="wnet-h">${words} </span>${value}`;
@@ -78,7 +78,7 @@ function grouped(view, rows, by) {
   const groups = new Map();
   for (const row of rows) {
     const key = by === "project" ? row.project ?? "" : row.index !== null ? `i${row.index}` : row.automation ? `g${JSON.stringify(row.automation)}` : "";
-    if (!groups.has(key)) groups.set(key, { group: by === "project" ? row.project ?? "No project" : row.index !== null ? automationNamed(view, { index: row.index, ...row.automation }) : row.automation ? `${row.automation.id ?? row.automation.flow ?? "An automation"}${goneWords(view, ", no longer there")}` : "Runs no automation started", rows: [] });
+    if (!groups.has(key)) groups.set(key, { group: by === "project" ? row.project ?? "No project" : row.index !== null ? automationNamed(view, { index: row.index, ...row.automation }) : row.automation ? lostWords(view, row) : "Runs no automation started", rows: [] });
     groups.get(key).rows.push(row);
   }
   return [...groups.values()].flatMap((g) => [{ group: g.group }, ...g.rows.map((row) => rowCells(view, row))]);
