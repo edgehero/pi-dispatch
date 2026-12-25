@@ -162,6 +162,8 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "auth-connections", kind: "file", at: setOnly("PI_AUTH_CONNECTIONS_FILE") },
 	{ id: "triggers", kind: "file", at: triggersAt },
 	{ id: "starters", kind: "dir", at: (c) => join(dirname(triggersAt(c)), "starters") },
+	// Issue #1361: the portfolio manager's flow and the person's priorities, as Spend's Budget split writes them (`admin/src/portfolio-manager.mjs`).
+	{ id: "portfolio-manager", kind: "dir", at: (c) => join(dirname(triggersAt(c)), "portfolio-manager") },
 	{ id: "pause-windows", kind: "file", at: fileOf("PI_PAUSE_WINDOWS_FILE", "pause-windows.json") },
 	{ id: "scoped-limits", kind: "file", at: fileOf("PI_SCOPED_LIMITS_FILE", "scoped-limits.json") },
 	{ id: "projects", kind: "file", at: fileOf("PI_PROJECTS_FILE", "projects.json") },
