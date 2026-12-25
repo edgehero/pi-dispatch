@@ -267,6 +267,10 @@ test("the quota this deployment keeps back holds a job, but not one that may use
   const held = await judge(claude, { snapshot: near });
   assert.equal(held.bound, "subscription");
   assert.equal(rowOf(held, "drawn").until, NOW + HOUR);
+  // Another machine's login may have the same id: what is kept back is its own machine's to say (#1605).
+  const [row] = near.subscriptionAuth.connections;
+  const twins = { ...near.subscriptionAuth, connections: [{ ...row, ownerHost: "mini0", active: false, reservePercent: 50 }, row], hosts: { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } }, logins: { max: { provider: "anthropic", ownerHost: "mini1" } } } } };
+  assert.match(rowOf(await judge(claude, { snapshot: { subscriptionAuth: twins } }), "drawn").says, /at the 80% this deployment keeps back/);
   assert.equal((await judge({ ...claude, run: { ...claude.run, quotaReserve: true } }, { snapshot: near })).verdict, "clear");
   assert.equal(rowOf(await judge(claude, { snapshot: { subscriptionAuth: { state: "unavailable", partial: true, connections: [] } } }), "drawn").state, "unknown", "a status nobody read does not say it runs on a key");
 });

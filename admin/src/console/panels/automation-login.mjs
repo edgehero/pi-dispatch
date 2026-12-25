@@ -7,14 +7,15 @@
  * WITH ONE LOGIN OF EACH PROVIDER AND NO CREDIT THERE IS NO PART: nothing is asked that has one answer. A choice that is in the file is
  * always shown, also one that names a login nobody has, so it can be taken away.
  */
-import { CREDIT_PROVIDERS } from "@edgehero/pi-dispatch/plan-credit";
 import { creditMarkRefusal } from "../../login-plans.mjs";
-import { planProviderName } from "../../logins-view.mjs";
+import { automationOfRow, loginReach, unsaidWords } from "../../login-reach.mjs";
+import { loginsNamed, planProviderName, titleNamed } from "../../logins-view.mjs";
 import { capText } from "../../no-limit-words.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { ofWhat } from "./login-forms.mjs";
 import { loginName, loginsOf } from "./logins.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
 
@@ -28,43 +29,68 @@ const W = AUTOMATION_LOGIN_WORDS;
 const connections = (words) => html`<a class="link" href="${hrefOf("connections")}#p-wpc-each">${words}</a>`;
 const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
 
-/** The providers a choice is drawn for: every one with logins once any has two, and any the file names. */
+/** The providers a choice is drawn for: every one with logins once any has two to choose from, and any the file names. */
 function providersOf(m, t) {
-  const several = m.providers.some((p) => p.logins.length > 1);
+  const several = m.providers.some((p) => new Set(p.logins.map((l) => l.id)).size > 1);
   return [...new Set([...(several ? m.providers.map((p) => p.provider) : []), ...Object.keys(t.logins ?? {})])];
 }
 
-/** The credits this automation's jobs can meet: of the login it chose, else of any login of the provider, since its project may choose. */
-const creditsOf = (m, t) => m.logins.filter((l) => l.credit !== null && CREDIT_PROVIDERS.includes(l.provider) && (t.logins?.[l.provider] === undefined || t.logins[l.provider] === l.id));
-
 const defaultLine = (p) => {
   if (p === undefined || p.defaults.length === 0) return "No default: the provider's API key pays";
-  return p.logins.length === 1 ? "Only one login" : `The default is ${p.defaults.map((l) => l.title).join(" or ")}`;
+  return p.logins.length === 1 ? "Only one login" : `The default is ${[...new Set(p.defaults.map((l) => l.title))].join(" or ")}`;
 };
+
+/**
+ * The credits this automation's jobs can spend, by the worker's own rules (login-reach.mjs), each with its login as this page names it:
+ * `set` those a machine has, `open` the ones of them spent whatever the switch says, and `doubt` what could not be told.
+ */
+function creditsOf(view, m, t) {
+  const files = view.data?.snapshot?.projects, projects = Array.isArray(files?.projects) ? files.projects : files?.missing === true || files?.unset === true ? [] : null;
+  const reach = loginReach({ status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects });
+  if (reach === null) return null;
+  const named = reach.credits.map((one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: reach.credits.some((other) => other.id === one.id && other.host !== one.host) }));
+  const set = named.filter((one) => one.credit !== null), unsaid = named.filter((one) => one.unsaid !== null);
+  return { ...reach, named, set, unsaid, open: set.filter((one) => one.open), doubt: unsaid.length > 0 || reach.lost.length > 0 || reach.projectsUnread };
+}
+const nameHtml = ({ login, host, twice }) => html`${loginName(login)}${twice ? ` on ${host}` : null}`;
+const nameText = ({ login, host, twice }) => `${login.title}${twice ? ` on ${host}` : ""}`;
+/** Whether there is anything to say of a credit: one it can spend, its mark, or a login whose machine is away. */
+const saysCredit = (c, t) => c !== null && (c.set.length > 0 || t.planCredit === true || c.unsaid.some((one) => one.unsaid === "away"));
 
 /** The credit's state in one line, or null where there is nothing to say of one. */
 export function automationCreditLine(view, t) {
   if (view?.role !== "operator") return null;
-  const credits = creditsOf(loginsOf(view), t);
-  if (credits.length === 0 && t.planCredit !== true) return null;
-  const why = creditMarkRefusal({ type: t.type }, t);
-  if (why !== null) return "can't use the included credit without dollars a run";
-  return credits.length > 0 && credits.every((l) => l.credit.usedBy === "every") ? "goes on with the included credit when the plan is full, as every automation may" : t.planCredit === true ? "goes on with the included credit when the plan is full" : null;
+  const c = creditsOf(view, loginsOf(view), t);
+  if (!saysCredit(c, t)) return null;
+  if (creditMarkRefusal({ type: t.type }, t) !== null) return "can't use the included credit without dollars a run";
+  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt) return "goes on with the included credit when the plan is full, as every automation may";
+  if (t.planCredit === true) return c.set.length > 0 ? `goes on with the included credit${c.doubt ? ` of ${listed(c.set.map(nameText))}` : ""} when the plan is full` : c.doubt ? "may use an included credit, which is not known now" : "may use an included credit, and its logins have none";
+  return c.open.length > 0 ? `goes on with the included credit of ${listed(c.open.map(nameText))} when the plan is full` : null;
 }
 
+/** In which order it goes on where a list of next logins is on for it, over the credits it uses now. */
+const orderNotes = (c, used) => c.lists.map((list) => {
+  const paid = [{ id: list.from, host: list.host }, ...list.to].flatMap((at) => used.filter((one) => one.provider === list.provider && one.id === at.id && one.host === at.host));
+  return paid.length === 0 ? null : note(html`A list of next logins is on for ${planProviderName(list.provider)} on ${list.host}: every plan in it goes first, then the ${paid.length === 1 ? "credit" : "credits"} of ${listed(paid.map(nameText))}${paid.length > 1 ? ", in this order" : null}.`);
+});
+
 function creditRow(view, m, t, form) {
-  const credits = creditsOf(m, t);
-  if (credits.length === 0 && t.planCredit !== true) return null;
-  const why = creditMarkRefusal({ type: t.type }, t);
-  const every = credits.length > 0 && credits.every((l) => l.credit.usedBy === "every");
+  const c = creditsOf(view, m, t);
+  if (!saysCredit(c, t)) return null;
+  const why = creditMarkRefusal({ type: t.type }, t), on = t.planCredit === true;
   const row = (says, control) => html`<ul class="setl"><li class="setr"><span><b>${W.credit}</b><small>${says}</small></span>${control}</li></ul>`;
-  const lines = (list) => list.map((l) => html`<p class="wf-sys__l">${loginName(l)}: ${creditLine(l.credit, m.now)}</p>`);
-  const still = (on) => ui.switchHtml({ on, label: W.credit });
-  if (every) return html`${row(why ?? html`At most ${capText(t.maxCostUsd)} a run, its own limit. ${credits.length === 1 ? "This credit is" : "These credits are"} open to every automation, so it is no choice here. ${connections("Change who may use it")}`, still(why === null))}${lines(credits)}`;
+  const still = (is) => ui.switchHtml({ on: is, label: W.credit });
+  // Without dollars a run nothing is set aside, so no credit is spent, whoever it is open to.
   if (why !== null) return row(why, still(false));
-  const on = t.planCredit === true;
-  const left = credits.length === 0 ? note(html`No login it can run on has an included credit, so its jobs wait for the plan. ${connections("Included credit")}`) : html`${lines(credits)}`;
-  return html`${row(`At most ${capText(t.maxCostUsd)} a run, its own limit`, form("plan-credit-use", html`<input type="hidden" name="on" value="${on ? "false" : "true"}" data-sends-empty><button class="wf-sw${on ? " wf-sw--on" : ""}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${W.credit}"></button>`))}${left}`;
+  const most = `At most ${capText(t.maxCostUsd)} a run, its own limit`;
+  const line = (one, more = null) => html`<p class="wf-sys__l">${nameHtml(one)}: ${creditLine(one.credit, m.now)}${more}</p>`;
+  if (c.open.length > 0 && c.open.length === c.set.length && !c.doubt) return html`${row(html`${most}. ${c.set.length === 1 ? "This credit is" : "These credits are"} open to every automation, so it is no choice here. ${connections("Change who may use it")}`, still(true))}${c.set.map((one) => line(one))}${orderNotes(c, c.set)}`;
+  // What each credit does whatever the switch says stands with it, so an off switch never reads as "nothing is spent".
+  const each = c.set.map((one) => line(one, c.open.length === 0 ? null : one.open ? ". Used with this off too: it is open to every automation" : ". Used only with this on"));
+  const unknown = [...c.unsaid.map((one) => note(html`${nameHtml(one)}: not known, ${unsaidWords(one)}`)), ...c.lost.map(({ id }) => note(html`<span class="code">${id}</span>: not known, since not every machine could be read`)), ...(c.projectsUnread ? [note("Its project may have chosen another login: the projects could not be read.")] : [])];
+  const change = c.open.length === 0 ? null : note(connections("Change who may use a credit"));
+  const none = c.set.length > 0 || c.doubt ? null : note(html`No login it can run on has an included credit, so there is none to use. ${connections("Included credit")}`);
+  return html`${row(most, form("plan-credit-use", html`<input type="hidden" name="on" value="${on ? "false" : "true"}" data-sends-empty><button class="wf-sw${on ? " wf-sw--on" : ""}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${W.credit}"></button>`))}${each}${unknown}${orderNotes(c, on ? c.set : c.open)}${change}${none}`;
 }
 
 /** The part, as `{ says, body }`, or null where nothing is asked. `slot` is where the tab opens a preview. */
@@ -79,11 +105,14 @@ export function automationLoginPart(view, t, { index, pageDigest, slot }) {
   if (providers.length === 0 && credit === null) return null;
   const pick = (provider) => {
     const p = m.providers.find((one) => one.provider === provider), id = t.logins?.[provider] ?? "", known = p?.logins.some((l) => l.id === id) === true, label = planProviderName(provider), at = `wae-login-${provider}`;
-    const options = [{ value: "", label: "Same as everyone" }, ...(p?.logins ?? []).map((l) => ({ value: l.id, label: l.title === l.id ? l.id : `${l.title}, ${l.id}` })), ...(id !== "" && !known ? [{ value: id, label: `${id}, which ${m.partial ? "could not be read" : "no machine has"}` }] : [])];
+    const ids = [...new Set((p?.logins ?? []).map((l) => l.id))];
+    // One id is one choice, whichever machines keep a login of it: work that chooses it runs on any of them.
+    const optionOf = (one) => { const title = titleNamed(m, provider, one), hosts = loginsNamed(m, provider, one).map((l) => l.host); return { value: one, label: `${title === one ? one : `${title}, ${one}`}${hosts.length > 1 ? `, on ${listed(hosts)}` : ""}` }; };
+    const options = [{ value: "", label: "Same as everyone" }, ...ids.map(optionOf), ...(id !== "" && !known ? [{ value: id, label: `${id}, which ${m.partial ? "could not be read" : "no machine has"}` }] : [])];
     const lost = id !== "" && !known && !m.partial ? html`<p class="field__err">No machine has ${id}: its jobs wait, and are refused after ten minutes. Choose another.</p>` : null;
-    return form("login-choose", html`${ui.field({ label, id: at, hint: defaultLine(p), control: ui.select({ id: at, name: "login", options, value: id, sendsEmpty: true }) })}${lost}<button class="btn btn--sm" type="submit">Preview</button>`, html`<input type="hidden" name="level" value="automation"><input type="hidden" name="provider" value="${provider}">`);
+    return form("login-choose", html`${ui.field({ label, id: at, hint: defaultLine(p), control: ui.select({ id: at, name: "login", options, value: id, sendsEmpty: true }) })}${lost}<button class="btn btn--sm" type="submit">${ofWhat("Preview", `the login of ${label}`)}</button>`, html`<input type="hidden" name="level" value="automation"><input type="hidden" name="provider" value="${provider}">`);
   };
-  const names = chosen.map(([provider, id]) => m.logins.find((l) => l.provider === provider && l.id === id)?.title ?? id);
+  const names = chosen.map(([provider, id]) => titleNamed(m, provider, id));
   const says = [names.length === 0 ? "the same login as everyone" : `runs on ${listed(names)}`, automationCreditLine(view, t)].filter(Boolean).join(", ");
   return { says, body: html`${providers.length === 0 ? null : html`<div class="lgn-f">${providers.map(pick)}</div>${note(W.wins)}`}${credit}` };
 }

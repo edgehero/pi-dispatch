@@ -7,7 +7,7 @@
  * read a name, a plan or an account is decided in logins-view.mjs: here a login without one is its id.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
-import { loginsView, machineChangesLogins } from "../../logins-view.mjs";
+import { loginOn, loginsView, machineChangesLogins } from "../../logins-view.mjs";
 import { GOOGLE_TERMS } from "../../provider-help.mjs";
 import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { listed } from "../../words.mjs";
@@ -97,6 +97,8 @@ export function usedBy(m, login) {
   const parts = [];
   if (login.defaultOn.length > 0 || login.active === true) parts.push(html`everything ${chosen ? "without a login of its own" : `on ${login.label}`}${defaults.length > 1 && login.defaultOn.length > 0 ? ` that runs on ${listed(login.defaultOn)}` : null}`);
   parts.push(...login.uses.map((choice) => choiceLink(choice)));
+  // A list a job may go on with holds it too, and Remove is refused for it.
+  parts.push(...m.next.filter((n) => n.provider === login.provider && n.ids.some((id) => loginOn(m, n.host, n.provider, id) === login)).map((n) => `the list of next logins on ${n.host}`));
   const shown = parts.length > USES_SHOWN + 1 ? [...parts.slice(0, USES_SHOWN), html`${parts.length - USES_SHOWN} more`] : parts;
   if (shown.length === 0 && m.unreadFiles.length > 0) return html`<p class="lgn__u">Whether anything uses it is not known: the ${listed(m.unreadFiles)} could not be read.</p>`;
   return html`<p class="lgn__u">${shown.length === 0 ? "Nothing uses it yet." : html`<b>Used by</b> ${list(shown)}`}</p>`;

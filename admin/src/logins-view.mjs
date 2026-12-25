@@ -8,11 +8,15 @@
  * stand in for the names.
  *
  * NOTHING UNREAD IS NONE. Where the status, the triggers or the projects could not be read, `unread` says so and no line claims that nothing
- * uses a login. A chosen login no machine has is `missing` only where every machine that runs was read.
+ * uses a login. A chosen login no machine has is `missing` only where every machine that runs was read. A credit is `null` for none, and
+ * `creditUnsaid` says where that is not known: its machine is "away", or does not say ("silent").
+ *
+ * AN ID IS ONE MACHINE'S. Two machines can each keep a login of one id, so a login is found by its machine with it (`loginOn`), and what
+ * names an id alone, a choice, is of each of them (`loginsNamed`).
  */
-import { creditSaid } from "@edgehero/pi-dispatch/plan-credit";
 import { saysLogins } from "@edgehero/pi-dispatch/capabilities";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
+import { creditOfRow } from "./login-reach.mjs";
 
 export const loginKey = (host, id) => `${host}:${id}`;
 /** A provider as a person knows its plans: Claude, ChatGPT, Google AI Ultra. */
@@ -36,6 +40,13 @@ function choicesOf({ projects, triggers, residents }) {
  */
 export const machineChangesLogins = (row) => (!row || row.notRead === true || row.capsSeen === undefined ? null : row.capsSeen === true && saysLogins((row.caps ?? []).join(",")));
 
+/** The login that machine `host`'s own file means by `id`, by the machine that file says keeps it; undefined where its row is not there. */
+export const loginOn = (m, host, provider, id) => m.logins.find((l) => l.provider === provider && l.id === id && l.host === (own(m.machines[host]?.logins, id)?.ownerHost ?? host));
+/** Every login a choice of `id` is of, one for each machine that keeps one. */
+export const loginsNamed = (m, provider, id) => m.logins.filter((l) => l.provider === provider && l.id === id);
+/** What a person calls the logins a choice is of: one name, or each where two machines call theirs differently. */
+export const titleNamed = (m, provider, id) => { const names = [...new Set(loginsNamed(m, provider, id).map((l) => l.title))]; return names.length === 0 ? id : names.join(" or "); };
+
 /**
  * `auth` is the closed view of the connections (subscription-auth-view.mjs), `status` the published status behind it (`hosts`, each
  * login's credit), `text` the operator's own read of it, `files` what the deployment's files say (`triggers`, `projects`, `residents`).
@@ -50,11 +61,11 @@ export function loginsView({ auth, status = null, text = undefined, files = null
   const logins = auth.connections.map((row) => {
     const key = loginKey(row.ownerHost, row.id), more = raw.get(key), words = operator ? said.get(key) : null;
     const word = (field) => (typeof words?.[field] === "string" && words[field] !== "" ? words[field] : null);
+    const { credit, unsaid } = more === undefined ? { credit: null, unsaid: null } : creditOfRow(more, machines);
     return {
-      ...row, key, host: row.ownerHost, label: planProviderName(row.provider),
+      ...row, credit, creditUnsaid: unsaid, key, host: row.ownerHost, label: planProviderName(row.provider),
       name: word("name"), plan: word("plan"), title: word("name") ?? row.id,
       defaultOn: Object.entries(machines).filter(([, m]) => { const b = own(m?.bound, row.provider); return b?.id === row.id && b.ownerHost === row.ownerHost; }).map(([host]) => host),
-      credit: creditSaid(more?.credit ?? null),
       sameAccount: operator && typeof more?.sameAccount === "string" ? more.sameAccount : null,
       uses: choices.filter((c) => c.provider === row.provider && c.login === row.id),
     };
@@ -68,7 +79,7 @@ export function loginsView({ auth, status = null, text = undefined, files = null
   return {
     // A provider's logins stand together, whatever machine keeps them.
     logins: [...providers.flatMap((p) => p.logins), ...logins.filter((l) => l.provider === null)], providers, machines, partial, unread: auth.unread === true,
-    choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: !partial && !has(c.provider, c.login), title: logins.find((l) => l.provider === c.provider && l.id === c.login)?.title ?? c.login })),
+    choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: !partial && !has(c.provider, c.login), title: titleNamed({ logins }, c.provider, c.login) })),
     // What could not be read of who uses what; no projects file is no choice, and nothing unread.
     unreadFiles: [...(triggers === null ? ["automations"] : []), ...(projects === null && !noProjects ? ["projects"] : []), ...(residents === null ? ["always-on automations"] : [])],
     namesUnread: operator && text === null && logins.length > 0,

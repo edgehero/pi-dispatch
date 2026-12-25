@@ -32,7 +32,7 @@ const LONG = "Claude for the whole platform team and its night shift, two";
 const twelve = (s, { row }) => {
   for (let n = 1; n <= 8; n += 1) {
     const id = `claude-${n}${n === 1 ? "x".repeat(50) : ""}`;
-    s.connections.push({ ...row("claude-own"), id, name: n === 1 ? LONG : null, plan: n === 1 ? "Claude Ultra of the platform team, paid" : null, credit: undefined });
+    s.connections.push({ ...row("claude-own"), id, name: n === 1 ? LONG : null, plan: n === 1 ? "Claude Ultra of the platform team, paid" : null, credit: null });
     s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
   }
 };
@@ -47,7 +47,7 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-logins.viewer": () => drawLogins({ role: "viewer" }),
   "connections-logins-agent.viewer": () => drawLogins({ role: "agent" }),
   "connections-logins-readonly.operator": () => drawLogins({ readOnly: true }),
-  "connections-logins-one.operator": () => drawLogins({ logins: (s, { row }) => { only("claude-team")(s); Object.assign(row("claude-team"), { credit: undefined, sameAccount: undefined, name: undefined, plan: undefined }); s.hosts.mini1.bound = { anthropic: s.hosts.mini1.bound.anthropic }; }, work: noWork }),
+  "connections-logins-one.operator": () => drawLogins({ logins: (s, { row }) => { only("claude-team")(s); Object.assign(row("claude-team"), { credit: null, sameAccount: undefined, name: undefined, plan: undefined }); s.hosts.mini1.bound = { anthropic: s.hosts.mini1.bound.anthropic }; }, work: noWork }),
   "connections-logins-out.operator": () => drawLogins({ logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; } }),
   "connections-logins-away.operator": () => drawLogins({ logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; } }),
   "connections-logins-same.operator": () => drawLogins({ logins: (s, { row }) => { Object.assign(row("claude-own"), { ownerHost: "mini1", sameAccount: "same-as:claude-team" }); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini1" }; s.hosts.mini2.logins = {}; } }),
@@ -58,7 +58,7 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-logins-next.operator": () => drawLogins({ logins: both }),
   "connections-logins-next-on.operator": () => drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }),
   "connections-logins-next-on.viewer": () => drawLogins({ role: "viewer", logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }),
-  "connections-credit-none.operator": () => drawLogins({ logins: (s) => { for (const row of s.connections) row.credit = undefined; } }),
+  "connections-credit-none.operator": () => drawLogins({ logins: (s) => { for (const row of s.connections) row.credit = null; } }),
   "connections-credit-closed.operator": () => drawLogins({ logins: closed }),
   "connections-credit-closed.viewer": () => drawLogins({ role: "viewer", logins: closed }),
   "connections-credit-key.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { key: "missing" }); row("claude-own").credit = creditFixture(now, { key: "shared" }); row("chatgpt-main").credit = creditFixture(now, { closed: "key-refused" }); } }),

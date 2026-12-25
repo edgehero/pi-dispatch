@@ -526,7 +526,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
     index, name: subject.name, off: false, scope: scope === null ? null : local || scope.kind === "local" ? { kind: "local" } : scope, repository: subject.repository, project, rows,
     groups: PICKUP_BOUND_GROUPS.map((key) => groupOf(key, rows.filter((r) => r.group === key), first, pool)),
     first: first?.key ?? null, bound, verdict: first !== null ? first.state : rows.some((r) => r.state === "holds" || r.state === "refuses") || unread.length + depends.length > 0 ? "unknown" : "clear",
-    unread, depends, later: rows.filter((r) => r.state === "later").map((r) => r.key), without, aside, pool, plans, at: now,
+    unread, depends, later: rows.filter((r) => r.state === "later").map((r) => r.key), without, aside, pool, plans: plans.map(({ ownerHost: _, ...row }) => row), at: now,
     ...(event === null ? {} : { recent: recentOf(subject, reads, now) }),
   };
 }
@@ -776,18 +776,18 @@ function slotRows({ facts, subject, add, without, skip }) {
 const NO_PROJECTS = "not known: the projects file was not read, so which project it is in cannot be told";
 const projectAt = (project) => ({ label: `${project} > Settings`, page: "project", query: { id: project } });
 
-/** The plans its models' calls run on, as their hosts publish them: `[{ id, provider, state, until }]`, each once. */
+/** The plans its models' calls run on, as their hosts publish them: `[{ id, provider, state, until, ownerHost }]`, each once. The machine is not in the answer. */
 function plansOf(facts, subject, worlds) {
   const view = subscriptionAuthView(facts.snapshot?.subscriptionAuth ?? null, { now: facts.now });
   const asked = new Set([...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)]), ...(subject.run.modelSelection?.candidates ?? [])].map((ref) => splitModelEntry(ref)?.provider));
   const logins = [...new Set(worlds.map((w) => w.at.project ?? null))].map((project) => loginsFor(facts, subject, project));
-  return view.connections.filter((row) => asked.has(row.provider) && (logins.length === 0 ? [null] : logins).some((chosen) => (Object.hasOwn(chosen ?? {}, row.provider) ? chosen[row.provider] === row.id : row.active === true))).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until }));
+  return view.connections.filter((row) => asked.has(row.provider) && (logins.length === 0 ? [null] : logins).some((chosen) => (Object.hasOwn(chosen ?? {}, row.provider) ? chosen[row.provider] === row.id : row.active === true))).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until, ownerHost: row.ownerHost }));
 }
 
 /** Why the worker passed a model over, in words: its own reason codes, with the plan a reason speaks of. */
 function leftWords(reason, plan, facts) {
   const named = plan === null ? "its plan" : `its plan, ${plan.id},`;
-  const reserve = facts.snapshot?.subscriptionAuth?.connections?.find((row) => row.id === plan?.id)?.reservePercent;
+  const reserve = facts.snapshot?.subscriptionAuth?.connections?.find((row) => row.id === plan?.id && row.ownerHost === plan.ownerHost)?.reservePercent;
   return ({
     "subscription-quota": `${named} is used up`, "subscription-reserve": `${named} is at the ${Number.isInteger(reserve) ? `${reserve}%` : "share"} this deployment keeps back`, "subscription-owner": `${named} belongs to another machine`, "login-signed-out": `${named} must be signed in to again by a person`,
     "auth-reauth-required": `${named} must be signed in to again by a person`, "auth-connection-missing": "its login is not on that machine", "auth-refresh-uncertain": `the renewal of ${plan === null ? "its plan" : plan.id}'s sign-in is uncertain`,

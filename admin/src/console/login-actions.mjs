@@ -13,8 +13,11 @@
 import { createHash } from "node:crypto";
 import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
-import { loginChoiceOf, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
+import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
+import { creditMarkLines, loginReach, takesItsPlaceLines } from "../login-reach.mjs";
+import { readProjects } from "../read-model.mjs";
+import { triggerToMark } from "../write-plans.mjs";
 import { byOf } from "./host-auth.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 
@@ -130,26 +133,31 @@ async function lineOfJobs(read) {
   return `${rows.length} ${rows.length === 1 ? "job" : "jobs"} in line ${rows.length === 1 ? "takes" : "take"} it when ${rows.length === 1 ? "it starts" : "they start"}, unless an attempt already ran: ${more > 0 ? `${shown.join(", ")} and ${more} more` : listed(shown)}`;
 }
 
-/** Where the login is now, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */
-async function whereLines({ provider, login }, ctx) {
-  if (login === null) return [];
+/** The published status of every machine, or null where none came in time. */
+async function statusOf(ctx) {
   let timer;
   const late = new Promise((resolve) => { timer = setTimeout(resolve, 3000, null); });
-  const status = await Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
-  if (!status?.hosts) return [`Which machine has ${login} could not be read just now`];
-  const keepers = Object.entries(status.hosts).filter(([host, said]) => said?.logins?.[login]?.provider === provider && said.logins[login].ownerHost === host).map(([host]) => host);
-  if (keepers.length > 0) return [`${listed(keepers)} ${keepers.length === 1 ? "has" : "have"} this login, so the jobs run there`];
-  return [`No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
+  return Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
-/** What the machines say of the credits, for the mark's preview: a mark alone gives no login one. */
-async function creditLines(ctx) {
-  let timer;
-  const late = new Promise((resolve) => { timer = setTimeout(resolve, 3000, null); });
-  const status = await Promise.race([Promise.resolve().then(() => ctx.a.readSubscriptionStatus?.()).catch(() => null), late]).finally(() => clearTimeout(timer));
-  if (!Array.isArray(status?.connections)) return ["Which logins have an included credit could not be read just now"];
-  const ids = [...new Set(status.connections.filter((row) => row?.credit && typeof row.id === "string").map((row) => row.id))];
-  return ids.length === 0 ? ["No login that runs now says it has an included credit, so nothing changes until one is set up on Connections"] : [`Set up for ${listed(ids)}`];
+/** Where the login is now and what may take its place, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */
+async function whereLines({ provider, login }, ctx) {
+  if (login === null) return [];
+  const status = await statusOf(ctx);
+  const instead = takesItsPlaceLines(status, { provider, login });
+  if (!status?.hosts) return [...instead, `Which machine has ${login} could not be read just now`];
+  const keepers = Object.entries(status.hosts).filter(([host, said]) => said?.logins?.[login]?.provider === provider && said.logins[login].ownerHost === host).map(([host]) => host);
+  if (keepers.length > 0) return [...instead, `${listed(keepers)} ${keepers.length === 1 ? "has" : "have"} this login, so the jobs run there`];
+  return [...instead, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
+}
+
+/** Which credits the automation's jobs use with the mark as asked, and which whatever it says (login-reach.mjs). */
+async function creditLines({ index, pageDigest, on }, ctx) {
+  const { entry } = triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs });
+  if (entry === undefined) return [];
+  const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
+  const projects = read?.invalid || read?.unreadable ? null : read?.projects ?? [];
+  return creditMarkLines(loginReach({ status: await statusOf(ctx), on: entry.on, run: entry.run, projects }), on, { limited: creditMarkRefusal(entry.on, entry.run) === null });
 }
 
 /**
@@ -180,8 +188,10 @@ export function makeLoginActions({ fileAction, writeProjects, writeTriggers, job
       if (ask.refusal) return ask;
       const out = await creditUse.preview(ask, ctx);
       if (!out.plan) return out;
-      const [credits, line] = await Promise.all([ask.on ? creditLines(ctx) : [], lineOfJobs(() => jobsOf(ctx, { index: ask.index }))]);
-      return { ...out, summary: [...out.summary, ...credits, line] };
+      const [credits, line] = await Promise.all([creditLines(ask, ctx), lineOfJobs(() => jobsOf(ctx, { index: ask.index }))]);
+      // Off, what its jobs still spend is the first thing to read.
+      const [title, ...rest] = out.summary;
+      return { ...out, summary: [title, ...(ask.on ? [...rest, ...credits] : [...credits, ...rest]), line] };
     },
   }];
 }
@@ -202,6 +212,6 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   "host-auth-credit-stop": { fields: FIELDS["host-auth-credit-stop"], danger: true, undo: () => "Set it up again, and say again that no credits were bought", inverse: () => null, confirmLabel: () => "Stop using it", done: (out) => `${id(out)} on ${at(out)} no longer uses its included credit` },
   "host-auth-credit-count": { fields: FIELDS["host-auth-credit-count"], danger: true, undo: () => "Set the count again", inverse: () => null, confirmLabel: () => "Set the count", done: (out) => `Set what was spent of ${id(out)}'s included credit on ${at(out)}` },
   "host-auth-remove": { fields: FIELDS["host-auth-remove"], danger: true, undo: () => "Add it again and sign it in", inverse: () => null, confirmLabel: () => "Remove the login", done: (out) => `Removed ${id(out)} from ${at(out)}` },
-  [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no login for ${p.provider} any more` : `${whose(p)} runs on ${p.login}`) },
-  [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.on ? "Stop using the credit" : "Let it use the credit again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: !p.on } }), confirmLabel: ({ plan: p }) => (p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} waits for its plan again`) },
+  [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${p.login}`) },
+  [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.on ? "Stop using the credit" : "Let it use the credit again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: !p.on } }), confirmLabel: ({ plan: p }) => (p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} uses no credit that is for marked automations any more`) },
 });

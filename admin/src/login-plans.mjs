@@ -13,7 +13,7 @@ import { capText, isNoLimit } from "./no-limit-words.mjs";
 import { confirmOf, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { projectAt, projectPlan, projectsPlanned, triggerToMark } from "./write-plans.mjs";
 
-const planName = (provider) => subscriptionRoute(provider).name;
+export const planName = (provider) => subscriptionRoute(provider).name;
 
 /** What a form asks, `{ provider, login }` with null for no choice, or a refusal. */
 export function loginChoiceOf({ provider, login }) {
@@ -34,7 +34,7 @@ function chosen(held, { provider, login }) {
 const same = (whose, { provider, login }) => ({ unchanged: login === null ? `${whose} chooses no ${planName(provider)} login; nothing was changed` : `${whose} runs on ${login} already; nothing was changed` });
 const title = (whose, { provider, login }) => (login === null ? `Take away the ${planName(provider)} login ${whose} chose` : `Run ${whose} on ${login}`);
 const said = (jobs, { provider, login }, behind) => [
-  login === null ? `${jobs} use ${behind} for ${planName(provider)} again` : `${jobs} run on ${login}, and its plan pays, where they use ${planName(provider)}. No other login and no API key takes its place: where it cannot be used they wait or are refused`,
+  login === null ? `${jobs} use ${behind} for ${planName(provider)} again` : `${jobs} run on ${login}, and its plan pays, where they use ${planName(provider)}. No API key takes its place: where it cannot be used they wait or are refused`,
   "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
 ];
 
@@ -86,7 +86,10 @@ export function creditMarkRefusal(on, run) {
   return isNoLimit(run.maxCostUsd) ? "It has No limit, so it can't: set dollars a run first." : null;
 }
 
-/** Plan automation `params.index`'s mark, on or off. Taking it away needs nothing; putting it on needs dollars a run. */
+/**
+ * Plan automation `params.index`'s mark, on or off. Taking it away needs nothing; putting it on needs dollars a run. Which credits it
+ * then uses, and which it uses whatever the mark says, is what the machines publish: login-actions.mjs adds it (login-reach.mjs).
+ */
 export function planTriggerCredit({ params, paths, fs = nodeFs }) {
   const { index, pageDigest, on } = params;
   const found = triggerToMark({ index, pageDigest, paths, surface: "console", fs });
@@ -102,8 +105,8 @@ export function planTriggerCredit({ params, paths, fs = nodeFs }) {
   };
   const lines = on
     ? [`When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. ${capText(entry.run.maxCostUsd)} a run at most, its own limit: that much is set aside first`,
-      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now. It never spends another login's credit"]
-    : ["When its login's plan is full, its jobs wait for the plan. A run at work on the credit goes on"];
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now"]
+    : ["A run at work on a credit goes on with it"];
   return {
     plan: {
       index, row, on, before, after: triggerEntryDigest(marked(entry)),

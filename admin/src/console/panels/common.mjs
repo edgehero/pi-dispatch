@@ -1287,9 +1287,10 @@ const SECRET_MODES = Object.freeze([{ value: "add", label: "Add a value (it is n
  * slot read on this console's own host, else null and Add first), and the restart the person picks. The value is posted
  * to this console, held privately for at most 60 seconds, and sealed to the host's key at the confirm; Replace is its
  * own action behind a danger confirm (`host-secret-replace`). A viewer gets nothing; a read-only console, a page that
- * could not read the deployment, and a host that takes no requests or has no seal key each say why in its place.
+ * could not read the deployment, and a host that takes no requests or has no seal key each say why in its place. `of` says, for who
+ * only hears the button, what it is of, on a page with several.
  */
-export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null }) {
+export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null, of = null }) {
   if (view?.role !== "operator") return null;
   if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no host's secrets.</p>`;
   if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no host's secrets. Reload to try again.</p>`;
@@ -1303,7 +1304,7 @@ export function hostSecretForm(view, { id, key = null, keys = null, host, set = 
   const label = button ?? (mode === "replace" ? "Preview replacing it" : "Preview adding it");
   // `keys` (the Provider API keys card on another host): the slot picked from a list, `{ value, label }`, else `key` fixed.
   const keyField = Array.isArray(keys) ? ui.field({ label: "Provider", id: `${id}-key`, control: ui.select({ id: `${id}-key`, name: "key", options: keys, value: keys[0]?.value ?? null }) }) : html`<input type="hidden" name="key" value="${key}">`;
-  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the host's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
+  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the host's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span>${of === null ? null : html`<span class="sr"> ${of}</span>`}</button></form></div>`;
 }
 
 /**

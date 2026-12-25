@@ -160,6 +160,45 @@ test("what the forms send, by the browser script's own reading: a tick of a prov
   assert.deepEqual([bodyOf(add).provider, bodyOf(add).terms], ["google-ai-ultra", true]);
   const next = part(await drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next").match(/<form[^]*?<\/form>/g);
   assert.deepEqual([bodyOf(formOf(next[0], 0)).logins, bodyOf(formOf(next[1], 0)).logins], ["", ["claude-own", "claude-team"]]);
+  // A list of a choice nobody picked is not sent at all: empty would say that it was emptied.
+  const lists = formOf(`<form><input type="radio" name="how" data-key="how" value="a" checked><input type="radio" name="how" data-key="how" value="b">${["a", "b"].map((of) => `<div data-with="${of}"><input type="checkbox" name="${of}s" data-in-list="${of}s" value="x" checked><input type="checkbox" name="${of}s" data-in-list="${of}s" value="y"></div>`).join("")}</form>`, 0);
+  assert.deepEqual(bodyOf(lists), { how: "a", as: ["x"] });
+});
+
+test("a login in a list of next logins is used by that list, on the machine that has it (#1605)", async () => {
+  const on = (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; };
+  const drawn = (id, more = {}) => drawLogins({ logins: on, work: (s) => { s.triggers = { triggers: [] }; s.projects = { missing: true }; }, ...more }).then((html) => text(card(html, id)));
+  assert.match(await drawn("claude-own"), /Used by the list of next logins on mini1/);
+  assert.match(await drawn("claude-team"), /Used by everything without a login of its own and the list of next logins on mini1/);
+  assert.match(await drawn("claude-own", { logins: () => {} }), /Nothing uses it yet/);
+});
+
+test("one id on two machines: each machine's list shows its own login, and the choices name both (#1605)", async () => {
+  const twins = (s, { row }) => {
+    s.connections.push({ ...row("claude-team"), ownerHost: "mini2", active: false, name: "Claude, spare", quota: { ...row("claude-own").quota } });
+    s.hosts.mini2.logins["claude-team"] = { provider: "anthropic", ownerHost: "mini2" };
+    both(s);
+    for (const host of ["mini1", "mini2"]) s.hosts[host].next = { anthropic: ["claude-team", "claude-own"] };
+  };
+  const [mini1, mini2] = text(part(await drawLogins({ logins: twins }), "p-wlg-next")).split(/Claude on mini2 (?=On:)/);
+  assert.match(mini1, /On: Claude, work, then Claude, own[^]*Claude, work full until 17:10/);
+  assert.match(mini2, /On: Claude, spare, then Claude, own[^]*Claude, spare 22% of its 5 hours/);
+  assert.doesNotMatch(mini2, /Claude, work/);
+  const choice = view({ change: twins, work: (f) => { f.triggers.triggers.push({ index: 4, logins: { anthropic: "claude-team" } }); } });
+  assert.deepEqual([choice.choices.at(-1).title, choice.logins.filter((l) => l.id === "claude-team").map((l) => [l.host, l.uses.length])], ["Claude, work or Claude, spare", [["mini1", 1], ["mini2", 1]]]);
+});
+
+test("a limit whose time has passed reads the same on the card and in the list, and each button there says of what (#1605)", async () => {
+  const html = await drawLogins({ logins: (s, { row, now }) => { both(s); Object.assign(row("claude-team").quota, { state: "exhausted", until: now - 60_000 }); } });
+  assert.match(text(card(html, "claude-team")), /Default Signed in/);
+  const next = part(html, "p-wlg-next");
+  assert.match(text(next), /Claude, work signed in, and its limit has passed/);
+  assert.doesNotMatch(text(next), /\bfull\b(?! goes on)/);
+  for (const page of [["p-subscription-auth", "p-wlg-next", "p-wpc-each"].map((id) => part(html, id)).join(""), loginPart(String(await edit("login.operator")))]) {
+    const names = [...page.matchAll(/<button[^>]*>([^]*?)<\/button>/g)].map(([, words]) => text(words).trim()).filter((words) => /^(Preview|Move up)\b/.test(words));
+    assert.ok(names.length >= 3, names.join());
+    assert.equal(new Set(names).size, names.length, `each its own name: ${names.join(" | ")}`);
+  }
 });
 
 test("Go on with the next login: only a machine whose file holds two has a form, off says so, and the terms link to the provider's own page", async () => {
@@ -190,7 +229,7 @@ test("the included credit: a viewer reads the amounts and the day, never the key
 });
 
 test("the included credit: nothing a person must read off the provider's page is filled in, and what mends a closed one stands first", async () => {
-  const html = part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = undefined; row("claude-own").credit = creditFixture(now, { closed: "provider-closed" }); row("chatgpt-main").credit = creditFixture(now, { key: "missing" }); } }), "p-wpc-each");
+  const html = part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = null; row("claude-own").credit = creditFixture(now, { closed: "provider-closed" }); row("chatgpt-main").credit = creditFixture(now, { key: "missing" }); } }), "p-wpc-each");
   const shared = part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { key: "shared" }); } }), "p-wpc-each");
   assert.match(shared.slice(0, shared.indexOf("PI_PLAN_CREDIT_KEY_CLAUDE_OWN")), /Store another key<\/summary>[^]*<option value="replace" selected>/, "a slot whose value is another one's too is set");
   const add = /<form class="act" data-action="host-auth-credit" autocomplete="off">[^]*?<\/form>/.exec(html)[0];
@@ -204,8 +243,31 @@ test("the included credit: nothing a person must read off the provider's page is
   assert.deepEqual(first, ["Set the count", "Store its key"]);
 });
 
+test("the included credit: a machine that is away or does not say is not known, and no form is offered for its login (#1606)", async () => {
+  const away = (s, { row }) => { s.partial = true; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined }); delete s.hosts.mini2; };
+  const none = (s, more) => { for (const row of s.connections) row.credit = null; away(s, more); };
+  const html = part(await drawLogins({ logins: none }), "p-wpc-each");
+  assert.match(html, /name="connection" value="claude-team"/);
+  assert.doesNotMatch(html, /name="connection" value="claude-own"/);
+  assert.match(text(html), /Whether Claude, own has one is not known: mini2 is away\./);
+  const only = (credit) => (s, { row }) => { s.connections = [Object.assign(row("claude-team"), { credit })]; };
+  const silent = text(part(await drawLogins({ logins: only(undefined) }), "p-wpc-each") ?? "");
+  assert.doesNotMatch(silent, /Not set up|Preview the credit/, "a worker that says nothing of a credit is not one without");
+  const older = text(part(await drawLogins({ logins: only(undefined), work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [] }); } }), "p-wpc-each"));
+  assert.match(older, /mini1 is not in the list[^]*Whether Claude, work has one is not known: mini1 does not say/);
+  assert.doesNotMatch(older, /Not set up/);
+  assert.match(text(part(await drawLogins({ logins: only(null) }), "p-wpc-each")), /Not set up/);
+  assert.match(text(part(await drawLogins({ role: "viewer", logins: none }), "p-wpc-each")), /Whether claude-own has one is not known: mini2 is away/);
+});
+
+test("the included credit: what was spent already is asked for a new one alone, and a change points to the count (#1606)", async () => {
+  const html = part(await drawLogins({ logins: (s, { row }) => { row("claude-team").credit = null; } }), "p-wpc-each");
+  assert.deepEqual([...html.matchAll(/id="(crd-[^"]+)-spent"/g)].map((x) => x[1]), ["crd-add"]);
+  assert.match(text(html.slice(html.indexOf('id="crd-0-usd"'))), /What was counted of it stays\. To change that, use Set the count\./);
+});
+
 test("the included credit: a count nobody knows is never an amount, and a refusal that may pass says when it opens", async () => {
-  const html = text(part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null }); row("claude-own").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 40 * 60_000 }); row("chatgpt-main").credit = undefined; } }), "p-wpc-each"));
+  const html = text(part(await drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null }); row("claude-own").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 40 * 60_000 }); row("chatgpt-main").credit = null; } }), "p-wpc-each"));
   assert.match(html, /what is left is not known\. Closed until you say what was spent/);
   assert.doesNotMatch(html, /\$0\.00/);
   assert.match(html, /refused just now, opens at 16:30/);
