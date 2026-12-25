@@ -7,7 +7,7 @@ import { LOADED_LINE_CUT, recordedLoaded } from "./loaded-record.mjs";
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { readableActor } from "./decision-actor.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE } from "./answerer.mjs";
-import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
+import { MODEL_WHY, providerFailureOf, providerRefusalOf } from "./model-failover-protocol.mjs";
 import { recordedModelSelection } from "./model-selection-record.mjs";
 import { FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS, forkArchiveFact, recordedFork } from "./fork-job.mjs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -486,6 +486,12 @@ export function parseExitModelRoles(text) {
 export function parseExitProviderFailure(text) {
 	const parsed = decisiveExitLine(text);
 	return parsed?.code === 1 ? providerFailureOf(parsed.providerFailure) : null;
+}
+
+/** The exit line's `providerRefusal` (issue #1606), beside the two exits it may ride: a provider's error and a refused credential. */
+export function parseExitProviderRefusal(text) {
+	const parsed = decisiveExitLine(text);
+	return (parsed?.code === 1 && parsed.reason === "error") || (parsed?.code === 2 && parsed.reason === "provider-auth-refused") ? providerRefusalOf(parsed.providerRefusal) : null;
 }
 
 /**
@@ -2294,6 +2300,7 @@ function exitFacts(exitText, keyed) {
 	const exitCostRefusal = parseExitCostRefusal(exitText);
 	const modelRoles = keyed && exitAuth === "verified" ? parseExitModelRoles(exitText) : null;
 	const providerFailure = keyed && exitAuth === "verified" ? parseExitProviderFailure(exitText) : null;
+	const providerRefusal = keyed && exitAuth === "verified" ? parseExitProviderRefusal(exitText) : null;
 	// Issue #1106: the provider's own words beside a provider error, off a signed line only (raw here; runContainer
 	// redacts and bounds it before it reaches the record or the log).
 	const providerMessage = keyed && exitAuth === "verified" ? parseExitProviderMessage(exitText) : null;
@@ -2323,7 +2330,7 @@ function exitFacts(exitText, keyed) {
 	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
 /** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */

@@ -750,7 +750,7 @@ Evidence convention as in `constitution.md`.
   scanned once, so a long line in small chunks costs linear time. The code is still never inferred from provider
   prose: a message that holds the sentence, or even the code, is no evidence. pi-ai's two retryable ChatGPT outages,
   `subscription_sharing_usage_unavailable` and `subscription_sharing_user_unavailable`, are not quota codes. The
-  longest code makes the worst-case line 8,367 characters (the issue #800 paragraph below). The test fixtures are
+  longest code makes the worst-case line 8,405 characters (the issue #800 paragraph below). The test fixtures are
   synthetic shapes verified against the pinned pi 1.5.2 (`image/runner/test/fixtures/chatgpt-usage-limit.mjs`). Exit
   codes, signing and supervisor precedence are UNCHANGED, checked.
 
@@ -785,6 +785,16 @@ Evidence convention as in `constitution.md`.
   `2`), and through the real `run-job.mjs` on both apis (`image/runner/test/provider-failure.test.mjs`). The shapes
   not admitted are named residuals of the credential row below. Exit codes, signing and supervisor precedence are
   UNCHANGED, checked.
+
+- **What a refusal is for certain (AMENDED 2026-12-25, #1606, unreleased)**: `providerRefusal`, one closed word beside `providerFailure`, whose own
+  shape a worker holds closed and does not change. `balance-exhausted`, on `1` / `error`: OpenAI's code `credit_balance_exhausted` in a 429's
+  body or a stream's error event, with or without a `retry-after`, which is then no reset (`providerFailure` is `quota-exhausted` alone); or, on
+  provider `anthropic`, an error whose own `error.message` begins with "Your credit balance is too low to access the Anthropic API", its documented
+  sentence, whatever its status (a 400 as a rule, which has no `providerFailure`). `key-refused` or `access-refused`, on `2` /
+  `provider-auth-refused`: a 401 or a 403, by the measured status, else the one at the start of pi's message. No other end has the
+  field. The worker reads it off a signed, code-matched line alone (`parseExitProviderRefusal`), and only a run on the credit of a plan
+  reads it (`REQ-PLAN-CREDIT`). A worker before it ignores the field. An image before it writes none, and the worker then takes the refusal for
+  one that may pass. The list is `PROVIDER_REFUSALS` in both packages, pinned equal. Exit codes, signing and the byte limit are UNCHANGED.
 
 - **Google's own quota details (#1069)**: the observer wraps the per-call fetch of `google-generative-ai` and
   `google-vertex` too (`FETCH_APIS`), which pi takes since 1.6.0 and always hands @google/genai. Measured offline
@@ -1099,12 +1109,12 @@ refactor apart.
 
   **The whole line has a limit of its own (issue #800): `EXIT_LINE_MAX_BYTES`, 7680 bytes for the whole write**, its
   two newlines and its signature included. Every field above can ride one line, and measured at the pin that line is
-  8,367 characters before the writer fits it, `costNotional` and `allowanceMicros` (issue #1008) included at their
+  8,405 characters before the writer fits it, `providerRefusal` (issue #1606) included, `costNotional` and `allowanceMicros` (issue #1008) included at their
   widest, 17 characters and 13 digits, and issue #1055's `turnsWarned` and `timeWarned`, issue #1058's
   `unpricedNotional` and `costUnreportedNotional` and issue #1136's `unansweredBoundMicros`, `inflightBoundMicros` and
   `keylessRefused` (a resident's only) at the width of every other counter (through the writer, its message held to
-  the 256-byte head, 6,917, and 7,410 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
-  44-character job id) makes 8,860, past
+  the 256-byte head, 6,955, and 7,448 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
+  44-character job id) makes 8,898, past
   the 8,192-character tail, so
   the MAC of a genuine line could already be lost and with it every field, the dollars settling at the floor. 7680
   is 8192 less those 493 less 19 to spare. A job id past 63 characters takes its excess off the limit

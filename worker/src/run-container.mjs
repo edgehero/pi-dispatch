@@ -1614,6 +1614,7 @@ export function makeRunContainer({
 				// Issue #985: that refusal's numbers, beside it, already rebuilt by parseExitCostRefusal.
 				let exitCostRefusal = null;
 				let providerFailure = null;
+				let providerRefusal = null;
 				// Issue #1106: the exit line's message beside a provider error, raw off the signed line until `why` below.
 				let providerMessage = null;
 				let modelRoles = null;
@@ -1642,7 +1643,7 @@ export function makeRunContainer({
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerRefusal = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1660,6 +1661,7 @@ export function makeRunContainer({
 					exitWhy = null;
 					exitCostRefusal = null;
 					providerFailure = null;
+					providerRefusal = null;
 					providerMessage = null;
 					modelRoles = null;
 					toolsStarted = null;
@@ -1692,6 +1694,7 @@ export function makeRunContainer({
 					exitWhy = null;
 					exitCostRefusal = null;
 					providerFailure = null;
+					providerRefusal = null;
 					providerMessage = null;
 					modelRoles = null;
 					toolsStarted = null;
@@ -1730,7 +1733,7 @@ export function makeRunContainer({
 				// Issue #1106: the provider's message only off a verified line, with every secret this attempt held taken out by its
 				// own redactor (`retainedSecrets`, renewals included) and cut to the record's bound, before it leaves this function.
 				const providerSaid = exitKey !== null && exitAuthResult === "verified" ? providerMessageOf(providerMessage, { redact, redactEnd: (text) => redactCutEnd(text, retainedSecrets) }) : null;
-				const why = { ...(exitKey !== null && exitAuthResult === "verified" && modelRoles ? { modelRoles } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerFailure ? { providerFailure } : {}), ...(providerSaid !== null ? { providerMessage: providerSaid } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof toolsStarted === "boolean" ? { toolsStarted } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof replaySafe === "boolean" ? { replaySafe } : {}) };
+				const why = { ...(exitKey !== null && exitAuthResult === "verified" && modelRoles ? { modelRoles } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerFailure ? { providerFailure } : {}), ...(exitKey !== null && exitAuthResult === "verified" && providerRefusal ? { providerRefusal } : {}), ...(providerSaid !== null ? { providerMessage: providerSaid } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof toolsStarted === "boolean" ? { toolsStarted } : {}), ...(exitKey !== null && exitAuthResult === "verified" && typeof replaySafe === "boolean" ? { replaySafe } : {}) };
 				// `resources` (issue #596) only when the exit line carried a block, so every other run resolves the object it always did.
 				// `memoryLimit` only beside the OOM report, the one place it is read, for the same reason.
 				const used = { ...(resources !== null && resources !== undefined ? { resources } : {}), ...(exitOomKilled === true ? { exitOomKilled: true, memoryLimit } : {}) };

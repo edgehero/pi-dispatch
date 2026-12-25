@@ -1469,6 +1469,10 @@ test("issue #1106: the provider's message reaches the result off the signed line
 	const quota = await run({ code: 1, reason: "error", message: budget, providerFailure: { kind: "quota-exhausted" }, toolsStarted: false, replaySafe: true });
 	assert.equal(quota.providerMessage, budget);
 	assert.deepEqual(quota.providerFailure, { kind: "quota-exhausted" });
+	// Issue #1606: what was refused for certain, one closed word, on the two exits it belongs to and off a signed line only.
+	assert.equal((await run({ code: 1, reason: "error", providerRefusal: "balance-exhausted" })).providerRefusal, "balance-exhausted");
+	assert.equal((await run({ code: 2, reason: "provider-auth-refused", providerRefusal: "key-refused" })).providerRefusal, "key-refused");
+	for (const [fields, options] of [[{ code: 1, reason: "error", providerRefusal: "balance-exhausted" }, { exitAuth: false }], [{ code: 1, reason: "error", providerRefusal: "anything" }], [{ code: 2, reason: "cost-cap", providerRefusal: "key-refused" }], [{ code: 0, reason: "stop", providerRefusal: "key-refused" }]]) assert.equal("providerRefusal" in (await run(fields, options)), false, JSON.stringify(fields));
 	// No key issued: the tail is the job's own to write, so it says nothing. A completed run has nothing to say.
 	assert.equal("providerMessage" in (await run({ code: 1, reason: "error", message: budget }, { exitAuth: false })), false);
 	assert.equal("providerMessage" in (await run({ code: 0, reason: "stop" })), false);

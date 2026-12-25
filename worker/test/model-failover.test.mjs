@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { FAILURE_KINDS, MAX_RESET_MS, SUBSCRIPTION_QUOTA_CODES as RUNNER_QUOTA_CODES } from "../../image/runner/src/provider-failure.mjs";
-import { PROVIDER_FAILURE_KINDS, SUBSCRIPTION_QUOTA_CODES, providerFailureOf } from "../src/model-failover-protocol.mjs";
+import { FAILURE_KINDS, MAX_RESET_MS, PROVIDER_REFUSALS as RUNNER_REFUSALS, SUBSCRIPTION_QUOTA_CODES as RUNNER_QUOTA_CODES } from "../../image/runner/src/provider-failure.mjs";
+import { PROVIDER_FAILURE_KINDS, PROVIDER_REFUSALS, SUBSCRIPTION_QUOTA_CODES, providerFailureOf } from "../src/model-failover-protocol.mjs";
 import { SUBSCRIPTION_QUOTA_CODES as STORE_QUOTA_CODES } from "../src/subscription-quota.mjs";
 import { modelAttemptIdOf } from "../src/model-attempts.mjs";
 import { authError } from "../src/auth-store.mjs";
@@ -47,6 +47,7 @@ test("the worker's eligibility APIs equal the runner's pinned cost-bound APIs", 
 	const body = source.match(/export const PRICED_APIS = Object\.freeze\(\[([\s\S]*?)\]\)/)[1];
 	assert.deepEqual(FAILOVER_PRICED_APIS, [...body.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
 	assert.deepEqual(PROVIDER_FAILURE_KINDS, FAILURE_KINDS, "the signed wire vocabulary has one closed meaning");
+	assert.deepEqual(PROVIDER_REFUSALS, RUNNER_REFUSALS, "issue #1606: and so are the words of a certain refusal");
 	assert.deepEqual(SUBSCRIPTION_QUOTA_CODES, RUNNER_QUOTA_CODES, "the quota codes the runner signs are the ones the wire accepts");
 	assert.equal(STORE_QUOTA_CODES, SUBSCRIPTION_QUOTA_CODES, "and the ones the quota store records, one list");
 	assert.equal(MODEL_COOLDOWN_MAX_MS, MAX_RESET_MS, "worker TTL and measured runner reset use the same bound");
