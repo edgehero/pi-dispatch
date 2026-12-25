@@ -25,6 +25,7 @@ export const VIEW_SOURCES = Object.freeze({
 	runs: row("board table timeline matrix counts", "repo kind flow trigger host backend outcome reason model problems", "run item outcome repository flow trigger host backend model spent started ended", "ended started spent outcome flow repository", "outcome repository flow trigger host backend model day"),
 	roadmap: row("board table timeline matrix counts", "lane pinned blocked repository", "item title lane repository state pinned blocked dependsOn start end", "lane start end item repository", "lane repository state pinned blocked"),
 	spend: row("table matrix counts", "repository trigger flow model", "group runs spent", "spent runs group", "day repository trigger flow model"),
+	outcomes: row("board table matrix counts", "delivery after firstPass change repository trigger flow model", "run item change pull delivery firstPass after repository flow trigger model ended merged", "ended merged delivery flow repository", "delivery after firstPass change repository flow trigger model day"),
 	resident: row("table counts", "resident", "", "", ""),
 });
 
