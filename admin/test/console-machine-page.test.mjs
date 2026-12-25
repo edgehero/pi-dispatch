@@ -160,6 +160,7 @@ test("no row: each case says which it is, and nothing is asked of a machine no w
   const said = async (machine) => (await now({}, { machine: { disk: null, ...machine } })).text;
   assert.match(await said({ renamed }), /It has another name now\. It was renamed .*, and goes by attic/);
   assert.match(await said({ renamed: { ...renamed, at: NOW - 72 * HOUR }, retired }), /It retired\./, "one that took the name since and left");
+  assert.match(await said({ renamed, retired: { ...retired, at: NOW - 72 * HOUR } }), /goes by attic/, "one that had the name before and left");
   assert.doesNotMatch(await said({ renamed, disk: DISK() }), /another name now/);
   const unread = await now({ queue: { ...fleetSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null, doctor: { unreachable: "registry" } });
   assert.match(unread.text, /It was not read\./);

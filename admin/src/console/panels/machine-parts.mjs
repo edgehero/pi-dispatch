@@ -87,7 +87,7 @@ export const RETIRE_STEP_WORDS = Object.freeze({
 });
 /**
  * Why this page has no row of the machine, `{ title, body, kind }`, each its own case (issues #844, #962, #1036, #1062): not read, read
- * in part, retired, gone, or a name nothing knows. Only a read that showed no row says that it is gone.
+ * in part, renamed, retired, gone, or a name nothing knows. Only a read that showed no row says that it is gone.
  */
 export function noRow(view) {
   const s = view.data?.snapshot;
@@ -100,13 +100,13 @@ export function noRow(view) {
   if (part === "unread") return { kind: "unread", title: "Its row was not read", body: unreadHostText(s, name) };
   if (part === "unnamed") return { kind: "unread", title: "It was not read", body: `${REGISTRY_PART_TEXT} Nothing here says whether ${name} is live, late or gone.` };
   const r = retiredOf(view);
+  // Not once another machine went by this name since: that one has a disk, a doctor result or a run of its own.
+  const renamed = readOf(view).renamed ?? null;
+  if (renamed !== null && (r === null || r.at < renamed.at) && (at === null || at <= renamed.at) && (readOf(view).disk ?? null) === null && doctorOf(s, name) === null) return { kind: "renamed", title: "It has another name now", body: html`It was renamed ${timeHtml(renamed.at, view.now)}, and goes by <a class="link" href="${hrefOf("host", { name: renamed.to })}">${renamed.to}</a>.${seen}` };
   if (r !== null && r.done) {
     const left = r.steps.filter((step) => step.state === "failed").map((step) => RETIRE_STEP_WORDS[step.step] ?? step.step);
     return { kind: "retired", title: "It retired", body: html`It left the fleet ${timeHtml(r.at, view.now)}${operatorOf(view) ? `, by ${r.by}` : ""}.${left.length > 0 ? ` Its worker could not take down ${left.join(", ")}, so that is left on the machine.` : ""}${seen}` };
   }
-  // Not once another machine went by this name since: that one has a disk, a doctor result or a run of its own.
-  const renamed = readOf(view).renamed ?? null;
-  if (renamed !== null && (r === null || r.at < renamed.at) && (at === null || at <= renamed.at) && (readOf(view).disk ?? null) === null && doctorOf(s, name) === null) return { kind: "renamed", title: "It has another name now", body: html`It was renamed ${timeHtml(renamed.at, view.now)}, and goes by <a class="link" href="${hrefOf("host", { name: renamed.to })}">${renamed.to}</a>.${seen}` };
   const known = at !== null || doctorOf(s, name) !== null || r !== null;
   if (!known && s.doctorSelf === name) return { kind: "console", title: "No worker runs here", body: "This console does, and it reads the whole fleet from here." };
   if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: "No machine of that name", body: "No worker published it, and no run names it." };
