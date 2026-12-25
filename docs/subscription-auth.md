@@ -196,7 +196,8 @@ On Connections, **Add a credit** asks for the login, the dollars, when they rene
 under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
 **Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under Its login and included credit. That part names
 each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. A credit for
-every automation is used with the switch off too, and it says so. For a machine that is away it says that the credit is not known.
+every automation is used with the switch off too, and it says so. Where the models a job may call are of two providers, no credit pays for it,
+and the tab says that its jobs wait for the plan. For a machine that is away it says that the credit is not known.
 
 Or on the machine that keeps the login:
 
