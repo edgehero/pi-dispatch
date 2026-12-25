@@ -1951,7 +1951,7 @@ Release numbers come from the git tags.
 | Stored state | What changes and how to move it |
 |---|---|
 | Triggers file | `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder`, and a trigger's `run` gains `knowledge` and `proposeNotes`. A resident's entry gains `proposeNotes`. Any of them makes the file version 24, which an earlier release refuses whole. A file with none stays byte for byte what it was. `adoptedAt` is still read. |
-| Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. NEW `resident:notes:*`, how many notes a resident proposed today and what became of its last file (40 days). |
+| Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. NEW `resident:notes:*`, how many notes a resident proposed today and what became of its last file (40 days). An answer kept for a whole project (`work:sp:*`) gains `run`, the run that asked. One kept before has none and still counts. An earlier release ignores the field, and drops it from every answer of a list it writes. |
 | Job input | NEW `/job/knowledge.md` and one sentence that names it, only for a trigger with `run.knowledge`. |
 | Job environment | NEW `PI_PROPOSE_NOTES`, `1`, or `only` for a forge job, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
 | Job tools | NEW `note_propose`, offered with that flag alone. |

@@ -121,7 +121,7 @@ import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachC
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
-import { dropKept, keepAsked, keepNow, keptByAnswer } from "./project-keep.mjs";
+import { dropKept, keepAsked, keepBar, keepNow, keptByAnswer } from "./project-keep.mjs";
 import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from "./decision-actions.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
@@ -2757,6 +2757,7 @@ const jobActions = [
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
       const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
+      const summary = [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")];
       return {
         target: jobId,
         payload: { plan: p, says: said, keep: kept.keep, request },
@@ -2765,7 +2766,8 @@ const jobActions = [
         holds: holdsOf(p),
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary,
+        ...keepBar(summary, kept),
         diff: textHtml(answer),
       };
     },
@@ -2846,6 +2848,7 @@ const jobActions = [
         };
       }
       const answer = String(p.job?.trigger?.comment?.body ?? "");
+      const summary = beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]);
       return {
         target: p.id,
         payload: { plan: p, keep: kept.keep, request },
@@ -2853,7 +2856,8 @@ const jobActions = [
         reserve: p.reserve ?? null,
         holds: holdsOf(p),
         afterDigest: sha256(answer),
-        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
+        summary,
+        ...keepBar(summary, kept),
         diff: textHtml(answer),
       };
     },

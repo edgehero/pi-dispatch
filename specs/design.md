@@ -24563,6 +24563,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
   nobody who can write a job can turn one on. The cost: a host with no triggers file gives neither, and its record says nothing of them.
 - **A note's source is judged by the commit's list made before the container.** The agent can write its workspace's git folder, so what git says there afterwards is the
   agent's. The list is path to id of the plain files, read once.
+- **Which run asked is on the kept answer (ADDED 2026-12-25).** A person ticks the box on the question, where the run is known, and adopts the answer days later on another page, where it is not. REJECTED: the run as a field of
+  that form, which anybody who can post it could write. REJECTED: finding the run from the entry's id, a digest of the question's record: that record goes after its own time, and names a later run once the question was asked again.
 - **A resident's notes come through its `/pages`, not an outbox.** Its worker reads that folder already, with the reader that follows no link, and answers in the inbox it already mounts. REJECTED:
   its `outbox.json`, whose entries are sent and settled one by one and need `messages` or `forgeRead`. REJECTED: an `/outbox` of its own, one more mount for one file.
   - **A day's bound, kept by its name.** REJECTED: a bound for each segment, which a resident that crashes on purpose starts again; and a bound in its container, which nothing outside can
@@ -29275,3 +29277,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
 | 2026-12-25 (#1363, what of a project carries a machine's name) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` UNCHANGED, checked**: its table gains `knowledge:looks` as moved, the claims of a project's knowledge and views as expiring, and a view narrowed to a machine as kept. Test: `worker/test/machine-moves.integration.test.mjs`. |
+| 2026-12-25 (#1317, which run an adopted answer came from) | **`DES-PROJECT-KNOWLEDGE` AMENDED**: the run that asked stands on the kept answer, not on the form. |

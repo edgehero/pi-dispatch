@@ -99,6 +99,8 @@ import { makeFolderApply, serveFolderChanges } from "@edgehero/pi-dispatch/folde
 import { heldOpen, makeFolderTaskService, misfitWay } from "../src/folder-task-view.mjs";
 import { lookAtFolder, makeFolderLook } from "../../worker/src/folder-look.mjs";
 import { keepAsked } from "../src/console/project-keep.mjs";
+import { projectEntries, projectSettledOf } from "@edgehero/pi-dispatch/settled";
+import { makeKnowledgeService } from "../src/knowledge-data.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
@@ -555,7 +557,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
 test("every action has frozen fields, a danger flag never beside paid, and its undo, inverse and confirm label", () => {
   const pause = ["scope", "from", "to", "tz", "days", "dateFrom", "dateTo"];
   const FIELDS = {
-    "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "about"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
+    "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "kept", "about"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
@@ -8879,7 +8881,7 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
   const entry = { id: `${"ab".repeat(8)}-1`, flow: "fix", key: "limit", question: "Per key or per account?", answer: "SECRET-WORDS", at: T0, by: "operator" };
   const plans = { "parked-answer": answerPlan({ job: { parkedReply: true, console: { by: "alice" }, trigger: { comment: { body: "SECRET-WORDS" } } } }), "question-answer": { kind: "question-answer", id: qid, generation: 1, forge: "github", queue: "pi-jobs", target: "acme/web#415", askedRunId: "gh-7b21", said: { decision: null, label: null, words: "SECRET-WORDS" }, job: { trigger: { comment: { body: "SECRET-WORDS" } } } } };
   const bodies = { "parked-answer": { jobId: "gh-7b21", text: "SECRET-WORDS" }, "question-answer": { questionId: qid, generation: 1, text: "SECRET-WORDS" } };
-  let settles = { kind: "github", repo: "acme/web", item: "github:acme/web#415", entries: [entry] };
+  let settles = { kind: "github", repo: "acme/web", item: "github:acme/web#415", run: "gh-7b21", entries: [entry] };
   let queued = { ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" };
   let kept = async () => ({ settled: [entry] });
   let list = { settled: [] };
@@ -8894,9 +8896,10 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
     const [plain] = await send();
     assert.deepEqual([says(plain), calls.splice(0)], [[], ["queued"]], `${name}: not ticked, nothing kept`);
     const [p, done] = await send("web");
-    assert.deepEqual(says(p), ["Kept for the whole project web: later runs and reviews of its other tasks get this answer, and can't ask it again. The project's Settings list what is kept, and take one off."]);
+    assert.deepEqual(says(p), ["Kept for the whole project web: later runs and reviews of its other tasks get this answer, and can't ask it again. The project's Settings list what is kept, and take one off.", "You can then adopt it as a standing answer on the project's Knowledge page."]);
+    assert.match(p.html, /You can then adopt it as a standing answer on <a class="link" href="\/projects\/web\/knowledge">the project&#39;s Knowledge page<\/a>\./);
     assert.equal(done.status, 200, done.text);
-    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415", []]], "once the answer is in line, never before");
+    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415", [], "gh-7b21"]], "once the answer is in line, never before");
     const row = lastWrite(c);
     assert.equal(row.kind, name);
     assert.doesNotMatch(JSON.stringify(c.audit.rows), /SECRET-WORDS|per account/i);
@@ -8911,14 +8914,14 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
     // What the project keeps on another question stands, whatever the two tasks called theirs; the answer to the same one is named before it goes.
     const other = { ...entry, id: `${"cd".repeat(8)}-1`, question: "How large may a photo be?", answer: "2 MB", source: "answer", item: "github:acme/web#1" };
     list = { settled: [other] };
-    assert.equal(says((await send("web"))[0]).length, 1, name);
+    assert.equal(says((await send("web"))[0]).length, 2, name);
     calls.length = 0;
     list = { settled: [other, { ...other, id: `${"ef".repeat(8)}-1`, key: "x", question: entry.question, answer: "Per\naccount" }] };
-    assert.deepEqual(says((await send("web"))[0]).slice(1), ['This replaces project web\'s answer: "Per key or per account?" was answered "Per account" on acme/web#1.']);
-    assert.deepEqual(calls.splice(0)[1].at(-1), [`${"ef".repeat(8)}-1`]);
+    assert.deepEqual(says((await send("web"))[0]).slice(2), ['This replaces project web\'s answer: "Per key or per account?" was answered "Per account" on acme/web#1.']);
+    assert.deepEqual(calls.splice(0)[1].at(-2), [`${"ef".repeat(8)}-1`]);
     assert.doesNotMatch(JSON.stringify(c.audit.rows), /2 MB|per account/i);
     list = { settled: Array.from({ length: 25 }, (_, i) => ({ ...other, id: `${"cd".repeat(8)}-${i + 1}`, question: `Question ${i}?`, answer: `a${i}` })) };
-    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web\'s list is full, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
+    assert.deepEqual(says((await send("web"))[0]).slice(2), ['Project web\'s list is full, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
     list = { unread: true };
     assert.deepEqual([(await c.act(name, { ...body, keep: "web" })).status], [503]);
     list = { settled: [] };
@@ -8949,6 +8952,68 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
   }
   writeFileSync(paths.projectsFile, "{");
   assert.deepEqual([(await c.act("parked-answer", { ...bodies["parked-answer"], keep: "web" })).status], [503]);
+});
+
+test("issue #1317: a tick keeps the run that asked, and Adopt it on Knowledge writes that run and no other: not a form's, none for an entry from before, and nothing for a viewer, an agent or a page a job wrote", async () => {
+  const { paths } = deployment();
+  const qid = "ab".repeat(32);
+  const entry = { id: `${"ab".repeat(8)}-1`, flow: "fix", key: "limit", question: "Per key or per account?", answer: "Per key", at: T0, by: "operator" };
+  const plan = { kind: "question-answer", id: qid, generation: 1, forge: "github", queue: "pi-jobs", target: "acme/web#415", askedRunId: "gh-7b21", said: { decision: null, label: null, words: "Per key" }, job: { trigger: { comment: { body: "Per key" } } } };
+  // One stored text both sides read, as Valkey holds it: what the console writes at the tick is what the Knowledge page's service reads.
+  let raw = null;
+  let down = false;
+  const settledAnswers = { project: async () => ({ settled: projectSettledOf(raw) }), keepForProject: async (id, entries, item, _replaces, run) => { raw = JSON.stringify({ v: 1, answers: [...projectSettledOf(raw), ...projectEntries(entries, { source: "answer", item, run })] }); return {}; } };
+  const knowledge = makeKnowledgeService({
+    paths, now: () => T0, redisFn: () => ({ on() {}, disconnect() {} }), waitMs: 5, pollMs: 1, readTimeoutMs: 200,
+    looksFn: () => ({ ask: async () => "a".repeat(16), read: async () => new Map() }), notesFn: () => ({}), draftsFn: () => ({ readMeta: async () => assert.fail("no draft is read for a kept answer") }),
+    settledFn: () => ({ settledForProject: async (id) => { assert.equal(id, "web"); return down ? { error: "ECONNREFUSED" } : { settled: projectSettledOf(raw) }; } }),
+  });
+  const c = await start({ paths, a: { knowledge, fleet: { settledAnswers }, rm: { ...RM, planQuestionAnswer: async () => ({ settles: { kind: "github", repo: "acme/web", item: "github:acme/web#415", run: "gh-7b21", entries: [entry] }, plan }), enqueueQuestionAnswer: async () => ({ ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" }) } } });
+  const ticked = (await c.act("question-answer", { questionId: qid, generation: 1, text: "Per key", keep: "web" })).json();
+  assert.equal((await c.confirm("question-answer", ticked.ticket)).status, 200);
+  assert.equal(projectSettledOf(raw)[0].run, "gh-7b21");
+  const standing = () => JSON.parse(readFileSync(paths.triggersPath, "utf8")).standingAnswers ?? [];
+  const body = (over = {}) => ({ projects: ["web"], kept: entry.id, title: entry.question, text: entry.answer, about: "github:acme/web", sources: "", reviewAfterDays: "", ...over });
+  // Refused before anything: who may not, a page a job wrote, an entry that is gone, another project's list, a list that could not be read.
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) {
+    const cookie = await c.cookieFor(token);
+    assert.equal((await c.act("standing-answer-add", body(), cookie)).status, 403);
+    if (token === VIEW_TOKEN) assert.equal((await c.act("question-answer", { questionId: qid, generation: 1, text: "Per key", keep: "web" }, cookie)).status, 403);
+  }
+  assert.equal((await c.post("/api/act/standing-answer-add/preview", body(), { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403);
+  assert.match((await c.act("standing-answer-add", body({ kept: "gone" }))).json().error, /not kept for the project any more/);
+  assert.match((await c.act("standing-answer-add", body({ projects: ["web", "api"] }))).json().error, /adopted for that project/);
+  down = true;
+  assert.equal((await c.act("standing-answer-add", body())).status, 503);
+  down = false;
+  assert.deepEqual(standing(), []);
+  // A run in the form's own body: refused by the name it would be stored under, and not read where a run's page may send one.
+  for (const over of [{ run: "gh-forged" }, { from: "gh-forged" }, { adopted: { from: "gh-forged" } }]) assert.equal((await c.act("standing-answer-add", body(over))).status, 400);
+  const forged = await c.act("standing-answer-add", body({ runId: "gh-forged" }));
+  assert.equal(forged.status, 200, forged.text);
+  assert.ok(forged.json().summary.includes("Asked by run gh-7b21."), forged.text);
+  assert.doesNotMatch(forged.text, /gh-forged/);
+  // What the list says at the Confirm counts: let go since, or not to be read, nothing is written.
+  const was = raw;
+  const late = async () => c.confirm("standing-answer-add", (await c.act("standing-answer-add", body())).json().ticket);
+  const between = async (change) => { const { ticket } = (await c.act("standing-answer-add", body())).json(); change(); const got = await c.confirm("standing-answer-add", ticket); raw = was; down = false; return got; };
+  assert.match((await between(() => { raw = null; })).text, /not kept for the project any more/);
+  assert.match((await between(() => { raw = was.replace("gh-7b21", "gh-other"); })).text, /not kept for the project any more/);
+  assert.equal((await between(() => { down = true; })).status, 503);
+  assert.deepEqual(standing(), []);
+  assert.equal((await late()).status, 200);
+  assert.deepEqual(standing().map((a) => [a.title, a.adopted]), [[entry.question, { at: new Date(T0).toISOString(), by: c.audit.rows.at(-1).actor.name, from: "gh-7b21" }]]);
+  // An entry an earlier release kept has no run: the answer says none, and the preview says so.
+  raw = raw.replace(',"run":"gh-7b21"', "").replace("Per key or per account?", "Which key?");
+  assert.equal(projectSettledOf(raw)[0].run, undefined);
+  const old = await c.act("standing-answer-add", body({ title: "Which key?", runId: "gh-forged" }));
+  assert.ok(old.json().summary.includes("Which run asked is not known, so the answer will not say."), old.text);
+  assert.equal((await c.confirm("standing-answer-add", old.json().ticket)).status, 200);
+  assert.deepEqual(Object.keys(standing()[1].adopted), ["at", "by"]);
+  // What a person decided on the roadmap was asked by no run, which is another thing than one nobody knows.
+  raw = JSON.stringify({ v: 1, answers: projectEntries([{ id: "goal-g1-start", question: "When does it start?", answer: "In February", at: T0, by: "operator" }], { source: "goal" }) });
+  assert.ok((await c.act("standing-answer-add", body({ kept: "goal-g1-start", title: "When does it start?", text: "In February" }))).json().summary.includes("Decided on the roadmap: no run asked it."));
 });
 
 test("issue #1568: an answer taken back is no longer kept for its project, by its own ids alone, and a list that could not be written says so", async () => {

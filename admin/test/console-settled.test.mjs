@@ -120,7 +120,7 @@ test("on Valkey: the console's own read model reads what a worker kept, and take
     assert.equal((await fleet.settledAnswers.drop(item, SETTLED[1].id)).dropped.id, SETTLED[1].id);
     assert.equal((await store.settledOn(item)).settled.length, 3);
     const project = `settled-${randomBytes(4).toString("hex")}`;
-    assert.deepEqual((await fleet.settledAnswers.keepForProject(project, SETTLED.slice(0, 1), item)).settled, [{ ...SETTLED[0], source: "answer", item }]);
+    assert.deepEqual((await fleet.settledAnswers.keepForProject(project, SETTLED.slice(0, 1), item, [], "gh-7c21")).settled, [{ ...SETTLED[0], source: "answer", item, run: "gh-7c21" }]);
     assert.deepEqual((await fleet.settledAnswers.project(project)).settled, (await store.settledForProject(project)).settled);
     assert.equal((await fleet.settledAnswers.dropForProject(project, [SETTLED[0].id])).dropped.length, 1);
     assert.deepEqual(await fleet.settledAnswers.project(project), { settled: [] });

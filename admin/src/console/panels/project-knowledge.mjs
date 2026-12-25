@@ -244,7 +244,7 @@ export function knowledgeForm(view) {
   const members = (Array.isArray(p?.members) ? p.members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string");
   if (members.length === 0) return null;
   const { open, of } = view.query;
-  const add = (over = {}) => answerForm({ view, action: "standing-answer-add", hidden: [["projects", id, "list"]], title: "", text: "", sources: "", days: "", about: members.length === 1 ? members[0] : "", members, ...over });
+  const add = ({ kept = null, ...over } = {}) => answerForm({ view, action: "standing-answer-add", hidden: [["projects", id, "list"], ...(kept === null ? [] : [["kept", kept]])], title: "", text: "", sources: "", days: "", about: members.length === 1 ? members[0] : "", members, ...over });
   const gone = (title, words) => card({ title, body: html`${line(words)}<div class="tk__acts">${ui.btn({ href: hrefOf("project-knowledge", { id }), kind: ["sm"], label: "Back to the list" })}</div>` });
   if (open === "note") {
     const n = k?.proposals?.find((x) => x.id === of) ?? null;
@@ -263,7 +263,7 @@ export function knowledgeForm(view) {
     if (e === null) return gone(W.formKept, Array.isArray(got?.answers) ? W.keptGone : W.keptUnread);
     const repo = typeof e.item === "string" ? /^([a-z]+:.+)[#!]\d+$/.exec(e.item)?.[1]?.toLowerCase() ?? null : null;
     const about = members.find((m) => m.toLowerCase() === repo) ?? (members.length === 1 ? members[0] : "");
-    return card({ title: W.formKept, body: add({ title: e.question.replace(/\s+/g, " ").trim(), text: e.answer, about }) });
+    return card({ title: W.formKept, body: add({ kept: e.id, title: e.question.replace(/\s+/g, " ").trim(), text: e.answer, about }) });
   }
   return open === "add" ? card({ title: W.form, body: add() }) : card({ title: W.form, body: foldHtml("Write an answer yourself", add(), { sub: "a preview first" }) });
 }

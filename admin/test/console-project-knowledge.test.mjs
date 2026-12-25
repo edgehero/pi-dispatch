@@ -119,6 +119,7 @@ test("an answer kept for the project opens the form filled in: its repository fr
   const long = await open(KEPT_LONG.id);
   assert.equal(long.body.about, "github:acme/api");
   assert.match(long.said, /This one is 183 bytes: shorten it to 160 or fewer/);
+  assert.deepEqual([long.body.kept, long.body.runId], [KEPT_LONG.id, undefined], "the form names the kept answer, and the run is the console's to read");
   assert.equal(long.body.title, KEPT_LONG.question, "the whole question stands in the box: nothing is cut for the person");
   assert.equal((await open(KEPT[0].id)).body.about, undefined);
   // Adopted as it is, the list says it stands too and offers it no second time.

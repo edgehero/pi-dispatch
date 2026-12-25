@@ -3678,12 +3678,13 @@ function answerOfJob(data) {
 
 /**
  * What an answer of a person's settles of its question (issue #1568), for the console to keep for the whole project where they ticked
- * that: `{ kind, repo, item, entries }`, the entries as the worker keeps them on the task, none for a question asked back. Null for a
+ * that: `{ kind, repo, item, run, entries }`, the entries as the worker keeps them on the task, none for a question asked back, and the
+ * run that asked, as the question's record names it. Null for a
  * decision, which is about the one thing it was asked of, and for a question on no item. Beside a plan, never in it.
  */
 function settlesOf(record, answer) {
   const item = record === null || record.options === "approve-decline" ? null : workItemOf(record.kind, record.repo, record.target);
-  return item === null ? null : { kind: record.kind, repo: record.repo, item, entries: settledEntries(record, { ...answer, by: "operator" }) };
+  return item === null ? null : { kind: record.kind, repo: record.repo, item, run: record.askedRunId, entries: settledEntries(record, { ...answer, by: "operator" }) };
 }
 
 /** Short labels for steps and prior answers. A pending decision always shows the whole ask. */

@@ -7391,7 +7391,7 @@ export function createFleetReader(
         const got = await withTimeout(makeWorkStore({ redis }).settledForProject(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      keepForProject: (id, entries, item, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, replaces })),
+      keepForProject: (id, entries, item, replaces, run) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, run, replaces })),
       // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
       keepGoalAnswer: (id, entry, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "goal", replaces })),
       dropForProject: (id, ids) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropForProject(id, ids)),

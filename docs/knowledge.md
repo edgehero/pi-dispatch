@@ -29,6 +29,9 @@ project's [Knowledge](console.md#a-projects-knowledge) tab.
   files the answer rests on, as they were when the draft read them. One that cannot be read, or is gone, is left off, and the preview says so.
 - **Adopt a note a run or a resident proposed** (`knowledge-adopt`), as it is or after you changed its words
   ([below](#notes-a-run-proposes)).
+- **Adopt an answer that is kept for the whole project**, with **Adopt it** on the Knowledge page. It is one you ticked
+  [Use it for other tasks too](questions.md#an-answer-for-the-whole-project) for. The new answer names the run that asked you. Where that is not
+  known, because an earlier release kept it, the answer names no run and the preview says so.
 
 **You agree to what you can see.** An answer with a character nobody sees in its title, its text, a path or a folder's name is refused, and
 the refusal names the character. So is one with words pushed out of sight by many empty lines or a long gap. Emoji are fine, and so

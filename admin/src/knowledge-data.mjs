@@ -13,8 +13,9 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { adoptedMs, freshnessOf, hiddenIn, isKnowledgeFolder, isKnowledgeRepo, KNOWLEDGE_LIMITS, memberOf, sourceKey } from "@edgehero/pi-dispatch/knowledge";
 import { makeKnowledgeLooks } from "@edgehero/pi-dispatch/knowledge-looks";
 import { makeKnowledgeNotes, NOTE_KEEP_MS, noteFrom, NOTES_LIMITS } from "@edgehero/pi-dispatch/knowledge-notes";
-import { parseProjects } from "@edgehero/pi-dispatch/projects";
+import { isProjectId, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { applyStandingAnswers } from "./answerer-actions.mjs";
 import { boundedClient, CONFIRM_READ_TIMEOUT_MS, refusedByValkey, unconfirmedWrite, valkeyRead, within } from "./job-actions.mjs";
 import { answerSeen, planAnswerAdopt, planAnswerReconfirm, planNoteDismiss, reviewDaysOf, sourceRefs, sourcesNow } from "./knowledge-plans.mjs";
@@ -27,6 +28,9 @@ const SOURCE_POLL_MS = 500;
 /** What a Dismiss, or a note's end after its Adopt, says where Valkey did not answer the write. */
 export const NOTE_SETTLE_UNCONFIRMED = unconfirmedWrite({ what: "The note", done: "dismissed", asked: "it", next: "Reload the project's Knowledge page once Valkey answers." });
 const ADOPTED_NOTE_STAYS = "The note it came from could not be taken off the list; dismiss it there.";
+
+const KEPT_GONE = "This answer is not kept for the project any more, so which run asked is not known. Reload the page. Nothing was changed.";
+const KEPT_UNREAD = "What the project keeps could not be read, so which run asked is not known. Nothing was changed. Try again once Valkey answers.";
 
 const plainId = (v) => typeof v === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(v);
 
@@ -68,13 +72,13 @@ function countsOf(ids, answers, notes) {
   });
 }
 
-export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.now, redisFn = makeRedisClient, looksFn = makeKnowledgeLooks, notesFn = makeKnowledgeNotes, draftsFn = makeAnswerDraftStore, waitMs = SOURCE_WAIT_MS, pollMs = SOURCE_POLL_MS, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.now, redisFn = makeRedisClient, looksFn = makeKnowledgeLooks, notesFn = makeKnowledgeNotes, settledFn = makeWorkStore, draftsFn = makeAnswerDraftStore, waitMs = SOURCE_WAIT_MS, pollMs = SOURCE_POLL_MS, readTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   const using = async (fn, { tracking = false } = {}) => {
     const redis = boundedClient(redisFn, paths.valkeyUrl);
     const tracked = tracking ? writeTracking(redis) : null;
     const client = tracked ? tracked.redis : redis;
     try {
-      return await fn({ looks: looksFn({ redis: client, now }), notes: notesFn({ redis: client, now }), drafts: draftsFn({ redis: client, now, retentionDays: Number(env.PI_LOG_RETENTION_DAYS ?? 30) }) }, tracked);
+      return await fn({ looks: looksFn({ redis: client, now }), notes: notesFn({ redis: client, now }), settled: settledFn({ redis: client }), drafts: draftsFn({ redis: client, now, retentionDays: Number(env.PI_LOG_RETENTION_DAYS ?? 30) }) }, tracked);
     } finally {
       try { redis.disconnect?.(); } catch { /* already closed */ }
     }
@@ -112,7 +116,26 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     return { refs, was: (ref) => (cited[ref.path] === undefined ? null : { sha: cited[ref.path], at: meta.at }) };
   };
 
-  async function planAdd({ looks, drafts }, params, by) {
+  /** The answer `id` that `project` keeps for all its tasks (`settled.mjs`), null where it keeps it no more, undefined where its list could not be read. */
+  const keptOne = async (settled, project, id) => {
+    const got = await settled.settledForProject(project);
+    return !Array.isArray(got.settled) ? undefined : got.settled.find((e) => e.id === id) ?? null;
+  };
+
+  async function planAdd({ looks, drafts, settled }, asked, by) {
+    let params = asked;
+    let kept = null;
+    if (params.kept !== undefined) {
+      // Which run asked is what the list says, and nothing a page sends: a run beside the entry's id is not read.
+      const { runId: _r, kept: id, ...rest } = params;
+      const [project, ...others] = Array.isArray(rest.projects) ? rest.projects : [];
+      if (others.length > 0) return { refusal: "An answer kept for one project is adopted for that project. Nothing was changed." };
+      const entry = isProjectId(project) ? await keptOne(settled, project, id) : null;
+      if (entry === undefined) return { refusal: KEPT_UNREAD, status: 503 };
+      if (entry === null) return { refusal: KEPT_GONE };
+      kept = { project, id: entry.id, ...(entry.run !== undefined && { run: entry.run }), ...(entry.source === "goal" && { goal: true }) };
+      params = rest;
+    }
     const about = params.folder !== undefined && params.repo === undefined ? { folder: params.folder } : { repo: params.repo };
     if (!(about.repo === undefined ? isKnowledgeFolder(about.folder) : isKnowledgeRepo(about.repo))) return { refusal: "Say what the answer is about: a forge-qualified repository such as github:acme/web, or a folder." };
     const projects = Array.isArray(params.projects) ? params.projects : [];
@@ -130,7 +153,10 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     const got = sourcesNow(named.sources, { ...seen, now: now(), was: cited.was, leave });
     if (got.refusal) return got;
     const more = cited.refs.length - KNOWLEDGE_LIMITS.sources;
-    return planAnswerAdopt({ params: { title: params.title, text: params.text, projects, ...about }, sources: got.sources, lines: [...none, ...got.lines, ...(more > 0 && none.length === 0 ? [`The draft cites ${more} more ${more === 1 ? "file" : "files"}; an answer rests on at most ${KNOWLEDGE_LIMITS.sources}.`] : [])], adopted: adoptedNow(by, params.runId), days: review.days, paths, fs, now });
+    const from = kept === null ? params.runId : kept.run;
+    const asker = kept === null ? [] : [kept.run !== undefined ? `Asked by ${noteFrom(kept.run)}.` : kept.goal ? "Decided on the roadmap: no run asked it." : "Which run asked is not known, so the answer will not say."];
+    const planned = planAnswerAdopt({ params: { title: params.title, text: params.text, projects, ...about }, sources: got.sources, lines: [...asker, ...none, ...got.lines, ...(more > 0 && none.length === 0 ? [`The draft cites ${more} more ${more === 1 ? "file" : "files"}; an answer rests on at most ${KNOWLEDGE_LIMITS.sources}.`] : [])], adopted: adoptedNow(by, from), days: review.days, paths, fs, now });
+    return planned.plan && kept !== null ? { plan: { ...planned.plan, kept } } : planned;
   }
 
   async function planAdopt({ looks, notes }, params, by) {
@@ -221,6 +247,12 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
         const open = await using(async ({ notes }) => within(notes.one(plan.note.project, plan.note.id).then((note) => ({ note }), () => null), readTimeoutMs, () => null));
         if (open === null) return { unreachable: true };
         if (open.note === null) return { invalid: "This note was adopted or dismissed since the preview. Reload the page. Nothing was changed." };
+      }
+      if (plan.kept !== undefined) {
+        // The run that asked is the stored entry's at the Confirm too: one that was let go or took another run's place since is not written.
+        const stored = await using(async ({ settled }) => within(keptOne(settled, plan.kept.project, plan.kept.id).then((entry) => ({ entry }), () => null), readTimeoutMs, () => null));
+        if (stored === null || stored.entry === undefined) return { unreachable: true };
+        if (stored.entry === null || stored.entry.run !== plan.kept.run) return { invalid: KEPT_GONE };
       }
       const written = applyStandingAnswers({ plan, expect: entry.expect, paths, fs });
       if (name !== "knowledge-adopt" || written?.ok !== true) return written;

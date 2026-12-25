@@ -1,9 +1,10 @@
 /**
  * The acts of a person on what a project knows (issue #1317, `REQ-PROJECT-KNOWLEDGE`), each with a preview, a Confirm and an audit row:
  *
- *   standing-answer-add    { title, text, projects, repo | folder | about, sources?, reviewAfterDays?, runId? }  Add an answer. `runId` is the
+ *   standing-answer-add    { title, text, projects, repo | folder | about, sources?, reviewAfterDays?, runId? | kept? }  Add an answer. `runId` is the
  *                          run whose answer it was: its draft's citations fill the sources where the form names none. `about` is the one
- *                          choice of the Knowledge tab's form: a repository as `github:acme/web`, or a folder
+ *                          choice of the Knowledge tab's form: a repository as `github:acme/web`, or a folder. `kept` is the id of an answer that is
+ *                          kept for the project: the run that asked is then the stored entry's, and a `runId` beside it is not read
  *   knowledge-adopt        { project, id, title?, text?, sources?, reviewAfterDays? }  a note, as it is or edited
  *   knowledge-dismiss      { project, id }
  *   knowledge-reconfirm    { id, seen, title?, text?, sources?, reviewAfterDays? }  agree again, as it is or edited. `seen` is the row's own
@@ -17,7 +18,7 @@ import { diffHtmlOf } from "./confirm-view.mjs";
 export const KNOWLEDGE_ACTION_NAMES = Object.freeze(["standing-answer-add", "knowledge-adopt", "knowledge-dismiss", "knowledge-reconfirm"]);
 
 const FIELDS = Object.freeze({
-  "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId"],
+  "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "kept"],
   "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"],
   "knowledge-dismiss": ["project", "id"],
   "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"],
@@ -40,10 +41,10 @@ export const KNOWLEDGE_ACTIONS = KNOWLEDGE_ACTION_NAMES.map((name) => ({
     if (name === "standing-answer-add" && typeof body.about === "string" && body.about !== "" && params.repo === undefined && params.folder === undefined) params[body.about.startsWith("/") ? "folder" : "repo"] = body.about;
     const got = await ctx.a.knowledge.preview(name, params, { by: ctx.session.name });
     if (!got.plan) return got;
-    const { target, expect = null, beforeText, afterText, beforeDigest = null, afterDigest = null, summary, title, standingAnswers, note } = got.plan;
+    const { target, expect = null, beforeText, afterText, beforeDigest = null, afterDigest = null, summary, title, standingAnswers, note, kept } = got.plan;
     return {
       target, expect, beforeDigest, afterDigest, summary: [...summary], plan: { title },
-      payload: { plan: { ...(standingAnswers !== undefined && { standingAnswers }), ...(note !== undefined && { note }) } },
+      payload: { plan: { ...(standingAnswers !== undefined && { standingAnswers }), ...(note !== undefined && { note }), ...(kept !== undefined && { kept }) } },
       ...(afterText !== undefined && { diff: diffHtmlOf(beforeText, afterText, { file: target }) }),
     };
   },

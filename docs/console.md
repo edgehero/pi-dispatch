@@ -6186,7 +6186,7 @@ standing answers, those to look at again and the notes proposed. An operator rea
   and how often a kept draft cited it. **Edit** opens it in the form. An answer that is held back stands first, outside every fold. An
   answer with no file and no review date says that nothing asks for it again.
 - **Answers kept for the whole project**: what a person answered once for every task of this project, so pi asks it no more here.
-  **Adopt it** makes one a standing answer too.
+  **Adopt it** makes one a standing answer too, which names the run that asked where the console knows it.
 - **The council's decision notes**: what each member of the project's council reads with every request, with the way to Settings,
   where they are written.
 - **Add an answer**: the question, the answer, the repository or folder it is about, the files it rests on and after how many days to

@@ -2531,6 +2531,7 @@ test("a withdrawn answer leaves the question open with its deadline, and a reply
     const answer = await s.answer({ text: "Per account" });
     // Issue #1568: what it settles, for the project to keep, and the same question named again by the withdraw.
     assert.deepEqual([answer.settles.item, answer.settles.entries.map((e) => [e.id, e.answer])], ["github:org/repo#7", [[`${q.id.slice(0, 16)}-1`, "Per account"]]]);
+    assert.equal(answer.settles.run, (await q.store.read(q.id)).record.askedRunId, "and the run that asked, for a standing answer made of it");
     const sent = await s.send(answer);
     const planned = await s.plan(sent);
     assert.deepEqual([planned.plan.what, planned.plan.said, planned.plan.waits], ["answer", { decision: null, label: null, words: "Per account" }, true], JSON.stringify(planned));
