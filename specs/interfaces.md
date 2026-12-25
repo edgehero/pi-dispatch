@@ -2084,6 +2084,9 @@ refactor apart.
   0 where the task has no finish line or the image does not declare `reviewFinishLine`. A finding may then hold `test`, `pipeline` or `person`, never beside `holds: "outside"`, and
   `holds` stands only where `lines` is above 0. The tool refuses `approve` beside a finding with `test`, and writes `{"v":4,...}`. The worker judges it again (`reviewTestedOf`): one with
   `person` leaves the verdict's findings, its count and its signature and becomes `yours`; the keys with `pipeline` become `missing`. An image without it is handed version 2 or 3.
+  **AMENDED 2026-12-25 (#1315):** for a merge grant's review, to an image that declares `mergeVerdictPerson` beside those three, the worker writes version 5, with version 4's keys. The tool then also takes the verdict `person` with `reason`,
+  one line of 1 to 280 characters, and refuses it beside a finding or without a reason, and a reason beside another word. It writes `{"v":5,...}`, `reason` only with `person`. The worker reads version 5 only where it asked for it. An automation's own
+  review is never handed it. `PI_PROTECTED_FLOOR` (internal) is a JSON array of the deployment's `mergeFloor`, set only for a job with the gate `protected-change`, whose tool then takes those files as protected.
 
 - **Reviewed draft flow (#772)**: Staged answer input additionally holds `flow: {name, revision, text}` from `.pi/skills/<rule.flow>/SKILL.md` in the freshly prepared default-branch workspace. Its revision must equal baseSha; text is at most 16 KiB, valid UTF-8, with no symlink parents/file or forbidden controls. The full reviewed text enters the fixed prompt, but no script, extension, context file or package can execute. Staged input is bounded at 300000 bytes including the scoped standing corpus; the private captured reference record is separately bounded at 16 KiB.
 
@@ -6844,6 +6847,10 @@ alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines`
 #1456), and any other key is refused by name. It is refused on a comment or pull_request entry, beside `run.mayMerge`,
 `run.command` or `run.replicas`, and on any other forge. No version row: an older loader drops the key, and a dropped
 grant gates nothing, which is the direction that merges nothing. The console's tools may not write it.
+**Classes, a mode for each, and the deployment's floor (AMENDED 2026-12-25, #1315).** `run.mergeGrant.classes` is an object of `low`, `person` or both, each 1 to 32 distinct globs under the rules of `paths`; `normal` is
+refused as a key, since it is what neither lists. `mode` is a word as before, or `{ low?, normal? }` with a word for each, a class it leaves out in `shadow`; `low` needs `classes.low`, `person` is refused, and `merge` for
+any class is a merge mode for the forges that refuse one. Top-level `mergeFloor` is 1 to 64 distinct globs under the same rules; a near miss of its name is refused (`isMergeFloorNearMiss`). A file with `mergeFloor`, `classes` or an
+object `mode` is written as version 25 (`TRIGGERS_BLOCK_VERSIONS.mergeFloor`, `TRIGGER_RUN_VALUE_VERSIONS.mergeGrant`): an earlier loader would ignore the floor and merge what it keeps for a person. Without them a file keeps its version.
 **A review of its own (AMENDED 2026-12-21, #1310).** A GitHub, Forgejo, GitLab or Azure DevOps label, issue or cron-on-a-repository
 entry may hold `run.review` (`validateReview`, worker/src/review-stage.mjs): `{ flow, maxCostUsd? }`, the grant's review's own
 shape and rule (`reviewFieldOf`, worker/src/merge-grant.mjs): a skill name, and a cap above 0, never `"none"`, never above
@@ -9271,6 +9278,13 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     every asker, so one id is on one queue whatever the fleet is. A host's own is chosen only where the shared queue does not
     hold the id already. A review found missed whose next ask (the id of one miss more) has this key ends
     `merge-review-not-needed` at its pickup.
+  - `merge-gate:compared:<digest>:<class>` (NEW 2026-12-25, #1315): the class's record, a list of JSON rows, newest first, the newest 50, no expiry: `{ run, at, same, merged? }`, one row a run. `<digest>` is `grantRecordDigest`: the
+    sha256 of the grant without its `mode`, its entry's `on` (a cron entry's id alone), `kind`, `repository` and `flow`. It is not the trigger's row, as the issue had it: rows move, and a record would go over to another grant.
+  - `merge-gate:bar-started` and `merge-gate:before-bar:<digest>` (NEW 2026-12-25, #1315), no expiry: the first is set once for a deployment, with the second for every grant whose newest decision was made in merge mode and whose
+    entry still asks for it. Such a grant needs no bar; the second is deleted at the first look that finds the grant in shadow. A read that fails throws, so the step retries and nothing merges on a guess.
+  - A decision (AMENDED 2026-12-25, #1315) holds `record`, that digest; `mode` is the one its class was judged in; `facts.files.class` where the grant has classes or the deployment a floor, `facts.files.person` (`deployment` or `grant`),
+    `facts.bar` (`not-met`), `facts.review` also `skipped-low` or `person`, and `facts.said`, the run or head key of the review whose reason a person reads. Reasons `class-person`, after `file-off-paths`, and `review-person`, after `review-rejected`.
+    A stored review may hold `person: true` and `note` beside `verdict: "reject"`: a gate that does not know them leaves the pull request.
 - **The review job**: `{ kind: "merge-review", mergeReview: { subject, head, base, pullRequest }, dataVersion: 17 }`,
   id `merge-review-<32 hex of sha256(run id)>-<first 12 of head>`, one attempt. Resolved at pickup into a local job
   (`purpose: "merge-review"`) carrying the same `mergeReview`. It ends `merge-review-invalid` when malformed (nothing
@@ -24836,3 +24850,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1361, after the review of the whole) | **`INT-CONSOLE-STATE-API` AMENDED**: a waiting row, and a queue of `waiting.byQueue`, carries `goneHost`, a machine's name, where it is in that machine's own queue and a registry read whole does not name it; an agent's copy keeps it. A 400 of `/api/zero-touch` and `/api/outcomes` names `range`. The subscription status reader answers `missing` and `silent` beside `partial`. The stored payloads, keys and lifetimes are UNCHANGED. |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp` without `run.resume` where the mode is written, triggers file version 25. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `followUp.fresh`, job data version 29. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `followUp.fresh` on a record. |
 | 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
+| 2026-12-25 (#1315, merge classes, a floor and a bar) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.mergeGrant.classes`, `mode` for each class, top-level `mergeFloor`, version 25. **`INT-MERGE-GATE-STATE` AMENDED**: the keys `compared`, `before-bar` and `bar-started`, a decision's `record`, `facts.files.class`, `facts.bar`, `facts.said`, and two reasons. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `merge-review.json` version 5, the verdict `person`, `PI_PROTECTED_FLOOR`. |

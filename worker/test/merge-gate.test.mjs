@@ -13,6 +13,7 @@ import { jobDataVersionFor } from "../src/job-data-version.mjs";
 import { parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { defaultHostGit } from "../src/host-clone.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 // Issue #834: the merge grant (run.mergeGrant) and the gate that records, in shadow mode, whether it would merge the pull
 // request a granted run opened, or why it leaves it for a person. Nothing here merges or writes to a forge.
@@ -241,6 +242,7 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		triggersPath, read, now: () => now, selfId: () => 42, stopped: typeof stopped === "function" ? stopped : () => stopped,
 		reads: async () => ({ request: async () => { throw new Error("the reads are faked"); }, token: "t" }),
 		store: {
+			...barStandIn(),
 			// `keepsMerged`: the store holds a merged decision already and refuses the write, as its script does.
 			record: async (r) => (recorded.push(r), keepsMerged ? false : true), agreement: async (a) => agreements.push(a), reviewOf: async () => stored.review,
 			// The first write wins, as the store's SET NX does.
@@ -761,7 +763,10 @@ test("merge mode: a store that holds a merged decision wins over a racing look, 
 	assert.deepEqual(await raced.gate.check(subject), { outcome: "merged", reason: null });
 	assert.equal(raced.queued.filter((q) => q.step.startsWith("agreement-")).length, 0);
 	const odd = harness({ entries: [MERGING], access: IDENTITY });
-	assert.deepEqual(await odd.gate.check({ ...subject, head: SHA, judged: { head: SHA, base: BASE, facts: { state: "read", files: 1, lines: 1 }, reason: "a-word-from-another-version" } }), { outcome: "left", reason: "unknown" });
+	const look = harness({ entries: [MERGING], access: IDENTITY, reads: { checksStateOf: async () => ({ state: "pending", names: ["test"] }) } });
+	await look.gate.check(subject);
+	const { judged } = look.queued.at(-1).subject;
+	assert.deepEqual(await odd.gate.check({ ...subject, judged: { ...judged, reason: "a-word-from-another-version" } }), { outcome: "left", reason: "unknown" });
 	assert.equal(odd.merges.length, 0, "a reason the list does not know never reads as no reason");
 	for (const approval of ["dismissed", "standing"]) {
 		const h = harness({ entries: [MERGING], access: IDENTITY, merged: { merged: false, reason: "merge-refused", approval } });
@@ -859,7 +864,7 @@ test("the gate asks the subject's forge's adapter for every read, and never judg
 	const recorded = [];
 	const gate = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
 		enqueue: async () => {}, forges: { github },
 	});
 	assert.deepEqual(await gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test" }), { outcome: "would-merge", reason: null });
@@ -871,7 +876,7 @@ test("the gate asks the subject's forge's adapter for every read, and never judg
 	// A gate built without the subject's forge never judges it, and asks nothing.
 	const bare = makeMergeGate({
 		triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => false,
-		store: { record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
 		enqueue: async () => {}, forges: {},
 	});
 	const subject = { ...gateSubjectOf(cronJob, record()), checksSeen: "test" };

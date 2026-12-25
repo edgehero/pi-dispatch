@@ -237,6 +237,7 @@
     "./roadmap-asks": "./src/roadmap-asks.mjs",
     "./goal-plan": "./src/goal-plan.mjs",
     "./roadmap-decisions": "./src/roadmap-decisions.mjs",
+    "./shadow-bar": "./src/shadow-bar.mjs",
     "./roadmap-drive": "./src/roadmap-drive.mjs",
     "./roadmap-items": "./src/roadmap-items.mjs",
     "./roadmap-lists": "./src/roadmap-lists.mjs",

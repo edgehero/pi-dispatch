@@ -747,7 +747,7 @@ async function main() {
 			})
 		: null;
 	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: settledAnswers, egress: cfg.requestEgress === true, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
-	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true }) : null;
+	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true, floor: cfg.protectedFloor ?? [] }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the
 	// prompt lists them. Not in a read-only watch or answer-draft run, whose loader takes none of these factories (below):
@@ -760,7 +760,7 @@ async function main() {
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
-	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true }) : null;
+	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0, tests: mergeReview.tests === true, person: mergeReview.person === true }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
 	const sessionExclusions = [...cfg.excludeTools, ...cfg.excludeExtensionTools];

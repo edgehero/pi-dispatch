@@ -22,14 +22,15 @@
  * started, would, same }`). References, ids, times and closed words only.
  */
 import * as nodeFs from "node:fs";
+import { SHADOW_BAR } from "./shadow-bar.mjs";
 import { parseTriggers } from "./triggers.mjs";
 
 /** `startedBy` of a job drive's real starts queued (roadmap-drive-start.mjs). */
 export const DRIVE_STARTED_BY = "roadmap-drive";
 export const DRIVE_JOURNAL_MAX = 200;
 export const DRIVE_COMPARED_MAX = 50;
-/** The shadow record a person reads before real starts: of the last ten compared starts, nine matched. */
-export const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
+/** The shadow record a person reads before real starts, of the last ten compared starts nine matched: the one bar (shadow-bar.mjs). */
+export { SHADOW_BAR as DRIVE_BAR, shadowBar } from "./shadow-bar.mjs";
 export const DRIVE_REASONS = Object.freeze(["next-in-now", "now-empty", "now-full", "nothing-to-start", "not-placed-by-a-person", "waits-for-blockers", "waits-for-machine", "no-trigger", "queue-unread"]);
 /** What the starter says of one item whose own machine holds it up (issue #1321): it is gone, or its queue is paused. The next of Now goes. */
 export const DRIVE_MACHINE_WAITS = Object.freeze(["machine-away", "machine-paused"]);
@@ -192,13 +193,6 @@ export function compareStart(journal, started, startedAt) {
 	return { started, would, same: would !== null && would === started };
 }
 
-/** The shadow record: of the last ten comparisons (newest first), how many matched, and whether the bar is met. */
-export function shadowBar(compared) {
-	const last = (Array.isArray(compared) ? compared : []).slice(0, DRIVE_BAR.compared);
-	const same = last.filter((c) => c?.same === true).length;
-	return { compared: last.length, same, met: last.length >= DRIVE_BAR.compared && same >= DRIVE_BAR.same };
-}
-
 /** The drive journal and comparisons over one Valkey client (`lpush`, `ltrim`, `lrange`). */
 export function makeDriveStore({ redis }) {
 	const parse = (text) => {
@@ -217,7 +211,7 @@ export function makeDriveStore({ redis }) {
 		journal: (p, row) => push(driveKeys(p).journal, row, DRIVE_JOURNAL_MAX),
 		journalRows: (p, count = 20) => rows(driveKeys(p).journal, count),
 		compare: (p, row) => push(driveKeys(p).compared, row, DRIVE_COMPARED_MAX),
-		comparedRows: (p, count = DRIVE_BAR.compared) => rows(driveKeys(p).compared, count),
+		comparedRows: (p, count = SHADOW_BAR.compared) => rows(driveKeys(p).compared, count),
 	};
 }
 

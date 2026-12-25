@@ -272,6 +272,19 @@ else
 				[ "$rm_code" = 0 ] && echo "$rm_out" | grep -q '^review missing test capability holds$' \
 					|| fail "the image declares 'reviewMissingTest' but its offline missing test proof failed (exit $rm_code): $rm_out"
 				;;
+			mergeVerdictPerson)
+				# Issue #1315. The claim is that the baked runner arms merge_verdict from the worker's version 5 input, records that a person
+				# should look with why, and refuses that word without a reason or beside a finding.
+				rp_job=$(mktemp -d)
+				chmod a+rx "$rp_job"
+				printf '%s\n' '{"version":5,"head":"0123456789abcdef0123456789abcdef01234567","lines":0}' >"$rp_job/merge-review.json"
+				chmod a+r "$rp_job/merge-review.json"
+				rp_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$rp_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/review-person-smoke.mjs 2>&1) && rp_code=0 || rp_code=$?
+				rm -rf "$rp_job"
+				[ "$rp_code" = 0 ] && echo "$rp_out" | grep -q '^review person capability holds$' \
+					|| fail "the image declares 'mergeVerdictPerson' but its offline proof failed (exit $rp_code): $rp_out"
+				;;
 			taskDraft)
 				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
 				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every

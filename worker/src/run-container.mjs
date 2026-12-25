@@ -35,6 +35,7 @@ import { stageSecretFiles, removeSecretFiles, SECRET_FILES_SUBDIR, SECRET_FILES_
 import { checkSecretFileSources } from "./secret-files-placement.mjs";
 import { AUTH_RENEWABLE_MIN_RUNWAY_MS } from "./auth-connections.mjs";
 import { mcpGrantEnds } from "./mcp-grants.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 
 /** A run nothing counts (issue #1023): what an attempt reports through when no `containerActivity` was handed in. */
 const NOT_COUNTED = Object.freeze({ started() {}, ended() {} });
@@ -92,6 +93,11 @@ export const TEARDOWN_STEP_AFTER_KILL_MS = 2_500;
  * that is never mounted into the container and may contain agent-echoed issue text (PII). The
  * worker's event log and the `.json` status record stay id-only.
  */
+/** The floor as it can be read now, none where it cannot. */
+const floorOf = (read) => {
+	try { return read(); } catch { return []; }
+};
+
 export function makeRunContainer({
 	image, // the DEPLOYMENT default (PI_JOB_IMAGE); a trigger's own run.image overrides it per job
 	hostEnv = process.env,
@@ -124,6 +130,9 @@ export function makeRunContainer({
 	// `makeJobEgress`): `{ listsOf(job, before), held({ spawnFn, bin, proxy }), opened({ ... }) }`. Null: a job has everyone's
 	// lists and nothing it was refused is tied to it, as before.
 	jobEgress = null,
+	// Issue #1315: the deployment's own protected paths (`mergeFloor`) as the triggers file holds them, for a job that may propose a change
+	// to a protected file. Unread is none: the runner then takes no patch of one, and the worker judges every patch by its own read.
+	mergeFloor = () => [],
 	// Issue #345: the exits this runtime spells "never started", after which the cidfile says whether a container was
 	// created anyway; and the host fs the cidfile is read and removed through. Seams for the tests.
 	neverStartedExits = DOCKER_NEVER_STARTED_EXITS,
@@ -663,6 +672,7 @@ export function makeRunContainer({
 			// Issue #1238: the forge a request's fields are judged against (PI_REQUEST_FIELDS, written beside awaitInput only).
 			requestForge,
 			approvalGates: job.gates ?? null,
+			protectedFloor: Array.isArray(job.gates) && job.gates.includes(PROTECTED_CHANGE_GATE) ? floorOf(mergeFloor) : null,
 			approvalDecision: job.approvalDecision ?? null,
 			// Issue #644: whether the runner offers `report_progress`, off `job` like awaitInput (env-allowlist.mjs maps it to
 			// PI_REPORT_PROGRESS=1). The worker reads the phases it reports only for the same job (`job.progress` below).

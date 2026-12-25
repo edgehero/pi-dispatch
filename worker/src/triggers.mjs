@@ -12,7 +12,7 @@ import { validateZeroTouchConfig } from "./question-groups.mjs";
 import { isResidentsNearMiss, residentsBlockVersion, validateResidents } from "./residents.mjs";
 // Issue #1097: the dispatchers block, its shape in its own module.
 import { dispatchersBlockVersion, isDispatchersNearMiss, validateDispatchers } from "./dispatcher-contract.mjs";
-import { validateMergeGrant } from "./merge-grant.mjs";
+import { isMergeFloorNearMiss, validateMergeFloor, validateMergeGrant } from "./merge-grant.mjs";
 import { validateFollowUp } from "./follow-up.mjs";
 import { validateReview } from "./review-stage.mjs";
 // Issue #1359: an automation's own name, its rule in a module the console's pages import without this one.
@@ -487,8 +487,11 @@ export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, 
  * nothing supervising them and their memory in no budget. Stamped, every older worker holds every job instead
  * (`newer_release_hold`), an older receiver keeps its last good file, and an older console writes nothing. A file that
  * holds the block, even an empty one, is stamped; a file without it keeps the version it has.
+ *
+ * `mergeFloor` (issue #1315), at 25: an older loader ignores the list, so its merge gate would merge a file the deployment keeps for a
+ * person. Stamped, an older worker holds every job and merges nothing.
  */
-export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({ residents: 14 });
+export const TRIGGERS_BLOCK_VERSIONS = Object.freeze({ residents: 14, mergeFloor: 25 });
 
 /**
  * Each EXISTING field of a trigger entry whose range a later release widens, as `field -> (value) => version` (the
@@ -529,6 +532,9 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  *
  * `gates` (issue #1571), at 24 when it names `protected-change`: to an older loader that is one more approval in words, so its runs
  * would ask a person for a change nothing then applies. Any other list keeps its version.
+ *
+ * `mergeGrant` (issue #1315), at 25 when it holds `classes` or a mode for each class: an older loader refuses either as broken, and with it
+ * the whole file. Stamped, its worker waits and its receiver keeps the file it had. A grant with neither keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
@@ -536,6 +542,7 @@ export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
 	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 24 : 1,
+	mergeGrant: (grant) => grant !== null && typeof grant === "object" && (Object.hasOwn(grant, "classes") || (grant.mode !== null && typeof grant.mode === "object")) ? 25 : 1,
 	// Issue #1567: a lock written as an object, `{ "name": ..., "whilePaused": ... }`, at 24. An older loader takes names alone and
 	// refuses the whole file as broken; stamped, its worker waits and its receiver keeps the file it had. A list of names keeps its version.
 	locks: (locks) => Array.isArray(locks) && locks.some((lock) => lock !== null && typeof lock === "object") ? 24 : 1,
@@ -700,6 +707,8 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		}
 		// Issue #1097: likewise a misspelt dispatchers block, which would decide nothing.
 		if (isDispatchersNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "dispatchers"? A dispatchers block the loader ignores decides nothing while the file reads as declaring a dispatcher, so a near miss is refused rather than dropped: ${path}`);
+		// Issue #1315: a misspelt floor the loader ignored would let a grant merge files the file reads as keeping for a person.
+		if (isMergeFloorNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "mergeFloor"? A floor the loader ignores keeps no file for a person while the file reads as keeping them, so a near miss is refused rather than dropped: ${path}`);
 		// Issue #1136: a misspelt residents block the loader ignored would run nothing while the file reads as declaring one.
 		if (key !== "residents" && isResidentsNearMiss(key)) {
 			throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "residents"? A residents block the loader ignores runs nothing while the file reads as declaring a resident, so a near miss is refused rather than dropped: ${path}`);
@@ -715,6 +724,8 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	for (const rule of answerRules) validateDeclaredKeys(rule, `answer rule ${JSON.stringify(rule.id)}`, path);
 	const secretBundles = validateSecretBundles(parsed.secretBundles, path);
 	const modelRoles = validateModelRoles(parsed.modelRoles);
+	let mergeFloor;
+	try { mergeFloor = validateMergeFloor(parsed.mergeFloor); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
 	for (const key of Object.keys(parsed)) if (key !== "modelRoles" && isModelRolesField(key)) throw configError("triggers file: use modelRoles");
 	let zeroTouch;
 	try { zeroTouch = validateZeroTouchConfig(parsed.zeroTouch); } catch (error) { throw configError(error.message); }
@@ -754,7 +765,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
 		if (shortRun) throw configError(`${triggerAt(index)}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
-	return { triggers, secretBundles, modelRoles, ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
+	return { triggers, secretBundles, modelRoles, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
 }
 
 /**

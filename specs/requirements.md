@@ -9654,6 +9654,16 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **A protected file a person approved (AMENDED 2026-12-23, #1571, the owner's decision)**: the floor passes CI, review rules and trust roots for exactly what a person approved under `REQ-PROTECTED-CHANGE`: the file's blob and mode at the judged head are the approved
   ones, on that repository, pull request and path, and so down to the base's own file. Any other line in it, a mode, a rename, a link and a manifest stay on the floor, and so does everything where the record cannot be read. `facts.files.approved` says how many passed so. Every other
   condition is judged as before, on the head as it then stands. Where the default branch wants its last push approved by somebody else than who pushed it, and the merge identity made that push, its own approval may not count: the branch is not ready, `last-push`, and the merge is a person's.
+- **Classes and the deployment's floor (NEW 2026-12-25, #1315; the owner's decision of 10 Dec)**: a grant may list the paths of two classes, `classes.low` and `classes.person`; a
+  file in neither is `normal`, and a change is as risky as its riskiest file. `low` buys no review and is held to every other condition. `person` is left as `class-person` before a
+  review is paid for. The code's floor and the grant's paths are judged first, so a class can take no file off either. `mergeFloor`, at the top of the triggers file, is the deployment's
+  own list: every grant leaves its files to a person whatever the grant says, and a proposal under `REQ-PROTECTED-CHANGE` may change them as every other protected file. It is one list for both, and it only adds.
+- **A reviewer may ask for a person (NEW 2026-12-25, #1315)**: where the job image declares `mergeVerdictPerson`, a grant's review has a third word, `person`, with a reason and no finding:
+  nothing is wrong, and a person should look. It is left as `review-person`, sends nothing back to the job, and can only hold a merge back. The reason is for operators, on the review alone, and in no log or decision.
+- **The bar (NEW 2026-12-25, #1315; the owner's decision)**: `mode` may name each class, `{ low, normal }`, and one it leaves out is in shadow. A class merges only where the file says `merge` AND its record meets
+  the bar roadmap drive and a council are held to (`worker/src/shadow-bar.mjs`): of the newest ten that count, nine agreed. What counts: a pull request the gate would have merged that a person merged or closed, and one the
+  gate merged, once it is known whether it held a week, was taken back or turned its checks red. What the gate left never counts, so asking for a person can open nothing. Below the bar the class goes on in shadow and says so
+  (`facts.bar`). A changed grant starts a new record; its mode is no part of it. A grant that merged when this rule came goes on until it is changed or put back in shadow.
 - **Authority**: Only the reviewed triggers file holds a grant: no model-callable tool can write it, and nothing in a
   repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
   identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
@@ -9699,8 +9709,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `change-open`, `todo-open` and `end-open` leave it to a person at once, and another run of the task that waits or works is looked at again every five minutes, at most as long as the grant waits for checks, then `run-open`. What cannot be read is
   `unknown`. No run waits for a merge, so neither can hold the other for good.
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
-  would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
-  them.
+  would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts. AMENDED 2026-12-25 (#1315): those of
+  a would-merge are the class's record, which the bar reads; one left for a person by `class-person` or `review-person` says nothing about the gate and is no agreement either way.
 - **Traces to**: `CONST-MERGE-NEVER-AUTOMATIC` (AMENDED: the delegated merge exception, one file),
   `CONST-TOKEN-SCOPED-PER-JOB`, `REQ-BRANCH-PROTECTION-PRECONDITION`,
   `CONST-ISSUE-TEXT-IS-DATA`, `DES-DELEGATED-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`,
@@ -17193,3 +17203,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-25 (#1416, the Network page after its review) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `egress-answer` looks again at its Confirm, takes the hosts off again where its answer is then refused for certain, and draws as a danger. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a refusal follows its automation, and a host left out as a possible secret is counted. **`REQ-EGRESS-ALLOWLIST` AMENDED**: how long an opened host stays open. |
 | 2026-12-25 (#1361, after the review of the whole) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a job for a machine that is gone is said as that on every page that says why a job waits. A plan is said to be unread only where a machine's word of it was damaged, cut or not read; a machine that published nothing is "No machine says that a plan is signed in". A job that waits for a machine's budget says that it asks again about every 9 seconds and keeps its place, and Change the limit leads to that machine's settings. |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`REQ-FOLLOW-UPS` AMENDED**: its scope takes a label trigger without a session where `run.followUp.mode` is written, NEW bullet "Without a session, a new run on the same branch", off when absent. `REQ-RESUMABLE-SESSION` UNCHANGED, checked: such a run stages no transcript and leaves none. |
+| 2026-12-25 (#1315, merge classes, a floor and a bar) | **`REQ-DELEGATED-MERGE` AMENDED**: classes, the deployment's floor, a reviewer who asks for a person, and a bar each class meets before it merges. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: each of these only leaves more to a person. |

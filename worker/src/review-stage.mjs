@@ -49,6 +49,9 @@ export const REVIEW_FINISH_CAPABILITY = "reviewFinishLine";
 /** The job image capability whose runner takes a finding's word for a missing test (issue #1573), and those words: the runner's own. */
 export const REVIEW_TESTS_CAPABILITY = "reviewMissingTest";
 export const REVIEW_TESTS = Object.freeze(["pipeline", "person"]);
+/** The job image capability whose runner takes `person` as a verdict (issue #1315), and its reason's most characters: the runner's own. */
+export const REVIEW_PERSON_CAPABILITY = "mergeVerdictPerson";
+export const REVIEW_PERSON_NOTE_MAX = 280;
 /** What a finding may hold a change back for beside a line of Done means, and the word for one that holds nothing back: the runner's own. */
 export const REVIEW_HOLDS = Object.freeze(["breaks", "security", "safety"]);
 export const REVIEW_OUTSIDE = "outside";
@@ -131,6 +134,18 @@ export const reviewRan = (verdict, reason) => verdict !== null || reason === "no
 /** A finding's line as one line: no control, format or separator character, its runs of space one space, trimmed. */
 const LINE_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
 const LINE_INVISIBLE = /[\p{Cf}\p{Cs}]/gu;
+function oneLine(text, most, redact) {
+	const one = String(redact(text.replace(LINE_INVISIBLE, "").replace(LINE_CONTROLS, " "))).replace(/\s+/gu, " ").trim();
+	const chars = [...one];
+	return chars.length <= most ? one : `${chars.slice(0, most - 1).join("").trimEnd()}…`;
+}
+
+/** Why a reviewer wants a person to look (issue #1315), kept as a finding's line is; null for none, which makes it no verdict. */
+export function reviewPersonNoteOf(raw, redact = (text) => text) {
+	if (typeof raw !== "string" || [...raw].length > REVIEW_PERSON_NOTE_MAX * 4) return null;
+	return oneLine(raw, REVIEW_PERSON_NOTE_MAX, redact) || null;
+}
+
 
 /**
  * Findings as they may be kept, `[{ key, line }]`, or null when `raw` is not a list of them. Each key is kept as the agent
@@ -150,10 +165,9 @@ export function reviewFindingsOf(raw, redact = (text) => text) {
 		// The runner's tool takes at most 300 characters; past four times that it is nobody's line, and no rule should walk it.
 		if ([...line].length > REVIEW_FINDING_LINE_MAX * 4) return null;
 		seen.add(key);
-		const one = String(redact(line.replace(LINE_INVISIBLE, "").replace(LINE_CONTROLS, " "))).replace(/\s+/gu, " ").trim();
+		const one = oneLine(line, REVIEW_FINDING_LINE_MAX, redact);
 		if (one === "") return null;
-		const chars = [...one];
-		out.push({ key, line: chars.length <= REVIEW_FINDING_LINE_MAX ? one : `${chars.slice(0, REVIEW_FINDING_LINE_MAX - 1).join("").trimEnd()}…` });
+		out.push({ key, line: one });
 	}
 	return out;
 }

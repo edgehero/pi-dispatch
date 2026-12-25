@@ -2113,6 +2113,8 @@ export async function startWorker(
 	// Issue #1359: when each automation was switched off, looked at now and after every edit, so a later edit of another line does
 	// not stand for the switch.
 	const switchedOff = makeSwitchedOffSince({ triggersPath: onceTriggersFile });
+	// Issue #1315: the deployment's own floor as the file has it now, for what a job may propose a change to. A throw is not known.
+	const mergeFloorNow = () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).mergeFloor ?? [];
 	switchedOff.look();
 	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
 	const startersDir = startersDirOf(onceTriggersFile);
@@ -2971,6 +2973,7 @@ export async function startWorker(
 	const protectedChanges = makeProtectedChanges({
 		approvals: { read: (id) => approvalStore.read(id), approveChange: (ask) => approvalStore.approveChange(ask), noteChange: (ask) => approvalStore.noteChange(ask) },
 		ledger: makeProtectedChangeStore({ redis, now }),
+		floor: mergeFloorNow,
 		forges: changeForges,
 		goOn: (request) => enqueueChangeApproval(request),
 		stands: (request) => approvalPolicyOf(checkApprovalPolicy)(request.resumeJob, request),
@@ -3007,6 +3010,9 @@ export async function startWorker(
 		onReview: reviewNote,
 		now, log,
 	});
+	// Issue #1315: the grants that merged before a class had to meet the bar go on doing so. Marked once a deployment, at the first start
+	// that knows the bar, so that what is written later has to meet it; a look tries again where this could not.
+	void mergeGate.adoptBar().catch((error) => log("merge_bar_unread", { code: error?.code ?? error?.name ?? "error" }));
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
 	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
 	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
@@ -3070,6 +3076,7 @@ export async function startWorker(
 	// merges; a step is one job of the shared queue, put there when it is due.
 	outcomes = makeOutcomeFollower({
 		store: makeOutcomeStore({ redis, now, retentionDays: config.logRetentionDays }), forges: workForges, gates: mergeGateStore, work: workStore,
+		onAfter: ({ runId, after }) => mergeGate.mergeHeld({ runId, held: after === "stable" }),
 		enqueue: (step, subject) => enqueueOutcomeJob(runtimeQueue, step, subject), paused: () => runtimeQueue.isPaused(), enabled: config.outcomes, now, log,
 	});
 	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
@@ -3434,6 +3441,7 @@ export async function startWorker(
 				globalPiDir: config.globalPiDir,
 				allowGlobalExtensions: config.allowGlobalExtensions,
 				packagePaths: getPackagePaths,
+				mergeFloor: mergeFloorNow, // issue #1315: for a job that may propose a change to a protected file
 				forwardEnv: config.forwardEnv,
 				authFromPi: config.authFromPi,
 				forgeHosts: { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null },
@@ -3519,6 +3527,7 @@ export async function startWorker(
 		globalPiDir: config.globalPiDir,
 		allowGlobalExtensions: config.allowGlobalExtensions,
 		packagePaths: getPackagePaths,
+		mergeFloor: mergeFloorNow, // issue #1315: for a job that may propose a change to a protected file
 		forwardEnv: config.forwardEnv,
 		authFromPi: config.authFromPi,
 		forgeHosts: { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null },
@@ -3992,6 +4001,7 @@ export async function startWorker(
 						// packages:false. A RESOLVER, not the array: the factory is still constructed exactly once, only
 						// the value it reads became a call, so a re-stage takes effect on the next job without a restart.
 						packagePaths: getPackagePaths,
+						mergeFloor: mergeFloorNow, // issue #1315: for a job that may propose a change to a protected file
 						forwardEnv: config.forwardEnv,
 						authFromPi: config.authFromPi, // source the provider key from ~/.pi/agent/auth.json when env has none
 						// Self-hosted instance URLs, keyed by forge. A MAP rather than one scalar per forge: the table says

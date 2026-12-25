@@ -301,6 +301,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_REQUEST_EGRESS",
 	// Approval env holds declared actions and decision identifiers only; human text stays in event.json.
 	"PI_APPROVAL_GATES",
+	// Issue #1315: path patterns of the reviewed triggers file, never a secret.
+	"PI_PROTECTED_FLOOR",
 	"PI_APPROVAL_DECISION",
 	"PI_REPORT_PROGRESS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env as PI_REPORT_PROGRESS does.

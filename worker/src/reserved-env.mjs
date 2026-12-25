@@ -104,7 +104,7 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_EXCLUDE_EXTENSIONS",
 	"PI_EXCLUDE_EXTENSION_TOOLS",
 	"PI_EXCLUDE_TOOLS_STRICT",
-	"PI_AWAIT_INPUT", "PI_APPROVAL_GATES", "PI_APPROVAL_DECISION",
+	"PI_AWAIT_INPUT", "PI_APPROVAL_GATES", "PI_APPROVAL_DECISION", "PI_PROTECTED_FLOOR",
 	// Issue #1165: a trigger binding it through run.secrets would offer its runner an option the worker did not choose to read.
 	"PI_QUESTION_CHOICE",
 	// Issue #1238: a trigger binding it through run.secrets would offer its runner fields the worker did not choose to read,

@@ -24,6 +24,7 @@
 
 import { COUNCIL_FLOOR_CLASSES, mandateWithin } from "./council-settings.mjs";
 import { REQUEST_APPROVAL_OWN } from "./request-contract.mjs";
+import { shadowBar, SHADOW_BAR } from "./shadow-bar.mjs";
 
 /** Every word a council can record, in the order they are always listed. `settled` is written by the settle alone (council-runtime.mjs): nothing here says it. */
 export const COUNCIL_OUTCOMES = Object.freeze(["settled", "would-settle", "advised", "split", "unsure", "thin-context", "flagged", "outside-mandate", "floor", "cap-reached", "no-class", "failed", "taken-over", "request-changed"]);
@@ -312,7 +313,7 @@ export function councilShadowTally(records, council, held = null) {
  */
 export const COUNCIL_SETTLES = Object.freeze({ item: 3, project: 10 });
 /** What a council has to show before a person may let it decide: the newest ten of those requests, nine of them agreed (decided 5 Dec and 13 Dec, #1241 and #1242). */
-export const COUNCIL_BAR = Object.freeze({ requests: 10, agreed: 9 });
+export const COUNCIL_BAR = Object.freeze({ requests: SHADOW_BAR.compared, agreed: SHADOW_BAR.same });
 /**
  * Where one council stands against that bar: `{ requests, agreed, met }` over its newest ten. THE ONE FUNCTION for it, which the
  * project's page draws and decide mode reads. The newest ten and not all of them: nine right at first and eleven wrong since is a
@@ -321,7 +322,6 @@ export const COUNCIL_BAR = Object.freeze({ requests: 10, agreed: 9 });
 export const councilBar = (records, council, held = null) => barOf(councilRows(records, council, held).map((row) => row.agreed));
 /** The same over the answers alone, `agreed` booleans newest first: the one count behind the page, the switch and every settle. */
 export function barOf(answers) {
-	const newest = answers.slice(0, COUNCIL_BAR.requests);
-	const agreed = newest.filter((answer) => answer === true).length;
-	return { requests: newest.length, agreed, met: newest.length === COUNCIL_BAR.requests && agreed >= COUNCIL_BAR.agreed };
+	const { compared, same, met } = shadowBar(answers.map((answer) => ({ same: answer === true })));
+	return { requests: compared, agreed: same, met };
 }

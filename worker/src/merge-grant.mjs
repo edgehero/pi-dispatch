@@ -8,8 +8,8 @@
  * gate reads when it runs, never against a copy a job carried, because the job does nothing differently under a grant:
  * the agent is told never to merge either way, and every condition is the gate's.
  *
- * SHADOW FIRST. `mode: "shadow"` records what the gate would do and merges nothing. `"merge"` is refused until the merge
- * identity and the constitution's exception land; a grant cannot be written for something that is not built.
+ * SHADOW FIRST. `mode: "shadow"` records what the gate would do and merges nothing. `"merge"` merges a class of changes once its record
+ * meets the bar (issue #1315, merge-bar.mjs): of the newest ten a person decided, nine agreed.
  *
  * THE FLOOR is fixed and no grant's paths override it: what every later job loads as trusted (pi's trust roots), each
  * forge's CI and the review rules (`.github/` holds CODEOWNERS), renames, symlinks and submodules, and manifests and
@@ -18,7 +18,7 @@
  * forbidden paths cannot be complete.
  */
 import { createHash } from "node:crypto";
-import { protectedWord } from "./protected-paths.mjs";
+import { pathAllowed, protectedWord } from "./protected-paths.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
@@ -26,6 +26,12 @@ import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 /** The run types a grant may cover. Comment and pull_request runs never qualify: their text is a stranger's or a human's branch. */
 export const GRANT_RUN_TYPES = Object.freeze(["cron", "label", "issue"]);
 export const GRANT_MODES = Object.freeze(["shadow", "merge"]);
+/**
+ * The classes a change is sorted into by its riskiest file (issue #1315): `low` buys no review, `normal` is every condition a grant
+ * had before there were classes, `person` is left for a person before a review is paid for. The first two have a mode and a record.
+ */
+export const GRANT_CLASSES = Object.freeze(["low", "normal", "person"]);
+export const GRANT_MODE_CLASSES = Object.freeze(["low", "normal"]);
 /** The forges a grant is built for (issue #1231): each has its gate adapter and its one merging file. */
 export const GRANT_FORGES = Object.freeze(["github", "forgejo", "gitlab", "azure"]);
 /** Forges whose merging file is built but not yet checked against a live forge: shadow mode only, each with its issue. */
@@ -33,8 +39,8 @@ export const GRANT_SHADOW_ONLY = Object.freeze({ gitlab: "#1250", azure: "#1253"
 /** Forges whose grants cover cron runs only, each with its issue: an author's write access is not read there yet. */
 export const GRANT_CRON_ONLY = Object.freeze({ azure: "#1253" });
 export const GRANT_METHODS = Object.freeze(["merge", "squash", "rebase"]);
-export const GRANT_LIMITS = Object.freeze({ paths: 32, pathLength: 200, maxFiles: 200, maxLines: 5000, checksWaitMin: 5, checksWaitMax: 720, checksWaitDefault: 120 });
-const GRANT_KEYS = Object.freeze(["mode", "from", "paths", "maxFiles", "maxLines", "allowManifests", "review", "method", "checksWaitMinutes"]);
+export const GRANT_LIMITS = Object.freeze({ paths: 32, pathLength: 200, maxFiles: 200, maxLines: 5000, checksWaitMin: 5, checksWaitMax: 720, checksWaitDefault: 120, classPaths: 32, floorPaths: 64 });
+const GRANT_KEYS = Object.freeze(["mode", "from", "paths", "maxFiles", "maxLines", "allowManifests", "review", "method", "checksWaitMinutes", "classes"]);
 
 /** A grant path: `**`, `*`, `?` and literal characters, relative, no `..` segment, no backslash, no control character. */
 const GLOB_CHARS = /^[A-Za-z0-9._\-/*?@+=,~ ]+$/;
@@ -57,9 +63,9 @@ export function validateMergeGrant(run, onType) {
 	if (run.mayMerge !== undefined) throw new Error("run.mergeGrant and run.mayMerge are never on one trigger: under a grant the job never merges, and the worker's gate decides");
 	if (run.command !== undefined) throw new Error("run.mergeGrant needs a flow, not run.command");
 	if (run.replicas !== undefined) throw new Error("run.mergeGrant is not accepted beside run.replicas: a grant covers the one pull request a run opens");
-	const mode = grant.mode ?? "shadow";
-	if (!GRANT_MODES.includes(mode)) throw new Error(`run.mergeGrant.mode must be ${GRANT_MODES.join(" or ")}`);
-	if (mode === "merge" && Object.hasOwn(GRANT_SHADOW_ONLY, run.kind)) throw new Error(`run.mergeGrant.mode merge is not offered on ${run.kind} yet: its merging is built but not yet checked against a live ${run.kind} (${GRANT_SHADOW_ONLY[run.kind]}), so use shadow`);
+	const classes = classesFieldOf(grant.classes);
+	const mode = modeFieldOf(grant.mode, classes);
+	if (grantMerges({ mode }) && Object.hasOwn(GRANT_SHADOW_ONLY, run.kind)) throw new Error(`run.mergeGrant.mode merge is not offered on ${run.kind} yet: its merging is built but not yet checked against a live ${run.kind} (${GRANT_SHADOW_ONLY[run.kind]}), so use shadow`);
 	const from = grant.from ?? ["cron"];
 	if (!Array.isArray(from) || from.length === 0 || from.some((t) => !GRANT_RUN_TYPES.includes(t)) || new Set(from).size !== from.length) {
 		throw new Error(`run.mergeGrant.from must list distinct run types from ${GRANT_RUN_TYPES.join(", ")} (cron when absent)`);
@@ -95,7 +101,80 @@ export function validateMergeGrant(run, onType) {
 		mode, from: [...from], paths: [...paths], maxFiles, maxLines, allowManifests: grant.allowManifests === true,
 		...(review !== undefined && { review }),
 		...(grant.method !== undefined && { method: grant.method }), checksWaitMinutes: wait,
+		...(classes !== undefined && { classes }),
 	};
+}
+
+/** The list of path patterns a class or the deployment's floor holds, or a throw that names `label`. */
+function patternsOf(list, label, most) {
+	if (!Array.isArray(list) || list.length === 0 || list.length > most || new Set(list).size !== list.length) throw new Error(`${label} must list 1 to ${most} distinct paths`);
+	for (const glob of list) {
+		const problem = globProblem(glob);
+		if (problem !== null) throw new Error(`${label}: ${problem}`);
+	}
+	return [...list];
+}
+
+/** `classes` (issue #1315): `low` and `person`, each a list of path patterns. What is in neither is `normal`, so that is no key. */
+function classesFieldOf(classes) {
+	if (classes === undefined) return undefined;
+	if (classes === null || typeof classes !== "object" || Array.isArray(classes) || Object.keys(classes).length === 0) throw new Error("run.mergeGrant.classes must be an object that lists the paths of low, of person, or of both");
+	for (const key of Object.keys(classes)) {
+		if (key === "normal") throw new Error("run.mergeGrant.classes.normal is not a field: a file in neither low nor person is normal");
+		if (key !== "low" && key !== "person") throw new Error(`run.mergeGrant.classes.${key} is not a field (known: low, person)`);
+	}
+	return Object.fromEntries(["low", "person"].filter((key) => classes[key] !== undefined).map((key) => [key, patternsOf(classes[key], `run.mergeGrant.classes.${key}`, GRANT_LIMITS.classPaths)]));
+}
+
+/** `mode` (issue #1315): one word for the whole grant, or one for each class. A class the object leaves out stays in shadow. */
+function modeFieldOf(mode, classes) {
+	if (mode === undefined) return "shadow";
+	if (GRANT_MODES.includes(mode)) return mode;
+	if (mode === null || typeof mode !== "object" || Array.isArray(mode) || Object.keys(mode).length === 0) throw new Error(`run.mergeGrant.mode must be ${GRANT_MODES.join(" or ")}, or one of them for each of ${GRANT_MODE_CLASSES.join(" and ")}`);
+	for (const [key, value] of Object.entries(mode)) {
+		if (key === "person") throw new Error("run.mergeGrant.mode.person is not a field: a change of that class is always a person's to merge");
+		if (!GRANT_MODE_CLASSES.includes(key)) throw new Error(`run.mergeGrant.mode.${key} is not a class (known: ${GRANT_MODE_CLASSES.join(", ")})`);
+		if (!GRANT_MODES.includes(value)) throw new Error(`run.mergeGrant.mode.${key} must be ${GRANT_MODES.join(" or ")}`);
+	}
+	if (mode.low !== undefined && classes?.low === undefined) throw new Error("run.mergeGrant.mode.low needs run.mergeGrant.classes.low: without it no change is low");
+	return { low: mode.low ?? "shadow", normal: mode.normal ?? "shadow" };
+}
+
+/** The mode a grant asks for a class, `shadow` or `merge`, of the file's own grant or the loader's. A `person` change is never the gate's to merge. */
+export function classMode(grant, cls) {
+	const mode = grant?.mode;
+	if (cls === "person") return "shadow";
+	return (mode !== null && typeof mode === "object" ? mode[cls] : mode) === "merge" ? "merge" : "shadow";
+}
+
+/** The classes a grant has a mode and a record for: `low` only where it lists files. */
+export const modeClassesOf = (grant) => GRANT_MODE_CLASSES.filter((cls) => cls === "normal" || Array.isArray(grant?.classes?.low));
+
+/** Whether a grant asks for merging at all, in any of its classes. */
+export const grantMerges = (grant) => modeClassesOf({ classes: { low: [] } }).some((cls) => classMode(grant, cls) === "merge");
+
+/**
+ * The deployment's own floor (issue #1315), `mergeFloor` at the top of the triggers file: up to 64 path patterns every grant leaves to a
+ * person. Undefined for a file without one. It only adds: nothing in a grant takes a path off it.
+ */
+export function validateMergeFloor(floor) {
+	return floor === undefined ? undefined : patternsOf(floor, "mergeFloor", GRANT_LIMITS.floorPaths);
+}
+
+/** A misspelt `mergeFloor`, which the loader would ignore while the file reads as keeping those files for a person. */
+export const isMergeFloorNearMiss = (key) => key !== "mergeFloor" && /^(?:merge|grant|mergegrant|deployment)s?floors?(?:paths?)?$/.test(key.toLowerCase().replace(/[^a-z]/g, ""));
+
+/**
+ * The class of a change (issue #1315), its riskiest file's: `{ class, person? }`, `person` saying whose list made it so, `deployment`
+ * before `grant`. `changes` are the ones the code's floor and the grant's paths already let through, so nothing here can take a file off
+ * either. An empty list, every file of the change approved by a person line by line, is `normal`.
+ */
+export function classOfChange(changes, grant, floor = []) {
+	const hits = (globs) => Array.isArray(globs) && globs.length > 0 && changes.some((change) => pathAllowed(change.path, globs));
+	if (hits(floor)) return { class: "person", person: "deployment" };
+	if (hits(grant.classes?.person)) return { class: "person", person: "grant" };
+	const low = grant.classes?.low;
+	return { class: Array.isArray(low) && changes.length > 0 && changes.every((change) => pathAllowed(change.path, low)) ? "low" : "normal" };
 }
 
 /**
@@ -130,27 +209,6 @@ export function globProblem(glob) {
 	return null;
 }
 
-/** `glob` as an anchored regular expression over a repository-relative path. */
-function globRegex(glob) {
-	const segments = glob.split("/");
-	let out = "";
-	segments.forEach((segment, i) => {
-		const last = i === segments.length - 1;
-		if (segment === "**") {
-			out += last ? ".*" : "(?:[^/]+/)*";
-			return;
-		}
-		out += segment.replace(/[.+^${}()|[\]\\=,~@ ]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
-		if (!last) out += "/";
-	});
-	return new RegExp(`^${out}$`);
-}
-
-/** Whether repository-relative `path` matches any of `globs`. Case-sensitive, as git and GitHub are. */
-export function pathAllowed(path, globs) {
-	return typeof path === "string" && globs.some((glob) => globRegex(glob).test(path));
-}
-
 /** Manifest and lockfile names, at any depth. */
 export const MANIFEST_NAMES = Object.freeze([
 	"package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", ".yarnrc", ".yarnrc.yml", ".npmrc", "pnpm-lock.yaml", "pnpm-workspace.yaml",
@@ -163,7 +221,7 @@ export const MANIFEST_NAMES = Object.freeze([
 const MANIFEST_PATTERNS = Object.freeze([/^requirements[^/]*\.(?:txt|in)$/, /\.gemspec$/, /\.csproj$/, /\.fsproj$/, /\.vbproj$/]);
 
 // Issue #1571: the files a job never changes on its own are one list (protected-paths.mjs), which a proposed change is judged by too.
-export { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES } from "./protected-paths.mjs";
+export { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES, pathAllowed } from "./protected-paths.mjs";
 
 /**
  * The floor word for a changed `path`, or null when the floor leaves it to the grant's paths: `trust-root` (pi's config
@@ -202,4 +260,16 @@ const ordered = (value) => Array.isArray(value) ? value.map(ordered) : value && 
 export function mergeGrantDigest(entry) {
 	if (entry?.run?.mergeGrant === undefined) throw new TypeError("no merge grant");
 	return createHash("sha256").update(JSON.stringify(ordered(entry))).digest("hex");
+}
+
+/**
+ * What a grant's record stands under (issue #1315): the grant without its mode, and what says whose grant it is. Any change to the grant
+ * but its mode starts a new record; moving the entry to another row, renaming it, or adding to the deployment's floor does not. Never a secret.
+ */
+export function grantRecordDigest(entry) {
+	if (entry?.run?.mergeGrant === undefined) throw new TypeError("no merge grant");
+	const { mode: _mode, ...grant } = entry.run.mergeGrant;
+	const { kind = null, repository = null, flow = null } = entry.run;
+	const on = entry.on?.type === "cron" ? { type: "cron", id: entry.on.id } : entry.on;
+	return createHash("sha256").update(JSON.stringify(ordered([1, on, kind, repository, flow, grant]))).digest("hex");
 }

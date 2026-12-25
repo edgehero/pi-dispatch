@@ -9439,6 +9439,10 @@ decision model is still refused under a cap as `unboundable`.
   REJECTED: a mark set only if absent, under which a second miss left the head unreviewed for good; the mark moves on each miss of
   the job asked under it, by one script that also leaves it alone once the head has a verdict, and an older miss moves nothing. A
   killed review is a miss, not a review: as a review, it left the head unreviewed for the 35 days its key is kept.
+- **Classes, one floor and a bar (AMENDED 2026-12-25, #1315).** The files are judged before the mode, since the class decides it. REJECTED: a `normal` list, which could leave a file in no class. REJECTED: a record under the trigger's row, which
+  moves: an entry deleted above another would hand it a record it never earned; the grant's digest without its mode moves with the grant and starts again when the grant changes. REJECTED: counting what the gate left, under which sending
+  everything to a person would earn the bar. REJECTED: putting every grant back in shadow at the upgrade, which takes back what a person already decided. The reviewer's `person` is stored as a rejection with no finding, so a worker that does not know
+  the word leaves the pull request too. One floor for merges and for proposed changes: two lists would drift, and the one a person forgot would be the one that merges.
 - **A step, not a run.** A completed run of a granted trigger queues a `merge-gate` job on the shared queue
   (`enqueueMergeGateJob`, its id the run's and the step's, so a replay queues nothing). The worker answers it before
   every gate that holds a job (`index.mjs`): it starts no container, holds no slot and spends nothing. A step reads,
@@ -29188,3 +29192,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1416, the Network page after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why a refusal keeps a mark of its automation and not its place, why the press looks twice, and what it takes back. |
 | 2026-12-25 (#1361, after the review of the whole) | **`DES-OPERATOR-CONSOLE` AMENDED**: a job for a machine that is gone says so on every page, by one mark of the read; an agent's page says what its copy leaves out ("not in an agent's read"), and no page draws a value it does not have (`assertValuesSaid`, over the stored pages and every state of Fleet, Spend, Models, Network, Outcomes, Zero touch and Sandboxes drawn for an agent and a viewer). |
 | 2026-12-25 (#1569, a follow-up beside a secret) | **`DES-FOLLOW-UPS` AMENDED**: why a trigger without a session gets a new run, why the job says so itself, and why it is off until the mode is written. |
+| 2026-12-25 (#1315, merge classes, a floor and a bar) | **`DES-DELEGATED-MERGE` AMENDED**: why the class is judged before the mode, why a record stands under the grant's digest and not its row, what never counts, and why the floor is one list. |

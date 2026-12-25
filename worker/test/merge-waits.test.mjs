@@ -23,6 +23,7 @@ import { parseTriggers } from "../src/triggers.mjs";
 import { WORKFLOW } from "./helpers/protected-site.mjs";
 import { protectedWorld } from "./helpers/protected-world.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { barStandIn } from "./helpers/merge-bar.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the merge gate's waits REQUIRE VALKEY_TEST_URL");
@@ -57,7 +58,7 @@ const withGate = (use, { mode = "merge" } = {}) => async () => {
 	});
 	const gate = makeMergeGate({
 		triggersPath, now: () => w.clock.at, selfId: () => 41, reads: async () => ({ request: null, token: w.site.token }),
-		store: { record: async ({ decision }) => (g.decisions.push(decision), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
+		store: { ...barStandIn(), record: async ({ decision }) => (g.decisions.push(decision), true), agreement: async () => {}, reviewOf: async () => null, setReview: async () => true, decisionOf: async () => null },
 		enqueue: async (step, subject, { delayMs }) => { g.queued.push({ step: Number(step.replace("check-", "")), subject: JSON.parse(JSON.stringify(subject)), delayMs }); },
 		enqueueReview: async () => { throw new Error("this grant has no review"); },
 		seenChanges: (at) => w.changes.seen(at), ownCommit: (at) => w.changes.ownCommit(at), backAsked: (at) => w.changes.backAsked(at), taskOpen,

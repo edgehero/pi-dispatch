@@ -1,4 +1,5 @@
 // env-internal PI_APPROVAL_GATES: validated worker declarations, never a host setting.
+// env-internal PI_PROTECTED_FLOOR: the deployment's own protected paths beside those gates (issue #1315), never a host setting.
 // env-internal PI_APPROVAL_DECISION: the host-owned durable decision for this staged session.
 import { closeSync, constants, fstatSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -22,7 +23,9 @@ export function parseApprovalEnv(env) {
 		if (env.PI_APPROVAL_DECISION && decision === null) throw new Error();
 		if (!Array.isArray(gates) || gates.length > 32 || gates.some((action) => typeof action !== "string" || !ACTION.test(action)) || new Set(gates).size !== gates.length) throw new Error();
 		if (decision !== null && (!decision || Array.isArray(decision) || typeof decision !== "object" || Object.keys(decision).some((key) => !["requestId", "action", "toolCallId", "decision", "text"].includes(key)) || typeof decision.requestId !== "string" || !CALL_ID.test(decision.requestId) || !gates.includes(decision.action) || typeof decision.toolCallId !== "string" || !CALL_ID.test(decision.toolCallId) || !["approved", "declined", "question"].includes(decision.decision) || (decision.text !== undefined && (typeof decision.text !== "string" || decision.text.length > 16384)))) throw new Error();
-		return { approvalGates: gates, approvalDecision: decision };
+		const floor = env.PI_PROTECTED_FLOOR ? JSON.parse(env.PI_PROTECTED_FLOOR) : [];
+		if (!Array.isArray(floor) || floor.length > 64 || floor.some((path) => typeof path !== "string" || path === "" || path.length > 200)) throw new Error();
+		return { approvalGates: gates, approvalDecision: decision, ...(floor.length > 0 ? { protectedFloor: floor } : {}) };
 	} catch {
 		throw configError("invalid approval gate configuration", "approval-config-invalid");
 	}
@@ -55,8 +58,11 @@ export const PROTECTED_CHANGE_WORDS = [
 	"The summary says why, in words for a person who has seen nothing of your work. A person reads the lines and approves, and then pi-dispatch puts exactly them on the branch as one commit; you go on after its checks. A patch that does not hold comes back to you with the reason.",
 ].join(" ");
 
+/** The same where the deployment keeps paths of its own for a person (issue #1315): its patterns, as the reviewed triggers file has them. */
+export const protectedFloorWords = (floor) => `This deployment protects more files, by these patterns (* stays inside a folder, ** crosses folders): ${floor.join(", ")}. Propose a change to one the same way.`;
+
 /** The patch a run names, read once from a plain file: `{ patch }`, or `{ problem }` as a sentence pi can act on. */
-export function readPatchFile(path, { cwd = process.cwd() } = {}) {
+export function readPatchFile(path, { cwd = process.cwd(), floor = [] } = {}) {
 	if (typeof path !== "string" || path === "" || path.includes("\0")) return { problem: "patch is the path of a file you made with git diff." };
 	let fd;
 	try {
@@ -65,7 +71,7 @@ export function readPatchFile(path, { cwd = process.cwd() } = {}) {
 		if (!at.isFile()) return { problem: `${path} is not a plain file.` };
 		if (at.size > PROTECTED_PATCH_MAX_BYTES) return { problem: `The patch is larger than ${PROTECTED_PATCH_MAX_BYTES / 1024} KB. Propose less at a time.` };
 		const patch = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(fd));
-		const problem = patchProblem(patch);
+		const problem = patchProblem(patch, floor);
 		return problem === null ? { patch } : { problem };
 	} catch (error) {
 		return { problem: error instanceof TypeError ? "The patch is not UTF-8 text." : `${path} could not be read (${error?.code ?? "error"}).` };
@@ -78,9 +84,10 @@ export function readPatchFile(path, { cwd = process.cwd() } = {}) {
  * The factory and the state run-job reads at exit. `request` (issue #1238) is the forge the request fields are judged
  * against, from PI_REQUEST_FIELDS, or null: null keeps the tool's schema and words byte for byte what they were. `images`
  * (issue #1405, PI_REQUEST_IMAGES) offers a detail's images, beside those fields only.
+ * `floor` (issue #1315, PI_PROTECTED_FLOOR) is what the deployment protects beside the list every run knows.
  * `state.summary` and `state.request` are read only by `writeApprovalFile`, at a completed `awaiting-approval` exit.
  */
-export function createRequestApproval(gates, { request = null, images = false, readPatch = readPatchFile } = {}) {
+export function createRequestApproval(gates, { request = null, images = false, floor = [], readPatch = (path) => readPatchFile(path, { floor }) } = {}) {
 	const proposes = request !== null && gates.includes(PROTECTED_CHANGE_GATE);
 	const imagesOffered = request !== null && images === true;
 	const state = { called: false, approval: null, summary: null, request: null, patch: null };
@@ -89,7 +96,7 @@ export function createRequestApproval(gates, { request = null, images = false, r
 		registerExact(api, {
 			name: APPROVAL_TOOL,
 			label: "request approval",
-			description: `${request === null ? APPROVAL_DESCRIPTION : imagesOffered ? `${APPROVAL_REQUEST_DESCRIPTION} ${REQUEST_IMAGE_WORDS}` : APPROVAL_REQUEST_DESCRIPTION}${proposes ? ` ${PROTECTED_CHANGE_WORDS}` : ""}`,
+			description: `${request === null ? APPROVAL_DESCRIPTION : imagesOffered ? `${APPROVAL_REQUEST_DESCRIPTION} ${REQUEST_IMAGE_WORDS}` : APPROVAL_REQUEST_DESCRIPTION}${proposes ? ` ${PROTECTED_CHANGE_WORDS}${floor.length > 0 ? ` ${protectedFloorWords(floor)}` : ""}` : ""}`,
 			parameters,
 			async execute(toolCallId, args) {
 				if (!args || !gates.includes(args.action) || typeof args.summary !== "string" || args.summary.length > 16384 || typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return { content: [{ type: "text", text: "The requested action is not a declared approval gate." }], isError: true };
