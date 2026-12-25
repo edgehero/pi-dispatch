@@ -8,6 +8,8 @@ import { subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 import { loginsView, machineChangesLogins, planProviderName } from "../src/logins-view.mjs";
 import { creditLine, creditShut, leftText, spentText } from "../src/console/panels/plan-credit-parts.mjs";
 import { readSubscriptionStatusOf } from "../src/read-model.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { parseDocument } from "./helpers/script-dom.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./helpers/logins-fixture.mjs";
 import { drawLogins } from "./helpers/logins-goldens.mjs";
 
@@ -140,10 +142,30 @@ test("Add a login: a machine of an earlier release is not in the list and is sai
   assert.doesNotMatch(form, /name="terms"[^>]*checked/, "a person's word is never filled in");
 });
 
+test("what the forms send, by the browser script's own reading: a tick of a provider not picked is left out, and the list goes in its order", async () => {
+  const at = CONSOLE_SCRIPT.indexOf("function withPicked(el"), from = CONSOLE_SCRIPT.indexOf("function bodyOf(form");
+  const cut = (i) => CONSOLE_SCRIPT.slice(i, CONSOLE_SCRIPT.indexOf("\n  }", i) + 4);
+  const bodyOf = new Function(`${cut(at)}${cut(from)}; return bodyOf;`)();
+  const formOf = (markup, i) => {
+    const form = parseDocument(`<html><body>${markup}</body></html>`).querySelectorAll("form")[i];
+    if (!form.elements) Object.defineProperty(form, "elements", { value: [...form.querySelectorAll("input"), ...form.querySelectorAll("select"), ...form.querySelectorAll("button")] });
+    return form;
+  };
+  const add = formOf(/<form class="act" data-action="host-auth-add"[^]*?<\/form>/.exec(await drawLogins())[0], 0);
+  const field = (name, value) => add.elements.find((el) => el.name === name && (value === undefined || el.value === value));
+  field("connection").value = "one-more";
+  field("terms").checked = true;
+  assert.deepEqual(Object.keys(bodyOf(add)).sort(), ["connection", "host", "provider"], "Claude is picked, so nothing of Google's goes along");
+  for (const el of add.elements.filter((one) => one.name === "provider")) el.checked = el.value === "google-ai-ultra";
+  assert.deepEqual([bodyOf(add).provider, bodyOf(add).terms], ["google-ai-ultra", true]);
+  const next = part(await drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next").match(/<form[^]*?<\/form>/g);
+  assert.deepEqual([bodyOf(formOf(next[0], 0)).logins, bodyOf(formOf(next[1], 0)).logins], ["", ["claude-own", "claude-team"]]);
+});
+
 test("Go on with the next login: only a machine whose file holds two has a form, off says so, and the terms link to the provider's own page", async () => {
   const off = part(await drawLogins(), "p-wlg-next");
   assert.doesNotMatch(off, /<form/);
-  assert.match(text(off), /Claude, own is not in mini1's connections file.*Write the login's row there by hand first/);
+  assert.match(text(off), /mini1's file does not name Claude, own, so it can't go on with it\. How to add it/);
   const on = part(await drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next");
   assert.match(text(on), /On: Claude, own, then Claude, work/);
   assert.deepEqual([...on.matchAll(/name="logins" data-in-list="logins" value="([^"]+)"/g)].map((x) => x[1]), ["claude-own", "claude-team"], "in the list's own order, each with the name without which the script sends nothing");
@@ -152,7 +174,7 @@ test("Go on with the next login: only a machine whose file holds two has a form,
   assert.doesNotMatch(on, /name="terms"[^>]*checked/);
   const viewer = part(await drawLogins({ role: "viewer", logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }), "p-wlg-next");
   assert.match(text(viewer), /On: claude-own, then claude-team/);
-  assert.doesNotMatch(viewer, /<form|by hand/);
+  assert.doesNotMatch(viewer, /<form|How to add it/);
   const older = part(await drawLogins({ logins: both, work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [], capsSeen: true }); } }), "p-wlg-next");
   assert.doesNotMatch(older.split("Claude on mini2")[0], /<form/);
   assert.match(text(older), /mini1's worker takes no change of this from here/);
