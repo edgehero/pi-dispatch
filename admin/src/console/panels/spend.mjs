@@ -4,8 +4,7 @@
  *
  * Every amount is `spendNumbers`' (admin/src/spend-view.mjs), which `GET /api/spend` gives too.
  */
-import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, providerPlanOrKey, planWindowSummary } from "../../pool-cost-words.mjs";
-import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, planWindowSummary } from "../../pool-cost-words.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { capitalised } from "../../words.mjs";
@@ -16,6 +15,7 @@ import * as ui from "../kit.mjs";
 import * as capacity from "./capacity-pulse.mjs";
 import { canAct, plural, shownPath } from "./common.mjs";
 import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
+import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
 import * as split from "./spend-split.mjs";
@@ -145,15 +145,14 @@ export function spendPlans(v) {
   const end = html`<a class="link" href="${hrefOf("models")}">Models</a>`;
   // An agent's page load asks for neither the plans nor the metrics file, which is no failed read.
   if (v.role === "agent") return card("Plans", say(`What the plans have left is ${LEFT_OUT_TEXT}. Models shows each plan.`), { end });
-  const read = v.data?.subscriptionAuth;
-  const view = read === undefined || read === null ? null : subscriptionAuthView(read, { now: Number.isFinite(v.now) ? v.now : Date.now() });
+  const m = v.data?.subscriptionAuth ? loginsOf(v) : null, view = m?.auth ?? null;
   if (view === null || view.unread || view.state !== "ready") return card("Plans", say("What the plans have left could not be read."), { end });
-  const plans = view.connections.filter((c) => c.active === true && c.provider !== null);
+  const plans = loginsDrawn(m);
   const part = view.partial ? note(PLAN_MAY_BE_MISSING) : null;
   if (plans.length === 0) return card("Plans", html`${part ?? say(view.silent ? NO_PLAN_REPORTED : "No plan is signed in, so every run is paid by its key.")}${v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
   const lines = [];
   const rows = plans.flatMap((c) => {
-    const name = providerPlanOrKey(c.provider, { subscription: true });
+    const name = planOf(m, c);
     const windows = (c.quota?.windows ?? []).filter((w) => w.scope === "account" && Number.isFinite(w.usedPercent));
     const state = planWindowSummary(c);
     if (windows.length === 0 || /signing in|disconnected|unavailable|uncertain/.test(state)) {

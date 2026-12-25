@@ -10,9 +10,9 @@ import { modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/mode
 import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-comparison.mjs";
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
-import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
+import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import * as ui from "../kit.mjs";
 import { explainWait } from "../wait-words.mjs";
 import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, triggerNameAt, waitingFloor } from "./common.mjs";
@@ -283,8 +283,8 @@ const KEY_STATES = Object.freeze({ "key-refused": "Refused by its provider", unr
 export function modelsPlans(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view);
-  const data = subscriptionAuthView(m.subscriptionAuth ?? view.data?.subscriptionAuth, { now: view.now ?? view.data?.now ?? 0 });
-  const plans = data.connections.filter((row) => row.active === true && row.provider !== null).map((row) => { const line = planLine(row); return html`<li>${line.mark}<span><b>${providerPlanOrKey(row.provider, { subscription: true })}</b> ${code(row.id)}<small>${line.text}</small></span></li>`; });
+  const all = loginsOf(view), data = all.auth;
+  const plans = loginsDrawn(all).map((row) => { const line = planLine(row); return html`<li>${line.mark}<span><b>${planOf(all, row)}</b> ${code(row.id)}<small>${line.text}</small></span></li>`; });
   const keys = list(m.keyReads).map((k) => {
     const left = Number.isSafeInteger(k.remainingMicros) && Number.isSafeInteger(k.limitMicros) ? html`${usd(k.remainingMicros)} of ${usd(k.limitMicros)} left${Number.isSafeInteger(k.resetsAt) ? html`, resets ${wholeTime(k.resetsAt)}` : null}` : KEY_STATES[k.state] ?? (Number.isSafeInteger(k.spendMicros) ? `${usd(k.spendMicros)} spent, with no limit set` : "What is left is not known");
     const bad = k.state === "key-refused" || k.remainingMicros === 0;

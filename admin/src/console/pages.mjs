@@ -2437,6 +2437,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // load read (`data.files`, set where the snapshot failed).
       try { data.models = typeof deps.modelsView === "function" ? await drawn(() => deps.modelsView(data.snapshot, { within, files: data.files ?? null, comparisonDays: name === "models" || q.advice ? Number(q.days ?? COMPARISON_DAYS[0]) : null })) : null; }
       catch { data.models = null; }
+      // Issue #1605: a login by the name a person gave it, on an operator's page alone.
+      if (name === "models" && who?.role === "operator" && typeof deps.loginText === "function") data.loginText = await drawn(() => deps.loginText()).catch(() => null) ?? null;
     }
     // Issue #1361: what doctor asks about models. The proxy's address goes to an operator's page alone.
     if (reads.includes("modelChecks")) {
@@ -3183,7 +3185,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1361: what each plan has left, and the metrics file's switch, on Spend itself and never in an agent's copy.
       if (name === "insights" && who?.role !== "agent") {
         const asked = async (read) => { try { return (await read?.()) ?? null; } catch { return null; } };
-        [data.subscriptionAuth, data.metricsFile] = await Promise.all([asked(deps.fleet?.subscriptionAuth), asked(deps.metricsFile)]);
+        // What a person called each login is an operator's to read (issue #1605).
+        [data.subscriptionAuth, data.metricsFile, data.loginText] = await Promise.all([asked(deps.fleet?.subscriptionAuth), asked(deps.metricsFile), who?.role === "operator" ? asked(deps.loginText) : undefined]);
       }
       if (typeof q.whatif === "string") {
         if (typeof deps.whatIf !== "function") data.whatIf = { model: q.whatif, flow: q.flow, unreachable: "the what-if reader is not wired" };

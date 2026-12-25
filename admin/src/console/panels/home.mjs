@@ -10,6 +10,7 @@
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { deliveredNote } from "./spend-parts.mjs";
 import { html } from "../html.mjs";
+import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import * as ui from "../kit.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { ARTIFACT_PINS_MAX } from "@edgehero/pi-dispatch/artifact-pins";
@@ -30,8 +31,7 @@ import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
 import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
 import { parkedResidentIds } from "./parked.mjs";
-import { planWindowSummary, providerPlanOrKey } from "../../pool-cost-words.mjs";
-import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { planWindowSummary } from "../../pool-cost-words.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -452,11 +452,13 @@ const weekNote = (view, bars = false) => {
  * on it (#1308); on Today (`?week=today`), the day's spend against its cap and its UTC hours as the card's bars, and the notes
  * that say where the number comes from and what was not read.
  */
+/** How many logins Home's line names before it only counts the rest. */
+const HOME_LOGINS = 4;
 /** Separate "On plans" line for Home's spend panel (issue #1457): plan windows and list price, never added to Paid. */
 export function homePlansLine(s, view, notionalMicros) {
-  const subRaw = s?.subscriptionAuth;
-  const active = subRaw ? subscriptionAuthView(subRaw, { now: view.now }).connections.filter((c) => c.active === true && c.provider !== null) : [];
-  const planParts = active.map((c) => `${providerPlanOrKey(c.provider, { subscription: true })}: ${planWindowSummary(c)}`);
+  const all = s?.subscriptionAuth ? loginsOf(view) : null;
+  const logins = all === null ? [] : loginsDrawn(all), shown = logins.length > HOME_LOGINS + 1 ? logins.slice(0, HOME_LOGINS) : logins;
+  const planParts = [...shown.map((c) => `${planOf(all, c)}: ${planWindowSummary(c)}`), ...(shown.length < logins.length ? [`${logins.length - shown.length} more logins on Models`] : [])];
   const listPart = Number.isSafeInteger(notionalMicros) && notionalMicros > 0 ? `${usd2(notionalMicros, { spent: true })} at list price, not billed` : null;
   if (planParts.length === 0 && listPart === null) return null;
   const text = [...planParts, ...(listPart ? [listPart] : [])].join(" · ");

@@ -41,9 +41,9 @@ export function loginsOf(view) {
   if (view && models.has(view)) return models.get(view);
   const data = view?.data ?? {};
   const now = view?.now ?? data.now ?? 0;
-  const auth = subscriptionAuthView(data.connections?.subscriptionAuth ?? data.subscriptionAuth ?? data.snapshot?.subscriptionAuth, { now });
+  const auth = subscriptionAuthView(data.connections?.subscriptionAuth ?? data.models?.subscriptionAuth ?? data.subscriptionAuth ?? data.snapshot?.subscriptionAuth, { now });
   const agent = view?.role === "agent";
-  const m = { now, auth, agent, ...loginsView({ auth, status: agent ? null : data.snapshot?.subscriptionAuth ?? null, text: view?.role === "operator" ? data.loginText : undefined, files: agent ? null : data.snapshot ?? data.files ?? null, operator: view?.role === "operator" }) };
+  const m = { now, auth, agent, ...loginsView({ auth, status: agent ? null : data.snapshot?.subscriptionAuth ?? data.subscriptionAuth ?? null, text: view?.role === "operator" ? data.loginText : undefined, files: agent ? null : data.snapshot ?? data.files ?? null, operator: view?.role === "operator" }) };
   if (view) models.set(view, m);
   return m;
 }
@@ -52,6 +52,17 @@ const hostHref = (host) => hrefOf("host", { name: host });
 const hostLink = (host) => html`<a class="link" href="${hostHref(host)}">${host}</a>`;
 /** A login as a person reads it: the name it was given, else its id. */
 export const loginName = (login) => (login.name === null ? html`<span class="code">${login.id}</span>` : login.name);
+
+/**
+ * The logins a page about limits or money draws, a provider's together: each default, and every other one where its provider has more than
+ * one, or where work chose it. With one login of a provider that is the one it always was.
+ */
+export const loginsDrawn = (m) => m.providers.flatMap((p) => p.logins.filter((l) => l.active === true || l.defaultOn.length > 0 || p.logins.length > 1 || l.uses.length > 0));
+/** Which plan that is, in words: "Claude", or where there is more than one the name it was given, else "Claude, claude-own", and its machine too where two have that name. */
+export function planOf(m, login) {
+  const beside = m.logins.filter((l) => l !== login && l.provider === login.provider);
+  return beside.length === 0 ? login.label : `${login.name ?? `${login.label}, ${login.id}`}${beside.some((l) => l.title === login.title) ? ` on ${login.host}` : ""}`;
+}
 
 /** Whether the machine that keeps a login answers: false where only another machine's file still names it. */
 const awayOf = (m, login) => login.host !== null && login.state === "other-host" && !Object.hasOwn(m.machines, login.host);

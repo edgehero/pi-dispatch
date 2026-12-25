@@ -68,12 +68,12 @@ export function spendFixture() {
   return { ...paidParts(rs), nowMs: NOW, window: "7d", projects: [{ id: "web", name: "Web" }, { id: "ops", name: "Operations" }], fold, recent24h: fold, graph: graph(), budget, hosts, spend: { ...spendSummaryOf({ records: rs, hosts, budget, nowMs: NOW, jobCapMicros: 2000000 }), ...spendChartsOf({ records: rs, sinceMs: NOW - 7 * DAY, nowMs: NOW, jobCapMicros: 2000000, heldMicros: 2000000 }) }, allocation, meteredCostsMicros: [100000, 200000, 300000], capacity: capacityViewOf(computeCapacity({ records: rs, windowStartMs: NOW - DAY, nowMs: NOW, bucketMs: HOUR }), { consoleDetails: true }), sizing: null };
 }
 
-export async function drawSpend(page = "insights", { role = "operator", query = "range=7d", payload = spendFixture(), whatIf = null, readOnly = false, metrics = fleetMetrics(), plans = fleetSubscriptions() } = {}) {
+export async function drawSpend(page = "insights", { role = "operator", query = "range=7d", payload = spendFixture(), whatIf = null, readOnly = false, metrics = fleetMetrics(), plans = fleetSubscriptions(), loginText = undefined } = {}) {
   role = readerOf(page, role);
   payload = await payload;
   const parsed = parsePageQuery(page, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, insights: async () => { if (payload instanceof Error) throw payload; return payload; }, pricedModels: () => ["acme/model-1", "acme/model-2"], whatIf: async () => whatIf, metricsFile: async () => metrics, fleet: { subscriptionAuth: async () => plans, parkedCount: async () => 0 } }, { role });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, insights: async () => { if (payload instanceof Error) throw payload; return payload; }, pricedModels: () => ["acme/model-1", "acme/model-2"], whatIf: async () => whatIf, metricsFile: async () => metrics, ...(loginText === undefined ? {} : { loginText: async () => loginText }), fleet: { subscriptionAuth: async () => plans, parkedCount: async () => 0 } }, { role });
   const ctx = { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 };
   const out = await renderPage(page, ctx);
   assert.equal(out.status, 200);
