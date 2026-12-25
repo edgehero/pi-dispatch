@@ -59,7 +59,10 @@ test("Fleet, Venues and Spend say what an agent's copy lacks", async () => {
   assert.doesNotMatch(spend, /What the plans have left could not be read/);
   assert.match(spend, /What the plans have left is not in an agent's read\. Models shows each plan\./);
   assert.match(spend, /Whether the metrics file is written here is not in an agent's read\./);
-  for (const words of [full, venues, spend]) assert.ok(words.includes(AGENT_PART_TEXT));
+  const touch = wordsOf(await drawnAs("agent", ZERO_TOUCH_DRAW["zero-touch-populated.operator"]));
+  assert.match(touch, /how they do is not in an agent's read\./);
+  assert.doesNotMatch(touch, /no touches|No cause-linked fixes/);
+  for (const words of [full, venues, spend, touch]) assert.ok(words.includes(AGENT_PART_TEXT));
   assert.ok(!wordsOf(await drawSpend("insights", { role: "viewer" })).includes(AGENT_PART_TEXT));
 });
 
